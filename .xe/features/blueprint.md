@@ -73,6 +73,7 @@ graph TD
     bw[blueprint-workflow]
     fw[feature-workflow]
     prw[pull-request-workflow]
+    au[autonomy]
     rl[repo-labels]
     iw --> pc
     iw --> ec
@@ -81,6 +82,7 @@ graph TD
     fw --> fc
     fw --> pe
     prw --> pe
+    prw --> au
   end
 
   subgraph dist[Distribution]
@@ -254,6 +256,9 @@ _Strategic intent: AI-orchestrated multi-feature workflows with PR-based checkpo
 - **config-settings** (Medium) — _Catalog of every Catalyst setting in `.xe/config/catalyst.json` and `CATALYST_*` variables, with one lookup function._
   - Scope: config schema; load/merge with defaults; surface in CLI and playbooks.
   - Dependencies: error-handling
+- **autonomy** (Medium) — [spec](autonomy/spec.md) — _Opt-in repo config that lets the author agent apply Autopilot, with escalations, guardrails, and an audit trail._
+  - Scope: `autonomy` config key; Autopilot decision CLI; never-auto guard; budgets; STOP kill switch; ledger.
+  - Dependencies: cli-engine, repo-labels
 - **model-selection** (Medium) — _Intelligent AI model selection based on task complexity, context size, and performance requirements._
   - Scope: model routing rules; cost/latency tradeoffs; per-action overrides.
   - Dependencies: playbook-actions-ai, ai-provider (both may move to Prime — decide at Phase 2 start)
