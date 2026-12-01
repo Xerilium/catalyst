@@ -48,6 +48,8 @@ classDiagram
 > [INSTRUCTIONS]
 > Phased implementation with dependency waves, visualized in a gantt chart. Phases MUST follow `.xe/product.md § Product Strategy`. A wave is a batch of features that can run in parallel because none of its members depend on another; the next wave starts only when the prior one completes. Features MUST include ID, complexity (Small / Medium / Large), one-sentence purpose, scope boundaries, and dependencies. Built features collapse to a link to the spec.
 >
+> A wave defines only what its goal needs; later waves are defined when reached. Build order lives only here.
+>
 > **Gantt date format**: Use `dateFormat X` (sequence numbers) unless the user specifies hard deadlines.
 
 ```mermaid

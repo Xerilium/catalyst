@@ -23,7 +23,7 @@
 ## Design Principles
 
 > [INSTRUCTIONS]
-> 3-5 non-negotiable values guiding implementation decisions. Each principle must:
+> 3-5 non-negotiable values guiding implementation decisions. Whole-product principles live here, not in features. Each principle must:
 >
 > - Be memorable and directive (declarative statements)
 > - Reflect clear value/tradeoff that guides decisions

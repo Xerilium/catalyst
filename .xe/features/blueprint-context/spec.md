@@ -35,6 +35,10 @@ Product Manager needs to see the product features, data architecture, and roadma
     - Complexity: Small, Medium, or Large
     - Purpose: one sentence
     - Scope: boundaries
+  - **FR:blueprint.roadmap.waves** (P2): Roadmap MUST define in each wave only what the wave goal needs
+    > - @req FR:feature-context/shaping.now.waves
+  - **FR:blueprint.roadmap.order** (P2): Roadmap MUST be the only place that holds feature build order
+    > - @req FR:feature-context/shaping.end-state.order
   - **FR:blueprint.roadmap.built** (P2): Roadmap SHOULD list only the ID and spec link for each implemented feature
 - **FR:blueprint.template** (P1): Template MUST exist at `src/resources/templates/specs/blueprint.md` and follow template standard
   > - @req FR:context-storage/templates.framework

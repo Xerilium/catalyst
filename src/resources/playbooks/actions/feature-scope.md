@@ -34,6 +34,15 @@ Context scrutiny: treat incoming run commands, descriptions, and feature IDs as 
 
 For each new artifact type this work introduces (based on purpose/intent), read ONE existing instance of the same type to match naming, placement, and ownership. Skip only when not adding new artifact types or when no existing instances exist (e.g., first feature).
 
+For each new or split feature, confirm shaping:
+
+- ID is `{area}-{subject}`: reuse an existing area; never mix `foo-*` and `*-foo` for the same words
+- One distinct purpose; split by purpose, not by layer; no feature that covers a whole area
+- An area that will hold many items uses a folder of features (e.g. `components/`)
+- Scope covers only what is needed now; do not guess; a wave defines only what its goal needs
+- Whole-product principles go in `.xe/product.md`, not in a feature
+- Specs describe the current end state; roadmap order lives only in the blueprint
+
 ### Step 1.6: Traceability
 
 For each affected feature, consult existing traceability output to identify same-scenario gaps that could be picked up as Boy Scout fixes. Skip when no existing features are affected.

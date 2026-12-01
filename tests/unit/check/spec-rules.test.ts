@@ -165,10 +165,15 @@ describe('spec.sections', () => {
     const content = spec(scenario(), { sections: ['## Purpose', 'x', '## Scenarios'] });
     const f = run('spec.sections', content);
     expect(f.map((x) => x.text)).toEqual([
-      'missing ## Data Model',
       'missing ## Architecture Constraints',
       'missing ## External Dependencies',
     ]);
+  });
+
+  // @req FR:cli-check/spec.sections
+  it('does not require a Data Model section', () => {
+    const content = spec(scenario(), { sections: SECTIONS.filter((s) => s !== '## Data Model' && s !== 'None.' ).concat(['None.']) });
+    expect(run('spec.sections', content.replace('## Data Model\n', ''))).toEqual([]);
   });
 
   // @req FR:cli-check/spec.sections
