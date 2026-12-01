@@ -242,7 +242,6 @@ describe('spec.md template validation', () => {
     });
 
     // @req FR:feature-context/spec.scenarios.structure.data-model
-    // @req FR:feature-context/spec.data-model.none
 
 
     // @req FR:feature-context/spec.scenarios.structure.data-model.multiple
@@ -852,24 +851,31 @@ describe('spec.md template validation', () => {
 
   // @req FR:feature-context/shaping.guidance.template
   describe('FR:shaping: Feature shaping guidance', () => {
+    // @req FR:feature-context/shaping.id
+    // @req FR:feature-context/shaping.id.consistent
     it('should direct the {area}-{subject} feature ID pattern', () => {
       expect(content).toMatch(/\{area\}-\{subject\}/);
       expect(content).toMatch(/foo-\*/);
     });
 
+    // @req FR:feature-context/shaping.purpose
     it('should direct one purpose, split by purpose not layer', () => {
       expect(content).toMatch(/One distinct goal per feature/);
       expect(content).toMatch(/Split by purpose, not by layer/);
     });
 
+    // @req FR:feature-context/shaping.folder
     it('should direct folders for areas that hold many items', () => {
       expect(content).toMatch(/folder of features/);
     });
 
+    // @req FR:feature-context/shaping.now
     it('should direct define-only-what-is-needed-now', () => {
       expect(content).toMatch(/Define only what is needed now/);
     });
 
+    // @req FR:feature-context/shaping.principles
+    // @req FR:feature-context/shaping.end-state
     it('should keep whole-product principles in product.md and roadmap order in the blueprint', () => {
       expect(content).toMatch(/\.xe\/product\.md/);
       expect(content).toMatch(/lives only in the blueprint/);
