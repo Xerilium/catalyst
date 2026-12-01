@@ -172,8 +172,9 @@ describe('spec.sections', () => {
 
   // @req FR:cli-check/spec.sections
   it('does not require a Data Model section', () => {
-    const content = spec(scenario(), { sections: SECTIONS.filter((s) => s !== '## Data Model' && s !== 'None.' ).concat(['None.']) });
-    expect(run('spec.sections', content.replace('## Data Model\n', ''))).toEqual([]);
+    const i = SECTIONS.indexOf('## Data Model');
+    const sections = [...SECTIONS.slice(0, i), ...SECTIONS.slice(i + 2)];
+    expect(run('spec.sections', spec(scenario(), { sections }))).toEqual([]);
   });
 
   // @req FR:cli-check/spec.sections
