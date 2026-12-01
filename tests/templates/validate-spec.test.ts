@@ -797,9 +797,9 @@ describe('spec.md template validation', () => {
   describe('NFR:cost.tokens: Token optimization', () => {
     // Character count correlates better with AI token cost than line count.
     // Cap accommodates: external-scenario rule, pattern variations, slot semantics,
-    // user-story + interface-layering + behavior-verb authoring rules.
+    // user-story + interface-layering + behavior-verb + feature-shaping authoring rules.
     it('should be reasonably concise overall', () => {
-      expect(content.length).toBeLessThan(8500);
+      expect(content.length).toBeLessThan(9200);
     });
   });
 
@@ -849,4 +849,35 @@ describe('spec.md template validation', () => {
   // FR:index.* artifact contract is covered by end-to-end tests at
   // tests/cli/commands/index.test.ts, which exercise the generated output
   // behaviorally against the artifact contract defined here in feature-context.
+
+  // @req FR:feature-context/shaping.guidance.template
+  describe('FR:shaping: Feature shaping guidance', () => {
+    it('should direct the {area}-{subject} feature ID pattern', () => {
+      expect(content).toMatch(/\{area\}-\{subject\}/);
+      expect(content).toMatch(/foo-\*/);
+    });
+
+    it('should direct one purpose, split by purpose not layer', () => {
+      expect(content).toMatch(/One distinct goal per feature/);
+      expect(content).toMatch(/Split by purpose, not by layer/);
+    });
+
+    it('should direct folders for areas that hold many items', () => {
+      expect(content).toMatch(/folder of features/);
+    });
+
+    it('should direct define-only-what-is-needed-now', () => {
+      expect(content).toMatch(/Define only what is needed now/);
+    });
+
+    it('should keep whole-product principles in product.md and roadmap order in the blueprint', () => {
+      expect(content).toMatch(/\.xe\/product\.md/);
+      expect(content).toMatch(/lives only in the blueprint/);
+    });
+
+    // @req FR:feature-context/spec.data-model.omit
+    it('should make the Data Model section optional', () => {
+      expect(content).toMatch(/omit this section unless the feature has real data/);
+    });
+  });
 });

@@ -20,7 +20,7 @@ Create or update feature specifications.
      - Never add scenario, FR, or capability detail to Purpose
    - Q2: **Dependencies** — confirm upstream feature dependencies
      - Prevent reverse dependencies (NEVER list downstream consumers)
-   - Q3: **Data Model precision** (skip if no entities) — identify likely entities, list names, and ask how detailed they want to be in the spec. Recommend based on criticality/exposure. Options:
+   - Q3: **Data Model precision** (skip if no entities; omit the `## Data Model` section when the feature has no real data) — identify likely entities, list names, and ask how detailed they want to be in the spec. Recommend based on criticality/exposure. Options:
      - **Precise** — Exact names, all fields, allowed/defaults, validation, relationships locked. Use when entities are load-bearing or external callers depend on the exact shape.
      - **Standard** — Exact names, key fields and constraints; descriptions and validation where they aid understanding. Use for typical features.
      - **Logical** — Descriptive names, high-level shapes only. Use for internal scaffolding or exploratory designs.
@@ -50,6 +50,7 @@ Create or update feature specifications.
    - **Relied-on only**: confirm FRs define what users and dependent systems can rely on; implementation detail appears only when externally observable or must be exact for the outcome to hold (internal types, algorithm steps otherwise omitted)
    - **Scenario vs FR**: confirm decisions and single-scenario details are FRs (nested when refining another FR), not their own scenarios
    - **Constraint vs FR**: confirm Architecture Constraints hold no behavior a test can observe — move those to FRs
+   - **Shaping**: confirm ID is `{area}-{subject}`, the feature has one distinct purpose, nothing is guessed, whole-product principles sit in `.xe/product.md`, and no roadmap order appears in the spec
    - **Direct deps only**: confirm frontmatter `dependencies` and External Dependencies list only what this feature itself calls or reads
    - **Behavior verbs**: confirm behavior FRs use `{actor} MUST/SHOULD/MAY {behavior}` form; `{actor}` is the owner that IMPLEMENTS the behavior (not the element acted upon) and should stay consistent within a scenario
    - **Interface/input/output/schema verbs**: confirm these FRs do NOT use MUST/SHOULD/MAY — they declare addresses or data only
@@ -66,7 +67,7 @@ Create or update feature specifications.
      - `spec.description` — ✗ missing, or over 120 characters · ✓ one-line fragment of at most 120 characters
      - `spec.instructions` — ✗ a leftover `> [INSTRUCTIONS]` block from the template · ✓ block deleted once the section is written
      - `spec.placeholder` — ✗ `# Feature: {feature-name}` or `title: [feature-name]` · ✓ the real feature name
-     - `spec.sections` — ✗ drop `## External Dependencies` when empty · ✓ keep all five H2s and write "None" where empty
+     - `spec.sections` — ✗ drop `## External Dependencies` when empty · ✓ keep the four required H2s and write "None" where empty; omit `## Data Model` when there are no entities
      - `spec.deps-sorted` — ✗ `dependencies: [logging, error-handling]` · ✓ `dependencies: [error-handling, logging]` (`--fix` sorts it)
      - `spec.ste-sentence` — ✗ `Command MUST read the file, parse it, and print every finding for the developer to review in order` · ✓ `Command MUST print each finding` + nested FRs for the rest
      - `spec.ste-rationale` — ✗ `Command MUST cache the result because reads are slow` · ✓ `Command MUST cache the result` + nested `Rationale: Reads are slow.`
@@ -82,7 +83,7 @@ Create or update feature specifications.
 - [ ] `npx catalyst check {feature-id}` reports no findings for every spec touched — REQUIRED, never skipped
 - [ ] All specs finalized, written to disk, and user-approved (auto-approved for `final-review` and `autonomous` execution mode; `spec-review` still requires user approval at this gate)
 - [ ] FRs use the sibling FR shape ordered outside-in (interfaces / input / behaviors / output) where applicable
-- [ ] Entities documented as `$`-prefix entity FRs in the `## Data Model` section of `spec.md`
+- [ ] Entities (when any exist) documented as `$`-prefix entity FRs in the `## Data Model` section of `spec.md`
 - [ ] Finalized specs do NOT reference downstream features (reverse dependencies)
 - [ ] Finalized specs are "living" documents that represent the desired state and do NOT reference updates or changes from a previous state
 - [ ] Specs use `@req` requirements traceability annotations for upstream dependencies
