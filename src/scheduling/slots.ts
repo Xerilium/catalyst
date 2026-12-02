@@ -1,10 +1,10 @@
 /**
  * Slot enumeration for `cron`, `every`, and `at` triggers.
  *
- * @req FR:scheduling/slots.input
- * @req FR:scheduling/slots.every
- * @req FR:scheduling/slots.at
- * @req FR:scheduling/slots.output
+ * @req FR:playbook-triggers/trigger.input
+ * @req FR:playbook-triggers/trigger.every
+ * @req FR:playbook-triggers/trigger.at
+ * @req FR:playbook-triggers/trigger.output
  */
 
 import type { Trigger } from './types';

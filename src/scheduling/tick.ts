@@ -2,30 +2,30 @@
  * Heartbeat tick: decide what is due, run the gate, start a detached worker.
  * Never calls an AI provider.
  *
- * @req FR:scheduling/tick.input
- * @req FR:scheduling/tick.tokens
- * @req FR:scheduling/tick.stop
- * @req FR:scheduling/tick.paused
- * @req FR:scheduling/tick.host
- * @req FR:scheduling/tick.gate
- * @req FR:scheduling/tick.gate.contract
- * @req FR:scheduling/tick.gate.skip
- * @req FR:scheduling/tick.gate.error
- * @req FR:scheduling/tick.gate.timeout
- * @req FR:scheduling/tick.start
- * @req FR:scheduling/tick.concurrency
- * @req FR:scheduling/tick.concurrency.stale
- * @req FR:scheduling/tick.concurrency.stale.expired
- * @req FR:scheduling/tick.concurrency.gate
- * @req FR:scheduling/tick.concurrency.owner
- * @req FR:scheduling/tick.stop.late
- * @req FR:scheduling/tick.stop.late.due
- * @req FR:scheduling/tick.exit
- * @req FR:scheduling/tick.output
- * @req FR:scheduling/worker.pause
- * @req FR:scheduling/worker.dead
- * @req FR:scheduling/ledger.state
- * @req NFR:scheduling/idle-cost
+ * @req FR:playbook-triggers/tick.input
+ * @req FR:playbook-triggers/tick.tokens
+ * @req FR:playbook-triggers/tick.stop
+ * @req FR:playbook-triggers/tick.paused
+ * @req FR:playbook-triggers/tick.host
+ * @req FR:playbook-triggers/tick.check
+ * @req FR:playbook-triggers/tick.check.contract
+ * @req FR:playbook-triggers/tick.check.skip
+ * @req FR:playbook-triggers/tick.check.error
+ * @req FR:playbook-triggers/tick.check.timeout
+ * @req FR:playbook-triggers/tick.start
+ * @req FR:playbook-triggers/tick.concurrency
+ * @req FR:playbook-triggers/tick.concurrency.stale
+ * @req FR:playbook-triggers/tick.concurrency.stale.expired
+ * @req FR:playbook-triggers/tick.concurrency.check
+ * @req FR:playbook-triggers/tick.concurrency.owner
+ * @req FR:playbook-triggers/tick.stop.late
+ * @req FR:playbook-triggers/tick.stop.late
+ * @req FR:playbook-triggers/tick.exit
+ * @req FR:playbook-triggers/tick.output
+ * @req FR:playbook-triggers/worker.pause
+ * @req FR:playbook-triggers/worker.dead
+ * @req FR:playbook-triggers/ledger.state
+ * @req NFR:playbook-triggers/idle-cost
  */
 
 import type { Deps, EventType, LoadedSchedule } from './types';

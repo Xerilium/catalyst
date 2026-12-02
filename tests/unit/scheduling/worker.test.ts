@@ -15,8 +15,8 @@ describe('runWorker', () => {
     return h;
   };
 
-  // @req FR:scheduling/worker.events
-  // @req FR:scheduling/worker.release
+  // @req FR:playbook-triggers/worker.events
+  // @req FR:playbook-triggers/worker.release
   it('records start then done and releases the lock', async () => {
     const h = setup();
     h.gateResult.value = { code: 0, stdout: 'ok', timedOut: false };
@@ -26,8 +26,8 @@ describe('runWorker', () => {
     expect(h.execs[0]).toMatchObject({ file: 'catalyst', args: ['run', 'pb'] });
   });
 
-  // @req FR:scheduling/worker.events
-  // @req FR:scheduling/ledger.no-content
+  // @req FR:playbook-triggers/worker.events
+  // @req FR:playbook-triggers/ledger.no-content
   it('records failed on a non-zero exit without run output', async () => {
     const h = setup();
     h.gateResult.value = { code: 3, stdout: 'secret-token-123', timedOut: false };
@@ -38,7 +38,7 @@ describe('runWorker', () => {
     expect(h.store.state('repo-x', 'job').failures).toBe(1);
   });
 
-  // @req FR:scheduling/worker.diagnose
+  // @req FR:playbook-triggers/worker.diagnose
   it('writes the stderr tail to the schedule log, never to the ledger', async () => {
     const h = setup();
     h.gateResult.value = { code: 1, stdout: '', stderr: 'PlaybookNotFound: pb', timedOut: false };
@@ -53,7 +53,7 @@ describe('runWorker', () => {
     expect(h.store.logs.size).toBe(0);
   });
 
-  // @req FR:scheduling/worker.timeout
+  // @req FR:playbook-triggers/worker.timeout
   it('records timeout when the run exceeds its timeout', async () => {
     const h = setup();
     h.gateResult.value = { code: null, stdout: '', timedOut: true };
@@ -77,7 +77,7 @@ describe('runWorker', () => {
     expect(h.store.lock('repo-x', 'job')).toBeUndefined();
   });
 
-  // @req FR:scheduling/worker.retry
+  // @req FR:playbook-triggers/worker.retry
   it('records an attempt number on start', async () => {
     const h = setup();
     await runWorker(h.deps, { schedule: h.schedules[0], key: KEY, slot: SLOT, attempt: 2 });

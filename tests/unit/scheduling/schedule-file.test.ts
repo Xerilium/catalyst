@@ -25,10 +25,10 @@ const parse = (text: string, file = 'pr-sweep.yaml', scope: 'repo' | 'user' = 'r
   parseSchedule({ file, text, scope });
 
 describe('parseSchedule', () => {
-  // @req FR:scheduling/file.@yaml
-  // @req FR:scheduling/file.input
+  // @req FR:playbook-triggers/config.@yaml
+  // @req FR:playbook-triggers/config.input
   // @req FR:scheduling/$schedule
-  // @req FR:scheduling/file.output
+  // @req FR:playbook-triggers/config.output
   it('loads a valid schedule with normalized values', () => {
     const r = parse(ok);
     expect(r.errors).toEqual([]);
@@ -59,14 +59,14 @@ describe('parseSchedule', () => {
     });
   });
 
-  // @req FR:scheduling/file.id
+  // @req FR:playbook-triggers/config.id
   it('rejects an id that differs from the file name', () => {
     const r = parse(ok, 'other.yaml');
     expect(r.schedule).toBeUndefined();
     expect(r.errors.join()).toMatch(/other\.yaml.*id/);
   });
 
-  // @req FR:scheduling/file.invalid
+  // @req FR:playbook-triggers/config.invalid
   it('reports each problem by file and field', () => {
     const r = parse('id: a\non: []\nrun: {}\ncatch-up: sometimes\ntimeout: soon', 'a.yaml');
     expect(r.schedule).toBeUndefined();
@@ -81,14 +81,14 @@ describe('parseSchedule', () => {
     expect(parse('id: [', 'a.yaml').errors[0]).toMatch(/a\.yaml/);
   });
 
-  // @req FR:scheduling/file.triggers
-  // @req FR:scheduling/file.triggers.unknown
+  // @req FR:playbook-triggers/config.triggers
+  // @req FR:playbook-triggers/config.triggers.unknown
   it('rejects trigger types other than cron, every, at', () => {
     const r = parse('id: a\non: [{ github: {} }]\nrun: { playbook: p }', 'a.yaml');
     expect(r.errors.join()).toMatch(/a\.yaml: on\[0\].*github/);
   });
 
-  // @req FR:scheduling/slots.every.minimum
+  // @req FR:playbook-triggers/trigger.every.minimum
   it('rejects an interval under five minutes', () => {
     const r = parse('id: a\non: [{ every: 4m }]\nrun: { playbook: p }', 'a.yaml');
     expect(r.errors.join()).toMatch(/on\[0\]/);
@@ -99,14 +99,14 @@ describe('parseSchedule', () => {
     expect(parse('id: a\non: [{ at: tomorrow }]\nrun: { playbook: p }', 'a.yaml').errors.join()).toMatch(/on\[0\]/);
   });
 
-  // @req FR:scheduling/file.cwd.warn
+  // @req FR:playbook-triggers/config.cwd.warn
   it('warns when a user-scope schedule names a bare playbook with no run.cwd', () => {
     const text = 'id: a\non: [{ every: 1h }]\nrun: { playbook: sweep }';
     expect(parse(text, 'a.yaml', 'user').warnings.join()).toMatch(/run\.cwd/);
     expect(parse(text, 'a.yaml', 'repo').warnings).toEqual([]);
   });
 
-  // @req FR:scheduling/file.invalid.nested
+  // @req FR:playbook-triggers/config.unknown-keys
   it('rejects unknown keys inside retry, gate and run', () => {
     const base = (extra: string) => `id: a\non: [{ every: 1h }]\n${extra}`;
     expect(parse(base('run: { playbook: p }\nretry: { mx: 0 }'), 'a.yaml').errors.join()).toMatch(/a\.yaml: retry\.mx/);
@@ -119,20 +119,20 @@ describe('parseSchedule', () => {
     expect(r.errors.join()).toMatch(/a\.yaml: retry must be a mapping/);
   });
 
-  // @req FR:scheduling/file.gate
+  // @req FR:playbook-triggers/config.check
   it('rejects a gate with neither script nor playbook', () => {
     const r = parse('id: a\non: [{ every: 1h }]\ngate: { timeout: 5s }\nrun: { playbook: p }', 'a.yaml');
     expect(r.errors.join()).toMatch(/a\.yaml: gate/);
   });
 
-  // @req FR:scheduling/file.gate.timeout
+  // @req FR:playbook-triggers/config.check.timeout
   it('rejects a gate timeout over ten minutes', () => {
     const base = 'id: a\non: [{ every: 1h }]\nrun: { playbook: p }\n';
     expect(parse(base + 'gate: { script: .xe/g.sh, timeout: 11m }', 'a.yaml').errors.join()).toMatch(/gate\.timeout/);
     expect(parse(base + 'gate: { script: .xe/g.sh, timeout: 10m }', 'a.yaml').errors).toEqual([]);
   });
 
-  // @req FR:scheduling/file.script-path
+  // @req FR:playbook-triggers/config.script-path
   it('rejects a repo-scope script outside .xe/', () => {
     const base = 'id: a\non: [{ every: 1h }]\nrun: { playbook: p }\n';
     expect(parse(base + 'gate: { script: scripts/x.sh }', 'a.yaml').errors.join()).toMatch(/gate\.script/);
@@ -146,13 +146,13 @@ describe('parseSchedule', () => {
     expect(r.errors).toEqual([]);
   });
 
-  // @req FR:scheduling/file.secrets
+  // @req FR:playbook-triggers/config.secrets
   it('rejects an env entry that is not a bare variable name', () => {
     const r = parse('id: a\non: [{ every: 1h }]\nrun: { playbook: p }\nenv: ["TOKEN=abc"]', 'a.yaml');
     expect(r.errors.join()).toMatch(/a\.yaml: env\[0\]/);
   });
 
-  // @req FR:scheduling/file.ai-gate
+  // @req FR:playbook-triggers/config.ai-check
   it('warns when run.ai is true and there is no gate', () => {
     const r = parse('id: a\non: [{ every: 1h }]\nrun: { playbook: p, ai: true }', 'a.yaml');
     expect(r.errors).toEqual([]);

@@ -2,12 +2,12 @@
  * Builds the process specs for gates, workers, and playbook runs.
  * Owns the child environment and the CLI entry point.
  *
- * @req FR:scheduling/tick.env
- * @req FR:scheduling/tick.env-mode
- * @req FR:scheduling/tick.start.inputs
- * @req FR:scheduling/tick.start.cwd
- * @req FR:scheduling/tick.gate.timeout
- * @req FR:scheduling/worker.@cli
+ * @req FR:playbook-triggers/tick.env
+ * @req FR:playbook-triggers/tick.env-mode
+ * @req FR:playbook-triggers/tick.start.inputs
+ * @req FR:playbook-triggers/tick.start.cwd
+ * @req FR:playbook-triggers/tick.check.timeout
+ * @req FR:playbook-triggers/worker.@cli
  */
 
 import * as fs from 'fs';

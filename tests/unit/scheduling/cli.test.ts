@@ -51,8 +51,8 @@ function runtime(over: Partial<Runtime> = {}, schedules = [sched()]) {
 const run = (rt: Runtime, action: string, id?: string, options = {}) => scheduleCommand(action, id, options, rt);
 
 describe('schedule list/status/explain', () => {
-  // @req FR:scheduling/cli.list
-  // @req FR:scheduling/cli.@cli
+  // @req FR:playbook-triggers/cli.list
+  // @req FR:playbook-triggers/cli.@cli
   it('lists id, scope, next slot, last status', async () => {
     const { rt, h, lines } = runtime();
     h.store.append('repo-x', { t: '2026-11-19T10:00:00.000Z', schedule: 'job', type: 'done', key: 'job@k' });
@@ -67,7 +67,7 @@ describe('schedule list/status/explain', () => {
     expect(lines.join('\n')).toMatch(/run\.ai is true/);
   });
 
-  // @req FR:scheduling/cli.json
+  // @req FR:playbook-triggers/cli.json
   it('prints JSON when asked', async () => {
     const { rt, lines } = runtime();
     await run(rt, 'list', undefined, { json: true });
@@ -75,7 +75,7 @@ describe('schedule list/status/explain', () => {
     expect(parsed.schedules[0]).toMatchObject({ id: 'job', scope: 'repo:repo', next: '2026-11-19T11:00:00.000Z' });
   });
 
-  // @req FR:scheduling/cli.status
+  // @req FR:playbook-triggers/cli.status
   it('prints the state and last run', async () => {
     const { rt, h, lines } = runtime();
     h.store.append('repo-x', { t: '2026-11-19T10:00:00.000Z', schedule: 'job', type: 'failed', key: 'job@k', reason: 'exit 1' });
@@ -84,7 +84,7 @@ describe('schedule list/status/explain', () => {
     expect(lines.join('\n')).toMatch(/failed.*exit 1/);
   });
 
-  // @req FR:scheduling/cli.explain
+  // @req FR:playbook-triggers/cli.explain
   it('explains why slots ran, skipped, or did not run', async () => {
     const { rt, h, lines } = runtime();
     h.store.append('repo-x', { t: '2026-11-19T10:00:00.000Z', schedule: 'job', type: 'skip', key: 'job@k', reason: 'nothing changed' });
@@ -96,7 +96,7 @@ describe('schedule list/status/explain', () => {
     expect(text).toMatch(/next/i);
   });
 
-  // @req FR:scheduling/cli.explain.log
+  // @req FR:playbook-triggers/cli.explain.log
   it('prints the failure log path when one exists', async () => {
     const { rt, h, lines } = runtime();
     await run(rt, 'explain', 'job');
@@ -107,7 +107,7 @@ describe('schedule list/status/explain', () => {
     expect(lines.join('\n')).toMatch(/last failure log: \/state\/repo-x\/logs\/job\.log/);
   });
 
-  // @req FR:scheduling/cli.unknown
+  // @req FR:playbook-triggers/cli.unknown
   it('fails with InvalidInput for an unknown schedule', async () => {
     const { rt } = runtime();
     await expect(run(rt, 'status', 'nope')).rejects.toMatchObject({ code: 'InvalidInput', message: expect.stringContaining('nope') });
@@ -116,7 +116,7 @@ describe('schedule list/status/explain', () => {
 });
 
 describe('schedule run/pause/resume', () => {
-  // @req FR:scheduling/cli.run
+  // @req FR:playbook-triggers/cli.run
   it('starts the schedule now without the gate', async () => {
     const { rt, h } = runtime({}, [sched({ gate: { script: '.xe/g.sh' } })]);
     await run(rt, 'run', 'job');
@@ -132,8 +132,8 @@ describe('schedule run/pause/resume', () => {
     await expect(run(rt, 'run', 'job')).rejects.toMatchObject({ code: 'InvalidInput' });
   });
 
-  // @req FR:scheduling/cli.scope
-  // @req FR:scheduling/cli.scope.pick
+  // @req FR:playbook-triggers/cli.scope
+  // @req FR:playbook-triggers/cli.scope.pick
   it('asks for --scope when an id exists in two scopes and honors it', async () => {
     const { rt, h } = runtime({}, [sched({ id: 'n', scopeKey: 'repo-a' }), sched({ id: 'n', scopeKey: 'repo-b' })]);
     await expect(run(rt, 'pause', 'n')).rejects.toMatchObject({ code: 'InvalidInput', message: expect.stringContaining('2 scopes'), guidance: expect.stringContaining('repo-b') });
@@ -142,7 +142,7 @@ describe('schedule run/pause/resume', () => {
     expect(h.store.state('repo-a', 'n').paused).toBe(false);
   });
 
-  // @req FR:scheduling/cli.run.stop
+  // @req FR:playbook-triggers/cli.run.stop
   it('refuses a manual run while STOP exists', async () => {
     const { rt, h } = runtime();
     h.store.stop = true;
@@ -150,8 +150,8 @@ describe('schedule run/pause/resume', () => {
     expect(h.spawned).toEqual([]);
   });
 
-  // @req FR:scheduling/cli.pause
-  // @req FR:scheduling/cli.pause.resume
+  // @req FR:playbook-triggers/cli.pause
+  // @req FR:playbook-triggers/cli.pause.resume
   it('sets and clears the paused flag', async () => {
     const { rt, h } = runtime();
     await run(rt, 'pause', 'job');
@@ -160,7 +160,7 @@ describe('schedule run/pause/resume', () => {
     expect(h.store.state('repo-x', 'job').paused).toBe(false);
   });
 
-  // @req FR:scheduling/cli.pause.all
+  // @req FR:playbook-triggers/cli.pause.all
   it('targets every schedule with --all', async () => {
     const { rt, h } = runtime({}, [sched({ id: 'a' }), sched({ id: 'b' })]);
     await run(rt, 'pause', undefined, { all: true });
@@ -170,8 +170,8 @@ describe('schedule run/pause/resume', () => {
 });
 
 describe('schedule tick/exec', () => {
-  // @req FR:scheduling/tick.@cli
-  // @req FR:scheduling/tick.output
+  // @req FR:playbook-triggers/tick.@cli
+  // @req FR:playbook-triggers/tick.output
   it('ticks, touches the heartbeat, and prints one line per problem', async () => {
     const { rt, lines, errs } = runtime();
     rt.deps.source = { load: () => ({ schedules: [], errors: ['bad.yaml: on needs at least one trigger'], warnings: [] }) };
@@ -188,7 +188,7 @@ describe('schedule tick/exec', () => {
     expect(errs).toEqual(['/r: not on its default branch; repo schedules skipped']);
   });
 
-  // @req FR:scheduling/tick.output
+  // @req FR:playbook-triggers/tick.output
   it('prints a load warning once, then stays silent until it changes', async () => {
     const { rt, errs } = runtime();
     rt.deps.source = { load: () => ({ schedules: [], errors: [], warnings: ['/r: parked'] }) };
@@ -210,7 +210,7 @@ describe('schedule tick/exec', () => {
     expect(lines).toEqual([]);
   });
 
-  // @req FR:scheduling/worker.@cli
+  // @req FR:playbook-triggers/worker.@cli
   it('exec runs the worker for a key', async () => {
     const { rt, h } = runtime();
     await run(rt, 'exec', 'job', { scope: 'repo-x', key: 'job@2026-11-19T10:00:00.000Z', slot: String(ms('2026-11-19T10:00:00Z')) });
@@ -224,8 +224,8 @@ describe('schedule tick/exec', () => {
 });
 
 describe('schedule install/uninstall/doctor', () => {
-  // @req FR:scheduling/install.approval
-  // @req FR:scheduling/install.@cli
+  // @req FR:playbook-triggers/install.approval
+  // @req FR:playbook-triggers/install.@cli
   it('prints the entry and installs after a yes', async () => {
     const { rt, lines, calls, roots } = runtime();
     await run(rt, 'install');
@@ -247,14 +247,14 @@ describe('schedule install/uninstall/doctor', () => {
     expect(calls).toEqual(['install']);
   });
 
-  // @req FR:scheduling/install.approval.no-tty
+  // @req FR:playbook-triggers/install.approval.no-tty
   it('installs nothing and fails with exit-2 InvalidInput without a terminal and --yes', async () => {
     const { rt, calls } = runtime({ interactive: false });
     await expect(run(rt, 'install')).rejects.toMatchObject({ code: 'InvalidInput' });
     expect(calls).toEqual([]);
   });
 
-  // @req FR:scheduling/install.idempotent
+  // @req FR:playbook-triggers/install.idempotent
   it('reports an unchanged entry', async () => {
     const { rt, lines } = runtime();
     rt.os.install = () => 'unchanged';
@@ -262,7 +262,7 @@ describe('schedule install/uninstall/doctor', () => {
     expect(lines.join('\n')).toMatch(/unchanged/);
   });
 
-  // @req FR:scheduling/install.uninstall
+  // @req FR:playbook-triggers/install.uninstall
   it('unregisters the checkout and keeps the OS entry while others stay registered', async () => {
     const { rt, calls, roots } = runtime();
     rt.registry.add('/repo');
@@ -279,7 +279,7 @@ describe('schedule install/uninstall/doctor', () => {
     expect(calls).toEqual(['uninstall']);
   });
 
-  // @req FR:scheduling/install.uninstall.all
+  // @req FR:playbook-triggers/install.uninstall.all
   it('removes everything with --all', async () => {
     const { rt, calls, roots } = runtime();
     await run(rt, 'uninstall', undefined, { all: true });
@@ -287,7 +287,7 @@ describe('schedule install/uninstall/doctor', () => {
     expect(calls).toEqual(['uninstall']);
   });
 
-  // @req FR:scheduling/install.doctor
+  // @req FR:playbook-triggers/install.doctor
   it('reports entry, env file, state folder, and tick age', async () => {
     const { rt, lines } = runtime();
     rt.heartbeat.touch();
@@ -299,7 +299,7 @@ describe('schedule install/uninstall/doctor', () => {
     expect(text).toMatch(/last tick/);
   });
 
-  // @req FR:scheduling/install.doctor.stale
+  // @req FR:playbook-triggers/install.doctor.stale
   it('flags a tick older than fifteen minutes', async () => {
     const { rt, lines, h } = runtime();
     rt.heartbeat.last = () => h.now.value - 16 * 60_000;

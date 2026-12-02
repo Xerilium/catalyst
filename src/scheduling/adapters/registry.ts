@@ -1,8 +1,8 @@
 /**
  * Registered checkouts, stored in `~/.config/catalyst/schedule.json`.
  *
- * @req FR:scheduling/install.register
- * @req FR:scheduling/install.uninstall
+ * @req FR:playbook-triggers/install.register
+ * @req FR:playbook-triggers/install.uninstall
  */
 
 import * as fs from 'fs';

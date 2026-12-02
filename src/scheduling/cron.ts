@@ -1,11 +1,11 @@
 /**
  * Five-field cron math with IANA time zones and daylight-saving rules.
  *
- * @req FR:scheduling/slots.cron
- * @req FR:scheduling/slots.cron.fields
- * @req FR:scheduling/slots.cron.dow
- * @req FR:scheduling/slots.cron.gap
- * @req FR:scheduling/slots.cron.overlap
+ * @req FR:playbook-triggers/trigger.cron
+ * @req FR:playbook-triggers/trigger.cron.fields
+ * @req FR:playbook-triggers/trigger.cron.dow
+ * @req FR:playbook-triggers/trigger.cron.gap
+ * @req FR:playbook-triggers/trigger.cron.overlap
  */
 
 interface CronFields {

@@ -1,10 +1,10 @@
 /**
  * Run worker: runs the playbook, records the outcome, frees the lock.
  *
- * @req FR:scheduling/worker.events
- * @req FR:scheduling/worker.timeout
- * @req FR:scheduling/worker.release
- * @req FR:scheduling/ledger.no-content
+ * @req FR:playbook-triggers/worker.events
+ * @req FR:playbook-triggers/worker.timeout
+ * @req FR:playbook-triggers/worker.release
+ * @req FR:playbook-triggers/ledger.no-content
  */
 
 import type { Deps, EventType, LoadedSchedule } from './types';

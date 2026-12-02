@@ -66,7 +66,7 @@ export interface CheckOptions extends CLIOptions {
 
 /**
  * Options specific to the schedule command
- * @req FR:scheduling/cli.@cli
+ * @req FR:playbook-triggers/cli.@cli
  */
 export interface ScheduleOptions extends CLIOptions {
   /** Target every schedule (pause, resume) or every registration (uninstall) */

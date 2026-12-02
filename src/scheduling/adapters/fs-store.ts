@@ -1,11 +1,11 @@
 /**
  * Filesystem store: ledger, per-schedule state, locks, and the STOP kill switch.
  *
- * @req FR:scheduling/ledger.@file
- * @req FR:scheduling/ledger.@file.override
- * @req FR:scheduling/ledger.append
- * @req FR:scheduling/ledger.events
- * @req FR:scheduling/ledger.state
+ * @req FR:playbook-triggers/ledger.@file
+ * @req FR:playbook-triggers/ledger.@file.override
+ * @req FR:playbook-triggers/ledger.append
+ * @req FR:playbook-triggers/ledger.events
+ * @req FR:playbook-triggers/ledger.state
  */
 
 import * as fs from 'fs';

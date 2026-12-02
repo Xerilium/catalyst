@@ -1,7 +1,7 @@
 /**
  * Duration parsing for schedule values (`5m`, `2h`, `1d`).
  *
- * @req FR:scheduling/slots.every.units
+ * @req FR:playbook-triggers/trigger.every.units
  */
 
 const UNITS: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };

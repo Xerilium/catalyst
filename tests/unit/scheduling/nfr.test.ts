@@ -19,8 +19,8 @@ function files(dir: string): string[] {
   );
 }
 
-describe('NFR:scheduling/portable', () => {
-  // @req NFR:scheduling/portable
+describe('NFR:playbook-triggers/portable', () => {
+  // @req NFR:playbook-triggers/portable
   it('imports only src/scheduling, Node built-ins, and js-yaml', () => {
     const offenders: string[] = [];
     for (const file of files(SRC)) {
@@ -39,8 +39,8 @@ describe('NFR:scheduling/portable', () => {
   });
 });
 
-describe('NFR:scheduling/idle-cost', () => {
-  // @req NFR:scheduling/idle-cost
+describe('NFR:playbook-triggers/idle-cost', () => {
+  // @req NFR:playbook-triggers/idle-cost
   it('finishes a tick with nothing due in under a second and starts no process', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-idle-'));
     try {

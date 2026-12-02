@@ -10,7 +10,7 @@ const iso = (ms: number[]) => ms.map((m) => new Date(m).toISOString());
 const t = (s: string) => Date.parse(s);
 
 describe('parseDuration', () => {
-  // @req FR:scheduling/slots.every.units
+  // @req FR:playbook-triggers/trigger.every.units
   it('parses m, h, and d', () => {
     expect(parseDuration('5m')).toBe(300_000);
     expect(parseDuration('2h')).toBe(7_200_000);
@@ -25,8 +25,8 @@ describe('parseDuration', () => {
 });
 
 describe('cronSlots', () => {
-  // @req FR:scheduling/slots.cron
-  // @req FR:scheduling/slots.input
+  // @req FR:playbook-triggers/trigger.cron
+  // @req FR:playbook-triggers/trigger.input
 
   it('fires at each local time that matches', () => {
     const out = cronSlots('20 16 * * 1-5', 'America/New_York', t('2026-11-16T00:00:00Z'), t('2026-11-23T00:00:00Z'));
@@ -44,7 +44,7 @@ describe('cronSlots', () => {
     expect(iso(out)).toEqual(['2026-11-19T02:00:00.000Z', '2026-11-19T03:00:00.000Z']);
   });
 
-  // @req FR:scheduling/slots.cron.fields
+  // @req FR:playbook-triggers/trigger.cron.fields
   it('supports lists, ranges, and steps', () => {
     const out = cronSlots('*/20 9,10 * * *', 'UTC', t('2026-11-19T00:00:00Z'), t('2026-11-20T00:00:00Z'));
     expect(iso(out).map((s) => s.slice(11, 16))).toEqual(['09:00', '09:20', '09:40', '10:00', '10:20', '10:40']);
@@ -52,7 +52,7 @@ describe('cronSlots', () => {
     expect(iso(range).map((s) => s.slice(11, 16))).toEqual(['08:00', '10:00']);
   });
 
-  // @req FR:scheduling/slots.cron.dow
+  // @req FR:playbook-triggers/trigger.cron.dow
   it('fires on day-of-month OR day-of-week when both are restricted', () => {
     // 2026-11-13 is a Friday and the 13th; 2026-11-20 is a Friday; 2026-12-13 is a Sunday
     const out = cronSlots('0 9 13 * 5', 'UTC', t('2026-11-12T00:00:00Z'), t('2026-12-14T00:00:00Z'));
@@ -66,7 +66,7 @@ describe('cronSlots', () => {
     expect(iso(out)).toEqual(['2026-11-22T09:00:00.000Z']);
   });
 
-  // @req FR:scheduling/slots.cron.gap
+  // @req FR:playbook-triggers/trigger.cron.gap
   it('fires a slot inside a daylight-saving gap once, right after the gap', () => {
     // US spring forward 2026-03-08: 02:00 EST jumps to 03:00 EDT; 02:30 does not exist
     const out = cronSlots('30 2 * * *', 'America/New_York', t('2026-03-07T12:00:00Z'), t('2026-03-10T12:00:00Z'));
@@ -77,7 +77,7 @@ describe('cronSlots', () => {
     ]);
   });
 
-  // @req FR:scheduling/slots.cron.overlap
+  // @req FR:playbook-triggers/trigger.cron.overlap
   it('fires a slot inside a daylight-saving overlap once, at its first occurrence', () => {
     // US fall back 2026-11-01: 01:30 happens twice
     const out = cronSlots('30 1 * * *', 'America/New_York', t('2026-10-31T12:00:00Z'), t('2026-11-02T12:00:00Z'));
@@ -92,13 +92,13 @@ describe('cronSlots', () => {
 });
 
 describe('enumerateSlots', () => {
-  // @req FR:scheduling/slots.every
+  // @req FR:playbook-triggers/trigger.every
   it('fires every at each multiple of the interval since the epoch', () => {
     const out = enumerateSlots([{ every: '2h' }], 'UTC', t('2026-11-19T00:00:00Z'), t('2026-11-19T06:00:00Z'));
     expect(iso(out)).toEqual(['2026-11-19T02:00:00.000Z', '2026-11-19T04:00:00.000Z', '2026-11-19T06:00:00.000Z']);
   });
 
-  // @req FR:scheduling/slots.at
+  // @req FR:playbook-triggers/trigger.at
   it('fires at once at its instant', () => {
     const on = [{ at: '2026-11-19T09:00:00-08:00' }];
     expect(iso(enumerateSlots(on, 'UTC', t('2026-11-19T00:00:00Z'), t('2026-11-20T00:00:00Z')))).toEqual([
@@ -107,7 +107,7 @@ describe('enumerateSlots', () => {
     expect(enumerateSlots(on, 'UTC', t('2026-11-19T17:00:00Z'), t('2026-11-20T00:00:00Z'))).toEqual([]);
   });
 
-  // @req FR:scheduling/slots.output
+  // @req FR:playbook-triggers/trigger.output
   it('returns ascending slots with no duplicates across triggers', () => {
     const out = enumerateSlots(
       [{ every: '1h' }, { cron: '0 * * * *' }, { at: '2026-11-19T01:00:00Z' }],

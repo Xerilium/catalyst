@@ -1,22 +1,22 @@
 /**
  * Due-run computation: dedupe, grace, catch-up, max-age, retry.
  *
- * @req FR:scheduling/due.input
- * @req FR:scheduling/due.key
- * @req FR:scheduling/due.dedupe
- * @req FR:scheduling/due.grace
- * @req FR:scheduling/due.grace.on-time
- * @req FR:scheduling/due.catch-up
- * @req FR:scheduling/due.catch-up.latest
- * @req FR:scheduling/due.catch-up.all
- * @req FR:scheduling/due.catch-up.none
- * @req FR:scheduling/due.catch-up.missed
- * @req FR:scheduling/due.max-age
- * @req FR:scheduling/due.first-tick
- * @req FR:scheduling/due.output
- * @req FR:scheduling/worker.retry
- * @req FR:scheduling/worker.retry.on
- * @req FR:scheduling/worker.pause.manual
+ * @req FR:playbook-triggers/catchup.input
+ * @req FR:playbook-triggers/catchup.dedupe
+ * @req FR:playbook-triggers/catchup.dedupe
+ * @req FR:playbook-triggers/catchup.grace
+ * @req FR:playbook-triggers/catchup.grace.on-time
+ * @req FR:playbook-triggers/catchup.policy
+ * @req FR:playbook-triggers/catchup.policy.latest
+ * @req FR:playbook-triggers/catchup.policy.all
+ * @req FR:playbook-triggers/catchup.policy.none
+ * @req FR:playbook-triggers/catchup.policy.record
+ * @req FR:playbook-triggers/catchup.max-age
+ * @req FR:playbook-triggers/catchup.first-tick
+ * @req FR:playbook-triggers/catchup.output
+ * @req FR:playbook-triggers/worker.retry
+ * @req FR:playbook-triggers/worker.retry.on
+ * @req FR:playbook-triggers/worker.pause.manual
  */
 
 import type { LedgerEvent, RetryCause, Schedule } from './types';

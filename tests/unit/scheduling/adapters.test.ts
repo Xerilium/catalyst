@@ -19,9 +19,9 @@ beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-')); });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 describe('FsStore', () => {
-  // @req FR:scheduling/ledger.@file
-  // @req FR:scheduling/ledger.append
-  // @req FR:scheduling/ledger.events
+  // @req FR:playbook-triggers/ledger.@file
+  // @req FR:playbook-triggers/ledger.append
+  // @req FR:playbook-triggers/ledger.events
   // @req FR:scheduling/$ledger-event
   it('appends one JSON line per event and filters by schedule', () => {
     const store = new FsStore(tmp);
@@ -40,7 +40,7 @@ describe('FsStore', () => {
     expect(store.events('s', 'a')).toHaveLength(1);
   });
 
-  // @req FR:scheduling/ledger.state
+  // @req FR:playbook-triggers/ledger.state
   it('keeps state per schedule with a default', () => {
     const store = new FsStore(tmp);
     expect(store.state('s', 'a')).toEqual({ paused: false, failures: 0 });
@@ -65,7 +65,7 @@ describe('FsStore', () => {
     expect(store.lock('s', 'a')).toBeUndefined();
   });
 
-  // @req FR:scheduling/tick.stop
+  // @req FR:playbook-triggers/tick.stop
   it('reports STOP when the file exists', () => {
     const store = new FsStore(tmp);
     expect(store.stopped()).toBe(false);
@@ -73,7 +73,7 @@ describe('FsStore', () => {
     expect(store.stopped()).toBe(true);
   });
 
-  // @req FR:scheduling/ledger.@file.override
+  // @req FR:playbook-triggers/ledger.@file.override
   it('moves with CATALYST_SCHEDULE_STATE', () => {
     expect(stateRoot({ CATALYST_SCHEDULE_STATE: '/x/y' }, '/home/u')).toBe('/x/y');
     expect(stateRoot({}, '/home/u')).toBe(path.join('/home/u', '.cache', 'catalyst', 'schedule'));
@@ -87,8 +87,8 @@ describe('FsScheduleSource', () => {
     fs.writeFileSync(path.join(root, dir, `${id}.yaml`), yaml(id));
   };
 
-  // @req FR:scheduling/file.@yaml
-  // @req FR:scheduling/tick.input
+  // @req FR:playbook-triggers/config.@yaml
+  // @req FR:playbook-triggers/tick.input
   it('loads user-scope and registered repo schedules', () => {
     const repo = path.join(tmp, 'repo');
     const user = path.join(tmp, 'user');
@@ -103,7 +103,7 @@ describe('FsScheduleSource', () => {
     expect(r.schedules[1].root).toBe(repo);
   });
 
-  // @req FR:scheduling/file.default-branch
+  // @req FR:playbook-triggers/config.default-branch
   it('skips repo schedules off the default branch and says so', () => {
     const repo = path.join(tmp, 'repo');
     mk(repo, 'a');
@@ -112,7 +112,7 @@ describe('FsScheduleSource', () => {
     expect(r.warnings.join()).toMatch(/default branch/);
   });
 
-  // @req FR:scheduling/file.invalid
+  // @req FR:playbook-triggers/config.invalid
   it('keeps valid schedules when one file is invalid', () => {
     const repo = path.join(tmp, 'repo');
     mk(repo, 'a');
@@ -140,7 +140,7 @@ describe('FsScheduleSource', () => {
 
 describe('isDefaultBranch', () => {
   const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' });
-  // @req FR:scheduling/file.default-branch
+  // @req FR:playbook-triggers/config.default-branch
   it('is true on main and false on another branch', () => {
     git(tmp, 'init', '-q', '-b', 'main');
     git(tmp, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x');
@@ -163,7 +163,7 @@ describe('NodeProcess', () => {
     expect(r.stdout).toContain('hi');
   });
 
-  // @req FR:scheduling/worker.timeout
+  // @req FR:playbook-triggers/worker.timeout
   it('kills the whole tree on timeout', async () => {
     const marker = path.join(tmp, 'alive');
     const child = `setTimeout(()=>require("fs").writeFileSync(${JSON.stringify(marker)},"x"),1500)`;
@@ -201,7 +201,7 @@ describe('NodeProcess', () => {
 });
 
 describe('env and commands', () => {
-  // @req FR:scheduling/tick.env
+  // @req FR:playbook-triggers/tick.env
   it('parses KEY=VALUE lines, comments, quotes, and export', () => {
     expect(parseEnvFile('# c\nA=1\nexport B="two words"\nC=\'x\'\n\nbad line\n')).toEqual({ A: '1', B: 'two words', C: 'x' });
   });
@@ -215,7 +215,7 @@ describe('env and commands', () => {
     expect(env).toEqual({ PATH: '/bin', HOME: '/h', GH_TOKEN: 'abc' });
   });
 
-  // @req FR:scheduling/tick.env-mode
+  // @req FR:playbook-triggers/tick.env-mode
   (process.platform === 'win32' ? it.skip : it)('ignores an env file others can read and warns', () => {
     const file = path.join(tmp, 'env');
     fs.writeFileSync(file, 'GH_TOKEN=abc\n');
@@ -237,8 +237,8 @@ describe('env and commands', () => {
 
   const cmds = buildCommands({ node: '/n', cli: '/cli.js', envFile: '/none', base: { PATH: '/bin' }, platform: 'darwin' });
 
-  // @req FR:scheduling/tick.start.inputs
-  // @req FR:scheduling/tick.start.cwd
+  // @req FR:playbook-triggers/tick.start.inputs
+  // @req FR:playbook-triggers/tick.start.cwd
   it('builds the catalyst run command with inputs and the repo cwd', () => {
     const spec = cmds.playbook(sched({ run: { playbook: 'pb', inputs: { a: '1', b: 'x y' } } }));
     expect(spec).toMatchObject({ file: '/n', cwd: '/repo', timeoutMs: 3600_000 });
@@ -250,7 +250,7 @@ describe('env and commands', () => {
     expect(spec.cwd).toBe('/work/x');
   });
 
-  // @req FR:scheduling/tick.gate
+  // @req FR:playbook-triggers/tick.check
   it('runs a gate script by extension, from the repo, with the gate timeout', () => {
     const g = (script: string, timeout?: string) => cmds.gate(sched({ gate: { script, timeout } }))!;
     expect(g('.xe/g.sh')).toMatchObject({ file: 'bash', args: ['.xe/g.sh'], cwd: '/repo', timeoutMs: 30_000 });
@@ -268,7 +268,7 @@ describe('env and commands', () => {
     expect(cmds.gate(sched())).toBeUndefined();
   });
 
-  // @req FR:scheduling/worker.@cli
+  // @req FR:playbook-triggers/worker.@cli
   it('builds the internal worker command', () => {
     const spec = cmds.worker(sched(), 'job@k', 42);
     expect(spec.args).toEqual(['/cli.js', 'schedule', 'exec', 'job', '--scope', 'repo-x', '--key', 'job@k', '--slot', '42']);
@@ -276,7 +276,7 @@ describe('env and commands', () => {
 });
 
 describe('Registry', () => {
-  // @req FR:scheduling/install.register
+  // @req FR:playbook-triggers/install.register
   it('registers and unregisters checkouts without duplicates', () => {
     const r = new Registry(path.join(tmp, 'schedule.json'));
     expect(r.roots()).toEqual([]);
@@ -290,7 +290,7 @@ describe('Registry', () => {
 });
 
 describe('FsStore lock safety', () => {
-  // @req FR:scheduling/tick.concurrency.owner
+  // @req FR:playbook-triggers/tick.concurrency.owner
   it('clears only a lock the caller owns', () => {
     const store = new FsStore(tmp);
     store.setLock('s', 'a', { pid: 1, key: 'new', started: 5 });
@@ -302,7 +302,7 @@ describe('FsStore lock safety', () => {
     expect(store.lock('s', 'a')).toBeUndefined();
   });
 
-  // @req FR:scheduling/tick.concurrency.stale
+  // @req FR:playbook-triggers/tick.concurrency.stale
   it('reads a torn lock file as a dead run and lets the owner-less clear remove it', () => {
     const store = new FsStore(tmp);
     fs.mkdirSync(path.join(tmp, 's', 'locks'), { recursive: true });
@@ -315,7 +315,7 @@ describe('FsStore lock safety', () => {
 
 describe('checkoutRoot', () => {
   const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' });
-  // @req FR:scheduling/install.register
+  // @req FR:playbook-triggers/install.register
   it('resolves a linked worktree to the main checkout', () => {
     const main = fs.realpathSync(tmp);
     git(main, 'init', '-q', '-b', 'main');
@@ -342,7 +342,7 @@ describe('checkoutRoot', () => {
 });
 
 describe('FsScheduleSource unreadable files', () => {
-  // @req FR:scheduling/file.invalid
+  // @req FR:playbook-triggers/config.invalid
   it('reports an unreadable schedule file and keeps loading the rest', () => {
     const user = path.join(tmp, 'user');
     fs.mkdirSync(path.join(user, 'broken.yaml'), { recursive: true });

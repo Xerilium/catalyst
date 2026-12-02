@@ -1,19 +1,19 @@
 /**
  * Schedule file parsing and validation.
  *
- * @req FR:scheduling/file.@yaml
- * @req FR:scheduling/file.input
- * @req FR:scheduling/file.id
- * @req FR:scheduling/file.invalid
- * @req FR:scheduling/file.triggers
- * @req FR:scheduling/file.triggers.unknown
- * @req FR:scheduling/file.gate
- * @req FR:scheduling/file.gate.timeout
- * @req FR:scheduling/file.script-path
- * @req FR:scheduling/file.secrets
- * @req FR:scheduling/file.ai-gate
- * @req FR:scheduling/file.output
- * @req FR:scheduling/slots.every.minimum
+ * @req FR:playbook-triggers/config.@yaml
+ * @req FR:playbook-triggers/config.input
+ * @req FR:playbook-triggers/config.id
+ * @req FR:playbook-triggers/config.invalid
+ * @req FR:playbook-triggers/config.triggers
+ * @req FR:playbook-triggers/config.triggers.unknown
+ * @req FR:playbook-triggers/config.check
+ * @req FR:playbook-triggers/config.check.timeout
+ * @req FR:playbook-triggers/config.script-path
+ * @req FR:playbook-triggers/config.secrets
+ * @req FR:playbook-triggers/config.ai-check
+ * @req FR:playbook-triggers/config.output
+ * @req FR:playbook-triggers/trigger.every.minimum
  */
 
 import * as path from 'path';

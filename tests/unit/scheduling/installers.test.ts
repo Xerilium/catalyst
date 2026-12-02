@@ -14,8 +14,8 @@ const ctx = (platform: NodeJS.Platform): InstallContext => ({
 });
 
 describe('renderEntry', () => {
-  // @req FR:scheduling/install.entry
-  // @req FR:scheduling/install.entry.macos
+  // @req FR:playbook-triggers/install.entry
+  // @req FR:playbook-triggers/install.entry.macos
   it('renders a launchd agent that runs tick every 300 seconds', () => {
     const e = renderEntry(ctx('darwin'));
     expect(e.path).toBe('/Users/u/Library/LaunchAgents/com.xerilium.catalyst.schedule.plist');
@@ -34,7 +34,7 @@ describe('renderEntry', () => {
     expect(e.content).toContain('/a&amp;b/&lt;c&gt;.js');
   });
 
-  // @req FR:scheduling/install.entry.linux
+  // @req FR:playbook-triggers/install.entry.linux
   it('renders one crontab line every five minutes', () => {
     const e = renderEntry(ctx('linux'));
     expect(e.content.trim().split('\n')).toHaveLength(2); // marker comment + the line
@@ -45,7 +45,7 @@ describe('renderEntry', () => {
     expect(e.content).not.toContain('/dev/null');
   });
 
-  // @req FR:scheduling/install.entry.windows
+  // @req FR:playbook-triggers/install.entry.windows
   it('renders a Task Scheduler command that starts when available', () => {
     const e = renderEntry(ctx('win32'));
     expect(e.content).toContain('Register-ScheduledTask');
@@ -57,7 +57,7 @@ describe('renderEntry', () => {
 });
 
 describe('installPlan', () => {
-  // @req FR:scheduling/install.entry
+  // @req FR:playbook-triggers/install.entry
   it('plans file write and launchctl on macOS', () => {
     const plan = installPlan(ctx('darwin'));
     expect(plan.commands.map((c) => c.file)).toEqual(['launchctl']);
@@ -79,7 +79,7 @@ import * as path from 'path';
 import { applyInstall } from '../../../src/scheduling/installers';
 
 describe('applyInstall', () => {
-  // @req FR:scheduling/install.idempotent
+  // @req FR:playbook-triggers/install.idempotent
   it('removes the plist when launchctl bootstrap fails, so a retry installs again', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-home-'));
     try {
@@ -95,7 +95,7 @@ describe('applyInstall', () => {
     }
   });
 
-  // @req FR:scheduling/install.idempotent
+  // @req FR:playbook-triggers/install.idempotent
   it('restores the previous plist and reloads it when an upgrade fails to bootstrap', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sched-home-'));
     try {

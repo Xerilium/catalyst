@@ -3,7 +3,7 @@
  *
  * Portable: imports nothing outside `src/scheduling/`.
  *
- * @req NFR:scheduling/portable
+ * @req NFR:playbook-triggers/portable
  * @req FR:scheduling/$schedule
  * @req FR:scheduling/$ledger-event
  */

@@ -1,29 +1,29 @@
 /**
  * Schedule command implementation.
  *
- * @req FR:scheduling/cli.@cli
- * @req FR:scheduling/cli.list
- * @req FR:scheduling/cli.status
- * @req FR:scheduling/cli.explain
- * @req FR:scheduling/cli.run
- * @req FR:scheduling/cli.run.stop
- * @req FR:scheduling/cli.pause
- * @req FR:scheduling/cli.pause.resume
- * @req FR:scheduling/cli.pause.all
- * @req FR:scheduling/cli.json
- * @req FR:scheduling/cli.unknown
- * @req FR:scheduling/cli.scope
- * @req FR:scheduling/cli.scope.pick
- * @req FR:scheduling/tick.@cli
- * @req FR:scheduling/worker.@cli
- * @req FR:scheduling/install.@cli
- * @req FR:scheduling/install.approval
- * @req FR:scheduling/install.approval.no-tty
- * @req FR:scheduling/install.idempotent
- * @req FR:scheduling/install.uninstall
- * @req FR:scheduling/install.uninstall.all
- * @req FR:scheduling/install.doctor
- * @req FR:scheduling/install.doctor.stale
+ * @req FR:playbook-triggers/cli.@cli
+ * @req FR:playbook-triggers/cli.list
+ * @req FR:playbook-triggers/cli.status
+ * @req FR:playbook-triggers/cli.explain
+ * @req FR:playbook-triggers/cli.run
+ * @req FR:playbook-triggers/cli.run.stop
+ * @req FR:playbook-triggers/cli.pause
+ * @req FR:playbook-triggers/cli.pause.resume
+ * @req FR:playbook-triggers/cli.pause.all
+ * @req FR:playbook-triggers/cli.json
+ * @req FR:playbook-triggers/cli.unknown
+ * @req FR:playbook-triggers/cli.scope
+ * @req FR:playbook-triggers/cli.scope.pick
+ * @req FR:playbook-triggers/tick.@cli
+ * @req FR:playbook-triggers/worker.@cli
+ * @req FR:playbook-triggers/install.@cli
+ * @req FR:playbook-triggers/install.approval
+ * @req FR:playbook-triggers/install.approval.no-tty
+ * @req FR:playbook-triggers/install.idempotent
+ * @req FR:playbook-triggers/install.uninstall
+ * @req FR:playbook-triggers/install.uninstall.all
+ * @req FR:playbook-triggers/install.doctor
+ * @req FR:playbook-triggers/install.doctor.stale
  */
 
 import * as fs from 'fs';

@@ -1,7 +1,7 @@
 /**
  * Default-branch check for repo schedules.
  *
- * @req FR:scheduling/file.default-branch
+ * @req FR:playbook-triggers/config.default-branch
  */
 
 import { execFileSync } from 'child_process';

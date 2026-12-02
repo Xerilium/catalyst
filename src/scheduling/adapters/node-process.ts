@@ -1,7 +1,7 @@
 /**
  * Process port backed by Node child processes. Kills the whole tree on timeout.
  *
- * @req FR:scheduling/worker.timeout
+ * @req FR:playbook-triggers/worker.timeout
  */
 
 import { spawn, spawnSync } from 'child_process';

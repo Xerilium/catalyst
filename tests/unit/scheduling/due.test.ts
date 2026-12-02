@@ -14,15 +14,15 @@ const hours = (xs: { slot: number }[]) => xs.map((x) => new Date(x.slot).toISOSt
 const first = t('2026-11-19T00:00:00Z');
 
 describe('computeDue', () => {
-  // @req FR:scheduling/due.key
-  // @req FR:scheduling/due.input
-  // @req FR:scheduling/due.output
+  // @req FR:playbook-triggers/catchup.dedupe
+  // @req FR:playbook-triggers/catchup.input
+  // @req FR:playbook-triggers/catchup.output
   it('keys each run {id}@{slot}', () => {
     const r = computeDue({ schedule: sched(), now: t('2026-11-19T10:02:00Z'), firstTick: first, events: [] });
     expect(r.due[0].key).toBe('job@2026-11-19T10:00:00.000Z');
   });
 
-  // @req FR:scheduling/due.grace.on-time
+  // @req FR:playbook-triggers/catchup.grace.on-time
   it('runs a slot inside the five-minute grace under every catch-up value', () => {
     for (const catchUp of ['none', 'latest', 'all'] as const) {
       const r = computeDue({ schedule: sched({ catchUp }), now: t('2026-11-19T10:05:00Z'), firstTick: first, events: [] });
@@ -30,8 +30,8 @@ describe('computeDue', () => {
     }
   });
 
-  // @req FR:scheduling/due.grace
-  // @req FR:scheduling/due.catch-up.latest
+  // @req FR:playbook-triggers/catchup.grace
+  // @req FR:playbook-triggers/catchup.policy.latest
   it('runs only the newest missed slot under latest', () => {
     const r = computeDue({ schedule: sched(), now: t('2026-11-19T10:07:00Z'), firstTick: first, events: [] });
     expect(hours(r.due)).toEqual(['10']);
@@ -44,28 +44,28 @@ describe('computeDue', () => {
     expect(hours(r.missed)).toEqual(['05', '06', '07', '08', '09']);
   });
 
-  // @req FR:scheduling/due.catch-up.all
+  // @req FR:playbook-triggers/catchup.policy.all
   it('runs every missed slot oldest first under all', () => {
     const r = computeDue({ schedule: sched({ catchUp: 'all' }), now: t('2026-11-19T10:07:00Z'), firstTick: first, events: [] });
     expect(hours(r.due)).toEqual(['05', '06', '07', '08', '09', '10']);
     expect(r.missed).toEqual([]);
   });
 
-  // @req FR:scheduling/due.catch-up.none
-  // @req FR:scheduling/due.catch-up.missed
+  // @req FR:playbook-triggers/catchup.policy.none
+  // @req FR:playbook-triggers/catchup.policy.record
   it('runs no missed slot under none and reports each one', () => {
     const r = computeDue({ schedule: sched({ catchUp: 'none' }), now: t('2026-11-19T10:07:00Z'), firstTick: first, events: [] });
     expect(r.due).toEqual([]);
     expect(hours(r.missed)).toEqual(['05', '06', '07', '08', '09', '10']);
   });
 
-  // @req FR:scheduling/due.max-age
+  // @req FR:playbook-triggers/catchup.max-age
   it('ignores slots older than max-age', () => {
     const r = computeDue({ schedule: sched({ maxAgeMs: 2 * 3600_000 }), now: t('2026-11-19T10:07:00Z'), firstTick: first, events: [] });
     expect(hours(r.missed)).toEqual(['09']);
   });
 
-  // @req FR:scheduling/due.first-tick
+  // @req FR:playbook-triggers/catchup.first-tick
   it('does not run slots before the first tick', () => {
     const r = computeDue({ schedule: sched({ catchUp: 'all' }), now: t('2026-11-19T10:02:00Z'), firstTick: t('2026-11-19T09:30:00Z'), events: [] });
     expect(hours(r.due)).toEqual(['10']);
@@ -79,7 +79,7 @@ describe('computeDue', () => {
     expect(old.due).toEqual([]);
   });
 
-  // @req FR:scheduling/due.dedupe
+  // @req FR:playbook-triggers/catchup.dedupe
   it('skips keys already done, skipped, or missed', () => {
     const events = [ev('done', '2026-11-19T10:00:00Z'), ev('skip', '2026-11-19T09:00:00Z'), ev('missed', '2026-11-19T08:00:00Z')];
     const r = computeDue({ schedule: sched({ catchUp: 'all' }), now: t('2026-11-19T10:02:00Z'), firstTick: first, events });
@@ -91,7 +91,7 @@ describe('computeDue', () => {
     expect(hours(r.due)).toEqual(['10']);
   });
 
-  // @req FR:scheduling/worker.retry
+  // @req FR:playbook-triggers/worker.retry
   it('retries a failed key after the backoff with the next attempt', () => {
     const events = [ev('failed', '2026-11-19T10:00:00Z', '2026-11-19T10:03:00Z')];
     const wait = computeDue({ schedule: sched(), now: t('2026-11-19T10:05:00Z'), firstTick: t('2026-11-19T09:30:00Z'), events });
@@ -110,7 +110,7 @@ describe('computeDue', () => {
     expect(r.due).toEqual([]);
   });
 
-  // @req FR:scheduling/worker.retry.on
+  // @req FR:playbook-triggers/worker.retry.on
   it('retries only the listed causes', () => {
     const s = sched({ retry: { max: 2, backoffMs: 300_000, on: ['timeout'] } });
     const failed = computeDue({ schedule: s, now: t('2026-11-19T10:30:00Z'), firstTick: t('2026-11-19T09:30:00Z'), events: [ev('failed', '2026-11-19T10:00:00Z', '2026-11-19T10:01:00Z')] });

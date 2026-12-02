@@ -1,10 +1,10 @@
 /**
  * Schedule source: user-scope folder plus every registered repo's `.xe/schedules`.
  *
- * @req FR:scheduling/file.@yaml
- * @req FR:scheduling/file.default-branch
- * @req FR:scheduling/file.invalid
- * @req FR:scheduling/tick.input
+ * @req FR:playbook-triggers/config.@yaml
+ * @req FR:playbook-triggers/config.default-branch
+ * @req FR:playbook-triggers/config.invalid
+ * @req FR:playbook-triggers/tick.input
  */
 
 import { createHash } from 'crypto';

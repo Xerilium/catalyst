@@ -1,12 +1,12 @@
 /**
  * OS heartbeat entries: one launchd agent, crontab line, or scheduled task that runs `catalyst schedule tick`.
  *
- * @req FR:scheduling/install.entry
- * @req FR:scheduling/install.entry.macos
- * @req FR:scheduling/install.entry.linux
- * @req FR:scheduling/install.entry.windows
- * @req FR:scheduling/install.idempotent
- * @req FR:scheduling/install.uninstall
+ * @req FR:playbook-triggers/install.entry
+ * @req FR:playbook-triggers/install.entry.macos
+ * @req FR:playbook-triggers/install.entry.linux
+ * @req FR:playbook-triggers/install.entry.windows
+ * @req FR:playbook-triggers/install.idempotent
+ * @req FR:playbook-triggers/install.uninstall
  */
 
 import { execFileSync } from 'child_process';
