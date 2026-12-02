@@ -253,15 +253,15 @@ Developer needs spec guidance on how to shape features so that every feature has
   - **FR:shaping.id.area** (P2): The area prefix MUST name the product area, such as `app`, `auth`, `config`, `design`, `devops`, `error`, `legal`, `perf`, `portal`, `security`, `view`, or `web`
     - **FR:shaping.id.area.reuse** (P2): AI Agent MUST reuse an area already in the feature inventory before it adds a new area
   - **FR:shaping.id.subject** (P2): The subject suffix MUST name the feature's one purpose, such as `devops-build`, `legal-gdpr`, or `config-settings`
-  - **FR:shaping.id.consistent** (P2): AI Agent MUST use one order for IDs that share words, either `foo-*` or `*-foo`
+  - **FR:shaping.id.consistent** (P2): AI Agent MUST use one word order for each concept across all feature IDs, either `foo-*` or `*-foo`
   - **FR:shaping.id.single** (P3): AI Agent MAY use a single-word ID when its area holds only one feature
 - **FR:shaping.purpose** (P2): AI Agent MUST give each feature one distinct goal
   - **FR:shaping.purpose.split** (P2): AI Agent MUST split features by purpose, not by layer
-  - **FR:shaping.purpose.narrow** (P2): AI Agent MUST keep each feature narrower than a whole area
+  - **FR:shaping.purpose.narrow** (P2): AI Agent MUST scope each feature to less than a whole area
 - **FR:shaping.folder** (P2): AI Agent MUST group an area that will hold many items in a folder of features, such as `components/`
   > - @req FR:spec.@file.nesting
 - **FR:shaping.now** (P2): AI Agent MUST define only what the feature needs now
-  - **FR:shaping.now.no-guess** (P2): AI Agent MUST specify only detail it can ground in evidence
+  - **FR:shaping.now.no-guess** (P2): AI Agent MUST specify only detail grounded in evidence
   - **FR:shaping.now.waves** (P2): AI Agent MUST define in a wave only what the wave goal needs
     - Rationale: Later waves get defined when work reaches them.
 - **FR:shaping.principles** (P2): AI Agent MUST put principles that apply to the whole product in `.xe/product.md`, not in a feature

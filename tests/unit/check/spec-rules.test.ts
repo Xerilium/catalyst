@@ -172,8 +172,15 @@ describe('spec.sections', () => {
 
   // @req FR:cli-check/spec.sections
   it('does not require a Data Model section', () => {
-    const i = SECTIONS.indexOf('## Data Model');
-    const sections = [...SECTIONS.slice(0, i), ...SECTIONS.slice(i + 2)];
+    const sections = [
+      '## Purpose',
+      'Mission.',
+      '## Scenarios',
+      '## Architecture Constraints',
+      'None.',
+      '## External Dependencies',
+      'None.',
+    ];
     expect(run('spec.sections', spec(scenario(), { sections }))).toEqual([]);
   });
 
