@@ -20,7 +20,7 @@ Create or update feature specifications.
      - Never add scenario, FR, or capability detail to Purpose
    - Q2: **Dependencies** — confirm upstream feature dependencies
      - Prevent reverse dependencies (NEVER list downstream consumers)
-   - Q3: **Data Model precision** (skip if no entities; omit the `## Data Model` section when the feature has no real data) — identify likely entities, list names, and ask how detailed they want to be in the spec. Recommend based on criticality/exposure. Options:
+   - Q3: **Data Model precision** (skip if no entities) — identify likely entities, list names, and ask how detailed they want to be in the spec. Recommend based on criticality/exposure. Options:
      - **Precise** — Exact names, all fields, allowed/defaults, validation, relationships locked. Use when entities are load-bearing or external callers depend on the exact shape.
      - **Standard** — Exact names, key fields and constraints; descriptions and validation where they aid understanding. Use for typical features.
      - **Logical** — Descriptive names, high-level shapes only. Use for internal scaffolding or exploratory designs.
