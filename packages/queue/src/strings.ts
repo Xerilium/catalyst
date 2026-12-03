@@ -31,6 +31,6 @@ export function reasonOf(action: Action, blocker: string, ctx: { ci: string; unr
     case 'publish': return `Pending review has ${ctx.reviewComments} comment${ctx.reviewComments === 1 ? '' : 's'}.`;
     case 'signoff': return cap(words(plainWords(blocker.replace(/^Sign-off:\s*/i, '')) || 'Sign-off thread waits on you.', 9));
     case 'validate': return 'Live check needed.';
-    default: return cap(words(plainWords(blocker) || 'Needs your decision.', 9));
+    default: return cap(words(plainWords(blocker) || 'Your decision is due.', 9));
   }
 }

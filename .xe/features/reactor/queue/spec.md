@@ -67,7 +67,7 @@ Project Maintainer needs to see only the PRs that wait on them so that no unrevi
 
 Project Maintainer needs to see why a PR is missing from the queue so that a missing PR is a known count, not a mystery.
 
-- **FR:hidden.live** (P2): Queue MUST list a PR that needs live validation in `pendingLive` and not in `rows`
+- **FR:hidden.live** (P2): Queue MUST list a PR that awaits live validation in `pendingLive` and not in `rows`
 - **FR:hidden.stalled** (P2): Queue MUST count in `stalled` each PR held by `none` that has a failing check, a merge conflict, or a thread that waits for a reply, when no agent report or active agent works on it
 - **FR:hidden.count** (P2): Queue MUST count every PR read and not shown in `hidden`, a stalled PR included
 

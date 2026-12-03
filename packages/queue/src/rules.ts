@@ -171,7 +171,7 @@ const isSpecPath = (p: string) => p.startsWith('.xe/') || /(^|\/)spec\.md$/.test
 export const specLinesOf = (pr: QueueFacts): number | null => (pr.files ? pr.files.filter((f) => isSpecPath(f.path)).reduce((n, f) => n + (f.additions || 0) + (f.deletions || 0), 0) : null);
 
 /** Labels or body that ask for live validation. */
-export const needsLive = (pr: QueueFacts): boolean =>
+export const awaitsLive = (pr: QueueFacts): boolean =>
   /^\s{0,3}#{1,6}\s.*(live )?validat/im.test(pr.body ?? '') && /^\s*(?:\d+[.)]|[-*+])\s+/m.test(pr.body ?? '');
 
 /** The owner's own words in a thread that ask an agent to wait, or undefined. One reading for the state and the action. */
@@ -191,7 +191,7 @@ export function signoffThreads(pr: QueueFacts, ctx: RuleCtx): PrThread[] {
  * @req FR:reactor/queue/list.action
  */
 export function nextActionOf(pr: QueueFacts, ctx: RuleCtx, group: PrGroup): Action | null {
-  if (group === 'pending' && needsLive(pr) && !pr.draft && same(pr.author, ctx.user)) return 'validate';
+  if (group === 'pending' && awaitsLive(pr) && !pr.draft && same(pr.author, ctx.user)) return 'validate';
   if (signoffThreads(pr, ctx).length) return 'signoff';
   const rv = pr.pendingReview;
   if (rv && (rv.body.trim() || rv.comments.length)) return 'publish';
@@ -218,19 +218,22 @@ export function scoreOf(action: Action | null, specLines: number | null | undefi
 }
 export const minutesOf = (action: Action | null, specLines: number | null | undefined, p: PrPolicy): number => Math.floor(scoreOf(action, specLines, p));
 
-export interface Rankable { score: number; repo: string; project: string; createdAt: string; url: string }
+export interface Rankable { score: number; unknown?: boolean; repo: string; project: string; createdAt: string; url: string }
 /**
  * Lowest score first, then project order, first repos, oldest. @req FR:reactor/queue/list.order
  * @req FR:reactor/queue/list.order
  * @req FR:reactor/queue/list.order.tie
  */
 export function compareRank(a: Rankable, b: Rankable, p: PrPolicy): number {
-  if (a.score !== b.score) return a.score < b.score ? -1 : 1;
+  // Owner minutes are whole minutes; at equal minutes unknown spec lines sort last, then the tiebreaks apply.
+  const m = Math.floor(a.score) - Math.floor(b.score);
+  if (m) return m < 0 ? -1 : 1;
+  if (!!a.unknown !== !!b.unknown) return a.unknown ? 1 : -1;
   const at = (x: string) => { const i = p.projects.findIndex((pj) => pj.name === x); return i < 0 ? p.projects.length : i; };
   const d = at(a.project) - at(b.project);
   if (d) return d;
   const first = (r: string) => Number(!p.firstRepos.some((f) => same(f, r.split('/')[1] ?? '')));
   const f = first(a.repo) - first(b.repo);
   if (f) return f;
-  return (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || a.url.localeCompare(b.url);
+  return (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || a.score - b.score || a.url.localeCompare(b.url);
 }

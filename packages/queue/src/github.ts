@@ -112,6 +112,15 @@ export function statusesOf(list: Node[]): PrCheck[] {
 const isRateLimit = (status: number, h: (n: string) => string | null): boolean => status === 429 || (status === 403 && (h('x-ratelimit-remaining') === '0' || !!h('retry-after')));
 
 /**
+ * A 403 whose body names a secondary (abuse) rate limit, which GitHub may send with no rate-limit headers.
+ * @req FR:reactor/queue/arch.read.limit.signal
+ */
+const secondaryLimit = async (res: { ok: boolean; status: number; json(): Promise<unknown> }): Promise<boolean> => {
+  if (res.status !== 403) return false;
+  try { return /secondary rate limit|abuse detection/i.test(String(((await res.json()) as Node)?.message ?? '')); } catch { return false; }
+};
+
+/**
  * A GraphQL answer that carries a rate limit error is a rate limit.
  * @req FR:reactor/queue/arch.read.limit.signal
  */
@@ -136,20 +145,24 @@ export class GitHub {
       await new Promise((r) => setTimeout(r, this.retryMs * (attempt + 1)));
     }
     const h = (n: string) => res.headers?.get(n) ?? null;
-    if (isRateLimit(res.status, h)) throw this.limited(h);
+    if (isRateLimit(res.status, h) || (await secondaryLimit(res))) throw this.limited(h);
     // The status is safe to report; the request headers are not.
     if (!res.ok) throw new Error(`GitHub request failed (${res.status}).`);
     return res.json();
   }
 
   /**
- * The reset time from `Retry-After` (seconds) or `X-RateLimit-Reset` (epoch seconds); a quarter hour when neither is sent.
- * @req FR:reactor/queue/trust.limit.reset
- */
+   * The reset time from `Retry-After` (seconds or an HTTP date) or `X-RateLimit-Reset` (epoch seconds), never before now; a quarter hour when neither is sent.
+   * @req FR:reactor/queue/trust.limit.reset
+   */
   private limited(h: (n: string) => string | null): RateLimitError {
-    const after = Number(h('retry-after'));
+    const now = Date.now();
+    const raw = h('retry-after');
+    const after = Number(raw);
+    const dated = raw && !(after > 0) ? Date.parse(raw) : NaN;
     const reset = Number(h('x-ratelimit-reset'));
-    return new RateLimitError(new Date(after > 0 ? Date.now() + after * 1000 : reset > 0 ? reset * 1000 : Date.now() + 15 * 60_000));
+    const at = after > 0 ? now + after * 1000 : dated > 0 ? dated : reset > 0 ? reset * 1000 : now + 15 * 60_000;
+    return new RateLimitError(new Date(Math.max(at, now)));
   }
 
   async login(): Promise<string> {
@@ -267,7 +280,8 @@ export async function readFactsLight(gh: GitHub, user: string, owners: string[],
   await pool(light, 8, async (f) => { detailed.push({ ...(await gh.detail(f)), nodeId: f.nodeId }); });
   const kept = detailed.filter(keep);
   let full = new Map<string, QueueFacts>();
-  try { full = await gh.hydrate(kept.map((k) => k.nodeId)); } catch (e) { if (!(e instanceof RateLimitError)) throw e; }
+  // A rate limit stops the whole read, so the caller keeps its last good list and shows the reset time.
+  full = await gh.hydrate(kept.map((k) => k.nodeId));
   const out: QueueFacts[] = detailed.map((d) => {
     const f = full.get(d.url.toLowerCase());
     // Keep the REST head and reviews; the full read adds threads, comments, files, and the pending review.

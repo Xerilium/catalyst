@@ -210,10 +210,31 @@ describe('readFactsLight', () => {
     expect(qs[0]).toContain('user:o1 user:o2');
     expect(qs[1]).toContain('user:o1 user:o2');
   });
-  it('keeps the kept PRs when hydration is rate limited', async () => {
+  // @req FR:reactor/queue/trust.limit
+  it('stops the read when hydration is rate limited, so no degraded list is cached', async () => {
     const { f } = fakeRest(2);
     const limited: Fetch = async (u, i) => (u.endsWith('/graphql') ? { ok: false, status: 429, headers: hdr({ 'retry-after': '60' }), json: async () => ({}) } : f(u, i));
-    const facts = await readFactsLight(new GitHub('t', limited), 'me', [], () => true);
-    expect(facts).toHaveLength(2);
+    await expect(readFactsLight(new GitHub('t', limited), 'me', [], () => true)).rejects.toBeInstanceOf(RateLimitError);
+  });
+  // @req FR:reactor/queue/arch.read.limit.signal
+  it('treats a 403 that names a secondary rate limit as a rate limit', async () => {
+    const f: Fetch = async () => ({ ok: false, status: 403, headers: hdr({}), json: async () => ({ message: 'You have exceeded a secondary rate limit.' }) });
+    await expect(new GitHub('t', f).login()).rejects.toBeInstanceOf(RateLimitError);
+  });
+  // @req FR:reactor/queue/trust.limit.reset
+  it('reads Retry-After as an HTTP date and never reports a time before now', async () => {
+    const at = new Date(Date.now() + 120_000).toUTCString();
+    const f: Fetch = async () => ({ ok: false, status: 429, headers: hdr({ 'retry-after': at }), json: async () => ({}) });
+    const e = await new GitHub('t', f).login().catch((x) => x);
+    expect(e.resetAt.getTime()).toBeGreaterThan(Date.now() + 60_000);
+    const past: Fetch = async () => ({ ok: false, status: 429, headers: hdr({ 'x-ratelimit-reset': '1' }), json: async () => ({}) });
+    expect((await new GitHub('t', past).login().catch((x) => x)).resetAt.getTime()).toBeGreaterThanOrEqual(Date.now() - 50);
+  });
+  // @req FR:reactor/queue/arch.read.retry
+  it('retries a 503 and gives up after two retries', async () => {
+    let n = 0;
+    const f: Fetch = async () => { n++; return { ok: false, status: 503, headers: hdr({}), json: async () => ({}) }; };
+    await expect(new GitHub('t', f, 1).login()).rejects.toThrow('503');
+    expect(n).toBe(3);
   });
 });

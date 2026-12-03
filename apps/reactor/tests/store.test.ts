@@ -79,6 +79,17 @@ describe('store', () => {
     await s.get(); await s.idle();
     expect((await s.get()).rows).toHaveLength(3);
   });
+  // @req FR:reactor/app/fresh.cache.keep
+  it('waits one interval after a failed read before reading again in the background', async () => {
+    const c = clock();
+    const read = vi.fn(async () => { if (read.mock.calls.length > 1) throw new Error('boom'); return list(3); });
+    const s = createStore({ read, ttlMs: 10, now: c.now });
+    await s.get(); c.tick(100);
+    await s.get(); await s.idle(); await s.get(); await s.idle();
+    expect(read).toHaveBeenCalledTimes(2);
+    c.tick(11); await s.get(); await s.idle();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
   it('shares one read between concurrent callers', async () => {
     const read = vi.fn(async () => list(1));
     const s = createStore({ read, ttlMs: 1000, now: clock().now });

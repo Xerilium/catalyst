@@ -27,6 +27,8 @@ export interface Store {
 export function createStore({ read, ttlMs, now, seed, save }: { read: () => Promise<QueueList>; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void }): Store {
   let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;
   let inflight: Promise<QueueList> | undefined;
+  /** When the last read failed for a reason other than a rate limit; background reads wait one ttl after it. */
+  let failedAt = Number.NEGATIVE_INFINITY;
   let limit: { until: number; message: string } | undefined;
   const subs = new Set<() => void>();
   const limited = () => (limit && now() < limit.until ? limit : undefined);
@@ -40,6 +42,7 @@ export function createStore({ read, ttlMs, now, seed, save }: { read: () => Prom
     try {
       const list = await read();
       limit = undefined;
+      failedAt = Number.NEGATIVE_INFINITY;
       const changed = !last || JSON.stringify({ ...last.list, at: '', limitedUntil: '' }) !== JSON.stringify({ ...list, at: '', limitedUntil: '' }) || !!last.list.limitedUntil;
       last = { list, at: now() };
       try { save?.(list); } catch { /* a failed save never hides a good list */ }
@@ -52,6 +55,7 @@ export function createStore({ read, ttlMs, now, seed, save }: { read: () => Prom
         for (const fn of subs) fn();
         if (last) return view(last.list);
       }
+      failedAt = now();
       throw e;
     }
   })().finally(() => { inflight = undefined; }));
@@ -59,7 +63,7 @@ export function createStore({ read, ttlMs, now, seed, save }: { read: () => Prom
   return {
     async get() {
       if (!last) return run();
-      if (now() - last.at > ttlMs) run().catch(() => undefined);
+      if (now() - last.at > ttlMs && now() - failedAt > ttlMs) run().catch(() => undefined);
       return view(last.list);
     },
     refresh: run,
