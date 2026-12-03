@@ -335,11 +335,11 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
 - **FR:sweep.subagent.stall** (P2): Command MUST stop a subagent with no activity for 45 minutes
   - **FR:sweep.subagent.stall.retry** (P2): Command MUST retry a stalled PR once from its breadcrumb
   - **FR:sweep.subagent.stall.stalled** (P2): Command MUST report a PR as `Stalled` when its retry fails or stalls
+    - **FR:sweep.subagent.stalled.decide** (P2): Command MUST report a `Stalled` PR as `Decide` with the next action to review it by hand
+  - **FR:sweep.subagent.stall.reclaim** (P2): Command MUST claim a stalled PR again with the WIP label before retrying it
 - **FR:sweep.subagent.breadcrumb** (P2): Command MUST write a per-PR breadcrumb state file outside the pass worktree
-- **FR:sweep.subagent.breadcrumb.read** (P2): Command MUST read a breadcrumb only when its head SHA matches the current PR head
-- **FR:sweep.subagent.breadcrumb.delete** (P2): Command MUST delete a breadcrumb when its PR's pass ends cleanly with no retry used
-- **FR:sweep.subagent.stall.reclaim** (P2): Command MUST claim a stalled PR again with the WIP label before retrying it
-- **FR:sweep.subagent.stalled.decide** (P2): Command MUST report a `Stalled` PR as `Decide` with the next action to review it by hand
+  - **FR:sweep.subagent.breadcrumb.read** (P2): Command MUST read a breadcrumb only when its head SHA matches the current PR head
+  - **FR:sweep.subagent.breadcrumb.delete** (P2): Command MUST delete a breadcrumb when its PR's pass ends cleanly with no retry used
 - **FR:sweep.retry.budget** (P2): Command MUST give each PR one retry in total, whether its subagent failed or stalled
 - **FR:sweep.progress** (P2): Command MUST print one time-stamped table of PR numbers per state at each iteration and CI wait, omitting empty rows
 - **FR:sweep.report** (P1): Command MUST report one table row per PR, decisions first
