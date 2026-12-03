@@ -54,7 +54,7 @@ _If PR not approved and execution mode is not `autonomous`, skip this step._
    1. Run `git fetch origin`.
    2. Set `{default-branch}` to the output of `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
    3. Run `git log --oneline origin/{default-branch}..HEAD`.
-   4. Find the rollout commits by SHA. Rollout commits are the commits this session made, plus the commits that were on `xe/{rollout-id}` when the rollout resumed. Get the SHAs from the commit output and the branch history. Do not use the commit position, because foreign commits can be between rollout commits.
+   4. Find the rollout commits by SHA. Rollout commits are the commits this session made, plus the commits that were on `xe/{rollout-id}` when the rollout resumed, plus the commits that scope setup kept because an open PR has this branch as its head. Get the SHAs from the commit output and the branch history. Do not use the commit position, because foreign commits can be between rollout commits.
    5. If all listed commits are rollout commits, go to step 3.
    6. If you are not sure which commits are rollout commits, STOP and ask via AUQ.
    7. Write down the rollout commit SHAs. Reset the branch to `origin/{default-branch}`. Then cherry-pick only the rollout commits, in their initial order (`git cherry-pick <sha>...`).
@@ -62,7 +62,7 @@ _If PR not approved and execution mode is not `autonomous`, skip this step._
    9. Run the tests again. Push with `git push --force-with-lease`.
    10. Never open a PR while foreign commits remain.
 3. If rollout is complete, delete rollout plan at `.xe/rollouts/rollout-{rollout-id}.md` (leave if incomplete)
-4. Create pull request into default branch
+4. Create pull request into default branch, unless an open PR already has this branch as its head: then push to it and skip the rest of this step
 5. Set title using Conventional Commits: `{type}({feature-id}): {change-description}` — prefer repo PR naming guidelines if defined. Keep the title plain: NEVER add `🤖 [AI]` or `⚛️ [Catalyst]` to it; the marker belongs only in the PR body
    - For init/blueprint PRs, set `feature-id` to `init` or `blueprint`
    - For multi-feature PRs, use primary feature ID; if none, remove `({feature-id})`

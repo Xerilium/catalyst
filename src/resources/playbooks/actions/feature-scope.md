@@ -106,7 +106,10 @@ If multiple efforts approved, note follow-on runs for Phase 2 planning.
      2. Set `{default-branch}` to the output of `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
      3. Resumed rollout (a rollout plan for `{rollout-id}` already exists): use the existing `xe/{rollout-id}` branch. Never reset it. Its commits are from earlier runs.
      4. New rollout: create `xe/{rollout-id}` from `origin/{default-branch}`. Never use a local branch as the base.
-     5. New rollout on an existing session branch (for example, a worktree): run `git log origin/{default-branch}..HEAD`. If it shows commits, check `gh pr list --head $(git branch --show-current) --state open`. If an open PR has this branch as its head and its work matches the new rollout, the commits are this effort's own work: keep the branch and never reset it. If the PR belongs to an earlier, unrelated effort, or there is no open PR, the commits are foreign. Reset the branch to `origin/{default-branch}`.
+     5. New rollout on an existing session branch (for example, a worktree): run `git log origin/{default-branch}..HEAD`. If it shows commits, check `gh pr list --head $(git branch --show-current) --state open`.
+     - Open PR with this branch as its head and work that matches the new rollout: the commits are this effort's own work. Keep the branch and never reset it.
+     - No open PR, or a PR for an earlier, unrelated effort: the commits are foreign. Reset the branch to `origin/{default-branch}`.
+     - Detached HEAD (no current branch): the check finds nothing. Treat it as unsure and follow step 6.
      6. Before a reset, STOP and ask via AUQ if the working tree has uncommitted changes. Also STOP and ask if you are not sure which commits are foreign.
 3. Create rollout plan at `.xe/rollouts/rollout-{rollout-id}.md` from template — fill Overview, Features (one `#### {feature-id}` per feature), leave Pre/Post-implementation `[INSTRUCTIONS]` blocks for later, document temp files for cleanup
 
