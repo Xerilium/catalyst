@@ -72,4 +72,4 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
 
 ## External Dependencies
 
-- Genesis components for the list row. Genesis has none yet, so the adapter file holds a plain stand-in until it does
+- Genesis components for the list row, through the adapter file

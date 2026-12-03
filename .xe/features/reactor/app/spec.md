@@ -74,11 +74,11 @@ None.
 These govern `apps/reactor`, `packages/queue`, and `packages/ui` alike unless a row names one.
 
 - **FR:arch.layout** (P2): Each app MUST live in `apps/{name}` and each shared library in `packages/{name}`
-- **FR:arch.adapter** (P1): Source of `packages/queue` and `packages/ui` MUST reach Genesis only through the `src/genesis.ts` adapter file of its package
-  - **FR:arch.adapter.file** (P2): Each of those packages MUST have one adapter file
-  - **FR:arch.adapter.surface** (P2): Adapter MUST export only the config, logging, error, and i18n pieces its package uses
-  - **FR:arch.adapter.ui** (P2): Until Genesis ships list components, packages MUST NOT import `@xerilium/genesis-ui`
-  - **FR:arch.adapter.standin** (P2): Until then, the `packages/ui` adapter MUST hold plain stand-ins for the components it needs
+- **FR:arch.adapter** (P1): Source of `packages/ui` MUST reach Genesis only through its `src/genesis.ts` adapter file
+  - **FR:arch.adapter.file** (P2): The package MUST have one adapter file
+  - **FR:arch.adapter.surface** (P2): Adapter MUST export only the config, logging, error, and i18n pieces the package uses
+  - **FR:arch.adapter.ui** (P2): Packages MUST import no list components from `@xerilium/genesis-ui`
+  - **FR:arch.adapter.standin** (P2): The `packages/ui` adapter MUST hold plain stand-ins for the list components it needs
 - **FR:arch.link** (P2): `.pnpmfile.cjs` at the repo root links unpublished Genesis packages from the checkout named by `GENESIS_DIR`
   - **FR:arch.link.dir** (P2): Install MUST read the Genesis checkout path from `GENESIS_DIR`
   - **FR:arch.link.rewrite** (P2): Hook MUST resolve each `@xerilium/genesis-*` dependency to the matching `packages/*` folder under `GENESIS_DIR`

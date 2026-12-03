@@ -22,7 +22,8 @@ export function policyFile(env: NodeJS.ProcessEnv = process.env): string | undef
  * @req FR:reactor/app/arch.adapter
  */
 export function queueReader(env: NodeJS.ProcessEnv = process.env): () => Promise<QueueList> {
-  const io = { fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  // One ETag store for the life of the host, so each refresh asks GitHub only what changed.
+  const io = { etags: new Map(), fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   return async () => (await readQueue(io, loadPolicy(policyFile(env), io))).list;
 }
 

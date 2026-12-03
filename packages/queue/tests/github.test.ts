@@ -63,6 +63,7 @@ describe('GitHub', () => {
     for (const c of calls) { expect(c.headers.Authorization).toBe('Bearer SECRET'); expect(c.url + (c.body ?? '')).not.toContain('SECRET'); }
   });
   // @req FR:reactor/queue/trust.auth.private
+  // @req FR:reactor/queue/trust.auth.private.output
   it('never puts the token in an error', async () => {
     const f: Fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
     await expect(new GitHub('SECRET', f).login()).rejects.toThrow('GitHub request failed (401).');
@@ -198,7 +199,8 @@ describe('readFactsLight', () => {
     expect(urls.filter((u) => u.includes('/check-runs'))).toHaveLength(2);
     expect(urls.filter((u) => u.endsWith('/graphql'))).toHaveLength(1);
   });
-  it('starts every search together', async () => {
+  // @req FR:reactor/queue/arch.read.page.serial
+  it('sends one search request at a time', async () => {
     const { f } = fakeRest(1);
     const live: string[] = [];
     let peak = 0;
@@ -208,7 +210,79 @@ describe('readFactsLight', () => {
       return f(u, i);
     };
     await readFactsLight(new GitHub('t', slow), 'me', [], () => false);
-    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBe(1);
+  });
+  // @req FR:reactor/queue/arch.read.page.serial
+  it('reads the pages of one search in order', async () => {
+    const seen: number[] = [];
+    const f: Fetch = async (u) => {
+      const page = Number(/[?&]page=(\d+)/.exec(u)![1]);
+      seen.push(page);
+      await new Promise((r) => setTimeout(r, 10 - page));
+      return { ok: true, status: 200, json: async () => ({ total_count: 250, items: [] }) };
+    };
+    await new GitHub('t', f).searchLight('q');
+    expect(seen).toEqual([1, 2, 3]);
+  });
+  // @req FR:reactor/queue/arch.read.light.degrade
+  it('hides a PR whose head read fails and still loads the queue', async () => {
+    const { f } = fakeRest(3);
+    const bad: Fetch = async (u, i) => (u.endsWith('/pulls/2') ? { ok: false, status: 500, headers: hdr({}), json: async () => ({}) } : f(u, i));
+    const facts = await readFactsLight(new GitHub('t', bad, 0), 'me', [], (x) => x.headOid !== '');
+    expect(facts).toHaveLength(3);
+    expect(facts.find((x) => x.number === 2)?.headOid).toBe('');
+    expect(facts.find((x) => x.number === 1)?.headOid).toBe('sha1');
+  });
+  // @req FR:reactor/queue/arch.read.light.degrade
+  it('stops the read when a head read is rate limited', async () => {
+    const { f } = fakeRest(3);
+    const limited: Fetch = async (u, i) => (u.endsWith('/pulls/2') ? { ok: false, status: 429, headers: hdr({ 'retry-after': '60' }), json: async () => ({}) } : f(u, i));
+    await expect(readFactsLight(new GitHub('t', limited), 'me', [], () => true)).rejects.toBeInstanceOf(RateLimitError);
+  });
+  // @req FR:reactor/queue/arch.read.cond
+  // @req FR:reactor/queue/arch.read.cond.reuse
+  // @req FR:reactor/queue/arch.read.cond.store
+  it('asks again with the stored ETag and reuses the answer on 304', async () => {
+    const sent: (string | undefined)[] = [];
+    const f: Fetch = async (_u, i) => {
+      sent.push(i.headers['If-None-Match']);
+      return i.headers['If-None-Match'] === '"v1"'
+        ? { ok: false, status: 304, headers: hdr({}), json: async () => { throw new Error('no body'); } }
+        : { ok: true, status: 200, headers: hdr({ etag: '"v1"' }), json: async () => ({ login: 'me' }) };
+    };
+    const etags = new Map();
+    expect(await new GitHub('t', f, 0, etags).login()).toBe('me');
+    expect(await new GitHub('t', f, 0, etags).login()).toBe('me');
+    expect(sent).toEqual([undefined, '"v1"']);
+  });
+  // @req FR:reactor/queue/arch.read.cond
+  it('sends no ETag for a read it never made and none for GraphQL', async () => {
+    const seen: Record<string, string>[] = [];
+    const f: Fetch = async (_u, i) => { seen.push(i.headers); return { ok: true, status: 200, headers: hdr({ etag: '"g"' }), json: async () => ({ data: { search: { pageInfo: { hasNextPage: false }, nodes: [] } } }) }; };
+    const etags = new Map();
+    await new GitHub('t', f, 0, etags).search('q');
+    await new GitHub('t', f, 0, etags).search('q');
+    expect(seen.every((h) => !('If-None-Match' in h))).toBe(true);
+    expect(etags.size).toBe(0);
+  });
+  // @req FR:reactor/queue/arch.read.cond.store
+  it('drops the oldest answers when the store is full', async () => {
+    const f: Fetch = async (u) => ({ ok: true, status: 200, headers: hdr({ etag: '"e"' }), json: async () => ({ u }) });
+    const etags = new Map();
+    const gh = new GitHub('t', f, 0, etags);
+    for (let i = 0; i < 5002; i++) await (gh as unknown as { call(u: string): Promise<unknown> }).call(`https://api.github.com/x/${i}`);
+    expect(etags.size).toBe(5000);
+    expect(etags.has('https://api.github.com/x/0')).toBe(false);
+  });
+  // @req FR:reactor/queue/arch.read.cond
+  it('still reports a rate limit on a conditional read', async () => {
+    let n = 0;
+    const f: Fetch = async () => (n++ === 0
+      ? { ok: true, status: 200, headers: hdr({ etag: '"v1"' }), json: async () => ({ login: 'me' }) }
+      : { ok: false, status: 429, headers: hdr({ 'retry-after': '60' }), json: async () => ({}) });
+    const etags = new Map();
+    await new GitHub('t', f, 0, etags).login();
+    await expect(new GitHub('t', f, 0, etags).login()).rejects.toBeInstanceOf(RateLimitError);
   });
   // @req FR:reactor/queue/arch.read.light.scope
   it('scopes the authored and review-requested searches to the owners', () => {

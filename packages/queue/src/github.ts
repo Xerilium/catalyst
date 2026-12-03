@@ -126,32 +126,53 @@ const secondaryLimit = async (res: { ok: boolean; status: number; json(): Promis
  */
 const graphqlLimited = (r: Node): boolean => !!r?.errors?.some((e: Node) => e.type === 'RATE_LIMITED' || /rate limit/i.test(String(e.message ?? '')));
 
+/** REST answers by URL, kept with their ETag so a repeat read can be conditional. */
+export type EtagCache = Map<string, { etag: string; json: unknown }>;
+const MAX_ETAGS = 5000;
+
 /**
  * @req FR:reactor/queue/arch.read.retry
+ * @req FR:reactor/queue/arch.read.cond
+ * @req FR:reactor/queue/arch.read.cond.reuse
  * @req FR:reactor/queue/trust.limit
  */
 export class GitHub {
-  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500) {}
+  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map()) {}
 
   private async call(url: string, body?: unknown): Promise<unknown> {
     let res;
+    // A REST read made before is sent with its stored ETag; GitHub answers 304 and does not count it against the quota.
+    const known = body ? undefined : this.etags.get(url);
     for (let attempt = 0; ; attempt++) {
       res = await this.fetchFn(url, {
         method: body ? 'POST' : 'GET',
-        headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-queue', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-queue', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(known ? { 'If-None-Match': known.etag } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
       if (res.ok || !RETRY_STATUS.has(res.status) || attempt >= 2) break;
       await new Promise((r) => setTimeout(r, this.retryMs * (attempt + 1)));
     }
     const h = (n: string) => res.headers?.get(n) ?? null;
+    if (res.status === 304 && known) return known.json;
     if (isRateLimit(res.status, h) || (await secondaryLimit(res))) throw this.limited(h);
     // The status is safe to report; the request headers are not.
     if (!res.ok) throw new Error(`GitHub request failed (${res.status}).`);
     const json = await res.json();
     // A GraphQL rate limit arrives as a 200 with errors; it carries the same reset headers.
     if (graphqlLimited(json as Node)) throw this.limited(h);
+    const etag = body ? null : h('etag');
+    if (etag) this.remember(url, { etag, json });
     return json;
+  }
+
+  /**
+   * Keep one answer with its ETag; the oldest entry goes when the store is full.
+   * @req FR:reactor/queue/arch.read.cond.store
+   */
+  private remember(url: string, entry: { etag: string; json: unknown }): void {
+    this.etags.delete(url);
+    this.etags.set(url, entry);
+    if (this.etags.size > MAX_ETAGS) this.etags.delete(this.etags.keys().next().value as string);
   }
 
   /**
@@ -187,12 +208,17 @@ export class GitHub {
     return out;
   }
 
-  /** One search through REST, 100 a page, later pages in parallel. Basic facts only. @req FR:reactor/queue/arch.read.light */
+  /**
+   * One search through REST, 100 a page, one request at a time. Basic facts only.
+   * @req FR:reactor/queue/arch.read.light
+   * @req FR:reactor/queue/arch.read.page.serial
+   */
   async searchLight(q: string): Promise<LightPr[]> {
     const url = (page: number) => `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=100&page=${page}`;
     const first = (await this.call(url(1))) as Node;
     const pages = Math.min(Math.ceil((first.total_count ?? 0) / 100), 10);
-    const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => this.call(url(i + 2)) as Promise<Node>));
+    const rest: Node[] = [];
+    for (let page = 2; page <= pages; page++) rest.push((await this.call(url(page))) as Node);
     return [first, ...rest].flatMap((r) => (r.items ?? []) as Node[]).filter((i) => i.pull_request).map(lightOf);
   }
 
@@ -277,13 +303,16 @@ const rethrowLimit = <T>(fallback: T) => (e: unknown): T => { if (e instanceof R
  * A PR kept out stays in the list as light facts, so the hidden count holds.
  * @req FR:reactor/queue/arch.read.light
  * @req FR:reactor/queue/arch.read.light.detail
+ * @req FR:reactor/queue/arch.read.light.degrade
  */
 export async function readFactsLight(gh: GitHub, user: string, owners: string[], keep: (f: QueueFacts) => boolean): Promise<QueueFacts[]> {
   const byUrl = new Map<string, LightPr>();
-  for (const found of await Promise.all(queriesFor(user, owners).map((q) => gh.searchLight(q)))) for (const f of found) byUrl.set(f.url.toLowerCase(), f);
+  // One search at a time: GitHub allows 30 search requests a minute.
+  for (const q of queriesFor(user, owners)) for (const f of await gh.searchLight(q)) byUrl.set(f.url.toLowerCase(), f);
   const light = [...byUrl.values()];
   const detailed: LightPr[] = [];
-  await pool(light, 8, async (f) => { detailed.push({ ...(await gh.detail(f)), nodeId: f.nodeId }); });
+  // A head read that fails for any reason but a rate limit leaves that PR as light facts, so it counts as hidden and the queue still loads.
+  await pool(light, 8, async (f) => { detailed.push({ ...(await gh.detail(f).catch(rethrowLimit(f))), nodeId: f.nodeId }); });
   const kept = detailed.filter(keep);
   // A rate limit stops the whole read, so the caller keeps its last good list and shows the reset time.
   const full = await gh.hydrate(kept.map((k) => k.nodeId));
