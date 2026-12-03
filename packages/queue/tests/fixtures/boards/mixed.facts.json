@@ -1,0 +1,417 @@
+{
+  "user": "owner",
+  "now": "2026-11-12T12:00:00.000Z",
+  "policy": {
+    "projects": [
+      {
+        "name": "Core",
+        "match": [
+          "acme"
+        ]
+      }
+    ]
+  },
+  "facts": [
+    {
+      "url": "https://github.com/acme/app/pull/1",
+      "repo": "acme/app",
+      "number": 1,
+      "title": "Add export command",
+      "author": "owner",
+      "draft": false,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [],
+      "assignees": [],
+      "requested": [],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ],
+      "files": [
+        {
+          "path": ".xe/features/x/spec.md",
+          "additions": 10,
+          "deletions": 0
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/acme/app/pull/2",
+      "repo": "acme/app",
+      "number": 2,
+      "title": "Fix login redirect loop",
+      "author": "dev",
+      "draft": false,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [],
+      "assignees": [],
+      "requested": [
+        "owner"
+      ],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/acme/core/pull/3",
+      "repo": "acme/core",
+      "number": 3,
+      "title": "Rework the retry policy",
+      "author": "owner",
+      "draft": false,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [],
+      "assignees": [],
+      "requested": [],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [
+        {
+          "resolved": false,
+          "lastAuthor": "owner",
+          "lastBody": "Hold until I ack the new limits"
+        }
+      ],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ],
+      "files": [
+        {
+          "path": ".xe/features/x/spec.md",
+          "additions": 80,
+          "deletions": 0
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/acme/app/pull/4",
+      "repo": "acme/app",
+      "number": 4,
+      "title": "Release automation",
+      "author": "owner",
+      "draft": false,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [
+        "Status: 🤖 Autopilot"
+      ],
+      "assignees": [],
+      "requested": [],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/acme/app/pull/5",
+      "repo": "acme/app",
+      "number": 5,
+      "title": "Unreviewed work",
+      "author": "owner",
+      "draft": false,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [],
+      "assignees": [],
+      "requested": [],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [],
+      "comments": [],
+      "reviews": []
+    },
+    {
+      "url": "https://github.com/acme/app/pull/6",
+      "repo": "acme/app",
+      "number": 6,
+      "title": "Waits on a teammate",
+      "author": "owner",
+      "draft": false,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [],
+      "assignees": [],
+      "requested": [
+        "dev"
+      ],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/acme/app/pull/7",
+      "repo": "acme/app",
+      "number": 7,
+      "title": "Needs a call",
+      "author": "owner",
+      "draft": true,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [
+        "Needs: Attention"
+      ],
+      "assignees": [],
+      "requested": [],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/acme/app/pull/11",
+      "repo": "acme/app",
+      "number": 11,
+      "title": "License question",
+      "author": "owner",
+      "draft": true,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [],
+      "assignees": [],
+      "requested": [],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [],
+      "comments": [
+        {
+          "author": "owner",
+          "body": "🤖 [AI] 🧭 Which license do we ship?"
+        }
+      ],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/acme/app/pull/8",
+      "repo": "acme/app",
+      "number": 8,
+      "title": "Draft with broken CI",
+      "author": "owner",
+      "draft": true,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [],
+      "assignees": [],
+      "requested": [],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "fail"
+        }
+      ],
+      "threads": [],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/acme/app/pull/9",
+      "repo": "acme/app",
+      "number": 9,
+      "title": "Live check first",
+      "author": "owner",
+      "draft": false,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "## Live validation\n- [ ] Open the page",
+      "labels": [],
+      "assignees": [],
+      "requested": [],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/acme/app/pull/10",
+      "repo": "acme/app",
+      "number": 10,
+      "title": "Review comments ready",
+      "author": "dev",
+      "draft": false,
+      "createdAt": "2026-11-10T12:00:00Z",
+      "updatedAt": "2026-11-11T11:00:00Z",
+      "headOid": "abc1234def",
+      "headAt": "2026-11-11T11:30:00Z",
+      "body": "",
+      "labels": [],
+      "assignees": [],
+      "requested": [
+        "owner"
+      ],
+      "mergeable": "MERGEABLE",
+      "checks": [
+        {
+          "name": "ci",
+          "state": "pass"
+        }
+      ],
+      "threads": [],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "owner",
+          "state": "COMMENTED",
+          "body": "🤖 [AI] Review: clean.",
+          "commitOid": "abc1234def"
+        }
+      ],
+      "pendingReview": {
+        "url": "u",
+        "body": "Looks good",
+        "comments": [
+          {
+            "path": "a.ts",
+            "body": "nit"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "@xerilium/catalyst-queue",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Catalyst PR library: rules, GitHub access, and the `catalyst pr queue` list.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --noEmit",
+    "queue": "node bin/catalyst-queue.mjs queue"
+  },
+  "dependencies": {
+    "@xerilium/genesis-core": "0.1.0"
+  },
+  "devDependencies": {
+    "@fluentui/react-components": "^9.74.1",
+    "@fluentui/react-icons": "^2.0.328",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@xerilium/genesis-tsconfig": "0.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.4",
+    "tsx": "^4.23.1"
+  },
+  "bin": {
+    "catalyst-queue": "./bin/catalyst-queue.mjs"
+  },
+  "exports": {
+    "./schema": "./src/schema.ts",
+    "./strings": "./src/strings.ts",
+    "./queue": "./src/queue.ts",
+    "./read": "./src/read.ts",
+    "./render": "./src/render.ts"
+  }
+}

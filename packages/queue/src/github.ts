@@ -1,0 +1,279 @@
+/**
+ * GitHub read: token lookup, a paged PR search, and CI read apart from it. The token never leaves this module.
+ */
+import { execFile } from 'node:child_process';
+import type { PrCheck, PrComment, QueueFacts, PrThread } from './schema';
+
+/**
+ * @req FR:reactor/queue/arch.fetch
+ */
+export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; headers?: { get(name: string): string | null }; json(): Promise<unknown> }>;
+
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/**
+ * GitHub says no more reads until `resetAt`. Never retried.
+ * @req FR:reactor/queue/trust.limit
+ */
+export class RateLimitError extends Error {
+  constructor(readonly resetAt: Date) { super(`GitHub rate limit reached. Retry at ${hhmm(resetAt)}.`); }
+}
+export type RunGh = (args: string[]) => Promise<string>;
+
+export const runGh: RunGh = (args) => new Promise((ok, fail) => {
+  execFile('gh', args, { maxBuffer: 16 * 1024 * 1024 }, (e, out) => (e ? fail(new Error('gh failed. Run `gh auth login`.')) : ok(String(out))));
+});
+
+/**
+ * `GITHUB_TOKEN`, then `gh auth token`; a clear message when there is none.
+ * @req FR:reactor/queue/trust.auth
+ * @req FR:reactor/queue/trust.auth.private
+ * @req FR:reactor/queue/trust.auth.missing
+ */
+export async function getToken(env: NodeJS.ProcessEnv = process.env, gh: RunGh = runGh): Promise<string> {
+  if (env.GITHUB_TOKEN?.trim()) return env.GITHUB_TOKEN.trim();
+  const t = (await gh(['auth', 'token'])).trim();
+  if (!t) throw new Error('No GitHub token. Set GITHUB_TOKEN or run `gh auth login`.');
+  return t;
+}
+
+const PAGE = 10;
+/**
+ * Statuses worth another try. A rate limit is never one of them.
+ * @req FR:reactor/queue/trust.limit.retry
+ */
+const RETRY_STATUS = new Set([502, 503, 504]);
+const MAX_PRS = 500;
+const FIELDS = `
+    id url number title isDraft createdAt updatedAt body headRefOid mergeable
+    repository { nameWithOwner }
+    author { login }
+    labels(first: 30) { nodes { name } }
+    assignees(first: 10) { nodes { login } }
+    reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } } } }
+    reviews(last: 30) { nodes { state body url author { login } commit { oid } comments(first: 20) { nodes { path body } } } }
+    comments(last: 20) { nodes { body url createdAt author { login } } }
+    reviewThreads(first: 30) { nodes { isResolved comments(last: 3) { nodes { body url databaseId createdAt author { login } } } } }
+    files(first: 100) { nodes { path additions deletions } }
+    commits(last: 1) { nodes { commit { committedDate } } }`;
+const HYDRATE = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { ${FIELDS} } } }`;
+
+type Node = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const nodes = (x: Node | undefined): Node[] => x?.nodes ?? [];
+const comment = (c: Node): PrComment => ({ author: c.author?.login ?? '', body: c.body ?? '', url: c.url, at: c.createdAt });
+
+/** One GraphQL PR node to facts; CI comes later. */
+export function factsOf(n: Node): QueueFacts {
+  const threads: PrThread[] = nodes(n.reviewThreads).map((t) => {
+    const cs = nodes(t.comments).map(comment);
+    const last = cs[cs.length - 1];
+    return { resolved: !!t.isResolved, lastAuthor: last?.author ?? '', lastBody: last?.body ?? '', url: last?.url, comments: cs };
+  });
+  const pending = nodes(n.reviews).find((r) => r.state === 'PENDING');
+  return {
+    url: n.url, repo: n.repository.nameWithOwner, number: n.number, title: n.title, author: n.author?.login ?? '', draft: !!n.isDraft,
+    createdAt: n.createdAt, updatedAt: n.updatedAt, headOid: n.headRefOid ?? '', headAt: nodes(n.commits)[0]?.commit?.committedDate, body: n.body ?? '',
+    labels: nodes(n.labels).map((l) => l.name), assignees: nodes(n.assignees).map((a) => a.login),
+    requested: nodes(n.reviewRequests).flatMap((r) => (r.requestedReviewer?.login ? [r.requestedReviewer.login] : [])),
+    ...(pending ? { pendingReview: { url: pending.url ?? n.url, body: pending.body ?? '', comments: nodes(pending.comments).map((c) => ({ path: c.path, body: c.body })) } } : {}),
+    reviews: nodes(n.reviews).filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.author?.login ?? '', state: r.state, body: r.body ?? '', commitOid: r.commit?.oid })),
+    mergeable: n.mergeable ?? 'UNKNOWN', checks: [], threads, comments: nodes(n.comments).map(comment),
+    files: nodes(n.files).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions })),
+  };
+}
+
+/** What the REST search gives for one PR; the node id is for the full read. */
+export type LightPr = QueueFacts & { nodeId: string };
+const lightOf = (i: Node): LightPr => ({
+  nodeId: i.node_id, url: i.html_url, repo: String(i.repository_url).replace('https://api.github.com/repos/', ''), number: i.number, title: i.title,
+  author: i.user?.login ?? '', draft: !!i.draft, createdAt: i.created_at, updatedAt: i.updated_at, headOid: '', body: i.body ?? '',
+  labels: ((i.labels ?? []) as Node[]).map((l) => l.name), assignees: ((i.assignees ?? []) as Node[]).map((a) => a.login),
+  requested: [], reviews: [], mergeable: 'UNKNOWN', checks: [],
+});
+
+/** Check runs to checks. Pending is any run not completed. */
+export function checksOf(runs: Node[]): PrCheck[] {
+  return runs.map((r) => {
+    const c = r.conclusion as string | null;
+    const state: PrCheck['state'] = r.status !== 'completed' ? 'pending'
+      : c === 'success' ? 'pass' : c === 'neutral' || c === 'skipped' ? 'skip' : c === 'action_required' ? 'action' : 'fail';
+    return { name: r.name, state, startedAt: r.started_at };
+  });
+}
+
+/** Legacy commit statuses to checks. */
+export function statusesOf(list: Node[]): PrCheck[] {
+  return list.map((s) => ({ name: s.context, state: s.state === 'success' ? 'pass' : s.state === 'pending' ? 'pending' : 'fail' }));
+}
+
+/**
+ * Status 429, or 403 with no quota left or a `Retry-After`, is a rate limit.
+ * @req FR:reactor/queue/arch.read.limit.signal
+ */
+const isRateLimit = (status: number, h: (n: string) => string | null): boolean => status === 429 || (status === 403 && (h('x-ratelimit-remaining') === '0' || !!h('retry-after')));
+
+/**
+ * A GraphQL answer that carries a rate limit error is a rate limit.
+ * @req FR:reactor/queue/arch.read.limit.signal
+ */
+const graphqlLimited = (r: Node): boolean => !!r.errors?.some((e: Node) => e.type === 'RATE_LIMITED' || /rate limit/i.test(String(e.message ?? '')));
+
+/**
+ * @req FR:reactor/queue/arch.read.retry
+ * @req FR:reactor/queue/trust.limit
+ */
+export class GitHub {
+  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500) {}
+
+  private async call(url: string, body?: unknown): Promise<unknown> {
+    let res;
+    for (let attempt = 0; ; attempt++) {
+      res = await this.fetchFn(url, {
+        method: body ? 'POST' : 'GET',
+        headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-queue', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      if (res.ok || !RETRY_STATUS.has(res.status) || attempt >= 2) break;
+      await new Promise((r) => setTimeout(r, this.retryMs * (attempt + 1)));
+    }
+    const h = (n: string) => res.headers?.get(n) ?? null;
+    if (isRateLimit(res.status, h)) throw this.limited(h);
+    // The status is safe to report; the request headers are not.
+    if (!res.ok) throw new Error(`GitHub request failed (${res.status}).`);
+    return res.json();
+  }
+
+  /**
+ * The reset time from `Retry-After` (seconds) or `X-RateLimit-Reset` (epoch seconds); a quarter hour when neither is sent.
+ * @req FR:reactor/queue/trust.limit.reset
+ */
+  private limited(h: (n: string) => string | null): RateLimitError {
+    const after = Number(h('retry-after'));
+    const reset = Number(h('x-ratelimit-reset'));
+    return new RateLimitError(new Date(after > 0 ? Date.now() + after * 1000 : reset > 0 ? reset * 1000 : Date.now() + 15 * 60_000));
+  }
+
+  async login(): Promise<string> {
+    return String(((await this.call('https://api.github.com/user')) as Node).login);
+  }
+
+  /** One search, paged past 50. @req FR:reactor/queue/arch.read.page */
+  async search(q: string): Promise<QueueFacts[]> {
+    const out: QueueFacts[] = [];
+    let after: string | null = null;
+    while (out.length < MAX_PRS) {
+      const r = (await this.call('https://api.github.com/graphql', { query: `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: ${PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { ${FIELDS} } } } }`, variables: { q, after } })) as Node;
+      if (graphqlLimited(r)) throw this.limited(() => null);
+      if (r.errors?.length) throw new Error(`GitHub search failed: ${String(r.errors[0]?.message ?? 'error').slice(0, 120)}`);
+      const s = r.data.search;
+      out.push(...nodes(s).filter((n) => n.url).map(factsOf));
+      if (!s.pageInfo.hasNextPage) break;
+      after = s.pageInfo.endCursor;
+    }
+    return out;
+  }
+
+  /** One search through REST, 100 a page, later pages in parallel. Basic facts only. @req FR:reactor/queue/arch.read.light */
+  async searchLight(q: string): Promise<LightPr[]> {
+    const url = (page: number) => `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=100&page=${page}`;
+    const first = (await this.call(url(1))) as Node;
+    const pages = Math.min(Math.ceil((first.total_count ?? 0) / 100), 10);
+    const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => this.call(url(i + 2)) as Promise<Node>));
+    return [first, ...rest].flatMap((r) => (r.items ?? []) as Node[]).filter((i) => i.pull_request).map(lightOf);
+  }
+
+  /** Head, requested reviewers, mergeable state, and reviews for one PR. @req FR:reactor/queue/arch.read.light */
+  async detail(f: LightPr): Promise<QueueFacts> {
+    const base = `https://api.github.com/repos/${f.repo}/pulls/${f.number}`;
+    const [pr, reviews] = (await Promise.all([this.call(base), this.call(`${base}/reviews?per_page=100`)])) as [Node, Node[]];
+    return {
+      ...f, draft: !!pr.draft, headOid: pr.head?.sha ?? '',
+      requested: ((pr.requested_reviewers ?? []) as Node[]).map((r) => r.login),
+      mergeable: pr.mergeable === true ? 'MERGEABLE' : pr.mergeable === false ? 'CONFLICTING' : 'UNKNOWN',
+      reviews: reviews.filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.user?.login ?? '', state: r.state, body: r.body ?? '', commitOid: r.commit_id })),
+    };
+  }
+
+  /** Full facts (threads, comments, files, pending review) for PRs by node id, 20 a call. @req FR:reactor/queue/arch.read.light */
+  async hydrate(ids: string[]): Promise<Map<string, QueueFacts>> {
+    const out = new Map<string, QueueFacts>();
+    const batches: string[][] = [];
+    for (let i = 0; i < ids.length; i += 20) batches.push(ids.slice(i, i + 20));
+    for (const r of await Promise.all(batches.map((b) => this.call('https://api.github.com/graphql', { query: HYDRATE, variables: { ids: b } }) as Promise<Node>))) {
+      if (graphqlLimited(r)) throw this.limited(() => null);
+      for (const n of (r.data?.nodes ?? []) as Node[]) if (n?.url) out.set(String(n.url).toLowerCase(), factsOf(n));
+    }
+    return out;
+  }
+
+  /** CI for one head, read apart from the search: all check-run pages, then commit statuses. @req FR:reactor/queue/arch.read.ci */
+  async checks(repo: string, sha: string): Promise<PrCheck[]> {
+    if (!sha) return [];
+    const runs: Node[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const r = (await this.call(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs?per_page=100&page=${page}`)) as Node;
+      runs.push(...(r.check_runs ?? []));
+      if ((r.check_runs ?? []).length < 100) break;
+    }
+    const st = (await this.call(`https://api.github.com/repos/${repo}/commits/${sha}/status`)) as Node;
+    return [...checksOf(runs), ...statusesOf(st.statuses ?? [])];
+  }
+}
+
+/**
+ * Queries for the owner's concern: authored, review-requested, and every PR in the owners' repos.
+ * @req FR:reactor/queue/arch.read.light.scope
+ */
+export const queriesFor = (user: string, owners: string[]): string[] => {
+  const scope = owners.map((o) => ` user:${o}`).join('');
+  return [
+    `is:pr is:open author:${user} archived:false${scope}`,
+    `is:pr is:open review-requested:${user} archived:false${scope}`,
+    ...(owners.length ? owners : [user]).map((o) => `is:pr is:open user:${o} archived:false`),
+  ];
+};
+
+/** A CI read that failed counts as running, never as passing or absent. */
+const UNKNOWN_CI: PrCheck[] = [{ name: 'CI read failed', state: 'pending' }];
+
+/** Run `work` over `items`, `limit` at a time. */
+async function pool<T>(items: T[], limit: number, work: (x: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (i < items.length) await work(items[i++]!); }));
+}
+
+/** All facts for a user, deduplicated, with CI read at most `limit` at a time. */
+export async function readFacts(gh: GitHub, user: string, owners: string[], limit = 6): Promise<QueueFacts[]> {
+  const byUrl = new Map<string, QueueFacts>();
+  for (const found of await Promise.all(queriesFor(user, owners).map((q) => gh.search(q)))) for (const f of found) byUrl.set(f.url.toLowerCase(), f);
+  const all = [...byUrl.values()];
+  await pool(all, limit, async (f) => { f.checks = await gh.checks(f.repo, f.headOid).catch(rethrowLimit(UNKNOWN_CI)); });
+  return all;
+}
+
+/** A rate limit stops the read; any other CI failure counts as running. */
+const rethrowLimit = <T>(fallback: T) => (e: unknown): T => { if (e instanceof RateLimitError) throw e; return fallback; };
+
+/**
+ * The light read: REST for every PR, then threads, comments, files, and CI only for PRs `keep` passes.
+ * A PR kept out stays in the list as light facts, so the hidden count holds.
+ * @req FR:reactor/queue/arch.read.light
+ * @req FR:reactor/queue/arch.read.light.detail
+ */
+export async function readFactsLight(gh: GitHub, user: string, owners: string[], keep: (f: QueueFacts) => boolean): Promise<QueueFacts[]> {
+  const byUrl = new Map<string, LightPr>();
+  for (const found of await Promise.all(queriesFor(user, owners).map((q) => gh.searchLight(q)))) for (const f of found) byUrl.set(f.url.toLowerCase(), f);
+  const light = [...byUrl.values()];
+  const detailed: LightPr[] = [];
+  await pool(light, 8, async (f) => { detailed.push({ ...(await gh.detail(f)), nodeId: f.nodeId }); });
+  const kept = detailed.filter(keep);
+  let full = new Map<string, QueueFacts>();
+  try { full = await gh.hydrate(kept.map((k) => k.nodeId)); } catch (e) { if (!(e instanceof RateLimitError)) throw e; }
+  const out: QueueFacts[] = detailed.map((d) => {
+    const f = full.get(d.url.toLowerCase());
+    // Keep the REST head and reviews; the full read adds threads, comments, files, and the pending review.
+    return f ? { ...d, ...f, headOid: d.headOid, reviews: d.reviews, requested: d.requested, mergeable: d.mergeable } : d;
+  });
+  const keptUrls = new Set(kept.map((k) => k.url.toLowerCase()));
+  await pool(out.filter((f) => keptUrls.has(f.url.toLowerCase())), 6, async (f) => { f.checks = await gh.checks(f.repo, f.headOid).catch(rethrowLimit(UNKNOWN_CI)); });
+  return out;
+}

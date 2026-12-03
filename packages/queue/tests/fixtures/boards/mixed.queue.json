@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "at": "2026-11-12T12:00:00.000Z",
+  "user": "owner",
+  "rows": [
+    {
+      "url": "https://github.com/acme/app/pull/1",
+      "repo": "acme/app",
+      "number": 1,
+      "title": "Add export command",
+      "action": "autopilot",
+      "reason": "Agent review clean. No open threads.",
+      "minutes": 1,
+      "project": "Core"
+    },
+    {
+      "url": "https://github.com/acme/app/pull/10",
+      "repo": "acme/app",
+      "number": 10,
+      "title": "Review comments ready",
+      "action": "publish",
+      "reason": "Pending review has 1 comment.",
+      "minutes": 2,
+      "project": "Core"
+    },
+    {
+      "url": "https://github.com/acme/app/pull/2",
+      "repo": "acme/app",
+      "number": 2,
+      "title": "Fix login redirect loop",
+      "action": "approve",
+      "reason": "Agent review clean. CI passing.",
+      "minutes": 3,
+      "project": "Core"
+    },
+    {
+      "url": "https://github.com/acme/app/pull/11",
+      "repo": "acme/app",
+      "number": 11,
+      "title": "License question",
+      "action": "decide",
+      "reason": "Which license do we ship?",
+      "minutes": 5,
+      "project": "Core"
+    },
+    {
+      "url": "https://github.com/acme/core/pull/3",
+      "repo": "acme/core",
+      "number": 3,
+      "title": "Rework the retry policy",
+      "action": "signoff",
+      "reason": "Sign-off until I ack the new limits",
+      "minutes": 9,
+      "project": "Core"
+    }
+  ],
+  "pendingLive": [
+    "https://github.com/acme/app/pull/9"
+  ],
+  "stalled": 1,
+  "hidden": 5
+}

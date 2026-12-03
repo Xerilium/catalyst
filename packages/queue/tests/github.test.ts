@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import { GitHub, RateLimitError, checksOf, factsOf, getToken, queriesFor, readFacts, readFactsLight, type Fetch } from '../src/github';
+
+const node = (n: number, extra: Record<string, unknown> = {}) => ({
+  url: `https://github.com/o/r/pull/${n}`, number: n, title: `T${n}`, isDraft: false, createdAt: 'c', updatedAt: 'u', body: '', headRefOid: `sha${n}`, mergeable: 'MERGEABLE',
+  repository: { nameWithOwner: 'o/r' }, author: { login: 'me' }, labels: { nodes: [{ name: 'L' }] }, assignees: { nodes: [] },
+  reviewRequests: { nodes: [{ requestedReviewer: { login: 'x' } }, { requestedReviewer: {} }] },
+  reviews: { nodes: [{ state: 'COMMENTED', body: '🤖 [AI] ok', author: { login: 'me' }, commit: { oid: `sha${n}` } }] },
+  comments: { nodes: [] },
+  reviewThreads: { nodes: [{ isResolved: false, comments: { nodes: [{ body: 'hi', url: 'u1', author: { login: 'a' } }, { body: 'yo', url: 'u2', author: { login: 'b' } }] } }] },
+  files: { nodes: [{ path: 'a', additions: 1, deletions: 2 }] }, ...extra,
+});
+
+// A fake fetch that records requests; GraphQL pages 2 PRs at a time over `total` PRs.
+function fake(total: number) {
+  const calls: { url: string; headers: Record<string, string>; body?: string }[] = [];
+  const f: Fetch = async (url, init) => {
+    calls.push({ url, headers: init.headers, body: init.body });
+    if (url.endsWith('/graphql')) {
+      const after = JSON.parse(init.body!).variables.after as string | null;
+      const start = after ? Number(after) : 0;
+      const end = Math.min(start + 2, total);
+      return { ok: true, status: 200, json: async () => ({ data: { search: { pageInfo: { hasNextPage: end < total, endCursor: String(end) }, nodes: Array.from({ length: end - start }, (_, i) => node(start + i + 1)) } } }) };
+    }
+    if (url.includes('/check-runs')) return { ok: true, status: 200, json: async () => ({ check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success' }] }) };
+    if (url.endsWith('/status')) return { ok: true, status: 200, json: async () => ({ statuses: [{ context: 'legacy', state: 'failure' }] }) };
+    if (url.endsWith('/user')) return { ok: true, status: 200, json: async () => ({ login: 'me' }) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  return { f, calls };
+}
+
+describe('token', () => {
+  // @req FR:reactor/queue/trust.auth
+  it('prefers GITHUB_TOKEN', async () => expect(await getToken({ GITHUB_TOKEN: ' t1 ' }, async () => 'gh')).toBe('t1'));
+  it('falls back to gh auth token', async () => {
+    const seen: string[][] = [];
+    expect(await getToken({}, async (a) => { seen.push(a); return 'gh-token\n'; })).toBe('gh-token');
+    expect(seen).toEqual([['auth', 'token']]);
+  });
+  // @req FR:reactor/queue/trust.auth.missing
+  it('fails when gh gives nothing', async () => { await expect(getToken({}, async () => '')).rejects.toThrow(/GITHUB_TOKEN/); });
+});
+
+// @req FR:reactor/queue/arch.fetch
+describe('GitHub', () => {
+  // @req FR:reactor/queue/arch.read.retry
+  it('retries a 502 up to twice, then fails', async () => {
+    let n = 0;
+    const flaky: Fetch = async () => (++n < 3 ? { ok: false, status: 502, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ login: 'me' }) });
+    expect(await new GitHub('t', flaky, 0).login()).toBe('me');
+    n = -10;
+    await expect(new GitHub('t', flaky, 0).login()).rejects.toThrow('GitHub request failed (502).');
+  });
+  // @req FR:reactor/queue/arch.read.page
+  it('pages the search past 50 PRs', async () => {
+    const { f } = fake(120);
+    expect(await new GitHub('tok', f).search('q')).toHaveLength(120);
+  });
+  it('sends the token only in the Authorization header', async () => {
+    const { f, calls } = fake(3);
+    await new GitHub('SECRET', f).search('q');
+    for (const c of calls) { expect(c.headers.Authorization).toBe('Bearer SECRET'); expect(c.url + (c.body ?? '')).not.toContain('SECRET'); }
+  });
+  // @req FR:reactor/queue/trust.auth.private
+  it('never puts the token in an error', async () => {
+    const f: Fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
+    await expect(new GitHub('SECRET', f).login()).rejects.toThrow('GitHub request failed (401).');
+    await expect(new GitHub('SECRET', f).login()).rejects.not.toThrow(/SECRET/);
+  });
+  it('reports a GraphQL error without echoing the request', async () => {
+    const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ errors: [{ message: 'timeout' }] }) });
+    await expect(new GitHub('t', f).search('q')).rejects.toThrow('GitHub search failed: timeout');
+  });
+});
+
+describe('facts', () => {
+  it('maps a PR node to facts', () => {
+    const f = factsOf(node(7));
+    expect(f).toMatchObject({ repo: 'o/r', number: 7, author: 'me', labels: ['L'], requested: ['x'], headOid: 'sha7', files: [{ path: 'a', additions: 1, deletions: 2 }] });
+    expect(f.reviews[0]).toEqual({ author: 'me', state: 'COMMENTED', body: '🤖 [AI] ok', commitOid: 'sha7' });
+    expect(f.threads?.[0]).toMatchObject({ resolved: false, lastAuthor: 'b', lastBody: 'yo', url: 'u2' });
+  });
+  it('maps a pending review and the head commit time', () => {
+    const f = factsOf(node(8, { commits: { nodes: [{ commit: { committedDate: '2026-11-11T00:00:00Z' } }] }, reviews: { nodes: [{ state: 'PENDING', body: 'draft', url: 'pu', author: { login: 'me' }, comments: { nodes: [{ path: 'a.ts', body: 'nit' }] } }, { state: 'COMMENTED', body: 'x', author: { login: 'me' }, commit: { oid: 's' } }] } }));
+    expect(f.headAt).toBe('2026-11-11T00:00:00Z');
+    expect(f.pendingReview).toEqual({ url: 'pu', body: 'draft', comments: [{ path: 'a.ts', body: 'nit' }] });
+    expect(f.reviews).toHaveLength(1);
+  });
+  it('maps check runs', () => {
+    expect(checksOf([
+      { name: 'a', status: 'completed', conclusion: 'success' }, { name: 'b', status: 'in_progress', conclusion: null },
+      { name: 'c', status: 'completed', conclusion: 'failure' }, { name: 'd', status: 'completed', conclusion: 'skipped' },
+      { name: 'e', status: 'completed', conclusion: 'action_required' },
+    ]).map((c) => c.state)).toEqual(['pass', 'pending', 'fail', 'skip', 'action']);
+  });
+});
+
+describe('readFacts', () => {
+  // @req FR:reactor/queue/arch.read.ci
+  it('reads CI apart from the search and dedups PRs across queries', async () => {
+    const { f, calls } = fake(3);
+    const facts = await readFacts(new GitHub('t', f), 'me', ['o1', 'o2']);
+    expect(facts).toHaveLength(3);
+    expect(facts.every((x) => x.checks[0]?.state === 'pass' && x.checks[1]?.state === 'fail')).toBe(true);
+    expect(calls.some((c) => c.url.includes('/check-runs'))).toBe(true);
+    expect(calls.filter((c) => c.url.endsWith('/graphql') && /files\(first/.test(c.body!)).length).toBeGreaterThan(0);
+    expect(calls.filter((c) => c.url.includes('/check-runs'))).toHaveLength(3);
+  });
+  it('counts a failed CI read as running, not passing', async () => {
+    const base = fake(1).f;
+    const f: Fetch = async (url, init) => (url.includes('/commits/') ? { ok: false, status: 500, json: async () => ({}) } : base(url, init));
+    const facts = await readFacts(new GitHub('t', f), 'me', []);
+    expect(facts[0]?.checks).toEqual([{ name: 'CI read failed', state: 'pending' }]);
+  });
+  it('reads every page of check runs', async () => {
+    const page = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `c${i}`, status: 'completed', conclusion: 'success' }));
+    const urls: string[] = [];
+    const f: Fetch = async (url) => { urls.push(url); const p = Number(/[&?]page=(\d+)/.exec(url)?.[1] ?? 0); return { ok: true, status: 200, json: async () => (url.endsWith('/status') ? {} : { check_runs: page(p === 1 ? 100 : 3) }) }; };
+    expect(await new GitHub('t', f).checks('o/r', 'sha')).toHaveLength(103);
+    expect(urls.filter((u) => u.includes('check-runs'))).toHaveLength(2);
+  });
+  it('builds one query for authored, one for requested, and one per owner', () => {
+    expect(queriesFor('me', ['a', 'b'])).toHaveLength(4);
+    expect(queriesFor('me', [])[2]).toContain('user:me');
+  });
+});
+
+const hdr = (h: Record<string, string>) => ({ get: (n: string) => h[n.toLowerCase()] ?? null });
+
+describe('rate limit', () => {
+  // @req FR:reactor/queue/trust.limit
+  // @req FR:reactor/queue/trust.limit.retry
+  // @req FR:reactor/queue/trust.limit.reset
+  it('stops on 403 with no quota left, reports the reset time, and never retries', async () => {
+    let n = 0;
+    const reset = Math.floor(Date.now() / 1000) + 600;
+    const f: Fetch = async () => { n++; return { ok: false, status: 403, headers: hdr({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) }), json: async () => ({}) }; };
+    const err = await new GitHub('t', f, 0).login().catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimitError);
+    expect((err as RateLimitError).resetAt.getTime()).toBe(reset * 1000);
+    expect(err.message).toMatch(/^GitHub rate limit reached. Retry at \d\d:\d\d\.$/);
+    expect(n).toBe(1);
+  });
+  // @req FR:reactor/queue/arch.read.limit.signal
+  // @req FR:reactor/queue/trust.limit.reset
+  it('reads Retry-After on 429', async () => {
+    const f: Fetch = async () => ({ ok: false, status: 429, headers: hdr({ 'retry-after': '120' }), json: async () => ({}) });
+    const err = (await new GitHub('t', f, 0).login().catch((e) => e)) as RateLimitError;
+    expect(err.resetAt.getTime() - Date.now()).toBeGreaterThan(100_000);
+  });
+  // @req FR:reactor/queue/arch.read.limit.signal
+  it('treats a GraphQL rate limit error as a rate limit', async () => {
+    const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] }) });
+    await expect(new GitHub('t', f).search('q')).rejects.toBeInstanceOf(RateLimitError);
+  });
+  it('does not call a plain 403 a rate limit', async () => {
+    const f: Fetch = async () => ({ ok: false, status: 403, headers: hdr({ 'x-ratelimit-remaining': '10' }), json: async () => ({}) });
+    await expect(new GitHub('t', f).login()).rejects.toThrow('GitHub request failed (403).');
+  });
+});
+
+describe('readFactsLight', () => {
+  const item = (n: number) => ({ node_id: `N${n}`, html_url: `https://github.com/o/r/pull/${n}`, repository_url: 'https://api.github.com/repos/o/r', number: n, title: `T${n}`, user: { login: 'me' }, created_at: 'c', updated_at: 'u', body: '', labels: [], assignees: [], pull_request: {} });
+  function fakeRest(total: number) {
+    const urls: string[] = [];
+    const f: Fetch = async (url, init) => {
+      urls.push(url);
+      const json = async (): Promise<unknown> => {
+        if (url.includes('/search/issues')) return { total_count: total, items: Array.from({ length: total }, (_, i) => item(i + 1)) };
+        const m = /pulls\/(\d+)(\/reviews)?/.exec(url);
+        if (m && m[2]) return [];
+        if (m) return { draft: false, head: { sha: `sha${m[1]}` }, requested_reviewers: [], mergeable: true };
+        if (url.endsWith('/graphql')) return { data: { nodes: (JSON.parse(init.body!).variables.ids as string[]).map((id) => node(Number(id.slice(1)))) } };
+        if (url.includes('check-runs')) return { check_runs: [] };
+        if (url.endsWith('/status')) return { statuses: [] };
+        return {};
+      };
+      return { ok: true, status: 200, json };
+    };
+    return { f, urls };
+  }
+  // @req FR:reactor/queue/arch.read.light
+  // @req FR:reactor/queue/arch.read.light.detail
+  it('reads with REST, then hydrates and reads CI only for kept PRs', async () => {
+    const { f, urls } = fakeRest(4);
+    const facts = await readFactsLight(new GitHub('t', f), 'me', ['o'], (x) => x.number % 2 === 0);
+    expect(facts).toHaveLength(4);
+    expect(facts.find((x) => x.number === 2)?.threads).toBeDefined();
+    expect(facts.find((x) => x.number === 1)?.threads).toBeUndefined();
+    expect(facts.find((x) => x.number === 2)?.headOid).toBe('sha2');
+    expect(urls.filter((u) => u.includes('/check-runs'))).toHaveLength(2);
+    expect(urls.filter((u) => u.endsWith('/graphql'))).toHaveLength(1);
+  });
+  it('starts every search together', async () => {
+    const { f } = fakeRest(1);
+    const live: string[] = [];
+    let peak = 0;
+    const slow: Fetch = async (u, i) => {
+      const search = u.includes('/search/issues');
+      if (search) { live.push(u); peak = Math.max(peak, live.length); await new Promise((r) => setTimeout(r, 5)); live.pop(); }
+      return f(u, i);
+    };
+    await readFactsLight(new GitHub('t', slow), 'me', [], () => false);
+    expect(peak).toBeGreaterThan(1);
+  });
+  // @req FR:reactor/queue/arch.read.light.scope
+  it('scopes the authored and review-requested searches to the owners', () => {
+    const qs = queriesFor('me', ['o1', 'o2']);
+    expect(qs[0]).toContain('user:o1 user:o2');
+    expect(qs[1]).toContain('user:o1 user:o2');
+  });
+  it('keeps the kept PRs when hydration is rate limited', async () => {
+    const { f } = fakeRest(2);
+    const limited: Fetch = async (u, i) => (u.endsWith('/graphql') ? { ok: false, status: 429, headers: hdr({ 'retry-after': '60' }), json: async () => ({}) } : f(u, i));
+    const facts = await readFactsLight(new GitHub('t', limited), 'me', [], () => true);
+    expect(facts).toHaveLength(2);
+  });
+});
