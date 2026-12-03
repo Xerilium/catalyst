@@ -438,8 +438,9 @@ describe('StatePersistence', () => {
       const sourcePath = join(testRunsDir, `run-${runId}.json`);
       const original = readFileSync(sourcePath, 'utf8');
       const full = Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
-      // The first rename writes history/.gitignore; the second moves the run file.
-      // Fail only the rename that moves the run file into history.
+      // archive() copies the run file into history through atomicWrite (temp file,
+      // then rename to the history path) and unlinks the source afterward.
+      // Fail only the rename that puts the run file at its history path.
       const realRename = jest.requireActual<typeof import('fs/promises')>('fs/promises').rename;
       mockedFs.rename.mockImplementation(async (from, to) => {
         if (String(to).endsWith(`run-${runId}.json`)) {
@@ -455,7 +456,11 @@ describe('StatePersistence', () => {
       }
 
       expect(readFileSync(sourcePath, 'utf8')).toBe(original);
-      expect(existsSync(join(testHistoryDir, '2025', '11', '28', `run-${runId}.json`))).toBe(false);
+      const historyDay = join(testHistoryDir, '2025', '11', '28');
+      expect(existsSync(join(historyDay, `run-${runId}.json`))).toBe(false);
+      // No temp file is left behind by the failed write.
+      const leftovers = existsSync(historyDay) ? readdirSync(historyDay).filter(f => f.includes('.tmp-')) : [];
+      expect(leftovers).toHaveLength(0);
     });
   });
 
