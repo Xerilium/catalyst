@@ -45,7 +45,9 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/review.post.clean-marker */
     it("should post a clean marker review", async () => {
       const content = await readFile(playbookPath, "utf-8");
-      expect(content).toMatch(/Clean at \{head-sha\}/);
+      expect(content).toMatch(
+        /⚛️ \[Catalyst\]\[\{ai-platform\}\] Clean at \{head-sha\}/,
+      );
     });
 
     /** @req FR:pull-request-workflow/review.post.clean-marker.head */
