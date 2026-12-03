@@ -58,7 +58,7 @@ What blocks Arc adoption: steps 1-3 (Vitest), because Jest cannot load the ESM-o
 
 Prereqs: Plan A steps 1-3 done; Arc published to npm (trusted publisher set up by Michael). Git install (Arc PR 22) is for development only: Arc builds in `prepare`, which is unsafe for users installing a released Catalyst.
 
-1. **Close drift before cut-over.** Diff each ported area against Arc `main`; port Catalyst-only changes into Arc (separate Arc PRs, owned by the Arc lead). Known: three git actions; PRs #301, #303, #304, #313, #314, #335 behavior. Conformance fixtures Arc ships should pass against Catalyst's playbooks. Also plan: how the 27 built-in playbooks are found (Arc makes `builtInPlaybookDirs` internal; Catalyst must register its own playbook folder through the catalog), and the `scripts/generate-*` and `build.ts` pipeline that reads the current engine.
+1. **Close drift before cut-over.** Diff each ported area against Arc `main`; port Catalyst-only changes into Arc (separate Arc PRs, owned by the Arc lead). Known: three git actions; PRs #301, #302, #303, #304, #312, #313, #314, #335 behavior. Conformance fixtures Arc ships should pass against Catalyst's playbooks. Also plan: how the 27 built-in playbooks are found (Arc makes `builtInPlaybookDirs` internal; Catalyst must register its own playbook folder through the catalog), and the `scripts/generate-*` and `build.ts` pipeline that reads the current engine.
 2. **Cut-over on a branch with history kept.** Arc #10 asks that history be kept using `git filter-repo`; that applies to code moved into Arc, not to this repo. In Catalyst, the change is deletions plus the host module.
 3. **Add the dependency** and a small host module, `src/arc/host.ts`, that builds one `Arc` per process:
    - `Arc.create({ hostPackage: '@xerilium/catalyst', protocols: { catalyst: <abs package root> }, logger, runsDir, providers? })`
@@ -73,7 +73,7 @@ Prereqs: Plan A steps 1-3 done; Arc published to npm (trusted publisher set up b
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `new Engine(...)` in `src/cli`                              | `Arc.create(options)` in the host module; `arc.run(...)` returns `PlaybookRun`; use `.result()`                                                                                                                                    |
 | `PlaybookProvider.getInstance()`                            | `arc.playbooks`                                                                                                                                                                                                                    |
-| `ExecutionContext`, `Playbook` types                        | Arc public types (`Playbook`, `PlaybookStep`, `ActionMetadata`)                                                                                                                                                                    |
+| `InputParameter`, `ExecutionOptions`, `Playbook` types      | Arc public types (`Playbook`, `PlaybookStep`, `ActionMetadata`)                                                                                                                                                                    |
 | `setHostPackage`, `catalyst-package.ts`                     | `ArcOptions.hostPackage`                                                                                                                                                                                                           |
 | `catalyst://` resolver                                      | `ArcOptions.protocols`                                                                                                                                                                                                             |
 | `LogManager`, `ConsoleLogger` from `@core/logging`          | Arc `Logger`/`ConsoleLogger`, passed as `ArcOptions.logger`                                                                                                                                                                        |
@@ -107,7 +107,7 @@ Tests: delete tests for deleted features. Keep `tests/playbooks/features/*` (wor
 - Only the host module touches Arc. Catalyst code asks for `Arc`-shaped capabilities through a thin local type.
 - Do not rename `CatalystError`. It is on hold until a shared error layer is supplied by the Genesis effort.
 - Keep `catalyst://`. Do not adopt `arc://` in Catalyst playbooks until the Arc lead confirms it. Arc PR 30 (decision 18) proposes `arc://`.
-- Nothing here depends on Arc PRs 22-30 merging. Steps that need a PR 30 API are marked "after Arc refactor" and queue behind it; port-back and Plan A do not.
+- Plan A and Plan B step 1 do not depend on Arc PRs 22-30 merging. Plan B steps 3-5 use the PR 30 object API and queue behind the Arc refactor ("after Arc refactor"); add "Arc object API released" to the Plan B prerequisites.
 
 ## Decisions for Michael
 
@@ -121,6 +121,8 @@ Conservative defaults taken for each.
 6. **`error-handling`.** Default: untouched until the shared error layer is published.
 
 ## Order of work
+
+The order is a preference; steps 4-7 of Plan A do not block adoption.
 
 1. Plan A steps 1-3 (Vitest)
 2. Plan B step 1 (port-back), in parallel
