@@ -344,6 +344,6 @@ describe('What-If Mode', () => {
     const inputs = result.outputs?.inputs as Array<{ name: string; value?: unknown }>;
     expect(inputs.find(i => i.name === 'pr-number')?.value).toBe(1143);
     expect(inputs.find(i => i.name === 'label')?.value).toBe('x');
-    expect(inputs.find(i => i.name === 'unbound')?.value).toBe('');
+    expect(inputs.find(i => i.name === 'unbound')?.value).toBeUndefined();
   });
 });
