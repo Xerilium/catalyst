@@ -163,7 +163,7 @@ Only if implementation changes were made:
 1. **Run relevant tests** from `CLAUDE.md`. Focus on changed files — full suite only if changes are broad.
 2. Tests MUST have no errors. Tests SHOULD have no warnings.
 3. If any spec changed, run `npx catalyst check` and fix every error before proceeding.
-4. **Mutation-verify each fix:** revert the fix, confirm its new test fails, then restore the fix. A test that passes without the fix proves nothing; strengthen it.
+4. **Mutation-verify each fix that adds or changes a test:** revert the fix, confirm its new test fails, then restore the fix. A test that passes without the fix proves nothing; strengthen it. Skip fixes with no test (docs, typos, lint).
 5. If tests fail, fix before proceeding. If the fix changes approach, update the corresponding PR reply.
 
 ### Phase 7: Review and Commit
@@ -171,15 +171,15 @@ Only if implementation changes were made:
 Only if implementation changes were made:
 
 1. **Summarize all file changes** and ask user to review before committing. DO NOT stage, commit, or push until approved.
-2. **One commit per round:** commit all of the round's changes as one plain commit on top of the branch. Never amend, and never force-push, except a rebase's `--force-with-lease`.
-3. **After approval:** ‼️▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/workflow-commit.md with:
+2. **After approval:** ‼️▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/workflow-commit.md with:
    - `feature-id` = single feature ID when all changed files belong to one feature (or `init` / `blueprint` for those datasets); OMIT when PR feedback spans multiple features
    - `files` = the explicit list of files changed addressing this PR feedback
    - `description` = `Address PR #{pr-number} feedback` plus a short summary of what changed
+   - Land all of the round's changes as one plain commit on top of the branch. Never amend, and never force-push, except a rebase's `--force-with-lease`.
    - `extra-trailers` = one `Co-authored-by: {reviewer} <{reviewer}@users.noreply.github.com>` line per reviewer whose feedback was addressed, plus `Co-authored-by: {ai-platform} <{ai-platform-email}>` for the executing AI platform
-4. **Push:** run `npx catalyst check`; push only if it reports 0 errors. Then `git push`
-5. **Review PR title and body** — see Phase 8
-6. **Post summary comment:**
+3. **Push:** run `npx catalyst check`; push only if it reports 0 errors. Then `git push`
+4. **Review PR title and body** — see Phase 8
+5. **Post summary comment:**
 
    ```markdown
    ⚛️ [Catalyst][{ai-platform}] **PR Update Summary**

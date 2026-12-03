@@ -345,8 +345,8 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/update.commit.no-amend */
     it("should mutation-verify fixes and commit once per round without amending", async () => {
       const content = await readFile(playbookPath, "utf-8");
-      expect(content).toMatch(/Mutation-verify[\s\S]*confirm its new test fails/);
-      expect(content).toMatch(/One commit per round[\s\S]*Never amend/);
+      expect(content).toMatch(/Mutation-verify each fix that adds or changes a test:\*\* revert the fix, confirm its new test fails/);
+      expect(content).toMatch(/one plain commit on top of the branch\. Never amend/);
     });
 
     /** @req FR:pull-request-workflow/update */
@@ -1061,12 +1061,13 @@ describe("Pull Request Workflow", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "sweep-pull-requests.md");
 
     /** @req FR:pull-request-workflow/sweep.route.update.rebase.regenerate */
+    /** @req FR:pull-request-workflow/sweep.route.update.rebase.merge-base */
     /** @req FR:pull-request-workflow/sweep.route.update.rebase.full-suite */
     /** @req FR:pull-request-workflow/sweep.route.update.rebase.stacked */
     it("should regenerate, run the full suite, and rebase the stack base first", async () => {
       const content = await readFile(playbookPath, "utf-8");
       expect(content).toMatch(/stacked PR's base first/);
-      expect(content).toMatch(/regenerate generated files[\s\S]*merge-base/);
+      expect(content).toMatch(/regenerate generated files and use the merge-base/);
       expect(content).toMatch(/full typecheck and test suite/);
     });
     const matches = (re: RegExp) => async () => {
