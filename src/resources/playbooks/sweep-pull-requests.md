@@ -40,13 +40,13 @@ gh search prs --state open --author @me -- -label:"{paused}" --json repository,n
 gh search prs --state open --review-requested @me --draft=false -- -label:"{paused}" --json repository,number,title,url,labels,updatedAt
 ```
 
-Per candidate, first run `npx catalyst pr {pr-number}` to reconcile it, so labels are current and an Autopilot PR that already meets its merge gates merges without AI work. Then fetch once: `gh pr view {pr} --json title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
+Per candidate, first run `npx catalyst pr {pr-number}` to reconcile it, so labels are current and an Autopilot PR that already meets its merge gates merges without AI work. Then fetch once: `gh pr view {pr} --json reviews,title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
 
 Then drop what the query can't express:
 
 - Draft PRs the user did not author, unless `pr-numbers` names them
 - PRs the user already approved
-- PRs the user already reviewed at the current head: an approval, or a review whose body is `Clean at {head-sha}` matching the PR's `headRefOid`. A push re-queues the PR
+- PRs the user's own review marks clean at the current head: a review by the user whose body contains `Clean at {head-sha}` with the full SHA matching the PR's `headRefOid`. A push re-queues the PR
 
 Order the queue by release label: blocker, priority, none, stretch. Within each, reviews before updates, so others get unblocked before the user's own work. Then failing checks and conflicts, then unresolved threads, then longest waiting.
 

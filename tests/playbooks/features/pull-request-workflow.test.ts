@@ -25,6 +25,7 @@ describe("Pull Request Workflow", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "review-pull-request.md");
 
     /** @req FR:pull-request-workflow/review.analyze.depth */
+    /** @req FR:pull-request-workflow/review.analyze.depth.full */
     it("should scale review depth to the diff", async () => {
       const content = await readFile(playbookPath, "utf-8");
       expect(content).toMatch(/Review depth[\s\S]*light pass[\s\S]*full pass/);

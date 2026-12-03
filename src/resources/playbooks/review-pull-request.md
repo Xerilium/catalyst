@@ -50,7 +50,7 @@ If `pr-number` known, go to Phase 1
 
 ### Phase 3: Analysis
 
-**Review depth:** size the pass to the diff before reading further. Use additions, deletions, and the mix of changed paths. A small or mechanical diff (docs, config, renames, generated files) gets a light pass: read the diff and check it against the four dimensions. A large or logic-bearing diff gets the full pass below.
+**Review depth:** size the pass to the diff before reading further. Use additions, deletions, and the mix of changed paths. A small or mechanical diff (docs, config, renames, generated files) gets a light pass: read the diff and check it against the four dimensions, plus Spec form when it changes a spec. A large or logic-bearing diff gets the full pass below.
 
 Evaluate the PR against four dimensions. Read relevant source files, tests, docs, and neighboring code as needed.
 
@@ -129,7 +129,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 
    For multi-line, add `startLine`/`startSide: RIGHT`. Put the review summary (step 5 template) in the first thread's body; findings without a line become file-level threads (`subjectType: FILE`, no `line`). Leave the review pending (`updatePullRequestReview` cannot set a body on it) and tell the user to submit it. End here: skip Phase 7, since its threads stay hidden from the author until the review is submitted.
 
-3. **Otherwise, submit a single review.** When no finding clears the bar, post one body-only `COMMENT` review whose body is `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the PR's current head commit). A sweep skips a PR with this marker at its current head; a push re-queues it.
+3. **Otherwise, submit a single review.** When the review has no findings, post one body-only `COMMENT` review whose body is `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the PR's current head commit, full SHA). A sweep skips a PR with this marker at its current head; a push re-queues it.
 
    ```bash
    gh api repos/{owner}/{repo}/pulls/{pr-number}/reviews \
@@ -213,7 +213,7 @@ Run `npx catalyst pr {pr-number}` to update labels/assignees
 - [ ] All changed files read in full (not just diffs)
 - [ ] Changes evaluated against quality, functional correctness, and project alignment dimensions
 - [ ] Findings classified by severity (blocker, should-fix, suggestion)
-- [ ] User approved findings via AskUserQuestion before posting
+- [ ] User approved findings via AskUserQuestion before posting (unless there are no findings)
 - [ ] Single cohesive review posted via GitHub Reviews API
 - [ ] Every comment (body and line-level) prefixed with `⚛️ [Catalyst][{ai-platform}]`
 - [ ] Line-level suggestion comments include `suggestion` code blocks spanning all relevant lines
