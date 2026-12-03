@@ -79,15 +79,15 @@ describe("workflow-scope action", () => {
 
   // @req FR:workflow-context/scope.setup
 
-
-
   // @req FR:workflow-context/scope.setup.plan
   // @req FR:workflow-context/scope.setup.branch
   // @req FR:workflow-context/scope.setup.plan.fresh-base
   // @req FR:workflow-context/scope.setup.fresh-base.resume
   it("should start or reset the autonomous branch to fresh origin default branch", () => {
     expect(content).toMatch(/git fetch origin/);
-    expect(content).toMatch(/create `xe\/\{rollout-id\}` from `origin\/\{default-branch\}`/);
+    expect(content).toMatch(
+      /create `xe\/\{rollout-id\}` from `origin\/\{default-branch\}`/,
+    );
     expect(content).toMatch(/Reset the branch to `origin\/\{default-branch\}`/);
     expect(content).toMatch(/Resumed rollout.*Never reset it/);
     expect(content).toMatch(/defaultBranchRef/);
@@ -96,7 +96,9 @@ describe("workflow-scope action", () => {
   // @req FR:workflow-context/scope.setup.fresh-base.open-pr
   // @req FR:workflow-context/scope.setup.fresh-base.foreign
   it("should keep a branch with an open PR instead of resetting it", () => {
-    expect(content).toMatch(/gh pr list --head \$\(git branch --show-current\) --state open/);
+    expect(content).toMatch(
+      /gh pr list --head \$\(git branch --show-current\) --state open/,
+    );
     expect(content).toMatch(/open PR.*Keep the branch and never reset it/is);
     expect(content).toMatch(/No open PR.*foreign.*Reset the branch/is);
   });
@@ -104,7 +106,10 @@ describe("workflow-scope action", () => {
   // @req FR:workflow-context/scope.setup.fresh-base
   it("should keep feature-scope setup in sync with workflow-scope", () => {
     const featureScope = fs.readFileSync(
-      path.join(__dirname, "../../../src/resources/playbooks/actions/feature-scope.md"),
+      path.join(
+        __dirname,
+        "../../../src/resources/playbooks/actions/feature-scope.md",
+      ),
       "utf-8",
     );
     const step = content.match(/^2\. Set up the branch:\n(?: {3}.*\n)+/m)?.[0];
@@ -130,12 +135,15 @@ describe("workflow-scope action", () => {
 
   // @req FR:feature-context/rollout.ephemeral
 
-
   // @req FR:feature-context/rollout.ephemeral.deletion
   // @req FR:feature-context/rollout.ephemeral.persist
   it("should commit the placeholder rollout only for the tracked blueprint rollout", () => {
-    expect(content).toMatch(/If `autonomous` and `artifacts` = `blueprint`, commit and push placeholder rollout/);
-    expect(content).not.toMatch(/`files` = `\[\.xe\/rollouts\/rollout-\{rollout-id\}\.md\]`/);
+    expect(content).toMatch(
+      /If `autonomous` and `artifacts` = `blueprint`, commit and push placeholder rollout/,
+    );
+    expect(content).not.toMatch(
+      /`files` = `\[\.xe\/rollouts\/rollout-\{rollout-id\}\.md\]`/,
+    );
   });
 
   // @req FR:workflow-context/scope.output
