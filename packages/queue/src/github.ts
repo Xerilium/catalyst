@@ -345,6 +345,7 @@ const rethrowLimit = <T>(fallback: T) => (e: unknown): T => { if (e instanceof R
  * @req FR:reactor/queue/arch.read.light
  * @req FR:reactor/queue/arch.read.light.detail
  * @req FR:reactor/queue/arch.read.light.degrade
+ * @req FR:reactor/queue/hidden.unread
  */
 export async function readFactsLight(gh: GitHub, user: string, owners: string[], keep: (f: QueueFacts) => boolean): Promise<QueueFacts[]> {
   const byUrl = new Map<string, LightPr>();
@@ -353,7 +354,7 @@ export async function readFactsLight(gh: GitHub, user: string, owners: string[],
   const light = [...byUrl.values()];
   const detailed: LightPr[] = [];
   // A head read that fails for any reason but a rate limit leaves that PR as light facts, so it counts as hidden and the queue still loads.
-  await pool(light, 8, async (f) => { detailed.push({ ...(await gh.detail(f).catch(rethrowLimit(f))), nodeId: f.nodeId }); });
+  await pool(light, 8, async (f) => { detailed.push({ ...(await gh.detail(f).catch(rethrowLimit({ ...f, unread: true }))), nodeId: f.nodeId }); });
   const kept = detailed.filter(keep);
   // A rate limit stops the whole read, so the caller keeps its last good list and shows the reset time.
   const full = await gh.hydrate(kept.map((k) => k.nodeId));

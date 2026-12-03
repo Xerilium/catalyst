@@ -31,13 +31,15 @@ Project Maintainer needs to open the page and see the PRs that wait on them so t
   - **FR:open.rows.words** (P2): Row text MUST total fewer than 20 words
     - **FR:open.rows.words.title** (P2): Row MUST cut the title to fit the word limit
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
-- **FR:open.footer** (P2): Page MUST end with one line each for pending live review, stalled PRs, and PRs not shown
+- **FR:open.footer** (P2): Page MUST end with one line each for pending live review, stalled PRs, PRs not shown, and PRs that could not be read
   - **FR:open.footer.live** (P2): The pending live review line MUST link each PR by number
     > - @req FR:reactor/queue/hidden.live
   - **FR:open.footer.stalled** (P2): The stalled line MUST show the count in `stalled`
     > - @req FR:reactor/queue/hidden.stalled
   - **FR:open.footer.hidden** (P2): The not-shown line MUST show the count in `hidden`
     > - @req FR:reactor/queue/hidden.count
+  - **FR:open.footer.unread** (P2): The could-not-read line MUST show the count in `unread` when it is set
+    > - @req FR:reactor/queue/hidden.unread
 
 ### FR:act: Open the top PR in one click
 

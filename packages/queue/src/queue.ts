@@ -35,6 +35,7 @@ const ranked = <T extends Parameters<typeof compareRank>[0]>(rows: T[], policy: 
  * @req FR:reactor/queue/hidden.live
  * @req FR:reactor/queue/hidden.stalled
  * @req FR:reactor/queue/hidden.count
+ * @req FR:reactor/queue/hidden.unread
  */
 export function buildQueue(facts: QueueFacts[], ctx: RuleCtx): QueueList {
   const seen = new Set<string>();
@@ -42,11 +43,13 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx): QueueList {
   const pendingLive: string[] = [];
   let stalled = 0;
   let total = 0;
+  let unread = 0;
   for (const pr of facts) {
     const key = pr.url.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     total++;
+    if (pr.unread) unread++;
     const group = groupOf(pr, ctx);
     if (!group) continue;
     const st = stateOf(pr, ctx);
@@ -76,6 +79,6 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx): QueueList {
   return {
     v: 1, at: ctx.now.toISOString(), user: ctx.user,
     rows: ranked(rows, ctx.policy).map(({ score: _s, unknown: _u, createdAt: _c, ...r }) => r),
-    pendingLive, stalled, hidden: total - rows.length - pendingLive.length,
+    pendingLive, stalled, hidden: total - rows.length - pendingLive.length, ...(unread ? { unread } : {}),
   };
 }

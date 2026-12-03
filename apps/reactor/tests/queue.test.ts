@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,20 @@ describe('diskCache', () => {
     expect(diskCache(env).seed).toBeUndefined();
     diskCache(env).save(list);
     expect(diskCache(env).seed).toEqual(list);
+  });
+  // @req FR:reactor/app/fresh.cache.disk.shape
+  it('ignores a saved file that is not a queue', () => {
+    const bad = [{}, [], 'x', null, { ...list, rows: {} }, { ...list, hidden: '0' }, { ...list, user: 1 }, { ...list, pendingLive: [1] }, { ...list, rows: [{ url: 'u' }] }, { ...list, unread: 'x' }, { ...list, limitedUntil: 5 }];
+    for (const b of bad) { mkdirSync(join(dir, 'sub'), { recursive: true }); writeFileSync(cacheFile(env), JSON.stringify(b)); expect(diskCache(env).seed, JSON.stringify(b)).toBeUndefined(); }
+    writeFileSync(cacheFile(env), '{not json');
+    expect(diskCache(env).seed).toBeUndefined();
+  });
+  // @req FR:reactor/app/fresh.cache.disk.atomic
+  it('writes through a temp file renamed into place, leaving no stray file', () => {
+    diskCache(env).save(list);
+    diskCache(env).save({ ...list, hidden: 4 });
+    expect(readdirSync(join(dir, 'sub'))).toEqual(['queue.json']);
+    expect(diskCache(env).seed?.hidden).toBe(4);
   });
   // @req FR:reactor/app/fresh.cache.disk.token
   it('saves a file with no token', () => {

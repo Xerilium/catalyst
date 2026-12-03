@@ -23,6 +23,8 @@ export interface QueueFacts {
   labels: string[]; assignees: string[]; requested: string[]; reviews: PrReview[];
   mergeable: string; checks: PrCheck[];
   threads?: PrThread[]; comments?: PrComment[]; files?: PrFile[]; pendingReview?: PrPendingReview;
+  /** Set when the head read failed, so the PR is hidden for that reason. */
+  unread?: boolean;
 }
 
 /** A report record an agent writes about one PR. */
@@ -49,6 +51,8 @@ export interface QueueList {
   stalled: number;
   /** Open PRs read but not shown. */
   hidden: number;
+  /** Of those, PRs whose head read failed; omitted when none. */
+  unread?: number;
   /** Set by a host while GitHub's rate limit holds reads: when reads resume. */
   limitedUntil?: string;
 }

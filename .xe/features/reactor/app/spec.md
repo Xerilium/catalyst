@@ -43,15 +43,18 @@ Project Maintainer needs the queue to appear at once and stay current so that th
 - **FR:fresh.@http** (P1): Interface: HTTP on the loopback address
   - **FR:fresh.@http.queue** (P1): `GET /api/queue`
   - **FR:fresh.@http.refresh** (P1): `POST /api/refresh`
+    - **FR:fresh.@http.refresh.now** (P2): Host MUST read at once on this call, whatever the age of the queue, unless a rate limit holds
   - **FR:fresh.@http.events** (P2): `GET /api/events`, a server-sent event stream
 - **FR:fresh.output** (P1): `GET /api/queue` answers with the queue (@req FR:reactor/queue/$queue-list)
 - **FR:fresh.cache** (P1): Host MUST answer from the last good queue and refresh it in the background
-  - **FR:fresh.cache.stale** (P2): Host MUST refresh only when the queue is older than 60 seconds
+  - **FR:fresh.cache.stale** (P2): Host MUST refresh in the background only when the queue is older than 60 seconds
   - **FR:fresh.cache.first** (P2): Host MUST wait for the first read when it has no queue
   - **FR:fresh.cache.keep** (P2): Host MUST keep the last good queue when a read fails
   - **FR:fresh.cache.disk** (P1): Host MUST save each good queue to a file in the user's Catalyst folder
     - **FR:fresh.cache.disk.start** (P1): Host MUST show the saved queue at once, in under one second, on the next start
     - **FR:fresh.cache.disk.token** (P2): The saved file MUST hold no token
+    - **FR:fresh.cache.disk.shape** (P2): Host MUST ignore a saved file that is not a queue
+    - **FR:fresh.cache.disk.atomic** (P2): Host MUST write the saved file so a crash never leaves a part of it
 - **FR:fresh.limit** (P1): Host MUST keep serving the last good queue when GitHub rate limits a read
   - **FR:fresh.limit.time** (P1): Host MUST serve the reset time with that queue
   - **FR:fresh.limit.hold** (P1): Host MUST NOT read GitHub again before the reset time

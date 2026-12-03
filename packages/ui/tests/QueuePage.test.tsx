@@ -100,6 +100,14 @@ describe('list', () => {
   });
 });
 
+describe('footer unread', () => {
+  // @req FR:reactor/ui/open.footer.unread
+  it('shows the could-not-read count only when set', async () => {
+    await show(host({ ...golden, unread: 2 }));
+    expect(screen.getByText('2 PRs could not be read.')).toBeInTheDocument();
+  });
+});
+
 describe('detail', () => {
   // @req FR:reactor/ui/act.select
   it('selects the first row on load', async () => {

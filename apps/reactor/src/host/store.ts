@@ -23,6 +23,7 @@ export interface Store {
  * @req FR:reactor/app/fresh.cache.disk
  * @req FR:reactor/app/fresh.limit
  * @req FR:reactor/app/fresh.limit.hold
+ * @req FR:reactor/app/fresh.@http.refresh.now
  */
 export function createStore({ read, ttlMs, now, seed, save }: { read: () => Promise<QueueList>; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void }): Store {
   let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;

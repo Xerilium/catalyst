@@ -6,7 +6,7 @@ import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ACTION_WORD, words } from '@xerilium/catalyst-queue/strings';
 import { ListRow } from './genesis';
 import type { QueueHost } from './host';
-import { S, ageText, hiddenText, limitText, stalledText } from './strings';
+import { S, ageText, hiddenText, limitText, stalledText, unreadText } from './strings';
 import './page.css';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
@@ -87,6 +87,7 @@ function QueueRowItem({ row, rank, selected, host, onSelect }: { row: QueueRow; 
  * @req FR:reactor/ui/open.footer.live
  * @req FR:reactor/ui/open.footer.stalled
  * @req FR:reactor/ui/open.footer.hidden
+ * @req FR:reactor/ui/open.footer.unread
  */
 function QueueFooter({ list, host }: { list: QueueList; host: QueueHost }) {
   return (
@@ -98,6 +99,7 @@ function QueueFooter({ list, host }: { list: QueueList; host: QueueHost }) {
       </span>
       {list.stalled > 0 && <span>{stalledText(list.stalled)}</span>}
       {list.hidden > 0 && <span>{hiddenText(list.hidden)}</span>}
+      {!!list.unread && <span>{unreadText(list.unread)}</span>}
     </div>
   );
 }

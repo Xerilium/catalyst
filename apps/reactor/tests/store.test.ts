@@ -25,6 +25,13 @@ describe('store', () => {
     await s.refresh().catch(() => undefined);
     expect(reads).toBe(3);
   });
+  // @req FR:reactor/app/fresh.@http.refresh.now
+  it('reads on a manual refresh whatever the age, unless a rate limit holds', async () => {
+    const read = vi.fn(async () => list(1));
+    const s = createStore({ read, ttlMs: 1_000_000, now: clock().now });
+    await s.get(); await s.refresh(); await s.refresh();
+    expect(read).toHaveBeenCalledTimes(3);
+  });
   it('fails the first read with the reset message when there is no list', async () => {
     const s = createStore({ read: async () => { throw Object.assign(new Error('GitHub rate limit reached. Retry at 14:05.'), { resetAt: new Date(60_000) }); }, ttlMs: 100, now: () => 0 });
     await expect(s.get()).rejects.toThrow('Retry at 14:05.');

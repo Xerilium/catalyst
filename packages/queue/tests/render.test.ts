@@ -24,6 +24,13 @@ describe('renderMd', () => {
     expect(md).toContain('1 PR stalled with no agent.');
     expect(md).toContain('2 PRs not shown.');
   });
+  // @req FR:reactor/queue/list.md.footer.unread
+  it('counts the PRs that could not be read apart from the hidden ones', () => {
+    const md = renderMd(buildQueue([pr({ unread: true, headOid: '' }), pr({ unread: true, headOid: '' })], ctx()));
+    expect(md).toContain('2 PRs not shown.');
+    expect(md).toContain('2 PRs could not be read.');
+    expect(renderMd(buildQueue([pr({ draft: true })], ctx()))).not.toContain('could not be read');
+  });
   it('links each pending live review by number', () => {
     const p = pr({ body: '## Live validation\n- [ ] Open it' });
     expect(renderMd(buildQueue([p], ctx()))).toContain(`Pending live review: [${p.number}](${p.url})`);

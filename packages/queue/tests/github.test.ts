@@ -232,6 +232,8 @@ describe('readFactsLight', () => {
     expect(facts).toHaveLength(3);
     expect(facts.find((x) => x.number === 2)?.headOid).toBe('');
     expect(facts.find((x) => x.number === 1)?.headOid).toBe('sha1');
+    expect(facts.find((x) => x.number === 2)?.unread).toBe(true);
+    expect(facts.find((x) => x.number === 1)?.unread).toBeUndefined();
   });
   // @req FR:reactor/queue/arch.read.light.degrade
   it('stops the read when a head read is rate limited', async () => {

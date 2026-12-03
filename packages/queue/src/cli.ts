@@ -19,11 +19,13 @@ export const nodeIo = (): CliIo => ({
  * @req FR:reactor/queue/list.json
  * @req FR:reactor/queue/list.md
  * @req FR:reactor/queue/list.exit
+ * @req FR:reactor/queue/list.@cli.config
  */
 export async function main(argv: string[], io: CliIo = nodeIo()): Promise<number> {
   const [cmd, ...flags] = argv;
   if (cmd !== 'queue') { io.err('Usage: catalyst-queue queue [--json] [--md] [--config <file>]\n'); return 2; }
   const at = flags.indexOf('--config');
+  if (at >= 0 && (!flags[at + 1]?.length || flags[at + 1]!.startsWith('--'))) { io.err('Usage: catalyst-queue queue [--json] [--md] [--config <file>]\n'); return 2; }
   try {
     // Policy: flat `queue.*` keys, from a JSON file if given, over the defaults. @req FR:reactor/queue/policy.@config
     const file = at >= 0 ? flags[at + 1] : undefined;

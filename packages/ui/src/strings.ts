@@ -30,3 +30,4 @@ export const limitText = (iso: string) => { const d = new Date(iso); return `Rat
 export const prs = (n: number) => `${n} PR${n === 1 ? '' : 's'}`;
 export const stalledText = (n: number) => `${prs(n)} stalled with no agent.`;
 export const hiddenText = (n: number) => `${prs(n)} not shown.`;
+export const unreadText = (n: number) => `${prs(n)} could not be read.`;

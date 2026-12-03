@@ -59,6 +59,12 @@ describe('gate', () => {
     expect(l.rows).toEqual([]);
     expect(l.pendingLive).toEqual([p.url]);
   });
+  // @req FR:reactor/queue/hidden.unread
+  it('counts a PR whose head read failed apart from other hidden PRs', () => {
+    const l = buildQueue([pr({ draft: true }), pr({ unread: true, headOid: '' })], ctx());
+    expect(l).toMatchObject({ hidden: 2, unread: 1 });
+    expect('unread' in buildQueue([pr({ draft: true })], ctx())).toBe(false);
+  });
   // @req FR:reactor/queue/hidden.stalled
   // @req FR:reactor/queue/hidden.count
   it('counts stalled agent work and hidden PRs', () => {

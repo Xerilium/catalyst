@@ -22,10 +22,15 @@ describe('matchPrQueue', () => {
 });
 
 describe('resolveQueueBin', () => {
-  it('takes CATALYST_QUEUE_BIN first', () => expect(resolveQueueBin({ CATALYST_QUEUE_BIN: '/x/bin.mjs' })).toBe('/x/bin.mjs'));
+  // @req FR:reactor/queue/list.@cli.bin
+  it('takes CATALYST_QUEUE_BIN from the Genesis environment config', () => {
+    const saved = process.env.CATALYST_QUEUE_BIN;
+    process.env.CATALYST_QUEUE_BIN = '/x/bin.mjs';
+    try { expect(resolveQueueBin()).toBe('/x/bin.mjs'); } finally { if (saved === undefined) delete process.env.CATALYST_QUEUE_BIN; else process.env.CATALYST_QUEUE_BIN = saved; }
+  });
   it('fails with guidance when the library is not installed', () => {
-    expect(() => resolveQueueBin({})).toThrow(CatalystError);
-    expect(() => resolveQueueBin({})).toThrow(/not installed/);
+    expect(() => resolveQueueBin('')).toThrow(CatalystError);
+    expect(() => resolveQueueBin('')).toThrow(/not installed/);
   });
 });
 

@@ -47,6 +47,14 @@ describe('catalyst-queue queue', () => {
     await main(['queue', '--json', '--config', 'p.json'], t.io);
     expect(JSON.parse(t.out.join('')).rows).toEqual([]);
   });
+  // @req FR:reactor/queue/list.@cli.config
+  it('exits 2 with usage when --config has no file', async () => {
+    for (const argv of [['queue', '--config'], ['queue', '--config', '--json']]) {
+      const t = io();
+      expect(await main(argv, t.io)).toBe(2);
+      expect(t.err.join('')).toContain('Usage');
+    }
+  });
   // @req FR:reactor/queue/list.exit
   it('exits non-zero with a message and no token text when the read fails', async () => {
     const t = io({ fetch: async () => ({ ok: false, status: 500, json: async () => ({}) }), env: { GITHUB_TOKEN: 'SECRET' } });

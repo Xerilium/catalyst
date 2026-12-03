@@ -1,7 +1,7 @@
 /**
  * The queue reader the host runs: the PR library with the owner's own GitHub sign-in. The token stays in this process.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { loadPolicy, readQueue } from '@xerilium/catalyst-queue/read';
@@ -27,6 +27,19 @@ export function queueReader(env: NodeJS.ProcessEnv = process.env): () => Promise
   return async () => (await readQueue(io, loadPolicy(policyFile(env), io))).list;
 }
 
+const str = (v: unknown): boolean => typeof v === 'string';
+const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
+const isRow = (r: unknown): boolean => { const o = r as Record<string, unknown> | null; return !!o && typeof o === 'object' && str(o.url) && str(o.repo) && num(o.number) && str(o.title) && str(o.action) && str(o.reason) && num(o.minutes) && str(o.project); };
+
+/** A parsed value that has every field of a queue list. */
+export function isQueueList(x: unknown): x is QueueList {
+  const o = x as Record<string, unknown> | null;
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+  return o.v === 1 && str(o.at) && str(o.user) && Array.isArray(o.rows) && o.rows.every(isRow)
+    && Array.isArray(o.pendingLive) && o.pendingLive.every(str) && num(o.stalled) && num(o.hidden)
+    && (o.unread === undefined || num(o.unread)) && (o.limitedUntil === undefined || str(o.limitedUntil));
+}
+
 /** The saved list file: `REACTOR_CACHE_FILE`, else `~/.catalyst/cache/queue.json`. */
 export function cacheFile(env: NodeJS.ProcessEnv = process.env): string {
   return env.REACTOR_CACHE_FILE || join(homedir(), '.catalyst', 'cache', 'queue.json');
@@ -37,12 +50,23 @@ export function cacheFile(env: NodeJS.ProcessEnv = process.env): string {
  * @req FR:reactor/app/fresh.cache.disk
  * @req FR:reactor/app/fresh.cache.disk.start
  * @req FR:reactor/app/fresh.cache.disk.token
+ * @req FR:reactor/app/fresh.cache.disk.shape
+ * @req FR:reactor/app/fresh.cache.disk.atomic
  */
 export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueList; save(list: QueueList): void } {
   const f = cacheFile(env);
   let seed: QueueList | undefined;
-  try { const x = JSON.parse(readFileSync(f, 'utf8')) as QueueList; if (x.v === 1 && Array.isArray(x.rows)) seed = x; } catch { /* none yet */ }
-  return { ...(seed ? { seed } : {}), save(list) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(list), { mode: 0o600 }); } };
+  try { const x: unknown = JSON.parse(readFileSync(f, 'utf8')); if (isQueueList(x)) seed = x; } catch { /* none yet */ }
+  return {
+    ...(seed ? { seed } : {}),
+    save(list) {
+      mkdirSync(dirname(f), { recursive: true });
+      // Write beside the file, then rename: a crash leaves the old file or the new one, never a part.
+      const tmp = `${f}.${process.pid}.tmp`;
+      writeFileSync(tmp, JSON.stringify(list), { mode: 0o600 });
+      renameSync(tmp, f);
+    },
+  };
 }
 
 /** The store a host runs: the reader and the saved list wired together. */

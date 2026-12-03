@@ -11,6 +11,7 @@ const cell = (s: string) => s.replace(/\|/g, '\\|');
  * @req FR:reactor/queue/list.md.footer.live
  * @req FR:reactor/queue/list.md.footer.stalled
  * @req FR:reactor/queue/list.md.footer.hidden
+ * @req FR:reactor/queue/list.md.footer.unread
  * @req FR:reactor/queue/list.md
  */
 export function renderMd(list: QueueList): string {
@@ -26,5 +27,6 @@ export function renderMd(list: QueueList): string {
   out.push(`Pending live review: ${list.pendingLive.length ? list.pendingLive.map((u) => `[${u.split('/').pop()}](${u})`).join(', ') : 'none'}`);
   if (list.stalled) out.push(`${list.stalled} PR${list.stalled === 1 ? '' : 's'} stalled with no agent.`);
   if (list.hidden) out.push(`${list.hidden} PR${list.hidden === 1 ? '' : 's'} not shown.`);
+  if (list.unread) out.push(`${list.unread} PR${list.unread === 1 ? '' : 's'} could not be read.`);
   return `${out.join('\n')}\n`;
 }

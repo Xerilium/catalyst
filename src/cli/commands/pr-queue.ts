@@ -4,6 +4,7 @@
 
 import { spawn } from 'child_process';
 import * as path from 'path';
+import { Config } from '../../core/config';
 import { CatalystError } from '../../core/errors';
 
 /**
@@ -19,9 +20,12 @@ export function matchPrQueue(args: string[]): string[] | null {
   return args.filter((_, i) => i !== pr && i !== sub);
 }
 
-/** The library's bin script: `CATALYST_QUEUE_BIN`, else the installed `@xerilium/catalyst-queue` package. */
-export function resolveQueueBin(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.CATALYST_QUEUE_BIN) {return env.CATALYST_QUEUE_BIN;}
+/**
+ * The library's bin script: `CATALYST_QUEUE_BIN`, else the installed `@xerilium/catalyst-queue` package.
+ * @req FR:reactor/queue/list.@cli.bin
+ */
+export function resolveQueueBin(bin: string = Config.env.CATALYST_QUEUE_BIN): string {
+  if (bin) {return bin;}
   try {
     const pkgPath = require.resolve('@xerilium/catalyst-queue/package.json');
     const pkg = require(pkgPath) as { bin?: Record<string, string> | string };
