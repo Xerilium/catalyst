@@ -80,7 +80,7 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.post.suggestion** (P1): Line-level comments MUST include a GitHub-formatted `suggestion` code block when suggesting specific code changes
   - **FR:review.post.suggestion-span** (P2): Suggestion comments MUST span all relevant lines when a suggestion is provided
   - **FR:review.post.prefix** (P1): Every comment (body and line-level) MUST be prefixed with the AI identifier
-  - **FR:review.post.clean-marker** (P2): AI Agent MUST post one body-only `COMMENT` review whose body is the standard prefix followed by `Clean at {head-sha}` when the review has no findings
+  - **FR:review.post.clean-marker** (P2): AI Agent MUST post a body-only `COMMENT` review of prefix plus `Clean at {head-sha}` when it has no findings
   - **FR:review.post.clean-marker.head** (P2): AI Agent MUST pin the clean marker to the head SHA captured at the start of the review
   - **FR:review.post.no-changes** (P1): MUST NOT make code changes, commits, or pushes
   - **FR:review.post.pending** (P1): AI Agent MUST add findings to the pending review when the user chooses that option
