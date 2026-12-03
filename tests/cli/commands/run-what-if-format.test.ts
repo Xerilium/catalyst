@@ -24,8 +24,38 @@ describe("formatWhatIfInput", () => {
 
   /** @req FR:cli-engine/run.what-if */
   it("shows only the type when the input is unbound", () => {
-    expect(formatWhatIfInput({ name: "u", type: "string" })).toBe(
-      "u".replace("u", "string"),
+    expect(formatWhatIfInput({ name: "u", type: "string" })).toBe("string");
+  });
+
+  /** @req FR:cli-engine/run.what-if */
+  it("shows an empty string value instead of treating it as unbound", () => {
+    expect(formatWhatIfInput({ name: "e", type: "string", value: "" })).toBe(
+      " (string)",
     );
+  });
+
+  /** @req FR:cli-engine/run.what-if */
+  it("does not throw on values JSON cannot serialize", () => {
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(() =>
+      formatWhatIfInput({ name: "c", type: "object", value: circular }),
+    ).not.toThrow();
+    expect(
+      formatWhatIfInput({ name: "b", type: "number", value: BigInt(5) }),
+    ).toBe("5 (number)");
+  });
+
+  /** @req FR:cli-engine/run.what-if */
+  it("collapses newlines and truncates long values", () => {
+    expect(
+      formatWhatIfInput({ name: "m", type: "string", value: "a\nb" }),
+    ).toBe("a b (string)");
+    const cell = formatWhatIfInput({
+      name: "long",
+      type: "string",
+      value: "x".repeat(200),
+    });
+    expect(cell).toBe(`${"x".repeat(59)}… (string)`);
   });
 });

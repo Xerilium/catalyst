@@ -799,7 +799,7 @@ export class Engine implements StepExecutor {
             // Each declared input carries its bound value (provided or explicit default).
             // Optional inputs with neither stay unset so they are not shown as values.
             inputs: (playbook.inputs || []).map(input => {
-              const bound = input.name in coercedInputs || input.default !== undefined;
+              const bound = Object.prototype.hasOwnProperty.call(coercedInputs, input.name) || input.default !== undefined;
               return bound ? { ...input, value: inputsWithDefaults[input.name] } : { ...input };
             }),
             summary
