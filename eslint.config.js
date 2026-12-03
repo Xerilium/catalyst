@@ -13,6 +13,7 @@ module.exports = [
       '**/coverage/**',
       '**/*.config.js',
       'src/**/*.d.ts', // Generated build output (gitignored)
+      'src/**/*.js', // tsc emits .js beside .ts sources (outDir: ./src); gitignored build output
       '**/scripts/**/*.js'
     ]
   },
