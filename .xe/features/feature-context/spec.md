@@ -270,8 +270,8 @@ Developer needs spec guidance on how to shape features so that every feature has
 - **FR:shaping.end-state** (P2): AI Agent MUST write each spec as the current end state only
   - **FR:shaping.end-state.order** (P2): AI Agent MUST keep roadmap order only in the blueprint
 - **FR:shaping.guidance** (P2): Spec-authoring guidance MUST carry these shaping rules once, in current-state wording
-  - **FR:shaping.guidance.template** (P2): Spec template MUST direct the rules for IDs, purpose, data model, and end state
-  - **FR:shaping.guidance.scope** (P2): Scope action MUST direct the rules for IDs, purpose, folders, and defining only what is needed now
+  - **FR:shaping.guidance.template** (P2): Spec template MUST direct the rules for IDs, purpose, folders, defining only what is needed now, principles, data model, and end state
+  - **FR:shaping.guidance.scope** (P2): Scope action MUST direct the rules for IDs, purpose, folders, defining only what is needed now, principles, and end state
 
 ### FR:rollout: Rollout plan template
 

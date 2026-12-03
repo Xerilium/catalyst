@@ -204,4 +204,9 @@ describe('product.md template validation', () => {
       });
     });
   });
+
+  // @req FR:feature-context/shaping.principles
+  it('should direct whole-product principles to live in the product spec, not in features', () => {
+    expect(content).toMatch(/Whole-product principles live here/);
+  });
 });
