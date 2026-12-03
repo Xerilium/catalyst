@@ -23,8 +23,27 @@ import type { Logger } from '../../core/logging';
 export interface WhatIfInput {
   name: string;
   type: string;
-  /** Value bound for this run (provided or default); undefined when unbound */
+  /** Value bound for this run (provided or default); the key is absent when unbound */
   value?: unknown;
+}
+
+/** Longest bound value shown in a what-if cell before it is truncated */
+const WHAT_IF_VALUE_MAX = 60;
+
+/** Render a value on one line, never throwing (BigInt, circular objects) and capped in length */
+function formatWhatIfValue(value: unknown): string {
+  let text: string;
+  if (typeof value === 'string') {
+    text = value;
+  } else {
+    try {
+      text = JSON.stringify(value) ?? String(value);
+    } catch {
+      text = String(value);
+    }
+  }
+  text = text.replace(/\s*[\r\n]+\s*/g, ' ');
+  return text.length > WHAT_IF_VALUE_MAX ? `${text.slice(0, WHAT_IF_VALUE_MAX - 1)}…` : text;
 }
 
 /**
@@ -33,11 +52,10 @@ export interface WhatIfInput {
  * @req FR:cli-engine/run.what-if
  */
 export function formatWhatIfInput(input: WhatIfInput): string {
-  if (input.value === undefined) {
+  if (!('value' in input)) {
     return input.type;
   }
-  const text = typeof input.value === 'string' ? input.value : JSON.stringify(input.value);
-  return `${text} (${input.type})`;
+  return `${formatWhatIfValue(input.value)} (${input.type})`;
 }
 
 /** Step entry from the engine's what-if summary tree */
