@@ -69,26 +69,26 @@ Prereqs: Plan A steps 1-3 done; Arc published (npm trusted publisher, owned by M
 
 ### Import changes
 
-| Today in Catalyst | After |
-| --- | --- |
-| `new Engine(...)` in `src/cli` | `Arc.create(options)` in the host module; `arc.run(...)` returns `PlaybookRun`; use `.result()` |
-| `PlaybookProvider.getInstance()` | `arc.playbooks` |
-| `ExecutionContext`, `Playbook` types | Arc public types (`Playbook`, `PlaybookStep`, `ActionMetadata`) |
-| `setHostPackage`, `catalyst-package.ts` | `ArcOptions.hostPackage` |
-| `catalyst://` resolver | `ArcOptions.protocols` |
-| `LogManager`, `ConsoleLogger` from `@core/logging` | Arc `Logger`/`ConsoleLogger`, passed as `ArcOptions.logger` |
-| `createAIProvider`, `getMockProvider` | `arc.ai.get(name)`; `new MockAIProvider()` in `ArcOptions.providers` (tests) |
-| `scripts/` type imports (`dependencies`, `action-metadata`) | Arc public types, or drop |
-| `CatalystError` | Unchanged for now (see decisions) |
+| Today in Catalyst                                           | After                                                                                           |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `new Engine(...)` in `src/cli`                              | `Arc.create(options)` in the host module; `arc.run(...)` returns `PlaybookRun`; use `.result()` |
+| `PlaybookProvider.getInstance()`                            | `arc.playbooks`                                                                                 |
+| `ExecutionContext`, `Playbook` types                        | Arc public types (`Playbook`, `PlaybookStep`, `ActionMetadata`)                                 |
+| `setHostPackage`, `catalyst-package.ts`                     | `ArcOptions.hostPackage`                                                                        |
+| `catalyst://` resolver                                      | `ArcOptions.protocols`                                                                          |
+| `LogManager`, `ConsoleLogger` from `@core/logging`          | Arc `Logger`/`ConsoleLogger`, passed as `ArcOptions.logger`                                     |
+| `createAIProvider`, `getMockProvider`                       | `arc.ai.get(name)`; `new MockAIProvider()` in `ArcOptions.providers` (tests)                    |
+| `scripts/` type imports (`dependencies`, `action-metadata`) | Arc public types, or drop                                                                       |
+| `CatalystError`                                             | Unchanged for now (see decisions)                                                               |
 
 ### Specs: delete, keep, decide
 
-| Disposition | Features |
-| --- | --- |
-| Delete (Arc owns) | `playbook-definition`, `playbook-yaml`, `playbook-template-engine`, `playbook-engine`, `playbook-actions-ai`, `-controls`, `-data`, `-git`, `-io`, `-scripts`, `playbook-demo`, `ai-provider`, `ai-provider-claude`, `-copilot`, `-cursor`, `-gemini`, `-ollama`, `-openai`, `logging` |
-| Keep (Catalyst owns) | `ai-plugin`, `req-traceability`, `cli-init`, `config-settings`, `context-storage`, workflow and context features, `pull-request-workflow`, `repo-labels`, `session-status`, `feedback-loop`, `devops-*`, `e2e-gate`, `init-*`, `agents`, `documentation` |
-| Slim down | `cli-engine`: keep the Catalyst command shell; drop engine behavior owned by Arc. `blueprint.md`: remove deleted nodes; show Arc as an external dependency. `design-decisions.md`: keep Catalyst decisions only |
-| Pending | `error-handling` (Genesis common error layer); `github-provider` (Arc also has it; confirm per file before deleting); `cli-check` (see Decisions) |
+| Disposition          | Features                                                                                                                                                                                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delete (Arc owns)    | `playbook-definition`, `playbook-yaml`, `playbook-template-engine`, `playbook-engine`, `playbook-actions-ai`, `-controls`, `-data`, `-git`, `-io`, `-scripts`, `playbook-demo`, `ai-provider`, `ai-provider-claude`, `-copilot`, `-cursor`, `-gemini`, `-ollama`, `-openai`, `logging` |
+| Keep (Catalyst owns) | `ai-plugin`, `req-traceability`, `cli-init`, `config-settings`, `context-storage`, workflow and context features, `pull-request-workflow`, `repo-labels`, `session-status`, `feedback-loop`, `devops-*`, `e2e-gate`, `init-*`, `agents`, `documentation`                               |
+| Slim down            | `cli-engine`: keep the Catalyst command shell; drop engine behavior owned by Arc. `blueprint.md`: remove deleted nodes; show Arc as an external dependency. `design-decisions.md`: keep Catalyst decisions only                                                                        |
+| Pending              | `error-handling` (Genesis common error layer); `github-provider` (Arc also has it; confirm per file before deleting); `cli-check` (see Decisions)                                                                                                                                      |
 
 Before deletion, any Catalyst spec with a feature-specific FR under a deleted parent (for example `pull-request-workflow` citing `playbook-actions-git` FRs) must re-point or restate the requirement. Run `catalyst check`; the orphan-link rule finds them.
 
