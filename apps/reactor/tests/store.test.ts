@@ -104,6 +104,16 @@ describe('store', () => {
     expect(seen).toHaveBeenCalledTimes(1);
     expect((await s.get()).limitedUntil).toBeUndefined();
   });
+  // @req FR:reactor/app/fresh.limit.hold
+  it('keeps a saved rate limit hold across a restart', async () => {
+    const c = clock();
+    const read = vi.fn(async () => list(2));
+    const seed = { ...list(1), limitedUntil: new Date(1000).toISOString() };
+    const s = createStore({ read, ttlMs: 10, now: c.now, seed });
+    expect((await s.get()).limitedUntil).toBeDefined();
+    await s.idle();
+    expect(read).not.toHaveBeenCalled();
+  });
   it('shares one read between concurrent callers', async () => {
     const read = vi.fn(async () => list(1));
     const s = createStore({ read, ttlMs: 1000, now: clock().now });

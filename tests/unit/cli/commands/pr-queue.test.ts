@@ -39,8 +39,9 @@ describe('runPrQueue', () => {
     expect(await runPrQueue(['--json'], bin)).toBe(7);
   });
   it('throws the install guidance when no library is found', () => {
+    const saved = process.env.CATALYST_QUEUE_BIN;
     delete process.env.CATALYST_QUEUE_BIN;
-    expect(() => runPrQueue([])).toThrow(CatalystError);
+    try { expect(() => runPrQueue([])).toThrow(CatalystError); } finally { if (saved !== undefined) process.env.CATALYST_QUEUE_BIN = saved; }
   });
   it('returns 1 when the bin fails to start', async () => {
     expect(await runPrQueue([], path.join(dir, 'missing.js'))).toBe(1);

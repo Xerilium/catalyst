@@ -29,7 +29,9 @@ export function createStore({ read, ttlMs, now, seed, save }: { read: () => Prom
   let inflight: Promise<QueueList> | undefined;
   /** When the last read failed for a reason other than a rate limit; background reads wait one ttl after it. */
   let failedAt = Number.NEGATIVE_INFINITY;
-  let limit: { until: number; message: string } | undefined;
+  // A saved list that carries a reset time in the future keeps the hold across a restart.
+  const savedUntil = seed?.limitedUntil ? Date.parse(seed.limitedUntil) : NaN;
+  let limit: { until: number; message: string } | undefined = savedUntil > now() ? { until: savedUntil, message: 'Rate limited.' } : undefined;
   const subs = new Set<() => void>();
   const limited = () => (limit && now() < limit.until ? limit : undefined);
   /** The cached list, with the reset time while a rate limit holds. */
@@ -55,7 +57,7 @@ export function createStore({ read, ttlMs, now, seed, save }: { read: () => Prom
         limit = { until: reset.getTime(), message: e instanceof Error ? e.message : 'Rate limited.' };
         failedAt = now();
         for (const fn of subs) fn();
-        if (last) return view(last.list);
+        if (last) { try { save?.(view(last.list)); } catch { /* the hold stays in memory */ } return view(last.list); }
       }
       failedAt = now();
       throw e;

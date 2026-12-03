@@ -41,7 +41,7 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
   const f = cacheFile(env);
   let seed: QueueList | undefined;
   try { const x = JSON.parse(readFileSync(f, 'utf8')) as QueueList; if (x.v === 1 && Array.isArray(x.rows)) seed = x; } catch { /* none yet */ }
-  return { ...(seed ? { seed } : {}), save(list) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(list)); } };
+  return { ...(seed ? { seed } : {}), save(list) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(list), { mode: 0o600 }); } };
 }
 
 /** The store a host runs: the reader and the saved list wired together. */

@@ -93,7 +93,7 @@ Project Maintainer needs the queue to read GitHub with their own sign-in and to 
   - **FR:trust.auth.missing** (P2): Reader MUST tell the owner to set `GITHUB_TOKEN` or run `gh auth login` when it finds no token
 - **FR:trust.limit** (P1): Reader MUST stop at once when GitHub says the rate limit is used up
   - **FR:trust.limit.retry** (P1): Reader MUST NOT retry a rate-limited read
-  - **FR:trust.limit.reset** (P1): Reader MUST report when the quota resets, from `Retry-After` or `X-RateLimit-Reset`
+  - **FR:trust.limit.reset** (P1): Reader MUST report when the quota resets, from `Retry-After` (seconds or a date) or `X-RateLimit-Reset`, and a quarter hour from now when neither is sent
 
 ## Data Model
 
@@ -135,7 +135,7 @@ Project Maintainer needs the queue to read GitHub with their own sign-in and to 
 - **FR:arch.read.light** (P1): Reader MUST read every PR through REST in a light first pass
   - **FR:arch.read.light.detail** (P1): Reader MUST fetch threads, comments, files, and CI only for the PRs the caller keeps
   - **FR:arch.read.light.scope** (P2): Reader MUST limit the authored and review-requested searches to the owners when owners are set
-- **FR:arch.read.limit.signal** (P1): A rate limit is status 403 or 429 with no quota left, or a GraphQL rate limit error
+- **FR:arch.read.limit.signal** (P1): A rate limit is status 429, status 403 with no quota left, a `Retry-After`, or a secondary-limit message, or a GraphQL rate limit error
 
 ## External Dependencies
 
