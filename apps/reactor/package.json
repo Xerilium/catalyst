@@ -1,0 +1,41 @@
+{
+  "name": "@xerilium/catalyst-reactor",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reactor: local host and desktop shell for the Catalyst pull request queue.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/electron/main.cjs",
+  "scripts": {
+    "build": "vite build --configLoader runner && node scripts/build-electron.mjs",
+    "start": "pnpm build && electron .",
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@xerilium/catalyst-queue": "workspace:*",
+    "@xerilium/catalyst-ui": "workspace:*",
+    "@xerilium/genesis-core": "0.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@fluentui/react-components": "^9.74.1",
+    "@fluentui/react-icons": "^2.0.328",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@xerilium/genesis-tsconfig": "0.1.0",
+    "electron": "^38.0.0",
+    "esbuild": "^0.25.0",
+    "jsdom": "^26.1.0",
+    "tsx": "^4.23.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.4"
+  }
+}

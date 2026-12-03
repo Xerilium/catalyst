@@ -1,0 +1,69 @@
+/**
+ * The list cache: answers from the last good list, refreshes in the background, keeps the last good list on a failed read.
+ */
+import type { QueueList } from '@xerilium/catalyst-queue/schema';
+
+export interface Store {
+  /** The cached list; waits for the first read when there is none. */
+  get(): Promise<QueueList>;
+  /** Reads now and resolves with the new list; rejects when the read fails. */
+  refresh(): Promise<QueueList>;
+  /** Calls `fn` after a read that changed the list. */
+  subscribe(fn: () => void): () => void;
+  /** Resolves when no read is in flight. */
+  idle(): Promise<void>;
+}
+
+/**
+ * @req FR:reactor/app/fresh.cache
+ * @req FR:reactor/app/fresh.cache.stale
+ * @req FR:reactor/app/fresh.cache.first
+ * @req FR:reactor/app/fresh.cache.keep
+ * @req FR:reactor/app/fresh.events
+ * @req FR:reactor/app/fresh.cache.disk
+ * @req FR:reactor/app/fresh.limit
+ * @req FR:reactor/app/fresh.limit.hold
+ */
+export function createStore({ read, ttlMs, now, seed, save }: { read: () => Promise<QueueList>; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void }): Store {
+  let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;
+  let inflight: Promise<QueueList> | undefined;
+  let limit: { until: number; message: string } | undefined;
+  const subs = new Set<() => void>();
+  const limited = () => (limit && now() < limit.until ? limit : undefined);
+  /** The cached list, with the reset time while a rate limit holds. */
+  const view = (l: QueueList): QueueList => { const k = limited(); return k ? { ...l, limitedUntil: new Date(k.until).toISOString() } : l; };
+
+  const run = (): Promise<QueueList> => (inflight ??= (async () => {
+    // Never read before the reset time.
+    const k = limited();
+    if (k) { if (last) return view(last.list); throw new Error(k.message); }
+    try {
+      const list = await read();
+      limit = undefined;
+      const changed = !last || JSON.stringify({ ...last.list, at: '', limitedUntil: '' }) !== JSON.stringify({ ...list, at: '', limitedUntil: '' }) || !!last.list.limitedUntil;
+      last = { list, at: now() };
+      try { save?.(list); } catch { /* a failed save never hides a good list */ }
+      if (changed) for (const fn of subs) fn();
+      return list;
+    } catch (e) {
+      const reset = (e as { resetAt?: unknown }).resetAt;
+      if (reset instanceof Date) {
+        limit = { until: reset.getTime(), message: e instanceof Error ? e.message : 'Rate limited.' };
+        for (const fn of subs) fn();
+        if (last) return view(last.list);
+      }
+      throw e;
+    }
+  })().finally(() => { inflight = undefined; }));
+
+  return {
+    async get() {
+      if (!last) return run();
+      if (now() - last.at > ttlMs) run().catch(() => undefined);
+      return view(last.list);
+    },
+    refresh: run,
+    subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
+    async idle() { await inflight?.catch(() => undefined); },
+  };
+}
