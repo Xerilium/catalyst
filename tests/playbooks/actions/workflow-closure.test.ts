@@ -124,6 +124,16 @@ describe("workflow-closure action", () => {
     expect(content).toMatch(/## Exit Criteria/);
   });
 
+  // @req FR:workflow-context/closure.pr.kept-commits
+  it("should count commits kept by scope setup as rollout commits", () => {
+    expect(content).toMatch(/kept because an open PR has this branch as its head/);
+  });
+
+  // @req FR:workflow-context/closure.pr.existing
+  it("should push to an existing open PR instead of opening a second one", () => {
+    expect(content).toMatch(/unless an open PR already has this branch as its head: then push to it/);
+  });
+
   // @req FR:workflow-context/closure.pr.foreign-commits
   it("should check for foreign commits against fresh origin before opening a PR", () => {
     const check = content.indexOf("Remove foreign commits");
