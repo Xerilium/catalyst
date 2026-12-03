@@ -22,11 +22,15 @@ describe('shell policy', () => {
     expect(allowedNavigation('https://github.com/', 'http://127.0.0.1:4173')).toBe(false);
   });
   // @req FR:reactor/app/open.badge
+  // @req FR:reactor/app/open.badge.zero
   it('takes the dock badge from the page title', () => {
     expect(badgeOf('Reactor (4)')).toBe(4);
     expect(badgeOf('Reactor')).toBe(0);
   });
   // @req FR:reactor/app/open.isolation
+  // @req FR:reactor/app/open.isolation.context
+  // @req FR:reactor/app/open.isolation.node
+  // @req FR:reactor/app/open.isolation.sandbox
   it('locks the window down', () => {
     expect(windowPrefs('/p/preload.cjs')).toMatchObject({ contextIsolation: true, nodeIntegration: false, sandbox: true, preload: '/p/preload.cjs' });
   });

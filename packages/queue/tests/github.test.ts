@@ -318,3 +318,45 @@ describe('readFactsLight', () => {
     expect(n).toBe(3);
   });
 });
+
+describe('long lists', () => {
+  const info = (more: boolean, cursor: string) => ({ hasNextPage: more, hasPreviousPage: more, startCursor: cursor, endCursor: cursor });
+  // A PR whose reviews and files run past their first window, served by a fake that pages by cursor.
+  const long = () => {
+    const bodies: string[] = [];
+    const f: Fetch = async (_u, init) => {
+      const q = JSON.parse(init.body!).query as string;
+      bodies.push(q);
+      const json = q.includes('node(id:')
+        ? { data: { node: q.includes('reviews(') ? { reviews: { pageInfo: info(false, 'c0'), nodes: [{ state: 'COMMENTED', body: 'old', author: { login: 'a' } }] } } : { files: { pageInfo: info(false, 'f2'), nodes: [{ path: 'b', additions: 5, deletions: 0 }] } } } }
+        : { data: { nodes: [node(1, { id: 'N1', reviews: { pageInfo: info(true, 'c1'), nodes: [{ state: 'APPROVED', body: 'new', author: { login: 'b' } }] }, files: { pageInfo: info(true, 'f1'), nodes: [{ path: 'a', additions: 1, deletions: 2 }] } })] } };
+      return { ok: true, status: 200, json: async () => json };
+    };
+    return { f, bodies };
+  };
+  // @req FR:reactor/queue/arch.read.window
+  it('reads a list past its first window and keeps its order', async () => {
+    const { f, bodies } = long();
+    const facts = (await new GitHub('t', f).hydrate(['N1'])).get('https://github.com/o/r/pull/1')!;
+    expect(facts.reviews.map((r) => r.body)).toEqual(['old', 'new']);
+    expect(facts.files!.map((x) => x.path)).toEqual(['a', 'b']);
+    expect(bodies.some((q) => q.includes('before: "c1"'))).toBe(true);
+    expect(bodies.some((q) => q.includes('after: "f1"'))).toBe(true);
+  });
+  // @req FR:reactor/queue/arch.read.window.search
+  it('says so when a GraphQL search runs past the most it reads', async () => {
+    const page = Array.from({ length: 10 }, (_, i) => node(i + 1, { id: 'N' }));
+    const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: { search: { pageInfo: { hasNextPage: true, endCursor: 'x' }, nodes: page } } }) });
+    await expect(new GitHub('t', f).search('q')).rejects.toThrow('More than 500');
+  });
+  // @req FR:reactor/queue/arch.read.window
+  it('fails with a message when a list page cannot be read', async () => {
+    const f: Fetch = async (_u, init) => ({ ok: true, status: 200, json: async () => (JSON.parse(init.body!).query.includes('node(id:') ? { errors: [{ message: 'boom' }] } : { data: { nodes: [node(1, { id: 'N1', files: { pageInfo: info(true, 'f1'), nodes: [] } })] } }) });
+    await expect(new GitHub('t', f).hydrate(['N1'])).rejects.toThrow('GitHub read failed: boom');
+  });
+  // @req FR:reactor/queue/arch.read.window.search
+  it('says so when one search matches more than GitHub returns', async () => {
+    const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ total_count: 1001, items: [] }) });
+    await expect(new GitHub('t', f).searchLight('q')).rejects.toThrow('More than 1000');
+  });
+});

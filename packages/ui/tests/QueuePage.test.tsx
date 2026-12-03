@@ -59,6 +59,7 @@ describe('list', () => {
     expect(link).toHaveAttribute('href', 'https://github.com/acme/app/pull/1');
   });
   // @req FR:reactor/ui/open.rows.words
+  // @req FR:reactor/ui/open.rows.words.title
   it('keeps row text under 20 words even with a long title', async () => {
     const long = { ...golden, rows: [{ ...golden.rows[0]!, title: 'one two three four five six seven eight nine ten eleven twelve', reason: 'a b c d e f g h i' }] };
     await show(host(long));
@@ -67,6 +68,8 @@ describe('list', () => {
     expect(words.length).toBeLessThan(20);
   });
   // @req FR:reactor/ui/state.limit
+  // @req FR:reactor/ui/state.limit.text
+  // @req FR:reactor/ui/state.limit.queue
   it('shows the retry time above the list it still shows', async () => {
     const at = new Date(2026, 11, 3, 14, 5).toISOString();
     await show(host({ ...golden, limitedUntil: at }));
@@ -80,12 +83,20 @@ describe('list', () => {
   });
   // @req FR:reactor/ui/open.footer
   // @req FR:reactor/ui/open.footer.live
-  it('ends with the three footer lines, live PRs linked by number', async () => {
+  it('links each pending live review by number', async () => {
     await show();
     expect(screen.getByText(/Pending live review:/)).toHaveTextContent('Pending live review: 9');
     expect(screen.getByRole('link', { name: '9' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/9');
-    expect(screen.getByText('1 PR stalled with no agent.')).toBeInTheDocument();
-    expect(screen.getByText('5 PRs not shown.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/ui/open.footer.stalled
+  it('shows the stalled count', async () => {
+    await show(host({ ...golden, stalled: 3 }));
+    expect(screen.getByText('3 PRs stalled with no agent.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/ui/open.footer.hidden
+  it('shows the not-shown count', async () => {
+    await show();
+    expect(screen.getByText(`${golden.hidden} PRs not shown.`)).toBeInTheDocument();
   });
 });
 
@@ -147,6 +158,7 @@ describe('states', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
   });
   // @req FR:reactor/ui/state.error
+  // @req FR:reactor/ui/state.error.retry
   it('shows the error message with a retry button', async () => {
     const hh = host(new Error('Sign in to GitHub'));
     const user = userEvent.setup();

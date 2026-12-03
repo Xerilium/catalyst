@@ -12,6 +12,12 @@ describe('policyFromConfig', () => {
     Config.load([]);
     expect(policyFromConfig()).toEqual(DEFAULT_POLICY);
   });
+  // @req FR:reactor/queue/policy.defaults.rate
+  it('defaults the rate to 20 lines a minute, set by queue.spec-lines-per-minute', () => {
+    expect(DEFAULT_POLICY.specLinesPerMinute).toBe(20);
+    Config.load([{ 'queue.spec-lines-per-minute': 40 }]);
+    expect(policyFromConfig().specLinesPerMinute).toBe(40);
+  });
   // @req FR:reactor/queue/policy.defaults.minutes
   // @req FR:reactor/queue/policy.defaults.prefixes
   it('defaults the minutes and prefixes', () => {
@@ -20,9 +26,9 @@ describe('policyFromConfig', () => {
   });
   // @req FR:reactor/queue/policy.@config
   it('overrides from pr.* keys', () => {
-    Config.load([{ 'queue.user': 'jo', 'queue.owners': 'a, b', 'queue.minutes.approve': 4, 'queue.projects': 'One=a;Two=b|c/d', 'QUEUE.Exclude': '#5' }]);
+    Config.load([{ 'queue.user': 'jo', 'queue.owners': 'a, b', 'queue.minutes.approve': 4, 'queue.projects': 'One=a;Two=b|c/d', 'QUEUE.Exclude': 'o/r#5' }]);
     const p = policyFromConfig();
-    expect(p).toMatchObject({ user: 'jo', owners: ['a', 'b'], exclude: ['#5'] });
+    expect(p).toMatchObject({ user: 'jo', owners: ['a', 'b'], exclude: ['o/r#5'] });
     expect(p.minutes.approve).toBe(4);
     expect(p.minutes.publish).toBe(2);
     expect(p.projects).toEqual([{ name: 'One', match: ['a'] }, { name: 'Two', match: ['b', 'c/d'] }]);

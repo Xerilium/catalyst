@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { approvedByMe, ciOf, compareRank, groupOf, minutesOf, nextActionOf, projectOf, scoreOf, stateOf } from '../src/rules';
-import { HEAD, ctx, policy, pr } from './helpers';
+import { approvedByMe, ciOf, excluded, compareRank, groupOf, minutesOf, nextActionOf, projectOf, scoreOf, specLinesOf, stateOf } from '../src/rules';
+import { HEAD, NOW, ctx, policy, pr } from './helpers';
 
 const AP = 'Status: 🤖 Autopilot';
 
 describe('groupOf', () => {
+  // @req FR:reactor/queue/mine.group.processing
   it('own Autopilot PR is processing', () => expect(groupOf(pr({ labels: [AP] }), ctx())).toBe('processing'));
   // @req FR:reactor/queue/mine.group
+  // @req FR:reactor/queue/mine.group.pending
   it('own plain PR is pending', () => expect(groupOf(pr(), ctx())).toBe('pending'));
+  // @req FR:reactor/queue/mine.group.paused
   it('own Paused PR is paused', () => expect(groupOf(pr({ labels: ['Status: ⏸️ Paused'] }), ctx())).toBe('paused'));
   it("others' PR in the owner's repos waits on the owner", () => expect(groupOf(pr({ author: 'dev', repo: 'owner/app', url: 'https://github.com/owner/app/pull/9' }), ctx())).toBe('waiting'));
   it("others' PR in a stranger's repo is none unless requested", () => {
@@ -18,15 +21,25 @@ describe('groupOf', () => {
     const reviews = [{ author: 'owner', state: 'APPROVED' }, { author: 'owner', state: 'COMMENTED', body: '🤖 [AI] re-reviewed' }];
     expect(groupOf(pr({ author: 'dev', requested: ['owner'], reviews }), ctx())).toBeNull();
   });
+  // @req FR:reactor/queue/mine.group.waiting.approved
   it('an approved PR is not waiting', () => expect(groupOf(pr({ author: 'dev', requested: ['owner'], reviews: [{ author: 'owner', state: 'APPROVED' }] }), ctx())).toBeNull());
-  it('excluded PRs are none', () => expect(groupOf(pr({ number: 7 }), ctx({ policy: { exclude: ['#7'] } }))).toBeNull());
+  // @req FR:reactor/queue/mine.group.exclude
+  it('excluded PRs are none', () => expect(groupOf(pr({ number: 7, repo: 'owner/x' }), ctx({ policy: { exclude: ['owner/x#7'] } }))).toBeNull());
+  // @req FR:reactor/queue/mine.group.exclude.repo
+  it('a bare #n names no repo and excludes nothing', () => {
+    expect(excluded(pr({ number: 7, repo: 'owner/x' }), ['#7', '7'])).toBe(false);
+    expect(excluded(pr({ number: 7, repo: 'owner/y' }), ['owner/x#7'])).toBe(false);
+    expect(excluded(pr({ number: 7, repo: 'Owner/X', url: 'https://github.com/Owner/X/pull/7' }), ['https://github.com/owner/x/pull/7'])).toBe(true);
+  });
   it('owners policy widens the repos the owner holds', () => expect(groupOf(pr({ author: 'dev' }), ctx({ policy: { owners: ['acme'] } }))).toBe('waiting'));
 });
 
 // @req FR:reactor/queue/mine.state
 // @req FR:reactor/queue/arch.pure
 describe('stateOf', () => {
+  // @req FR:reactor/queue/mine.state.me
   it('Needs attention label is mine', () => expect(stateOf(pr({ labels: ['Needs: Attention'] }), ctx())).toMatchObject({ owner: 'me' }));
+  // @req FR:reactor/queue/mine.state.me
   it('an open compass ask is mine', () => {
     const c = [{ author: 'owner', body: '🤖 [AI] 🧭 Need prod access to ship?' }];
     expect(stateOf(pr({ comments: c }), ctx())).toMatchObject({ owner: 'me' });
@@ -42,8 +55,31 @@ describe('stateOf', () => {
     const c = [{ author: 'owner', body: '🤖 [AI] 🧭 Which one?' }, { author: 'owner', body: 'The first.' }];
     expect(stateOf(pr({ comments: c }), ctx()).owner).toBe('none');
   });
+  // @req FR:reactor/queue/mine.state.reviewer
   it('a requested person holds it', () => expect(stateOf(pr({ requested: ['dev'] }), ctx())).toMatchObject({ owner: 'reviewer', login: 'dev' }));
+  // @req FR:reactor/queue/mine.state.none
   it('a failing check with no agent is stalled', () => expect(stateOf(pr({ checks: [{ name: 'ci', state: 'fail' }] }), ctx())).toMatchObject({ owner: 'none', stalled: true }));
+  // @req FR:reactor/queue/mine.state.reviewer
+  it('a bot is not a person who holds the PR', () => expect(stateOf(pr({ requested: ['dep[bot]'] }), ctx()).owner).toBe('none'));
+  // @req FR:reactor/queue/mine.state.reviewer
+  it('a person who requested changes holds it', () => expect(stateOf(pr({ reviews: [{ author: 'dev', state: 'CHANGES_REQUESTED' }] }), ctx())).toMatchObject({ owner: 'reviewer', login: 'dev' }));
+  // @req FR:reactor/queue/mine.state.me
+  it('an open sign-off thread or a workflow run that waits is mine', () => {
+    const t = { resolved: false, lastAuthor: 'owner', lastBody: 'On hold until I ack' };
+    expect(stateOf(pr({ threads: [t] }), ctx()).owner).toBe('me');
+    expect(stateOf(pr({ checks: [{ name: 'deploy', state: 'action' }] }), ctx()).owner).toBe('me');
+  });
+  // @req FR:reactor/queue/mine.state.runner
+  it('a check that waited over an hour for a runner is the runner', () => {
+    const old = new Date(NOW.getTime() - 2 * 3600_000).toISOString();
+    const soon = new Date(NOW.getTime() - 600_000).toISOString();
+    expect(stateOf(pr({ checks: [{ name: 'ci', state: 'pending', startedAt: old }] }), ctx()).owner).toBe('runner');
+    expect(stateOf(pr({ checks: [{ name: 'ci', state: 'pending', startedAt: soon }] }), ctx()).owner).not.toBe('runner');
+  });
+  // @req FR:reactor/queue/mine.state.ci
+  it('checks that run, with nothing else, hold the PR', () => expect(stateOf(pr({ checks: [{ name: 'ci', state: 'pending', startedAt: new Date(NOW.getTime() - 60_000).toISOString() }] }), ctx()).owner).toBe('ci'));
+  // @req FR:reactor/queue/mine.state.none
+  it('a clean PR has no holder', () => expect(stateOf(pr(), ctx())).toMatchObject({ owner: 'none', stalled: false }));
   it('a failing check with an agent is not stalled', () => {
     const p = pr({ checks: [{ name: 'ci', state: 'fail' }] });
     expect(stateOf(p, ctx({ agentPrs: new Set([p.url.toLowerCase()]) })).stalled).toBe(false);
@@ -148,5 +184,14 @@ describe('review and report currency', () => {
     const p = pr({ threads: [t] });
     expect(nextActionOf(p, ctx(), 'pending')).toBe('signoff');
     expect(stateOf(p, ctx()).blocker).toMatch(/^Sign-off: On hold/);
+  });
+});
+
+describe('spec lines', () => {
+  // @req FR:reactor/queue/policy.minutes.lines
+  it('counts added and deleted lines of .xe files, spec.md files, and docs markdown only', () => {
+    const f = (path: string) => ({ path, additions: 3, deletions: 2 });
+    expect(specLinesOf(pr({ files: [f('.xe/a.txt'), f('x/spec.md'), f('docs/a.md'), f('src/a.ts'), f('docs/a.png'), f('README.md')] }))).toBe(15);
+    expect(specLinesOf(pr({ files: undefined }))).toBeNull();
   });
 });

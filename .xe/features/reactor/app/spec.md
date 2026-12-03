@@ -27,9 +27,13 @@ Project Maintainer needs to open a desktop window so that the queue appears and 
 - **FR:open.single** (P2): Shell MUST open at most one window per user session
 - **FR:open.bridge** (P1): Shell MUST give the page a bridge with one call, `open(url)`
   - **FR:open.bridge.allow** (P1): Bridge MUST open only `https://github.com/` addresses, in the default browser
-- **FR:open.badge** (P2): Shell MUST show the number in the window title `Reactor (n)` as the dock badge, and no badge for zero
+- **FR:open.badge** (P2): Shell MUST show the number in the window title `Reactor (n)` as the dock badge
+  - **FR:open.badge.zero** (P2): Shell MUST show no badge for zero
   > - @req FR:reactor/ui/open.count.title
-- **FR:open.isolation** (P1): Window MUST run with context isolation on, Node integration off, and the sandbox on
+- **FR:open.isolation** (P1): Window MUST run locked down
+  - **FR:open.isolation.context** (P1): Window MUST turn context isolation on
+  - **FR:open.isolation.node** (P1): Window MUST turn Node integration off
+  - **FR:open.isolation.sandbox** (P1): Window MUST turn the sandbox on
 - **FR:open.navigate** (P1): Window MUST refuse navigation away from the host address
 
 ### FR:fresh: See a fresh queue without waiting
@@ -48,7 +52,8 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.cache.disk** (P1): Host MUST save each good queue to a file in the user's Catalyst folder
     - **FR:fresh.cache.disk.start** (P1): Host MUST show the saved queue at once, in under one second, on the next start
     - **FR:fresh.cache.disk.token** (P2): The saved file MUST hold no token
-- **FR:fresh.limit** (P1): Host MUST keep serving the last good queue, with the reset time, when GitHub rate limits a read
+- **FR:fresh.limit** (P1): Host MUST keep serving the last good queue when GitHub rate limits a read
+  - **FR:fresh.limit.time** (P1): Host MUST serve the reset time with that queue
   - **FR:fresh.limit.hold** (P1): Host MUST NOT read GitHub again before the reset time
 - **FR:fresh.events** (P2): Host MUST send a change event after each refresh that changes the queue
 - **FR:fresh.error** (P1): Host MUST answer a failed first read with a status 502 and the readable message

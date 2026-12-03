@@ -119,10 +119,13 @@ export function stateOf(pr: QueueFacts, ctx: RuleCtx): PrState {
   return { owner: 'none', blocker: '', link: pr.url, stalled: false, source: 'rule' };
 }
 
+/**
+ * An entry is `owner/repo#n` or a PR url; a bare `#n` names no repo and matches nothing.
+ * @req FR:reactor/queue/mine.group.exclude.repo
+ */
 export function excluded(pr: QueueFacts, list: string[] = []): boolean {
   return list.some((e) => {
     const x = e.trim().toLowerCase();
-    if (/^#?\d+$/.test(x)) return Number(x.replace('#', '')) === pr.number;
     return x === `${pr.repo.toLowerCase()}#${pr.number}` || x === pr.url.toLowerCase();
   });
 }
@@ -147,6 +150,7 @@ export const approvedByMe = (pr: QueueFacts, user: string): boolean => {
  * @req FR:reactor/queue/mine.group.pending
  * @req FR:reactor/queue/mine.group.paused
  * @req FR:reactor/queue/mine.group.exclude
+ * @req FR:reactor/queue/mine.group.waiting.approved
  */
 export function groupOf(pr: QueueFacts, ctx: RuleCtx): PrGroup | null {
   if (excluded(pr, ctx.policy.exclude)) return null;

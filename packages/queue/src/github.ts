@@ -43,6 +43,18 @@ const PAGE = 10;
  */
 const RETRY_STATUS = new Set([502, 503, 504]);
 const MAX_PRS = 500;
+/** The REST search returns at most this many results for one query. */
+const SEARCH_CAP = 1000;
+/** The long lists of one PR. A list longer than its first window is read to the end, never cut. */
+const LISTS = {
+  reviews: { dir: 'last', size: 30, sel: 'state body url author { login } commit { oid } comments(first: 20) { nodes { path body } }' },
+  comments: { dir: 'last', size: 20, sel: 'body url createdAt author { login }' },
+  reviewThreads: { dir: 'first', size: 30, sel: 'isResolved comments(last: 3) { nodes { body url databaseId createdAt author { login } } }' },
+  files: { dir: 'first', size: 100, sel: 'path additions deletions' },
+} as const;
+type ListName = keyof typeof LISTS;
+const PAGE_INFO = 'pageInfo { hasNextPage hasPreviousPage startCursor endCursor }';
+const listOf = (name: ListName, size: number = LISTS[name].size, cursor = '') => `${name}(${LISTS[name].dir}: ${size}${cursor}) { ${PAGE_INFO} nodes { ${LISTS[name].sel} } }`;
 const FIELDS = `
     id url number title isDraft createdAt updatedAt body headRefOid mergeable
     repository { nameWithOwner }
@@ -50,10 +62,7 @@ const FIELDS = `
     labels(first: 30) { nodes { name } }
     assignees(first: 10) { nodes { login } }
     reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } } } }
-    reviews(last: 30) { nodes { state body url author { login } commit { oid } comments(first: 20) { nodes { path body } } } }
-    comments(last: 20) { nodes { body url createdAt author { login } } }
-    reviewThreads(first: 30) { nodes { isResolved comments(last: 3) { nodes { body url databaseId createdAt author { login } } } } }
-    files(first: 100) { nodes { path additions deletions } }
+    ${(Object.keys(LISTS) as ListName[]).map((n) => listOf(n)).join('\n    ')}
     commits(last: 1) { nodes { commit { committedDate } } }`;
 const HYDRATE = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { ${FIELDS} } } }`;
 
@@ -193,16 +202,24 @@ export class GitHub {
     return String(((await this.call('https://api.github.com/user')) as Node).login);
   }
 
-  /** One search, paged past 50. @req FR:reactor/queue/arch.read.page */
+  /**
+   * One search, paged past 50.
+   * @req FR:reactor/queue/arch.read.page
+   * @req FR:reactor/queue/arch.read.window.search
+   */
   async search(q: string): Promise<QueueFacts[]> {
     const out: QueueFacts[] = [];
     let after: string | null = null;
-    while (out.length < MAX_PRS) {
+    for (;;) {
       const r = (await this.call('https://api.github.com/graphql', { query: `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: ${PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { ${FIELDS} } } } }`, variables: { q, after } })) as Node;
       if (r.errors?.length) throw new Error(`GitHub search failed: ${String(r.errors[0]?.message ?? 'error').slice(0, 120)}`);
       const s = r.data.search;
-      out.push(...nodes(s).filter((n) => n.url).map(factsOf));
+      const page = nodes(s).filter((n) => n.url);
+      for (const n of page) await this.complete(n);
+      out.push(...page.map(factsOf));
       if (!s.pageInfo.hasNextPage) break;
+      // A search this long is cut by GitHub, so say so instead of showing part of it.
+      if (out.length >= MAX_PRS) throw new Error(`More than ${MAX_PRS} open PRs match one search. Narrow \`queue.owners\`.`);
       after = s.pageInfo.endCursor;
     }
     return out;
@@ -212,11 +229,14 @@ export class GitHub {
    * One search through REST, 100 a page, one request at a time. Basic facts only.
    * @req FR:reactor/queue/arch.read.light
    * @req FR:reactor/queue/arch.read.page.serial
+   * @req FR:reactor/queue/arch.read.window.search
    */
   async searchLight(q: string): Promise<LightPr[]> {
     const url = (page: number) => `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=100&page=${page}`;
     const first = (await this.call(url(1))) as Node;
-    const pages = Math.min(Math.ceil((first.total_count ?? 0) / 100), 10);
+    // The search stops at 1000 results; a query with more says so instead of showing a cut list.
+    if ((first.total_count ?? 0) > SEARCH_CAP) throw new Error(`More than ${SEARCH_CAP} open PRs match one search. Narrow \`queue.owners\`.`);
+    const pages = Math.ceil((first.total_count ?? 0) / 100);
     const rest: Node[] = [];
     for (let page = 2; page <= pages; page++) rest.push((await this.call(url(page))) as Node);
     return [first, ...rest].flatMap((r) => (r.items ?? []) as Node[]).filter((i) => i.pull_request).map(lightOf);
@@ -234,6 +254,27 @@ export class GitHub {
     };
   }
 
+  /**
+   * Read each list of a PR node past its first window, so a long review history, thread list, comment list, or file list is never cut.
+   * @req FR:reactor/queue/arch.read.window
+   */
+  private async complete(n: Node): Promise<void> {
+    for (const name of Object.keys(LISTS) as ListName[]) {
+      const list = n[name] as Node | undefined;
+      const back = LISTS[name].dir === 'last';
+      let info = list?.pageInfo as Node | undefined;
+      while (list && (back ? info?.hasPreviousPage : info?.hasNextPage)) {
+        const cursor = String(back ? info!.startCursor : info!.endCursor);
+        const arg = `, ${back ? 'before' : 'after'}: ${JSON.stringify(cursor)}`;
+        const r = (await this.call('https://api.github.com/graphql', { query: `query { node(id: ${JSON.stringify(String(n.id))}) { ... on PullRequest { ${listOf(name, 100, arg)} } } }` })) as Node;
+        const more = r.data?.node?.[name] as Node | undefined;
+        if (!more) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+        list.nodes = back ? [...nodes(more), ...nodes(list)] : [...nodes(list), ...nodes(more)];
+        info = more.pageInfo as Node | undefined;
+      }
+    }
+  }
+
   /** Full facts (threads, comments, files, pending review) for PRs by node id, 20 a call. @req FR:reactor/queue/arch.read.light */
   async hydrate(ids: string[]): Promise<Map<string, QueueFacts>> {
     const out = new Map<string, QueueFacts>();
@@ -241,7 +282,7 @@ export class GitHub {
     for (let i = 0; i < ids.length; i += 20) batches.push(ids.slice(i, i + 20));
     for (const r of await Promise.all(batches.map((b) => this.call('https://api.github.com/graphql', { query: HYDRATE, variables: { ids: b } }) as Promise<Node>))) {
       if (!r.data?.nodes) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
-      for (const n of (r.data?.nodes ?? []) as Node[]) if (n?.url) out.set(String(n.url).toLowerCase(), factsOf(n));
+      for (const n of (r.data?.nodes ?? []) as Node[]) if (n?.url) { await this.complete(n); out.set(String(n.url).toLowerCase(), factsOf(n)); }
     }
     return out;
   }

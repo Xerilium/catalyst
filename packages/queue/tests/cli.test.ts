@@ -43,7 +43,7 @@ describe('catalyst-queue queue', () => {
   });
   // @req FR:reactor/queue/policy.@config
   it('reads policy from --config', async () => {
-    const t = io({ readFile: () => JSON.stringify({ 'queue.exclude': '#1' }) });
+    const t = io({ readFile: () => JSON.stringify({ 'queue.exclude': 'o/r#1' }) });
     await main(['queue', '--json', '--config', 'p.json'], t.io);
     expect(JSON.parse(t.out.join('')).rows).toEqual([]);
   });

@@ -8,6 +8,7 @@ import { reasonOf } from './strings';
 /**
  * An agent reviewed the current head: a prefixed review on the head commit, or a report record for the head.
  * @req FR:reactor/queue/mine.reviewed
+ * @req FR:reactor/queue/mine.reviewed.match
  * @req FR:reactor/queue/mine.reviewed.report
  */
 export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {

@@ -52,6 +52,8 @@ Project Maintainer needs to see only the PRs that wait on them so that no unrevi
   - **FR:mine.group.pending** (P1): Queue MUST place a PR the owner wrote in `pending`
   - **FR:mine.group.paused** (P1): Queue MUST place a PR the owner wrote with the paused label in `paused` instead of `pending`
   - **FR:mine.group.exclude** (P2): Queue MUST place a PR named in the `queue.exclude` policy list in no group
+  - **FR:mine.group.exclude.repo** (P2): Queue MUST match a `queue.exclude` entry only when it is `owner/repo#n` or a PR url
+    - A bare `#n` names no repo and matches nothing
 - **FR:mine.state** (P1): Queue MUST name the holder of each PR as `me`, `reviewer`, `ci`, `runner`, or `none`
   - **FR:mine.state.me** (P1): Queue MUST name `me` as the holder when any of these holds:
     - An agent asked the owner a question
@@ -149,6 +151,9 @@ Project Maintainer needs the queue to read GitHub with their own sign-in and to 
   - **FR:arch.adapter.surface** (P2): Adapter MUST export only the config, logging, error, and i18n pieces the package uses
 - **FR:arch.read.page** (P1): Reader MUST page the search past 50 PRs
   - **FR:arch.read.page.serial** (P1): Reader MUST send search requests one at a time
+- **FR:arch.read.window** (P1): Reader MUST read each list of a PR to its end
+  - Lists: reviews, comments, review threads, and changed files
+  - **FR:arch.read.window.search** (P1): Reader MUST fail with a message when one search matches more PRs than GitHub returns
 - **FR:arch.read.ci** (P2): Reader MUST fetch CI results apart from the PR search
 - **FR:arch.read.retry** (P2): Reader MUST retry a read that GitHub answers with status 502, 503, or 504, up to twice
 - **FR:arch.read.light** (P1): Reader MUST read every PR through REST in a light first pass

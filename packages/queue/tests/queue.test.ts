@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildQueue, reviewedAtHead } from '../src/queue';
+import { renderMd } from '../src/render';
 import { HEAD, NOW, ctx, pr, unreviewed } from './helpers';
 
 const AP = 'Status: 🤖 Autopilot';
@@ -7,7 +8,9 @@ const urls = (l: ReturnType<typeof buildQueue>) => l.rows.map((r) => r.url);
 
 describe('reviewed gate', () => {
   // @req FR:reactor/queue/mine.reviewed
+  // @req FR:reactor/queue/mine.reviewed.match
   it('a prefixed review on the head counts', () => expect(reviewedAtHead(pr(), ctx())).toBe(true));
+  // @req FR:reactor/queue/mine.reviewed.match
   it('a prefixed review on an older commit does not', () => expect(reviewedAtHead(pr({ reviews: [{ author: 'owner', state: 'COMMENTED', body: '🤖 [AI] ok', commitOid: 'old' }] }), ctx())).toBe(false));
   // @req FR:reactor/queue/mine.reviewed
   it('a review with no prefix does not', () => expect(reviewedAtHead(pr({ reviews: [{ author: 'owner', state: 'COMMENTED', body: 'LGTM', commitOid: HEAD }] }), ctx())).toBe(false));
@@ -70,6 +73,15 @@ describe('gate', () => {
   it('stamps version, time, and user', () => expect(buildQueue([], ctx())).toEqual({ v: 1, at: NOW.toISOString(), user: 'owner', rows: [], pendingLive: [], stalled: 0, hidden: 0 }));
 });
 
+describe('one reason', () => {
+  // @req FR:reactor/queue/list.reason.once
+  it('gives each row one reason that every reader prints as is', () => {
+    const l = buildQueue([pr()], ctx());
+    expect(renderMd(l)).toContain(`| ${l.rows[0]!.reason} |`);
+    expect(JSON.parse(JSON.stringify(l)).rows[0].reason).toBe(l.rows[0]!.reason);
+  });
+});
+
 describe('order and words', () => {
   // @req FR:reactor/queue/list.order
   it('one flat order by minutes across repos', () => {
@@ -98,6 +110,7 @@ describe('order and words', () => {
 });
 
 describe('gate review author and counts', () => {
+  // @req FR:reactor/queue/mine.reviewed.match
   it('ignores an agent-prefixed review by someone else or a dismissed one', () => {
     const body = '🤖 [AI] Review: clean.';
     expect(reviewedAtHead(pr({ reviews: [{ author: 'stranger', state: 'COMMENTED', body, commitOid: HEAD }] }), ctx())).toBe(false);

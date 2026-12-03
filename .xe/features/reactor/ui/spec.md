@@ -12,7 +12,7 @@ dependencies:
 
 ## Purpose
 
-Show the queue as one ordered page where each PR opens in one click, the same way in every host. The page takes data in and sends actions out; it never knows its host or holds a token.
+Show the queue as one ordered page where each PR opens in one click, the same way in every host.
 
 ## Scenarios
 
@@ -28,7 +28,8 @@ Project Maintainer needs to open the page and see the PRs that wait on them so t
   > - @req FR:reactor/queue/list.order
   - **FR:open.rows.fields** (P1): Row MUST show rank, action, title, `repo#n`, reason, and minutes
   - **FR:open.rows.link** (P1): Page MUST make the PR reference a link to the PR
-  - **FR:open.rows.words** (P2): Row text MUST total fewer than 20 words with the title cut to fit
+  - **FR:open.rows.words** (P2): Row text MUST total fewer than 20 words
+    - **FR:open.rows.words.title** (P2): Row MUST cut the title to fit the word limit
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
 - **FR:open.footer** (P2): Page MUST end with one line each for pending live review, stalled PRs, and PRs not shown
   - **FR:open.footer.live** (P2): The pending live review line MUST link each PR by number
@@ -52,8 +53,11 @@ Project Maintainer needs to open the top PR in one click so that the next action
 Project Maintainer needs to see what the page is doing so that a slow or failed read never looks like an empty queue.
 
 - **FR:state.loading** (P2): Page MUST show a loading line until the first queue arrives
-- **FR:state.limit** (P1): Page MUST show a banner `Rate limited. Retry at HH:MM.` above the queue it still shows when the queue carries a rate limit time
-- **FR:state.error** (P2): Page MUST show the host's error message with a retry button when the read fails
+- **FR:state.limit** (P1): Page MUST show a banner when the queue carries a rate limit time
+  - **FR:state.limit.text** (P1): Banner MUST read `Rate limited. Retry at HH:MM.`
+  - **FR:state.limit.queue** (P1): Page MUST keep showing the queue below the banner
+- **FR:state.error** (P2): Page MUST show the host's error message when the read fails
+  - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
 - **FR:state.refresh** (P2): Page MUST offer a refresh button that asks the host to refresh
 - **FR:state.age** (P2): Page MUST show how long ago the queue was read
