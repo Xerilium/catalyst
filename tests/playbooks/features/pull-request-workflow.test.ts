@@ -27,7 +27,9 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/review.classify.blocker.reproduce */
     it("should reproduce each blocker before the verdict", async () => {
       const content = await readFile(playbookPath, "utf-8");
-      expect(content).toMatch(/Reproduce every blocker/);
+      expect(content).toMatch(
+        /Reproduce every blocker[^\n]*drop a blocker that does not reproduce/,
+      );
     });
 
     /** @req FR:pull-request-workflow/review.analyze.spec-form */
@@ -40,10 +42,7 @@ describe("Pull Request Workflow", () => {
 
     /** @req FR:pull-request-workflow/update.validate.check */
     it("update playbook should run catalyst check before push", async () => {
-      const content = await readFile(
-        join(PLAYBOOKS_DIR, "update-pull-request.md"),
-        "utf-8",
-      );
+      const content = await readFile(join(PLAYBOOKS_DIR, "update-pull-request.md"), "utf-8");
       expect(content).toMatch(/npx catalyst check[^\n]*push/);
     });
 
@@ -357,10 +356,16 @@ describe("Pull Request Workflow", () => {
       expect(content).toMatch(/one plain commit on top of the branch/);
     });
 
+    /** @req FR:pull-request-workflow/update.commit.no-force-push */
+    it("should never force-push in the update flow", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/never force-push; the only rebase and force-push is the sweep/);
+    });
+
     /** @req FR:pull-request-workflow/update.commit.no-amend */
     it("should never amend or force-push in the update flow", async () => {
       const content = await readFile(playbookPath, "utf-8");
-      expect(content).toMatch(/Never amend and never force-push/);
+      expect(content).toMatch(/Never amend and never/);
     });
 
     /** @req FR:pull-request-workflow/update */
@@ -629,9 +634,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/update.execute.hold.open */
     it("should mark a reply 🧭 and leave the thread open when the author asks to hold it for review", async () => {
       const content = await readFile(playbookPath, "utf-8");
-      expect(content).toMatch(
-        /Hold: when the author asks to hold the PR or thread for review, add 🧭 to the reply and leave the thread unresolved/,
-      );
+      expect(content).toMatch(/Hold: when the author asks to hold the PR or thread for review, add 🧭 to the reply and leave the thread unresolved/);
     });
 
     /** @req FR:pull-request-workflow/update.execute.reply.annotations */
@@ -1254,9 +1257,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.wip.filter */
     it(
       "should drop PRs with a WIP label it did not apply",
-      matches(
-        /\*\*Filter:\*\* drop any PR with a WIP label this run did not apply/,
-      ),
+      matches(/\*\*Filter:\*\* drop any PR with a WIP label this run did not apply/),
     );
 
     /** @req FR:pull-request-workflow/sweep.wip.stale */
@@ -1276,9 +1277,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.wip.finish */
     it(
       "should remove WIP when a PR's pass ends, pass or fail",
-      matches(
-        /\*\*Finish:\*\* remove the WIP label when the PR's pass ends, whether it succeeds or fails, before reconciling it/,
-      ),
+      matches(/\*\*Finish:\*\* remove the WIP label when the PR's pass ends, whether it succeeds or fails, before reconciling it/),
     );
 
     /** @req FR:pull-request-workflow/sweep.route */
@@ -1662,9 +1661,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.labels.owner */
     it(
       "should add or remove only WIP",
-      matches(
-        /Add or remove only WIP; `npx catalyst pr` sets every other label/,
-      ),
+      matches(/Add or remove only WIP; `npx catalyst pr` sets every other label/),
     );
 
     /** @req FR:pull-request-workflow/sweep.survey.skip */
@@ -1907,10 +1904,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.lifecycle.before */
     it(
       "sweep reconciles each PR before reading its state",
-      has(
-        "sweep-pull-requests.md",
-        /Per candidate, first run `npx catalyst pr \{pr-number\}` to reconcile it[\s\S]*Then fetch once/,
-      ),
+      has("sweep-pull-requests.md", /Per candidate, first run `npx catalyst pr \{pr-number\}` to reconcile it[\s\S]*Then fetch once/),
     );
     /** @req FR:pull-request-workflow/sweep.lifecycle.after */
     /** @req FR:pull-request-workflow/sweep.lifecycle */
@@ -1972,9 +1966,7 @@ describe("Pull Request Workflow", () => {
       const text = await readFile(p, "utf-8");
       expect(text).toMatch(/^name: pr$/m);
       expect(text).toMatch(/playbook: reconcile-pull-request/);
-      expect(existsSync(join(PLAYBOOKS_DIR, "reconcile-pull-request.md"))).toBe(
-        false,
-      );
+      expect(existsSync(join(PLAYBOOKS_DIR, "reconcile-pull-request.md"))).toBe(false);
     });
     /** @req FR:pull-request-workflow/reconcile.@playbook */
     /** @req FR:pull-request-workflow/labels.@playbook */
