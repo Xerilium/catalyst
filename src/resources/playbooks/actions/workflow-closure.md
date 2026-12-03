@@ -62,7 +62,7 @@ _If PR not approved and execution mode is not `autonomous`, skip this step._
    9. Run the tests again. Push with `git push --force-with-lease`.
    10. Never open a PR while foreign commits remain.
 3. If rollout is complete, delete rollout plan at `.xe/rollouts/rollout-{rollout-id}.md` (leave if incomplete)
-4. Create pull request into default branch, unless an open PR already has this branch as its head: then push to it and skip the rest of this step
+4. Create pull request into default branch, unless an open PR already has this branch as its head: then push to it, skip steps 5-8, and leave its title and body unchanged
 5. Set title using Conventional Commits: `{type}({feature-id}): {change-description}` — prefer repo PR naming guidelines if defined. Keep the title plain: NEVER add `🤖 [AI]` or `⚛️ [Catalyst]` to it; the marker belongs only in the PR body
    - For init/blueprint PRs, set `feature-id` to `init` or `blueprint`
    - For multi-feature PRs, use primary feature ID; if none, remove `({feature-id})`
