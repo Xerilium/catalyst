@@ -56,12 +56,14 @@ describe("Pull Request Workflow", () => {
     });
 
     /** @req FR:pull-request-workflow/sweep.survey.filter.clean */
+    /** @req FR:pull-request-workflow/sweep.survey.filter.clean.title */
     it("should skip PRs with a clean marker at the current head", async () => {
       const content = await readFile(
         join(PLAYBOOKS_DIR, "sweep-pull-requests.md"),
         "utf-8",
       );
       expect(content).toMatch(/Clean at \{head-sha\}[\s\S]*headRefOid/);
+      expect(content).toMatch(/Skip only its review pass: the Title pass still runs/);
     });
 
     /** @req FR:pull-request-workflow/review.analyze.spec-form */

@@ -237,7 +237,8 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   - **FR:sweep.survey.filter** (P1): Command MUST filter the query results for what the query can't express
     - **FR:sweep.survey.filter.draft** (P1): Command MUST drop draft PRs the user did not author unless `pr-numbers` names them
     - **FR:sweep.survey.filter.approved** (P1): Command MUST drop PRs the user already approved
-    - **FR:sweep.survey.filter.clean** (P2): Command MUST drop PRs carrying the user's `Clean at {head-sha}` review at the current head
+    - **FR:sweep.survey.filter.clean** (P2): Command MUST skip the review pass for PRs carrying the user's `Clean at {head-sha}` review at the current head
+      - **FR:sweep.survey.filter.clean.title** (P2): Command MUST still run the Title pass on a PR that carries the clean marker
   - **FR:sweep.survey.order** (P2): Command MUST order the queue by release label: blocker, then priority, then none, then stretch
     - **FR:sweep.survey.order.reviews-first** (P2): Command MUST work reviews before updates of the same priority
 - **FR:sweep.wip** (P1): Command MUST NOT update a PR being updated by another agent
