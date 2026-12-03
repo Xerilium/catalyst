@@ -5,81 +5,85 @@ status: explore
 
 # Explore: Move Catalyst onto Arc
 
-Spec-only exploration. No code or spec changes. Refs [#345](https://github.com/Xerilium/catalyst/issues/345), [Arc #10](https://github.com/Xerilium/arc/issues/10), [Arc PR 30](https://github.com/Xerilium/arc/pull/30) (open; design may still change).
+Spec-only exploration. No code or spec changes. Refs [#345](https://github.com/Xerilium/catalyst/issues/345), [Arc #10](https://github.com/Xerilium/arc/issues/10), [Arc PR 30](https://github.com/Xerilium/arc/pull/30) (open; proposal only: the object API is specified, not implemented).
 
-Sources: Catalyst `origin/main` (9dcccb29), Arc `origin/main` plus the Arc PR 30 `docs/design/public-api.md`, and the Arc lead's answers. Arc was read only.
+Sources: Catalyst `origin/main` (9dcccb29), Arc `origin/main` plus the Arc PR 30 `docs/design/public-api.md`, and the Arc maintainer's answers. Arc was read only.
 
 ## Summary
 
-- Catalyst ported its engine, actions, AI providers, and logging into Arc between 2026-11-18 and 2026-11-23. Catalyst still carries its own copy.
+- Arc was bootstrapped with Catalyst's engine specs on 2026-11-18 (Arc #1), and the code (engine, actions, AI providers, logging) landed on 2026-11-23 (Arc #11). Catalyst still carries its own copy.
 - Plan: migrate Catalyst to ESM and Vitest (#345), then replace the copy with `@xerilium/arc` (Arc #10).
 - Catalyst has diverged since the port. Port-back into Arc comes before deletion, not after.
 - Plan against Arc's object API (`Arc`, `PlaybookRun`, `RunStore`), not today's free functions.
 
 ## Findings
 
-- **Divergence.** Ten Catalyst commits touching ported paths landed after the port (#301, #302, #303, #304, #312, #313, #314, #335, and spec-only follow-ups). Nearly every ported file also differs textually (import style and extensions), so a plain diff is noisy: compare behavior, not bytes.
+- **Divergence.** Ten Catalyst commits touch ported paths or specs after the 2026-11-18 bootstrap: #301, #302, #303, #304, #307 (`cli-engine` spec only), #312, #313, #314, #335, and #337 (comment-only `@req` repoints). Some predate the 2026-11-23 code port (for example #304 added `check-run` and `pr-list` on 2026-11-19) and Arc is still missing them. Nearly every ported file also differs textually (`.js` specifiers, alias rewrites), so a plain diff is noisy: normalize imports first, then compare behavior, not bytes.
   - Arc `main` lacks three git actions that Catalyst ships: `check-run`, `label-merge`, `pr-list`.
-  - Catalyst-only code in ported paths (Arc has no equivalent of Catalyst `Config`, so actions reading `CATALYST_CHECKS_TOKEN` or `CATALYST_ACP_COMMAND` need an Arc option or host injection): `src/playbooks/template/catalyst-package.ts` and the `catalyst://` resolver.
+  - Catalyst-only code in ported paths: `src/playbooks/template/catalyst-package.ts` and the `catalyst://` resolver.
+  - **Config coupling (#312).** Ported code reads Catalyst's `Config` (`@core/config`): `check-run-action.ts` reads `Config.env.CATALYST_CHECKS_TOKEN`, `acp-provider.ts` reads `Config.env.CATALYST_ACP_COMMAND`, and `merge-policy.ts` and `pr-get-action.ts` import it. Arc has no `Config`, and Arc PR 30 (decision 13) rules out global config and env-only paths. Port-back of `check-run`, `merge-policy`, and ACP needs a handoff: constructor or `ArcOptions` values (for example a checks token, an ACP command, merge-policy settings) that the Catalyst host fills from `Config`. No `CATALYST_*` names in Arc.
   - Specs differ in 10 of the shared features (playbook-engine, playbook-actions-git/io/controls, playbook-definition, playbook-template-engine, ai-provider, cli-engine, blueprint, design-decisions). `logging` and `error-handling` are identical.
 - **ESM is not a runtime blocker.** Arc PR 22 added a `default` export condition, so `require('@xerilium/arc')` works on Node 22.12+. The blockers are Jest (cannot load an ESM-only dependency without experimental VM modules, and mocks of it are unreliable) and `ts-jest` under `module: commonjs`. Catalyst's own code could stay CommonJS in production; the test runner cannot.
+  - The claim holds only while Arc's module graph has no top-level `await` (Arc PR 22 added the condition because `require()` failed before it). After adoption, add a smoke check to Catalyst CI (`node -e "require('@xerilium/arc')"`) and ask Arc to keep that guarantee in its conformance suite.
   - Recommendation: still do ESM. It removes the interop layer for good and matches Arc. But gate Arc adoption on Vitest, not on a fully ESM published package.
-- **Import surface into the engine is small.** Outside `src/playbooks`, only `src/cli` (imports of the engine, execution context, playbook provider, and playbook types) and `scripts/` (three imports, at least one of them a runtime import) reach in. Re-count per file when starting step 4 of Plan B. `src/check`, `src/traceability`, and `src/ai/plugin` import nothing from the engine. This is the cheapest part of the migration.
-- **Tests.** About 190 test files. Roughly 49 use Jest mock APIs and 24 use hoisted `jest.mock(`. About 84 test files carry `@req` links to `playbook-*` or `ai-provider*`; those move with the code to Arc.
-- **Arc API is changing shape (PR 30).** `Engine`, `PlaybookProvider.getInstance()`, `createAIProvider`, `getMockProvider`, and `setHostPackage` all go (`listRuns` and `getRun` never shipped). Replacements are `Arc.create(options)`, `arc.run()` returning a `PlaybookRun`, `arc.runs`, `arc.ai`, `arc.playbooks`, `arc.checks`, `ArcOptions.{logger, protocols, hostPackage, providers}`. No compatibility layer.
-- **Arc lead answers.**
+- **Import surface into the engine is small.** Outside `src/playbooks`, `src/cli` has four imports: `InputParameter` (`commands/dynamic.ts`), and `PlaybookProvider`, `Engine`, `ExecutionOptions` (`commands/run.ts`). `scripts/` has three: two type imports in `generate-action-registry.ts` (`ActionMetadata`, `PlaybookActionDependencies`) and one runtime `PlaybookProvider` import in `generate-playbook-schema.ts`; `build.ts` also checks the compiled `playbook-provider.js` path. Kept code also reaches the ported layer through `@core/logging` (six `src/cli` files) and `src/ai/index.ts`, which re-exports `createAIProvider` and `getMockProvider`. Re-count per file when starting step 4 of Plan B. `src/check`, `src/traceability`, and `src/ai/plugin` import nothing from the engine. This is the cheapest part of the migration.
+- **Tests.** About 193 test files. Roughly 49 use Jest mock APIs and 24 use hoisted `jest.mock(`. About 84 test files carry `@req` links to `playbook-*` or `ai-provider*`; those move with the code to Arc.
+- **Arc API is changing shape (PR 30).** `Engine`, `PlaybookProvider.getInstance()`, `createAIProvider`, `getMockProvider`, and `setHostPackage` all go . Replacements are `Arc.create(options)`, `arc.run()` returning a `PlaybookRun`, `arc.runs`, `arc.ai`, `arc.playbooks`, `arc.checks`, `ArcOptions.{logger, protocols, hostPackage, providers}`. No compatibility layer. (`listRuns` and `getRun` exist only in unmerged Arc PRs 23 and 24; Catalyst does not import them.)
+- **Arc maintainer answers.**
   - No embeddable CLI class. Catalyst keeps its own CLI shell and calls `Arc.create()` / `arc.run()`.
   - Arc owns logging (`Logger`, `ConsoleLogger`, `LogLevel`, `ArcOptions.logger`). Catalyst `config-settings` stays in Catalyst.
-  - `catalyst://` is registered by Catalyst through `ArcOptions.protocols`. Arc ships `arc://`. The name of Arc's scheme is the Arc lead's call.
+  - `catalyst://` is registered by Catalyst through `ArcOptions.protocols`. Arc ships `arc://` (accepted in Arc PR 30, decision 18).
 
 ## Plan A: ESM and Vitest migration (#345)
 
-Order matters: each step leaves the suite at the recorded baseline (`known-test-failures.json` lists existing failures).
+Order matters: each step must add no new failures against the known-failures baseline (`npm test` is red on `main`; `.github/known-test-failures.json` keys known failures by test name and suite path).
 
-1. **Baseline.** Record the Jest pass count and coverage. The CI baseline script (`.github/scripts/check-test-baseline.mjs`) reads Jest JSON; port it in step 2 so CI can read Vitest output while both runners exist.
-2. **Vitest alongside Jest.** Add `vitest.config.ts` (aliases, `tests/setup.ts`, 80% thresholds, same include and exclude). Run both until step 5. Risk: duplicate `*.test.ts` discovery. Mitigate with disjoint includes: Vitest runs only the directories already converted, Jest runs the rest, and each file belongs to exactly one runner.
-3. **Convert tests by API.** `jest.fn/spyOn/mock` to `vi.*`. Hoisted `jest.mock` and `jest.requireActual` need manual review (24 files). `__dirname` in tests becomes an `import.meta.url` helper. Do this in batches by directory (`tests/playbooks`, `tests/ai`, `tests/cli`, `tests/unit`, rest), one commit each.
-4. **ESM source.** `"type": "module"`; tsconfig `module` and `moduleResolution` to `NodeNext`; `outDir` stays. Replace `__dirname`/`__filename` (about 70 files across `src/`, `tests/`, and `scripts/`; only a handful in `src/`) and real `require()` calls (triage first; many hits are strings in templates). Keep `.js` specifiers.
+1. **Baseline.** Record the Jest pass count and coverage. The CI baseline script (`.github/scripts/check-test-baseline.mjs`) reads Jest JSON and the known-failures file uses Jest suite paths.
+2. **Vitest alongside Jest.** Add `vitest.config.ts` (aliases, `tests/setup.ts`, 80% thresholds). Run both until step 6. A converted file (`vi.*`) cannot run under Jest and an unconverted one cannot run under Vitest, so every batch in step 3 changes both configs: the batch's directory is added to Vitest `include` and to Jest `testPathIgnorePatterns`, in the same commit. CI runs both runners. Port `check-test-baseline.mjs` here, because step 2 is the first step that runs a Vitest suite in CI: it must read both report shapes and map moved suite paths in the known-failures file.
+3. **Convert tests by API.** `jest.fn/spyOn/mock` to `vi.*`. Hoisted `jest.mock` and `jest.requireActual` need manual review (24 files for `jest.mock(`, plus 3 for `jest.requireActual`). `__dirname` in tests becomes an `import.meta.url` helper. Scope to tests that survive cut-over; tests for features Plan B deletes (about 84 files carry `@req` links to `playbook-*` or `ai-provider*`) stay on Jest until they are deleted. Do this in batches by directory (`tests/playbooks`, `tests/ai`, `tests/cli`, `tests/unit`, rest), one commit each.
+4. **ESM source.** `"type": "module"`; tsconfig `module` and `moduleResolution` to `NodeNext`; `outDir` stays. Replace `__dirname`/`__filename` (78 files: 8 in `src/`, 64 in `tests/`, 3 in `scripts/`, 3 in `launchers/`; scope to code that survives cut-over) and real `require()` calls (triage first; many hits are strings in templates). Keep `.js` specifiers.
 5. **Entry points and scripts.** Convert `launchers/*.js` (published `bin` shims) and `scripts/*.ts`. Verify the packed tarball runs under plain Node: `npm pack`, install, run `catalyst --version`.
 6. **Remove Jest.** Drop `jest`, `ts-jest`, `@types/jest`, `jest.config.js`; update `package.json` scripts, `ci.yml`, baseline script, and docs and standards that name Jest.
 7. **Verify.** Build, type-check, lint, tests, `catalyst check`, pack-and-run.
 
 Risks:
 
-- **Path aliases** (`@/`, `@core/`, ...) need resolution in build output, not just Vitest. Use `tsc-alias` (as Arc does) or drop aliases for relative imports.
-- **Compiled output sits beside source** (`outDir: ./src`). `.js` next to `.ts` confuses resolution in ESM. Moving to `dist/` changes `files` in `package.json` and plugin layout; do it as a separate change after the ESM move (Decision 2).
+- **Path aliases** (`@/`, `@core/`, ...) need resolution in build output, not just Vitest. `scripts/build.ts` already runs `tsc-alias`; what changes is making it emit ESM-valid specifiers, and giving Vitest the same aliases.
+- **Compiled output sits beside source** (`outDir: ./src`). `.js` next to `.ts` confuses resolution in ESM. `scripts/build.ts` already assembles a `dist/` from `src/` with `rsync` (resources and non-TS files), so the open change is where `tsc` writes its output: moving `outDir` to `dist/` changes `files` in `package.json`, the build script, and plugin layout. Do it as a separate change after the ESM move (Decision 2).
 - **Plugin and bootstrap.** `src/ai/plugin/bootstrap.ts` and the launchers run before install in some paths; they must stay runnable on a plain Node.
 - **Mock semantics.** Vitest module mocks are per file and ESM-live. Tests that relied on Jest's CommonJS `require` caching can pass or fail differently.
 - **`.xe/rollouts` and spec traceability.** `@req` annotations are test-file comments; the move is mechanical but run `catalyst check` after every batch.
 
-What blocks Arc adoption: steps 1-3 (Vitest), because Jest cannot load the ESM-only dependency. Steps 4-6 are not blockers if Node 22.12+ is the floor. Plan A also converts tests and code that Plan B deletes: convert the kept tests first and delete the rest rather than migrating them.
+What gates Arc adoption: steps 1-3 (Vitest), because Jest cannot load the ESM-only dependency. That is the single gate. Steps 4-6 do not block it if Node 22.12+ is the floor. Steps 3 and 4 are scoped to what survives cut-over; code and tests that Plan B deletes are not migrated.
 
 ## Plan B: Depend on `@xerilium/arc` (Arc #10)
 
-Prereqs: Plan A steps 1-3 done; Arc published to npm (trusted publisher set up by Michael). Git install (Arc PR 22) is for development only: Arc builds in `prepare`, which is unsafe for users installing a released Catalyst.
+Prereqs: Plan A steps 1-3 done (for the surviving tests); Arc published to npm (trusted publisher set up by the Catalyst maintainer); for steps 3-5, the Arc object API released. Git install (Arc PR 22) is for branches and dev builds only: Arc builds `dist/` in `prepare`, so a released Catalyst with a git dependency would clone and compile Arc on every user's `npm i -g` and `npx`, needing git and network on the install path that #303 fixed. A release that depends on Arc is blocked on the first Arc npm publish.
 
-1. **Close drift before cut-over.** Diff each ported area against Arc `main`; port Catalyst-only changes into Arc (separate Arc PRs, owned by the Arc lead). Known: three git actions; PRs #301, #302, #303, #304, #312, #313, #314, #335 behavior. Conformance fixtures Arc ships should pass against Catalyst's playbooks. Also plan: how the 27 built-in playbooks are found (Arc makes `builtInPlaybookDirs` internal; Catalyst must register its own playbook folder through the catalog), and the `scripts/generate-*` and `build.ts` pipeline that reads the current engine.
-2. **Cut-over on a branch with history kept.** Arc #10 asks that history be kept using `git filter-repo`; that applies to code moved into Arc, not to this repo. In Catalyst, the change is deletions plus the host module.
-3. **Add the dependency** and a small host module, `src/arc/host.ts`, that builds one `Arc` per process:
+1. **Close drift before cut-over.** Diff each ported area against Arc `main` after normalizing imports; port Catalyst-only changes into Arc (separate Arc PRs, owned by the Arc maintainer). Known: three git actions (`check-run`, `label-merge`, `pr-list`); PRs #301, #302, #303, #304, #313, #314, #335 behavior (#302 touches `pr-get-action.ts` and `git/types.ts`); #312 as the `Config` gap above. Conformance fixtures Arc ships should pass against Catalyst's playbooks.
+   - **Built-in playbook discovery.** Catalyst's 27 built-in playbooks (`src/resources/playbooks`) are found today by `builtInPlaybookDirs()` in `playbook-provider.ts`, relative to the engine module. Arc PR 30 makes it internal and `PlaybookCatalog` exposes only `load`, `actions`, `registerAction`, `registerLoader`. Catalyst must pick a mechanism: a `registerLoader` for its playbook folder, a `catalyst://` loader, or an Arc API request. `catalyst run <id>` and the dynamic CLI commands depend on it.
+   - **Build pipeline.** These assume the engine lives here and must be removed or reworked, with the `devops-build` spec: `scripts/generate-action-registry.ts`, `generate-loader-catalog.ts`, `generate-provider-registry.ts`, `generate-playbook-schema.ts`, `validate-action-conventions.ts`, and the `scripts/build.ts` check for `dist/playbooks/registry/playbook-provider.js` plus the merge of resources into the compiled engine folder.
+2. **Cut-over on a branch.** The extraction into Arc already happened (Arc #11), and port-back is a set of patches. In Catalyst, the change is deletions plus the host module.
+3. **(after Arc refactor) Add the dependency** and a small host module, `src/arc/host.ts`, that builds one `Arc` per process:
    - `Arc.create({ hostPackage: '@xerilium/catalyst', protocols: { catalyst: <abs package root> }, logger, runsDir, providers? })`
    - registers Catalyst actions, if any remain, with `arc.playbooks.registerAction`
-   - registers Catalyst's checks (`src/check` rules) into Arc's check registry, `arc.checks` (Decision 1). Open point for review: those rules run over spec and rollout documents, while Arc PR 25's registry holds playbook checks, so confirm the registry accepts document rules
-4. **Switch imports** (below), delete the ported source and tests, run the suite.
+   - does not register `src/check` rules: they run over spec and rollout documents, while Arc's `arc.checks` (PR 25) holds playbook checks (Decision 1)
+4. **(after Arc refactor) Switch imports** (below), delete the ported source and tests, run the suite.
 5. **Drop Catalyst's copies of the specs** (below) and fix `dependencies:` lists and `@req` links that pointed at them.
 
 ### Import changes
 
-| Today in Catalyst                                           | After                                                                                                                                                                                                                              |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new Engine(...)` in `src/cli`                              | `Arc.create(options)` in the host module; `arc.run(...)` returns `PlaybookRun`; use `.result()`                                                                                                                                    |
-| `PlaybookProvider.getInstance()`                            | `arc.playbooks`                                                                                                                                                                                                                    |
-| `InputParameter`, `ExecutionOptions`, `Playbook` types      | Arc public types (`Playbook`, `PlaybookStep`, `ActionMetadata`)                                                                                                                                                                    |
-| `setHostPackage`, `catalyst-package.ts`                     | `ArcOptions.hostPackage`                                                                                                                                                                                                           |
-| `catalyst://` resolver                                      | `ArcOptions.protocols`                                                                                                                                                                                                             |
-| `LogManager`, `ConsoleLogger` from `@core/logging`          | Arc `Logger`/`ConsoleLogger`, passed as `ArcOptions.logger`                                                                                                                                                                        |
-| `createAIProvider`, `getMockProvider`                       | `arc.ai.get(name)`; `new MockAIProvider()` in `ArcOptions.providers` (tests)                                                                                                                                                       |
-| `scripts/` type imports (`dependencies`, `action-metadata`) | Arc public types, or drop                                                                                                                                                                                                          |
-| `CatalystError`                                             | Unchanged for now. Arc exports its own error class, so `instanceof CatalystError` checks in the CLI (`src/cli/index.ts`, `run.ts`) will not match Arc errors; add a mapping at the host boundary until a shared error layer exists |
+| Today in Catalyst                                                                               | After                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new Engine(...)` in `src/cli`                                                                  | `Arc.create(options)` in the host module; `arc.run(...)` returns `PlaybookRun`; use `.result()`                                                                                                                                                                                                                                                                                                                                                     |
+| `PlaybookProvider.getInstance()`                                                                | `arc.playbooks`                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `InputParameter`, `ExecutionOptions` (`src/cli`)                                                | Arc public types (`Playbook`, `PlaybookStep`, `ActionMetadata`); map `ExecutionOptions` to `ArcOptions`/run options and `InputParameter` to the playbook input type                                                                                                                                                                                                                                                                                 |
+| `setHostPackage`, `catalyst-package.ts`                                                         | `ArcOptions.hostPackage`                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `catalyst://` resolver                                                                          | `ArcOptions.protocols`                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `LogManager`, `ConsoleLogger` from `@core/logging`                                              | Arc `Logger`/`ConsoleLogger`, passed as `ArcOptions.logger`                                                                                                                                                                                                                                                                                                                                                                                         |
+| `createAIProvider`, `getMockProvider`                                                           | `arc.ai.get(name)`; `new MockAIProvider()` in `ArcOptions.providers` (tests)                                                                                                                                                                                                                                                                                                                                                                        |
+| `scripts/` imports (`ActionMetadata`, `PlaybookActionDependencies`, runtime `PlaybookProvider`) | Arc public types, or drop with the generators                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `CatalystError`                                                                                 | Import `CatalystError` from `@xerilium/arc` (a re-source, not a rename). Arc exports its own class (`src/core/errors.ts`), so once the engine throws it, `instanceof` checks at `src/cli/index.ts:300`, `src/cli/commands/run.ts:230` and `:298`, and `src/cli/utils/errors.ts:118` would fail on the Catalyst class and silently break `PlaybookNotFound` handling, exit codes, and error rendering. Catalyst-only subclasses extend the Arc class |
 
 ### Specs: delete, keep, decide
 
@@ -88,44 +92,51 @@ Prereqs: Plan A steps 1-3 done; Arc published to npm (trusted publisher set up b
 | Delete (Arc owns)    | `playbook-definition`, `playbook-yaml`, `playbook-template-engine`, `playbook-engine`, `playbook-actions-ai`, `-controls`, `-data`, `-git`, `-io`, `-scripts`, `playbook-demo`, `ai-provider`, `ai-provider-claude`, `-copilot`, `-cursor`, `-gemini`, `-ollama`, `-openai`, `logging` |
 | Keep (Catalyst owns) | `ai-plugin`, `req-traceability`, `cli-init`, `config-settings`, `context-storage`, workflow and context features, `pull-request-workflow`, `repo-labels`, `session-status`, `feedback-loop`, `devops-*`, `e2e-gate`, `init-*`, `agents`, `documentation`                               |
 | Slim down            | `cli-engine`: keep the Catalyst command shell; drop engine behavior owned by Arc. `blueprint.md`: remove deleted nodes; show Arc as an external dependency. `design-decisions.md`: keep Catalyst decisions only                                                                        |
-| Pending              | `error-handling` (pending a shared error layer from Genesis); `github-provider` (stays in Catalyst, marked for porting; Decision 4); `cli-check` (Arc owns the registry, Catalyst registers its checks; Decision 1)                                                                    |
+| Pending              | `error-handling` (pending a shared error layer from the Genesis effort, the planned cross-product error design; no public document yet); `github-provider` (stays in Catalyst, marked for porting; Decision 4); `cli-check` (stays in Catalyst; Decision 1)                            |
 
 Before deletion, any Catalyst spec with a feature-specific FR under a deleted parent (for example `pull-request-workflow` citing `playbook-actions-git` FRs) must re-point or restate the requirement. Run `catalyst check`; the orphan-link rule finds them.
+
+The affected set, so the cut-over estimate is honest:
+
+- Kept specs with `dependencies:` on deleted features: `cli-engine`, `cli-init`, `init-agents`, `pull-request-workflow`.
+- Kept specs that cite deleted FRs: `repo-labels`, `req-traceability` (`design-decisions.md`), `github-provider`.
+- Kept code and tests with `@req` links to deleted FRs: `src/cli/commands/run.ts`, `src/ai/index.ts`, `src/ai/errors.ts`, `src/ai/types.ts`, `scripts/*`, and tests under `tests/unit/playbooks`, `tests/integration`, `tests/e2e`.
+- Open question: how `catalyst check` resolves `@req` links to FRs that now live in Arc (an external-spec reference form, or restating the FRs in Catalyst).
 
 Tests: delete tests for deleted features. Keep `tests/playbooks/features/*` (workflow playbook tests); they exercise Catalyst playbooks through Arc. Keep fixtures only if a kept test uses them.
 
 ### Risks
 
-- Arc API drift while PR 30 is open. Mitigation: one host module is the only importer of Arc; everything else sees a small Catalyst-owned interface. A rename then costs one file.
+- Arc API drift while PR 30 is open and the object API is unimplemented. Mitigation: one host module is the only importer of Arc; everything else sees a small Catalyst-owned interface. A rename then costs one file.
 - Behavior drift hidden by tests that move away. Mitigation: run Catalyst's playbook-level tests (`tests/playbooks/features`) against Arc before deleting engine tests.
 - Messages-API path removal in Claude provider (PR 30 breaking change). Catalyst callers of `maxTokens` or `AIProviderUnavailable` need review.
 - Install path. `arc://` and `catalyst://` resolution under global and `npx` installs (#303) must be re-verified.
-- First publish gate: Arc not on npm yet. Until it is, use git install in development only.
+- First publish gate: Arc not on npm yet. Until it is, use git install for branches and dev builds only; a release that depends on Arc waits for the first publish.
 
 ## Plan C: Planning against Arc PR 30
 
 - Only the host module touches Arc. Catalyst code asks for `Arc`-shaped capabilities through a thin local type.
-- Do not rename `CatalystError`. It is on hold until a shared error layer is supplied by the Genesis effort.
-- Keep `catalyst://`. Do not adopt `arc://` in Catalyst playbooks until the Arc lead confirms it. Arc PR 30 (decision 18) proposes `arc://`.
-- Plan A and Plan B step 1 do not depend on Arc PRs 22-30 merging. Plan B steps 3-5 use the PR 30 object API and queue behind the Arc refactor ("after Arc refactor"); add "Arc object API released" to the Plan B prerequisites.
+- Do not rename `CatalystError`, but do re-source it: import it from `@xerilium/arc` at cut-over (see the import table). A shared error layer from the Genesis effort stays pending.
+- Keep `catalyst://`. Arc PR 30 (decision 18) accepts `arc://` and leaves `catalyst://` host-registered. Catalyst playbooks adopt `arc://` only after the Arc refactor (b) lands, since the scheme does not exist in Arc `main`.
+- Plan A and Plan B step 1 (port-back) do not depend on Arc PRs 22-30 merging. Plan B steps 3-4 are marked "after Arc refactor" because they use the PR 30 object API; "Arc object API released" is a Plan B prerequisite.
 
 ## Decisions
 
-Decided by Xe CoS, pending Michael's review of this PR. Each can be reversed in review.
+Decided by the Catalyst chief of staff agent (Xe CoS), pending review by the Catalyst maintainer. Each can be reversed in review.
 
-1. **`cli-check` ownership.** Decided by Xe CoS, pending Michael's review of this PR: Arc owns the check registry (engine layer, Arc PR 25); Catalyst registers its checks into it.
-2. **Compiled output location.** Decided by Xe CoS, pending Michael's review of this PR: the `dist/` build output is a separate change, after the ESM move.
-3. **Node floor.** Decided by Xe CoS, pending Michael's review of this PR: Node 22.12+ minimum, for `require(esm)` support. Add an `engines` field (Catalyst declares none today).
-4. **`github-provider`.** Decided by Xe CoS, pending Michael's review of this PR: the spec stays in Catalyst until Arc ports it. Marked for porting.
-5. **Port-back and `error-handling`.** Decided by Xe CoS, pending Michael's review of this PR: the Arc lead owns porting Catalyst-only fixes back into Arc. `error-handling` waits for the Genesis error layer.
+1. **`cli-check` ownership.** Revised after review: Catalyst keeps `cli-check`. Arc's `CheckRegistry` (`arc.checks`, PR 25) holds playbook checks for `arc check <playbook...>`; Catalyst's `src/check` runs rules over spec and rollout documents with its own `registry.ts`, so registering them in Arc would not make `catalyst check` work. Revisit only if Arc wants document-level checks.
+2. **Compiled output location.** Decided by Xe CoS, pending maintainer review: the `dist/` build output is a separate change, after the ESM move.
+3. **Node floor.** Decided by Xe CoS, pending maintainer review: Node 22.12+ minimum, for `require(esm)` support. Add `engines.node >=22.12` to Catalyst (it declares none today; CI pins `NODE_VERSION: '22'`) and ask Arc to match: Arc's `package.json` says `>=22` and only its README says 22.12+, and on 22.0-22.11 `require(esm)` needs a flag.
+4. **`github-provider`.** Decided by Xe CoS, pending maintainer review: the spec stays in Catalyst until Arc ports it. Marked for porting.
+5. **Port-back and `error-handling`.** Decided by Xe CoS, pending maintainer review: the Arc maintainer owns porting Catalyst-only fixes back into Arc. `error-handling` waits for the Genesis error layer (see Specs table).
 
 ## Order of work
 
-The order is a preference; steps 4-7 of Plan A do not block adoption.
+The order is a preference (smaller diffs, one migration at a time), not a dependency; steps 4-7 of Plan A do not block adoption.
 
 1. Plan A steps 1-3 (Vitest)
 2. Plan B step 1 (port-back), in parallel
 3. Plan A steps 4-7 (ESM)
 4. Plan B steps 2-5 after the Arc object API lands
 
-When Michael confirms the decisions, fold the outcomes into the affected specs and delete this note.
+When the maintainer confirms the decisions, fold the outcomes into the affected specs and delete this note. This note is a committed exploration record, not a dispatchable rollout (`/catalyst:rollout` needs a gitignored `rollout-{id}.md` with `- [ ]` tasks). Once decisions land, convert "Order of work" into `.xe/rollouts/rollout-arc-adoption.md` and delete this note.
