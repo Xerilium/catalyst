@@ -1093,6 +1093,16 @@ describe("Pull Request Workflow", () => {
       matches(/### Phase 1: Survey[\s\S]*gh search prs/),
     );
 
+    /** @req FR:pull-request-workflow/sweep.subagent.heartbeat */
+    /** @req FR:pull-request-workflow/sweep.subagent.stall */
+    it("should stop a silent subagent after 45 minutes and retry once", matches(/45 minutes[\s\S]*retry once inline[\s\S]*Never try a third time/));
+
+    /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb */
+    it("should keep a per-PR breadcrumb", matches(/breadcrumb/i));
+
+    /** @req FR:pull-request-workflow/sweep.progress */
+    it("should print a progress table at each iteration", matches(/progress table[\s\S]*omitting empty rows/));
+
     /** @req FR:pull-request-workflow/sweep.survey.no-agents */
     it("should not spend subagents on the survey", matches(/no subagents/i));
 

@@ -330,6 +330,10 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
     - **FR:sweep.converge.permissions.fail** (P1): Command MUST report a permission denial as a sweep failure, naming the exact command and the allowed-tools entry that would permit it
     - **FR:sweep.converge.permissions.no-bypass** (P1): Command MUST NOT work around a permission denial
   - **FR:sweep.converge.retry** (P2): Command MUST retry a denied or failed bulk `gh` call once as individual per-PR calls
+- **FR:sweep.subagent.heartbeat** (P2): Command MUST require each subagent to show activity at least every 30 minutes and check every 15 minutes
+  - **FR:sweep.subagent.stall** (P2): Command MUST stop a subagent with no activity for 45 minutes, retry once inline from its breadcrumb, then report the PR as blocked
+  - **FR:sweep.subagent.breadcrumb** (P3): Command MUST keep a per-PR breadcrumb state file so a dead pass can resume
+- **FR:sweep.progress** (P2): Command MUST print one time-stamped table of PR numbers per state at each iteration and CI wait, omitting empty rows
 - **FR:sweep.report** (P1): Command MUST report one table row per PR, decisions first
   - **FR:sweep.report.columns** (P1): Command MUST use the columns PR, Title, Status, and Next action
   - **FR:sweep.report.link** (P1): Command MUST link every PR number to the PR, without `#`

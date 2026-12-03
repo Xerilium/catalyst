@@ -62,6 +62,10 @@ Never update a PR another agent is updating.
 
 Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly one pass, in its own subagent and its own fresh worktree off the PR head (`git fetch` + `git worktree add`). NEVER recycle worktrees/folders! If the intended worktree path already exists, pick a new unused path (add a suffix like `-2`) instead of failing the pass or reusing the folder. Carry forward only the result summary, never the transcript. Re-run a failed subagent once.
 
+**Silent subagents:** each subagent shows activity at least every 30 minutes (a push, comment, commit, or file written in its worktree). Check every 15 minutes. With no activity for 45 minutes, stop it, retry once inline from its breadcrumb, then report the PR as blocked. Never try a third time.
+
+**Breadcrumb:** keep a state file per PR (`.xe/runs/sweep-{pr-number}.json`) with its last completed step, so a dead pass resumes instead of restarting.
+
 - **User authored it** → Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md (update pass)
 - **User reviews it** → Execute @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md (review pass)
 
@@ -109,6 +113,8 @@ After a PR's last change (push, reply, or review), and for every other PR in sco
 When it says `isn't merging` on an Autopilot PR you authored, fix the blocker the PR owns, push, and run it again: an unresolved thread, a failing or pending check, a failing Playwright test or console error, a `catalyst check` finding, or a merge state other than `CLEAN`. Per `mergeStateStatus`: `BEHIND` or `DIRTY` → rebase (resolve the conflict); `UNSTABLE` → fix the failing non-required check; `BLOCKED` → name the unmet rule after the other fixes; `UNKNOWN` → read again after a short wait, and report it if it persists; any other state, such as `DRAFT` → report it. Report any other hold, such as a missing code-owner approval, as the next action.
 
 ### Phase 4: Report and continue
+
+At each iteration and each CI wait, first print one time-stamped progress table: one row per state (`Ready`, `Updated`, `Decide`, `Testing`, `Working`, `Pending`) listing PR numbers, omitting empty rows.
 
 Publish the report first, then keep going: re-survey (add this run's own list back in), and run Phases 2–3 again for any PR that needs a sweep, including ones that came in during the run. DO NOT STOP while PRs remain to sweep.
 
