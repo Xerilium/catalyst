@@ -1134,6 +1134,34 @@ describe("Pull Request Workflow", () => {
       matches(/one retry in total, whether the subagent failed or stalled/),
     );
 
+    /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb.read */
+    it(
+      "should read a breadcrumb only when its head SHA matches",
+      matches(/Read it only when its head SHA matches the current PR head/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb.delete */
+    it(
+      "should delete the breadcrumb on a clean end with no retry",
+      matches(
+        /Delete the file when the PR's pass ends cleanly with no retry used/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.reclaim */
+    it(
+      "should reclaim the WIP label before retrying",
+      matches(/claim the PR again with the WIP label, then retry once/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stalled.decide */
+    it(
+      "should map Stalled to Decide with a manual-review next action",
+      matches(
+        /`Stalled` \(reported as `Decide`; next action: review the PR by hand\)/,
+      ),
+    );
+
     /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb */
     it(
       "should keep a per-PR breadcrumb",

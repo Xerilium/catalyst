@@ -62,9 +62,9 @@ Never update a PR another agent is updating.
 
 Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly one pass, in its own subagent and its own fresh worktree off the PR head (`git fetch` + `git worktree add`). NEVER recycle worktrees/folders! If the intended worktree path already exists, pick a new unused path (add a suffix like `-2`) instead of failing the pass or reusing the folder. Carry forward only the result summary, never the transcript. A PR gets one retry in total, whether the subagent failed or stalled.
 
-**Silent subagents:** each subagent shows activity at least every 30 minutes (a push, comment, commit, or file written in its worktree). Check every 15 minutes with the same background timer used for CI waits, never by blocking. With no activity for 45 minutes, stop it, release its worktree and WIP label (Phase 2 Finish), then retry once in a fresh worktree from its breadcrumb. If the retry fails or stalls, report the PR as `Stalled`. Never try a third time.
+**Silent subagents:** each subagent shows activity at least every 30 minutes (a push, comment, commit, or file written in its worktree). Check every 15 minutes with a background timer, never by blocking. With no activity for 45 minutes, stop it, release its worktree and WIP label (Phase 2 Finish), claim the PR again with the WIP label, then retry once in a fresh worktree from its breadcrumb. If the retry fails or stalls, report the PR as `Stalled`. Never try a third time.
 
-**Breadcrumb:** the sweep (not the subagent) writes a state file per PR at `.xe/runs/sweep-{pr-number}.json` in the repo where the sweep started, never in the pass worktree. It holds the head SHA, the retry count, and the last step the sweep itself saw: claimed, pass started, pass returned, reconciled. Read it only when its head SHA matches the current PR head; otherwise overwrite it on a fresh pass. The retry count persists for the whole run, so a PR that used its retry in one iteration is reported, not retried, in the next. Delete the file when the PR's pass ends cleanly.
+**Breadcrumb:** the sweep (not the subagent) writes a state file per PR at `.xe/runs/sweep-{pr-number}.json` in the repo where the sweep started, never in the pass worktree. It holds the head SHA, the retry count, and the last step the sweep itself saw: claimed, pass started, pass returned, reconciled. Read it only when its head SHA matches the current PR head; otherwise overwrite it on a fresh pass. The retry count persists for the whole run, so a PR that used its retry in one iteration is reported, not retried, in the next. Delete the file when the PR's pass ends cleanly with no retry used; keep it for the run once a retry is used.
 
 - **User authored it** → Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md (update pass)
 - **User reviews it** → Execute @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md (review pass)
@@ -143,12 +143,12 @@ Statuses: `🧭 Decide` (your call), `👀 Review` (your approval), `⏳ Author`
 - **PR not found / auth failure:** report once as a gap, continue with the rest
 - **Rebase conflict:** resolve when both sides' intent is clear; if both sides changed the same logic, escalate
 - **Test failure unfixable:** stop that PR as blocked, report the failing check
-- **Subagent failure:** retry once, then report as blocked
+- **Subagent failure:** retry once (the PR's one retry in total), then report it as `Stalled`
 
 ## Success Criteria
 
 - [ ] One survey, after reconciling each candidate, built the queue; no subagents spent surveying
-- [ ] Each PR claimed with WIP, then took exactly one pass by role, in its own fresh worktree and subagent
+- [ ] Each PR claimed with WIP, then took one pass by role, in its own fresh worktree and subagent, plus at most one retry
 - [ ] Only non-controversial fixes applied; escalations in the report only
 - [ ] Never approved or merged a PR, merged the base branch in, or stashed outside this run's own worktree
 - [ ] Every WIP label this run added was removed when its PR was done
