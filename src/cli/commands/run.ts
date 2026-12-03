@@ -20,15 +20,19 @@ import { LogManager } from '../../core/logging';
 import type { Logger } from '../../core/logging';
 
 /** Playbook input parameter from the what-if output */
-interface WhatIfInput {
+export interface WhatIfInput {
   name: string;
   type: string;
   /** Value bound for this run (provided or default); undefined when unbound */
   value?: unknown;
 }
 
-/** Render an input cell: the bound value when present, otherwise its declared type */
-function formatWhatIfInput(input: WhatIfInput): string {
+/**
+ * Render an input cell: the bound value when present, otherwise its declared type
+ *
+ * @req FR:cli-engine/run.what-if
+ */
+export function formatWhatIfInput(input: WhatIfInput): string {
   if (input.value === undefined) {
     return input.type;
   }
