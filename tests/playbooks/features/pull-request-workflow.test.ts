@@ -25,10 +25,13 @@ describe("Pull Request Workflow", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "review-pull-request.md");
 
     /** @req FR:pull-request-workflow/review.analyze.depth */
+    /** @req FR:pull-request-workflow/review.analyze.depth.light */
     /** @req FR:pull-request-workflow/review.analyze.depth.full */
     it("should scale review depth to the diff", async () => {
       const content = await readFile(playbookPath, "utf-8");
-      expect(content).toMatch(/Review depth[\s\S]*light pass[\s\S]*full pass/);
+      expect(content).toMatch(
+        /\*\*Review depth[^\n]*light pass[^\n]*full pass/,
+      );
     });
 
     /** @req FR:pull-request-workflow/review.analyze.related */
@@ -43,6 +46,13 @@ describe("Pull Request Workflow", () => {
     it("should post a clean marker review", async () => {
       const content = await readFile(playbookPath, "utf-8");
       expect(content).toMatch(/Clean at \{head-sha\}/);
+    });
+
+    /** @req FR:pull-request-workflow/review.post.clean-marker.head */
+    it("should pin the clean marker to the head captured in setup", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/Capture the head[\s\S]*headRefOid/);
+      expect(content).toMatch(/also passed as `commit_id`/);
     });
 
     /** @req FR:pull-request-workflow/sweep.survey.filter.clean */

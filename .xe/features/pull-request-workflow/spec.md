@@ -52,8 +52,9 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.analyze.quality** (P1): Quality — code style, lint compliance, naming, comments/docs, test coverage, security
   - **FR:review.analyze.correctness** (P1): Functional correctness — logic, breaking changes, data flow, error handling, completeness
   - **FR:review.analyze.alignment** (P1): Project alignment — product framework, architecture fit, scope focus, changelog, documentation
-  - **FR:review.analyze.depth** (P2): AI Agent MUST give small or mechanical diffs a light pass, judged by additions, deletions, and changed-path mix
-  - **FR:review.analyze.depth.full** (P2): AI Agent MUST give large or logic-bearing diffs the full review
+  - **FR:review.analyze.depth** (P2): AI Agent MUST scale review depth to the diff, judged by additions, deletions, and changed-path mix
+    - **FR:review.analyze.depth.light** (P2): AI Agent MUST give small or mechanical diffs a light pass
+    - **FR:review.analyze.depth.full** (P2): AI Agent MUST give large or logic-bearing diffs the full review
   - **FR:review.analyze.related** (P2): AI Agent MUST flag FRs of the changed feature and its reverse dependencies that set incompatible rules for one case
   - **FR:review.analyze.siblings** (P2): AI Agent MUST check every sibling layer of the same rule when a PR closes a gap at one layer
   - **FR:review.analyze.spec-form** (P1): Spec form — each added or changed FR has one requirement, an implementing actor, no inline FR references, stated conditions and defaults, and no rationale
@@ -80,6 +81,7 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.post.suggestion-span** (P2): Suggestion comments MUST span all relevant lines when a suggestion is provided
   - **FR:review.post.prefix** (P1): Every comment (body and line-level) MUST be prefixed with the AI identifier
   - **FR:review.post.clean-marker** (P2): AI Agent MUST post one body-only `COMMENT` review reading `Clean at {head-sha}` when the review has no findings
+  - **FR:review.post.clean-marker.head** (P2): AI Agent MUST pin the clean marker to the head SHA captured at the start of the review
   - **FR:review.post.no-changes** (P1): MUST NOT make code changes, commits, or pushes
   - **FR:review.post.pending** (P1): AI Agent MUST add findings to the pending review when the user chooses that option
     - **FR:review.post.pending.no-reconcile** (P1): AI Agent MUST skip reconciliation while the review stays pending
