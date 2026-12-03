@@ -1154,7 +1154,7 @@ describe("Pull Request Workflow", () => {
       matches(/claim the PR again with the WIP label, then retry once/),
     );
 
-    /** @req FR:pull-request-workflow/sweep.subagent.stalled.decide */
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.stalled.decide */
     it(
       "should map Stalled to Decide with a manual-review next action",
       matches(
