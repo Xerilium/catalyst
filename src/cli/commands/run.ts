@@ -55,7 +55,8 @@ export function formatWhatIfInput(input: WhatIfInput): string {
   if (!('value' in input)) {
     return input.type;
   }
-  return `${formatWhatIfValue(input.value)} (${input.type})`;
+  const shown = formatWhatIfValue(input.value);
+  return `${shown === '' ? '""' : shown} (${input.type})`;
 }
 
 /** Step entry from the engine's what-if summary tree */
