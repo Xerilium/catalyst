@@ -23,6 +23,17 @@ import type { Logger } from '../../core/logging';
 interface WhatIfInput {
   name: string;
   type: string;
+  /** Value bound for this run (provided or default); undefined when unbound */
+  value?: unknown;
+}
+
+/** Render an input cell: the bound value when present, otherwise its declared type */
+function formatWhatIfInput(input: WhatIfInput): string {
+  if (input.value === undefined) {
+    return input.type;
+  }
+  const text = typeof input.value === 'string' ? input.value : JSON.stringify(input.value);
+  return `${text} (${input.type})`;
 }
 
 /** Step entry from the engine's what-if summary tree */
@@ -52,7 +63,7 @@ function computeGlobalWidths(
   if (isRoot) {
     for (const input of inputs) {
       name = Math.max(name, input.name.length);
-      actionCol = Math.max(actionCol, input.type.length);
+      actionCol = Math.max(actionCol, formatWhatIfInput(input).length);
     }
   }
 
@@ -87,8 +98,9 @@ function printWhatIfInputs(
 ): void {
   for (const input of inputs) {
     const nameCol = input.name + ' '.repeat(nameColWidth - input.name.length) + ' = ';
-    const actionPad = actionColWidth - input.type.length;
-    const actionCol = input.type + ' '.repeat(Math.max(0, actionPad));
+    const cell = formatWhatIfInput(input);
+    const actionPad = actionColWidth - cell.length;
+    const actionCol = cell + ' '.repeat(Math.max(0, actionPad));
     console.log(`${nameCol}${actionCol}`);
   }
 }

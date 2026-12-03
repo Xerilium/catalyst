@@ -795,7 +795,14 @@ export class Engine implements StepExecutor {
         return withResultCode({
           runId,
           status: 'completed',
-          outputs: { inputs: playbook.inputs || [], summary },
+          outputs: {
+            // Each declared input carries the value bound for this run (provided or default)
+            inputs: (playbook.inputs || []).map(input => ({
+              ...input,
+              value: inputsWithDefaults[input.name]
+            })),
+            summary
+          },
           duration: Date.now() - startTimestamp,
           stepsExecuted: 0,
           startTime,
