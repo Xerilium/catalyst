@@ -60,11 +60,11 @@ Never update a PR another agent is updating.
 
 ### Phase 3: Work each PR
 
-Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly one pass, in its own subagent and its own fresh worktree off the PR head (`git fetch` + `git worktree add`). NEVER recycle worktrees/folders! If the intended worktree path already exists, pick a new unused path (add a suffix like `-2`) instead of failing the pass or reusing the folder. Carry forward only the result summary, never the transcript. Re-run a failed subagent once.
+Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly one pass, in its own subagent and its own fresh worktree off the PR head (`git fetch` + `git worktree add`). NEVER recycle worktrees/folders! If the intended worktree path already exists, pick a new unused path (add a suffix like `-2`) instead of failing the pass or reusing the folder. Carry forward only the result summary, never the transcript. A PR gets one retry in total, whether the subagent failed or stalled.
 
 **Silent subagents:** each subagent shows activity at least every 30 minutes (a push, comment, commit, or file written in its worktree). Check every 15 minutes. With no activity for 45 minutes, stop it, retry once inline from its breadcrumb, then report the PR as blocked. Never try a third time.
 
-**Breadcrumb:** keep a state file per PR (`.xe/runs/sweep-{pr-number}.json`) with its last completed step, so a dead pass resumes instead of restarting.
+**Breadcrumb:** the sweep (not the subagent) writes a state file per PR at `.xe/runs/sweep-{pr-number}.json` in the repo where the sweep started, never in the pass worktree. It holds the last completed step and the head SHA, and is written after each step, so a dead pass resumes instead of restarting.
 
 - **User authored it** → Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md (update pass)
 - **User reviews it** → Execute @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md (review pass)
@@ -114,7 +114,7 @@ When it says `isn't merging` on an Autopilot PR you authored, fix the blocker th
 
 ### Phase 4: Report and continue
 
-At each iteration and each CI wait, first print one time-stamped progress table: one row per state (`Ready`, `Updated`, `Decide`, `Testing`, `Working`, `Pending`) listing PR numbers, omitting empty rows.
+At each iteration and each CI wait, print one time-stamped progress table before the report: one row per state, listing PR numbers, omitting empty rows. States: `Ready` (ready to merge), `Updated` (pushed this run), `Decide` (needs the user), `Testing` (checks running), `Working` (a pass is running), `Pending` (queued).
 
 Publish the report first, then keep going: re-survey (add this run's own list back in), and run Phases 2–3 again for any PR that needs a sweep, including ones that came in during the run. DO NOT STOP while PRs remain to sweep.
 
