@@ -796,11 +796,12 @@ export class Engine implements StepExecutor {
           runId,
           status: 'completed',
           outputs: {
-            // Each declared input carries the value bound for this run (provided or default)
-            inputs: (playbook.inputs || []).map(input => ({
-              ...input,
-              value: inputsWithDefaults[input.name]
-            })),
+            // Each declared input carries its bound value (provided or explicit default).
+            // Optional inputs with neither stay unset so they are not shown as values.
+            inputs: (playbook.inputs || []).map(input => {
+              const bound = input.name in coercedInputs || input.default !== undefined;
+              return bound ? { ...input, value: inputsWithDefaults[input.name] } : { ...input };
+            }),
             summary
           },
           duration: Date.now() - startTimestamp,
