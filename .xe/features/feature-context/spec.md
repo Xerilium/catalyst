@@ -161,6 +161,7 @@ Developer needs a structured template for defining feature requirements so that 
 - **FR:spec.data-model** (P2): Template MUST include an optional Data Model section
   - **FR:spec.data-model.omit** (P2): Template MUST direct that a spec without entities omit the Data Model section
     - Rationale: A section with nothing to define adds noise.
+  - ~~**FR:spec.data-model.none**~~: [deprecated: FR:spec.data-model.omit] Data Model section MUST say "None" when the feature has no entities
   - **FR:spec.data-model.section** (P2): All entities MUST be defined in `## Data Model` H2 section (after Scenarios)
   - **FR:spec.data-model.id** (P2): Entities MUST be defined as FRs with `$` prefix and kebab-cased name (`FR:$entity-name`)
     > - @req FR:req-traceability/id.format.entity
