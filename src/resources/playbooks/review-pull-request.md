@@ -36,8 +36,9 @@ If `pr-number` known, go to Phase 1
    - **Discard it:** `gh api graphql -f query='mutation{deletePullRequestReview(input:{pullRequestReviewId:"{review-id}"}){clientMutationId}}'`
    - **Stop:** end the review; post nothing
 4. **Assess local checkout:** For small PRs (<10 changed files), review diff inline. For larger PRs, check out locally: `gh pr checkout {pr-number}`
-5. **Fetch diff:** `gh pr diff {pr-number}` and `gh pr diff {pr-number} --name-only`
-6. **Create tracking todo list**
+5. **Capture the head:** `gh pr view {pr-number} --json headRefOid -q .headRefOid` → `{head-sha}` (full 40-char SHA). Review that commit, and use it for the clean marker and as `commit_id` when posting
+6. **Fetch diff:** `gh pr diff {pr-number}` and `gh pr diff {pr-number} --name-only`
+7. **Create tracking todo list**
 
 ### Phase 2: Context
 
@@ -129,7 +130,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 
    For multi-line, add `startLine`/`startSide: RIGHT`. Put the review summary (step 5 template) in the first thread's body; findings without a line become file-level threads (`subjectType: FILE`, no `line`). Leave the review pending (`updatePullRequestReview` cannot set a body on it) and tell the user to submit it. End here: skip Phase 7, since its threads stay hidden from the author until the review is submitted.
 
-3. **Otherwise, submit a single review.** When the review has no findings, post one body-only `COMMENT` review whose body is `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the PR's current head commit, full SHA). A sweep skips a PR with this marker at its current head; a push re-queues it.
+3. **Otherwise, submit a single review.** When the review has no findings, post one body-only `COMMENT` review whose body is `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the `{head-sha}` captured in Phase 1, also passed as `commit_id`, so a push during the review leaves the marker on the commit that was reviewed). A sweep skips a PR with this marker at its current head; a push re-queues it.
 
    ```bash
    gh api repos/{owner}/{repo}/pulls/{pr-number}/reviews \
