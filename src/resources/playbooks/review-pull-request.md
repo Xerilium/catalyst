@@ -47,6 +47,7 @@ If `pr-number` known, go to Phase 1
 3. **Read feature context** (if applicable) — check `.xe/features/` for related specs
 4. **Read prior work artifacts** (if they exist) — research docs, plans, work logs
 5. **Read full source files** for changed files to evaluate in context. If checked out locally, use Read tool; otherwise `gh api`.
+   - **Skip for a light pass** (see Phase 3 Review depth): size the diff first, and read full files only for a full pass.
    - **Skip for trivial diffs:** If <20 changed lines and no structural changes (renames, new files, signature changes), diff context is sufficient.
 
 ### Phase 3: Analysis
@@ -140,6 +141,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
    ```json
    {
      "event": "COMMENT",
+     "commit_id": "{head-sha}",
      "body": "⚛️ [Catalyst][{ai-platform}] **PR Review**\n\n...",
      "comments": [
        {
@@ -211,7 +213,7 @@ Run `npx catalyst pr {pr-number}` to update labels/assignees
 
 - [ ] PR metadata and diff fetched successfully
 - [ ] Project conventions read and understood before analysis
-- [ ] All changed files read in full (not just diffs)
+- [ ] Full pass: all changed files read in full (not just diffs); light pass: the diff read and checked
 - [ ] Changes evaluated against quality, functional correctness, and project alignment dimensions
 - [ ] Findings classified by severity (blocker, should-fix, suggestion)
 - [ ] User approved findings via AskUserQuestion before posting (unless there are no findings)
