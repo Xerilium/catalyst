@@ -34,7 +34,7 @@ describe("sitrep skill", () => {
       "Glob",
       "Grep",
       "Bash(git status:*)",
-      "Bash(git log --oneline:*)",
+      "Bash(git log --oneline -10)",
       "Bash(git branch --show-current:*)",
       "Bash(gh pr view:*)",
       "Bash(gh pr checks:*)",
@@ -85,9 +85,11 @@ describe("sitrep skill", () => {
     expect(tools).not.toContain("Bash");
     for (const tool of tools.filter((t) => t.startsWith("Bash("))) {
       expect(tool).toMatch(
-        /^Bash\((git status|git log --oneline|git branch --show-current|gh pr (view|checks|list)):\*\)$/,
+        /^Bash\((git log --oneline -10|(git status|git branch --show-current|gh pr (view|checks|list)):\*)\)$/,
       );
     }
+    // `git log` is pinned to its exact form so `--output=` cannot match.
+    expect(tools).not.toContain("Bash(git log --oneline:*)");
     expect(body).toMatch(
       /do NOT edit files, run state-changing tools, or invoke AUQ/,
     );

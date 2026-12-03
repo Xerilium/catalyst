@@ -1,7 +1,7 @@
 ---
 name: "sitrep"
 description: Quick read-only session status check-in
-allowed-tools: Read, Glob, Grep, Bash(git status:*), Bash(git log --oneline:*), Bash(git branch --show-current:*), Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh pr list:*)
+allowed-tools: Read, Glob, Grep, Bash(git status:*), Bash(git log --oneline -10), Bash(git branch --show-current:*), Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh pr list:*)
 argument-hint: [tldr]
 Usage: /catalyst:sitrep [tldr]
 Examples: /catalyst:sitrep, /catalyst:sitrep tldr
