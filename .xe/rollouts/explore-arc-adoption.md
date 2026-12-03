@@ -60,14 +60,14 @@ What gates Arc adoption: steps 1-3 (Vitest), because Jest cannot load the ESM-on
 
 Prereqs: Plan A steps 1-3 done (for the surviving tests); Arc published to npm (trusted publisher set up by the Catalyst maintainer); for steps 3-5, the Arc object API released. Git install (Arc PR 22) is for branches and dev builds only: Arc builds `dist/` in `prepare`, so a released Catalyst with a git dependency would clone and compile Arc on every user's `npm i -g` and `npx`, needing git and network on the install path that #303 fixed. A release that depends on Arc is blocked on the first Arc npm publish.
 
-1. **Close drift before cut-over.** Diff each ported area against Arc `main` after normalizing imports; port Catalyst-only changes into Arc (separate Arc PRs, owned by the Arc maintainer). Known: three git actions (`check-run`, `label-merge`, `pr-list`); PRs #301, #302, #303, #304, #313, #314, #335 behavior (#302 touches `pr-get-action.ts` and `git/types.ts`); #312 as the `Config` gap above. Conformance fixtures Arc ships should pass against Catalyst's playbooks.
+1. **Close drift before cut-over.** Diff each ported area against Arc `main` after normalizing imports; port Catalyst-only changes into Arc (separate Arc PRs, owned by the Arc lead; Decision 5). Known: three git actions (`check-run`, `label-merge`, `pr-list`); PRs #301, #302, #303, #304, #313, #314, #335 behavior (#302 touches `pr-get-action.ts` and `git/types.ts`); #312 as the `Config` gap above. Conformance fixtures Arc ships should pass against Catalyst's playbooks.
    - **Built-in playbook discovery.** Catalyst's 27 built-in playbooks (`src/resources/playbooks`) are found today by `builtInPlaybookDirs()` in `playbook-provider.ts`, relative to the engine module. Arc PR 30 makes it internal and `PlaybookCatalog` exposes only `load`, `actions`, `registerAction`, `registerLoader`. Catalyst must pick a mechanism: a `registerLoader` for its playbook folder, a `catalyst://` loader, or an Arc API request. `catalyst run <id>` and the dynamic CLI commands depend on it.
    - **Build pipeline.** These assume the engine lives here and must be removed or reworked, with the `devops-build` spec: `scripts/generate-action-registry.ts`, `generate-loader-catalog.ts`, `generate-provider-registry.ts`, `generate-playbook-schema.ts`, `validate-action-conventions.ts`, and the `scripts/build.ts` check for `dist/playbooks/registry/playbook-provider.js` plus the merge of resources into the compiled engine folder.
 2. **Cut-over on a branch.** The extraction into Arc already happened (Arc #11), and port-back is a set of patches. In Catalyst, the change is deletions plus the host module.
 3. **(after Arc refactor) Add the dependency** and a small host module, `src/arc/host.ts`, that builds one `Arc` per process:
    - `Arc.create({ hostPackage: '@xerilium/catalyst', protocols: { catalyst: <abs package root> }, logger, runsDir, providers? })`
    - registers Catalyst actions, if any remain, with `arc.playbooks.registerAction`
-   - does not register `src/check` rules: they run over spec and rollout documents, while Arc's `arc.checks` (PR 25) holds playbook checks (Decision 1)
+   - registers Catalyst's `src/check` rules into Arc's check registry, `arc.checks` (PR 25; Decision 1)
 4. **(after Arc refactor) Switch imports** (below), delete the ported source and tests, run the suite.
 5. **Drop Catalyst's copies of the specs** (below) and fix `dependencies:` lists and `@req` links that pointed at them.
 
@@ -87,12 +87,12 @@ Prereqs: Plan A steps 1-3 done (for the surviving tests); Arc published to npm (
 
 ### Specs: delete, keep, decide
 
-| Disposition          | Features                                                                                                                                                                                                                                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Delete (Arc owns)    | `playbook-definition`, `playbook-yaml`, `playbook-template-engine`, `playbook-engine`, `playbook-actions-ai`, `-controls`, `-data`, `-git`, `-io`, `-scripts`, `playbook-demo`, `ai-provider`, `ai-provider-claude`, `-copilot`, `-cursor`, `-gemini`, `-ollama`, `-openai`, `logging` |
-| Keep (Catalyst owns) | `ai-plugin`, `req-traceability`, `cli-init`, `config-settings`, `context-storage`, workflow and context features, `pull-request-workflow`, `repo-labels`, `session-status`, `feedback-loop`, `devops-*`, `e2e-gate`, `init-*`, `agents`, `documentation`                               |
-| Slim down            | `cli-engine`: keep the Catalyst command shell; drop engine behavior owned by Arc. `blueprint.md`: remove deleted nodes; show Arc as an external dependency. `design-decisions.md`: keep Catalyst decisions only                                                                        |
-| Pending              | `error-handling` (pending a shared error layer from the Genesis effort, the planned cross-product error design; no public document yet); `github-provider` (stays in Catalyst, marked for porting; Decision 4); `cli-check` (stays in Catalyst; Decision 1)                            |
+| Disposition          | Features                                                                                                                                                                                                                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delete (Arc owns)    | `playbook-definition`, `playbook-yaml`, `playbook-template-engine`, `playbook-engine`, `playbook-actions-ai`, `-controls`, `-data`, `-git`, `-io`, `-scripts`, `playbook-demo`, `ai-provider`, `ai-provider-claude`, `-copilot`, `-cursor`, `-gemini`, `-ollama`, `-openai`, `logging`                   |
+| Keep (Catalyst owns) | `ai-plugin`, `req-traceability`, `cli-init`, `config-settings`, `context-storage`, workflow and context features, `pull-request-workflow`, `repo-labels`, `session-status`, `feedback-loop`, `devops-*`, `e2e-gate`, `init-*`, `agents`, `documentation`                                                 |
+| Slim down            | `cli-engine`: keep the Catalyst command shell; drop engine behavior owned by Arc. `cli-check`: keep Catalyst's rules and commands; the registry moves to Arc (Decision 1). `blueprint.md`: remove deleted nodes; show Arc as an external dependency. `design-decisions.md`: keep Catalyst decisions only |
+| Pending              | `error-handling` (pending a shared error layer from the Genesis effort, the planned cross-product error design; no public document yet); `github-provider` (stays in Catalyst, marked for porting; Decision 4)                                                                                           |
 
 Before deletion, any Catalyst spec with a feature-specific FR under a deleted parent (for example `pull-request-workflow` citing `playbook-actions-git` FRs) must re-point or restate the requirement. Run `catalyst check`; the orphan-link rule finds them.
 
@@ -122,13 +122,13 @@ Tests: delete tests for deleted features. Keep `tests/playbooks/features/*` (wor
 
 ## Decisions
 
-Decided by the Catalyst chief of staff agent (Xe CoS), pending review by the Catalyst maintainer. Each can be reversed in review.
+Each decision below is "Decided by Xe CoS, pending Michael's review of this PR". Any can be reversed in review.
 
-1. **`cli-check` ownership.** Revised after review: Catalyst keeps `cli-check`. Arc's `CheckRegistry` (`arc.checks`, PR 25) holds playbook checks for `arc check <playbook...>`; Catalyst's `src/check` runs rules over spec and rollout documents with its own `registry.ts`, so registering them in Arc would not make `catalyst check` work. Revisit only if Arc wants document-level checks.
-2. **Compiled output location.** Decided by Xe CoS, pending maintainer review: the `dist/` build output is a separate change, after the ESM move.
-3. **Node floor.** Decided by Xe CoS, pending maintainer review: Node 22.12+ minimum, for `require(esm)` support. Add `engines.node >=22.12` to Catalyst (it declares none today; CI pins `NODE_VERSION: '22'`) and ask Arc to match: Arc's `package.json` says `>=22` and only its README says 22.12+, and on 22.0-22.11 `require(esm)` needs a flag.
-4. **`github-provider`.** Decided by Xe CoS, pending maintainer review: the spec stays in Catalyst until Arc ports it. Marked for porting.
-5. **Port-back and `error-handling`.** Decided by Xe CoS, pending maintainer review: the Arc maintainer owns porting Catalyst-only fixes back into Arc. `error-handling` waits for the Genesis error layer (see Specs table).
+1. **`cli-check` ownership.** Decided by Xe CoS, pending Michael's review of this PR: Arc owns the check registry (engine layer, Arc PR 25); Catalyst registers its checks into it. Catalyst keeps its spec and document rules (`src/check`) and registers them through the host module. To confirm with Arc: `arc.checks` must accept spec and rollout document rules, not only playbook checks.
+2. **Compiled output location.** Decided by Xe CoS, pending Michael's review of this PR: the `dist/` build output is a separate change, after the ESM move.
+3. **Node floor.** Decided by Xe CoS, pending Michael's review of this PR: Node 22.12+ minimum, for `require(esm)` support. Add `engines.node >=22.12` to Catalyst (it declares none today; CI pins `NODE_VERSION: '22'`) and ask Arc to match: Arc's `package.json` says `>=22` and only its README says 22.12+, and on 22.0-22.11 `require(esm)` needs a flag.
+4. **`github-provider`.** Decided by Xe CoS, pending Michael's review of this PR: keep the spec in Catalyst until Arc ports it; marked for porting.
+5. **Port-back and `error-handling`.** Decided by Xe CoS, pending Michael's review of this PR: the Arc lead owns porting Catalyst-only fixes back into Arc. `error-handling` waits for the Genesis error layer (see Specs table).
 
 ## Order of work
 
@@ -139,4 +139,4 @@ The order is a preference (smaller diffs, one migration at a time), not a depend
 3. Plan A steps 4-7 (ESM)
 4. Plan B steps 2-5 after the Arc object API lands
 
-When the maintainer confirms the decisions, fold the outcomes into the affected specs and delete this note. This note is a committed exploration record, not a dispatchable rollout (`/catalyst:rollout` needs a gitignored `rollout-{id}.md` with `- [ ]` tasks). Once decisions land, convert "Order of work" into `.xe/rollouts/rollout-arc-adoption.md` and delete this note.
+When Michael confirms the decisions, fold the outcomes into the affected specs and delete this note. This note is a committed exploration record, not a dispatchable rollout (`/catalyst:rollout` needs a gitignored `rollout-{id}.md` with `- [ ]` tasks). Once decisions land, convert "Order of work" into `.xe/rollouts/rollout-arc-adoption.md` and delete this note.
