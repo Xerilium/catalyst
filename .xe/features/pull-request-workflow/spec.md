@@ -333,8 +333,10 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
 - **FR:sweep.subagent.heartbeat** (P2): Command MUST require each subagent to show activity at least every 30 minutes
 - **FR:sweep.subagent.check** (P2): Command MUST check subagent activity every 15 minutes
 - **FR:sweep.subagent.stall** (P2): Command MUST stop a subagent with no activity for 45 minutes
-  - **FR:sweep.subagent.stall.retry** (P2): Command MUST retry a stalled PR once inline from its breadcrumb, then report it as blocked
-- **FR:sweep.subagent.breadcrumb** (P3): Command MUST write a per-PR breadcrumb state file outside the pass worktree so a dead pass can resume
+  - **FR:sweep.subagent.stall.retry** (P2): Command MUST retry a stalled PR once from its breadcrumb
+  - **FR:sweep.subagent.stall.stalled** (P2): Command MUST report a PR as `Stalled` when its retry fails or stalls
+- **FR:sweep.subagent.breadcrumb** (P2): Command MUST write a per-PR breadcrumb state file outside the pass worktree
+- **FR:sweep.retry.budget** (P2): Command MUST give each PR one retry in total, whether its subagent failed or stalled
 - **FR:sweep.progress** (P2): Command MUST print one time-stamped table of PR numbers per state at each iteration and CI wait, omitting empty rows
 - **FR:sweep.report** (P1): Command MUST report one table row per PR, decisions first
   - **FR:sweep.report.columns** (P1): Command MUST use the columns PR, Title, Status, and Next action

@@ -1099,14 +1099,39 @@ describe("Pull Request Workflow", () => {
     );
 
     /** @req FR:pull-request-workflow/sweep.subagent.heartbeat */
+    it(
+      "should require subagent activity every 30 minutes",
+      matches(/at least every 30 minutes/),
+    );
+
     /** @req FR:pull-request-workflow/sweep.subagent.check */
+    it(
+      "should check subagents every 15 minutes",
+      matches(/Check every 15 minutes/),
+    );
+
     /** @req FR:pull-request-workflow/sweep.subagent.stall */
+    it(
+      "should stop a silent subagent after 45 minutes",
+      matches(/no activity for 45 minutes, stop it/),
+    );
+
     /** @req FR:pull-request-workflow/sweep.subagent.stall.retry */
     it(
-      "should stop a silent subagent after 45 minutes and retry once",
-      matches(
-        /45 minutes[\s\S]*retry once inline[\s\S]*Never try a third time/,
-      ),
+      "should retry a stalled PR once in a fresh worktree",
+      matches(/retry once in a fresh worktree from its breadcrumb/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.stalled */
+    it(
+      "should report a PR as Stalled when the retry fails",
+      matches(/report the PR as `Stalled`[\s\S]*Never try a third time/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.retry.budget */
+    it(
+      "should give each PR one retry in total",
+      matches(/one retry in total, whether the subagent failed or stalled/),
     );
 
     /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb */
@@ -1120,7 +1145,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.progress */
     it(
       "should print a progress table at each iteration",
-      matches(/progress table[\s\S]*omitting empty rows/),
+      matches(/time-stamped progress table[\s\S]*omitting empty rows/),
     );
 
     /** @req FR:pull-request-workflow/sweep.survey.no-agents */
