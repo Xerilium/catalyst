@@ -51,7 +51,7 @@ If `pr-number` known, go to Phase 1
 
 ### Phase 3: Analysis
 
-**Review depth:** size the pass to the diff before reading further. Use additions, deletions, and the mix of changed paths. A small or mechanical diff (docs, config, renames, generated files) gets a light pass: read the diff and check it against the four dimensions, plus Spec form when it changes a spec. A large or logic-bearing diff gets the full pass below.
+**Review depth:** size the pass to the diff before reading further. Use additions, deletions, and the mix of changed paths. A small or mechanical diff (docs, config, renames, generated files) gets a light pass: read the diff and check it against the four dimensions, plus Spec form on any changed FR line and Related requirements on any changed feature. A large or logic-bearing diff gets the full pass below.
 
 Evaluate the PR against four dimensions. Read relevant source files, tests, docs, and neighboring code as needed.
 
