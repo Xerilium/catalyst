@@ -21,7 +21,7 @@ Project Maintainer needs to see one ordered queue of the PRs that wait on them s
 
 - **FR:list.@cli** (P1): Interface: `catalyst pr queue [--json] [--md] [--config <file>]`; `--config` reads policy keys from the file instead of Genesis config
   - **FR:list.@cli.route** (P1): CLI MUST route `pr queue` to the queue command
-  - **FR:list.@cli.bin** (P2): CLI MUST take the queue command's path from the `CATALYST_QUEUE_BIN` setting, in the environment or Genesis config
+  - **FR:list.@cli.bin** (P2): CLI MUST take the queue command's path from the `CATALYST_QUEUE_BIN` environment setting
   - **FR:list.@cli.config** (P2): Command MUST exit 2 with usage when `--config` has no file after it
 - **FR:list.action** (P1): Queue MUST give each row exactly one action
   - **FR:list.action.set** (P1): Queue MUST pick the action from `autopilot`, `publish`, `approve`, `signoff`, `decide`, and `validate`
