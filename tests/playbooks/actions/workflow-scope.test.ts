@@ -93,6 +93,12 @@ describe("workflow-scope action", () => {
     expect(content).toMatch(/defaultBranchRef/);
   });
 
+  // @req FR:workflow-context/scope.setup.fresh-base.open-pr
+  it("should keep a branch with an open PR instead of resetting it", () => {
+    expect(content).toMatch(/gh pr list --head \{branch\} --state open/);
+    expect(content).toMatch(/this effort's own work: keep the branch and never reset it/);
+  });
+
   // @req FR:workflow-context/scope.setup.fresh-base
   it("should keep feature-scope setup in sync with workflow-scope", () => {
     const featureScope = fs.readFileSync(

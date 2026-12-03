@@ -101,6 +101,7 @@ Playbook Engine needs a shared scope action so context gathering, scope approval
     > - @req FR:commit.trailer
   - **FR:scope.setup.fresh-base** (P1): Under `autonomous` mode, action MUST create each new rollout branch from the fresh remote default branch
   - **FR:scope.setup.fresh-base.resume** (P1): Action MUST keep the existing commits on a resumed rollout branch
+  - **FR:scope.setup.fresh-base.open-pr** (P1): Action MUST keep a session branch that has an open PR, or whose upstream matches the PR head; it MUST reset only commits that belong to no open PR of this effort
 - **FR:scope.output** (P2): Output:
   - `rollout-id` (string) – propagated to subsequent phases
   - `execution-mode` (@req FR:$execution-mode) – propagated to subsequent phases
