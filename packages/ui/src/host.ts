@@ -1,0 +1,21 @@
+/**
+ * What a shell gives the page. No credential is part of it: a host keeps any secret itself.
+ */
+import type { QueueList } from '@xerilium/catalyst-queue/schema';
+
+/** The only action the page sends. Nothing here merges, approves, or closes. */
+export type QueueAction = { type: 'refresh' };
+
+/**
+ * @req FR:reactor/ui/open.input
+ * @req FR:reactor/ui/$queue-host
+ */
+export interface QueueHost {
+  /** The queue. Rejects with a readable message when the read fails. */
+  queue(): Promise<QueueList>;
+  /** Calls `fn` when the list may have changed. Returns the unsubscribe. */
+  subscribe(fn: () => void): () => void;
+  act(action: QueueAction): Promise<void>;
+  /** Shows a PR url outside the page. */
+  open(url: string): void;
+}
