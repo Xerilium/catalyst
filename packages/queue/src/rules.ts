@@ -220,7 +220,7 @@ export const minutesOf = (action: Action | null, specLines: number | null | unde
 
 export interface Rankable { score: number; unknown?: boolean; repo: string; project: string; createdAt: string; url: string }
 /**
- * Lowest score first, then project order, first repos, oldest. @req FR:reactor/queue/list.order
+ * Lowest whole minutes first, then project order, first repos, oldest.
  * @req FR:reactor/queue/list.order
  * @req FR:reactor/queue/list.order.tie
  */

@@ -151,8 +151,8 @@ const ENV = {
   CATALYST_CHECKS_TOKEN: str("", "GitHub token for check runs"),
   // @req FR:config-settings/$config.env.diagnostics
   CATALYST_DIAGNOSTICS: bool(false, "Show framework logs"),
-  // @req FR:config-settings/$config.env.pr-bin
-  CATALYST_PR_BIN: str("", "Bin script of the PR library that runs `pr queue`"),
+  // @req FR:config-settings/$config.env.queue-bin
+  CATALYST_QUEUE_BIN: str("", "Bin script of the queue library that runs `pr queue`"),
 };
 
 type Values<T> = {

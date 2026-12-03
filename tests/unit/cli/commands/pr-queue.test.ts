@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { matchPrQueue, resolvePrBin, runPrQueue } from '../../../../src/cli/commands/pr-queue';
+import { matchPrQueue, resolveQueueBin, runPrQueue } from '../../../../src/cli/commands/pr-queue';
 import { CatalystError } from '../../../../src/core/errors';
 
 describe('matchPrQueue', () => {
@@ -21,11 +21,11 @@ describe('matchPrQueue', () => {
   });
 });
 
-describe('resolvePrBin', () => {
-  it('takes CATALYST_PR_BIN first', () => expect(resolvePrBin({ CATALYST_PR_BIN: '/x/bin.mjs' })).toBe('/x/bin.mjs'));
+describe('resolveQueueBin', () => {
+  it('takes CATALYST_QUEUE_BIN first', () => expect(resolveQueueBin({ CATALYST_QUEUE_BIN: '/x/bin.mjs' })).toBe('/x/bin.mjs'));
   it('fails with guidance when the library is not installed', () => {
-    expect(() => resolvePrBin({})).toThrow(CatalystError);
-    expect(() => resolvePrBin({})).toThrow(/not installed/);
+    expect(() => resolveQueueBin({})).toThrow(CatalystError);
+    expect(() => resolveQueueBin({})).toThrow(/not installed/);
   });
 });
 
@@ -39,7 +39,7 @@ describe('runPrQueue', () => {
     expect(await runPrQueue(['--json'], bin)).toBe(7);
   });
   it('throws the install guidance when no library is found', () => {
-    delete process.env.CATALYST_PR_BIN;
+    delete process.env.CATALYST_QUEUE_BIN;
     expect(() => runPrQueue([])).toThrow(CatalystError);
   });
   it('returns 1 when the bin fails to start', async () => {

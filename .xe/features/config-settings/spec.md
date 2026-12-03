@@ -83,7 +83,7 @@ None
     - **FR:$config.env.acp-command** (P3): `CATALYST_ACP_COMMAND` (string) — command that starts an ACP agent; default empty
     - **FR:$config.env.checks-token** (P1): `CATALYST_CHECKS_TOKEN` (string) — GitHub token for check runs; default empty
     - **FR:$config.env.diagnostics** (P4): `CATALYST_DIAGNOSTICS` (boolean) — show framework logs; default `false`
-    - **FR:$config.env.pr-bin** (P3): `CATALYST_PR_BIN` (string) — bin script of the PR library that runs `pr queue`; default empty
+    - **FR:$config.env.queue-bin** (P3): `CATALYST_QUEUE_BIN` (string) — bin script of the queue library that runs `pr queue`; default empty
 
 ## Architecture Constraints
 

@@ -19,9 +19,9 @@ export function matchPrQueue(args: string[]): string[] | null {
   return args.filter((_, i) => i !== pr && i !== sub);
 }
 
-/** The library's bin script: `CATALYST_PR_BIN`, else the installed `@xerilium/catalyst-queue` package. */
-export function resolvePrBin(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.CATALYST_PR_BIN) {return env.CATALYST_PR_BIN;}
+/** The library's bin script: `CATALYST_QUEUE_BIN`, else the installed `@xerilium/catalyst-queue` package. */
+export function resolveQueueBin(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.CATALYST_QUEUE_BIN) {return env.CATALYST_QUEUE_BIN;}
   try {
     const pkgPath = require.resolve('@xerilium/catalyst-queue/package.json');
     const pkg = require(pkgPath) as { bin?: Record<string, string> | string };
@@ -33,12 +33,12 @@ export function resolvePrBin(env: NodeJS.ProcessEnv = process.env): string {
   throw new CatalystError(
     'The PR library is not installed',
     'MissingDependency',
-    'Install @xerilium/catalyst-queue, or set CATALYST_PR_BIN to its bin script.'
+    'Install @xerilium/catalyst-queue, or set CATALYST_QUEUE_BIN to its bin script.'
   );
 }
 
 /** Run the library CLI with the remaining flags; resolves to its exit code. */
-export function runPrQueue(rest: string[], bin: string = resolvePrBin()): Promise<number> {
+export function runPrQueue(rest: string[], bin: string = resolveQueueBin()): Promise<number> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [bin, 'queue', ...rest], { stdio: 'inherit' });
     child.on('error', () => resolve(1));

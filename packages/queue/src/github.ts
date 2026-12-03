@@ -124,7 +124,7 @@ const secondaryLimit = async (res: { ok: boolean; status: number; json(): Promis
  * A GraphQL answer that carries a rate limit error is a rate limit.
  * @req FR:reactor/queue/arch.read.limit.signal
  */
-const graphqlLimited = (r: Node): boolean => !!r.errors?.some((e: Node) => e.type === 'RATE_LIMITED' || /rate limit/i.test(String(e.message ?? '')));
+const graphqlLimited = (r: Node): boolean => !!r?.errors?.some((e: Node) => e.type === 'RATE_LIMITED' || /rate limit/i.test(String(e.message ?? '')));
 
 /**
  * @req FR:reactor/queue/arch.read.retry
@@ -148,7 +148,10 @@ export class GitHub {
     if (isRateLimit(res.status, h) || (await secondaryLimit(res))) throw this.limited(h);
     // The status is safe to report; the request headers are not.
     if (!res.ok) throw new Error(`GitHub request failed (${res.status}).`);
-    return res.json();
+    const json = await res.json();
+    // A GraphQL rate limit arrives as a 200 with errors; it carries the same reset headers.
+    if (graphqlLimited(json as Node)) throw this.limited(h);
+    return json;
   }
 
   /**
@@ -175,7 +178,6 @@ export class GitHub {
     let after: string | null = null;
     while (out.length < MAX_PRS) {
       const r = (await this.call('https://api.github.com/graphql', { query: `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: ${PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { ${FIELDS} } } } }`, variables: { q, after } })) as Node;
-      if (graphqlLimited(r)) throw this.limited(() => null);
       if (r.errors?.length) throw new Error(`GitHub search failed: ${String(r.errors[0]?.message ?? 'error').slice(0, 120)}`);
       const s = r.data.search;
       out.push(...nodes(s).filter((n) => n.url).map(factsOf));
@@ -212,7 +214,6 @@ export class GitHub {
     const batches: string[][] = [];
     for (let i = 0; i < ids.length; i += 20) batches.push(ids.slice(i, i + 20));
     for (const r of await Promise.all(batches.map((b) => this.call('https://api.github.com/graphql', { query: HYDRATE, variables: { ids: b } }) as Promise<Node>))) {
-      if (graphqlLimited(r)) throw this.limited(() => null);
       for (const n of (r.data?.nodes ?? []) as Node[]) if (n?.url) out.set(String(n.url).toLowerCase(), factsOf(n));
     }
     return out;
@@ -251,7 +252,11 @@ const UNKNOWN_CI: PrCheck[] = [{ name: 'CI read failed', state: 'pending' }];
 /** Run `work` over `items`, `limit` at a time. */
 async function pool<T>(items: T[], limit: number, work: (x: T) => Promise<void>): Promise<void> {
   let i = 0;
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (i < items.length) await work(items[i++]!); }));
+  let failed = false;
+  // After one failure no worker starts another item, so a rate limit sends no more requests.
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length && !failed) { try { await work(items[i++]!); } catch (e) { failed = true; throw e; } }
+  }));
 }
 
 /** All facts for a user, deduplicated, with CI read at most `limit` at a time. */
@@ -279,9 +284,8 @@ export async function readFactsLight(gh: GitHub, user: string, owners: string[],
   const detailed: LightPr[] = [];
   await pool(light, 8, async (f) => { detailed.push({ ...(await gh.detail(f)), nodeId: f.nodeId }); });
   const kept = detailed.filter(keep);
-  let full = new Map<string, QueueFacts>();
   // A rate limit stops the whole read, so the caller keeps its last good list and shows the reset time.
-  full = await gh.hydrate(kept.map((k) => k.nodeId));
+  const full = await gh.hydrate(kept.map((k) => k.nodeId));
   const out: QueueFacts[] = detailed.map((d) => {
     const f = full.get(d.url.toLowerCase());
     // Keep the REST head and reviews; the full read adds threads, comments, files, and the pending review.

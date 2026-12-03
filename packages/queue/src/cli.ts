@@ -27,7 +27,7 @@ export async function main(argv: string[], io: CliIo = nodeIo()): Promise<number
   try {
     // Policy: flat `queue.*` keys, from a JSON file if given, over the defaults. @req FR:reactor/queue/policy.@config
     const file = at >= 0 ? flags[at + 1] : undefined;
-    const { list, policy } = await readQueue(io, loadPolicy(file, io));
+    const { list } = await readQueue(io, loadPolicy(file, io));
     io.out(flags.includes('--json') ? `${JSON.stringify(list, null, 2)}\n` : renderMd(list));
     return 0;
   } catch (e) {

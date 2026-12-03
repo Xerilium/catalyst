@@ -154,6 +154,12 @@ describe('rate limit', () => {
     const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] }) });
     await expect(new GitHub('t', f).search('q')).rejects.toBeInstanceOf(RateLimitError);
   });
+  // @req FR:reactor/queue/trust.limit.reset
+  it('reads the reset time from the headers of a GraphQL rate limit', async () => {
+    const f: Fetch = async () => ({ ok: true, status: 200, headers: hdr({ 'retry-after': '120' }), json: async () => ({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] }) });
+    const err = (await new GitHub('t', f).search('q').catch((e) => e)) as RateLimitError;
+    expect(err.resetAt.getTime() - Date.now()).toBeGreaterThan(100_000);
+  });
   it('does not call a plain 403 a rate limit', async () => {
     const f: Fetch = async () => ({ ok: false, status: 403, headers: hdr({ 'x-ratelimit-remaining': '10' }), json: async () => ({}) });
     await expect(new GitHub('t', f).login()).rejects.toThrow('GitHub request failed (403).');

@@ -90,6 +90,20 @@ describe('store', () => {
     c.tick(11); await s.get(); await s.idle();
     expect(read).toHaveBeenCalledTimes(3);
   });
+  // @req FR:reactor/app/fresh.limit
+  it('tells subscribers when a rate limit clears on an unchanged list', async () => {
+    const c = clock();
+    let n = 0;
+    const read = async () => { if (n++ === 1) throw Object.assign(new Error('limit'), { resetAt: new Date(50) }); return list(1); };
+    const s = createStore({ read, ttlMs: 10, now: c.now });
+    await s.get();
+    await s.refresh();
+    expect((await s.get()).limitedUntil).toBeDefined();
+    const seen = vi.fn(); s.subscribe(seen);
+    c.tick(60); await s.refresh();
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect((await s.get()).limitedUntil).toBeUndefined();
+  });
   it('shares one read between concurrent callers', async () => {
     const read = vi.fn(async () => list(1));
     const s = createStore({ read, ttlMs: 1000, now: clock().now });

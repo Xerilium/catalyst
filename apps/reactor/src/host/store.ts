@@ -41,9 +41,10 @@ export function createStore({ read, ttlMs, now, seed, save }: { read: () => Prom
     if (k) { if (last) return view(last.list); throw new Error(k.message); }
     try {
       const list = await read();
+      const wasLimited = !!limit;
       limit = undefined;
       failedAt = Number.NEGATIVE_INFINITY;
-      const changed = !last || JSON.stringify({ ...last.list, at: '', limitedUntil: '' }) !== JSON.stringify({ ...list, at: '', limitedUntil: '' }) || !!last.list.limitedUntil;
+      const changed = !last || JSON.stringify({ ...last.list, at: '', limitedUntil: '' }) !== JSON.stringify({ ...list, at: '', limitedUntil: '' }) || wasLimited;
       last = { list, at: now() };
       try { save?.(list); } catch { /* a failed save never hides a good list */ }
       if (changed) for (const fn of subs) fn();
@@ -52,6 +53,7 @@ export function createStore({ read, ttlMs, now, seed, save }: { read: () => Prom
       const reset = (e as { resetAt?: unknown }).resetAt;
       if (reset instanceof Date) {
         limit = { until: reset.getTime(), message: e instanceof Error ? e.message : 'Rate limited.' };
+        failedAt = now();
         for (const fn of subs) fn();
         if (last) return view(last.list);
       }
