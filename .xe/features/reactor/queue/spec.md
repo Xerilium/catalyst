@@ -30,7 +30,6 @@ Project Maintainer needs to see one ordered queue of the PRs that wait on them s
   - **FR:list.order.unknown** (P2): Queue MUST sort a PR with unknown spec lines after PRs with the same minutes
 - **FR:list.reason** (P1): Queue MUST give each row a reason of fewer than 10 words
   - **FR:list.reason.once** (P1): Queue MUST render each reason once for every reader
-    - Rationale: Every reader prints the same words.
   - **FR:list.reason.words** (P2): Queue MUST omit the words hold, escalate, and blocked from a reason
 - **FR:list.json** (P1): Command MUST print the queue as JSON when `--json` is set
 - **FR:list.md** (P2): Command MUST print markdown when `--md` is set
@@ -70,7 +69,7 @@ Project Maintainer needs to see only the PRs that wait on them so that no unrevi
     - The owner's login wrote it on the head commit
     - It is not dismissed
     - Its body starts with an agent prefix
-  - **FR:mine.reviewed.report** (P1): Queue MUST count a report record whose `headSha` equals the head as an agent review
+  - **FR:mine.reviewed.report** (P1): Queue MUST count a report record for the head commit as an agent review
 - **FR:mine.autopilot** (P1): Queue MUST drop the owner's own Autopilot PR
 - **FR:mine.ask** (P1): Queue MUST drop a PR whose only signal is the attention label with no written ask
 - **FR:mine.owner** (P1): Queue MUST drop a PR that has no action for the owner
@@ -150,7 +149,6 @@ Project Maintainer needs the queue to read GitHub with their own sign-in and to 
   - **FR:arch.adapter.surface** (P2): Adapter MUST export only the config, logging, error, and i18n pieces the package uses
 - **FR:arch.read.page** (P1): Reader MUST page the search past 50 PRs
   - **FR:arch.read.page.serial** (P1): Reader MUST send search requests one at a time
-    - Rationale: Search allows 30 requests a minute; parallel searches trip the secondary limit.
 - **FR:arch.read.ci** (P2): Reader MUST fetch CI results apart from the PR search
 - **FR:arch.read.retry** (P2): Reader MUST retry a read that GitHub answers with status 502, 503, or 504, up to twice
 - **FR:arch.read.light** (P1): Reader MUST read every PR through REST in a light first pass

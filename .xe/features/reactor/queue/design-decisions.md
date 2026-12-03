@@ -68,14 +68,30 @@
 
 - **Decision**: A rate limit answer ends the read with the reset time and is never retried. Conditional requests (`ETag`) are cut from the MVP.
 - **Date**: 2026-12-03
-- **Why**: A retry loop spends the quota that is already gone and keeps the account limited longer. A cache of `ETag` bodies adds state the first slice does not need, because the host already caches the whole queue.
+- **Why**: A retry loop spends the quota that is already gone and keeps the account limited longer.
 - **Rejected**: Backing off and retrying. It hides the limit from the owner, who needs the retry time.
 - **Evidence**: [GitHub REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
 
 ## Follow-ups left out of the first slice
 
-- **Decision**: These are cut from the MVP and wait for a later slice: project glyphs in markdown, a status word and emoji beside the action, `ETag` reuse, a read progress feed, and a parallel-search requirement.
+- **Decision**: These are cut from the MVP and wait for a later slice: project glyphs in markdown, a status word and emoji beside the action, and a read progress feed.
 - **Date**: 2026-12-03
 - **Why**: The MVP answers "what must I do now, in order". Each is extra for that goal.
 - **Rejected**: Shipping them now. Extra requirements still cost tests and review. No P3 rows remain, because a row that matters is P1 or P2 and the rest wait.
 - **Evidence**: [PR 353](https://github.com/Xerilium/catalyst/pull/353) review items 8, 9, and 10.
+
+## Reads are conditional and searches run one at a time
+
+- **Decision**: The reader keeps each REST answer with its `ETag` for the life of the host and sends `If-None-Match` on the next read. It sends search requests one at a time.
+- **Date**: 2026-12-03
+- **Why**: GitHub does not count a `304` against the quota, and an unchanged PR costs two REST reads each refresh. Search allows 30 requests a minute, and parallel searches trip the secondary limit.
+- **Rejected**: Skipping the head read of PRs whose `updatedAt` is unchanged. Checks and reviews can change without it.
+- **Evidence**: [GitHub conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate).
+
+## A failed head read hides one PR
+
+- **Decision**: A head read that fails for a reason other than a rate limit leaves that PR hidden. The queue still loads.
+- **Date**: 2026-12-03
+- **Why**: One bad PR should not blank the owner's queue. A rate limit still stops the read, because every later read would fail the same way.
+- **Rejected**: Failing the whole queue. It hides every other PR behind one error.
+- **Evidence**: PR 353 round 3 flag on `detail()`.
