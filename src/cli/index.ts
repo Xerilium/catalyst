@@ -18,6 +18,7 @@ import { traceabilityCommand } from './commands/traceability';
 import { depsCommand } from './commands/deps';
 import { indexCommand } from './commands/index';
 import { checkCommand } from './commands/check';
+import { matchPrQueue, runPrQueue } from './commands/pr-queue';
 import { registerDynamicCommands } from './commands/dynamic';
 import { formatError, getExitCode } from './utils/errors';
 import { generateBanner } from './utils/output';
@@ -261,6 +262,22 @@ export async function main(args: string[]): Promise<void> {
   // Otherwise silent so playbook log output isn't lost in framework noise.
   const frameworkLogger = new ConsoleLogger(diagnostics ? logLevel : LogLevel.silent);
   LogManager.setFramework(frameworkLogger);
+
+  // `pr queue` is the PR library, not the reconcile playbook that `pr <number>` runs.
+  // @req FR:reactor/queue/list.@cli.route
+  const queueArgs = matchPrQueue(args);
+  if (queueArgs) {
+    try {
+      process.exit(await runPrQueue(queueArgs));
+    } catch (error) {
+      // A missing library is a normal state while it is private: say so like every other CLI error.
+      if (error instanceof CatalystError) {
+        process.stderr.write(`${formatError(error)}\n`);
+        process.exit(getExitCode(error));
+      }
+      throw error;
+    }
+  }
 
   // Playbook logger: user-facing output (log actions + CLI status messages) at -v level.
   const playbookLogger = new ConsoleLogger(logLevel);

@@ -298,6 +298,7 @@ describe("config object definition", () => {
         "env.CATALYST_ACP_COMMAND",
         "env.CATALYST_CHECKS_TOKEN",
         "env.CATALYST_DIAGNOSTICS",
+        "env.CATALYST_PR_BIN",
         "labels.names",
         "labels.style",
         "pull-requests.long-lived-branches",
@@ -425,9 +426,11 @@ describe("config object definition", () => {
   // @req FR:config-settings/$config.env.acp-command
   // @req FR:config-settings/$config.env.checks-token
   // @req FR:config-settings/$config.env.diagnostics
+  // @req FR:config-settings/$config.env.pr-bin
   it("$config.env", () => {
     expect(defaults.env.CATALYST_ACP_COMMAND).toBe("");
     expect(defaults.env.CATALYST_CHECKS_TOKEN).toBe("");
     expect(defaults.env.CATALYST_DIAGNOSTICS).toBe(false);
+    expect(defaults.env.CATALYST_PR_BIN).toBe("");
   });
 });
