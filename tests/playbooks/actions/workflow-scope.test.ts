@@ -94,9 +94,10 @@ describe("workflow-scope action", () => {
   });
 
   // @req FR:workflow-context/scope.setup.fresh-base.open-pr
+  // @req FR:workflow-context/scope.setup.fresh-base.foreign
   it("should keep a branch with an open PR instead of resetting it", () => {
-    expect(content).toMatch(/gh pr list --head \{branch\} --state open/);
-    expect(content).toMatch(/this effort's own work: keep the branch and never reset it/);
+    expect(content).toMatch(/gh pr list --head \$\(git branch --show-current\) --state open/);
+    expect(content).toMatch(/keep the branch and never reset it/);
   });
 
   // @req FR:workflow-context/scope.setup.fresh-base
