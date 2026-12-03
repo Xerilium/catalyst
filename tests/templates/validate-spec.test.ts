@@ -241,9 +241,6 @@ describe('spec.md template validation', () => {
       expect(scenarioSection).toMatch(/Interface:/);
     });
 
-    // @req FR:feature-context/spec.scenarios.structure.data-model
-
-
     // @req FR:feature-context/spec.scenarios.structure.data-model.multiple
     // @req FR:feature-context/spec.scenarios.structure.data-model.type
     it('should describe input/output with the {content} ({type}) shape', () => {
@@ -856,6 +853,11 @@ describe('spec.md template validation', () => {
     it('should direct the {area}-{subject} feature ID pattern', () => {
       expect(content).toMatch(/\{area\}-\{subject\}/);
       expect(content).toMatch(/foo-\*/);
+    });
+
+    // @req FR:feature-context/shaping.id.area.reuse
+    it('should direct reusing an area from the feature inventory', () => {
+      expect(content).toMatch(/Reuse an area already in the feature inventory/);
     });
 
     // @req FR:feature-context/shaping.purpose

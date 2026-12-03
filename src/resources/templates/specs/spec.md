@@ -13,7 +13,7 @@ dependencies:
 > [INSTRUCTIONS]
 > Define feature WHAT and WHY — not HOW to implement it. Write as a living spec: desired end state, never current implementation state.
 >
-> **Feature ID**: `{area}-{subject}`, e.g. `devops-build`, `legal-gdpr`, `config-settings`. Reuse an existing area first (`app`, `auth`, `config`, `design`, `devops`, `error`, `legal`, `perf`, `portal`, `security`, `view`, `web`). Never mix `foo-*` and `*-foo`. Many items in one area → folder of features (e.g. `components/`).
+> **Feature ID**: `{area}-{subject}`, e.g. `devops-build`, `legal-gdpr`, `config-settings`. Reuse an area already in the feature inventory first (e.g. `app`, `auth`, `config`, `devops`). Never mix `foo-*` and `*-foo`. Many items in one area → folder of features (e.g. `components/`).
 >
 > **Shape**: One distinct goal per feature. Split by purpose, not by layer; never one feature for a whole area. Define only what is needed now; do not guess. Whole-product principles belong in `.xe/product.md`. Roadmap order lives only in the blueprint.
 >
