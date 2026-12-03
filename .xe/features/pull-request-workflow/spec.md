@@ -147,7 +147,7 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.validate.tests** (P1): MUST run relevant tests after implementing changes
   - **FR:update.validate.errors** (P1): MUST have no errors (boy scout rule)
   - **FR:update.validate.warnings** (P2): SHOULD have no warnings
-  - **FR:update.validate.mutation** (P2): AI Agent MUST confirm that each new test fails without its fix
+  - **FR:update.validate.mutation** (P2): AI Agent MUST confirm that each test a fix adds or changes fails without that fix
   - **FR:update.validate.fix** (P2): If tests fail, fix before proceeding and update corresponding PR reply if fix changes approach
   - **FR:update.validate.check** (P1): MUST run `catalyst check` and fix its errors before pushing a change that touches a spec
 - **FR:update.commit** (P1): AI Agent MUST get user approval before committing and pushing, then push using workflow-commit
@@ -254,8 +254,8 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
       - **FR:sweep.route.update.rebase.lease** (P1): Command MUST push a rebase with a lease
       - **FR:sweep.route.update.rebase.regenerate** (P2): Command MUST regenerate generated files when a rebase conflicts
       - **FR:sweep.route.update.rebase.merge-base** (P2): Command MUST use the merge-base to keep both sides' intent when a rebase conflicts
-      - **FR:sweep.route.update.rebase.full-suite** (P2): Command MUST run the full typecheck and test suite after any rebase
-      - **FR:sweep.route.update.rebase.stacked** (P2): Command MUST rebase a stacked PR's base first
+      - **FR:sweep.route.update.rebase.full-suite** (P2): Command MUST run the full typecheck and test suite after a rebase and before pushing it
+      - **FR:sweep.route.update.rebase.stacked** (P2): Command MUST rebase a stacked PR's base first when the PR requires a rebase
     - **FR:sweep.route.update.no-merge-base** (P1): Command MUST NOT merge the base branch into a PR
     - **FR:sweep.route.update.push-first** (P1): Command MUST push the fix for a thread before resolving that thread
     - **FR:sweep.route.update.checks** (P2): Command MUST fix only code the PR touches when checks fail
