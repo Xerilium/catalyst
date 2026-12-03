@@ -50,6 +50,8 @@ If `pr-number` known, go to Phase 1
 
 ### Phase 3: Analysis
 
+**Review depth:** size the pass to the diff before reading further. Use additions, deletions, and the mix of changed paths. A small or mechanical diff (docs, config, renames, generated files) gets a light pass: read the diff and check it against the four dimensions. A large or logic-bearing diff gets the full pass below.
+
 Evaluate the PR against four dimensions. Read relevant source files, tests, docs, and neighboring code as needed.
 
 #### Quality
@@ -65,6 +67,10 @@ Logic matches PR description, no off-by-one/null/edge-case bugs, breaking change
 Architecture fit, focused scope (no over-engineering), changelog for external changes, documentation accuracy.
 
 **PR title:** Strip the `type(scope):` prefix. The rest meets the bar when it is accurate, clear, customer-ready, and says what an end user can now do and where. A squash merge makes the title a permanent changelog line. Below the bar → add a file-level finding on the main (or first) changed file that proposes a new title. Keep the type and scope unless the diff contradicts them. Never edit the title of a PR you review.
+
+#### Related requirements and sibling layers
+
+For each changed feature, run `npx catalyst deps {feature-id} --reverse` and flag any FRs that set incompatible rules for one case. When the PR closes a gap at one layer (UI, query, API), check every sibling layer of the same rule for the same gap, and report any bypass path as ⚠️ Should fix.
 
 #### Spec form
 
@@ -123,7 +129,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 
    For multi-line, add `startLine`/`startSide: RIGHT`. Put the review summary (step 5 template) in the first thread's body; findings without a line become file-level threads (`subjectType: FILE`, no `line`). Leave the review pending (`updatePullRequestReview` cannot set a body on it) and tell the user to submit it. End here: skip Phase 7, since its threads stay hidden from the author until the review is submitted.
 
-3. **Otherwise, submit a single review:**
+3. **Otherwise, submit a single review.** When no finding clears the bar, post one body-only `COMMENT` review whose body is `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the PR's current head commit). A sweep skips a PR with this marker at its current head; a push re-queues it.
 
    ```bash
    gh api repos/{owner}/{repo}/pulls/{pr-number}/reviews \

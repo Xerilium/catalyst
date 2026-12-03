@@ -46,6 +46,7 @@ Then drop what the query can't express:
 
 - Draft PRs the user did not author, unless `pr-numbers` names them
 - PRs the user already approved
+- PRs the user already reviewed at the current head: an approval, or a review whose body is `Clean at {head-sha}` matching the PR's `headRefOid`. A push re-queues the PR
 
 Order the queue by release label: blocker, priority, none, stretch. Within each, reviews before updates, so others get unblocked before the user's own work. Then failing checks and conflicts, then unresolved threads, then longest waiting.
 
