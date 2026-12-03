@@ -46,7 +46,7 @@ Then drop what the query can't express:
 
 - Draft PRs the user did not author, unless `pr-numbers` names them
 - PRs the user already approved
-- PRs the user's own review marks clean at the current head: a review by the user whose body contains `Clean at {head-sha}` with the full SHA matching the PR's `headRefOid`. A push re-queues the PR
+- PRs the user's own review marks clean at the current head: a review by the user whose body contains `Clean at {head-sha}` with the full SHA matching the PR's `headRefOid`. A push re-queues the PR. Skip only its review pass: the Title pass still runs, because a title edit does not change `headRefOid`
 
 Order the queue by release label: blocker, priority, none, stretch. Within each, reviews before updates, so others get unblocked before the user's own work. Then failing checks and conflicts, then unresolved threads, then longest waiting.
 
