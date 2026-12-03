@@ -131,7 +131,7 @@ describe("workflow-closure action", () => {
 
   // @req FR:workflow-context/closure.pr.existing
   it("should push to an existing open PR instead of opening a second one", () => {
-    expect(content).toMatch(/unless an open PR already has this branch as its head: then push to it/);
+    expect(content).toMatch(/unless an open PR already has this branch as its head: then push to it, skip steps 5-8/);
   });
 
   // @req FR:workflow-context/closure.pr.foreign-commits
