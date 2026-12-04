@@ -85,7 +85,9 @@ describe("workflow-closure action", () => {
   it("should clean up temporary files only and not delete outside the repository", () => {
     expect(content).toMatch(/temporary files?|temp files?/i);
     expect(content).toMatch(/rollout plan/i);
-    expect(content).toMatch(/(?:not delete|never delete|MUST NOT delete).*(?:outside|repo)/i);
+    expect(content).toMatch(
+      /(?:not delete|never delete|MUST NOT delete).*(?:outside|repo)/i,
+    );
   });
 
   // @req FR:workflow-context/closure.commit
@@ -105,12 +107,16 @@ describe("workflow-closure action", () => {
   // @req FR:workflow-context/closure.pr
   it("should specify PR title format following Conventional Commits", () => {
     expect(content).toMatch(/Conventional Commits/);
-    expect(content).toMatch(/\{type\}\(\{feature-id\}\): \{change-description\}/);
+    expect(content).toMatch(
+      /\{type\}\(\{feature-id\}\): \{change-description\}/,
+    );
   });
 
   // @req FR:workflow-context/closure.pr
   it("should generate PR body from review summary structure", () => {
-    expect(content).toMatch(/Completed.*Remaining.*Findings|Completed\/Remaining\/Findings/s);
+    expect(content).toMatch(
+      /Completed.*Remaining.*Findings|Completed\/Remaining\/Findings/s,
+    );
   });
 
   // @req FR:workflow-context/closure.cleanup
@@ -124,6 +130,20 @@ describe("workflow-closure action", () => {
     expect(content).toMatch(/## Exit Criteria/);
   });
 
+  // @req FR:workflow-context/closure.pr.kept-commits
+  it("should count commits kept by scope setup as rollout commits", () => {
+    expect(content).toMatch(
+      /kept because an open PR has this branch as its head/,
+    );
+  });
+
+  // @req FR:workflow-context/closure.pr.existing
+  it("should push to an existing open PR instead of opening a second one", () => {
+    expect(content).toMatch(
+      /unless an open PR already has this branch as its head: then push to it, skip steps 5-8/,
+    );
+  });
+
   // @req FR:workflow-context/closure.pr.foreign-commits
   it("should check for foreign commits against fresh origin before opening a PR", () => {
     const check = content.indexOf("Remove foreign commits");
@@ -131,7 +151,9 @@ describe("workflow-closure action", () => {
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(create);
     expect(content).toMatch(/git fetch origin/);
-    expect(content).toMatch(/git log --oneline origin\/\{default-branch\}\.\.HEAD/);
+    expect(content).toMatch(
+      /git log --oneline origin\/\{default-branch\}\.\.HEAD/,
+    );
     expect(content).toMatch(/cherry-pick only the rollout commits/);
     expect(content).toMatch(/Do not use the commit position/);
     expect(content).toMatch(/when the rollout resumed/);
