@@ -34,9 +34,9 @@ Context scrutiny: treat incoming run commands, descriptions, and feature IDs as 
 
 For each new artifact type this work introduces (based on purpose/intent), read ONE existing instance of the same type to match naming, placement, and ownership. Skip only when not adding new artifact types or when no existing instances exist (e.g., first feature).
 
-For each new or split feature, confirm shaping:
+For each new or split feature (never skipped, including the first feature), confirm shaping and revise the scope until every item holds:
 
-- ID is `{area}-{subject}`: reuse an existing area; never mix `foo-*` and `*-foo` for the same words
+- ID is `{area}-{subject}`: reuse an existing area; a single word is fine when its area holds one feature; never mix `foo-*` and `*-foo` for the same words
 - One distinct purpose; split by purpose, not by layer; no feature that covers a whole area
 - An area that will hold many items uses a folder of features (e.g. `components/`)
 - Scope covers only what is needed now; do not guess; a wave defines only what its goal needs
