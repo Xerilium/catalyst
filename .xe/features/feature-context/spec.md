@@ -158,9 +158,10 @@ Developer needs a structured template for defining feature requirements so that 
 - **FR:spec.nfr** (P3): Template MUST include Non-functional Requirements subsection, explicitly optional with guidance to delete if no measurable targets exist
   - **FR:spec.nfr.single** (P3): Each NFR MUST contain exactly one normative statement
     - **FR:spec.nfr.single.split** (P3): Multiple normative statements MUST split into sibling or nested NFRs
-- **FR:spec.data-model** (P2): Template MUST include a Data Model section
-  - **FR:spec.data-model.none** (P2): Data Model section MUST say "None" when the feature has no entities
-    - Rationale: AI does not skip the section when entities are added later.
+- **FR:spec.data-model** (P2): Template MUST include an optional Data Model section
+  - **FR:spec.data-model.omit** (P2): Template MUST direct that a spec without entities omit the Data Model section
+    - Rationale: A section with nothing to define adds noise.
+  - ~~**FR:spec.data-model.none**~~: [deprecated: FR:spec.data-model.omit] Data Model section MUST say "None" when the feature has no entities
   - **FR:spec.data-model.section** (P2): All entities MUST be defined in `## Data Model` H2 section (after Scenarios)
   - **FR:spec.data-model.id** (P2): Entities MUST be defined as FRs with `$` prefix and kebab-cased name (`FR:$entity-name`)
     > - @req FR:req-traceability/id.format.entity
@@ -244,6 +245,33 @@ Developer needs a structured template for defining feature requirements so that 
   - **FR:spec.ste.idioms** (P2): FR prose MUST NOT use idioms or figurative phrases.
   - **FR:spec.ste.terms** (P2): FR prose MUST use the project's existing term for each concept.
     - Catalyst defines no term list: each project owns its terms, such as `entity` and `field` for one stack or `table` and `column` for another.
+
+### FR:shaping: Feature shaping guidance
+
+Developer needs spec guidance on how to shape features so that every feature has a clear name, one purpose, and only the detail needed now.
+
+- **FR:shaping.id** (P2): AI Agent MUST name each feature ID `{area}-{subject}`
+  - **FR:shaping.id.area** (P2): The area prefix MUST name the product area, such as `app`, `auth`, `config`, `design`, `devops`, `error`, `legal`, `perf`, `portal`, `security`, `view`, or `web`
+    - **FR:shaping.id.area.reuse** (P2): AI Agent MUST reuse an area already in the feature inventory before it adds a new area
+  - **FR:shaping.id.subject** (P2): The subject suffix MUST name the feature's one purpose, such as `devops-build`, `legal-gdpr`, or `config-settings`
+  - **FR:shaping.id.consistent** (P2): AI Agent MUST use one word order for each concept across all feature IDs, either `foo-*` or `*-foo`
+  - **FR:shaping.id.single** (P3): AI Agent MAY use a single-word ID when its area holds only one feature
+- **FR:shaping.purpose** (P2): AI Agent MUST give each feature one distinct goal
+  - **FR:shaping.purpose.split** (P2): AI Agent MUST split features by purpose, not by layer
+  - **FR:shaping.purpose.narrow** (P2): AI Agent MUST scope each feature to less than a whole area
+- **FR:shaping.folder** (P2): AI Agent MUST group an area that will hold many items in a folder of features, such as `components/`
+  > - @req FR:spec.@file.nesting
+- **FR:shaping.now** (P2): AI Agent MUST define only what the feature needs now
+  - **FR:shaping.now.no-guess** (P2): AI Agent MUST specify only detail grounded in evidence
+  - **FR:shaping.now.waves** (P2): AI Agent MUST define in a wave only what the wave goal needs
+    - Rationale: Later waves get defined when work reaches them.
+- **FR:shaping.principles** (P2): AI Agent MUST put principles that apply to the whole product in `.xe/product.md`, not in a feature
+  > - @req FR:product-context/product.principles
+- **FR:shaping.end-state** (P2): AI Agent MUST write each spec as the current end state only
+  - **FR:shaping.end-state.order** (P2): AI Agent MUST keep roadmap order only in the blueprint
+- **FR:shaping.guidance** (P2): Spec-authoring guidance MUST carry these shaping rules once, in current-state wording
+  - **FR:shaping.guidance.template** (P2): Spec template MUST direct the rules for IDs, purpose, folders, defining only what is needed now, principles, data model, and end state
+  - **FR:shaping.guidance.scope** (P2): Scope action MUST direct the rules for IDs, purpose, folders, defining only what is needed now, principles, and end state
 
 ### FR:rollout: Rollout plan template
 
