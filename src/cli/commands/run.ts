@@ -20,9 +20,43 @@ import { LogManager } from '../../core/logging';
 import type { Logger } from '../../core/logging';
 
 /** Playbook input parameter from the what-if output */
-interface WhatIfInput {
+export interface WhatIfInput {
   name: string;
   type: string;
+  /** Value bound for this run (provided or default); the key is absent when unbound */
+  value?: unknown;
+}
+
+/** Longest bound value shown in a what-if cell before it is truncated */
+const WHAT_IF_VALUE_MAX = 60;
+
+/** Render a value on one line, never throwing (BigInt, circular objects) and capped in length */
+function formatWhatIfValue(value: unknown): string {
+  let text: string;
+  if (typeof value === 'string') {
+    text = value;
+  } else {
+    try {
+      text = JSON.stringify(value) ?? String(value);
+    } catch {
+      text = String(value);
+    }
+  }
+  text = text.replace(/\s*[\r\n]+\s*/g, ' ');
+  return text.length > WHAT_IF_VALUE_MAX ? `${text.slice(0, WHAT_IF_VALUE_MAX - 1)}…` : text;
+}
+
+/**
+ * Render an input cell: the bound value when present, otherwise its declared type
+ *
+ * @req FR:cli-engine/run.what-if
+ */
+export function formatWhatIfInput(input: WhatIfInput): string {
+  if (!('value' in input)) {
+    return input.type;
+  }
+  const shown = formatWhatIfValue(input.value);
+  return `${shown === '' ? '""' : shown} (${input.type})`;
 }
 
 /** Step entry from the engine's what-if summary tree */
@@ -52,7 +86,7 @@ function computeGlobalWidths(
   if (isRoot) {
     for (const input of inputs) {
       name = Math.max(name, input.name.length);
-      actionCol = Math.max(actionCol, input.type.length);
+      actionCol = Math.max(actionCol, formatWhatIfInput(input).length);
     }
   }
 
@@ -87,8 +121,9 @@ function printWhatIfInputs(
 ): void {
   for (const input of inputs) {
     const nameCol = input.name + ' '.repeat(nameColWidth - input.name.length) + ' = ';
-    const actionPad = actionColWidth - input.type.length;
-    const actionCol = input.type + ' '.repeat(Math.max(0, actionPad));
+    const cell = formatWhatIfInput(input);
+    const actionPad = actionColWidth - cell.length;
+    const actionCol = cell + ' '.repeat(Math.max(0, actionPad));
     console.log(`${nameCol}${actionCol}`);
   }
 }

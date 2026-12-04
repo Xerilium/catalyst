@@ -122,6 +122,8 @@ Developer needs to execute playbooks by ID from the command line so that workflo
   - `catalyst run <playbook-id> --what-if` passes `mode: 'what-if'` to `Engine.run()`
   - What-if mode returns step metadata without executing actions
   - Output displays the what-if summary (step names, action types, variable references, protocol paths)
+  - Output displays each input with its bound value (provided or default) and type
+  - Output displays an unbound input with only its type
   - Escaped template references (`\{{var}}`, `\{{var\}}`) MUST be excluded — they are literal text, not data flow
 
 ### FR:traceability: Traceability Command
