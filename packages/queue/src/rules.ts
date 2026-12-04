@@ -1,0 +1,243 @@
+/**
+ * Pure PR rules: group, state, next action, score, and order. No I/O. Policy comes in through the context.
+ */
+import type { Action, CiState, PrCheck, PrComment, QueueFacts, PrReport, PrState, PrThread } from './schema';
+import type { PrPolicy } from './policy';
+
+export const PR_GROUPS = ['processing', 'waiting', 'pending', 'paused'] as const;
+export type PrGroup = (typeof PR_GROUPS)[number];
+
+export interface RuleCtx {
+  policy: PrPolicy;
+  user: string;
+  now: Date;
+  /** Lowercase PR urls an active agent works on. */
+  agentPrs: Set<string>;
+  /** Reports by lowercase PR url. */
+  reports?: Map<string, PrReport>;
+}
+
+const HOUR = 3_600_000;
+/** Label text without case, emoji, or variation selectors. */
+const norm = (s: string) => s.replace(/[\p{Extended_Pictographic}︎️‍]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
+export const same = (a: string | undefined, b: string | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+const hasLabel = (pr: QueueFacts, label: string) => pr.labels.some((l) => norm(l) === norm(label));
+const needsAttention = (pr: QueueFacts) => pr.labels.some((l) => /needs:?\s*attention/.test(norm(l)));
+export const isAutopilot = (pr: QueueFacts, p: PrPolicy) => hasLabel(pr, p.labels.autopilot);
+const isBot = (login: string) => /\[bot\]$/i.test(login);
+const unquoted = (body: string) => body.split('\n').filter((l) => !/^\s*>/.test(l)).join('\n');
+const firstLine = (s: string, n = 120) => { const l = (s.split('\n').find((x) => x.trim()) ?? '').trim().replace(/\s+/g, ' '); return l.length > n ? `${l.slice(0, n - 1).trimEnd()}…` : l; };
+
+/**
+ * True when an agent wrote the text: it starts with a policy agent prefix.
+ * @req FR:reactor/queue/mine.reviewed
+ */
+export const isAgentText = (body: string, p: PrPolicy) => p.agentPrefixes.some((x) => body.trimStart().startsWith(x));
+/** The owner's words, not an agent speaking under the owner's login. */
+export const isHuman = (author: string, body: string, user: string, p: PrPolicy) => same(author, user) && !isAgentText(body, p);
+
+const waitRe = (p: PrPolicy) => new RegExp(`\\b(${p.waitPhrases.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i');
+/** A report or review sha names the head when it is at least 7 characters and a prefix of it, or the other way around. */
+export const shaAtHead = (sha: string | undefined, head: string): boolean => {
+  const a = (sha ?? '').toLowerCase(), h = head.toLowerCase();
+  return a.length >= 7 && h.length >= 7 && (h.startsWith(a) || a.startsWith(h));
+};
+const unresolvedOf = (pr: QueueFacts) => (pr.threads ?? []).filter((t) => !t.resolved);
+
+export function ciOf(checks: PrCheck[]): CiState {
+  const live = checks.filter((c) => c.state !== 'skip');
+  if (live.length === 0) return 'none';
+  if (live.some((c) => c.state === 'fail' || c.state === 'action')) return 'failing';
+  if (live.some((c) => c.state === 'pending')) return 'pending';
+  return 'passing';
+}
+
+function reportOwner(o: string, user: string): { owner: PrState['owner']; login?: string } {
+  const w = o.trim().toLowerCase();
+  if (w === 'me' || same(w, user)) return { owner: 'me' };
+  if (w === 'ci' || w === 'runner' || w === 'none' || w === '') return { owner: (w || 'none') as PrState['owner'] };
+  return { owner: 'reviewer', login: o.trim() };
+}
+
+/**
+ * Who must act on one PR. A report that matches the head wins; else the rule, first match wins.
+ * @req FR:reactor/queue/mine.state
+ * @req FR:reactor/queue/mine.state.me
+ * @req FR:reactor/queue/mine.state.reviewer
+ * @req FR:reactor/queue/mine.state.runner
+ * @req FR:reactor/queue/mine.state.ci
+ * @req FR:reactor/queue/mine.state.none
+ * @req FR:reactor/queue/mine.state.report
+ * @req FR:reactor/queue/arch.pure
+ */
+export function stateOf(pr: QueueFacts, ctx: RuleCtx): PrState {
+  const r = ctx.reports?.get(pr.url.toLowerCase());
+  if (r && shaAtHead(r.headSha, pr.headOid)) {
+    const o = reportOwner(r.owner, ctx.user);
+    const blocker = firstLine(r.blocker || r.nextAction || '', 160);
+    return { ...o, blocker, link: r.link ?? pr.url, stalled: false, source: 'report' };
+  }
+  const me = (blocker: string, link: string): PrState => ({ owner: 'me', blocker, link, stalled: false, source: 'rule' });
+  const p = ctx.policy;
+  if (needsAttention(pr)) return { ...me('Needs attention label', pr.url), noAsk: true };
+  const comments = pr.comments ?? [];
+  const asks = (body: string) => unquoted(body).includes('🧭');
+  const strip = (b: string) => b.replace(/^\s*(🤖️? \[AI\]|⚛️? \[Catalyst\])\s*/u, '').replace(/^\s*🧭\s*/u, '');
+  const agentAsk = (c: PrComment) => asks(c.body) && same(c.author, ctx.user) && isAgentText(c.body, p);
+  const lastCompass = comments.map((c, i) => ({ c, i })).filter(({ c }) => agentAsk(c)).pop();
+  if (lastCompass && !comments.slice(lastCompass.i + 1).some((c) => isHuman(c.author, c.body, ctx.user, p))) {
+    const t = firstLine(strip(lastCompass.c.body));
+    return me(t, lastCompass.c.url ?? pr.url);
+  }
+  const openAsk = (t: PrThread): PrComment | undefined => {
+    const list = t.comments?.length ? t.comments : [{ author: t.lastAuthor, body: t.lastBody, url: t.url }];
+    const i = list.map((c) => agentAsk(c as PrComment)).lastIndexOf(true);
+    return i >= 0 && !list.slice(i + 1).some((c) => isHuman(c.author, c.body, ctx.user, p)) ? list[i] : undefined;
+  };
+  const compass = unresolvedOf(pr).map((t) => ({ t, ask: openAsk(t) })).find((x) => x.ask);
+  if (compass) { const t = firstLine(strip(compass.ask!.body)); return me(t, compass.ask!.url ?? compass.t.url ?? pr.url); }
+  const hold = signoffThreads(pr, ctx)[0];
+  if (hold) return me(`Sign-off: ${firstLine(holdText(hold, ctx) ?? hold.lastBody, 100)}`, hold.url ?? pr.url);
+  if (pr.checks.some((c) => c.state === 'action')) return me('Approve the workflow run', `${pr.url}/checks`);
+  const changes = pr.reviews.find((v) => v.state === 'CHANGES_REQUESTED' && !same(v.author, ctx.user) && !isBot(v.author));
+  const asked = pr.requested.find((l) => !same(l, ctx.user) && !isBot(l));
+  const who = changes?.author ?? asked;
+  if (who) return { owner: 'reviewer', login: who, blocker: `Waiting on ${who}`, link: pr.url, stalled: false, source: 'rule' };
+  const now = ctx.now.getTime();
+  const pending = pr.checks.filter((c) => c.state === 'pending');
+  if (pending.some((c) => { const t = Date.parse(c.startedAt ?? pr.headAt ?? ''); return Number.isFinite(t) && now - t > HOUR; })) return { owner: 'runner', blocker: 'Checks queued over 1 h', link: `${pr.url}/checks`, stalled: false, source: 'rule' };
+  const failing = pr.checks.find((c) => c.state === 'fail');
+  const waiting = unresolvedOf(pr).find((t) => !same(t.lastAuthor, ctx.user));
+  const signal = failing ? `Failing check ${failing.name}` : pr.mergeable === 'CONFLICTING' ? 'Merge conflict' : waiting ? 'Thread waits for a reply' : '';
+  if (signal) {
+    const link = failing ? `${pr.url}/checks` : pr.mergeable !== 'CONFLICTING' && waiting?.url ? waiting.url : pr.url;
+    return ctx.agentPrs.has(pr.url.toLowerCase())
+      ? { owner: 'none', blocker: `Agent on it: ${signal}`, link, stalled: false, source: 'rule' }
+      : { owner: 'none', blocker: `No agent: ${signal}`, link, stalled: true, source: 'rule' };
+  }
+  if (pending.length) return { owner: 'ci', blocker: 'Checks running', link: `${pr.url}/checks`, stalled: false, source: 'rule' };
+  return { owner: 'none', blocker: '', link: pr.url, stalled: false, source: 'rule' };
+}
+
+/**
+ * An entry is `owner/repo#n` or a PR url; a bare `#n` names no repo and matches nothing.
+ * @req FR:reactor/queue/mine.group.exclude.repo
+ */
+export function excluded(pr: QueueFacts, list: string[] = []): boolean {
+  return list.some((e) => {
+    const x = e.trim().toLowerCase();
+    return x === `${pr.repo.toLowerCase()}#${pr.number}` || x === pr.url.toLowerCase();
+  });
+}
+
+const ownsRepo = (repo: string, user: string, list: string[]) => {
+  const owner = repo.slice(0, repo.indexOf('/'));
+  if (!list.length) return same(owner, user);
+  return list.some((e) => same(e, repo) || same(e, owner));
+};
+
+/** The owner's last approval or change request, current only when it covers the head; a comment review does not undo an approval. */
+export const approvedByMe = (pr: QueueFacts, user: string): boolean => {
+  const last = pr.reviews.filter((v) => same(v.author, user) && ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(v.state)).pop();
+  return last?.state === 'APPROVED' && (!last.commitOid || !pr.headOid || last.commitOid.toLowerCase() === pr.headOid.toLowerCase());
+};
+
+/**
+ * One PR's group, or null when it is not the owner's concern.
+ * @req FR:reactor/queue/mine.group
+ * @req FR:reactor/queue/mine.group.processing
+ * @req FR:reactor/queue/mine.group.waiting
+ * @req FR:reactor/queue/mine.group.pending
+ * @req FR:reactor/queue/mine.group.paused
+ * @req FR:reactor/queue/mine.group.exclude
+ * @req FR:reactor/queue/mine.group.waiting.approved
+ */
+export function groupOf(pr: QueueFacts, ctx: RuleCtx): PrGroup | null {
+  if (excluded(pr, ctx.policy.exclude)) return null;
+  const authored = same(pr.author, ctx.user);
+  if (authored && hasLabel(pr, ctx.policy.labels.paused)) return 'paused';
+  if (isAutopilot(pr, ctx.policy) && (authored || pr.assignees.some((a) => same(a, ctx.user)))) return 'processing';
+  if (!authored && !pr.draft) {
+    const askedMe = pr.requested.some((l) => same(l, ctx.user));
+    if (!approvedByMe(pr, ctx.user) && (askedMe || ownsRepo(pr.repo, ctx.user, ctx.policy.owners))) return 'waiting';
+  }
+  if (authored) return 'pending';
+  return null;
+}
+
+/** The project of a repo: the first policy project whose entries match, else the owner. */
+export function projectOf(repo: string, policy: PrPolicy): string {
+  const owner = repo.split('/')[0] ?? '';
+  return policy.projects.find((pj) => pj.match.some((m) => same(m, repo) || same(m, owner)))?.name ?? owner;
+}
+
+const isSpecPath = (p: string) => p.startsWith('.xe/') || /(^|\/)spec\.md$/.test(p) || (p.startsWith('docs/') && /\.md$/i.test(p));
+export const specLinesOf = (pr: QueueFacts): number | null => (pr.files ? pr.files.filter((f) => isSpecPath(f.path)).reduce((n, f) => n + (f.additions || 0) + (f.deletions || 0), 0) : null);
+
+/** Labels or body that ask for live validation. */
+export const awaitsLive = (pr: QueueFacts): boolean =>
+  /^\s{0,3}#{1,6}\s.*(live )?validat/im.test(pr.body ?? '') && /^\s*(?:\d+[.)]|[-*+])\s+/m.test(pr.body ?? '');
+
+/** The owner's own words in a thread that ask an agent to wait, or undefined. One reading for the state and the action. */
+function holdText(t: PrThread, ctx: RuleCtx): string | undefined {
+  const wait = waitRe(ctx.policy);
+  const list = t.comments?.length ? t.comments : [{ author: t.lastAuthor, body: t.lastBody }];
+  return list.find((c) => isHuman(c.author, c.body, ctx.user, ctx.policy) && wait.test(unquoted(c.body)))?.body;
+}
+
+/** Unresolved threads where the owner asked to wait. */
+export function signoffThreads(pr: QueueFacts, ctx: RuleCtx): PrThread[] {
+  return unresolvedOf(pr).filter((t) => holdText(t, ctx) !== undefined);
+}
+
+/**
+ * The one next action for the owner on a PR, first match wins; null when none.
+ * @req FR:reactor/queue/list.action
+ */
+export function nextActionOf(pr: QueueFacts, ctx: RuleCtx, group: PrGroup): Action | null {
+  if (group === 'pending' && awaitsLive(pr) && !pr.draft && same(pr.author, ctx.user)) return 'validate';
+  if (signoffThreads(pr, ctx).length) return 'signoff';
+  const rv = pr.pendingReview;
+  if (rv && (rv.body.trim() || rv.comments.length)) return 'publish';
+  const ci = ciOf(pr.checks);
+  if (group === 'waiting' && !pr.draft && (ci === 'passing' || ci === 'none') && pr.mergeable !== 'CONFLICTING' && !approvedByMe(pr, ctx.user)) return 'approve';
+  if (same(pr.author, ctx.user) && !isAutopilot(pr, ctx.policy) && !hasLabel(pr, ctx.policy.labels.paused) && !pr.draft) {
+    const open = unresolvedOf(pr);
+    const only = open[0];
+    if (open.length === 0 || (only && open.length === 1 && !isHuman(only.lastAuthor, only.lastBody, ctx.user, ctx.policy))) return 'autopilot';
+  }
+  return null;
+}
+
+/**
+ * Owner minutes: the action table plus changed spec lines; unknown lines sort last in the same minute. @req FR:reactor/queue/list.order
+ * @req FR:reactor/queue/policy.minutes
+ * @req FR:reactor/queue/policy.minutes.lines
+ * @req FR:reactor/queue/list.order.unknown
+ */
+export function scoreOf(action: Action | null, specLines: number | null | undefined, p: PrPolicy): number {
+  if (!action) return Infinity;
+  const per = p.specLinesPerMinute;
+  return p.minutes[action] + (typeof specLines === 'number' ? specLines / per : (per - 0.5) / per);
+}
+export const minutesOf = (action: Action | null, specLines: number | null | undefined, p: PrPolicy): number => Math.floor(scoreOf(action, specLines, p));
+
+export interface Rankable { score: number; unknown?: boolean; repo: string; project: string; createdAt: string; url: string }
+/**
+ * Lowest whole minutes first, then project order, first repos, oldest.
+ * @req FR:reactor/queue/list.order
+ * @req FR:reactor/queue/list.order.tie
+ */
+export function compareRank(a: Rankable, b: Rankable, p: PrPolicy): number {
+  // Owner minutes are whole minutes; at equal minutes unknown spec lines sort last, then the tiebreaks apply.
+  const m = Math.floor(a.score) - Math.floor(b.score);
+  if (m) return m < 0 ? -1 : 1;
+  if (!!a.unknown !== !!b.unknown) return a.unknown ? 1 : -1;
+  const at = (x: string) => { const i = p.projects.findIndex((pj) => pj.name === x); return i < 0 ? p.projects.length : i; };
+  const d = at(a.project) - at(b.project);
+  if (d) return d;
+  const first = (r: string) => Number(!p.firstRepos.some((f) => same(f, r.split('/')[1] ?? '')));
+  const f = first(a.repo) - first(b.repo);
+  if (f) return f;
+  return (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || a.score - b.score || a.url.localeCompare(b.url);
+}

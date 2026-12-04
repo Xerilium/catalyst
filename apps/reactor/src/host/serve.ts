@@ -1,0 +1,41 @@
+/**
+ * The local host: the API plus, when given a folder, the built page. Loopback only.
+ */
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { extname, join, normalize, sep } from 'node:path';
+import { handleApi, sameOrigin } from './handler';
+import type { Store } from './store';
+
+export interface RunningHost { server: Server; port: number; origin: string; close(): Promise<void> }
+
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png' };
+
+/** Pages load only from the host itself, plus fonts the build inlines as data: URLs. @req FR:reactor/app/private.csp */
+export const CSP = "default-src 'self'; font-src 'self' data:";
+
+/**
+ * @req FR:reactor/app/private.loopback
+ * @req FR:reactor/app/fresh.@http
+ */
+export async function startHost({ store, port = 0, staticDir }: { store: Store; port?: number; staticDir?: string }): Promise<RunningHost> {
+  let own = new Set<string>();
+  const server = createServer(async (req, res) => {
+    const isOwn = (h: string) => own.has(h);
+    // Every route, static files too, answers only to the host's own address. @req FR:reactor/app/private.origin
+    if (!sameOrigin(req, isOwn)) { res.writeHead(403).end(); return; }
+    if (await handleApi(req, res, store, isOwn)) return;
+    if (!staticDir) { res.writeHead(404).end(); return; }
+    let rel: string;
+    try { rel = normalize(decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/')).replace(/^(\.\.[/\\])+/, ''); } catch { res.writeHead(400).end(); return; }
+    let file = join(staticDir, rel);
+    if (!file.startsWith(staticDir + sep) || !existsSync(file) || statSync(file).isDirectory()) file = join(staticDir, 'index.html');
+    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP });
+    createReadStream(file).on('error', () => res.destroy()).pipe(res);
+  });
+  // `127.0.0.1` binds loopback only. @req FR:reactor/app/private.loopback
+  await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok));
+  const bound = (server.address() as { port: number }).port;
+  own = new Set([`127.0.0.1:${bound}`, `localhost:${bound}`]);
+  return { server, port: bound, origin: `http://127.0.0.1:${bound}`, close: () => new Promise((ok) => { server.closeAllConnections(); server.close(() => ok()); }) };
+}

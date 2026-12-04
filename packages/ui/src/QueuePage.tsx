@@ -1,0 +1,179 @@
+/**
+ * The queue page: PRs as one ordered list, a detail for the chosen PR, and the footer lines.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
+import { ACTION_WORD, words } from '@xerilium/catalyst-queue/strings';
+import { ListRow } from './genesis';
+import type { QueueHost } from './host';
+import { S, ageText, hiddenText, limitText, stalledText, unreadText } from './strings';
+import './page.css';
+
+type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
+
+const ref = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.number}`;
+/** Title words that keep a row's action, title, and reason under 20 words. */
+const TITLE_WORDS = 7;
+
+/**
+ * The line shown until the first queue arrives.
+ * @req FR:reactor/ui/state.loading
+ */
+function LoadingNote() {
+  return <p className="gen-note" role="status">{S.loading}</p>;
+}
+
+/**
+ * The host's error message with a retry button.
+ * @req FR:reactor/ui/state.error
+ */
+function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="gen-note" role="alert">
+      <p>{message}</p>
+      <button type="button" className="gen-btn" onClick={onRetry}>{S.retry}</button>
+    </div>
+  );
+}
+
+/**
+ * The retry time above the queue the page still shows.
+ * @req FR:reactor/ui/state.limit
+ */
+function LimitBanner({ until }: { until: string }) {
+  return <p className="gen-banner" role="status">{limitText(until)}</p>;
+}
+
+/**
+ * The count, how long ago the queue was read, and the refresh button.
+ * @req FR:reactor/ui/open.count
+ * @req FR:reactor/ui/state.age
+ * @req FR:reactor/ui/state.refresh
+ */
+function QueueHead({ count, ageMs, onRefresh }: { count: number; ageMs: number; onRefresh: () => void }) {
+  return (
+    <div className="gen-head">
+      <h1>{S.title} <span className="gen-count">{count}</span></h1>
+      <span className="gen-age">{S.updated} {ageText(ageMs)}</span>
+      <button type="button" className="gen-btn gen-refresh" onClick={onRefresh}>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7" /><path d="M13 2.5v3h-3" /></svg>
+        {S.refresh}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * One row: rank, action, title, `repo#n` link, reason, and minutes.
+ * @req FR:reactor/ui/open.rows.fields
+ * @req FR:reactor/ui/open.rows.link
+ * @req FR:reactor/ui/open.rows.words
+ * @req FR:reactor/ui/act.open
+ */
+function QueueRowItem({ row, rank, selected, host, onSelect }: { row: QueueRow; rank: number; selected: boolean; host: QueueHost; onSelect: () => void }) {
+  return (
+    <ListRow selected={selected} onSelect={onSelect}
+      label={`${ACTION_WORD[row.action]} ${row.title}`}
+      lead={<span className="gen-rank">{String(rank).padStart(2, '0')}</span>}
+      title={<><span className="gen-action">{ACTION_WORD[row.action]}</span> <span className="gen-title">{words(row.title, TITLE_WORDS)}</span></>}
+      why={<><a href={row.url} onClick={(e) => { e.preventDefault(); host.open(row.url); }}>{ref(row)}</a> · <span className="gen-why-text">{row.reason}</span></>}
+      trail={<span className="gen-min">{row.minutes}<span aria-hidden="true">m</span><span className="gen-sr">{' '}{S.min}</span></span>} />
+  );
+}
+
+/**
+ * The pending live review line, each PR linked by number, then the stalled and not-shown counts.
+ * @req FR:reactor/ui/open.footer
+ * @req FR:reactor/ui/open.footer.live
+ * @req FR:reactor/ui/open.footer.stalled
+ * @req FR:reactor/ui/open.footer.hidden
+ * @req FR:reactor/ui/open.footer.unread
+ */
+function QueueFooter({ list, host }: { list: QueueList; host: QueueHost }) {
+  return (
+    <div className="gen-foot">
+      <span>{S.pendingLive}{' '}
+        {list.pendingLive.length
+          ? list.pendingLive.map((u, i) => <span key={u}>{i > 0 && ', '}<a href={u} onClick={(e) => { e.preventDefault(); host.open(u); }}>{u.split('/').pop()}</a></span>)
+          : S.none}
+      </span>
+      {list.stalled > 0 && <span>{stalledText(list.stalled)}</span>}
+      {list.hidden > 0 && <span>{hiddenText(list.hidden)}</span>}
+      {!!list.unread && <span>{unreadText(list.unread)}</span>}
+    </div>
+  );
+}
+
+/**
+ * The line shown when the queue has no rows.
+ * @req FR:reactor/ui/open.empty
+ */
+const EmptyNote = () => <p className="gen-note">{S.empty}</p>;
+
+/**
+ * The chosen row: one primary button that opens the PR.
+ * @req FR:reactor/ui/act.primary
+ */
+function Detail({ row, host }: { row: QueueRow; host: QueueHost }) {
+  return (
+    <aside className="gen-pane" aria-label={S.details}>
+      <div className="gen-tk">
+        <div>
+          <h2>{row.title}</h2>
+          <div className="gen-sub"><a href={row.url} onClick={(e) => { e.preventDefault(); host.open(row.url); }}>{ref(row)}</a></div>
+        </div>
+        <button type="button" className="gen-btn gen-btn-primary" onClick={() => host.open(row.url)}>{ACTION_WORD[row.action]}</button>
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * The queue page. It takes a host, never a token, and offers no merge, approve, or close.
+ * @req FR:reactor/ui/open.@page
+ * @req FR:reactor/queue/trust.auth.private
+ * @req FR:reactor/ui/act.nomerge
+ */
+export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () => number }) {
+  const [state, setState] = useState<Phase>({ phase: 'loading' });
+  const [picked, setPicked] = useState<string | null>(null);
+  const [, setTick] = useState(0);
+
+  const list = state.phase === 'ready' ? state.list : null;
+  // The document title carries the same number as the page: @req FR:reactor/ui/open.count.title
+  const count = list ? list.rows.length : null;
+  useEffect(() => { document.title = count === null ? 'Reactor' : `Reactor (${count})`; }, [count]);
+
+  const load = useCallback(async () => {
+    try { setState({ phase: 'ready', list: await host.queue() }); }
+    catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); }
+  }, [host]);
+
+  // The host signals a change: @req FR:reactor/ui/state.live
+  useEffect(() => { void load(); return host.subscribe(() => void load()); }, [host, load]);
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 10_000); return () => clearInterval(t); }, []);
+
+  if (state.phase === 'loading') return <LoadingNote />;
+  if (state.phase === 'error') return <ErrorNote message={state.message} onRetry={() => void load()} />;
+
+  const all = state.list.rows;
+  const rows = all;
+  // The first row is chosen on load: @req FR:reactor/ui/act.select
+  const current = rows.find((r) => r.url === picked) ?? rows[0];
+
+  return (
+    <div className="gen-page">
+      {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
+      <section className="gen-list-col" aria-label={S.listLabel}>
+        <QueueHead count={all.length} ageMs={now() - Date.parse(state.list.at)} onRefresh={() => void host.act({ type: 'refresh' })} />
+        {rows.length === 0 ? <EmptyNote /> : (
+          <ol className="gen-rows" aria-label={S.listLabel}>
+            {rows.map((r) => <QueueRowItem key={r.url} row={r} rank={all.indexOf(r) + 1} selected={r.url === current?.url} host={host} onSelect={() => setPicked(r.url)} />)}
+          </ol>
+        )}
+        <QueueFooter list={state.list} host={host} />
+      </section>
+      {current && <Detail key={current.url} row={current} host={host} />}
+    </div>
+  );
+}
