@@ -55,6 +55,7 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.analyze.spec-form** (P1): Spec form — each added or changed FR has one requirement, an implementing actor, no inline FR references, stated conditions and defaults, and no rationale
 - **FR:review.classify** (P1): AI Agent MUST classify each finding into severity tiers
   - **FR:review.classify.blocker** (P1): Blocker — must fix before merge (bugs, security issues, breaking changes, data loss risks)
+    - **FR:review.classify.blocker.reproduce** (P2): AI Agent MUST reproduce each blocker before it drives the verdict
   - **FR:review.classify.should-fix** (P2): Should fix — strong recommendation (style violations, missing tests, incomplete docs, maintainability concerns)
   - **FR:review.classify.suggestion** (P3): Suggestion — nice to have (alternative approaches, minor improvements, optional optimizations)
   - **FR:review.classify.verify** (P1): AI Agent MUST verify each finding against the real code and drop any it cannot reproduce
@@ -146,11 +147,15 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.validate.tests** (P1): MUST run relevant tests after implementing changes
   - **FR:update.validate.errors** (P1): MUST have no errors (boy scout rule)
   - **FR:update.validate.warnings** (P2): SHOULD have no warnings
+  - **FR:update.validate.mutation** (P2): AI Agent MUST confirm that each test a fix adds or changes fails without that fix
   - **FR:update.validate.fix** (P2): If tests fail, fix before proceeding and update corresponding PR reply if fix changes approach
   - **FR:update.validate.check** (P1): MUST run `catalyst check` and fix its errors before pushing a change that touches a spec
 - **FR:update.commit** (P1): AI Agent MUST get user approval before committing and pushing, then push using workflow-commit
   > - @req FR:workflow-context/commit.action
   - **FR:update.commit.review** (P1): Summarize all file changes and ask user to review before committing
+  - **FR:update.commit.one** (P2): AI Agent MUST land each update round as one plain commit on top of the branch
+  - **FR:update.commit.no-amend** (P2): AI Agent MUST keep each round's commits additive on the branch
+  - **FR:update.commit.no-force-push** (P2): AI Agent MUST push an update round without force
   - **FR:update.commit.attribution** (P1): Commits MUST include Co-Authored-By trailers for every reviewer whose feedback was addressed, plus Co-Authored-By Catalyst and the AI platform, passed via the workflow-commit action's `extra-trailers` input
     > - @req FR:workflow-context/commit.trailer
   - **FR:update.commit.summary** (P2): MUST post a summary comment on the PR listing addressed threads with counts by response type (implemented, needs discussion, question)
@@ -247,6 +252,10 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
       - **FR:sweep.route.update.rebase.no-eager** (P1): Command MUST NOT rebase a PR just because it is behind or conflicting
       - **FR:sweep.route.update.rebase.no-handoff** (P1): Command MUST NOT skip a required rebase when skipping it would leave the action on the author
       - **FR:sweep.route.update.rebase.lease** (P1): Command MUST push a rebase with a lease
+      - **FR:sweep.route.update.rebase.regenerate** (P2): Command MUST regenerate generated files when a rebase conflicts
+      - **FR:sweep.route.update.rebase.merge-base** (P2): Command MUST use the merge-base to keep both sides' intent when a rebase conflicts
+      - **FR:sweep.route.update.rebase.full-suite** (P2): Command MUST run the full typecheck and test suite after a rebase and before pushing it
+      - **FR:sweep.route.update.rebase.stacked** (P2): Command MUST rebase a stacked PR's base first when the PR requires a rebase
     - **FR:sweep.route.update.no-merge-base** (P1): Command MUST NOT merge the base branch into a PR
     - **FR:sweep.route.update.push-first** (P1): Command MUST push the fix for a thread before resolving that thread
     - **FR:sweep.route.update.checks** (P2): Command MUST fix only code the PR touches when checks fail

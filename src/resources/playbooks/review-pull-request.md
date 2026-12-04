@@ -85,7 +85,7 @@ Applies to every FR line added or changed in a spec. Report each miss as ⚠️ 
 - **⚠️ Should fix** — Strong recommendation. Style violations, missing tests, incomplete docs, maintainability.
 - **💡 Suggestion** — Nice to have. Alternative approaches, minor improvements, optimizations.
 
-Verify each finding against the real code before classifying it. Drop any you cannot reproduce.
+Verify each finding against the real code before classifying it. Drop any you cannot reproduce. Reproduce every blocker (run the failing case, or re-read the cited text in a playbook-only or spec-only PR) before it drives the verdict; drop a blocker that does not reproduce.
 
 ### Phase 5: User Consultation
 

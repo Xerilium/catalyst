@@ -24,6 +24,14 @@ describe("Pull Request Workflow", () => {
   describe("review-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "review-pull-request.md");
 
+    /** @req FR:pull-request-workflow/review.classify.blocker.reproduce */
+    it("should reproduce each blocker before the verdict", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /Reproduce every blocker[^\n]*drop a blocker that does not reproduce/,
+      );
+    });
+
     /** @req FR:pull-request-workflow/review.analyze.spec-form */
     it("should check spec form of changed FRs", async () => {
       const content = await readFile(playbookPath, "utf-8");
@@ -333,6 +341,32 @@ describe("Pull Request Workflow", () => {
 
   describe("update-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "update-pull-request.md");
+
+    /** @req FR:pull-request-workflow/update.validate.mutation */
+    it("should mutation-verify each fix that adds or changes a test", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /Mutation-verify each fix that adds or changes a test:[^\n]*confirm the new test fails/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/update.commit.one */
+    it("should land each round as one plain commit", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/one plain commit on top of the branch/);
+    });
+
+    /** @req FR:pull-request-workflow/update.commit.no-force-push */
+    it("should never force-push in the update flow", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/never force-push; the only rebase and force-push is the sweep/);
+    });
+
+    /** @req FR:pull-request-workflow/update.commit.no-amend */
+    it("should never amend or force-push in the update flow", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/Never amend and never/);
+    });
 
     /** @req FR:pull-request-workflow/update */
     it("should exist", () => {
@@ -1044,6 +1078,35 @@ describe("Pull Request Workflow", () => {
 
   describe("sweep-pull-requests.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "sweep-pull-requests.md");
+
+    /** @req FR:pull-request-workflow/sweep.route.update.rebase.regenerate */
+    it("should regenerate generated files on rebase conflicts", async () => {
+      expect(await readFile(playbookPath, "utf-8")).toMatch(
+        /regenerate generated files/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/sweep.route.update.rebase.merge-base */
+    it("should use the merge-base to keep both sides' intent", async () => {
+      expect(await readFile(playbookPath, "utf-8")).toMatch(
+        /use the merge-base to keep both sides' intent/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/sweep.route.update.rebase.full-suite */
+    it("should run the full suite after a rebase, before pushing", async () => {
+      expect(await readFile(playbookPath, "utf-8")).toMatch(
+        /full typecheck and test suite before pushing/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/sweep.route.update.rebase.stacked */
+    it("should rebase a stacked PR's base first", async () => {
+      expect(await readFile(playbookPath, "utf-8")).toMatch(
+        /Rebase a stacked PR's base first/,
+      );
+    });
+
     const matches = (re: RegExp) => async () => {
       expect(await readFile(playbookPath, "utf-8")).toMatch(re);
     };
@@ -1821,8 +1884,14 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/autopilot.@playbook */
     /** @req FR:pull-request-workflow/merge.@playbook */
     it("reconciles, runs Autopilot, and merges in their own playbooks", async () => {
-      const reconcile = await readFile(join(PLAYBOOKS_DIR, "reconcile-pull-request.yaml"), "utf-8");
-      const autopilot = await readFile(join(PLAYBOOKS_DIR, "autopilot-pull-request.yaml"), "utf-8");
+      const reconcile = await readFile(
+        join(PLAYBOOKS_DIR, "reconcile-pull-request.yaml"),
+        "utf-8",
+      );
+      const autopilot = await readFile(
+        join(PLAYBOOKS_DIR, "autopilot-pull-request.yaml"),
+        "utf-8",
+      );
       expect(reconcile).toMatch(/playbook: get-pull-request-labels/);
       expect(reconcile).toMatch(/playbook: autopilot-pull-request/);
       expect(autopilot).toMatch(/playbook: merge-pull-request/);
