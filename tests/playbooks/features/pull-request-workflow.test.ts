@@ -1093,6 +1093,84 @@ describe("Pull Request Workflow", () => {
       matches(/### Phase 1: Survey[\s\S]*gh search prs/),
     );
 
+    /** @req FR:pull-request-workflow/sweep.subagent.heartbeat */
+    it(
+      "should require subagent activity every 30 minutes",
+      matches(/at least every 30 minutes/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.check */
+    it(
+      "should check subagents every 15 minutes",
+      matches(/Check every 15 minutes/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall */
+    it(
+      "should stop a silent subagent after 45 minutes",
+      matches(/no activity for 45 minutes, stop it/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.retry */
+    it(
+      "should retry a stalled PR once in a fresh worktree",
+      matches(/retry once in a fresh worktree from its breadcrumb/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.stalled */
+    it(
+      "should report a PR as Stalled when the retry fails",
+      matches(/report the PR as `Stalled`[\s\S]*Never try a third time/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.retry.budget */
+    it(
+      "should give each PR one retry in total",
+      matches(/one retry in total, whether the subagent failed or stalled/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb.read */
+    it(
+      "should read a breadcrumb only when its head SHA matches",
+      matches(/Read it only when its head SHA matches the current PR head/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb.delete */
+    it(
+      "should delete the breadcrumb on a clean end with no retry",
+      matches(
+        /Delete the file when the PR's pass ends cleanly with no retry used/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.reclaim */
+    it(
+      "should reclaim the WIP label before retrying",
+      matches(/claim the PR again with the WIP label, then retry once/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.stall.stalled.decide */
+    it(
+      "should map Stalled to Decide with a manual-review next action",
+      matches(
+        /`Stalled` \(reported as `Decide`; next action: review the PR by hand\)/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb */
+    it(
+      "should keep a per-PR breadcrumb",
+      matches(
+        /state file per PR at `\.xe\/runs\/sweep-\{pr-number\}\.json`[\s\S]*never in the pass worktree/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.progress */
+    it(
+      "should print a progress table at each iteration",
+      matches(/time-stamped progress table[\s\S]*omitting empty rows/),
+    );
+
     /** @req FR:pull-request-workflow/sweep.survey.no-agents */
     it("should not spend subagents on the survey", matches(/no subagents/i));
 
