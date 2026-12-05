@@ -40,7 +40,7 @@ jobs:
   # @req FR:devops-release/release.version
   # @req FR:devops-release/release.order
   plan:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     permissions:
       contents: read
     outputs:
@@ -90,7 +90,7 @@ jobs:
   # @req FR:devops-release/artifact.build
   build:
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     permissions:
       contents: read
     steps:
@@ -138,7 +138,7 @@ jobs:
   create-release:
     needs: [plan, validate]
     if: ${{ !inputs.dry_run }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     env:
       PUSH_FLAGS: ${{ inputs.rehearsal && '--dry-run' || '' }}
     permissions:
@@ -238,7 +238,7 @@ jobs:
   marketplace:
     needs: [plan, publish]
     if: ${{ !inputs.rehearsal }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     permissions:
       contents: read
     steps:
