@@ -17,6 +17,9 @@ inputs:
   - string: skip-checks
     description: Comma-separated names of checks to ignore
     required: false
+  - boolean: skip-merge
+    description: Reconcile without merging any PR
+    required: false
 
 steps:
   # @req FR:pull-request-workflow/reconcile.batch.number
@@ -27,6 +30,7 @@ steps:
           pr-number: "{{pr-number}}"
           dry-run: ${{ get('dry-run') === true }}
           skip-checks: "${{ get('skip-checks') || '' }}"
+          skip-merge: ${{ get('skip-merge') === true }}
       - return: Reconciled
 
   # @req FR:pull-request-workflow/reconcile.batch.default
@@ -45,6 +49,7 @@ steps:
           pr-number: ${{ get('mine')[0].number }}
           dry-run: ${{ get('dry-run') === true }}
           skip-checks: "${{ get('skip-checks') || '' }}"
+          skip-merge: ${{ get('skip-merge') === true }}
       - return: Reconciled
 
   # @req FR:pull-request-workflow/reconcile.batch.all
@@ -65,6 +70,7 @@ steps:
               pr-number: ${{ get('each').number }}
               dry-run: ${{ get('dry-run') === true }}
               skip-checks: "${{ get('skip-checks') || '' }}"
+              skip-merge: ${{ get('skip-merge') === true }}
           - var: done
             value: ${{ get('done') + 1 }}
           - display: "PR {{each.number}}: Reconciled."

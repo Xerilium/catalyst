@@ -204,7 +204,7 @@ Developer or AI Agent needs to regenerate the feature index from the CLI so that
 
 Developer or AI Agent needs to reconcile a pull request from the CLI so that its labels, assignees, and Autopilot merge follow its live state without AI judgment.
 
-- **FR:pr.@cli** (P2): Interface: `catalyst pr [pr-number] [--all] [--dry-run] [--skip-checks <names>]`
+- **FR:pr.@cli** (P2): Interface: `catalyst pr [pr-number] [--all] [--dry-run] [--skip-merge] [--skip-checks <names>]`; merges an Autopilot PR that meets every gate unless `--skip-merge` is set
   > - @req FR:cli.dynamic.positional
 - **FR:pr.@playbook** (P2): Interface: `src/resources/cli-commands/pr.yaml`
   > - @req FR:pull-request-workflow/reconcile.batch.@playbook

@@ -35,6 +35,8 @@ AI Agent needs to review a pull request for quality, correctness, and project al
 - **FR:review.@playbook** (P2): Interface: `src/resources/playbooks/review-pull-request.md`
 - **FR:review.input** (P2): Command accepts optional `pr-number`; if omitted, MUST resolve before proceeding
   - **FR:review.input.discovery** (P2): Infer PR from session context — AUQ if multiple PRs were referenced; otherwise query the 4 most recent open PRs not authored by the user and present for selection
+- **FR:review.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
+  > - @req FR:reconcile.skip-merge
 - **FR:review.setup** (P2): AI Agent MUST verify the PR exists and is accessible, fetch PR metadata and diff
   - **FR:review.setup.get** (P2): Verify PR exists via `npx catalyst-github pr get`
   - **FR:review.setup.uncommitted** (P2): MUST stop and ask the user for guidance if local checkout has uncommitted changes
@@ -99,6 +101,8 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.setup.checkout** (P1): Check out the PR branch via `gh pr checkout`
   - **FR:update.setup.branch** (P1): MUST verify the checked-out branch matches the PR's head ref; committing on the wrong branch can cause serious problems
   - **FR:update.setup.todo** (P3): MUST create a tracking todo list for all feedback items
+- **FR:update.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
+  > - @req FR:reconcile.skip-merge
 - **FR:update.research** (P1): AI Agent MUST fetch all PR threads and identify threads not yet replied to by the AI
   - **FR:update.research.threads** (P1): Fetch threads via `npx catalyst-github pr threads`
   - **FR:update.research.findings** (P1): MUST treat an unanswered Catalyst review finding (a prefixed comment with a severity label and no later Catalyst response) as needing a response, so pr-review findings reach pr-update
@@ -178,6 +182,8 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.setup.uncommitted** (P1): Command MUST stop before the first round if uncommitted changes exist; the loop MUST NOT discard user work
   - **FR:loop.setup.pending-review** (P2): Command MUST check for an unsubmitted review owned by the executing account before the first round and ask the user how to proceed, per FR:update.research.pending-review
     - **FR:loop.setup.pending-review.clear** (P1): Command MUST offer only submit, discard, or stop for a pending review
+- **FR:loop.skip-merge** (P1): Playbook MUST run `npx catalyst pr {pr-number} --skip-merge` to sync labels, never plain `catalyst pr`
+  > - @req FR:reconcile.skip-merge
 - **FR:loop.mode** (P2): [deferred] Command MUST always run autonomously; when the project config sets a different mode for `pr-loop`, command MUST say the setting is ignored and continue
   > - @req FR:workflow-context/execution-modes.default
 - **FR:loop.round** (P1): Command MUST execute each round as a review step followed by an update step
@@ -306,6 +312,9 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   > - @req FR:reconcile
   - **FR:sweep.lifecycle.before** (P1): Command MUST reconcile each PR the survey finds before reading its state
   - **FR:sweep.lifecycle.after** (P1): Command MUST reconcile each PR after its last change to that PR and before the report
+  - **FR:sweep.lifecycle.skip-merge** (P1): Command MUST reconcile with `catalyst pr --skip-merge`
+    - **FR:sweep.lifecycle.skip-merge.warn** (P1): Command MUST say in its playbook that plain `catalyst pr` merges Autopilot PRs
+    > - @req FR:reconcile.skip-merge
   - **FR:sweep.lifecycle.hold** (P1): Command MUST fix the blocker `catalyst pr` reports on an Autopilot PR it authored
     > - @req FR:autopilot.gates.policy
     - **FR:sweep.lifecycle.hold.again** (P1): Command MUST run `catalyst pr` again after the fix
@@ -371,6 +380,7 @@ PR participants need each PR's labels and assignees to show its state and who ac
   - `pr-number` (int) – the PR to reconcile
   - `dry-run` (bool?) – decide and report without changing anything; Default: false
   - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pull-requests.reconcile.skip-checks`
+  - `skip-merge` (bool?) – reconcile labels and assignees but never merge; Default: false
 - **FR:reconcile.yaml** (P1): Playbook MUST decide in YAML steps, with no script or AI step
   > - @req FR:playbook-actions-git/github-pr-get.derived
 - **FR:reconcile.labels** (P1): Playbook MUST skip any step whose label the repository doesn't have
@@ -463,6 +473,10 @@ PR participants need each PR's labels and assignees to show its state and who ac
   - **FR:reconcile.dry-run.autopilot** (P2): Playbook MUST decide the Autopilot merge from the labels it would set when Dry-Run is set
     > - @req FR:autopilot.dry-run.labels
     > - @req FR:playbook-actions-git/github-pr-edit.dry-run.projected
+- **FR:reconcile.skip-merge** (P1): Playbook MUST NOT merge the PR when Skip-Merge is set
+  - **FR:reconcile.skip-merge.sync** (P1): Playbook MUST still set labels and assignees when Skip-Merge is set
+  - Rationale: Agents that review or sweep a PR reconcile it for labels only; a merge there is a side effect nobody asked for
+  > - @req FR:autopilot.skip-merge
 - **FR:reconcile.diagnostics** (P2): Playbook MUST write a diagnostics log of each run
   - The log holds the inputs, rule values, the rule that fired for each label, the checks left out, the changes, and the merge outcome
   - **FR:reconcile.diagnostics.partial** (P2): Playbook MUST write the log even when a step fails
@@ -490,6 +504,7 @@ PR participants need each PR's labels and assignees to show its state and who ac
   - `all` (bool?) – reconcile every open PR; Default: false
   - `dry-run` (bool?) – decide and report without changing anything on GitHub; Default: false
   - `skip-checks` (string?) – comma-separated names of checks to ignore
+  - `skip-merge` (bool?) – reconcile without merging any PR; Default: false
 - **FR:reconcile.batch.default** (P2): Playbook MUST reconcile the PR for the checked-out branch when given neither a PR number nor All
   - **FR:reconcile.batch.default.none** (P2): Playbook MUST say the branch has no PR, and fail nothing, when it has none
 - **FR:reconcile.batch.all** (P2): Playbook MUST reconcile every open PR, oldest first, when All is set
@@ -536,6 +551,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
   - `dry-run` (bool?) – say whether the PR would merge without changing anything on GitHub; Default: false
   - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pull-requests.reconcile.skip-checks`
   - `projected-labels` (string?) – on a dry run, the labels the caller would leave on the PR, one per line
+  - `skip-merge` (bool?) – check the gates and set Finalized but never merge; Default: false
 - **FR:autopilot.yaml** (P1): Playbook MUST decide in YAML steps, with no script or AI step
   > - @req FR:playbook-actions-git/github-pr-get.derived
 - **FR:autopilot.gates** (P1): Playbook MUST treat a PR as meeting its merge gates only when every gate below passes at its head
@@ -593,6 +609,9 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
 - **FR:autopilot.dry-run** (P2): Playbook MUST leave the PR's labels and merge state on GitHub as they are when Dry-Run is set
   > - @req FR:merge.dry-run
   - **FR:autopilot.dry-run.labels** (P2): Playbook MUST check the gates against Planned-Labels instead of the PR's labels when Dry-Run is set and Planned-Labels is given
+- **FR:autopilot.skip-merge** (P1): Playbook MUST NOT merge the PR when Skip-Merge is set
+  - **FR:autopilot.skip-merge.result** (P2): Playbook MUST return a code that says the merge was skipped when every gate passes
+  - **FR:autopilot.skip-merge.hold** (P1): Playbook MUST still return the first refused gate when Skip-Merge is set
 - **FR:autopilot.finalized** (P1): Playbook MUST apply Finalized to a PR that meets its merge gates and remove it from any other PR
   > - @req FR:repo-labels/catalog.finalized
   - **FR:autopilot.finalized.unverified** (P1): Playbook MUST keep Finalized as is when only the tests hold a PR by another user

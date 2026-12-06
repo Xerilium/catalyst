@@ -212,7 +212,7 @@ Steps 2–5 run only if implementation changes were made:
 
 ### Phase 9: Reconcile
 
-After the last push or reply: Run `npx catalyst pr {pr-number}` to sync labels/assignees
+After the last push or reply: Run `npx catalyst pr {pr-number} --skip-merge` to sync labels/assignees (plain `catalyst pr` merges Autopilot PRs; never run it here)
 
 ## CLI Reference
 
