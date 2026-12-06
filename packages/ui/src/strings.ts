@@ -1,6 +1,5 @@
 /**
  * Every UI word in one locale. Row words (action, reason) come from the queue and its library strings.
- * @req FR:reactor/ui/arch.words
  */
 export const S = {
   title: 'Pull requests',

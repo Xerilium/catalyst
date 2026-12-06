@@ -18,7 +18,7 @@ describe('httpHost', () => {
     await httpHost().act({ type: 'refresh' });
     expect(f).toHaveBeenCalledWith('/api/refresh', { method: 'POST' });
   });
-  // @req FR:reactor/app/open.bridge
+  // @req FR:reactor/app/host.bridge
   it('opens through the shell bridge when there is one', () => {
     const open = vi.fn();
     vi.stubGlobal('reactor', { open });

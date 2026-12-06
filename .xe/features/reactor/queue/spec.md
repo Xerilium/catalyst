@@ -1,8 +1,10 @@
 ---
 id: reactor/queue
 title: Reactor Queue
-description: Library and CLI that list the pull requests that wait on the owner, in one order, one action each.
+description: Library that sorts the owner's open pull requests into attention groups, in one order, one next step each.
 dependencies:
+  - cli-pr-report
+  - reactor/actions
 ---
 
 <!-- markdownlint-disable single-title -->
@@ -11,25 +13,25 @@ dependencies:
 
 ## Purpose
 
-Answer "what must I do now, in order" from GitHub state and agent reviews, so every reader shows the same queue. A PR with no agent review of its current head is not ready for the owner and stays out of it.
+Answer "what must I do now, in order" from GitHub state, agent reports, and the owner's own actions, so every reader shows the same board. The grouping rules of the owner's PR board live here and nowhere else.
 
 ## Scenarios
 
 ### FR:list: See what to do now
 
-Project Maintainer needs to see one ordered queue of the PRs that wait on them so that they act on each in turn without reading GitHub.
+Project Maintainer needs one ordered list of every PR in scope, grouped by what they do next, so that they act on each in turn without reading GitHub.
 
-- **FR:list.@cli** (P1): Interface: `catalyst pr queue [--json] [--md] [--config <file>]`; `--config` reads policy keys from the file instead of Genesis config
-  - **FR:list.@cli.route** (P1): CLI MUST route `pr queue` to the queue command
-  - **FR:list.@cli.bin** (P2): CLI MUST take the queue command's path from the `CATALYST_QUEUE_BIN` environment setting
+- **FR:list.@cli** (P2): Interface: `catalyst-queue queue [--json] [--md] [--config <file>]`, the library's own bin; `--config` reads policy keys from the file instead of Genesis config
   - **FR:list.@cli.config** (P2): Command MUST exit 2 with usage when `--config` has no file after it
+- **FR:list.group** (P1): Queue MUST give each row exactly one group
+  > - @req FR:groups.first
 - **FR:list.action** (P1): Queue MUST give each row exactly one action
   - **FR:list.action.set** (P1): Queue MUST pick the action from `autopilot`, `publish`, `approve`, `signoff`, `decide`, and `validate`
   - **FR:list.action.only** (P1): Queue MUST show the action as the only status word of a row
-- **FR:list.order** (P1): Queue MUST rank all rows in one flat order by owner minutes, lowest first
+- **FR:list.order** (P1): Queue MUST order rows by group, in the order of `FR:groups.first`, then by each group's own sort key
   > - @req FR:policy.minutes
-  - **FR:list.order.tie** (P2): Queue MUST break equal minutes by project order, then first repos, then oldest PR
-  - **FR:list.order.unknown** (P2): Queue MUST sort a PR with unknown spec lines after PRs with the same minutes
+  - **FR:list.order.tie** (P2): Queue MUST break equal keys by owner minutes, then project order, then first repos, then oldest PR
+  - **FR:list.order.unknown** (P2): Queue MUST sort a PR with unknown spec lines after PRs with the same key
 - **FR:list.reason** (P1): Queue MUST give each row a reason of fewer than 10 words
   - **FR:list.reason.once** (P1): Queue MUST render each reason once for every reader
   - **FR:list.reason.words** (P2): Queue MUST omit the words hold, escalate, and blocked from a reason
@@ -42,21 +44,88 @@ Project Maintainer needs to see one ordered queue of the PRs that wait on them s
   - **FR:list.md.footer.unread** (P2): Markdown MUST follow with one line that counts the PRs that could not be read when `unread` is set
 - **FR:list.exit** (P2): Command MUST exit non-zero with a message when the token or the read fails
 
-### FR:mine: See only PRs that wait on me
+### FR:groups: Know what each PR needs from me
 
-Project Maintainer needs to see only the PRs that wait on them so that no unreviewed, own-Autopilot, or others' PR costs attention.
+Project Maintainer needs each PR sorted by the step it waits on so that group order is attention order.
 
-- **FR:mine.group** (P1): Queue MUST place each PR in at most one of four groups
-  - **FR:mine.group.processing** (P1): Queue MUST place a PR in `processing` when it has the Autopilot label and involves the owner
+- **FR:groups.first** (P1): Queue MUST place each PR in the first group it fits, tried in this order:
+  - Paused
+  - Needs decision
+  - Needs live test
+  - The remaining groups, by who wrote the PR
+  - Pending AI action comes first of all when the owner set an action or comment (`FR:groups.pending`)
+- **FR:groups.pending** (P1): Pending AI action: Queue MUST place a PR here while the owner has an action or comment on it
+  > - @req FR:reactor/actions/set.one
+  > - @req FR:reactor/actions/comment.pending
+  - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze or Live test out of this group
+  - **FR:groups.pending.sort** (P2): Queue MUST sort this group by action age, oldest first
+- **FR:groups.approval** (P1): Needs approval: Queue MUST place another person's PR here when all of these hold:
+  - It is not a draft and not paused
+  - The owner has no approval on it and started no unresolved thread on it
+  - The report verdict is `approve`
+  - **FR:groups.approval.sort** (P2): Queue MUST sort this group by changed lines, fewest first
+- **FR:groups.decision** (P1): Needs decision: Queue MUST place a PR here when the report escalates it
+  - **FR:groups.decision.ack** (P1): Queue MUST also place a PR here when the owner asked to answer before a thread resolves
+  - **FR:groups.decision.fields** (P1): Row MUST carry context, problem, and proposal, each under 20 words
+  - **FR:groups.decision.items** (P2): Row MUST carry the items of an unposted review, each under 10 words
+  - **FR:groups.decision.ai** (P1): Queue MUST NOT place a PR here when the report can decide it
+- **FR:groups.review** (P1): Needs review: Queue MUST place another person's PR here when all of these hold:
+  - It is not a draft and not paused
+  - The owner has no approval on it and started no thread on it
+  - It has no report, or the verdict is not `approve`
+  - **FR:groups.review.blocker** (P1): Row MUST carry the blocker in under 20 words
+  - **FR:groups.review.eta** (P2): Row MUST carry the review ETA as `Mmm d hh:mm` until a verdict exists
+  - **FR:groups.review.sort** (P2): Queue MUST sort this group by changed lines, fewest first
+- **FR:groups.live** (P1): Needs live test: Queue MUST place a PR with the label `Needs: Live test` here
+  - **FR:groups.live.server** (P2): Row MUST carry the link of a running server when the report names one
+  - **FR:groups.live.steps** (P2): Row MUST carry test steps, each under 10 words
+  - **FR:groups.live.sort** (P2): Queue MUST sort this group by running server first, then fewest changed lines
+- **FR:groups.autopilot-approved** (P1): Needs Autopilot, approved: Queue MUST place the owner's PR here when all of these hold:
+  - It is approved
+  - It lacks the Autopilot label
+  - It is not in live test
+  - **FR:groups.autopilot-approved.sort** (P2): Queue MUST sort this group by changed `.xe/` lines, fewest first
+- **FR:groups.autopilot** (P1): Needs Autopilot: Queue MUST place the owner's PR here when all of these hold:
+  - It is not approved
+  - It lacks the Autopilot label
+  - It is not in live test
+  - **FR:groups.autopilot.sort** (P2): Queue MUST sort this group by changed `.xe/` lines, fewest first
+- **FR:groups.sweep** (P1): Autopilot needs sweep: Queue MUST place the owner's Autopilot PR here when all of these hold:
+  - It is not paused
+  - It is not in live test
+  - Its holder is the owner
+  - **FR:groups.sweep.sort** (P2): Queue MUST sort this group by time since update, oldest first
+- **FR:groups.autopilot-review** (P1): Autopilot needs review: Queue MUST place the owner's other Autopilot PR here when all of these hold:
+  - It is not paused
+  - It is not in live test
+  - **FR:groups.autopilot-review.sort** (P2): Queue MUST sort this group by time since update, oldest first
+- **FR:groups.paused** (P1): Paused: Queue MUST place a PR with the label `Status: Paused` here
+- **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
+- **FR:groups.fit** (P2): Does not fit: Queue MUST place a PR here when no group matches, with the reason it fits nowhere
+- **FR:groups.approved** (P1): Queue MUST treat the owner's own PR as approved when another person approved it or GitHub reports it approved
+- **FR:groups.author** (P2): Row MUST carry the author of every PR the owner did not write
+- **FR:groups.holder** (P2): Queue MUST take the holder of an Autopilot PR from the repo's own PR reconcile result
+  - **FR:groups.holder.fallback** (P2): Queue MUST use the label `Needs: Attention` as the holder when no result exists
+
+### FR:mine: See only PRs that matter to me
+
+Project Maintainer needs to see the PRs that matter to them so that no PR is missed and no other PR costs attention.
+
+- **FR:mine.scope** (P1): Queue MUST place each PR in at most one of four scopes
+  - **FR:mine.scope.processing** (P1): Queue MUST place a PR in `processing` when it has the Autopilot label and involves the owner
     - Involves: the owner wrote the PR or is assigned to it
-  - **FR:mine.group.waiting** (P1): Queue MUST place a non-draft PR by another person in `waiting` when it concerns the owner
+  - **FR:mine.scope.waiting** (P1): Queue MUST place a non-draft PR by another person in `waiting` when it concerns the owner
     - Concerns: it requests the owner, or it sits in an owner's repo
-    - **FR:mine.group.waiting.approved** (P1): Queue MUST keep a PR out of `waiting` when the owner has a current approval on it
-  - **FR:mine.group.pending** (P1): Queue MUST place a PR the owner wrote in `pending`
-  - **FR:mine.group.paused** (P1): Queue MUST place a PR the owner wrote with the paused label in `paused` instead of `pending`
-  - **FR:mine.group.exclude** (P2): Queue MUST place a PR named in the `queue.exclude` policy list in no group
-  - **FR:mine.group.exclude.repo** (P2): Queue MUST match a `queue.exclude` entry only when it is `owner/repo#n` or a PR url
+    - **FR:mine.scope.waiting.approved** (P1): Queue MUST keep a PR out of `waiting` when the owner has a current approval on it
+  - **FR:mine.scope.pending** (P1): Queue MUST place a PR the owner wrote in `pending`
+  - **FR:mine.scope.paused** (P1): Queue MUST place a PR the owner wrote with the paused label in `paused` instead of `pending`
+  - **FR:mine.scope.exclude** (P2): Queue MUST place a PR named in the `queue.exclude` policy list in no scope
+  - **FR:mine.scope.exclude.repo** (P2): Queue MUST match a `queue.exclude` entry only when it is `owner/repo#n` or a PR url
     - A bare `#n` names no repo and matches nothing
+- **FR:mine.focus** (P1): Queue MUST keep a PR in a `queue.focus` repo only when the owner wrote or reviewed it
+  - **FR:mine.focus.sweep** (P2): Queue MUST also keep a focus-repo PR that the sweep tracks
+- **FR:mine.ignored** (P2): Queue MUST keep a PR in a `queue.ignore` repo and mark it `ignored`
+- **FR:mine.others** (P1): Queue MUST drop another person's draft, and another person's PR the owner approved
 - **FR:mine.state** (P1): Queue MUST name the holder of each PR as `me`, `reviewer`, `ci`, `runner`, or `none`
   - **FR:mine.state.me** (P1): Queue MUST name `me` as the holder when any of these holds:
     - An agent asked the owner a question
@@ -69,17 +138,46 @@ Project Maintainer needs to see only the PRs that wait on them so that no unrevi
   - **FR:mine.state.ci** (P1): Queue MUST name `ci` as the holder when checks run and nothing else holds the PR
   - **FR:mine.state.none** (P1): Queue MUST name `none` as the holder when no person, check, or runner holds the PR
   - **FR:mine.state.report** (P2): Queue MUST prefer a report record for the current head over the rule result
-- **FR:mine.reviewed** (P1): Queue MUST drop a PR with no agent review of its current head
+- **FR:mine.reviewed** (P1): Queue MUST treat a PR as unreviewed when no agent review covers its current head
   - **FR:mine.reviewed.match** (P1): Queue MUST count a review as an agent review when it meets all of these:
     - The owner's login wrote it on the head commit
     - It is not dismissed
     - Its body starts with an agent prefix
   - **FR:mine.reviewed.report** (P1): Queue MUST count a report record for the head commit as an agent review
-- **FR:mine.autopilot** (P1): Queue MUST drop the owner's own Autopilot PR
-- **FR:mine.ask** (P1): Queue MUST drop a PR whose only signal is the attention label with no written ask
-- **FR:mine.owner** (P1): Queue MUST drop a PR that has no action for the owner
-  > - @req FR:list.action.set
-- **FR:mine.other** (P1): Queue MUST drop a PR whose holder is `reviewer`
+
+### FR:rows: Give each row what the board shows
+
+Project Maintainer needs each row to carry the facts the board shows so that no page rereads GitHub.
+
+- **FR:rows.fields** (P1): Row MUST carry repo, number, link, subject, group, author, and changed lines
+  - **FR:rows.fields.xe** (P2): Row MUST carry the changed lines under `.xe/`
+  - **FR:rows.fields.age** (P2): Row MUST carry the time of the last update and the age of the WIP label
+- **FR:rows.type** (P2): Row MUST carry a type read from the title prefix: feature, fix, song, album, or AI
+  - **FR:rows.type.focus** (P3): Row MUST read `FR #123: x` and `AI #123: x` titles as type FR or AI and feature `#123`
+- **FR:rows.feature** (P2): Row MUST carry the feature named in the title scope
+- **FR:rows.milestone** (P2): Row MUST carry the milestone name and due date
+  - **FR:rows.milestone.latest** (P2): Queue MUST mark a row `latest` when its milestone is the latest of its repo
+  - Latest: the earliest-due milestone not yet past that has open PRs; a PR with no milestone is latest when its repo has no such milestone
+- **FR:rows.agent** (P3): Row MUST carry the link of the session that owns the PR
+  - Prefer an open session over an archived one
+- **FR:rows.ignored** (P2): Row MUST carry the `ignored` mark from `FR:mine.ignored`
+
+### FR:overlay: Read what the AI found
+
+Project Maintainer needs each PR's AI review to reach the board so that the board never asks them what an agent can decide.
+
+- **FR:overlay.input** (P1): Report records — by `owner/repo#n`
+  > - @req FR:cli-pr-report/$pr-report
+- **FR:overlay.head** (P1): Queue MUST ignore a report whose head commit is not the PR's current head
+  > - @req FR:mine.state.report
+- **FR:overlay.fields** (P1): Queue MUST carry these report fields on the row:
+  - Verdict and why
+  - Items, context, problem, proposal, and ask
+  - Test steps and server
+  - Holder and ETA
+  - **FR:overlay.fields.words** (P2): Queue MUST cap each field at the word limit of the group that shows it
+- **FR:overlay.group** (P2): Queue MUST honor a group the report forces
+- **FR:overlay.answered** (P2): Queue MUST drop the decision ask from a row whose report marks it answered
 
 ### FR:hidden: See why a PR is hidden
 
@@ -94,7 +192,7 @@ Project Maintainer needs to see why a PR is missing from the queue so that a mis
 
 ### FR:policy: Set my own rules
 
-Project Maintainer needs to set their own owners, minutes, and agent prefixes so that the queue follows their way of working and no code names a person or org.
+Project Maintainer needs to set their own owners, minutes, repos, and agent prefixes so that the queue follows their way of working and no code names a person or org.
 
 - **FR:policy.@config** (P1): Interface: `queue.*` keys in Genesis config, or in the file named by `--config`
 - **FR:policy.defaults** (P1): Policy MUST fall back to defaults that name no org or person
@@ -104,19 +202,8 @@ Project Maintainer needs to set their own owners, minutes, and agent prefixes so
 - **FR:policy.minutes** (P1): Policy MUST set owner minutes to the action minutes plus changed spec lines divided by the rate, rounded down
   - **FR:policy.minutes.lines** (P1): Policy MUST count the added and deleted lines of files under `.xe/`, files named `spec.md`, and markdown files under `docs/`
 - **FR:policy.projects** (P2): Policy MUST group repos into named, ordered projects
-
-### FR:trust: Trust the queue
-
-Project Maintainer needs the queue to read GitHub with their own sign-in and to say when it cannot so that no token leaks and a missing queue is never a silent failure.
-
-- **FR:trust.auth** (P1): Reader MUST take the token from `GITHUB_TOKEN`, then `gh auth token`
-  - **FR:trust.auth.private** (P1): Reader MUST keep the token inside its module
-    - **FR:trust.auth.private.output** (P1): Reader MUST omit the token from all output
-  - **FR:trust.auth.missing** (P2): Reader MUST tell the owner to set `GITHUB_TOKEN` or run `gh auth login` when it finds no token
-- **FR:trust.limit** (P1): Reader MUST stop at once when GitHub says the rate limit is used up
-  - **FR:trust.limit.retry** (P1): Reader MUST give up on a rate-limited read without a second try
-  - **FR:trust.limit.reset** (P1): Reader MUST report when the quota resets
-    - Source: `Retry-After` (seconds or a date), then `X-RateLimit-Reset`; a quarter hour from now when neither is sent
+- **FR:policy.focus** (P2): Policy MUST take the repos for `FR:mine.focus` from `queue.focus`
+- **FR:policy.ignore** (P2): Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
 
 ## Data Model
 
@@ -139,6 +226,8 @@ Project Maintainer needs the queue to read GitHub with their own sign-in and to 
   - `reason` (string) — Rendered ask
   - `minutes` (number) — Owner minutes
   - `project` (string) — Policy project, else the repo owner
+  - `group` (string, optional) — Board group from `FR:groups.first`
+  - `detail` (object, optional) — Report fields, author, type, feature, milestone, lines, times, and marks from `FR:rows.fields` and `FR:overlay.fields`
 - **FR:$queue-facts** (P1): **`QueueFacts`** — Normalized GitHub state of one open PR.
   - `url`, `repo`, `number`, `title`, `author`, `draft`, `body` — Identity, kind, and description
   - `createdAt`, `updatedAt`, `headAt` (string, `headAt` optional) — ISO 8601 times of creation, last update, and head commit
@@ -148,33 +237,12 @@ Project Maintainer needs the queue to read GitHub with their own sign-in and to 
   - `reviews` (`{ author, state, body?, commitOid? }[]`) — Reviews, each with the commit it covers
   - `checks` (`{ name, state, startedAt?, required? }[]`) — CI check results, where state is `pass`, `fail`, `pending`, `action`, or `skip`
   - `threads`, `comments`, `files`, `pendingReview` (optional) — Fetched only for kept PRs
+  - `milestone` (`{ name, dueOn? }`, optional) — The PR's milestone
 
 ## Architecture Constraints
 
-- **FR:arch.pure** (P1): Rules MUST be pure functions of their inputs
-- **FR:arch.fetch** (P2): Reader MUST take `fetch` as an input
-- **FR:arch.adapter** (P1): Source MUST reach Genesis only through the `src/genesis.ts` adapter file
-  - **FR:arch.adapter.surface** (P2): Adapter MUST export only the config, logging, error, and i18n pieces the package uses
-- **FR:arch.read.page** (P1): Reader MUST page the search past 50 PRs
-  - **FR:arch.read.page.serial** (P1): Reader MUST send search requests one at a time
-- **FR:arch.read.window** (P1): Reader MUST read each list of a PR to its end
-  - Lists: reviews, comments, review threads, and changed files
-  - **FR:arch.read.window.search** (P1): Reader MUST fail with a message when one search matches more PRs than GitHub returns
-- **FR:arch.read.ci** (P2): Reader MUST fetch CI results apart from the PR search
-- **FR:arch.read.retry** (P2): Reader MUST retry a read that GitHub answers with status 502, 503, or 504, up to twice
-- **FR:arch.read.light** (P1): Reader MUST read every PR through REST in a light first pass
-  - **FR:arch.read.light.detail** (P1): Reader MUST fetch threads, comments, files, and CI only for the PRs the caller keeps
-  - **FR:arch.read.light.scope** (P2): Reader MUST limit the authored and review-requested searches to the owners when owners are set
-  - **FR:arch.read.light.degrade** (P1): Reader MUST show a PR as hidden when its head read fails for a reason other than a rate limit
-- **FR:arch.read.cond** (P1): Reader MUST send `If-None-Match` with the stored `ETag` on a REST read it made before
-  - **FR:arch.read.cond.reuse** (P1): Reader MUST reuse the stored answer when GitHub replies `304`
-  - **FR:arch.read.cond.store** (P2): Reader MUST store each `ETag` with its answer until the process ends
-- **FR:arch.read.limit.signal** (P1): Reader MUST treat any of these as a rate limit:
-  - Status 429
-  - Status 403 with no quota left, a `Retry-After`, or a secondary-limit message
-  - A GraphQL rate limit error
+None
 
 ## External Dependencies
 
-- GitHub GraphQL and REST APIs
 - Genesis config-settings

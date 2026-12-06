@@ -11,7 +11,7 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 
 /**
  * True when Host (and Origin, if sent) name the host's own address. Stops DNS rebinding and cross-site reads.
- * @req FR:reactor/app/private.origin
+ * @req FR:reactor/queue-feed/private.origin
  */
 export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean): boolean {
   if (!own(req.headers.host ?? '')) return false;
@@ -22,15 +22,15 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
 
 /**
  * Returns true when it handled the request.
- * @req FR:reactor/app/fresh.@http
- * @req FR:reactor/app/fresh.@http.queue
- * @req FR:reactor/app/fresh.@http.refresh
- * @req FR:reactor/app/fresh.@http.events
- * @req FR:reactor/app/fresh.output
- * @req FR:reactor/app/private.token
- * @req FR:reactor/app/fresh.events
- * @req FR:reactor/app/fresh.error
- * @req FR:reactor/app/private.write
+ * @req FR:reactor/queue-feed/fresh.@http
+ * @req FR:reactor/queue-feed/fresh.@http.queue
+ * @req FR:reactor/queue-feed/fresh.@http.refresh
+ * @req FR:reactor/queue-feed/fresh.@http.events
+ * @req FR:reactor/queue-feed/fresh.output
+ * @req FR:reactor/queue-feed/private.token
+ * @req FR:reactor/queue-feed/fresh.events
+ * @req FR:reactor/queue-feed/fresh.error
+ * @req FR:reactor/queue-feed/private.write
  */
 export async function handleApi(req: IncomingMessage, res: ServerResponse, store: Store, own: (host: string) => boolean): Promise<boolean> {
   const path = (req.url ?? '').split('?')[0] ?? '';

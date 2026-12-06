@@ -6,8 +6,6 @@ import type { ReactNode } from 'react';
 
 /**
  * A list row: one button selects it; links in `why` sit above the button's stretched target.
- * @req FR:reactor/app/arch.adapter
- * @req FR:reactor/app/arch.adapter.standin
  */
 export function ListRow({ selected, onSelect, label, lead, title, why, trail }: {
   selected: boolean; onSelect: () => void; label: string; lead: ReactNode; title: ReactNode; why: ReactNode; trail: ReactNode;

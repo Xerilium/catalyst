@@ -17,9 +17,8 @@ export function policyFile(env: NodeJS.ProcessEnv = process.env): string | undef
 
 /**
  * The reader: GitHub through the PR library, on the owner's own sign-in.
- * @req FR:reactor/queue/trust.auth.private
- * @req FR:reactor/queue/trust.auth
- * @req FR:reactor/app/arch.adapter
+ * @req FR:reactor/github-connection/auth.token.private
+ * @req FR:reactor/github-connection/auth.token
  */
 export function queueReader(env: NodeJS.ProcessEnv = process.env): () => Promise<QueueList> {
   // One ETag store for the life of the host, so each refresh asks GitHub only what changed.
@@ -47,11 +46,11 @@ export function cacheFile(env: NodeJS.ProcessEnv = process.env): string {
 
 /**
  * Store options that load the last saved list and save each good one. The list holds no token.
- * @req FR:reactor/app/fresh.cache.disk
- * @req FR:reactor/app/fresh.cache.disk.start
- * @req FR:reactor/app/fresh.cache.disk.token
- * @req FR:reactor/app/fresh.cache.disk.shape
- * @req FR:reactor/app/fresh.cache.disk.atomic
+ * @req FR:reactor/queue-feed/fresh.cache.disk
+ * @req FR:reactor/queue-feed/fresh.cache.disk.start
+ * @req FR:reactor/queue-feed/fresh.cache.disk.token
+ * @req FR:reactor/queue-feed/fresh.cache.disk.shape
+ * @req FR:reactor/queue-feed/fresh.cache.disk.atomic
  */
 export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueList; save(list: QueueList): void } {
   const f = cacheFile(env);

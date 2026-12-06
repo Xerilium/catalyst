@@ -7,8 +7,8 @@ import type { QueueList } from '@xerilium/catalyst-queue/schema';
 export type QueueAction = { type: 'refresh' };
 
 /**
- * @req FR:reactor/ui/open.input
- * @req FR:reactor/ui/$queue-host
+ * @req FR:reactor/board-page/open.input
+ * @req FR:reactor/board-page/$queue-host
  */
 export interface QueueHost {
   /** The queue. Rejects with a readable message when the read fails. */

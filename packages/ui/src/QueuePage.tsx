@@ -17,7 +17,7 @@ const TITLE_WORDS = 7;
 
 /**
  * The line shown until the first queue arrives.
- * @req FR:reactor/ui/state.loading
+ * @req FR:reactor/board-page/state.loading
  */
 function LoadingNote() {
   return <p className="gen-note" role="status">{S.loading}</p>;
@@ -25,7 +25,7 @@ function LoadingNote() {
 
 /**
  * The host's error message with a retry button.
- * @req FR:reactor/ui/state.error
+ * @req FR:reactor/board-page/state.error
  */
 function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
@@ -38,7 +38,7 @@ function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void 
 
 /**
  * The retry time above the queue the page still shows.
- * @req FR:reactor/ui/state.limit
+ * @req FR:reactor/board-page/state.limit
  */
 function LimitBanner({ until }: { until: string }) {
   return <p className="gen-banner" role="status">{limitText(until)}</p>;
@@ -46,9 +46,9 @@ function LimitBanner({ until }: { until: string }) {
 
 /**
  * The count, how long ago the queue was read, and the refresh button.
- * @req FR:reactor/ui/open.count
- * @req FR:reactor/ui/state.age
- * @req FR:reactor/ui/state.refresh
+ * @req FR:reactor/board-page/open.count
+ * @req FR:reactor/board-page/state.age
+ * @req FR:reactor/board-page/state.refresh
  */
 function QueueHead({ count, ageMs, onRefresh }: { count: number; ageMs: number; onRefresh: () => void }) {
   return (
@@ -65,10 +65,10 @@ function QueueHead({ count, ageMs, onRefresh }: { count: number; ageMs: number; 
 
 /**
  * One row: rank, action, title, `repo#n` link, reason, and minutes.
- * @req FR:reactor/ui/open.rows.fields
- * @req FR:reactor/ui/open.rows.link
- * @req FR:reactor/ui/open.rows.words
- * @req FR:reactor/ui/act.open
+ * @req FR:reactor/board-page/open.rows.fields
+ * @req FR:reactor/board-page/open.rows.link
+ * @req FR:reactor/board-page/open.rows.cap
+ * @req FR:reactor/board-page/act.open
  */
 function QueueRowItem({ row, rank, selected, host, onSelect }: { row: QueueRow; rank: number; selected: boolean; host: QueueHost; onSelect: () => void }) {
   return (
@@ -83,11 +83,11 @@ function QueueRowItem({ row, rank, selected, host, onSelect }: { row: QueueRow; 
 
 /**
  * The pending live review line, each PR linked by number, then the stalled and not-shown counts.
- * @req FR:reactor/ui/open.footer
- * @req FR:reactor/ui/open.footer.live
- * @req FR:reactor/ui/open.footer.stalled
- * @req FR:reactor/ui/open.footer.hidden
- * @req FR:reactor/ui/open.footer.unread
+ * @req FR:reactor/board-page/open.footer
+ * @req FR:reactor/board-page/open.footer.live
+ * @req FR:reactor/board-page/open.footer.stalled
+ * @req FR:reactor/board-page/open.footer.hidden
+ * @req FR:reactor/board-page/open.footer.unread
  */
 function QueueFooter({ list, host }: { list: QueueList; host: QueueHost }) {
   return (
@@ -106,13 +106,12 @@ function QueueFooter({ list, host }: { list: QueueList; host: QueueHost }) {
 
 /**
  * The line shown when the queue has no rows.
- * @req FR:reactor/ui/open.empty
+ * @req FR:reactor/board-page/open.empty
  */
 const EmptyNote = () => <p className="gen-note">{S.empty}</p>;
 
 /**
  * The chosen row: one primary button that opens the PR.
- * @req FR:reactor/ui/act.primary
  */
 function Detail({ row, host }: { row: QueueRow; host: QueueHost }) {
   return (
@@ -130,9 +129,9 @@ function Detail({ row, host }: { row: QueueRow; host: QueueHost }) {
 
 /**
  * The queue page. It takes a host, never a token, and offers no merge, approve, or close.
- * @req FR:reactor/ui/open.@page
- * @req FR:reactor/queue/trust.auth.private
- * @req FR:reactor/ui/act.nomerge
+ * @req FR:reactor/board-page/open.@page
+ * @req FR:reactor/github-connection/auth.token.private
+ * @req FR:reactor/board-page/act.nomerge
  */
 export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () => number }) {
   const [state, setState] = useState<Phase>({ phase: 'loading' });
@@ -140,7 +139,7 @@ export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () 
   const [, setTick] = useState(0);
 
   const list = state.phase === 'ready' ? state.list : null;
-  // The document title carries the same number as the page: @req FR:reactor/ui/open.count.title
+  // The document title carries the same number as the page: @req FR:reactor/board-page/open.count.title
   const count = list ? list.rows.length : null;
   useEffect(() => { document.title = count === null ? 'Reactor' : `Reactor (${count})`; }, [count]);
 
@@ -149,7 +148,7 @@ export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () 
     catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); }
   }, [host]);
 
-  // The host signals a change: @req FR:reactor/ui/state.live
+  // The host signals a change: @req FR:reactor/board-page/state.live
   useEffect(() => { void load(); return host.subscribe(() => void load()); }, [host, load]);
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 10_000); return () => clearInterval(t); }, []);
 
@@ -158,7 +157,7 @@ export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () 
 
   const all = state.list.rows;
   const rows = all;
-  // The first row is chosen on load: @req FR:reactor/ui/act.select
+  // The first row is chosen on load: @req FR:reactor/board-page/act.select
   const current = rows.find((r) => r.url === picked) ?? rows[0];
 
   return (

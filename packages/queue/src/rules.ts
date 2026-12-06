@@ -68,7 +68,6 @@ function reportOwner(o: string, user: string): { owner: PrState['owner']; login?
  * @req FR:reactor/queue/mine.state.ci
  * @req FR:reactor/queue/mine.state.none
  * @req FR:reactor/queue/mine.state.report
- * @req FR:reactor/queue/arch.pure
  */
 export function stateOf(pr: QueueFacts, ctx: RuleCtx): PrState {
   const r = ctx.reports?.get(pr.url.toLowerCase());
@@ -121,7 +120,7 @@ export function stateOf(pr: QueueFacts, ctx: RuleCtx): PrState {
 
 /**
  * An entry is `owner/repo#n` or a PR url; a bare `#n` names no repo and matches nothing.
- * @req FR:reactor/queue/mine.group.exclude.repo
+ * @req FR:reactor/queue/mine.scope.exclude.repo
  */
 export function excluded(pr: QueueFacts, list: string[] = []): boolean {
   return list.some((e) => {
@@ -144,13 +143,13 @@ export const approvedByMe = (pr: QueueFacts, user: string): boolean => {
 
 /**
  * One PR's group, or null when it is not the owner's concern.
- * @req FR:reactor/queue/mine.group
- * @req FR:reactor/queue/mine.group.processing
- * @req FR:reactor/queue/mine.group.waiting
- * @req FR:reactor/queue/mine.group.pending
- * @req FR:reactor/queue/mine.group.paused
- * @req FR:reactor/queue/mine.group.exclude
- * @req FR:reactor/queue/mine.group.waiting.approved
+ * @req FR:reactor/queue/mine.scope
+ * @req FR:reactor/queue/mine.scope.processing
+ * @req FR:reactor/queue/mine.scope.waiting
+ * @req FR:reactor/queue/mine.scope.pending
+ * @req FR:reactor/queue/mine.scope.paused
+ * @req FR:reactor/queue/mine.scope.exclude
+ * @req FR:reactor/queue/mine.scope.waiting.approved
  */
 export function groupOf(pr: QueueFacts, ctx: RuleCtx): PrGroup | null {
   if (excluded(pr, ctx.policy.exclude)) return null;

@@ -1,0 +1,162 @@
+---
+id: reactor/board-page
+title: Reactor Board Page
+description: Host-agnostic page that shows every PR in attention groups, with filters, row details, and one action per row.
+dependencies:
+  - reactor/actions
+  - reactor/queue
+---
+
+<!-- markdownlint-disable single-title -->
+
+# Feature: Reactor Board Page
+
+## Purpose
+
+Replace the owner's PR board with one page that shows what to do next, in the same order and the same way in every host.
+
+## Scenarios
+
+### FR:open: Open the board and see what to do now
+
+Project Maintainer needs to open the page and see their PRs by group so that they know what to do first.
+
+- **FR:open.@page** (P1): Interface: `<QueuePage host={host} />`
+- **FR:open.input** (P1): Host (@req FR:$queue-host) — supplies the queue, actions, comments, saved page state, change events, and link-out
+- **FR:open.count** (P1): Page MUST show the count of rows as the one number, in the title
+  - **FR:open.count.title** (P2): Page MUST put the same number in the document title, `Reactor (n)`
+- **FR:open.groups** (P1): Page MUST show one section per non-empty group, in group order, with its title and count only
+  > - @req FR:reactor/queue/groups.first
+  - **FR:open.groups.snoozed** (P2): Page MUST leave snoozed PRs out of every group and show their count in the subtitle
+- **FR:open.rows** (P1): Page MUST show one row per PR in the order of its group
+  > - @req FR:reactor/queue/list.order
+  - **FR:open.rows.fields** (P1): Row MUST show these, in order:
+    - Owner agent link
+    - Repo emoji
+    - PR number link
+    - Type emoji
+    - Feature and subject
+    - Group extras
+    - Action select
+    - Details chevron
+  - **FR:open.rows.link** (P1): Page MUST make the PR number a link to the PR
+  - **FR:open.rows.agent** (P3): Page MUST make the owner agent a link to its session, empty when none
+  - **FR:open.rows.cap** (P2): Row MUST cut the feature and subject to fit and show the full text on hover
+  - **FR:open.rows.extras** (P2): Row MUST show the extras of its group:
+    - Lines changed, or `.xe/` lines in the Autopilot approval groups
+    - A server link in Needs live test
+    - Time since update in the Autopilot sweep and review groups
+    - The ETA in Needs review
+    - The ask in Needs decision
+    - The milestone, and the `ignored` mark
+- **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
+- **FR:open.footer** (P2): Page MUST end with a footer of summary lines
+  - **FR:open.footer.live** (P2): The pending live review line MUST link each PR by number
+    > - @req FR:reactor/queue/hidden.live
+  - **FR:open.footer.stalled** (P2): The stalled line MUST show the count in `stalled`
+    > - @req FR:reactor/queue/hidden.stalled
+  - **FR:open.footer.hidden** (P2): The not-shown line MUST show the count in `hidden`
+    > - @req FR:reactor/queue/hidden.count
+  - **FR:open.footer.unread** (P2): The could-not-read line MUST show the count in `unread` when it is set
+    > - @req FR:reactor/queue/hidden.unread
+
+### FR:details: Read a row's detail
+
+Project Maintainer needs the short text behind a row so that a one-line row stays one line.
+
+- **FR:details.toggle** (P1): Page MUST toggle a row's details on a click anywhere on the row
+  - **FR:details.toggle.controls** (P1): Page MUST leave a click on a link, the action select, or the chevron button to that control
+  - **FR:details.toggle.none** (P2): Page MUST show no chevron for a row with no details
+  - **FR:details.toggle.inside** (P2): Page MUST NOT toggle on a click inside open details, or on a click that ends a text selection
+- **FR:details.content** (P1): Details MUST show the fields the group carries:
+  - The pending action and its age
+  - Context, problem, and proposal
+  - The blocker or the reason
+  - Numbered live test steps
+  - Other report items
+  - The author, for a PR the owner did not write
+
+### FR:filter: Narrow the board
+
+Project Maintainer needs to narrow the board to one repo, one milestone, or one search so that they work through one slice at a time.
+
+- **FR:filter.repo** (P1): Page MUST show one chip per repo
+  - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
+  - **FR:filter.repo.sort** (P2): Page MUST sort each container by count, highest first
+  - **FR:filter.repo.tip** (P3): Chip MUST show the long repo name on hover
+- **FR:filter.milestone** (P1): Page MUST show a milestone chip row with:
+  - A `Latest` chip
+  - A chip for each selected milestone
+  - A menu of every milestone
+  - **FR:filter.milestone.multi** (P1): Page MUST combine selected milestones with OR
+  - **FR:filter.milestone.sort** (P2): Page MUST sort milestones by earliest due date, undated by count, and `None` last
+  - **FR:filter.milestone.latest** (P2): The `Latest` chip MUST select the rows marked `latest`
+    > - @req FR:reactor/queue/rows.milestone.latest
+  - **FR:filter.milestone.expand** (P2): Page MUST expand every group when a milestone is selected
+  - **FR:filter.milestone.menu** (P2): The menu MUST close on an outside click or `Escape`
+- **FR:filter.search** (P1): Page MUST filter by number, title, and repo as the owner types
+- **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
+- **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters, the snooze, and the search
+  - **FR:filter.counts.order** (P2): Chip order MUST use the unfiltered counts
+  - **FR:filter.counts.zero** (P2): Page MUST keep a zero-count chip visible and dim it
+
+### FR:act: Set an action on a PR
+
+Project Maintainer needs to pick what happens next on a PR in the row itself so that the board and the saved action never drift.
+
+- **FR:act.select** (P1): Row MUST offer one action select with Done, Review, Snooze, Approve, Autopilot, Sweep, Live test, and Comment
+  > - @req FR:reactor/actions/set.kinds
+  - **FR:act.select.focus** (P2): Select MUST leave out Autopilot for a PR in a focus repo
+- **FR:act.comment** (P1): Page MUST open a comment box on Comment and save it on `Cmd+Enter` or `Ctrl+Enter`
+  > - @req FR:reactor/actions/comment.@http
+  - **FR:act.comment.edit** (P2): Row MUST show a saved comment with Edit and Clear
+  - **FR:act.comment.keep** (P2): Row MUST stay open while the owner types
+- **FR:act.open** (P1): Page MUST open every PR link through the host, never through the page
+- **FR:act.nomerge** (P1): Page MUST NOT merge, approve, or close a PR itself in any host
+  - Approve and Autopilot are saved as actions and run by the repo's own tools
+- **FR:act.run** (P2): Page MUST offer one Run actions button that asks the host to run every saved action
+  > - @req FR:reactor/actions/run.@http
+
+### FR:state: Know when the board is loading, failed, old, or limited
+
+Project Maintainer needs to see what the page is doing so that a slow or failed read never looks like an empty board.
+
+- **FR:state.loading** (P2): Page MUST show a loading line until the first queue arrives
+- **FR:state.limit** (P1): Page MUST show a banner when the queue carries a rate limit time
+  - **FR:state.limit.text** (P1): Banner MUST read `Rate limited. Retry at HH:MM.`
+  - **FR:state.limit.queue** (P1): Page MUST keep showing the queue below the banner
+- **FR:state.error** (P2): Page MUST show the host's error message when the read fails
+  - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
+- **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
+- **FR:state.refresh** (P2): Page MUST offer a refresh button that asks the host to refresh
+- **FR:state.age** (P2): Page MUST show when the queue was last read, with its relative age
+
+### FR:keep: Keep my place
+
+Project Maintainer needs the page to stay as they left it so that a refresh or a restart never undoes their view.
+
+- **FR:keep.save** (P1): Page MUST save which groups are open, which rows show details, and the repo and milestone selections
+- **FR:keep.defaults** (P1): Page MUST open only the approval, decision, review, and live test groups on first load
+- **FR:keep.owner** (P1): Page MUST change an open or closed group only on the owner's own toggle
+  - A refresh, a filter, or a PR change never changes it
+- **FR:keep.restore** (P1): Page MUST restore the saved state on the next start
+
+## Data Model
+
+- **FR:$queue-host** (P1): **`QueueHost`** — What a shell gives the page.
+  - `queue` (function) — Returns the queue (@req FR:reactor/queue/$queue-list)
+  - `subscribe` (function) — Takes a callback, returns an unsubscribe function
+  - `act` (function) — Takes an action (`refresh`) and resolves when done
+  - `open` (function) — Takes a PR url and shows it outside the page
+  - `actions` (function, optional) — Returns the saved actions and comments (@req FR:reactor/actions/$pr-action)
+  - `setAction` (function, optional) — Saves or clears the action of one PR
+  - `setComment` (function, optional) — Saves or clears the comment of one PR
+  - `state` (function, optional) — Reads and saves the page state of `FR:keep.save`
+
+## Architecture Constraints
+
+None
+
+## External Dependencies
+
+- Genesis components for the list row, through the adapter file

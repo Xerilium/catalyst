@@ -4,7 +4,7 @@
 
 /**
  * Only `https://github.com/...` leaves the app.
- * @req FR:reactor/app/open.bridge.allow
+ * @req FR:reactor/app/host.bridge.allow
  */
 export function allowedExternal(url: unknown): boolean {
   if (typeof url !== 'string') return false;
@@ -13,7 +13,7 @@ export function allowedExternal(url: unknown): boolean {
 
 /**
  * Navigation stays on the host's own origin.
- * @req FR:reactor/app/open.navigate
+ * @req FR:reactor/app/host.navigate
  */
 export function allowedNavigation(url: string, origin: string): boolean {
   try { return new URL(url).origin === new URL(origin).origin; } catch { return false; }
@@ -21,7 +21,7 @@ export function allowedNavigation(url: string, origin: string): boolean {
 
 /**
  * The dock badge: the one number a page title ends in, as in `Reactor (4)`; none is zero.
- * @req FR:reactor/app/open.badge
+ * @req FR:reactor/app/host.badge
  */
 export function badgeOf(title: string): number {
   const n = /\((\d+)\)\s*$/.exec(title);
@@ -29,6 +29,6 @@ export function badgeOf(title: string): number {
 }
 
 /**
- * @req FR:reactor/app/open.isolation
+ * @req FR:reactor/app/host.isolation
  */
 export const windowPrefs = (preload: string) => ({ preload, contextIsolation: true, nodeIntegration: false, sandbox: true });

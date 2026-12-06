@@ -5,7 +5,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 /**
  * What the page sees as `window.reactor`: `open(url)` and nothing else.
- * @req FR:reactor/app/open.bridge
+ * @req FR:reactor/app/host.bridge
  */
 const bridge = { open: (url: string) => ipcRenderer.invoke('reactor:open', url) };
 

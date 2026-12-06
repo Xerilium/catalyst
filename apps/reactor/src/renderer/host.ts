@@ -6,7 +6,7 @@ import type { QueueAction, QueueHost } from '@xerilium/catalyst-ui';
 declare global { interface Window { reactor?: { open(url: string): void } } }
 
 /**
- * @req FR:reactor/app/open.bridge
+ * @req FR:reactor/app/host.bridge
  */
 export function httpHost(): QueueHost {
   return {

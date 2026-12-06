@@ -6,9 +6,9 @@ const list = (n: number): QueueList => ({ v: 1, at: '2026-12-03T00:00:00Z', user
 const clock = () => { let t = 0; return { now: () => t, tick: (ms: number) => { t += ms; } }; };
 
 describe('store', () => {
-  // @req FR:reactor/app/fresh.limit
-  // @req FR:reactor/app/fresh.limit.hold
-  // @req FR:reactor/app/fresh.limit.time
+  // @req FR:reactor/queue-feed/fresh.limit
+  // @req FR:reactor/queue-feed/fresh.limit.hold
+  // @req FR:reactor/queue-feed/fresh.limit.time
   it('on a rate limit keeps the last list with the reset time and does not read again before it', async () => {
     const c = clock();
     let reads = 0;
@@ -25,7 +25,7 @@ describe('store', () => {
     await s.refresh().catch(() => undefined);
     expect(reads).toBe(3);
   });
-  // @req FR:reactor/app/fresh.@http.refresh.now
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.now
   it('reads on a manual refresh whatever the age, unless a rate limit holds', async () => {
     const read = vi.fn(async () => list(1));
     const s = createStore({ read, ttlMs: 1_000_000, now: clock().now });
@@ -37,7 +37,7 @@ describe('store', () => {
     await expect(s.get()).rejects.toThrow('Retry at 14:05.');
     await expect(s.get()).rejects.toThrow('Retry at 14:05.');
   });
-  // @req FR:reactor/app/fresh.cache.disk
+  // @req FR:reactor/queue-feed/fresh.cache.disk
   it('shows a saved list at once, refreshes behind it, and saves the new one', async () => {
     let release!: (l: QueueList) => void;
     const saved: QueueList[] = [];
@@ -47,7 +47,7 @@ describe('store', () => {
     expect(saved).toHaveLength(1);
     expect((await s.get()).rows).toHaveLength(3);
   });
-  // @req FR:reactor/app/fresh.cache.first
+  // @req FR:reactor/queue-feed/fresh.cache.first
   it('waits for the first read', async () => {
     const read = vi.fn(async () => list(1));
     const s = createStore({ read, ttlMs: 1000, now: clock().now });
@@ -58,7 +58,7 @@ describe('store', () => {
     const s = createStore({ read: async () => { throw new Error('No GitHub token.'); }, ttlMs: 1000, now: clock().now });
     await expect(s.get()).rejects.toThrow('No GitHub token.');
   });
-  // @req FR:reactor/app/fresh.cache
+  // @req FR:reactor/queue-feed/fresh.cache
   it('answers from the cache within the interval, with no second read', async () => {
     const c = clock();
     const read = vi.fn(async () => list(1));
@@ -66,7 +66,7 @@ describe('store', () => {
     await s.get(); c.tick(500); await s.get();
     expect(read).toHaveBeenCalledTimes(1);
   });
-  // @req FR:reactor/app/fresh.cache.stale
+  // @req FR:reactor/queue-feed/fresh.cache.stale
   it('answers stale at once and refreshes in the background past the interval', async () => {
     const c = clock();
     let n = 0;
@@ -78,7 +78,7 @@ describe('store', () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect((await s.get()).rows).toHaveLength(2);
   });
-  // @req FR:reactor/app/fresh.cache.keep
+  // @req FR:reactor/queue-feed/fresh.cache.keep
   it('keeps the last good list when a refresh fails', async () => {
     const c = clock();
     let fail = false;
@@ -87,7 +87,7 @@ describe('store', () => {
     await s.get(); await s.idle();
     expect((await s.get()).rows).toHaveLength(3);
   });
-  // @req FR:reactor/app/fresh.cache.keep
+  // @req FR:reactor/queue-feed/fresh.cache.keep
   it('waits one interval after a failed read before reading again in the background', async () => {
     const c = clock();
     const read = vi.fn(async () => { if (read.mock.calls.length > 1) throw new Error('boom'); return list(3); });
@@ -98,7 +98,7 @@ describe('store', () => {
     c.tick(11); await s.get(); await s.idle();
     expect(read).toHaveBeenCalledTimes(3);
   });
-  // @req FR:reactor/app/fresh.limit
+  // @req FR:reactor/queue-feed/fresh.limit
   it('tells subscribers when a rate limit clears on an unchanged list', async () => {
     const c = clock();
     let n = 0;
@@ -112,7 +112,7 @@ describe('store', () => {
     expect(seen).toHaveBeenCalledTimes(1);
     expect((await s.get()).limitedUntil).toBeUndefined();
   });
-  // @req FR:reactor/app/fresh.limit.hold
+  // @req FR:reactor/queue-feed/fresh.limit.hold
   it('keeps a saved rate limit hold across a restart', async () => {
     const c = clock();
     const read = vi.fn(async () => list(2));
@@ -128,7 +128,7 @@ describe('store', () => {
     await Promise.all([s.get(), s.get(), s.get()]);
     expect(read).toHaveBeenCalledTimes(1);
   });
-  // @req FR:reactor/app/fresh.events
+  // @req FR:reactor/queue-feed/fresh.events
   it('notifies subscribers only when the list changes', async () => {
     const lists = [list(1), list(1), list(2)];
     const s = createStore({ read: async () => lists.shift()!, ttlMs: 1000, now: clock().now });

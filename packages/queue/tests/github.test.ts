@@ -31,20 +31,19 @@ function fake(total: number) {
 }
 
 describe('token', () => {
-  // @req FR:reactor/queue/trust.auth
+  // @req FR:reactor/github-connection/auth.token
   it('prefers GITHUB_TOKEN', async () => expect(await getToken({ GITHUB_TOKEN: ' t1 ' }, async () => 'gh')).toBe('t1'));
   it('falls back to gh auth token', async () => {
     const seen: string[][] = [];
     expect(await getToken({}, async (a) => { seen.push(a); return 'gh-token\n'; })).toBe('gh-token');
     expect(seen).toEqual([['auth', 'token']]);
   });
-  // @req FR:reactor/queue/trust.auth.missing
+  // @req FR:reactor/github-connection/auth.token.missing
   it('fails when gh gives nothing', async () => { await expect(getToken({}, async () => '')).rejects.toThrow(/GITHUB_TOKEN/); });
 });
 
-// @req FR:reactor/queue/arch.fetch
 describe('GitHub', () => {
-  // @req FR:reactor/queue/arch.read.retry
+  // @req FR:reactor/github-connection/read.retry
   it('retries a 502 up to twice, then fails', async () => {
     let n = 0;
     const flaky: Fetch = async () => (++n < 3 ? { ok: false, status: 502, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ login: 'me' }) });
@@ -52,7 +51,7 @@ describe('GitHub', () => {
     n = -10;
     await expect(new GitHub('t', flaky, 0).login()).rejects.toThrow('GitHub request failed (502).');
   });
-  // @req FR:reactor/queue/arch.read.page
+  // @req FR:reactor/github-connection/read.page
   it('pages the search past 50 PRs', async () => {
     const { f } = fake(120);
     expect(await new GitHub('tok', f).search('q')).toHaveLength(120);
@@ -62,8 +61,8 @@ describe('GitHub', () => {
     await new GitHub('SECRET', f).search('q');
     for (const c of calls) { expect(c.headers.Authorization).toBe('Bearer SECRET'); expect(c.url + (c.body ?? '')).not.toContain('SECRET'); }
   });
-  // @req FR:reactor/queue/trust.auth.private
-  // @req FR:reactor/queue/trust.auth.private.output
+  // @req FR:reactor/github-connection/auth.token.private
+  // @req FR:reactor/github-connection/auth.token.private.output
   it('never puts the token in an error', async () => {
     const f: Fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
     await expect(new GitHub('SECRET', f).login()).rejects.toThrow('GitHub request failed (401).');
@@ -98,7 +97,7 @@ describe('facts', () => {
 });
 
 describe('readFacts', () => {
-  // @req FR:reactor/queue/arch.read.ci
+  // @req FR:reactor/github-connection/read.ci
   it('reads CI apart from the search and dedups PRs across queries', async () => {
     const { f, calls } = fake(3);
     const facts = await readFacts(new GitHub('t', f), 'me', ['o1', 'o2']);
@@ -130,9 +129,9 @@ describe('readFacts', () => {
 const hdr = (h: Record<string, string>) => ({ get: (n: string) => h[n.toLowerCase()] ?? null });
 
 describe('rate limit', () => {
-  // @req FR:reactor/queue/trust.limit
-  // @req FR:reactor/queue/trust.limit.retry
-  // @req FR:reactor/queue/trust.limit.reset
+  // @req FR:reactor/github-connection/limit.stop
+  // @req FR:reactor/github-connection/limit.stop.retry
+  // @req FR:reactor/github-connection/limit.stop.reset
   it('stops on 403 with no quota left, reports the reset time, and never retries', async () => {
     let n = 0;
     const reset = Math.floor(Date.now() / 1000) + 600;
@@ -143,19 +142,19 @@ describe('rate limit', () => {
     expect(err.message).toMatch(/^GitHub rate limit reached. Retry at \d\d:\d\d\.$/);
     expect(n).toBe(1);
   });
-  // @req FR:reactor/queue/arch.read.limit.signal
-  // @req FR:reactor/queue/trust.limit.reset
+  // @req FR:reactor/github-connection/limit.signal
+  // @req FR:reactor/github-connection/limit.stop.reset
   it('reads Retry-After on 429', async () => {
     const f: Fetch = async () => ({ ok: false, status: 429, headers: hdr({ 'retry-after': '120' }), json: async () => ({}) });
     const err = (await new GitHub('t', f, 0).login().catch((e) => e)) as RateLimitError;
     expect(err.resetAt.getTime() - Date.now()).toBeGreaterThan(100_000);
   });
-  // @req FR:reactor/queue/arch.read.limit.signal
+  // @req FR:reactor/github-connection/limit.signal
   it('treats a GraphQL rate limit error as a rate limit', async () => {
     const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] }) });
     await expect(new GitHub('t', f).search('q')).rejects.toBeInstanceOf(RateLimitError);
   });
-  // @req FR:reactor/queue/trust.limit.reset
+  // @req FR:reactor/github-connection/limit.stop.reset
   it('reads the reset time from the headers of a GraphQL rate limit', async () => {
     const f: Fetch = async () => ({ ok: true, status: 200, headers: hdr({ 'retry-after': '120' }), json: async () => ({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] }) });
     const err = (await new GitHub('t', f).search('q').catch((e) => e)) as RateLimitError;
@@ -187,8 +186,8 @@ describe('readFactsLight', () => {
     };
     return { f, urls };
   }
-  // @req FR:reactor/queue/arch.read.light
-  // @req FR:reactor/queue/arch.read.light.detail
+  // @req FR:reactor/github-connection/read.light
+  // @req FR:reactor/github-connection/read.light.detail
   it('reads with REST, then hydrates and reads CI only for kept PRs', async () => {
     const { f, urls } = fakeRest(4);
     const facts = await readFactsLight(new GitHub('t', f), 'me', ['o'], (x) => x.number % 2 === 0);
@@ -199,7 +198,7 @@ describe('readFactsLight', () => {
     expect(urls.filter((u) => u.includes('/check-runs'))).toHaveLength(2);
     expect(urls.filter((u) => u.endsWith('/graphql'))).toHaveLength(1);
   });
-  // @req FR:reactor/queue/arch.read.page.serial
+  // @req FR:reactor/github-connection/read.page.serial
   it('sends one search request at a time', async () => {
     const { f } = fakeRest(1);
     const live: string[] = [];
@@ -212,7 +211,7 @@ describe('readFactsLight', () => {
     await readFactsLight(new GitHub('t', slow), 'me', [], () => false);
     expect(peak).toBe(1);
   });
-  // @req FR:reactor/queue/arch.read.page.serial
+  // @req FR:reactor/github-connection/read.page.serial
   it('reads the pages of one search in order', async () => {
     const seen: number[] = [];
     const f: Fetch = async (u) => {
@@ -224,7 +223,7 @@ describe('readFactsLight', () => {
     await new GitHub('t', f).searchLight('q');
     expect(seen).toEqual([1, 2, 3]);
   });
-  // @req FR:reactor/queue/arch.read.light.degrade
+  // @req FR:reactor/github-connection/read.light.degrade
   it('hides a PR whose head read fails and still loads the queue', async () => {
     const { f } = fakeRest(3);
     const bad: Fetch = async (u, i) => (u.endsWith('/pulls/2') ? { ok: false, status: 500, headers: hdr({}), json: async () => ({}) } : f(u, i));
@@ -235,15 +234,15 @@ describe('readFactsLight', () => {
     expect(facts.find((x) => x.number === 2)?.unread).toBe(true);
     expect(facts.find((x) => x.number === 1)?.unread).toBeUndefined();
   });
-  // @req FR:reactor/queue/arch.read.light.degrade
+  // @req FR:reactor/github-connection/read.light.degrade
   it('stops the read when a head read is rate limited', async () => {
     const { f } = fakeRest(3);
     const limited: Fetch = async (u, i) => (u.endsWith('/pulls/2') ? { ok: false, status: 429, headers: hdr({ 'retry-after': '60' }), json: async () => ({}) } : f(u, i));
     await expect(readFactsLight(new GitHub('t', limited), 'me', [], () => true)).rejects.toBeInstanceOf(RateLimitError);
   });
-  // @req FR:reactor/queue/arch.read.cond
-  // @req FR:reactor/queue/arch.read.cond.reuse
-  // @req FR:reactor/queue/arch.read.cond.store
+  // @req FR:reactor/github-connection/read.cond
+  // @req FR:reactor/github-connection/read.cond.reuse
+  // @req FR:reactor/github-connection/read.cond.store
   it('asks again with the stored ETag and reuses the answer on 304', async () => {
     const sent: (string | undefined)[] = [];
     const f: Fetch = async (_u, i) => {
@@ -257,7 +256,7 @@ describe('readFactsLight', () => {
     expect(await new GitHub('t', f, 0, etags).login()).toBe('me');
     expect(sent).toEqual([undefined, '"v1"']);
   });
-  // @req FR:reactor/queue/arch.read.cond
+  // @req FR:reactor/github-connection/read.cond
   it('sends no ETag for a read it never made and none for GraphQL', async () => {
     const seen: Record<string, string>[] = [];
     const f: Fetch = async (_u, i) => { seen.push(i.headers); return { ok: true, status: 200, headers: hdr({ etag: '"g"' }), json: async () => ({ data: { search: { pageInfo: { hasNextPage: false }, nodes: [] } } }) }; };
@@ -267,7 +266,7 @@ describe('readFactsLight', () => {
     expect(seen.every((h) => !('If-None-Match' in h))).toBe(true);
     expect(etags.size).toBe(0);
   });
-  // @req FR:reactor/queue/arch.read.cond.store
+  // @req FR:reactor/github-connection/read.cond.store
   it('drops the oldest answers when the store is full', async () => {
     const f: Fetch = async (u) => ({ ok: true, status: 200, headers: hdr({ etag: '"e"' }), json: async () => ({ u }) });
     const etags = new Map();
@@ -276,7 +275,7 @@ describe('readFactsLight', () => {
     expect(etags.size).toBe(5000);
     expect(etags.has('https://api.github.com/x/0')).toBe(false);
   });
-  // @req FR:reactor/queue/arch.read.cond
+  // @req FR:reactor/github-connection/read.cond
   it('still reports a rate limit on a conditional read', async () => {
     let n = 0;
     const f: Fetch = async () => (n++ === 0
@@ -286,24 +285,24 @@ describe('readFactsLight', () => {
     await new GitHub('t', f, 0, etags).login();
     await expect(new GitHub('t', f, 0, etags).login()).rejects.toBeInstanceOf(RateLimitError);
   });
-  // @req FR:reactor/queue/arch.read.light.scope
+  // @req FR:reactor/github-connection/read.light.scope
   it('scopes the authored and review-requested searches to the owners', () => {
     const qs = queriesFor('me', ['o1', 'o2']);
     expect(qs[0]).toContain('user:o1 user:o2');
     expect(qs[1]).toContain('user:o1 user:o2');
   });
-  // @req FR:reactor/queue/trust.limit
+  // @req FR:reactor/github-connection/limit.stop
   it('stops the read when hydration is rate limited, so no degraded list is cached', async () => {
     const { f } = fakeRest(2);
     const limited: Fetch = async (u, i) => (u.endsWith('/graphql') ? { ok: false, status: 429, headers: hdr({ 'retry-after': '60' }), json: async () => ({}) } : f(u, i));
     await expect(readFactsLight(new GitHub('t', limited), 'me', [], () => true)).rejects.toBeInstanceOf(RateLimitError);
   });
-  // @req FR:reactor/queue/arch.read.limit.signal
+  // @req FR:reactor/github-connection/limit.signal
   it('treats a 403 that names a secondary rate limit as a rate limit', async () => {
     const f: Fetch = async () => ({ ok: false, status: 403, headers: hdr({}), json: async () => ({ message: 'You have exceeded a secondary rate limit.' }) });
     await expect(new GitHub('t', f).login()).rejects.toBeInstanceOf(RateLimitError);
   });
-  // @req FR:reactor/queue/trust.limit.reset
+  // @req FR:reactor/github-connection/limit.stop.reset
   it('reads Retry-After as an HTTP date and never reports a time before now', async () => {
     const at = new Date(Date.now() + 120_000).toUTCString();
     const f: Fetch = async () => ({ ok: false, status: 429, headers: hdr({ 'retry-after': at }), json: async () => ({}) });
@@ -312,7 +311,7 @@ describe('readFactsLight', () => {
     const past: Fetch = async () => ({ ok: false, status: 429, headers: hdr({ 'x-ratelimit-reset': '1' }), json: async () => ({}) });
     expect((await new GitHub('t', past).login().catch((x) => x)).resetAt.getTime()).toBeGreaterThanOrEqual(Date.now() - 50);
   });
-  // @req FR:reactor/queue/arch.read.retry
+  // @req FR:reactor/github-connection/read.retry
   it('retries a 503 and gives up after two retries', async () => {
     let n = 0;
     const f: Fetch = async () => { n++; return { ok: false, status: 503, headers: hdr({}), json: async () => ({}) }; };
@@ -336,7 +335,7 @@ describe('long lists', () => {
     };
     return { f, bodies };
   };
-  // @req FR:reactor/queue/arch.read.window
+  // @req FR:reactor/github-connection/read.window
   it('reads a list past its first window and keeps its order', async () => {
     const { f, bodies } = long();
     const facts = (await new GitHub('t', f).hydrate(['N1'])).get('https://github.com/o/r/pull/1')!;
@@ -345,18 +344,18 @@ describe('long lists', () => {
     expect(bodies.some((q) => q.includes('before: "c1"'))).toBe(true);
     expect(bodies.some((q) => q.includes('after: "f1"'))).toBe(true);
   });
-  // @req FR:reactor/queue/arch.read.window.search
+  // @req FR:reactor/github-connection/read.window.search
   it('says so when a GraphQL search runs past the most it reads', async () => {
     const page = Array.from({ length: 10 }, (_, i) => node(i + 1, { id: 'N' }));
     const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: { search: { pageInfo: { hasNextPage: true, endCursor: 'x' }, nodes: page } } }) });
     await expect(new GitHub('t', f).search('q')).rejects.toThrow('More than 500');
   });
-  // @req FR:reactor/queue/arch.read.window
+  // @req FR:reactor/github-connection/read.window
   it('fails with a message when a list page cannot be read', async () => {
     const f: Fetch = async (_u, init) => ({ ok: true, status: 200, json: async () => (JSON.parse(init.body!).query.includes('node(id:') ? { errors: [{ message: 'boom' }] } : { data: { nodes: [node(1, { id: 'N1', files: { pageInfo: info(true, 'f1'), nodes: [] } })] } }) });
     await expect(new GitHub('t', f).hydrate(['N1'])).rejects.toThrow('GitHub read failed: boom');
   });
-  // @req FR:reactor/queue/arch.read.window.search
+  // @req FR:reactor/github-connection/read.window.search
   it('says so when one search matches more than GitHub returns', async () => {
     const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ total_count: 1001, items: [] }) });
     await expect(new GitHub('t', f).searchLight('q')).rejects.toThrow('More than 1000');

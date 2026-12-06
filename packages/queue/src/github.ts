@@ -5,14 +5,13 @@ import { execFile } from 'node:child_process';
 import type { PrCheck, PrComment, QueueFacts, PrThread } from './schema';
 
 /**
- * @req FR:reactor/queue/arch.fetch
  */
 export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; headers?: { get(name: string): string | null }; json(): Promise<unknown> }>;
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 /**
  * GitHub says no more reads until `resetAt`. Never retried.
- * @req FR:reactor/queue/trust.limit
+ * @req FR:reactor/github-connection/limit.stop
  */
 export class RateLimitError extends Error {
   constructor(readonly resetAt: Date) { super(`GitHub rate limit reached. Retry at ${hhmm(resetAt)}.`); }
@@ -25,9 +24,9 @@ export const runGh: RunGh = (args) => new Promise((ok, fail) => {
 
 /**
  * `GITHUB_TOKEN`, then `gh auth token`; a clear message when there is none.
- * @req FR:reactor/queue/trust.auth
- * @req FR:reactor/queue/trust.auth.private
- * @req FR:reactor/queue/trust.auth.missing
+ * @req FR:reactor/github-connection/auth.token
+ * @req FR:reactor/github-connection/auth.token.private
+ * @req FR:reactor/github-connection/auth.token.missing
  */
 export async function getToken(env: NodeJS.ProcessEnv = process.env, gh: RunGh = runGh): Promise<string> {
   if (env.GITHUB_TOKEN?.trim()) return env.GITHUB_TOKEN.trim();
@@ -39,7 +38,7 @@ export async function getToken(env: NodeJS.ProcessEnv = process.env, gh: RunGh =
 const PAGE = 10;
 /**
  * Statuses worth another try. A rate limit is never one of them.
- * @req FR:reactor/queue/trust.limit.retry
+ * @req FR:reactor/github-connection/limit.stop.retry
  */
 const RETRY_STATUS = new Set([502, 503, 504]);
 const MAX_PRS = 500;
@@ -116,13 +115,13 @@ export function statusesOf(list: Node[]): PrCheck[] {
 
 /**
  * Status 429, or 403 with no quota left or a `Retry-After`, is a rate limit.
- * @req FR:reactor/queue/arch.read.limit.signal
+ * @req FR:reactor/github-connection/limit.signal
  */
 const isRateLimit = (status: number, h: (n: string) => string | null): boolean => status === 429 || (status === 403 && (h('x-ratelimit-remaining') === '0' || !!h('retry-after')));
 
 /**
  * A 403 whose body names a secondary (abuse) rate limit, which GitHub may send with no rate-limit headers.
- * @req FR:reactor/queue/arch.read.limit.signal
+ * @req FR:reactor/github-connection/limit.signal
  */
 const secondaryLimit = async (res: { ok: boolean; status: number; json(): Promise<unknown> }): Promise<boolean> => {
   if (res.status !== 403) return false;
@@ -131,7 +130,7 @@ const secondaryLimit = async (res: { ok: boolean; status: number; json(): Promis
 
 /**
  * A GraphQL answer that carries a rate limit error is a rate limit.
- * @req FR:reactor/queue/arch.read.limit.signal
+ * @req FR:reactor/github-connection/limit.signal
  */
 const graphqlLimited = (r: Node): boolean => !!r?.errors?.some((e: Node) => e.type === 'RATE_LIMITED' || /rate limit/i.test(String(e.message ?? '')));
 
@@ -140,10 +139,10 @@ export type EtagCache = Map<string, { etag: string; json: unknown }>;
 const MAX_ETAGS = 5000;
 
 /**
- * @req FR:reactor/queue/arch.read.retry
- * @req FR:reactor/queue/arch.read.cond
- * @req FR:reactor/queue/arch.read.cond.reuse
- * @req FR:reactor/queue/trust.limit
+ * @req FR:reactor/github-connection/read.retry
+ * @req FR:reactor/github-connection/read.cond
+ * @req FR:reactor/github-connection/read.cond.reuse
+ * @req FR:reactor/github-connection/limit.stop
  */
 export class GitHub {
   constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map()) {}
@@ -176,7 +175,7 @@ export class GitHub {
 
   /**
    * Keep one answer with its ETag; the oldest entry goes when the store is full.
-   * @req FR:reactor/queue/arch.read.cond.store
+   * @req FR:reactor/github-connection/read.cond.store
    */
   private remember(url: string, entry: { etag: string; json: unknown }): void {
     this.etags.delete(url);
@@ -186,7 +185,7 @@ export class GitHub {
 
   /**
    * The reset time from `Retry-After` (seconds or an HTTP date) or `X-RateLimit-Reset` (epoch seconds), never before now; a quarter hour when neither is sent.
-   * @req FR:reactor/queue/trust.limit.reset
+   * @req FR:reactor/github-connection/limit.stop.reset
    */
   private limited(h: (n: string) => string | null): RateLimitError {
     const now = Date.now();
@@ -204,8 +203,8 @@ export class GitHub {
 
   /**
    * One search, paged past 50.
-   * @req FR:reactor/queue/arch.read.page
-   * @req FR:reactor/queue/arch.read.window.search
+   * @req FR:reactor/github-connection/read.page
+   * @req FR:reactor/github-connection/read.window.search
    */
   async search(q: string): Promise<QueueFacts[]> {
     const out: QueueFacts[] = [];
@@ -227,9 +226,9 @@ export class GitHub {
 
   /**
    * One search through REST, 100 a page, one request at a time. Basic facts only.
-   * @req FR:reactor/queue/arch.read.light
-   * @req FR:reactor/queue/arch.read.page.serial
-   * @req FR:reactor/queue/arch.read.window.search
+   * @req FR:reactor/github-connection/read.light
+   * @req FR:reactor/github-connection/read.page.serial
+   * @req FR:reactor/github-connection/read.window.search
    */
   async searchLight(q: string): Promise<LightPr[]> {
     const url = (page: number) => `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=100&page=${page}`;
@@ -242,7 +241,7 @@ export class GitHub {
     return [first, ...rest].flatMap((r) => (r.items ?? []) as Node[]).filter((i) => i.pull_request).map(lightOf);
   }
 
-  /** Head, requested reviewers, mergeable state, and reviews for one PR. @req FR:reactor/queue/arch.read.light */
+  /** Head, requested reviewers, mergeable state, and reviews for one PR. @req FR:reactor/github-connection/read.light */
   async detail(f: LightPr): Promise<QueueFacts> {
     const base = `https://api.github.com/repos/${f.repo}/pulls/${f.number}`;
     const [pr, reviews] = (await Promise.all([this.call(base), this.call(`${base}/reviews?per_page=100`)])) as [Node, Node[]];
@@ -256,7 +255,7 @@ export class GitHub {
 
   /**
    * Read each list of a PR node past its first window, so a long review history, thread list, comment list, or file list is never cut.
-   * @req FR:reactor/queue/arch.read.window
+   * @req FR:reactor/github-connection/read.window
    */
   private async complete(n: Node): Promise<void> {
     for (const name of Object.keys(LISTS) as ListName[]) {
@@ -275,7 +274,7 @@ export class GitHub {
     }
   }
 
-  /** Full facts (threads, comments, files, pending review) for PRs by node id, 20 a call. @req FR:reactor/queue/arch.read.light */
+  /** Full facts (threads, comments, files, pending review) for PRs by node id, 20 a call. @req FR:reactor/github-connection/read.light */
   async hydrate(ids: string[]): Promise<Map<string, QueueFacts>> {
     const out = new Map<string, QueueFacts>();
     const batches: string[][] = [];
@@ -287,7 +286,7 @@ export class GitHub {
     return out;
   }
 
-  /** CI for one head, read apart from the search: all check-run pages, then commit statuses. @req FR:reactor/queue/arch.read.ci */
+  /** CI for one head, read apart from the search: all check-run pages, then commit statuses. @req FR:reactor/github-connection/read.ci */
   async checks(repo: string, sha: string): Promise<PrCheck[]> {
     if (!sha) return [];
     const runs: Node[] = [];
@@ -303,7 +302,7 @@ export class GitHub {
 
 /**
  * Queries for the owner's concern: authored, review-requested, and every PR in the owners' repos.
- * @req FR:reactor/queue/arch.read.light.scope
+ * @req FR:reactor/github-connection/read.light.scope
  */
 export const queriesFor = (user: string, owners: string[]): string[] => {
   const scope = owners.map((o) => ` user:${o}`).join('');
@@ -342,9 +341,9 @@ const rethrowLimit = <T>(fallback: T) => (e: unknown): T => { if (e instanceof R
 /**
  * The light read: REST for every PR, then threads, comments, files, and CI only for PRs `keep` passes.
  * A PR kept out stays in the list as light facts, so the hidden count holds.
- * @req FR:reactor/queue/arch.read.light
- * @req FR:reactor/queue/arch.read.light.detail
- * @req FR:reactor/queue/arch.read.light.degrade
+ * @req FR:reactor/github-connection/read.light
+ * @req FR:reactor/github-connection/read.light.detail
+ * @req FR:reactor/github-connection/read.light.degrade
  * @req FR:reactor/queue/hidden.unread
  */
 export async function readFactsLight(gh: GitHub, user: string, owners: string[], keep: (f: QueueFacts) => boolean): Promise<QueueFacts[]> {

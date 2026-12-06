@@ -11,18 +11,18 @@ export interface RunningHost { server: Server; port: number; origin: string; clo
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png' };
 
-/** Pages load only from the host itself, plus fonts the build inlines as data: URLs. @req FR:reactor/app/private.csp */
+/** Pages load only from the host itself, plus fonts the build inlines as data: URLs. @req FR:reactor/app/host.csp */
 export const CSP = "default-src 'self'; font-src 'self' data:";
 
 /**
- * @req FR:reactor/app/private.loopback
- * @req FR:reactor/app/fresh.@http
+ * @req FR:reactor/queue-feed/private.loopback
+ * @req FR:reactor/queue-feed/fresh.@http
  */
 export async function startHost({ store, port = 0, staticDir }: { store: Store; port?: number; staticDir?: string }): Promise<RunningHost> {
   let own = new Set<string>();
   const server = createServer(async (req, res) => {
     const isOwn = (h: string) => own.has(h);
-    // Every route, static files too, answers only to the host's own address. @req FR:reactor/app/private.origin
+    // Every route, static files too, answers only to the host's own address. @req FR:reactor/queue-feed/private.origin
     if (!sameOrigin(req, isOwn)) { res.writeHead(403).end(); return; }
     if (await handleApi(req, res, store, isOwn)) return;
     if (!staticDir) { res.writeHead(404).end(); return; }
@@ -33,7 +33,7 @@ export async function startHost({ store, port = 0, staticDir }: { store: Store; 
     res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP });
     createReadStream(file).on('error', () => res.destroy()).pipe(res);
   });
-  // `127.0.0.1` binds loopback only. @req FR:reactor/app/private.loopback
+  // `127.0.0.1` binds loopback only. @req FR:reactor/queue-feed/private.loopback
   await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok));
   const bound = (server.address() as { port: number }).port;
   own = new Set([`127.0.0.1:${bound}`, `localhost:${bound}`]);

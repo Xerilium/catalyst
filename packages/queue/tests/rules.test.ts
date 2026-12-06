@@ -5,12 +5,12 @@ import { HEAD, NOW, ctx, policy, pr } from './helpers';
 const AP = 'Status: 🤖 Autopilot';
 
 describe('groupOf', () => {
-  // @req FR:reactor/queue/mine.group.processing
+  // @req FR:reactor/queue/mine.scope.processing
   it('own Autopilot PR is processing', () => expect(groupOf(pr({ labels: [AP] }), ctx())).toBe('processing'));
-  // @req FR:reactor/queue/mine.group
-  // @req FR:reactor/queue/mine.group.pending
+  // @req FR:reactor/queue/mine.scope
+  // @req FR:reactor/queue/mine.scope.pending
   it('own plain PR is pending', () => expect(groupOf(pr(), ctx())).toBe('pending'));
-  // @req FR:reactor/queue/mine.group.paused
+  // @req FR:reactor/queue/mine.scope.paused
   it('own Paused PR is paused', () => expect(groupOf(pr({ labels: ['Status: ⏸️ Paused'] }), ctx())).toBe('paused'));
   it("others' PR in the owner's repos waits on the owner", () => expect(groupOf(pr({ author: 'dev', repo: 'owner/app', url: 'https://github.com/owner/app/pull/9' }), ctx())).toBe('waiting'));
   it("others' PR in a stranger's repo is none unless requested", () => {
@@ -21,11 +21,11 @@ describe('groupOf', () => {
     const reviews = [{ author: 'owner', state: 'APPROVED' }, { author: 'owner', state: 'COMMENTED', body: '🤖 [AI] re-reviewed' }];
     expect(groupOf(pr({ author: 'dev', requested: ['owner'], reviews }), ctx())).toBeNull();
   });
-  // @req FR:reactor/queue/mine.group.waiting.approved
+  // @req FR:reactor/queue/mine.scope.waiting.approved
   it('an approved PR is not waiting', () => expect(groupOf(pr({ author: 'dev', requested: ['owner'], reviews: [{ author: 'owner', state: 'APPROVED' }] }), ctx())).toBeNull());
-  // @req FR:reactor/queue/mine.group.exclude
+  // @req FR:reactor/queue/mine.scope.exclude
   it('excluded PRs are none', () => expect(groupOf(pr({ number: 7, repo: 'owner/x' }), ctx({ policy: { exclude: ['owner/x#7'] } }))).toBeNull());
-  // @req FR:reactor/queue/mine.group.exclude.repo
+  // @req FR:reactor/queue/mine.scope.exclude.repo
   it('a bare #n names no repo and excludes nothing', () => {
     expect(excluded(pr({ number: 7, repo: 'owner/x' }), ['#7', '7'])).toBe(false);
     expect(excluded(pr({ number: 7, repo: 'owner/y' }), ['owner/x#7'])).toBe(false);
@@ -35,7 +35,6 @@ describe('groupOf', () => {
 });
 
 // @req FR:reactor/queue/mine.state
-// @req FR:reactor/queue/arch.pure
 describe('stateOf', () => {
   // @req FR:reactor/queue/mine.state.me
   it('Needs attention label is mine', () => expect(stateOf(pr({ labels: ['Needs: Attention'] }), ctx())).toMatchObject({ owner: 'me' }));

@@ -54,16 +54,13 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx): QueueList {
     if (!group) continue;
     const st = stateOf(pr, ctx);
     if (st.stalled) stalled++;
-    // @req FR:reactor/queue/mine.autopilot
     if (group === 'processing' && same(pr.author, ctx.user)) continue;
-    // @req FR:reactor/queue/mine.other
     if (st.owner === 'reviewer') continue;
     const next = nextActionOf(pr, ctx, group);
     // @req FR:reactor/queue/list.action
     const action: Action | null = next ?? (st.owner === 'me' ? 'decide' : null);
-    // The label alone names no ask: hide it until an agent writes one. @req FR:reactor/queue/mine.ask
+    // The label alone names no ask: hide it until an agent writes one.
     if (st.noAsk) continue;
-    // @req FR:reactor/queue/mine.owner
     if (!action) continue;
     // @req FR:reactor/queue/mine.reviewed
     if (!reviewedAtHead(pr, ctx)) continue;

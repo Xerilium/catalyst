@@ -12,7 +12,7 @@ let trusted = '';
 
 /**
  * Only `https://github.com/` addresses open, in the default browser; the window opens no other.
- * @req FR:reactor/app/open.bridge.allow
+ * @req FR:reactor/app/host.bridge.allow
  */
 function sendLinksToBrowser(win: BrowserWindow) {
   win.webContents.setWindowOpenHandler(({ url }) => { if (allowedExternal(url)) void shell.openExternal(url); return { action: 'deny' }; });
@@ -20,7 +20,7 @@ function sendLinksToBrowser(win: BrowserWindow) {
 
 /**
  * The window never leaves the host's own address, by navigation or redirect.
- * @req FR:reactor/app/open.navigate
+ * @req FR:reactor/app/host.navigate
  */
 function pinToOrigin(win: BrowserWindow, origin: string) {
   const guard = (e: { preventDefault(): void }, url: string) => { if (!allowedNavigation(url, origin)) e.preventDefault(); };
@@ -30,7 +30,7 @@ function pinToOrigin(win: BrowserWindow, origin: string) {
 
 /**
  * The page title ends in `(n)`; that one number becomes the dock badge.
- * @req FR:reactor/app/open.badge
+ * @req FR:reactor/app/host.badge
  */
 function badgeFromTitle(win: BrowserWindow) {
   win.on('page-title-updated', (_e, title) => { app.setBadgeCount(badgeOf(title)); });
@@ -38,7 +38,7 @@ function badgeFromTitle(win: BrowserWindow) {
 
 /**
  * A second launch focuses the one window.
- * @req FR:reactor/app/open.single
+ * @req FR:reactor/app/host.single
  */
 function focusExistingWindow() {
   const [w] = BrowserWindow.getAllWindows();
@@ -47,7 +47,7 @@ function focusExistingWindow() {
 
 /**
  * Starts the host and opens the one window on it.
- * @req FR:reactor/app/open.window
+ * @req FR:reactor/app/host.window
  */
 async function open() {
   const host = await startHost({ store: hostStore(), staticDir: join(__dirname, '..', 'renderer') });

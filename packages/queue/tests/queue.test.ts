@@ -29,11 +29,8 @@ describe('reviewed gate', () => {
 });
 
 describe('gate', () => {
-  // @req FR:reactor/queue/mine.autopilot
   it("drops the owner's own Autopilot PR", () => expect(buildQueue([pr({ labels: [AP] })], ctx()).rows).toEqual([]));
-  // @req FR:reactor/queue/mine.owner
   it('drops a PR with no action and no ask', () => expect(buildQueue([pr({ draft: true })], ctx()).rows).toEqual([]));
-  // @req FR:reactor/queue/mine.other
   it('drops a PR another person holds', () => expect(buildQueue([pr({ requested: ['dev'] })], ctx()).rows).toEqual([]));
   // @req FR:reactor/queue/list.action
   it('keeps one action per PR', () => {
@@ -41,7 +38,6 @@ describe('gate', () => {
     expect(l.rows).toHaveLength(1);
     expect(l.rows[0]).toMatchObject({ action: 'autopilot', minutes: 1, reason: 'Agent review clean. No open threads.' });
   });
-  // @req FR:reactor/queue/mine.ask
   it('hides the attention label until an agent writes the ask', () => {
     const l = buildQueue([pr({ draft: true, labels: ['Needs: Attention'] })], ctx());
     expect(l.rows).toEqual([]);

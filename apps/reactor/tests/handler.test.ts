@@ -21,7 +21,7 @@ const raw = (h: RunningHost, headers: Record<string, string>) => new Promise<num
 const url = (h: RunningHost, p: string) => `http://127.0.0.1:${h.port}${p}`;
 
 describe('host', () => {
-  // @req FR:reactor/app/private.csp
+  // @req FR:reactor/app/host.csp
   it('serves the page with a policy that allows its own files and data: fonts', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'reactor-page-'));
     writeFileSync(join(dir, 'index.html'), '<!doctype html>');
@@ -31,14 +31,14 @@ describe('host', () => {
     expect(policy).toContain("default-src 'self'");
     expect(policy).toContain("font-src 'self' data:");
   });
-  // @req FR:reactor/app/private.loopback
-  // @req FR:reactor/app/fresh.@http
-  // @req FR:reactor/app/fresh.@http.queue
+  // @req FR:reactor/queue-feed/private.loopback
+  // @req FR:reactor/queue-feed/fresh.@http
+  // @req FR:reactor/queue-feed/fresh.@http.queue
   it('listens on the loopback address only', async () => {
     const h = await start();
     expect((h.server.address() as AddressInfo).address).toBe('127.0.0.1');
   });
-  // @req FR:reactor/app/fresh.output
+  // @req FR:reactor/queue-feed/fresh.output
   it('serves the queue as JSON', async () => {
     const h = await start();
     const res = await fetch(url(h, '/api/queue'));
@@ -46,14 +46,14 @@ describe('host', () => {
     expect(res.headers.get('content-type')).toMatch(/application\/json/);
     expect(await res.json()).toEqual(golden);
   });
-  // @req FR:reactor/app/fresh.error
+  // @req FR:reactor/queue-feed/fresh.error
   it('answers a failed first read with 502 and the readable message', async () => {
     const h = await start(async () => { throw new Error('No GitHub token. Set GITHUB_TOKEN or run `gh auth login`.'); });
     const res = await fetch(url(h, '/api/queue'));
     expect(res.status).toBe(502);
     expect((await res.json() as { message: string }).message).toContain('gh auth login');
   });
-  // @req FR:reactor/app/fresh.@http.refresh
+  // @req FR:reactor/queue-feed/fresh.@http.refresh
   it('refreshes on POST /api/refresh and says 204', async () => {
     let n = 0;
     const h = await start(async () => { n++; return golden; });
@@ -62,7 +62,7 @@ describe('host', () => {
     expect(res.status).toBe(204);
     expect(n).toBe(2);
   });
-  // @req FR:reactor/app/private.origin
+  // @req FR:reactor/queue-feed/private.origin
   it('rejects a foreign Host header', async () => {
     const h = await start();
     expect(await raw(h, { Host: 'evil.example' })).toBe(403);
@@ -77,21 +77,21 @@ describe('host', () => {
     const res = await fetch(url(h, '/api/queue'), { headers: { Origin: `http://127.0.0.1:${h.port}` } });
     expect(res.status).toBe(200);
   });
-  // @req FR:reactor/app/private.write
+  // @req FR:reactor/queue-feed/private.write
   it('has no route that writes to GitHub', async () => {
     const h = await start();
     for (const m of ['PUT', 'PATCH', 'DELETE']) expect((await fetch(url(h, '/api/queue'), { method: m })).status).toBe(405);
     expect((await fetch(url(h, '/api/merge'), { method: 'POST' })).status).toBe(404);
   });
-  // @req FR:reactor/app/private.token
-  // @req FR:reactor/queue/trust.auth.private
+  // @req FR:reactor/queue-feed/private.token
+  // @req FR:reactor/github-connection/auth.token.private
   it('never puts a token in a response', async () => {
     const h = await start();
     const res = await fetch(url(h, '/api/queue'));
     expect(JSON.stringify([...res.headers]) + (await res.text())).not.toMatch(/token|authorization/i);
   });
-  // @req FR:reactor/app/fresh.@http.events
-  // @req FR:reactor/app/fresh.events
+  // @req FR:reactor/queue-feed/fresh.@http.events
+  // @req FR:reactor/queue-feed/fresh.events
   it('streams a change event after a refresh that changes the list', async () => {
     const lists = [golden, { ...golden, rows: golden.rows.slice(1) }];
     const h = await start(async () => lists.shift() ?? golden);
