@@ -178,7 +178,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 
 ### Phase 7: Reconcile
 
-Run `npx catalyst pr {pr-number}` to update labels/assignees
+Run `npx catalyst pr {pr-number} --skip-merge` to update labels/assignees (plain `catalyst pr` merges Autopilot PRs; never run it here)
 
 ## CLI Reference
 

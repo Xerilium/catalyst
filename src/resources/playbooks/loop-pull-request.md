@@ -89,7 +89,7 @@ Each flagged item MUST name what the AI was uncertain about or disagreed with, i
 
 ### Phase 5: Summary
 
-Before the summary: Run `npx catalyst pr {pr-number}`
+Before the summary: Run `npx catalyst pr {pr-number} --skip-merge` (plain `catalyst pr` merges Autopilot PRs; never run it here)
 
 Then, if the PR has the `Needs: PR loop 🔁` label and the loop did not end blocked: remove the label, then Run `npx catalyst pr {pr-number}` once more so an Autopilot PR can merge. If the loop ended blocked, leave the label and skip this run.
 
