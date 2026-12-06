@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
@@ -21,6 +22,33 @@ describe('diskCache', () => {
     for (const b of bad) { mkdirSync(join(dir, 'sub'), { recursive: true }); writeFileSync(cacheFile(env), JSON.stringify(b)); expect(diskCache(env).seed, JSON.stringify(b)).toBeUndefined(); }
     writeFileSync(cacheFile(env), '{not json');
     expect(diskCache(env).seed).toBeUndefined();
+  });
+  // @req FR:reactor/queue-feed/fresh.cache.disk.shape
+  // @req FR:reactor/queue/list.action.set
+  it('ignores a saved list with an action outside the allowed set', () => {
+    const row = { url: 'u', repo: 'o/r', number: 1, title: 't', action: 'approve', reason: 'r', minutes: 3, project: 'o' };
+    mkdirSync(join(dir, 'sub'), { recursive: true });
+    writeFileSync(cacheFile(env), JSON.stringify({ ...list, rows: [{ ...row, action: 'merge' }] }));
+    expect(diskCache(env).seed).toBeUndefined();
+    writeFileSync(cacheFile(env), JSON.stringify({ ...list, rows: [row] }));
+    expect(diskCache(env).seed?.rows).toHaveLength(1);
+  });
+  // @req FR:reactor/queue-feed/fresh.cache.disk.atomic.clean
+  it('removes temp files an earlier run left, and the temp file of a failed save', () => {
+    mkdirSync(join(dir, 'sub'), { recursive: true });
+    // A process that has exited, so its pid is free.
+    const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    writeFileSync(`${cacheFile(env)}.${dead}.tmp`, 'part');
+    writeFileSync(join(dir, 'sub', 'other.tmp'), 'keep');
+    const c = diskCache(env);
+    expect(readdirSync(join(dir, 'sub')).sort()).toEqual(['other.tmp', 'queue.json']);
+    // A save that cannot rename leaves nothing behind: the target is a directory.
+    const bad = { REACTOR_CACHE_FILE: join(dir, 'blocked') };
+    mkdirSync(join(dir, 'blocked'), { recursive: true });
+    expect(() => diskCache(bad).save(list)).toThrow();
+    expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    c.save(list);
+    rmSync(join(dir, 'sub', 'other.tmp'));
   });
   // @req FR:reactor/queue-feed/fresh.cache.disk.atomic
   it('writes through a temp file renamed into place, leaving no stray file', () => {

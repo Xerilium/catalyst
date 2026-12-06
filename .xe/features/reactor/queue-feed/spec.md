@@ -25,6 +25,8 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.@http.queue** (P1): `GET /api/queue`
   - **FR:fresh.@http.refresh** (P1): `POST /api/refresh`
     - **FR:fresh.@http.refresh.now** (P2): Host MUST read at once on this call, whatever the age of the queue, unless a rate limit holds
+    - **FR:fresh.@http.refresh.cap** (P2): Host MUST read for a manual refresh at most once every 10 seconds
+      - **FR:fresh.@http.refresh.cap.answer** (P2): Host MUST answer a refresh inside that time with status 204 and leave the queue as it is
   - **FR:fresh.@http.events** (P2): `GET /api/events`, a server-sent event stream
 - **FR:fresh.output** (P1): `GET /api/queue` answers with the queue (@req FR:reactor/queue/$queue-list)
 - **FR:fresh.cache** (P1): Host MUST answer from the last good queue and refresh it in the background
@@ -36,6 +38,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
     - **FR:fresh.cache.disk.token** (P2): The saved file MUST hold no token
     - **FR:fresh.cache.disk.shape** (P2): Host MUST ignore a saved file that is not a queue
     - **FR:fresh.cache.disk.atomic** (P2): Host MUST write the saved file atomically
+      - **FR:fresh.cache.disk.atomic.clean** (P2): Host MUST remove the temp file of a save that fails, and any temp file an earlier run left
 - **FR:fresh.limit** (P1): Host MUST keep serving the last good queue when GitHub rate limits a read
   - **FR:fresh.limit.time** (P1): Host MUST serve the reset time with that queue
   - **FR:fresh.limit.hold** (P1): Host MUST NOT read GitHub again before the reset time

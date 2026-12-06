@@ -24,10 +24,14 @@ export interface Store {
  * @req FR:reactor/queue-feed/fresh.limit
  * @req FR:reactor/queue-feed/fresh.limit.hold
  * @req FR:reactor/queue-feed/fresh.@http.refresh.now
+ * @req FR:reactor/queue-feed/fresh.@http.refresh.cap
+ * @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer
  */
-export function createStore({ read, ttlMs, now, seed, save }: { read: () => Promise<QueueList>; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void }): Store {
+export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0 }: { read: () => Promise<QueueList>; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
   let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;
   let inflight: Promise<QueueList> | undefined;
+  /** When the last read began. */
+  let readAt = Number.NEGATIVE_INFINITY;
   /** When the last read failed for a reason other than a rate limit; background reads wait one ttl after it. */
   let failedAt = Number.NEGATIVE_INFINITY;
   // A saved list that carries a reset time in the future keeps the hold across a restart.
@@ -42,6 +46,7 @@ export function createStore({ read, ttlMs, now, seed, save }: { read: () => Prom
     // Never read before the reset time.
     const k = limited();
     if (k) { if (last) return view(last.list); throw new Error(k.message); }
+    readAt = now();
     try {
       const list = await read();
       const wasLimited = !!limit;
@@ -71,7 +76,10 @@ export function createStore({ read, ttlMs, now, seed, save }: { read: () => Prom
       if (now() - last.at > ttlMs && now() - failedAt > ttlMs) run().catch(() => undefined);
       return view(last.list);
     },
-    refresh: run,
+    refresh() {
+      if (last && !inflight && now() - readAt < refreshCapMs) return Promise.resolve(view(last.list));
+      return run();
+    },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
     async idle() { await inflight?.catch(() => undefined); },
   };

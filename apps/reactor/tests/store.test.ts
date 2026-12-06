@@ -32,6 +32,21 @@ describe('store', () => {
     await s.get(); await s.refresh(); await s.refresh();
     expect(read).toHaveBeenCalledTimes(3);
   });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.cap
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer
+  it('reads on a manual refresh at most once per cap, answering from the last list inside it', async () => {
+    const c = clock();
+    let n = 0;
+    const read = vi.fn(async () => list(++n));
+    const s = createStore({ read, ttlMs: 1_000_000, now: c.now, refreshCapMs: 10_000 });
+    await s.get();
+    c.tick(9_999);
+    expect((await s.refresh()).rows).toHaveLength(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    c.tick(1);
+    expect((await s.refresh()).rows).toHaveLength(2);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
   it('fails the first read with the reset message when there is no list', async () => {
     const s = createStore({ read: async () => { throw Object.assign(new Error('GitHub rate limit reached. Retry at 14:05.'), { resetAt: new Date(60_000) }); }, ttlMs: 100, now: () => 0 });
     await expect(s.get()).rejects.toThrow('Retry at 14:05.');

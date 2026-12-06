@@ -23,3 +23,11 @@
 - **Why**: The feed is the app host's job and the connection is the reader's job. Each has one reason to change.
 - **Rejected**: One scenario of the app host for both. It was not something the owner does with the app.
 - **Evidence**: [PR 353](https://github.com/Xerilium/catalyst/pull/353) review.
+
+## A manual refresh has a 10 second floor, held by the host
+
+- **Decision**: The host reads for a manual refresh at most once every 10 seconds and answers sooner calls from the last queue.
+- **Date**: 2026-12-05
+- **Why**: Repeated clicks or a stuck client cannot burn the GitHub rate limit. The host owns the token and the limit, so it owns the cap.
+- **Rejected**: A cap in the page only. Any other client of `POST /api/refresh` would skip it.
+- **Evidence**: [PR 353](https://github.com/Xerilium/catalyst/pull/353) review.
