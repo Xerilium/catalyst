@@ -230,7 +230,7 @@ export abstract class ShellActionBase<TConfig extends ShellConfig>
           env,
           timeout,
           shell,
-          maxBuffer: 10 * 1024 * 1024 // 10MB buffer for stdout/stderr
+          maxBuffer: 64 * 1024 * 1024 // 64MB buffer for stdout/stderr
         },
         (error, stdout, stderr) => {
           if (error) {

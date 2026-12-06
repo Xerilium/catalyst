@@ -54,6 +54,7 @@ export function loadTrackedRollouts(root: string): Document[] {
     listed = execFileSync('git', ['ls-files', '--', '.xe/rollouts/rollout-*.md'], {
       cwd: root,
       encoding: 'utf-8',
+      maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
   } catch {

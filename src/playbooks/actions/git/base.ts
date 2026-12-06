@@ -25,6 +25,7 @@ import {
   GitHubPermissionError,
   GitHubRateLimitError,
   GitHubNetworkError,
+  GitHubOutputTooLargeError,
 } from './errors';
 import { CatalystError } from '@core/errors';
 import { LogManager } from '@core/logging';
@@ -163,6 +164,15 @@ export abstract class GitHubActionBase<TConfig, TResult>
       return new GitHubNetworkError(
         'GitHub CLI (gh) not found',
         'Install the GitHub CLI from https://cli.github.com and run: gh auth login',
+        error,
+      );
+    }
+
+    // Output larger than the buffer (spawnSync/execFileSync: ENOBUFS; exec: ERR_CHILD_PROCESS_STDIO_MAXBUFFER)
+    if (error.code === 'ENOBUFS' || error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' || message.includes('ENOBUFS')) {
+      return new GitHubOutputTooLargeError(
+        'GitHub CLI output exceeded the buffer limit (' + MAX_OUTPUT_BYTES / (1024 * 1024) + ' MB)',
+        'This is not a network problem. Reduce the data requested or report a Catalyst bug with the command that failed',
         error,
       );
     }
@@ -384,6 +394,8 @@ export abstract class GitHubActionBase<TConfig, TResult>
       return actionName + 'PermissionDenied';
     } else if (error instanceof GitHubRateLimitError) {
       return actionName + 'RateLimitExceeded';
+    } else if (error instanceof GitHubOutputTooLargeError) {
+      return actionName + 'OutputTooLarge';
     } else if (error instanceof GitHubNetworkError) {
       return actionName + 'NetworkError';
     } else {
