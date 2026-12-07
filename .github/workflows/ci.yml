@@ -34,7 +34,7 @@ jobs:
   # @req FR:devops-build/ci.verify
   verify:
     name: Verify
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     steps:
       - uses: actions/checkout@v4
 
@@ -61,7 +61,7 @@ jobs:
   # @req FR:devops-build/ci.test
   test:
     name: Test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     steps:
       - uses: actions/checkout@v4
 
@@ -111,7 +111,7 @@ jobs:
   # @req FR:devops-build/ci.lint
   lint:
     name: Lint (advisory)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     steps:
       - uses: actions/checkout@v4
 

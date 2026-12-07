@@ -77,7 +77,7 @@ permissions:
 jobs:
   validate:
     if: ${{ !inputs.smoke }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -141,7 +141,7 @@ jobs:
   # @req FR:devops-release/npm.smoke
   smoke:
     if: ${{ inputs.smoke }}
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, xe]
     steps:
       - uses: actions/setup-node@v4
         with:
