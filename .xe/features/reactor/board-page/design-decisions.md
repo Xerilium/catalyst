@@ -39,3 +39,11 @@
 - **Why**: Genesis components and the Fluent base are React. Code that stays inside the common React API also runs on Preact compat later.
 - **Rejected**: Preact 10. Genesis would need an adapter layer for every component.
 - **Evidence**: [React 19 release](https://react.dev/blog/2024/12/05/react-19); Genesis `core` peer dependencies.
+
+## The page builds on Genesis and Fluent UI
+
+- **Decision**: The page uses the Genesis `--gen-` values, `ThemeRegion` with the `genesis-light` and `genesis-dark` themes, and Fluent UI controls. It composes its own list row because Genesis ships none.
+- **Date**: 2026-12-07
+- **Why**: Genesis owns the look of every app. Own tokens and fonts drift from it, and Fluent UI is its control base.
+- **Rejected**: Own tokens, Inter fonts, and plain stand-ins for every control. They looked different from Genesis and doubled the work to keep both.
+- **Evidence**: Genesis `packages/ui` README and `design-runtime` spec.

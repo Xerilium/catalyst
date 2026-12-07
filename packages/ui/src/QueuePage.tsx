@@ -1,10 +1,10 @@
 /**
  * The queue page: PRs as one ordered list, a detail for the chosen PR, and the footer lines.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ACTION_WORD, words } from '@xerilium/catalyst-queue/strings';
-import { ListRow } from './genesis';
+import { ArrowClockwise16Regular, Badge, Button, ErrorBoundary, Link, ListRow, MessageBar, MessageBarActions, MessageBarBody, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { S, ageText, hiddenText, limitText, stalledText, stepText, unreadText } from './strings';
 import './page.css';
@@ -23,7 +23,7 @@ const TITLE_WORDS = 7;
 function LoadingNote({ status }: { status: LoadStatus }) {
   return (
     <>
-      <p className="gen-note" role="status">{status.step ? stepText(status.step) : S.loading}</p>
+      <p className="rx-note" role="status">{status.step ? stepText(status.step) : S.loading}</p>
       <OwnNote status={status} />
     </>
   );
@@ -34,7 +34,7 @@ function LoadingNote({ status }: { status: LoadStatus }) {
  * @req FR:reactor/board-page/state.loading.own
  */
 function OwnNote({ status }: { status: LoadStatus }) {
-  return status.ownOnly ? <p className="gen-note">{S.ownOnly}</p> : null;
+  return status.ownOnly ? <p className="rx-note">{S.ownOnly}</p> : null;
 }
 
 /**
@@ -43,9 +43,11 @@ function OwnNote({ status }: { status: LoadStatus }) {
  */
 function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="gen-note" role="alert">
-      <p>{message}</p>
-      <button type="button" className="gen-btn" onClick={onRetry}>{S.retry}</button>
+    <div className="rx-note" role="alert">
+      <MessageBar intent="error">
+        <MessageBarBody>{message}</MessageBarBody>
+        <MessageBarActions><Button size="small" onClick={onRetry}>{S.retry}</Button></MessageBarActions>
+      </MessageBar>
     </div>
   );
 }
@@ -55,7 +57,7 @@ function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void 
  * @req FR:reactor/board-page/state.limit
  */
 function LimitBanner({ until }: { until: string }) {
-  return <p className="gen-banner" role="status">{limitText(until)}</p>;
+  return <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{limitText(until)}</MessageBarBody></MessageBar></div>;
 }
 
 /**
@@ -63,16 +65,14 @@ function LimitBanner({ until }: { until: string }) {
  * @req FR:reactor/board-page/open.count
  * @req FR:reactor/board-page/state.age
  * @req FR:reactor/board-page/state.refresh
+ * @req FR:reactor/board-page/look.controls
  */
 function QueueHead({ count, ageMs, onRefresh }: { count: number; ageMs: number; onRefresh: () => void }) {
   return (
-    <div className="gen-head">
-      <h1>{S.title} <span className="gen-count">{count}</span></h1>
-      <span className="gen-age">{S.updated} {ageText(ageMs)}</span>
-      <button type="button" className="gen-btn gen-refresh" onClick={onRefresh}>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7" /><path d="M13 2.5v3h-3" /></svg>
-        {S.refresh}
-      </button>
+    <div className="rx-head">
+      <h1>{S.title} <span className="rx-count">{count}</span></h1>
+      <span className="rx-age">{S.updated} {ageText(ageMs)}</span>
+      <Button className="rx-refresh" icon={<ArrowClockwise16Regular />} onClick={onRefresh}>{S.refresh}</Button>
     </div>
   );
 }
@@ -88,10 +88,10 @@ function QueueRowItem({ row, rank, selected, host, onSelect }: { row: QueueRow; 
   return (
     <ListRow selected={selected} onSelect={onSelect}
       label={`${ACTION_WORD[row.action]} ${row.title}`}
-      lead={<span className="gen-rank">{String(rank).padStart(2, '0')}</span>}
-      title={<><span className="gen-action">{ACTION_WORD[row.action]}</span> <span className="gen-title">{words(row.title, TITLE_WORDS)}</span></>}
-      why={<><a href={row.url} onClick={(e) => { e.preventDefault(); host.open(row.url); }}>{ref(row)}</a> · <span className="gen-why-text">{row.reason}</span></>}
-      trail={<span className="gen-min">{row.minutes}<span aria-hidden="true">m</span><span className="gen-sr">{' '}{S.min}</span></span>} />
+      lead={<span className="rx-rank">{String(rank).padStart(2, '0')}</span>}
+      title={<><span className="rx-action">{ACTION_WORD[row.action]}</span> <span className="rx-title">{words(row.title, TITLE_WORDS)}</span></>}
+      why={<><Link href={row.url} onClick={(e) => { e.preventDefault(); host.open(row.url); }}>{ref(row)}</Link> · <span className="rx-why-text">{row.reason}</span></>}
+      trail={<Badge appearance="outline" shape="rounded" className="rx-min">{row.minutes}<span aria-hidden="true">m</span><span className="rx-sr">{' '}{S.min}</span></Badge>} />
   );
 }
 
@@ -105,10 +105,10 @@ function QueueRowItem({ row, rank, selected, host, onSelect }: { row: QueueRow; 
  */
 function QueueFooter({ list, host }: { list: QueueList; host: QueueHost }) {
   return (
-    <div className="gen-foot">
+    <div className="rx-foot">
       <span>{S.pendingLive}{' '}
         {list.pendingLive.length
-          ? list.pendingLive.map((u, i) => <span key={u}>{i > 0 && ', '}<a href={u} onClick={(e) => { e.preventDefault(); host.open(u); }}>{u.split('/').pop()}</a></span>)
+          ? list.pendingLive.map((u, i) => <span key={u}>{i > 0 && ', '}<Link href={u} onClick={(e) => { e.preventDefault(); host.open(u); }}>{u.split('/').pop()}</Link></span>)
           : S.none}
       </span>
       {list.stalled > 0 && <span>{stalledText(list.stalled)}</span>}
@@ -122,20 +122,20 @@ function QueueFooter({ list, host }: { list: QueueList; host: QueueHost }) {
  * The line shown when the queue has no rows.
  * @req FR:reactor/board-page/open.empty
  */
-const EmptyNote = () => <p className="gen-note">{S.empty}</p>;
+const EmptyNote = () => <p className="rx-note">{S.empty}</p>;
 
 /**
  * The chosen row: one primary button that opens the PR.
  */
 function Detail({ row, host }: { row: QueueRow; host: QueueHost }) {
   return (
-    <aside className="gen-pane" aria-label={S.details}>
-      <div className="gen-tk">
+    <aside className="rx-pane" aria-label={S.details}>
+      <div className="rx-tk">
         <div>
           <h2>{row.title}</h2>
-          <div className="gen-sub"><a href={row.url} onClick={(e) => { e.preventDefault(); host.open(row.url); }}>{ref(row)}</a></div>
+          <div className="rx-sub"><Link href={row.url} onClick={(e) => { e.preventDefault(); host.open(row.url); }}>{ref(row)}</Link></div>
         </div>
-        <button type="button" className="gen-btn gen-btn-primary" onClick={() => host.open(row.url)}>{ACTION_WORD[row.action]}</button>
+        <Button appearance="primary" onClick={() => host.open(row.url)}>{ACTION_WORD[row.action]}</Button>
       </div>
     </aside>
   );
@@ -147,7 +147,28 @@ function Detail({ row, host }: { row: QueueRow; host: QueueHost }) {
  * @req FR:reactor/github-connection/auth.token.private
  * @req FR:reactor/board-page/act.nomerge
  */
-export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () => number }) {
+export function QueuePage(props: { host: QueueHost; now?: () => number }) {
+  return (
+    <Region>
+      <ErrorBoundary><Board {...props} /></ErrorBoundary>
+    </Region>
+  );
+}
+
+/**
+ * The Genesis theme region, set from the `ui.theme` setting.
+ * @req FR:reactor/board-page/look.region
+ * @req FR:reactor/board-page/look.region.theme
+ */
+function Region({ children }: { children: ReactNode }) {
+  return <ThemeRegion themeId={useTheme()} className="rx-region">{children}</ThemeRegion>;
+}
+
+/**
+ * The page behind the region and the crash boundary.
+ * @req FR:reactor/board-page/state.crash
+ */
+function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }) {
   const [state, setState] = useState<Phase>({ phase: 'loading' });
   const [picked, setPicked] = useState<string | null>(null);
   const [, setTick] = useState(0);
@@ -187,12 +208,12 @@ export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () 
   const current = rows.find((r) => r.url === picked) ?? rows[0];
 
   return (
-    <div className="gen-page">
+    <div className="rx-page">
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
-      <section className="gen-list-col" aria-label={S.listLabel}>
+      <section className="rx-list-col" aria-label={S.listLabel}>
         <QueueHead count={all.length} ageMs={now() - Date.parse(state.list.at)} onRefresh={() => void host.act({ type: 'refresh' })} />
         {rows.length === 0 ? <><EmptyNote /><OwnNote status={status} /></> : (
-          <ol className="gen-rows" aria-label={S.listLabel}>
+          <ol className="rx-rows" aria-label={S.listLabel}>
             {rows.map((r) => <QueueRowItem key={r.url} row={r} rank={all.indexOf(r) + 1} selected={r.url === current?.url} host={host} onSelect={() => setPicked(r.url)} />)}
           </ol>
         )}

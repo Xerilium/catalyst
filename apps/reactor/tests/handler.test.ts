@@ -44,6 +44,13 @@ describe('host', () => {
     host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, staticDir: dir });
     const policy = (await fetch(url(host, '/'))).headers.get('content-security-policy');
     expect(policy).toBe(CSP);
+    // @req FR:reactor/app/host.csp.own
+    // @req FR:reactor/app/host.csp.fonts
+    // @req FR:reactor/app/host.csp.styles
+    // @req FR:reactor/app/host.csp.other
+    expect(CSP).toBe("default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'");
+    // @req FR:reactor/app/host.csp.scripts
+    expect(CSP).not.toMatch(/script-src|unsafe-eval/);
     expect(policy).toContain("default-src 'self'");
     expect(policy).toContain("font-src 'self' data:");
   });

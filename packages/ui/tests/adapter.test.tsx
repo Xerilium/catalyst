@@ -9,14 +9,19 @@ const read = (f: string) => readFileSync(join(src, f), 'utf8');
 
 describe('package rules', () => {
   const files = readdirSync(src).filter((f) => /\.tsx?$/.test(f));
-  it('only the adapter imports Genesis', () => {
-    for (const f of files.filter((x) => x !== 'genesis.tsx')) expect(read(f), f).not.toMatch(/@xerilium\/genesis-/);
+  it('only the adapter imports Genesis or Fluent UI', () => {
+    for (const f of files.filter((x) => x !== 'genesis.tsx')) expect(read(f), f).not.toMatch(/@xerilium\/genesis-|@fluentui\//);
   });
-  it('no source imports genesis-ui', () => {
-    for (const f of files) expect(read(f), f).not.toMatch(/genesis-ui/);
+  it('the adapter exports the Genesis and Fluent pieces the page uses', () => {
+    for (const name of ['ThemeRegion', 'useTheme', 'ErrorBoundary', 'Config', 'initI18n', 'resolveString', 'Button', 'Link', 'MessageBar', 'ListRow']) {
+      expect(adapter, name).toHaveProperty(name);
+    }
   });
-  it('holds a plain list row stand-in and nothing else', () => {
-    expect(Object.keys(adapter)).toEqual(['ListRow']);
+  // @req FR:reactor/app/host.genesis
+  it('loads the Genesis values once, from the adapter', () => {
+    expect(read('genesis.tsx')).toMatch(/import '@xerilium\/genesis-ui\/values\.css'/);
+  });
+  it('holds a list row composed of Fluent UI, because Genesis ships none', () => {
     const onSelect = vi.fn();
     render(<ul><adapter.ListRow selected onSelect={onSelect} label="Open PR 1" lead="1" title="Title" why="Why" trail="3 min" /></ul>);
     screen.getByRole('button', { name: 'Open PR 1' }).click();

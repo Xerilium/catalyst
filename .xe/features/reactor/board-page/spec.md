@@ -125,8 +125,9 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
   - **FR:state.loading.step** (P1): Page MUST show the step the host reports in the loading line
     - Steps: signing in, listing PRs for each owner (n of m), reading each PR (n of m), reading details
     - **FR:state.loading.step.poll** (P2): Page MUST ask the host for the step once a second while it loads
-  - **FR:state.loading.own** (P1): Page MUST say that only the owner's own repos are read, and how to add owners, when the host reports it
-    - Page MUST show that line in the loading, error, and empty states
+  - **FR:state.loading.own** (P1): Page MUST say that only the owner's own repos are read, when the host reports it
+    - **FR:state.loading.own.how** (P1): Page MUST say in that line how to add owners
+    - **FR:state.loading.own.states** (P1): Page MUST show that line in the loading, error, and empty states
 - **FR:state.limit** (P1): Page MUST show a banner when the queue carries a rate limit time
   - **FR:state.limit.text** (P1): Banner MUST read `Rate limited. Retry at HH:MM.`
   - **FR:state.limit.queue** (P1): Page MUST keep showing the queue below the banner
@@ -135,6 +136,7 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
 - **FR:state.refresh** (P2): Page MUST offer a refresh button that asks the host to refresh
 - **FR:state.age** (P2): Page MUST show when the queue was last read, with its relative age
+- **FR:state.crash** (P2): Page MUST show the Genesis error screen when it throws while it renders
 
 ### FR:keep: Keep my place
 
@@ -145,6 +147,18 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
 - **FR:keep.owner** (P1): Page MUST change an open or closed group only on the owner's own toggle
   - A refresh, a filter, or a PR change never changes it
 - **FR:keep.restore** (P1): Page MUST restore the saved state on the next start
+
+### FR:look: See the board in the Genesis look
+
+Project Maintainer needs the page to look like every Genesis app so that it follows their theme and reads the same in light and dark.
+
+- **FR:look.region** (P1): Page MUST render inside a Genesis theme region
+  - **FR:look.region.theme** (P1): Page MUST follow the `ui.theme` setting, with `auto` as the default
+- **FR:look.values** (P1): Page MUST take every color, font, space, radius, and motion value from the Genesis `--gen-` values
+  - **FR:look.values.none** (P1): Page MUST NOT declare a color or font family of its own
+  - **FR:look.values.known** (P2): Page MUST use only `--gen-` names that Genesis declares
+- **FR:look.controls** (P1): Page MUST build its buttons, links, and banners from Fluent UI components
+- **FR:look.words** (P2): Page MUST read every word from the active Genesis i18n catalog, with English as the base
 
 ## Data Model
 
@@ -165,4 +179,6 @@ None
 
 ## External Dependencies
 
-- Genesis components for the list row, through the adapter file
+- `@xerilium/genesis-ui` — values, themes, and the theme region, through the adapter file
+- `@xerilium/genesis-core` — config, errors, and i18n, through the adapter file
+- `@fluentui/react-components` — buttons, links, and banners

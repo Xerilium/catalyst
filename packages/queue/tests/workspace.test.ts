@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,14 +12,17 @@ describe('Genesis link', () => {
   const saved = process.env.GENESIS_DIR;
   afterEach(() => { if (saved === undefined) delete process.env.GENESIS_DIR; else process.env.GENESIS_DIR = saved; });
 
+  /** A folder that looks like a Genesis checkout: it holds packages/core. */
+  const checkout = () => { const d = mkdtempSync(join(tmpdir(), 'genesis-')); mkdirSync(join(d, 'packages', 'core'), { recursive: true }); return d; };
   it('links each Genesis dependency under GENESIS_DIR', () => {
-    process.env.GENESIS_DIR = '/g';
+    const dir = checkout();
+    process.env.GENESIS_DIR = dir;
     const deps = hook(manifest()).dependencies!;
-    expect(deps['@xerilium/genesis-core']).toBe('link:/g/packages/core');
+    expect(deps['@xerilium/genesis-core']).toBe(`link:${join(dir, 'packages', 'core')}`);
     expect(deps.react).toBe('^19.0.0');
   });
-  it('fails naming GENESIS_DIR when it is unset', () => {
-    delete process.env.GENESIS_DIR;
+  it('fails naming GENESIS_DIR when the checkout is not there', () => {
+    process.env.GENESIS_DIR = join(tmpdir(), 'no-genesis-here');
     expect(() => hook(manifest())).toThrow(/GENESIS_DIR/);
   });
   it('leaves a manifest without Genesis alone with no GENESIS_DIR', () => {
@@ -26,8 +30,10 @@ describe('Genesis link', () => {
     expect(() => hook({ dependencies: { react: '1' } })).not.toThrow();
   });
   it('manifests declare Genesis by version', () => {
-    const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
-    expect(pkg.dependencies['@xerilium/genesis-core']).toMatch(/^\d/);
+    for (const f of ['packages/queue', 'packages/ui', 'apps/reactor']) {
+      const pkg = JSON.parse(readFileSync(join(root, f, 'package.json'), 'utf8'));
+      for (const [n, v] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) if (n.startsWith('@xerilium/genesis-')) expect(v, `${f} ${n}`).toMatch(/^\d/);
+    }
   });
 });
 

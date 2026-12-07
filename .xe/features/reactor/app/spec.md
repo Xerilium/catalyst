@@ -39,6 +39,8 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   > - @req FR:reactor/queue-feed/fresh.@http
 - **FR:host.config** (P1): Shell MUST give the host its own folder as the start of the policy file search
   > - @req FR:reactor/queue-feed/fresh.config.walk
+- **FR:host.genesis** (P1): Window MUST load the Genesis values, config, and i18n before it mounts the page
+  - **FR:host.genesis.theme** (P1): Window MUST read the `ui.theme` setting from the address query, then the app default
 - **FR:host.single** (P2): Shell MUST open at most one window per user session
 - **FR:host.bridge** (P1): Shell MUST give the page a bridge with one call, `open(url)`
   - **FR:host.bridge.allow** (P1): Bridge MUST open only `https://github.com/` addresses, in the default browser
@@ -50,7 +52,13 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.isolation.node** (P1): Window MUST turn Node integration off
   - **FR:host.isolation.sandbox** (P1): Window MUST turn the sandbox on
 - **FR:host.navigate** (P1): Window MUST refuse navigation away from the host address
-- **FR:host.csp** (P2): Host MUST serve the page with a content policy that allows only the host's own files and `data:` fonts
+- **FR:host.csp** (P2): Host MUST serve the page with a content policy
+  - **FR:host.csp.own** (P2): Policy MUST allow the host's own files
+  - **FR:host.csp.fonts** (P2): Policy MUST allow `data:` fonts
+  - **FR:host.csp.styles** (P2): Policy MUST allow inline styles
+    - Fluent UI sets inline styles on its controls.
+  - **FR:host.csp.scripts** (P2): Policy MUST NOT allow inline scripts or `eval`
+  - **FR:host.csp.other** (P2): Policy MUST NOT allow any other source
 
 ## Data Model
 
@@ -63,3 +71,5 @@ None
 ## External Dependencies
 
 - Electron
+- `@xerilium/genesis-core` — config and i18n
+- `@xerilium/genesis-ui` — values and themes

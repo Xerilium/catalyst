@@ -1,9 +1,11 @@
 import type { ReadStep } from '@xerilium/catalyst-queue/schema';
+import { resolveString } from './genesis';
 
 /**
- * Every UI word in one locale. Row words (action, reason) come from the queue and its library strings.
+ * Every UI word in one locale, and the English catalog the app registers with Genesis i18n.
+ * Row words (action, reason) come from the queue and its library strings.
  */
-export const S = {
+export const EN = {
   title: 'Pull requests',
   listLabel: 'Do now, in order',
   empty: 'Nothing waits on you.',
@@ -16,30 +18,58 @@ export const S = {
   none: 'none',
   updated: 'Updated',
   min: 'min',
+  ageSeconds: '{{n}} s ago',
+  ageMinutes: '{{n}} min ago',
+  ageHours: '{{n}} h ago',
+  stepSignin: 'Signing in to GitHub…',
+  stepList: 'Listing PRs for {{owner}} ({{n}} of {{of}})…',
+  stepRead: 'Reading PR {{n}} of {{of}}…',
+  stepDetail: 'Reading comments, files, and checks of {{prs}}…',
+  limit: 'Rate limited. Retry at {{time}}.',
+  prOne: '{{n}} PR',
+  prMany: '{{n}} PRs',
+  stalled: '{{prs}} stalled with no agent.',
+  hidden: '{{prs}} not shown.',
+  unread: '{{prs}} could not be read.',
 } as const;
+
+type Key = keyof typeof EN;
+type Vars = Record<string, string | number>;
+
+const fill = (s: string, v: Vars = {}) => s.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(v[k] ?? ''));
+
+/**
+ * One word or line: the active Genesis catalog first, English when none is loaded.
+ * @req FR:reactor/board-page/look.words
+ */
+export const t = (key: Key, vars?: Vars): string => resolveString(`reactor.${key}`, vars) || fill(EN[key], vars);
+
+/** The plain words as properties, so `S.title` reads like the key. */
+type Plain = 'title' | 'listLabel' | 'empty' | 'loading' | 'retry' | 'ownOnly' | 'refresh' | 'details' | 'pendingLive' | 'none' | 'updated' | 'min';
+export const S = new Proxy({} as Record<Plain, string>, { get: (_, key: string) => t(key as Plain) });
 
 /** `12 s ago`, `3 min ago`, `2 h ago`. */
 export function ageText(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s} s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  return `${Math.floor(s / 3600)} h ago`;
+  if (s < 60) return t('ageSeconds', { n: s });
+  if (s < 3600) return t('ageMinutes', { n: Math.floor(s / 60) });
+  return t('ageHours', { n: Math.floor(s / 3600) });
 }
 
 /** The loading line for one read step. */
 export function stepText(s: ReadStep): string {
   switch (s.step) {
-    case 'signin': return 'Signing in to GitHub…';
-    case 'list': return `Listing PRs for ${s.owner} (${s.n} of ${s.of})…`;
-    case 'read': return `Reading PR ${s.n} of ${s.of}…`;
-    case 'detail': return `Reading comments, files, and checks of ${prs(s.of)}…`;
+    case 'signin': return t('stepSignin');
+    case 'list': return t('stepList', { owner: s.owner, n: s.n, of: s.of });
+    case 'read': return t('stepRead', { n: s.n, of: s.of });
+    case 'detail': return t('stepDetail', { prs: prs(s.of) });
   }
 }
 
 /** `Rate limited. Retry at 14:05.` in local time. */
-export const limitText = (iso: string) => { const d = new Date(iso); return `Rate limited. Retry at ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}.`; };
+export const limitText = (iso: string) => { const d = new Date(iso); return t('limit', { time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }); };
 
-export const prs = (n: number) => `${n} PR${n === 1 ? '' : 's'}`;
-export const stalledText = (n: number) => `${prs(n)} stalled with no agent.`;
-export const hiddenText = (n: number) => `${prs(n)} not shown.`;
-export const unreadText = (n: number) => `${prs(n)} could not be read.`;
+export const prs = (n: number) => t(n === 1 ? 'prOne' : 'prMany', { n });
+export const stalledText = (n: number) => t('stalled', { prs: prs(n) });
+export const hiddenText = (n: number) => t('hidden', { prs: prs(n) });
+export const unreadText = (n: number) => t('unread', { prs: prs(n) });

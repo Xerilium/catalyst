@@ -11,8 +11,13 @@ export interface RunningHost { server: Server; port: number; origin: string; clo
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png' };
 
-/** Pages load only from the host itself, plus fonts the build inlines as data: URLs. @req FR:reactor/app/host.csp */
-export const CSP = "default-src 'self'; font-src 'self' data:";
+/**
+ * Pages load only from the host itself, plus fonts the build inlines as data: URLs and the inline styles Fluent UI sets.
+ * Scripts stay on `default-src 'self'`.
+ * @req FR:reactor/app/host.csp
+ * @req FR:reactor/app/host.csp.scripts
+ */
+export const CSP = "default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'";
 
 /**
  * @req FR:reactor/queue-feed/private.loopback

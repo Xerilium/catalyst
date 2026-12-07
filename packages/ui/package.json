@@ -13,11 +13,15 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@xerilium/catalyst-queue": "workspace:*"
+    "@xerilium/catalyst-queue": "workspace:*",
+    "@xerilium/genesis-core": "0.1.0",
+    "@xerilium/genesis-ui": "0.1.0"
   },
   "peerDependencies": {
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "@fluentui/react-components": "^9.56.0",
+    "@fluentui/react-icons": "^2.0.270"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
@@ -32,6 +36,8 @@
     "react-dom": "^19.0.0",
     "typescript": "^5.9.3",
     "vite": "^7.0.0",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "@fluentui/react-components": "^9.74.1",
+    "@fluentui/react-icons": "^2.0.328"
   }
 }
