@@ -26,6 +26,7 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/fresh.@http.queue
  * @req FR:reactor/queue-feed/fresh.@http.refresh
  * @req FR:reactor/queue-feed/fresh.@http.events
+ * @req FR:reactor/queue-feed/fresh.@http.status
  * @req FR:reactor/queue-feed/fresh.output
  * @req FR:reactor/queue-feed/private.token
  * @req FR:reactor/queue-feed/fresh.events
@@ -46,6 +47,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   if (path === '/api/refresh') {
     if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
     try { await store.refresh(); res.writeHead(204).end(); } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.' }); }
+    return true;
+  }
+  if (path === '/api/status') {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    json(res, 200, store.status());
     return true;
   }
   if (path === '/api/events') {

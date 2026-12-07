@@ -1,3 +1,5 @@
+import type { ReadStep } from '@xerilium/catalyst-queue/schema';
+
 /**
  * Every UI word in one locale. Row words (action, reason) come from the queue and its library strings.
  */
@@ -7,6 +9,7 @@ export const S = {
   empty: 'Nothing waits on you.',
   loading: 'Loading pull requests…',
   retry: 'Try again',
+  ownOnly: 'Only your own repos are read. To add owners, create .xe/config/reactor.json with {"queue.owners":"org-a,org-b"}.',
   refresh: 'Refresh',
   details: 'Details',
   pendingLive: 'Pending live review:',
@@ -21,6 +24,16 @@ export function ageText(ms: number): string {
   if (s < 60) return `${s} s ago`;
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   return `${Math.floor(s / 3600)} h ago`;
+}
+
+/** The loading line for one read step. */
+export function stepText(s: ReadStep): string {
+  switch (s.step) {
+    case 'signin': return 'Signing in to GitHub…';
+    case 'list': return `Listing PRs for ${s.owner} (${s.n} of ${s.of})…`;
+    case 'read': return `Reading PR ${s.n} of ${s.of}…`;
+    case 'detail': return `Reading comments, files, and checks of ${prs(s.of)}…`;
+  }
 }
 
 /** `Rate limited. Retry at 14:05.` in local time. */

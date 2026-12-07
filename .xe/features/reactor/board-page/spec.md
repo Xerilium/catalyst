@@ -122,6 +122,11 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
 Project Maintainer needs to see what the page is doing so that a slow or failed read never looks like an empty board.
 
 - **FR:state.loading** (P2): Page MUST show a loading line until the first queue arrives
+  - **FR:state.loading.step** (P1): Page MUST show the step the host reports in the loading line
+    - Steps: signing in, listing PRs for each owner (n of m), reading each PR (n of m), reading details
+    - **FR:state.loading.step.poll** (P2): Page MUST ask the host for the step once a second while it loads
+  - **FR:state.loading.own** (P1): Page MUST say that only the owner's own repos are read, and how to add owners, when the host reports it
+    - Page MUST show that line in the loading, error, and empty states
 - **FR:state.limit** (P1): Page MUST show a banner when the queue carries a rate limit time
   - **FR:state.limit.text** (P1): Banner MUST read `Rate limited. Retry at HH:MM.`
   - **FR:state.limit.queue** (P1): Page MUST keep showing the queue below the banner
@@ -152,6 +157,7 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
   - `setAction` (function, optional) — Saves or clears the action of one PR
   - `setComment` (function, optional) — Saves or clears the comment of one PR
   - `state` (function, optional) — Reads and saves the page state of `FR:keep.save`
+  - `status` (function, optional) — Returns the read step and the own-repos flag (@req FR:reactor/queue-feed/fresh.@http.status)
 
 ## Architecture Constraints
 

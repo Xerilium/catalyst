@@ -33,6 +33,16 @@ export interface PrReport { state?: string; blocker?: string; nextAction?: strin
 export interface PrState { owner: Owner; login?: string; blocker: string; link: string; stalled: boolean; source: 'report' | 'rule'; /** The attention label with no written ask. */ noAsk?: boolean }
 
 /**
+ * What a read is doing now, for a caller that shows progress.
+ * @req FR:reactor/github-connection/step.report
+ */
+export type ReadStep =
+  | { step: 'signin' }
+  | { step: 'list'; owner: string; n: number; of: number }
+  | { step: 'read'; n: number; of: number }
+  | { step: 'detail'; of: number };
+
+/**
  * @req FR:reactor/queue/$queue-row
  */
 export interface QueueRow {

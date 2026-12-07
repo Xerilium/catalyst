@@ -2,7 +2,7 @@
  * GitHub read: token lookup, a paged PR search, and CI read apart from it. The token never leaves this module.
  */
 import { execFile } from 'node:child_process';
-import type { PrCheck, PrComment, QueueFacts, PrThread } from './schema';
+import type { PrCheck, PrComment, QueueFacts, PrThread, ReadStep } from './schema';
 
 /**
  */
@@ -313,6 +313,9 @@ export const queriesFor = (user: string, owners: string[]): string[] => {
   ];
 };
 
+/** The owner each query of `queriesFor` lists, in the same order. */
+const queryOwners = (user: string, owners: string[]): string[] => [user, user, ...(owners.length ? owners : [user])];
+
 /** A CI read that failed counts as running, never as passing or absent. */
 const UNKNOWN_CI: PrCheck[] = [{ name: 'CI read failed', state: 'pending' }];
 
@@ -345,16 +348,23 @@ const rethrowLimit = <T>(fallback: T) => (e: unknown): T => { if (e instanceof R
  * @req FR:reactor/github-connection/read.light.detail
  * @req FR:reactor/github-connection/read.light.degrade
  * @req FR:reactor/queue/hidden.unread
+ * @req FR:reactor/github-connection/step.report
+ * @req FR:reactor/github-connection/step.report.order
+ * @req FR:reactor/github-connection/step.report.none
  */
-export async function readFactsLight(gh: GitHub, user: string, owners: string[], keep: (f: QueueFacts) => boolean): Promise<QueueFacts[]> {
+export async function readFactsLight(gh: GitHub, user: string, owners: string[], keep: (f: QueueFacts) => boolean, onStep: (s: ReadStep) => void = () => undefined): Promise<QueueFacts[]> {
   const byUrl = new Map<string, LightPr>();
+  const queries = queriesFor(user, owners);
+  const who = queryOwners(user, owners);
   // One search at a time: GitHub allows 30 search requests a minute.
-  for (const q of queriesFor(user, owners)) for (const f of await gh.searchLight(q)) byUrl.set(f.url.toLowerCase(), f);
+  for (const [i, q] of queries.entries()) { onStep({ step: 'list', owner: who[i]!, n: i + 1, of: queries.length }); for (const f of await gh.searchLight(q)) byUrl.set(f.url.toLowerCase(), f); }
   const light = [...byUrl.values()];
   const detailed: LightPr[] = [];
+  let done = 0;
   // A head read that fails for any reason but a rate limit leaves that PR as light facts, so it counts as hidden and the queue still loads.
-  await pool(light, 8, async (f) => { detailed.push({ ...(await gh.detail(f).catch(rethrowLimit({ ...f, unread: true }))), nodeId: f.nodeId }); });
+  await pool(light, 8, async (f) => { onStep({ step: 'read', n: ++done, of: light.length }); detailed.push({ ...(await gh.detail(f).catch(rethrowLimit({ ...f, unread: true }))), nodeId: f.nodeId }); });
   const kept = detailed.filter(keep);
+  onStep({ step: 'detail', of: kept.length });
   // A rate limit stops the whole read, so the caller keeps its last good list and shows the reset time.
   const full = await gh.hydrate(kept.map((k) => k.nodeId));
   const out: QueueFacts[] = detailed.map((d) => {

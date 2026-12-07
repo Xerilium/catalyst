@@ -3,16 +3,25 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { loadPolicy, readQueue } from '@xerilium/catalyst-queue/read';
-import type { Action, QueueList } from '@xerilium/catalyst-queue/schema';
+import type { Action, QueueList, ReadStep } from '@xerilium/catalyst-queue/schema';
+import { plainError } from './plain';
 import { createStore, type Store } from './store';
 
-/** The policy file: `REACTOR_QUEUE_CONFIG`, else `~/.catalyst/queue.json` when it exists. */
-export function policyFile(env: NodeJS.ProcessEnv = process.env): string | undefined {
+/**
+ * The policy file: `REACTOR_QUEUE_CONFIG`, else the first `.xe/config/reactor.json` from the app's own folder up to the root.
+ * @req FR:reactor/queue-feed/fresh.config
+ * @req FR:reactor/queue-feed/fresh.config.walk
+ * @req FR:reactor/queue-feed/fresh.config.path
+ */
+export function policyFile(env: NodeJS.ProcessEnv, appDir: string): string | undefined {
   if (env.REACTOR_QUEUE_CONFIG) return env.REACTOR_QUEUE_CONFIG;
-  const f = join(homedir(), '.catalyst', 'queue.json');
-  return existsSync(f) ? f : undefined;
+  for (let dir = resolve(appDir); ; dir = dirname(dir)) {
+    const f = join(dir, '.xe', 'config', 'reactor.json');
+    if (existsSync(f)) return f;
+    if (dirname(dir) === dir) return undefined;
+  }
 }
 
 /**
@@ -20,10 +29,13 @@ export function policyFile(env: NodeJS.ProcessEnv = process.env): string | undef
  * @req FR:reactor/github-connection/auth.token.private
  * @req FR:reactor/github-connection/auth.token
  */
-export function queueReader(env: NodeJS.ProcessEnv = process.env): () => Promise<QueueList> {
+export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env): (onStep?: (s: ReadStep) => void) => Promise<QueueList> {
   // One ETag store for the life of the host, so each refresh asks GitHub only what changed.
   const io = { etags: new Map(), fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
-  return async () => (await readQueue(io, loadPolicy(policyFile(env), io))).list;
+  return async (onStep) => {
+    const file = policyFile(env, appDir);
+    try { return (await readQueue(io, loadPolicy(file, io), onStep)).list; } catch (e) { throw plainError(e, file); }
+  };
 }
 
 const str = (v: unknown): boolean => typeof v === 'string';
@@ -89,6 +101,6 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
 }
 
 /** The store a host runs: the reader and the saved list wired together. */
-export function hostStore(env: NodeJS.ProcessEnv = process.env): Store {
-  return createStore({ read: queueReader(env), ...diskCache(env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000 });
+export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env): Store {
+  return createStore({ read: queueReader(appDir, env), ...diskCache(env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, ownOnly: !policyFile(env, appDir) });
 }

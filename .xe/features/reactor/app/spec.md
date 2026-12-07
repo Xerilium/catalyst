@@ -37,6 +37,8 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - **FR:host.window** (P1): Shell MUST open one window on the board page, served by its own host
   > - @req FR:reactor/board-page/open.@page
   > - @req FR:reactor/queue-feed/fresh.@http
+- **FR:host.config** (P1): Shell MUST give the host its own folder as the start of the policy file search
+  > - @req FR:reactor/queue-feed/fresh.config.walk
 - **FR:host.single** (P2): Shell MUST open at most one window per user session
 - **FR:host.bridge** (P1): Shell MUST give the page a bridge with one call, `open(url)`
   - **FR:host.bridge.allow** (P1): Bridge MUST open only `https://github.com/` addresses, in the default browser

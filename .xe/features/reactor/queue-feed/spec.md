@@ -28,6 +28,10 @@ Project Maintainer needs the queue to appear at once and stay current so that th
     - **FR:fresh.@http.refresh.cap** (P2): Host MUST read for a manual refresh at most once every 10 seconds
       - **FR:fresh.@http.refresh.cap.answer** (P2): Host MUST answer a refresh inside that time with status 204 and leave the queue as it is
   - **FR:fresh.@http.events** (P2): `GET /api/events`, a server-sent event stream
+  - **FR:fresh.@http.status** (P1): `GET /api/status`, answers `{ step?, ownOnly? }`
+    - **FR:fresh.@http.status.step** (P1): Host MUST give the step of the read in flight, and none when no read runs
+      > - @req FR:reactor/github-connection/step.report
+    - **FR:fresh.@http.status.own** (P1): Host MUST set `ownOnly` when no policy file is found
 - **FR:fresh.output** (P1): `GET /api/queue` answers with the queue (@req FR:reactor/queue/$queue-list)
 - **FR:fresh.cache** (P1): Host MUST answer from the last good queue and refresh it in the background
   - **FR:fresh.cache.stale** (P2): Host MUST refresh in the background only when the queue is older than 60 seconds
@@ -43,8 +47,13 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.limit.time** (P1): Host MUST serve the reset time with that queue
   - **FR:fresh.limit.hold** (P1): Host MUST NOT read GitHub again before the reset time
 - **FR:fresh.events** (P2): Host MUST send a change event after each refresh that changes the queue
+- **FR:fresh.config** (P1): Host MUST read the policy from the file in `REACTOR_QUEUE_CONFIG`, else from the first `.xe/config/reactor.json` found
+  - **FR:fresh.config.walk** (P1): Host MUST search from the app's own folder up to the root, never from the working folder
+  - **FR:fresh.config.path** (P2): Host MUST build every path with `node:path`, with no fixed separator and no `~`
 - **FR:fresh.error** (P1): Host MUST answer a failed first read with a status 502 and the readable message
   > - @req FR:reactor/queue/list.exit
+  - **FR:fresh.error.plain** (P1): Host MUST word each failed read as one plain sentence that names the cause and the fix
+    - Causes: no token, a rejected sign-in, no network, a rate limit with its retry time, a config file that is missing or not JSON
 
 ### FR:private: Keep my GitHub token private
 

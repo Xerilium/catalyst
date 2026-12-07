@@ -5,8 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ACTION_WORD, words } from '@xerilium/catalyst-queue/strings';
 import { ListRow } from './genesis';
-import type { QueueHost } from './host';
-import { S, ageText, hiddenText, limitText, stalledText, unreadText } from './strings';
+import type { LoadStatus, QueueHost } from './host';
+import { S, ageText, hiddenText, limitText, stalledText, stepText, unreadText } from './strings';
 import './page.css';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
@@ -16,11 +16,25 @@ const ref = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.number}`;
 const TITLE_WORDS = 7;
 
 /**
- * The line shown until the first queue arrives.
+ * The line shown until the first queue arrives, with the step the host reports.
  * @req FR:reactor/board-page/state.loading
+ * @req FR:reactor/board-page/state.loading.step
  */
-function LoadingNote() {
-  return <p className="gen-note" role="status">{S.loading}</p>;
+function LoadingNote({ status }: { status: LoadStatus }) {
+  return (
+    <>
+      <p className="gen-note" role="status">{status.step ? stepText(status.step) : S.loading}</p>
+      <OwnNote status={status} />
+    </>
+  );
+}
+
+/**
+ * Says that only the owner's own repos are read, and how to add owners.
+ * @req FR:reactor/board-page/state.loading.own
+ */
+function OwnNote({ status }: { status: LoadStatus }) {
+  return status.ownOnly ? <p className="gen-note">{S.ownOnly}</p> : null;
 }
 
 /**
@@ -137,6 +151,7 @@ export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () 
   const [state, setState] = useState<Phase>({ phase: 'loading' });
   const [picked, setPicked] = useState<string | null>(null);
   const [, setTick] = useState(0);
+  const [status, setStatus] = useState<LoadStatus>({});
 
   const list = state.phase === 'ready' ? state.list : null;
   // The document title carries the same number as the page: @req FR:reactor/board-page/open.count.title
@@ -151,9 +166,20 @@ export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () 
   // The host signals a change: @req FR:reactor/board-page/state.live
   useEffect(() => { void load(); return host.subscribe(() => void load()); }, [host, load]);
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 10_000); return () => clearInterval(t); }, []);
+  // The step, asked for once a second while the first queue loads: @req FR:reactor/board-page/state.loading.step.poll
+  const loading = state.phase === 'loading';
+  useEffect(() => {
+    if (!host.status) return;
+    let live = true;
+    const poll = () => { host.status!().then((s) => { if (live) setStatus(s); }).catch(() => undefined); };
+    poll();
+    if (!loading) return () => { live = false; };
+    const t = setInterval(poll, 1000);
+    return () => { live = false; clearInterval(t); };
+  }, [host, loading]);
 
-  if (state.phase === 'loading') return <LoadingNote />;
-  if (state.phase === 'error') return <ErrorNote message={state.message} onRetry={() => void load()} />;
+  if (state.phase === 'loading') return <LoadingNote status={status} />;
+  if (state.phase === 'error') return <><ErrorNote message={state.message} onRetry={() => void load()} /><OwnNote status={status} /></>;
 
   const all = state.list.rows;
   const rows = all;
@@ -165,7 +191,7 @@ export function QueuePage({ host, now = Date.now }: { host: QueueHost; now?: () 
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <section className="gen-list-col" aria-label={S.listLabel}>
         <QueueHead count={all.length} ageMs={now() - Date.parse(state.list.at)} onRefresh={() => void host.act({ type: 'refresh' })} />
-        {rows.length === 0 ? <EmptyNote /> : (
+        {rows.length === 0 ? <><EmptyNote /><OwnNote status={status} /></> : (
           <ol className="gen-rows" aria-label={S.listLabel}>
             {rows.map((r) => <QueueRowItem key={r.url} row={r} rank={all.indexOf(r) + 1} selected={r.url === current?.url} host={host} onSelect={() => setPicked(r.url)} />)}
           </ol>

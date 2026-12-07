@@ -1,7 +1,7 @@
 /**
  * The list cache: answers from the last good list, refreshes in the background, keeps the last good list on a failed read.
  */
-import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import type { QueueList, ReadStep } from '@xerilium/catalyst-queue/schema';
 
 export interface Store {
   /** The cached list; waits for the first read when there is none. */
@@ -10,6 +10,8 @@ export interface Store {
   refresh(): Promise<QueueList>;
   /** Calls `fn` after a read that changed the list. */
   subscribe(fn: () => void): () => void;
+  /** The step of the read in flight, and whether only the owner's own repos are read. */
+  status(): { step?: ReadStep; ownOnly?: boolean };
   /** Resolves when no read is in flight. */
   idle(): Promise<void>;
 }
@@ -26,8 +28,10 @@ export interface Store {
  * @req FR:reactor/queue-feed/fresh.@http.refresh.now
  * @req FR:reactor/queue-feed/fresh.@http.refresh.cap
  * @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer
+ * @req FR:reactor/queue-feed/fresh.@http.status.step
+ * @req FR:reactor/queue-feed/fresh.@http.status.own
  */
-export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0 }: { read: () => Promise<QueueList>; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
+export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false }: { read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. */ ownOnly?: boolean; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
   let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;
   let inflight: Promise<QueueList> | undefined;
   /** When the last read began. */
@@ -37,6 +41,7 @@ export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0 }: 
   // A saved list that carries a reset time in the future keeps the hold across a restart.
   const savedUntil = seed?.limitedUntil ? Date.parse(seed.limitedUntil) : NaN;
   let limit: { until: number; message: string } | undefined = savedUntil > now() ? { until: savedUntil, message: 'Rate limited.' } : undefined;
+  let step: ReadStep | undefined;
   const subs = new Set<() => void>();
   const limited = () => (limit && now() < limit.until ? limit : undefined);
   /** The cached list, with the reset time while a rate limit holds. */
@@ -48,7 +53,7 @@ export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0 }: 
     if (k) { if (last) return view(last.list); throw new Error(k.message); }
     readAt = now();
     try {
-      const list = await read();
+      const list = await read((s) => { step = s; });
       const wasLimited = !!limit;
       limit = undefined;
       failedAt = Number.NEGATIVE_INFINITY;
@@ -68,7 +73,7 @@ export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0 }: 
       failedAt = now();
       throw e;
     }
-  })().finally(() => { inflight = undefined; }));
+  })().finally(() => { inflight = undefined; step = undefined; }));
 
   return {
     async get() {
@@ -81,6 +86,7 @@ export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0 }: 
       return run();
     },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
+    status() { return { ...(step ? { step } : {}), ...(ownOnly ? { ownOnly } : {}) }; },
     async idle() { await inflight?.catch(() => undefined); },
   };
 }

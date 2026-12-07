@@ -66,7 +66,37 @@ describe('diskCache', () => {
 });
 
 describe('policyFile', () => {
-  it('takes the policy file from REACTOR_QUEUE_CONFIG', () => expect(policyFile({ REACTOR_QUEUE_CONFIG: '/x.json' })).toBe('/x.json'));
+  const dir = mkdtempSync(join(tmpdir(), 'reactor-policy-'));
+  const app = join(dir, 'a', 'b', 'app');
+  mkdirSync(app, { recursive: true });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  // @req FR:reactor/queue-feed/fresh.config
+  it('takes the policy file from REACTOR_QUEUE_CONFIG', () => expect(policyFile({ REACTOR_QUEUE_CONFIG: join('x', 'p.json') }, app)).toBe(join('x', 'p.json')));
+  // @req FR:reactor/queue-feed/fresh.config.walk
+  it('walks up from the app folder to the first .xe/config/reactor.json', () => {
+    expect(policyFile({}, app)).toBeUndefined();
+    mkdirSync(join(dir, 'a', '.xe', 'config'), { recursive: true });
+    writeFileSync(join(dir, 'a', '.xe', 'config', 'reactor.json'), '{}');
+    expect(policyFile({}, app)).toBe(join(dir, 'a', '.xe', 'config', 'reactor.json'));
+    mkdirSync(join(dir, 'a', 'b', '.xe', 'config'), { recursive: true });
+    writeFileSync(join(dir, 'a', 'b', '.xe', 'config', 'reactor.json'), '{}');
+    expect(policyFile({}, app)).toBe(join(dir, 'a', 'b', '.xe', 'config', 'reactor.json'));
+  });
+  // @req FR:reactor/queue-feed/fresh.config.walk
+  it('never looks in the working folder', () => {
+    const cwd = process.cwd();
+    const other = mkdtempSync(join(tmpdir(), 'reactor-cwd-'));
+    mkdirSync(join(other, '.xe', 'config'), { recursive: true });
+    writeFileSync(join(other, '.xe', 'config', 'reactor.json'), '{}');
+    process.chdir(other);
+    try { expect(policyFile({}, join(dir, 'a', 'b', 'app', '..', '..', '..'))).toBeUndefined(); } finally { process.chdir(cwd); rmSync(other, { recursive: true, force: true }); }
+  });
+  // @req FR:reactor/queue-feed/fresh.config.path
+  it('builds paths with node:path only', () => {
+    const src = readFileSync(join(__dirname, '..', 'src', 'host', 'queue.ts'), 'utf8');
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(code).not.toMatch(/['"`]~|\+\s*['"`]\/|['"`]\\\\/);
+  });
 });
 
 describe('package rules', () => {

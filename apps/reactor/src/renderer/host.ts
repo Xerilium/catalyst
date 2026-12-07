@@ -7,6 +7,7 @@ declare global { interface Window { reactor?: { open(url: string): void } } }
 
 /**
  * @req FR:reactor/app/host.bridge
+ * @req FR:reactor/board-page/$queue-host
  */
 export function httpHost(): QueueHost {
   return {
@@ -16,6 +17,7 @@ export function httpHost(): QueueHost {
       if (!res.ok) throw new Error((body as { message?: string }).message ?? 'Read failed.');
       return body;
     },
+    async status() { return (await fetch('/api/status')).json(); },
     subscribe(fn) {
       const es = new EventSource('/api/events');
       es.addEventListener('change', fn);

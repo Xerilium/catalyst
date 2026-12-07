@@ -25,6 +25,15 @@ Project Maintainer needs Reactor to read GitHub as them so that no token is set 
     - **FR:auth.token.private.output** (P1): Reader MUST omit the token from all output
   - **FR:auth.token.missing** (P2): Reader MUST tell the owner to set `GITHUB_TOKEN` or run `gh auth login` when it finds no token
 
+### FR:step: Show what the read is doing
+
+Project Maintainer needs to see which step the read is on so that a slow first read never looks frozen.
+
+- **FR:step.report** (P1): Reader MUST report each step to a caller callback
+  - Steps: signing in, listing PRs for one owner (n of m), reading one PR (n of m), reading details of the kept PRs
+  - **FR:step.report.order** (P1): Reader MUST report the steps in the order it runs them
+  - **FR:step.report.none** (P2): Reader MUST read the same with no callback
+
 ### FR:limit: Know when GitHub limits me
 
 Project Maintainer needs to see when GitHub stops reads so that a missing queue is never a silent failure.
@@ -58,7 +67,7 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
 - **FR:read.retry** (P2): Reader MUST retry a read that GitHub answers with status 502, 503, or 504, up to twice
 - **FR:read.light** (P1): Reader MUST read every PR through REST in a light first pass
   - **FR:read.light.detail** (P1): Reader MUST fetch threads, comments, files, and CI only for the PRs the caller keeps
-  - **FR:read.light.scope** (P2): Reader MUST limit the authored and review-requested searches to the owners when owners are set
+  - **FR:read.light.scope** (P2): Reader MUST limit the authored and review-requested searches to the owners when owners are set in the policy file `.xe/config/reactor.json`
   - **FR:read.light.degrade** (P1): Reader MUST show a PR as hidden when its head read fails for a reason other than a rate limit
 - **FR:read.cond** (P1): Reader MUST send `If-None-Match` with the stored `ETag` on a REST read it made before
   - **FR:read.cond.reuse** (P1): Reader MUST reuse the stored answer when GitHub replies `304`

@@ -5,6 +5,24 @@ import { createStore } from '../src/host/store';
 const list = (n: number): QueueList => ({ v: 1, at: '2026-12-03T00:00:00Z', user: 'u', rows: Array.from({ length: n }, (_, i) => ({ url: `u${i}`, repo: 'o/r', number: i, title: 't', action: 'approve', reason: 'r', minutes: 3, project: 'o' })), pendingLive: [], stalled: 0, hidden: 0 });
 const clock = () => { let t = 0; return { now: () => t, tick: (ms: number) => { t += ms; } }; };
 
+describe('store status', () => {
+  // @req FR:reactor/queue-feed/fresh.@http.status.step
+  it('gives the step of the read in flight and none when no read runs', async () => {
+    let finish: () => void = () => undefined;
+    const s = createStore({ read: async (step) => { step?.({ step: 'signin' }); step?.({ step: 'read', n: 2, of: 9 }); await new Promise<void>((r) => { finish = r; }); return list(1); }, ttlMs: 100, now: () => 0 });
+    expect(s.status()).toEqual({});
+    const p = s.get();
+    await Promise.resolve();
+    expect(s.status()).toEqual({ step: { step: 'read', n: 2, of: 9 } });
+    finish(); await p; await s.idle();
+    expect(s.status()).toEqual({});
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.status.own
+  it('sets ownOnly when the host says no policy file was found', () => {
+    expect(createStore({ read: async () => list(1), ttlMs: 100, now: () => 0, ownOnly: true }).status()).toEqual({ ownOnly: true });
+  });
+});
+
 describe('store', () => {
   // @req FR:reactor/queue-feed/fresh.limit
   // @req FR:reactor/queue-feed/fresh.limit.hold

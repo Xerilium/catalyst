@@ -50,7 +50,7 @@ function focusExistingWindow() {
  * @req FR:reactor/app/host.window
  */
 async function open() {
-  const host = await startHost({ store: hostStore(), staticDir: join(__dirname, '..', 'renderer') });
+  const host = await startHost({ store: hostStore(__dirname), staticDir: join(__dirname, '..', 'renderer') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));

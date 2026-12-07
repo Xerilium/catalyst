@@ -17,8 +17,24 @@ const start = async (read: () => Promise<QueueList> = async () => golden) => {
   return host;
 };
 // A raw request: `fetch` will not let a test set the Host header.
-const raw = (h: RunningHost, headers: Record<string, string>) => new Promise<number>((ok) => { request({ host: '127.0.0.1', port: h.port, path: '/api/queue', headers }, (res) => { res.resume(); ok(res.statusCode ?? 0); }).end(); });
+const raw = (h: RunningHost, headers: Record<string, string>, path = '/api/queue') => new Promise<number>((ok) => { request({ host: '127.0.0.1', port: h.port, path, headers }, (res) => { res.resume(); ok(res.statusCode ?? 0); }).end(); });
 const url = (h: RunningHost, p: string) => `http://127.0.0.1:${h.port}${p}`;
+
+describe('status route', () => {
+  // @req FR:reactor/queue-feed/fresh.@http.status
+  // @req FR:reactor/queue-feed/fresh.@http.status.own
+  it('serves the step and the own-repos flag as JSON', async () => {
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now, ownOnly: true }), port: 0 });
+    const res = await fetch(url(host, '/api/status'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ownOnly: true });
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.status
+  it('rejects a foreign Host header like the other routes', async () => {
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0 });
+    expect(await raw(host, { host: 'evil.test' }, '/api/status')).toBe(403);
+  });
+});
 
 describe('host', () => {
   // @req FR:reactor/app/host.csp

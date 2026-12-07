@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ReadStep } from '../src/schema';
 import { GitHub, RateLimitError, checksOf, factsOf, getToken, queriesFor, readFacts, readFactsLight, type Fetch } from '../src/github';
 
 const node = (n: number, extra: Record<string, unknown> = {}) => ({
@@ -197,6 +198,23 @@ describe('readFactsLight', () => {
     expect(facts.find((x) => x.number === 2)?.headOid).toBe('sha2');
     expect(urls.filter((u) => u.includes('/check-runs'))).toHaveLength(2);
     expect(urls.filter((u) => u.endsWith('/graphql'))).toHaveLength(1);
+  });
+  // @req FR:reactor/github-connection/step.report
+  // @req FR:reactor/github-connection/step.report.order
+  it('reports each step in order: one list per owner, one read per PR, then the details', async () => {
+    const { f } = fakeRest(3);
+    const steps: ReadStep[] = [];
+    await readFactsLight(new GitHub('t', f), 'me', ['o'], (x) => x.number === 1, (s) => steps.push(s));
+    expect(steps).toEqual([
+      { step: 'list', owner: 'me', n: 1, of: 3 }, { step: 'list', owner: 'me', n: 2, of: 3 }, { step: 'list', owner: 'o', n: 3, of: 3 },
+      ...[1, 2, 3].map((n) => ({ step: 'read', n, of: 3 })),
+      { step: 'detail', of: 1 },
+    ]);
+  });
+  // @req FR:reactor/github-connection/step.report.none
+  it('reads the same with no callback', async () => {
+    const { f } = fakeRest(2);
+    expect(await readFactsLight(new GitHub('t', f), 'me', [], () => false)).toHaveLength(2);
   });
   // @req FR:reactor/github-connection/read.page.serial
   it('sends one search request at a time', async () => {

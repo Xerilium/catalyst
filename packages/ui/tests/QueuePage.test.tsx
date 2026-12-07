@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import type { QueueList, ReadStep } from '@xerilium/catalyst-queue/schema';
 import { QueuePage, type QueueHost } from '../src';
 
 // The golden queue of the PR library: the page is tested on the same file the CLI is.
@@ -163,6 +163,54 @@ describe('states', () => {
     expect(screen.getByText('Loading pull requests…')).toBeInTheDocument();
     await act(async () => resolve(golden));
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/state.loading.step
+  // @req FR:reactor/board-page/state.loading.step.poll
+  it('shows the step the host reports and asks again every second', async () => {
+    vi.useFakeTimers();
+    try {
+      let step: ReadStep = { step: 'signin' };
+      let resolve: (l: QueueList) => void = () => undefined;
+      const status = vi.fn(async () => ({ step }));
+      const h = { queue: () => new Promise<QueueList>((r) => { resolve = r; }), subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, status } satisfies QueueHost;
+      render(<QueuePage host={h} now={() => NOW} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(screen.getByRole('status')).toHaveTextContent('Signing in to GitHub…');
+      step = { step: 'list', owner: 'acme', n: 2, of: 3 };
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByRole('status')).toHaveTextContent('Listing PRs for acme (2 of 3)…');
+      step = { step: 'read', n: 4, of: 12 };
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByRole('status')).toHaveTextContent('Reading PR 4 of 12…');
+      step = { step: 'detail', of: 5 };
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByRole('status')).toHaveTextContent('Reading comments, files, and checks of 5 PRs…');
+      await act(async () => resolve(golden));
+      const calls = status.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(status.mock.calls.length).toBe(calls);
+    } finally { vi.useRealTimers(); }
+  });
+  // @req FR:reactor/board-page/state.loading.own
+  it('says only own repos are read and how to add owners, in the loading, error, and empty states', async () => {
+    const own = /Only your own repos are read\. To add owners, create \.xe\/config\/reactor\.json with \{"queue\.owners":"org-a,org-b"\}\./;
+    const base = { subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, status: async () => ({ ownOnly: true }) };
+    const loading = render(<QueuePage host={{ ...base, queue: () => new Promise<QueueList>(() => undefined) }} now={() => NOW} />);
+    expect(await screen.findByText(own)).toBeInTheDocument();
+    loading.unmount();
+    const failed = render(<QueuePage host={{ ...base, queue: async () => { throw new Error('boom'); } }} now={() => NOW} />);
+    expect(await screen.findByText(own)).toBeInTheDocument();
+    failed.unmount();
+    render(<QueuePage host={{ ...base, queue: async () => ({ ...golden, rows: [], pendingLive: [], stalled: 0, hidden: 0 }) }} now={() => NOW} />);
+    expect(await screen.findByText('Nothing waits on you.')).toBeInTheDocument();
+    expect(await screen.findByText(own)).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/state.loading.own
+  it('shows no own-repos line when the host reports none', async () => {
+    const hh = host();
+    render(<QueuePage host={{ ...hh.h, status: async () => ({}) }} now={() => NOW} />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByText(/Only your own repos/)).toBeNull();
   });
   // @req FR:reactor/board-page/state.error
   // @req FR:reactor/board-page/state.error.retry

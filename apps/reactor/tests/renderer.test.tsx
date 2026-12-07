@@ -18,6 +18,11 @@ describe('httpHost', () => {
     await httpHost().act({ type: 'refresh' });
     expect(f).toHaveBeenCalledWith('/api/refresh', { method: 'POST' });
   });
+  // @req FR:reactor/queue-feed/fresh.@http.status
+  it('reads the read status from /api/status', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ ownOnly: true }) })));
+    expect(await httpHost().status!()).toEqual({ ownOnly: true });
+  });
   // @req FR:reactor/app/host.bridge
   it('opens through the shell bridge when there is one', () => {
     const open = vi.fn();
