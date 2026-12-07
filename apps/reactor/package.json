@@ -9,6 +9,7 @@
   "scripts": {
     "build": "vite build --configLoader runner && node scripts/build-electron.mjs",
     "start": "pnpm build && electron .",
+    "dev": "vite build --configLoader runner && tsx scripts/dev.ts",
     "test": "vitest run",
     "type-check": "tsc --noEmit"
   },
