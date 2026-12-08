@@ -169,6 +169,9 @@ steps:
         steps:
           - display: "\n⚠️  Labels: skipped ({{$error.message}}). Run `catalyst run sync-repo-labels` to retry."
 
+  # @req FR:cli-init/init.schedule
+  - playbook: setup-schedule-trigger
+
   # @req FR:cli-init/init.handoff
   - display: |
 

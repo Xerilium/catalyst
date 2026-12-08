@@ -36,7 +36,7 @@ export const sched = (over: Partial<LoadedSchedule> = {}): LoadedSchedule => ({
   enabled: true,
   tz: 'UTC',
   on: [{ every: '1h' }],
-  run: { playbook: 'pb', inputs: { a: '1' } },
+  playbook: { path: 'pb', inputs: { a: '1' } },
   catchUp: 'latest',
   maxAgeMs: 6 * 3600_000,
   timeoutMs: 3600_000,
@@ -54,7 +54,7 @@ export interface Harness {
   now: { value: number };
   execs: ExecSpec[];
   spawned: ExecSpec[];
-  gateResult: { value: ExecResult | ((s: ExecSpec) => ExecResult) };
+  checkResult: { value: ExecResult | ((s: ExecSpec) => ExecResult) };
   alive: Set<number>;
   schedules: LoadedSchedule[];
   nextPid: { value: number };
@@ -67,21 +67,21 @@ export function harness(schedules: LoadedSchedule[], nowIso: string, host = 'lap
   const spawned: ExecSpec[] = [];
   const alive = new Set<number>();
   const nextPid = { value: 100 };
-  const gateResult: Harness['gateResult'] = { value: { code: 0, stdout: 'run\n', timedOut: false } };
+  const checkResult: Harness['checkResult'] = { value: { code: 0, stdout: 'run\n', timedOut: false } };
   const deps: Deps = {
     clock: { now: () => now.value },
     store,
     host,
     source: { load: () => ({ schedules: h.schedules, errors: [], warnings: [] }) },
     commands: {
-      gate: (s) => (s.gate ? { file: 'gate', args: [s.id], timeoutMs: 30_000 } : undefined),
+      check: (s) => (s.check ? { file: 'check', args: [s.id], timeoutMs: 30_000 } : undefined),
       worker: (s, key, slot) => ({ file: 'worker', args: [s.id, key, String(slot)] }),
-      playbook: (s) => ({ file: 'catalyst', args: ['run', s.run.playbook], timeoutMs: s.timeoutMs }),
+      playbook: (s) => ({ file: 'catalyst', args: ['run', s.playbook.path], timeoutMs: s.timeoutMs }),
     },
     process: {
       exec: async (spec) => {
         execs.push(spec);
-        const r = gateResult.value;
+        const r = checkResult.value;
         return typeof r === 'function' ? r(spec) : r;
       },
       spawnDetached: (spec) => {
@@ -93,6 +93,6 @@ export function harness(schedules: LoadedSchedule[], nowIso: string, host = 'lap
       isAlive: (pid) => alive.has(pid),
     },
   };
-  const h: Harness = { deps, store, now, execs, spawned, gateResult, alive, schedules, nextPid };
+  const h: Harness = { deps, store, now, execs, spawned, checkResult, alive, schedules, nextPid };
   return h;
 }

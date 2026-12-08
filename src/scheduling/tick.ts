@@ -1,31 +1,6 @@
 /**
- * Heartbeat tick: decide what is due, run the gate, start a detached worker.
+ * Heartbeat tick: decide what is due, run the check, start a detached worker.
  * Never calls an AI provider.
- *
- * @req FR:playbook-triggers/tick.input
- * @req FR:playbook-triggers/tick.tokens
- * @req FR:playbook-triggers/tick.stop
- * @req FR:playbook-triggers/tick.paused
- * @req FR:playbook-triggers/tick.host
- * @req FR:playbook-triggers/tick.check
- * @req FR:playbook-triggers/tick.check.contract
- * @req FR:playbook-triggers/tick.check.skip
- * @req FR:playbook-triggers/tick.check.error
- * @req FR:playbook-triggers/tick.check.timeout
- * @req FR:playbook-triggers/tick.start
- * @req FR:playbook-triggers/tick.concurrency
- * @req FR:playbook-triggers/tick.concurrency.stale
- * @req FR:playbook-triggers/tick.concurrency.stale.expired
- * @req FR:playbook-triggers/tick.concurrency.check
- * @req FR:playbook-triggers/tick.concurrency.owner
- * @req FR:playbook-triggers/tick.stop.late
- * @req FR:playbook-triggers/tick.stop.late
- * @req FR:playbook-triggers/tick.exit
- * @req FR:playbook-triggers/tick.output
- * @req FR:playbook-triggers/worker.pause
- * @req FR:playbook-triggers/worker.dead
- * @req FR:playbook-triggers/ledger.state
- * @req NFR:playbook-triggers/idle-cost
  */
 
 import type { Deps, EventType, LoadedSchedule } from './types';
@@ -45,15 +20,23 @@ function record(deps: Deps, s: LoadedSchedule, type: EventType, key: string, ext
   deps.store.append(s.scopeKey, { t: iso(deps.clock.now()), schedule: s.id, type, key, ...extra });
 }
 
-/** Gate contract: the last output line starts with `run` or `skip`. */
-export function parseGate(stdout: string): { verdict: 'run' | 'skip'; reason?: string } | undefined {
+/**
+ * Check contract: the last output line starts with `run` or `skip`.
+ *
+ * @req FR:playbook-triggers/tick.check.contract
+ */
+export function parseCheck(stdout: string): { verdict: 'run' | 'skip'; reason?: string } | undefined {
   const lines = stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const m = /^(run|skip)\b\s*(.*)$/i.exec(lines[lines.length - 1] ?? '');
   if (!m) { return undefined; }
   return { verdict: m[1].toLowerCase() as 'run' | 'skip', ...(m[2] ? { reason: m[2].slice(0, 200) } : {}) };
 }
 
-/** Start the detached worker; the lock already exists, so point it at the worker. */
+/**
+ * Start the detached worker; the lock already exists, so point it at the worker.
+ *
+ * @req FR:playbook-triggers/tick.start
+ */
 export function startWorker(deps: Deps, s: LoadedSchedule, key: string, slot: number): void {
   const { pid } = deps.process.spawnDetached(deps.commands.worker(s, key, slot));
   deps.store.setLock(s.scopeKey, s.id, { pid, key, started: deps.clock.now() });
@@ -64,6 +47,12 @@ const LOCK_SLACK_MS = 5 * 60_000;
 /**
  * Free a stale lock. A lock is stale when its process is gone, or it outlived the run timeout
  * (a reused process ID after a reboot). A run with no end event counts as failed.
+ *
+ * @req FR:playbook-triggers/tick.concurrency
+ * @req FR:playbook-triggers/tick.concurrency.stale
+ * @req FR:playbook-triggers/tick.concurrency.stale.expired
+ * @req FR:playbook-triggers/tick.concurrency.owner
+ * @req FR:playbook-triggers/tick.dead
  */
 function reapLock(deps: Deps, s: LoadedSchedule): boolean {
   const lock = deps.store.lock(s.scopeKey, s.id);
@@ -76,6 +65,19 @@ function reapLock(deps: Deps, s: LoadedSchedule): boolean {
   return false;
 }
 
+/**
+ * @req FR:playbook-triggers/tick.paused
+ * @req FR:playbook-triggers/tick.host
+ * @req FR:playbook-triggers/tick.check
+ * @req FR:playbook-triggers/tick.check.skip
+ * @req FR:playbook-triggers/tick.check.error
+ * @req FR:playbook-triggers/tick.check.timeout
+ * @req FR:playbook-triggers/tick.concurrency.check
+ * @req FR:playbook-triggers/tick.stop.late
+ * @req FR:playbook-triggers/tick.retry
+ * @req FR:playbook-triggers/tick.escalate
+ * @req FR:playbook-triggers/ledger.state
+ */
 async function tickOne(deps: Deps, s: LoadedSchedule, errors: string[]): Promise<boolean> {
   const now = deps.clock.now();
   const state = deps.store.state(s.scopeKey, s.id);
@@ -101,20 +103,20 @@ async function tickOne(deps: Deps, s: LoadedSchedule, errors: string[]): Promise
   for (const d of due) {
     if (!deps.store.acquire(s.scopeKey, s.id, { pid: process.pid, key: d.key, started: deps.clock.now() })) { return false; }
     record(deps, s, d.attempt > 1 ? 'retry' : 'due', d.key, d.attempt > 1 ? { attempt: d.attempt } : {});
-    const gate = deps.commands.gate(s);
-    if (gate) {
+    const check = deps.commands.check(s);
+    if (check) {
       let out;
       try {
-        out = await deps.process.exec(gate);
+        out = await deps.process.exec(check);
       } catch (e) {
         deps.store.clearLock(s.scopeKey, s.id, { key: d.key });
-        record(deps, s, 'failed', d.key, { reason: 'gate could not start' });
-        errors.push(`${s.id}: gate could not start: ${(e as Error).message}`);
+        record(deps, s, 'failed', d.key, { reason: 'check could not start' });
+        errors.push(`${s.id}: check could not start: ${(e as Error).message}`);
         continue;
       }
-      const verdict = out.timedOut || out.code !== 0 ? undefined : parseGate(out.stdout);
+      const verdict = out.timedOut || out.code !== 0 ? undefined : parseCheck(out.stdout);
       if (!verdict) {
-        const reason = out.timedOut ? 'gate timed out' : out.code !== 0 ? `gate exit ${out.code}` : 'gate printed neither run nor skip';
+        const reason = out.timedOut ? 'check timed out' : out.code !== 0 ? `check exit ${out.code}` : 'check printed neither run nor skip';
         deps.store.clearLock(s.scopeKey, s.id, { key: d.key });
         record(deps, s, 'failed', d.key, { reason });
         const fresh = deps.store.state(s.scopeKey, s.id);
@@ -128,7 +130,7 @@ async function tickOne(deps: Deps, s: LoadedSchedule, errors: string[]): Promise
         continue;
       }
     }
-    // A pause or STOP that arrived while the gate ran still wins
+    // A pause or STOP that arrived while the check ran still wins
     if (deps.store.stopped() || deps.store.state(s.scopeKey, s.id).paused) {
       deps.store.clearLock(s.scopeKey, s.id, { key: d.key });
       return false; // the slot stays due, so it catches up after resume
@@ -139,7 +141,17 @@ async function tickOne(deps: Deps, s: LoadedSchedule, errors: string[]): Promise
   return false;
 }
 
-/** One heartbeat over every schedule the source returns. */
+/**
+ * One heartbeat over every schedule the source returns.
+ *
+ * @req FR:playbook-triggers/tick.@internal
+ * @req FR:playbook-triggers/tick.input
+ * @req FR:playbook-triggers/tick.tokens
+ * @req FR:playbook-triggers/tick.stop
+ * @req FR:playbook-triggers/tick.exit
+ * @req FR:playbook-triggers/tick.output
+ * @req NFR:playbook-triggers/idle-cost
+ */
 export async function tick(deps: Deps): Promise<TickResult> {
   const { schedules, errors: loadErrors, warnings } = deps.source.load();
   const result: TickResult = { errors: [...loadErrors], warnings, started: 0 };
@@ -154,7 +166,12 @@ export async function tick(deps: Deps): Promise<TickResult> {
   return result;
 }
 
-/** Manual run: skips the gate and the slot math, still honors STOP and the lock. */
+/**
+ * Manual run: skips the check and the slot math, still honors STOP and the lock.
+ *
+ * @req FR:cli-schedule/schedule.run
+ * @req FR:cli-schedule/schedule.run.stop
+ */
 export function runNow(deps: Deps, s: LoadedSchedule): { key: string } | { blocked: string } {
   if (deps.store.stopped()) { return { blocked: 'a STOP file exists' }; }
   if (reapLock(deps, s)) { return { blocked: 'the schedule is already running' }; }

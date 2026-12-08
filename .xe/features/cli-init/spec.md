@@ -12,6 +12,7 @@ dependencies:
   - playbook-actions-git
   - playbook-actions-io
   - repo-labels
+  - playbook-triggers
 ---
 
 <!-- markdownlint-disable single-title -->
@@ -57,6 +58,9 @@ Developer needs a single command to initialize Catalyst in their project so that
   > - @req FR:init-agents/sync.@playbook
 - **FR:init.labels** (P2): Command MUST sync the repository's standard labels
   > - @req FR:repo-labels/sync.@playbook
+- **FR:init.schedule** (P2): Command MUST offer to install the OS entry for scheduled playbooks when the project has schedule files, and install it only after the user approves
+  > - @req FR:playbook-triggers/install.entry
+  - **FR:init.schedule.skip** (P2): Command MUST install nothing and continue when the project has no schedule files or the user declines
 - **FR:init.handoff** (P2): Command MUST output a closing message instructing the user to run `/catalyst:init` to set up product context
   > - @req FR:init-workflow/workflow.@ai-skill
 - **FR:init.idempotent** (P2): Command MUST be safe to run repeatedly without corrupting prior installs

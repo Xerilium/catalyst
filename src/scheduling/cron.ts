@@ -1,12 +1,4 @@
-/**
- * Five-field cron math with IANA time zones and daylight-saving rules.
- *
- * @req FR:playbook-triggers/trigger.cron
- * @req FR:playbook-triggers/trigger.cron.fields
- * @req FR:playbook-triggers/trigger.cron.dow
- * @req FR:playbook-triggers/trigger.cron.gap
- * @req FR:playbook-triggers/trigger.cron.overlap
- */
+/** Five-field cron math with IANA time zones and daylight-saving rules. */
 
 interface CronFields {
   minute: number[];
@@ -20,6 +12,9 @@ interface CronFields {
 
 const DAY = 86_400_000;
 
+/**
+ * @req FR:playbook-triggers/trigger.cron.fields
+ */
 function parseField(text: string, min: number, max: number, name: string): number[] {
   const out = new Set<number>();
   for (const part of text.split(',')) {
@@ -39,7 +34,11 @@ function parseField(text: string, min: number, max: number, name: string): numbe
   return [...out].sort((a, b) => a - b);
 }
 
-/** Parse a five-field cron expression. Throws with a field-level message. */
+/**
+ * Parse a five-field cron expression. Throws with a field-level message.
+ *
+ * @req FR:playbook-triggers/trigger.cron
+ */
 export function parseCron(expr: string): CronFields {
   const f = expr.trim().split(/\s+/);
   if (f.length !== 5) { throw new Error(`cron needs 5 fields, got ${f.length}`); }
@@ -81,7 +80,12 @@ function localMs(ms: number, tz: string): number {
 /** Offset (local minus UTC) in ms at an instant. */
 const offsetAt = (ms: number, tz: string): number => localMs(ms - (ms % 1000), tz) - (ms - (ms % 1000));
 
-/** Convert local wall-clock to an instant: gap → right after the gap, overlap → first occurrence. */
+/**
+ * Convert local wall-clock to an instant: gap → right after the gap, overlap → first occurrence.
+ *
+ * @req FR:playbook-triggers/trigger.cron.gap
+ * @req FR:playbook-triggers/trigger.cron.overlap
+ */
 function localToUtc(local: number, tz: string): number {
   const before = offsetAt(local - DAY, tz);
   const after = offsetAt(local + DAY, tz);
@@ -89,7 +93,12 @@ function localToUtc(local: number, tz: string): number {
   return valid.length > 0 ? Math.min(...valid) : local - before;
 }
 
-/** Slots of a cron expression in (after, until], ascending. */
+/**
+ * Slots of a cron expression in (after, until], ascending.
+ *
+ * @req FR:playbook-triggers/trigger.cron
+ * @req FR:playbook-triggers/trigger.cron.dow
+ */
 export function cronSlots(expr: string, tz: string, after: number, until: number): number[] {
   const c = parseCron(expr);
   const out = new Set<number>();

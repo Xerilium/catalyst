@@ -1,18 +1,14 @@
-/**
- * Filesystem store: ledger, per-schedule state, locks, and the STOP kill switch.
- *
- * @req FR:playbook-triggers/ledger.@file
- * @req FR:playbook-triggers/ledger.@file.override
- * @req FR:playbook-triggers/ledger.append
- * @req FR:playbook-triggers/ledger.events
- * @req FR:playbook-triggers/ledger.state
- */
+/** Filesystem store: ledger, per-schedule state, locks, and the STOP kill switch. */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import type { LedgerEvent, LockInfo, ScheduleState, Store } from '../types';
 
-/** State folder: `CATALYST_SCHEDULE_STATE`, else `~/.cache/catalyst/schedule`. */
+/**
+ * State folder: `CATALYST_SCHEDULE_STATE`, else `~/.cache/catalyst/schedule`.
+ *
+ * @req FR:playbook-triggers/ledger.@file.override
+ */
 export function stateRoot(env: Record<string, string | undefined>, home: string): string {
   return env.CATALYST_SCHEDULE_STATE || path.join(home, '.cache', 'catalyst', 'schedule');
 }
@@ -28,6 +24,9 @@ function writeJson(file: string, value: unknown): void {
   fs.renameSync(tmp, file);
 }
 
+/**
+ * @req FR:playbook-triggers/ledger.@file
+ */
 export class FsStore implements Store {
   constructor(private readonly root: string) {}
 
@@ -43,6 +42,9 @@ export class FsStore implements Store {
     return readJson<ScheduleState>(this.file(scopeKey, 'state', `${id}.json`)) ?? { paused: false, failures: 0 };
   }
 
+  /**
+   * @req FR:playbook-triggers/ledger.state
+   */
   saveState(scopeKey: string, id: string, state: ScheduleState): void {
     writeJson(this.file(scopeKey, 'state', `${id}.json`), state);
   }
@@ -61,6 +63,10 @@ export class FsStore implements Store {
     return out;
   }
 
+  /**
+   * @req FR:playbook-triggers/ledger.append
+   * @req FR:playbook-triggers/ledger.events
+   */
   append(scopeKey: string, event: LedgerEvent): void {
     const file = this.file(scopeKey, 'runs.jsonl');
     fs.mkdirSync(path.dirname(file), { recursive: true });

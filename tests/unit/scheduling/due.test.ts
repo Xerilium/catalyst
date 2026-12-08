@@ -91,7 +91,7 @@ describe('computeDue', () => {
     expect(hours(r.due)).toEqual(['10']);
   });
 
-  // @req FR:playbook-triggers/worker.retry
+  // @req FR:playbook-triggers/tick.retry
   it('retries a failed key after the backoff with the next attempt', () => {
     const events = [ev('failed', '2026-11-19T10:00:00Z', '2026-11-19T10:03:00Z')];
     const wait = computeDue({ schedule: sched(), now: t('2026-11-19T10:05:00Z'), firstTick: t('2026-11-19T09:30:00Z'), events });
@@ -110,7 +110,7 @@ describe('computeDue', () => {
     expect(r.due).toEqual([]);
   });
 
-  // @req FR:playbook-triggers/worker.retry.on
+  // @req FR:playbook-triggers/tick.retry.on
   it('retries only the listed causes', () => {
     const s = sched({ retry: { max: 2, backoffMs: 300_000, on: ['timeout'] } });
     const failed = computeDue({ schedule: s, now: t('2026-11-19T10:30:00Z'), firstTick: t('2026-11-19T09:30:00Z'), events: [ev('failed', '2026-11-19T10:00:00Z', '2026-11-19T10:01:00Z')] });

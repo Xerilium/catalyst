@@ -1,23 +1,4 @@
-/**
- * Due-run computation: dedupe, grace, catch-up, max-age, retry.
- *
- * @req FR:playbook-triggers/catchup.input
- * @req FR:playbook-triggers/catchup.dedupe
- * @req FR:playbook-triggers/catchup.dedupe
- * @req FR:playbook-triggers/catchup.grace
- * @req FR:playbook-triggers/catchup.grace.on-time
- * @req FR:playbook-triggers/catchup.policy
- * @req FR:playbook-triggers/catchup.policy.latest
- * @req FR:playbook-triggers/catchup.policy.all
- * @req FR:playbook-triggers/catchup.policy.none
- * @req FR:playbook-triggers/catchup.policy.record
- * @req FR:playbook-triggers/catchup.max-age
- * @req FR:playbook-triggers/catchup.first-tick
- * @req FR:playbook-triggers/catchup.output
- * @req FR:playbook-triggers/worker.retry
- * @req FR:playbook-triggers/worker.retry.on
- * @req FR:playbook-triggers/worker.pause.manual
- */
+/** Due-run computation: dedupe, grace, catch-up, max-age, retry. */
 
 import type { LedgerEvent, RetryCause, Schedule } from './types';
 import { enumerateSlots, machineTz } from './slots';
@@ -45,7 +26,12 @@ function summarize(events: LedgerEvent[]): Map<string, { last: LedgerEvent; fail
   return byKey;
 }
 
-/** Keys whose retries are used up and that were never escalated. */
+/**
+ * Keys whose retries are used up and that were never escalated.
+ *
+ * @req FR:playbook-triggers/tick.retry.on
+ * @req FR:playbook-triggers/tick.escalate.manual
+ */
 export function exhaustedKeys(schedule: Schedule, events: LedgerEvent[]): string[] {
   const escalated = new Set(events.filter((e) => e.type === 'escalated').map((e) => e.key));
   const out: string[] = [];
@@ -56,7 +42,23 @@ export function exhaustedKeys(schedule: Schedule, events: LedgerEvent[]): string
   return out;
 }
 
-/** Work out which slots to run now and which to record as missed. */
+/**
+ * Work out which slots to run now and which to record as missed.
+ *
+ * @req FR:playbook-triggers/catchup.input
+ * @req FR:playbook-triggers/catchup.dedupe
+ * @req FR:playbook-triggers/catchup.grace
+ * @req FR:playbook-triggers/catchup.grace.on-time
+ * @req FR:playbook-triggers/catchup.policy
+ * @req FR:playbook-triggers/catchup.policy.latest
+ * @req FR:playbook-triggers/catchup.policy.all
+ * @req FR:playbook-triggers/catchup.policy.none
+ * @req FR:playbook-triggers/catchup.policy.record
+ * @req FR:playbook-triggers/catchup.max-age
+ * @req FR:playbook-triggers/catchup.first-tick
+ * @req FR:playbook-triggers/catchup.output
+ * @req FR:playbook-triggers/tick.retry
+ */
 export function computeDue(args: {
   schedule: Schedule;
   now: number;

@@ -1,31 +1,28 @@
-/**
- * Scheduling types and ports.
- *
- * Portable: imports nothing outside `src/scheduling/`.
- *
- * @req NFR:playbook-triggers/portable
- * @req FR:scheduling/$schedule
- * @req FR:scheduling/$ledger-event
- */
+/** Scheduling types and ports. */
 
 export type Scope = 'repo' | 'user';
 
 export type Trigger = { cron: string } | { every: string } | { at: string };
 
-export type Gate = { script: string; timeout?: string } | { playbook: string; timeout?: string };
+export type Check = { script: string; timeout?: string } | { playbook: string; timeout?: string };
 
 export type CatchUp = 'none' | 'latest' | 'all';
 
 export type RetryCause = 'error' | 'timeout';
 
+/**
+ * One declared job.
+ *
+ * @req FR:playbook-triggers/$schedule
+ */
 export interface Schedule {
   id: string;
   description?: string;
   enabled: boolean;
   tz?: string;
   on: Trigger[];
-  gate?: Gate;
-  run: { playbook: string; inputs?: Record<string, string>; ai?: boolean; cwd?: string };
+  check?: Check;
+  playbook: { path: string; inputs?: Record<string, string>; ai?: boolean; cwd?: string };
   catchUp: CatchUp;
   maxAgeMs: number;
   timeoutMs: number;
@@ -46,6 +43,11 @@ export interface LoadedSchedule extends Schedule {
 export type EventType =
   | 'due' | 'skip' | 'start' | 'done' | 'failed' | 'retry' | 'timeout' | 'missed' | 'escalated';
 
+/**
+ * One line of the run ledger.
+ *
+ * @req FR:playbook-triggers/$ledger-event
+ */
 export interface LedgerEvent {
   t: string;
   schedule: string;
@@ -121,7 +123,7 @@ export interface ScheduleSource {
 
 /** Builds the process specs; owns env, shell choice, and the CLI entry point. */
 export interface Commands {
-  gate(s: LoadedSchedule): ExecSpec | undefined;
+  check(s: LoadedSchedule): ExecSpec | undefined;
   worker(s: LoadedSchedule, key: string, slot: number): ExecSpec;
   playbook(s: LoadedSchedule): ExecSpec;
 }

@@ -6,7 +6,7 @@ import { tick } from '../../../src/scheduling/tick';
 import { harness, sched } from './fakes';
 
 const NOW = '2026-11-19T10:02:00Z';
-const withGate = (over = {}) => sched({ gate: { script: '.xe/g.sh' }, ...over });
+const withCheck = (over = {}) => sched({ check: { script: '.xe/g.sh' }, ...over });
 
 describe('tick', () => {
   // @req FR:playbook-triggers/tick.stop
@@ -44,11 +44,12 @@ describe('tick', () => {
     expect(h.spawned).toEqual([]);
   });
 
+  // @req FR:playbook-triggers/tick.@internal
   // @req FR:playbook-triggers/tick.start
   // @req FR:playbook-triggers/tick.start.inputs
   // @req FR:playbook-triggers/tick.start.cwd
   // @req FR:playbook-triggers/tick.tokens
-  it('starts a detached worker for a due slot with no gate', async () => {
+  it('starts a detached worker for a due slot with no check', async () => {
     const h = harness([sched()], NOW);
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 0 });
     await tick(h.deps);
@@ -59,16 +60,16 @@ describe('tick', () => {
     expect(h.store.lock('repo-x', 'job')).toMatchObject({ key: 'job@2026-11-19T10:00:00.000Z' });
   });
 
-  describe('gate', () => {
+  describe('check', () => {
     const prime = (h: ReturnType<typeof harness>) =>
       h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 0 });
 
     // @req FR:playbook-triggers/tick.check
     // @req FR:playbook-triggers/tick.check.contract
     it('starts the run when the last output line starts with run', async () => {
-      const h = harness([withGate()], NOW);
+      const h = harness([withCheck()], NOW);
       prime(h);
-      h.gateResult.value = { code: 0, stdout: 'checking\nrun 3 PRs changed\n', timedOut: false };
+      h.checkResult.value = { code: 0, stdout: 'checking\nrun 3 PRs changed\n', timedOut: false };
       await tick(h.deps);
       expect(h.execs).toHaveLength(1);
       expect(h.spawned).toHaveLength(1);
@@ -76,9 +77,9 @@ describe('tick', () => {
 
     // @req FR:playbook-triggers/tick.check.skip
     it('records skip with the reason and starts nothing', async () => {
-      const h = harness([withGate()], NOW);
+      const h = harness([withCheck()], NOW);
       prime(h);
-      h.gateResult.value = { code: 0, stdout: 'skip nothing changed\n', timedOut: false };
+      h.checkResult.value = { code: 0, stdout: 'skip nothing changed\n', timedOut: false };
       await tick(h.deps);
       expect(h.spawned).toEqual([]);
       expect(h.store.log.map((e) => [e.type, e.reason])).toEqual([['due', undefined], ['skip', 'nothing changed']]);
@@ -90,27 +91,27 @@ describe('tick', () => {
       ['timeout', { code: null, stdout: '', timedOut: true }],
       ['neither word', { code: 0, stdout: 'hello\n', timedOut: false }],
     ])('records failed on %s', async (_n, result) => {
-      const h = harness([withGate()], NOW);
+      const h = harness([withCheck()], NOW);
       prime(h);
-      h.gateResult.value = result;
+      h.checkResult.value = result;
       await tick(h.deps);
       expect(h.spawned).toEqual([]);
       expect(h.store.types()).toEqual(['due', 'failed']);
     });
 
     // @req FR:playbook-triggers/tick.check.timeout
-    it('gives the gate a timeout, 30 seconds by default', async () => {
-      const h = harness([withGate()], NOW);
+    it('gives the check a timeout, 30 seconds by default', async () => {
+      const h = harness([withCheck()], NOW);
       prime(h);
       await tick(h.deps);
       expect(h.execs[0].timeoutMs).toBe(30_000);
     });
 
     it('tries the next due slot after a skip', async () => {
-      const h = harness([withGate({ catchUp: 'all', on: [{ every: '5m' }] })], '2026-11-19T09:47:00Z');
+      const h = harness([withCheck({ catchUp: 'all', on: [{ every: '5m' }] })], '2026-11-19T09:47:00Z');
       prime(h);
       const outs = ['skip a', 'skip b', 'run c'];
-      h.gateResult.value = () => ({ code: 0, stdout: outs.shift() ?? 'skip z', timedOut: false });
+      h.checkResult.value = () => ({ code: 0, stdout: outs.shift() ?? 'skip z', timedOut: false });
       await tick(h.deps);
       expect(h.store.types()).toContain('skip');
       expect(h.spawned).toHaveLength(1);
@@ -128,7 +129,7 @@ describe('tick', () => {
   });
 
   // @req FR:playbook-triggers/tick.concurrency.stale
-  // @req FR:playbook-triggers/worker.dead
+  // @req FR:playbook-triggers/tick.dead
   it('clears a stale lock and records failed for the dead run', async () => {
     const h = harness([sched()], NOW);
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 0 });
@@ -139,7 +140,7 @@ describe('tick', () => {
     expect(h.spawned).toHaveLength(1);
   });
 
-  // @req FR:playbook-triggers/worker.dead
+  // @req FR:playbook-triggers/tick.dead
   it('records failed for a worker that died before writing start', async () => {
     const h = harness([sched()], NOW);
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 0 });
@@ -159,8 +160,8 @@ describe('tick', () => {
   });
 
   // @req FR:playbook-triggers/tick.concurrency.check
-  it('holds the lock during the gate so an overlapping tick starts nothing', async () => {
-    const h = harness([withGate()], NOW);
+  it('holds the lock during the check so an overlapping tick starts nothing', async () => {
+    const h = harness([withCheck()], NOW);
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 0 });
     let release: () => void = () => undefined;
     h.deps.process.exec = () => new Promise((resolve) => { release = () => resolve({ code: 0, stdout: 'run\n', timedOut: false }); });
@@ -173,15 +174,15 @@ describe('tick', () => {
   });
 
   it('frees the lock after a skip', async () => {
-    const h = harness([withGate()], NOW);
+    const h = harness([withCheck()], NOW);
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 0 });
-    h.gateResult.value = { code: 0, stdout: 'skip no work\n', timedOut: false };
+    h.checkResult.value = { code: 0, stdout: 'skip no work\n', timedOut: false };
     await tick(h.deps);
     expect(h.store.lock('repo-x', 'job')).toBeUndefined();
   });
 
-  it('keeps a pause set while the gate was running', async () => {
-    const h = harness([withGate()], NOW);
+  it('keeps a pause set while the check was running', async () => {
+    const h = harness([withCheck()], NOW);
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 0 });
     h.deps.process.exec = async () => {
       h.store.saveState('repo-x', 'job', { ...h.store.state('repo-x', 'job'), paused: true });
@@ -191,7 +192,7 @@ describe('tick', () => {
     expect(h.store.state('repo-x', 'job')).toMatchObject({ paused: true, failures: 1 });
   });
 
-  // @req FR:playbook-triggers/worker.pause
+  // @req FR:playbook-triggers/tick.escalate
   it('pauses and escalates once when retries are exhausted', async () => {
     const h = harness([sched({ retry: { max: 1, backoffMs: 1000, on: ['error'] } })], '2026-11-19T10:30:00Z');
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 2 });
@@ -234,8 +235,8 @@ describe('tick', () => {
 
   // @req FR:playbook-triggers/tick.exit
   // @req FR:playbook-triggers/tick.output
-  it('returns failed schedule lines and never throws on a gate crash', async () => {
-    const h = harness([withGate()], NOW);
+  it('returns failed schedule lines and never throws on a check crash', async () => {
+    const h = harness([withCheck()], NOW);
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 0 });
     h.deps.process.exec = async () => { throw new Error('boom'); };
     const r = await tick(h.deps);
@@ -248,8 +249,8 @@ describe('tick lock ownership and late stop', () => {
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 0 });
 
   // @req FR:playbook-triggers/tick.stop.late
-  it('starts nothing when STOP appears while the gate runs', async () => {
-    const h = harness([withGate()], NOW);
+  it('starts nothing when STOP appears while the check runs', async () => {
+    const h = harness([withCheck()], NOW);
     prime(h);
     h.deps.process.exec = async () => { h.store.stop = true; return { code: 0, stdout: 'run\n', timedOut: false }; };
     await tick(h.deps);
@@ -264,8 +265,8 @@ describe('tick lock ownership and late stop', () => {
   });
 
   // @req FR:playbook-triggers/tick.stop.late
-  it('starts nothing when a pause arrives while the gate runs', async () => {
-    const h = harness([withGate()], NOW);
+  it('starts nothing when a pause arrives while the check runs', async () => {
+    const h = harness([withCheck()], NOW);
     prime(h);
     h.deps.process.exec = async () => {
       h.store.saveState('repo-x', 'job', { ...h.store.state('repo-x', 'job'), paused: true });
@@ -287,7 +288,7 @@ describe('tick lock ownership and late stop', () => {
 });
 
 describe('manual runs and warnings', () => {
-  // @req FR:playbook-triggers/worker.pause.manual
+  // @req FR:playbook-triggers/tick.escalate.manual
   it('does not pause a schedule for a failed manual run', async () => {
     const h = harness([sched({ retry: { max: 0, backoffMs: 1000, on: ['error'] } })], NOW);
     h.store.saveState('repo-x', 'job', { firstTick: Date.parse('2026-11-19T09:30:00Z'), paused: false, failures: 1 });

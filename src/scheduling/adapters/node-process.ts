@@ -1,8 +1,4 @@
-/**
- * Process port backed by Node child processes. Kills the whole tree on timeout.
- *
- * @req FR:playbook-triggers/worker.timeout
- */
+/** Process port backed by Node child processes. Kills the whole tree on timeout. */
 
 import { spawn, spawnSync } from 'child_process';
 import type { ExecResult, ExecSpec, ProcessPort } from '../types';
@@ -21,6 +17,9 @@ function killTree(pid: number): void {
 }
 
 export class NodeProcess implements ProcessPort {
+  /**
+   * @req FR:playbook-triggers/tick.timeout
+   */
   exec(spec: ExecSpec): Promise<ExecResult> {
     return new Promise((resolve) => {
       let stdout = '';

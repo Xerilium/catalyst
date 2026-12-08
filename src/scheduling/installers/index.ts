@@ -1,13 +1,4 @@
-/**
- * OS heartbeat entries: one launchd agent, crontab line, or scheduled task that runs `catalyst schedule tick`.
- *
- * @req FR:playbook-triggers/install.entry
- * @req FR:playbook-triggers/install.entry.macos
- * @req FR:playbook-triggers/install.entry.linux
- * @req FR:playbook-triggers/install.entry.windows
- * @req FR:playbook-triggers/install.idempotent
- * @req FR:playbook-triggers/install.uninstall
- */
+/** OS heartbeat entries: one launchd agent, crontab line, or scheduled task that runs `catalyst schedule tick`. */
 
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -51,6 +42,12 @@ const xml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 const sh = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 const ps = (s: string): string => `'${s.replace(/'/g, "''")}'`;
 
+/**
+ * @req FR:playbook-triggers/install.entry
+ * @req FR:playbook-triggers/install.entry.macos
+ * @req FR:playbook-triggers/install.entry.linux
+ * @req FR:playbook-triggers/install.entry.windows
+ */
 export function renderEntry(c: InstallContext): Entry {
   if (c.platform === 'darwin') {
     const args = [c.node, c.cli, 'schedule', 'tick'].map((a) => `    <string>${xml(a)}</string>`).join('\n');
@@ -149,7 +146,11 @@ export function isInstalled(c: InstallContext): boolean {
   return readCrontab().includes(MARKER);
 }
 
-/** Install or refresh the OS entry. Leaves an identical entry untouched. */
+/**
+ * Install or refresh the OS entry. Leaves an identical entry untouched.
+ *
+ * @req FR:playbook-triggers/install.idempotent
+ */
 export function applyInstall(c: InstallContext, exec: (spec: ExecSpec, input?: string) => string = run): 'installed' | 'unchanged' {
   const plan = installPlan(c);
   if (c.platform === 'darwin') {
@@ -186,7 +187,11 @@ export function applyInstall(c: InstallContext, exec: (spec: ExecSpec, input?: s
   return 'installed';
 }
 
-/** Remove the OS entry. Safe to call when absent. */
+/**
+ * Remove the OS entry. Safe to call when absent.
+ *
+ * @req FR:playbook-triggers/install.uninstall
+ */
 export function applyUninstall(c: InstallContext): void {
   const plan = installPlan(c);
   if (c.platform === 'darwin') {

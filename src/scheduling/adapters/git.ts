@@ -1,8 +1,4 @@
-/**
- * Default-branch check for repo schedules.
- *
- * @req FR:playbook-triggers/config.default-branch
- */
+/** Default-branch check for repo schedules. */
 
 import { execFileSync } from 'child_process';
 import * as path from 'path';
@@ -24,7 +20,11 @@ export function checkoutRoot(cwd: string): string {
   }
 }
 
-/** True when the checkout is on its default branch. False on any git failure. */
+/**
+ * True when the checkout is on its default branch. False on any git failure.
+ *
+ * @req FR:playbook-triggers/config.default-branch
+ */
 export function isDefaultBranch(root: string): boolean {
   try {
     const current = git(root, 'rev-parse', '--abbrev-ref', 'HEAD');

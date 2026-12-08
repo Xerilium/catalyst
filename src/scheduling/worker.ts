@@ -1,15 +1,16 @@
-/**
- * Run worker: runs the playbook, records the outcome, frees the lock.
- *
- * @req FR:playbook-triggers/worker.events
- * @req FR:playbook-triggers/worker.timeout
- * @req FR:playbook-triggers/worker.release
- * @req FR:playbook-triggers/ledger.no-content
- */
+/** Run worker: runs the playbook, records the outcome, frees the lock. */
 
 import type { Deps, EventType, LoadedSchedule } from './types';
 
-/** Run one scheduled playbook to its end. Never throws. */
+/**
+ * Run one scheduled playbook to its end. Never throws.
+ *
+ * @req FR:playbook-triggers/tick.events
+ * @req FR:playbook-triggers/tick.timeout
+ * @req FR:playbook-triggers/tick.release
+ * @req FR:playbook-triggers/tick.diagnose
+ * @req FR:playbook-triggers/ledger.no-content
+ */
 export async function runWorker(
   deps: Deps,
   args: { schedule: LoadedSchedule; key: string; slot: number; attempt?: number }

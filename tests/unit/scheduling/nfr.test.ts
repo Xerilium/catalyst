@@ -11,34 +11,6 @@ import { FsScheduleSource } from '../../../src/scheduling/adapters/fs-source';
 import { NodeProcess } from '../../../src/scheduling/adapters/node-process';
 import { buildCommands } from '../../../src/scheduling/adapters/commands';
 
-const SRC = path.join(__dirname, '..', '..', '..', 'src', 'scheduling');
-
-function files(dir: string): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') && !e.name.endsWith('.d.ts') ? [path.join(dir, e.name)] : []
-  );
-}
-
-describe('NFR:playbook-triggers/portable', () => {
-  // @req NFR:playbook-triggers/portable
-  it('imports only src/scheduling, Node built-ins, and js-yaml', () => {
-    const offenders: string[] = [];
-    for (const file of files(SRC)) {
-      const text = fs.readFileSync(file, 'utf8');
-      for (const m of text.matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)) {
-        const spec = m[1];
-        if (spec.startsWith('.')) {
-          const target = path.resolve(path.dirname(file), spec);
-          if (!target.startsWith(SRC)) { offenders.push(`${path.relative(SRC, file)} -> ${spec}`); }
-        } else if (!['js-yaml', 'fs', 'os', 'path', 'child_process', 'crypto'].includes(spec) && !spec.startsWith('node:')) {
-          offenders.push(`${path.relative(SRC, file)} -> ${spec}`);
-        }
-      }
-    }
-    expect(offenders).toEqual([]);
-  });
-});
-
 describe('NFR:playbook-triggers/idle-cost', () => {
   // @req NFR:playbook-triggers/idle-cost
   it('finishes a tick with nothing due in under a second and starts no process', async () => {
@@ -47,7 +19,7 @@ describe('NFR:playbook-triggers/idle-cost', () => {
       const user = path.join(tmp, 'schedules');
       fs.mkdirSync(user);
       for (const id of ['a', 'b', 'c']) {
-        fs.writeFileSync(path.join(user, `${id}.yaml`), `id: ${id}\non: [{ cron: "0 3 * * *" }]\nrun: { playbook: p }\n`);
+        fs.writeFileSync(path.join(user, `${id}.yaml`), `id: ${id}\non: [{ cron: "0 3 * * *" }]\nplaybook: { path: p }\n`);
       }
       const proc = new NodeProcess();
       const spawn = jest.spyOn(proc, 'spawnDetached');

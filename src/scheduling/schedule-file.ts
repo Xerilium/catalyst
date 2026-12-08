@@ -1,24 +1,8 @@
-/**
- * Schedule file parsing and validation.
- *
- * @req FR:playbook-triggers/config.@yaml
- * @req FR:playbook-triggers/config.input
- * @req FR:playbook-triggers/config.id
- * @req FR:playbook-triggers/config.invalid
- * @req FR:playbook-triggers/config.triggers
- * @req FR:playbook-triggers/config.triggers.unknown
- * @req FR:playbook-triggers/config.check
- * @req FR:playbook-triggers/config.check.timeout
- * @req FR:playbook-triggers/config.script-path
- * @req FR:playbook-triggers/config.secrets
- * @req FR:playbook-triggers/config.ai-check
- * @req FR:playbook-triggers/config.output
- * @req FR:playbook-triggers/trigger.every.minimum
- */
+/** Schedule file parsing and validation. */
 
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import type { CatchUp, Gate, RetryCause, Schedule, Scope, Trigger } from './types';
+import type { CatchUp, Check, RetryCause, Schedule, Scope, Trigger } from './types';
 import { parseCron } from './cron';
 import { parseDuration } from './duration';
 
@@ -29,16 +13,34 @@ export interface ParseResult {
 }
 
 const KNOWN = new Set([
-  'id', 'description', 'enabled', 'tz', 'on', 'gate', 'run', 'catch-up', 'max-age', 'timeout', 'retry', 'host', 'env',
+  'id', 'description', 'enabled', 'tz', 'on', 'check', 'playbook', 'catch-up', 'max-age', 'timeout', 'retry', 'host', 'env',
 ]);
-const GATE_KEYS = new Set(['script', 'playbook', 'timeout']);
-const RUN_KEYS = new Set(['playbook', 'inputs', 'ai', 'cwd']);
+const CHECK_KEYS = new Set(['script', 'playbook', 'timeout']);
+const PLAYBOOK_KEYS = new Set(['path', 'inputs', 'ai', 'cwd']);
 const RETRY_KEYS = new Set(['max', 'backoff', 'on']);
 const MIN_EVERY_MS = 5 * 60_000;
-const MAX_GATE_MS = 10 * 60_000;
+const MAX_CHECK_MS = 10 * 60_000;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Parse one schedule file. Never throws; problems come back as `errors`. */
+/**
+ * Parse one schedule file. Never throws; problems come back as `errors`.
+ *
+ * @req FR:playbook-triggers/config.@yaml
+ * @req FR:playbook-triggers/config.input
+ * @req FR:playbook-triggers/config.id
+ * @req FR:playbook-triggers/config.invalid
+ * @req FR:playbook-triggers/config.unknown-keys
+ * @req FR:playbook-triggers/config.cwd.warn
+ * @req FR:playbook-triggers/config.triggers
+ * @req FR:playbook-triggers/config.triggers.unknown
+ * @req FR:playbook-triggers/config.check
+ * @req FR:playbook-triggers/config.check.timeout
+ * @req FR:playbook-triggers/config.script-path
+ * @req FR:playbook-triggers/config.secrets
+ * @req FR:playbook-triggers/config.ai-check
+ * @req FR:playbook-triggers/config.output
+ * @req FR:playbook-triggers/trigger.every.minimum
+ */
 export function parseSchedule(input: { file: string; text: string; scope: Scope }): ParseResult {
   const { file, text, scope } = input;
   const errors: string[] = [];
@@ -110,38 +112,38 @@ export function parseSchedule(input: { file: string; text: string; scope: Scope 
     });
   }
 
-  // gate
-  let gate: Gate | undefined;
-  if (doc.gate !== undefined) {
-    const g = doc.gate;
+  // check
+  let check: Check | undefined;
+  if (doc.check !== undefined) {
+    const g = doc.check;
     if (!isObject(g) || (typeof g.script !== 'string') === (typeof g.playbook !== 'string')) {
-      err('gate', 'must name exactly one of script or playbook');
+      err('check', 'must name exactly one of script or playbook');
     } else {
-      noUnknown('gate', g, GATE_KEYS);
-      if (g.timeout !== undefined && duration('gate.timeout', g.timeout, '30s') > MAX_GATE_MS) { err('gate.timeout', 'must be at most 10m'); }
+      noUnknown('check', g, CHECK_KEYS);
+      if (g.timeout !== undefined && duration('check.timeout', g.timeout, '30s') > MAX_CHECK_MS) { err('check.timeout', 'must be at most 10m'); }
       if (typeof g.script === 'string') {
         const clean = path.posix.normalize(g.script.replace(/\\/g, '/'));
         if (scope === 'repo' && (path.posix.isAbsolute(clean) || !clean.startsWith('.xe/') || clean.split('/').includes('..'))) {
-          err('gate.script', 'must stay inside the repo\'s .xe/ folder');
+          err('check.script', 'must stay inside the repo\'s .xe/ folder');
         }
-        gate = { script: g.script, ...(g.timeout !== undefined ? { timeout: String(g.timeout) } : {}) };
+        check = { script: g.script, ...(g.timeout !== undefined ? { timeout: String(g.timeout) } : {}) };
       } else {
-        gate = { playbook: String(g.playbook), ...(g.timeout !== undefined ? { timeout: String(g.timeout) } : {}) };
+        check = { playbook: String(g.playbook), ...(g.timeout !== undefined ? { timeout: String(g.timeout) } : {}) };
       }
     }
   }
 
-  // run
-  if (doc.run !== undefined && !isObject(doc.run)) { err('run', 'must be a mapping'); }
-  const runRaw = isObject(doc.run) ? doc.run : {};
-  noUnknown('run', runRaw, RUN_KEYS);
-  if (typeof runRaw.playbook !== 'string' || runRaw.playbook === '') { err('run.playbook', 'is required'); }
-  if (runRaw.cwd !== undefined && scope !== 'user') { err('run.cwd', 'is allowed in user scope only'); }
-  if (runRaw.ai !== undefined && typeof runRaw.ai !== 'boolean') { err('run.ai', 'must be true or false'); }
+  // playbook
+  if (doc.playbook !== undefined && !isObject(doc.playbook)) { err('playbook', 'must be a mapping'); }
+  const pbRaw = isObject(doc.playbook) ? doc.playbook : {};
+  noUnknown('playbook', pbRaw, PLAYBOOK_KEYS);
+  if (typeof pbRaw.path !== 'string' || pbRaw.path === '') { err('playbook.path', 'is required'); }
+  if (pbRaw.cwd !== undefined && scope !== 'user') { err('playbook.cwd', 'is allowed in user scope only'); }
+  if (pbRaw.ai !== undefined && typeof pbRaw.ai !== 'boolean') { err('playbook.ai', 'must be true or false'); }
   let inputs: Record<string, string> | undefined;
-  if (runRaw.inputs !== undefined) {
-    if (!isObject(runRaw.inputs)) { err('run.inputs', 'must be a mapping'); } else {
-      inputs = Object.fromEntries(Object.entries(runRaw.inputs).map(([k, v]) => [k, String(v)]));
+  if (pbRaw.inputs !== undefined) {
+    if (!isObject(pbRaw.inputs)) { err('playbook.inputs', 'must be a mapping'); } else {
+      inputs = Object.fromEntries(Object.entries(pbRaw.inputs).map(([k, v]) => [k, String(v)]));
     }
   }
 
@@ -175,12 +177,12 @@ export function parseSchedule(input: { file: string; text: string; scope: Scope 
     }
   }
 
-  if (scope === 'user' && typeof runRaw.playbook === 'string' && runRaw.cwd === undefined && !/[\\/]/.test(runRaw.playbook)) {
-    warnings.push(`${file}: run.playbook "${runRaw.playbook}" is a bare name and run.cwd is not set; it is looked up from your home folder, so set run.cwd or use a path`);
+  if (scope === 'user' && typeof pbRaw.path === 'string' && pbRaw.cwd === undefined && !/[\\/]/.test(pbRaw.path)) {
+    warnings.push(`${file}: playbook path "${pbRaw.path}" is a bare name and playbook.cwd is not set; Catalyst looks for it in your home folder, so set playbook.cwd or use a path`);
   }
 
-  if (runRaw.ai === true && gate === undefined) {
-    warnings.push(`${file}: run.ai is true with no gate; every slot would start the model`);
+  if (pbRaw.ai === true && check === undefined) {
+    warnings.push(`${file}: playbook.ai is true with no check; every run time would start the AI`);
   }
 
   if (errors.length > 0) { return { errors, warnings }; }
@@ -191,12 +193,12 @@ export function parseSchedule(input: { file: string; text: string; scope: Scope 
     enabled: doc.enabled !== false,
     ...(doc.tz !== undefined ? { tz: String(doc.tz) } : {}),
     on,
-    ...(gate ? { gate } : {}),
-    run: {
-      playbook: runRaw.playbook as string,
+    ...(check ? { check } : {}),
+    playbook: {
+      path: pbRaw.path as string,
       ...(inputs ? { inputs } : {}),
-      ...(runRaw.ai !== undefined ? { ai: runRaw.ai as boolean } : {}),
-      ...(runRaw.cwd !== undefined ? { cwd: String(runRaw.cwd) } : {}),
+      ...(pbRaw.ai !== undefined ? { ai: pbRaw.ai as boolean } : {}),
+      ...(pbRaw.cwd !== undefined ? { cwd: String(pbRaw.cwd) } : {}),
     },
     catchUp: catchUp as CatchUp,
     maxAgeMs,

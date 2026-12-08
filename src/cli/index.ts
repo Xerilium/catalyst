@@ -164,17 +164,17 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
     });
 
   // Schedule command
-  // @req FR:playbook-triggers/cli.@cli
+  // @req FR:cli-schedule/schedule.@cli
   program
     .command('schedule <action> [id]')
-    .description('Manage schedules: list, status, explain, run, pause, resume, tick, install, uninstall, doctor')
+    .description('Manage schedules: list, status, explain, run, pause, resume, uninstall, doctor')
     .option('--all', 'Target every schedule (pause, resume) or registration (uninstall)')
-    .option('--yes', 'Approve the OS heartbeat entry without asking (install)')
+    .option('--yes', 'Internal: approve the OS entry without asking (install)')
     .option('--scope <key>', 'Internal: state scope key')
     .option('--key <key>', 'Internal: run key')
-    .option('--slot <ms>', 'Internal: slot instant')
+    .option('--slot <ms>', 'Internal: run time')
     .action(async (action: string, id: string | undefined, options: ScheduleOptions) => {
-      // @req FR:playbook-triggers/cli.json
+      // @req FR:cli-schedule/schedule.json
       const parentOpts = program.opts();
       if (parentOpts.quiet) options.quiet = true;
       if (parentOpts.json) options.json = true;

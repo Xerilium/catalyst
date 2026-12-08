@@ -1,11 +1,4 @@
-/**
- * Schedule source: user-scope folder plus every registered repo's `.xe/schedules`.
- *
- * @req FR:playbook-triggers/config.@yaml
- * @req FR:playbook-triggers/config.default-branch
- * @req FR:playbook-triggers/config.invalid
- * @req FR:playbook-triggers/tick.input
- */
+/** Schedule source: user-scope folder plus every registered repo's `.xe/schedules`. */
 
 import { createHash } from 'crypto';
 import * as fs from 'fs';
@@ -24,6 +17,11 @@ export interface FsSourceOptions {
 export class FsScheduleSource implements ScheduleSource {
   constructor(private readonly opts: FsSourceOptions) {}
 
+  /**
+   * @req FR:playbook-triggers/config.@yaml
+   * @req FR:playbook-triggers/config.default-branch
+   * @req FR:playbook-triggers/tick.input
+   */
   load(): { schedules: LoadedSchedule[]; errors: string[]; warnings: string[] } {
     const out = { schedules: [] as LoadedSchedule[], errors: [] as string[], warnings: [] as string[] };
     this.loadDir(out, this.opts.userDir, 'user', 'user', undefined, this.opts.userDir);
@@ -39,6 +37,9 @@ export class FsScheduleSource implements ScheduleSource {
     return out;
   }
 
+  /**
+   * @req FR:playbook-triggers/config.invalid
+   */
   private loadDir(
     out: { schedules: LoadedSchedule[]; errors: string[]; warnings: string[] },
     dir: string, scope: Scope, scopeKey: string, root: string | undefined, labelBase: string

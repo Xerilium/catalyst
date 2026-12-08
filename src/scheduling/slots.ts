@@ -1,11 +1,4 @@
-/**
- * Slot enumeration for `cron`, `every`, and `at` triggers.
- *
- * @req FR:playbook-triggers/trigger.input
- * @req FR:playbook-triggers/trigger.every
- * @req FR:playbook-triggers/trigger.at
- * @req FR:playbook-triggers/trigger.output
- */
+/** Slot enumeration for `cron`, `every`, and `at` triggers. */
 
 import type { Trigger } from './types';
 import { cronSlots } from './cron';
@@ -13,7 +6,14 @@ import { parseDuration } from './duration';
 
 export const machineTz = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** All slots of the triggers in (after, until], ascending, no duplicates. */
+/**
+ * All slots of the triggers in (after, until], ascending, no duplicates.
+ *
+ * @req FR:playbook-triggers/trigger.input
+ * @req FR:playbook-triggers/trigger.every
+ * @req FR:playbook-triggers/trigger.at
+ * @req FR:playbook-triggers/trigger.output
+ */
 export function enumerateSlots(on: Trigger[], tz: string, after: number, until: number): number[] {
   const out = new Set<number>();
   for (const trigger of on) {

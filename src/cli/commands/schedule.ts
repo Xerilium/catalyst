@@ -1,30 +1,4 @@
-/**
- * Schedule command implementation.
- *
- * @req FR:playbook-triggers/cli.@cli
- * @req FR:playbook-triggers/cli.list
- * @req FR:playbook-triggers/cli.status
- * @req FR:playbook-triggers/cli.explain
- * @req FR:playbook-triggers/cli.run
- * @req FR:playbook-triggers/cli.run.stop
- * @req FR:playbook-triggers/cli.pause
- * @req FR:playbook-triggers/cli.pause.resume
- * @req FR:playbook-triggers/cli.pause.all
- * @req FR:playbook-triggers/cli.json
- * @req FR:playbook-triggers/cli.unknown
- * @req FR:playbook-triggers/cli.scope
- * @req FR:playbook-triggers/cli.scope.pick
- * @req FR:playbook-triggers/tick.@cli
- * @req FR:playbook-triggers/worker.@cli
- * @req FR:playbook-triggers/install.@cli
- * @req FR:playbook-triggers/install.approval
- * @req FR:playbook-triggers/install.approval.no-tty
- * @req FR:playbook-triggers/install.idempotent
- * @req FR:playbook-triggers/install.uninstall
- * @req FR:playbook-triggers/install.uninstall.all
- * @req FR:playbook-triggers/install.doctor
- * @req FR:playbook-triggers/install.doctor.stale
- */
+/** Schedule command implementation. */
 
 import * as fs from 'fs';
 import * as os from 'os';
@@ -64,6 +38,11 @@ function nextSlot(s: LoadedSchedule, now: number): number | undefined {
 const lastEvent = (events: LedgerEvent[]): LedgerEvent | undefined =>
   [...events].reverse().find((e) => e.type !== 'due' && e.type !== 'retry');
 
+/**
+ * @req FR:cli-schedule/schedule.unknown
+ * @req FR:cli-schedule/schedule.scope
+ * @req FR:cli-schedule/schedule.scope.pick
+ */
 function find(rt: Runtime, id: string | undefined, options: ScheduleOptions = {}): LoadedSchedule {
   if (!id) { throw invalid('No schedule ID provided', 'Usage: catalyst schedule <status|explain|run> <id>'); }
   const all = rt.deps.source.load().schedules.filter((s) => s.id === id);
@@ -75,6 +54,10 @@ function find(rt: Runtime, id: string | undefined, options: ScheduleOptions = {}
   return matches[0];
 }
 
+/**
+ * @req FR:cli-schedule/schedule.list
+ * @req FR:cli-schedule/schedule.json
+ */
 function list(rt: Runtime, options: ScheduleOptions): void {
   const now = rt.deps.clock.now();
   const loaded = rt.deps.source.load();
@@ -105,6 +88,9 @@ function eventLine(e: LedgerEvent): string {
   return `${e.t}  ${e.type.padEnd(9)} ${e.key}${e.reason ? `  ${e.reason}` : ''}`;
 }
 
+/**
+ * @req FR:cli-schedule/schedule.status
+ */
 function status(rt: Runtime, id: string | undefined, options: ScheduleOptions): void {
   const s = find(rt, id, options);
   const st = rt.deps.store.state(s.scopeKey, s.id);
@@ -122,6 +108,10 @@ function status(rt: Runtime, id: string | undefined, options: ScheduleOptions): 
   rt.out(`  last run     ${last ? eventLine(last) : 'none'}`);
 }
 
+/**
+ * @req FR:cli-schedule/schedule.explain
+ * @req FR:cli-schedule/schedule.explain.log
+ */
 function explain(rt: Runtime, id: string | undefined, options: ScheduleOptions): void {
   const s = find(rt, id, options);
   const now = rt.deps.clock.now();
@@ -150,6 +140,11 @@ function explain(rt: Runtime, id: string | undefined, options: ScheduleOptions):
   if (failureLog) { rt.out(`  last failure log: ${failureLog}`); }
 }
 
+/**
+ * @req FR:cli-schedule/schedule.pause
+ * @req FR:cli-schedule/schedule.pause.resume
+ * @req FR:cli-schedule/schedule.pause.all
+ */
 function setPaused(rt: Runtime, id: string | undefined, paused: boolean, options: ScheduleOptions): void {
   const targets = options.all ? rt.deps.source.load().schedules : [find(rt, id, options)];
   for (const s of targets) {
@@ -159,8 +154,12 @@ function setPaused(rt: Runtime, id: string | undefined, paused: boolean, options
   rt.out(`${paused ? 'Paused' : 'Resumed'} ${targets.map((s) => s.id).join(', ') || 'nothing'}`);
 }
 
+/**
+ * @req FR:cli-schedule/internal.entry.install
+ * @req FR:cli-schedule/internal.entry.install.no-tty
+ */
 async function install(rt: Runtime, options: ScheduleOptions): Promise<void> {
-  rt.out(`Heartbeat entry: ${rt.os.entry.path ?? '(OS scheduler)'}`);
+  rt.out(`OS entry: ${rt.os.entry.path ?? '(OS scheduler)'}`);
   rt.out(rt.os.entry.content.trimEnd());
   if (!options.yes) {
     if (!rt.interactive) {
@@ -176,16 +175,26 @@ async function install(rt: Runtime, options: ScheduleOptions): Promise<void> {
   rt.out(`${result === 'installed' ? 'Installed' : 'Entry unchanged'}; registered ${rt.checkoutRoot}`);
 }
 
+/**
+ * @req FR:cli-schedule/schedule.uninstall
+ * @req FR:playbook-triggers/install.uninstall
+ * @req FR:playbook-triggers/install.uninstall.all
+ */
 function uninstall(rt: Runtime, options: ScheduleOptions): void {
   if (options.all) { rt.registry.clear(); } else { rt.registry.remove(rt.checkoutRoot); }
   if (rt.registry.roots().length === 0) {
     rt.os.uninstall();
-    rt.out('Removed the heartbeat entry.');
+    rt.out('Removed the OS entry.');
   } else {
     rt.out(`Unregistered ${rt.checkoutRoot}; the entry stays for ${rt.registry.roots().length} other checkout(s).`);
   }
 }
 
+/**
+ * @req FR:cli-schedule/schedule.doctor
+ * @req FR:playbook-triggers/install.doctor
+ * @req FR:playbook-triggers/install.doctor.stale
+ */
 function doctor(rt: Runtime): void {
   const d = rt.diag();
   const last = rt.heartbeat.last();
@@ -197,6 +206,10 @@ function doctor(rt: Runtime): void {
   rt.out(`last tick     ${age === undefined ? 'never' : `${Math.round(age / 60_000)}m ago${age > STALE_TICK_MS ? ' (stale)' : ''}`}`);
 }
 
+/**
+ * @req FR:cli-schedule/internal.entry
+ * @req FR:cli-schedule/internal.entry.hidden
+ */
 async function exec(rt: Runtime, id: string | undefined, options: ScheduleOptions): Promise<void> {
   const s = rt.deps.source.load().schedules.find((x) => x.id === id && (!options.scope || x.scopeKey === options.scope));
   if (!s || !options.key || !options.slot) { throw invalid(`Schedule "${id}" not found`, 'This command is internal; use `catalyst schedule run <id>`.'); }
@@ -204,7 +217,14 @@ async function exec(rt: Runtime, id: string | undefined, options: ScheduleOption
   await runWorker(rt.deps, { schedule: s, key: options.key, slot: Number(options.slot), ...(failures > 0 ? { attempt: failures + 1 } : {}) });
 }
 
-/** Execute one `catalyst schedule` action. */
+/**
+ * Execute one `catalyst schedule` action.
+ *
+ * @req FR:cli-schedule/schedule.@cli
+ * @req FR:cli-schedule/schedule.run
+ * @req FR:cli-schedule/schedule.run.stop
+ * @req FR:cli-schedule/internal.entry
+ */
 export async function scheduleCommand(
   action: string, id: string | undefined, options: ScheduleOptions, runtime: Runtime = createRuntime()
 ): Promise<void> {

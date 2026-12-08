@@ -1,9 +1,4 @@
-/**
- * Registered checkouts, stored in `~/.config/catalyst/schedule.json`.
- *
- * @req FR:playbook-triggers/install.register
- * @req FR:playbook-triggers/install.uninstall
- */
+/** Registered checkouts, stored in `~/.config/catalyst/schedule.json`. */
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -23,15 +18,24 @@ export class Registry {
     fs.writeFileSync(this.file, JSON.stringify({ roots }, null, 2) + '\n');
   }
 
+  /**
+   * @req FR:playbook-triggers/install.register
+   */
   add(root: string): void {
     const roots = this.roots();
     if (!roots.includes(root)) { this.save([...roots, root]); }
   }
 
+  /**
+   * @req FR:playbook-triggers/install.uninstall
+   */
   remove(root: string): void {
     this.save(this.roots().filter((r) => r !== root));
   }
 
+  /**
+   * @req FR:playbook-triggers/install.uninstall.all
+   */
   clear(): void {
     this.save([]);
   }

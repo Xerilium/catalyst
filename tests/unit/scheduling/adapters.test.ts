@@ -22,7 +22,7 @@ describe('FsStore', () => {
   // @req FR:playbook-triggers/ledger.@file
   // @req FR:playbook-triggers/ledger.append
   // @req FR:playbook-triggers/ledger.events
-  // @req FR:scheduling/$ledger-event
+  // @req FR:playbook-triggers/$ledger-event
   it('appends one JSON line per event and filters by schedule', () => {
     const store = new FsStore(tmp);
     store.append('repo-a', { t: 't1', schedule: 'a', type: 'due', key: 'a@1' });
@@ -81,7 +81,7 @@ describe('FsStore', () => {
 });
 
 describe('FsScheduleSource', () => {
-  const yaml = (id: string) => `id: ${id}\non: [{ every: 1h }]\nrun: { playbook: p }\n`;
+  const yaml = (id: string) => `id: ${id}\non: [{ every: 1h }]\nplaybook: { path: p }\n`;
   const mk = (root: string, id: string, dir = '.xe/schedules') => {
     fs.mkdirSync(path.join(root, dir), { recursive: true });
     fs.writeFileSync(path.join(root, dir, `${id}.yaml`), yaml(id));
@@ -163,7 +163,7 @@ describe('NodeProcess', () => {
     expect(r.stdout).toContain('hi');
   });
 
-  // @req FR:playbook-triggers/worker.timeout
+  // @req FR:playbook-triggers/tick.timeout
   it('kills the whole tree on timeout', async () => {
     const marker = path.join(tmp, 'alive');
     const child = `setTimeout(()=>require("fs").writeFileSync(${JSON.stringify(marker)},"x"),1500)`;
@@ -240,35 +240,35 @@ describe('env and commands', () => {
   // @req FR:playbook-triggers/tick.start.inputs
   // @req FR:playbook-triggers/tick.start.cwd
   it('builds the catalyst run command with inputs and the repo cwd', () => {
-    const spec = cmds.playbook(sched({ run: { playbook: 'pb', inputs: { a: '1', b: 'x y' } } }));
+    const spec = cmds.playbook(sched({ playbook: { path: 'pb', inputs: { a: '1', b: 'x y' } } }));
     expect(spec).toMatchObject({ file: '/n', cwd: '/repo', timeoutMs: 3600_000 });
     expect(spec.args).toEqual(['/cli.js', 'run', 'pb', '--input', 'a=1', '--input', 'b=x y']);
   });
 
   it('uses run.cwd for user scope', () => {
-    const spec = cmds.playbook(sched({ scope: 'user', root: undefined, scopeKey: 'user', run: { playbook: 'pb', cwd: '/work/x' } }));
+    const spec = cmds.playbook(sched({ scope: 'user', root: undefined, scopeKey: 'user', playbook: { path: 'pb', cwd: '/work/x' } }));
     expect(spec.cwd).toBe('/work/x');
   });
 
   // @req FR:playbook-triggers/tick.check
-  it('runs a gate script by extension, from the repo, with the gate timeout', () => {
-    const g = (script: string, timeout?: string) => cmds.gate(sched({ gate: { script, timeout } }))!;
+  it('runs a check script by extension, from the repo, with the check timeout', () => {
+    const g = (script: string, timeout?: string) => cmds.check(sched({ check: { script, timeout } }))!;
     expect(g('.xe/g.sh')).toMatchObject({ file: 'bash', args: ['.xe/g.sh'], cwd: '/repo', timeoutMs: 30_000 });
     expect(g('.xe/g.js', '5m')).toMatchObject({ file: '/n', args: ['.xe/g.js'], timeoutMs: 300_000 });
     expect(g('.xe/g.ps1').file).toBe('pwsh');
     expect(g('.xe/g')).toMatchObject({ file: '.xe/g', args: [] });
   });
 
-  it('runs a gate playbook through catalyst run', () => {
-    const spec = cmds.gate(sched({ gate: { playbook: 'survey' } }))!;
+  it('runs a check playbook through catalyst run', () => {
+    const spec = cmds.check(sched({ check: { playbook: 'survey' } }))!;
     expect(spec.args).toEqual(['/cli.js', 'run', 'survey']);
   });
 
-  it('has no gate command when the schedule has no gate', () => {
-    expect(cmds.gate(sched())).toBeUndefined();
+  it('has no check command when the schedule has no check', () => {
+    expect(cmds.check(sched())).toBeUndefined();
   });
 
-  // @req FR:playbook-triggers/worker.@cli
+  // @req FR:cli-schedule/internal.entry
   it('builds the internal worker command', () => {
     const spec = cmds.worker(sched(), 'job@k', 42);
     expect(spec.args).toEqual(['/cli.js', 'schedule', 'exec', 'job', '--scope', 'repo-x', '--key', 'job@k', '--slot', '42']);
@@ -346,7 +346,7 @@ describe('FsScheduleSource unreadable files', () => {
   it('reports an unreadable schedule file and keeps loading the rest', () => {
     const user = path.join(tmp, 'user');
     fs.mkdirSync(path.join(user, 'broken.yaml'), { recursive: true });
-    fs.writeFileSync(path.join(user, 'ok.yaml'), 'id: ok\non: [{ every: 1h }]\nrun: { playbook: p }\n');
+    fs.writeFileSync(path.join(user, 'ok.yaml'), 'id: ok\non: [{ every: 1h }]\nplaybook: { path: p }\n');
     const r = new FsScheduleSource({ roots: [], userDir: user, isDefaultBranch: () => true }).load();
     expect(r.schedules.map((s) => s.id)).toEqual(['ok']);
     expect(r.errors.join()).toMatch(/broken\.yaml: cannot read/);
