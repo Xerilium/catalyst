@@ -60,6 +60,8 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - Milestones from REST, including closed ones, for due dates
 - **FR:read.page** (P1): Reader MUST page the search past 50 PRs
   - **FR:read.page.serial** (P1): Reader MUST send search requests one at a time
+  - **FR:read.page.pace** (P1): Reader MUST space search requests at least 2 seconds apart
+    - GitHub allows 30 search requests a minute
 - **FR:read.window** (P1): Reader MUST read each list of a PR to its end
   - Lists: reviews, comments, review threads, and changed files
   - **FR:read.window.search** (P1): Reader MUST fail with a message when one search matches more PRs than GitHub returns

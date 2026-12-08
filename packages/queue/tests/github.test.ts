@@ -379,3 +379,14 @@ describe('long lists', () => {
     await expect(new GitHub('t', f).searchLight('q')).rejects.toThrow('More than 1000');
   });
 });
+
+describe('search pace', () => {
+  // @req FR:reactor/github-connection/read.page.pace
+  it('waits between search requests', async () => {
+    const times: number[] = [];
+    const f: Fetch = async () => { times.push(Date.now()); return { ok: true, status: 200, json: async () => ({ total_count: 150, items: [] }) }; };
+    await new GitHub('t', f, 0, new Map(), 120).searchLight('q');
+    expect(times).toHaveLength(2);
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(110);
+  });
+});

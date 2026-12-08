@@ -156,7 +156,9 @@ const MAX_ETAGS = 5000;
  * @req FR:reactor/github-connection/limit.stop
  */
 export class GitHub {
-  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map()) {}
+  /** When the last search request began, for pacing. */
+  private searchAt = 0;
+  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map(), private readonly searchGapMs = 2100) {}
 
   private async call(url: string, body?: unknown): Promise<unknown> {
     let res;
@@ -239,16 +241,23 @@ export class GitHub {
    * One search through REST, 100 a page, one request at a time. Basic facts only.
    * @req FR:reactor/github-connection/read.light
    * @req FR:reactor/github-connection/read.page.serial
+   * @req FR:reactor/github-connection/read.page.pace
    * @req FR:reactor/github-connection/read.window.search
    */
   async searchLight(q: string): Promise<LightPr[]> {
     const url = (page: number) => `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=100&page=${page}`;
-    const first = (await this.call(url(1))) as Node;
+    const paced = async (page: number) => {
+      const wait = this.searchAt + this.searchGapMs - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      this.searchAt = Date.now();
+      return (await this.call(url(page))) as Node;
+    };
+    const first = await paced(1);
     // The search stops at 1000 results; a query with more says so instead of showing a cut list.
     if ((first.total_count ?? 0) > SEARCH_CAP) throw new Error(`More than ${SEARCH_CAP} open PRs match one search. Narrow \`queue.owners\`.`);
     const pages = Math.ceil((first.total_count ?? 0) / 100);
     const rest: Node[] = [];
-    for (let page = 2; page <= pages; page++) rest.push((await this.call(url(page))) as Node);
+    for (let page = 2; page <= pages; page++) rest.push(await paced(page));
     return [first, ...rest].flatMap((r) => (r.items ?? []) as Node[]).filter((i) => i.pull_request).map(lightOf);
   }
 
