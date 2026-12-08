@@ -1,4 +1,5 @@
 {
-  "queue.owners": "flanakin,Xerilium",
+  "queue.owners": "flanakin,Xerilium,FinOps-Open-Cost-and-Usage-Spec",
+  "queue.focus": "FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec,microsoft/finops-toolkit",
   "queue.ignore": "flanakin/catalyst-test-automation"
 }
