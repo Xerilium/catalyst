@@ -89,7 +89,7 @@ describe('words', () => {
   it('reads each word from the active catalog, with English as the base', async () => {
     const before = getActiveI18n();
     await show();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Pull requests');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor');
     expect(before).toBeNull();
     await initI18n({ en: { reactor: { ...EN, title: 'Open work' } } });
     await show();

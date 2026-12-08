@@ -1,4 +1,4 @@
-import type { ReadStep } from '@xerilium/catalyst-queue/schema';
+import type { ActionKind, GroupId, ReadStep } from '@xerilium/catalyst-queue/schema';
 import { resolveString } from './genesis';
 
 /**
@@ -6,9 +6,10 @@ import { resolveString } from './genesis';
  * Row words (action, reason) come from the queue and its library strings.
  */
 export const EN = {
-  title: 'Pull requests',
+  title: 'Reactor',
   listLabel: 'Do now, in order',
   empty: 'Nothing waits on you.',
+  noMatch: 'No PRs match the filters.',
   loading: 'Loading pull requests…',
   retry: 'Try again',
   ownOnly: 'Only your own repos are read. To add owners, create .xe/config/reactor.json with {"queue.owners":"org-a,org-b"}.',
@@ -31,6 +32,73 @@ export const EN = {
   stalled: '{{prs}} stalled with no agent.',
   hidden: '{{prs}} not shown.',
   unread: '{{prs}} could not be read.',
+  run: 'Run actions',
+  runTip: 'Ask the host to run every saved action',
+  search: 'Filter by number, title or repo',
+  searchLabel: 'Filter PRs',
+  snoozed: '{{n}} snoozed',
+  asOf: 'As of {{time}} ({{age}})',
+  latest: 'Latest',
+  latestTip: 'Latest milestone per repo',
+  milestones: 'Milestone',
+  milestoneMenu: 'All milestones',
+  noMilestone: 'None',
+  ln: '{{n}} ln',
+  xe: '.xe {{n}}',
+  eta: 'ETA {{eta}}',
+  server: 'Running server',
+  agent: 'Owner session',
+  ignored: 'ignored',
+  ignoredTip: 'Ignored by the sweep',
+  sinceUpdate: 'Since last update',
+  linesTip: 'Lines changed',
+  xeTip: '.xe/ lines changed',
+  toggle: 'Toggle details',
+  actionLabel: 'Action',
+  commentLabel: 'Comment',
+  commentHint: 'Press Cmd+Enter or Ctrl+Enter to save',
+  edit: 'Edit',
+  clear: 'Clear',
+  agoM: '{{n}}m',
+  agoH: '{{n}}h',
+  agoD: '{{n}}d',
+  dAction: 'Action',
+  dActionText: '{{kind}} · set {{age}} ago',
+  dContext: 'Context',
+  dProblem: 'Problem',
+  dProposal: 'Proposal',
+  dBlocker: 'Blocker',
+  dWhy: 'Why',
+  dReason: 'Reason',
+  dVerdict: 'Verdict',
+  dSteps: 'Test steps',
+  dAuthor: 'Author',
+  typeFeat: 'Feature',
+  typeFix: 'Fix',
+  typeSong: 'Song',
+  typeAlbum: 'Album',
+  typeAI: 'AI',
+  act_none: '⚡',
+  act_done: '✅ Done',
+  act_review: '🔍 Review',
+  act_snooze: '💤 Snooze',
+  act_approve: '👍 Approve',
+  act_autopilot: '🏷️ Autopilot',
+  act_sweep: '🔄 Sweep',
+  act_live: '🧪 Live test',
+  act_comment: '💬 Comment',
+  group_pending: '⏳ Pending AI action',
+  group_approval: '✅ Needs approval',
+  group_decision: '🧭 Needs decision',
+  group_review: '👀 Needs review',
+  group_live: '🔬 Needs live test',
+  'group_autopilot-approved': '🏷️ Needs Autopilot · approved',
+  group_autopilot: '🏷️ Needs Autopilot',
+  group_sweep: '🤖 Autopilot · needs sweep',
+  'group_autopilot-review': '🤖 Autopilot · needs review',
+  group_paused: '⏸️ Paused',
+  group_changes: '✍️ Pending changes',
+  group_fit: '❓ Does not fit a group',
 } as const;
 
 type Key = keyof typeof EN;
@@ -44,9 +112,8 @@ const fill = (s: string, v: Vars = {}) => s.replace(/\{\{(\w+)\}\}/g, (_, k: str
  */
 export const t = (key: Key, vars?: Vars): string => resolveString(`reactor.${key}`, vars) || fill(EN[key], vars);
 
-/** The plain words as properties, so `S.title` reads like the key. */
-type Plain = 'title' | 'listLabel' | 'empty' | 'loading' | 'retry' | 'ownOnly' | 'refresh' | 'details' | 'pendingLive' | 'none' | 'updated' | 'min';
-export const S = new Proxy({} as Record<Plain, string>, { get: (_, key: string) => t(key as Plain) });
+/** The words as properties, so `S.title` reads like the key. */
+export const S = new Proxy({} as Record<Key, string>, { get: (_, key: string) => t(key as Key) });
 
 /** `12 s ago`, `3 min ago`, `2 h ago`. */
 export function ageText(ms: number): string {
@@ -73,3 +140,16 @@ export const prs = (n: number) => t(n === 1 ? 'prOne' : 'prMany', { n });
 export const stalledText = (n: number) => t('stalled', { prs: prs(n) });
 export const hiddenText = (n: number) => t('hidden', { prs: prs(n) });
 export const unreadText = (n: number) => t('unread', { prs: prs(n) });
+
+/** The title of a group, with its emoji. @req FR:reactor/board-page/open.groups */
+export const groupTitle = (id: GroupId): string => t(`group_${id}`);
+/** The words of one action kind, `none` for the empty choice. @req FR:reactor/board-page/act.select */
+export const actionWord = (kind: ActionKind | 'comment' | 'none'): string => t(`act_${kind}`);
+/** `15m`, `9h`, `2d`: the time since a moment. */
+export function sinceText(ms: number): string {
+  const m = Math.max(0, Math.floor(ms / 60_000));
+  if (m < 60) return t('agoM', { n: m });
+  if (m < 1440) return t('agoH', { n: Math.floor(m / 60) });
+  return t('agoD', { n: Math.floor(m / 1440) });
+}
+export const snoozedText = (n: number) => t('snoozed', { n });

@@ -1,19 +1,18 @@
 /**
- * The queue page: PRs as one ordered list, a detail for the chosen PR, and the footer lines.
+ * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ACTION_WORD, words } from '@xerilium/catalyst-queue/strings';
-import { ArrowClockwise16Regular, Badge, Button, ErrorBoundary, Link, ListRow, MessageBar, MessageBarActions, MessageBarBody, ThemeRegion, useTheme } from './genesis';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ActionKind, PageState, QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
+import { ArrowClockwise16Regular, Button, ErrorBoundary, Link, MessageBar, MessageBarActions, MessageBarBody, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import { S, ageText, hiddenText, limitText, stalledText, stepText, unreadText } from './strings';
+import { groupRows, isOpen, rowKey, visible, type Sel } from './board';
+import { FilterBar } from './filters';
+import { BoardRow, GroupSection } from './rows';
+import { S, ageText, hiddenText, limitText, snoozedText, stalledText, stepText, t, unreadText } from './strings';
 import './page.css';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
 
-const ref = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.number}`;
-/** Title words that keep a row's action, title, and reason under 20 words. */
-const TITLE_WORDS = 7;
 
 /**
  * The line shown until the first queue arrives, with the step the host reports.
@@ -61,41 +60,6 @@ function LimitBanner({ until }: { until: string }) {
 }
 
 /**
- * The count, how long ago the queue was read, and the refresh button.
- * @req FR:reactor/board-page/open.count
- * @req FR:reactor/board-page/state.age
- * @req FR:reactor/board-page/state.refresh
- * @req FR:reactor/board-page/look.controls
- */
-function QueueHead({ count, ageMs, onRefresh }: { count: number; ageMs: number; onRefresh: () => void }) {
-  return (
-    <div className="rx-head">
-      <h1>{S.title} <span className="rx-count">{count}</span></h1>
-      <span className="rx-age">{S.updated} {ageText(ageMs)}</span>
-      <Button className="rx-refresh" icon={<ArrowClockwise16Regular />} onClick={onRefresh}>{S.refresh}</Button>
-    </div>
-  );
-}
-
-/**
- * One row: rank, action, title, `repo#n` link, reason, and minutes.
- * @req FR:reactor/board-page/open.rows.fields
- * @req FR:reactor/board-page/open.rows.link
- * @req FR:reactor/board-page/open.rows.cap
- * @req FR:reactor/board-page/act.open
- */
-function QueueRowItem({ row, rank, selected, host, onSelect }: { row: QueueRow; rank: number; selected: boolean; host: QueueHost; onSelect: () => void }) {
-  return (
-    <ListRow selected={selected} onSelect={onSelect}
-      label={`${ACTION_WORD[row.action]} ${row.title}`}
-      lead={<span className="rx-rank">{String(rank).padStart(2, '0')}</span>}
-      title={<><span className="rx-action">{ACTION_WORD[row.action]}</span> <span className="rx-title">{words(row.title, TITLE_WORDS)}</span></>}
-      why={<><Link href={row.url} onClick={(e) => { e.preventDefault(); host.open(row.url); }}>{ref(row)}</Link> · <span className="rx-why-text">{row.reason}</span></>}
-      trail={<Badge appearance="outline" shape="rounded" className="rx-min">{row.minutes}<span aria-hidden="true">m</span><span className="rx-sr">{' '}{S.min}</span></Badge>} />
-  );
-}
-
-/**
  * The pending live review line, each PR linked by number, then the stalled and not-shown counts.
  * @req FR:reactor/board-page/open.footer
  * @req FR:reactor/board-page/open.footer.live
@@ -125,23 +89,6 @@ function QueueFooter({ list, host }: { list: QueueList; host: QueueHost }) {
 const EmptyNote = () => <p className="rx-note">{S.empty}</p>;
 
 /**
- * The chosen row: one primary button that opens the PR.
- */
-function Detail({ row, host }: { row: QueueRow; host: QueueHost }) {
-  return (
-    <aside className="rx-pane" aria-label={S.details}>
-      <div className="rx-tk">
-        <div>
-          <h2>{row.title}</h2>
-          <div className="rx-sub"><Link href={row.url} onClick={(e) => { e.preventDefault(); host.open(row.url); }}>{ref(row)}</Link></div>
-        </div>
-        <Button appearance="primary" onClick={() => host.open(row.url)}>{ACTION_WORD[row.action]}</Button>
-      </div>
-    </aside>
-  );
-}
-
-/**
  * The queue page. It takes a host, never a token, and offers no merge, approve, or close.
  * @req FR:reactor/board-page/open.@page
  * @req FR:reactor/github-connection/auth.token.private
@@ -164,15 +111,52 @@ function Region({ children }: { children: ReactNode }) {
   return <ThemeRegion themeId={useTheme()} className="rx-region">{children}</ThemeRegion>;
 }
 
+
+/**
+ * The title with the count, the subtitle, and the Refresh and Run buttons.
+ * @req FR:reactor/board-page/open.count
+ * @req FR:reactor/board-page/open.groups.snoozed
+ * @req FR:reactor/board-page/state.age
+ * @req FR:reactor/board-page/state.refresh
+ * @req FR:reactor/board-page/act.run
+ * @req FR:reactor/board-page/look.controls
+ */
+function BoardHead({ list, ageMs, onRefresh, onRun }: { list: QueueList; ageMs: number; onRefresh: () => void; onRun: () => void }) {
+  const at = new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const sub = [list.snoozed ? snoozedText(list.snoozed) : '', t('asOf', { time: at, age: ageText(ageMs) })].filter(Boolean).join(' · ');
+  return (
+    <header className="rx-head">
+      <div>
+        <h1>{S.title} <span className="rx-count">({list.rows.length})</span></h1>
+        <p className="rx-sub">{sub}</p>
+      </div>
+      <div className="rx-actions">
+        <Button icon={<ArrowClockwise16Regular />} onClick={onRefresh}>{S.refresh}</Button>
+        <Button title={S.runTip} onClick={onRun}>{S.run}</Button>
+      </div>
+    </header>
+  );
+}
+
+const EMPTY: Required<PageState> = { open: {}, details: {}, repos: [], milestones: [] };
+interface Saved { actions: Record<string, ActionKind>; comments: Record<string, string> }
+
 /**
  * The page behind the region and the crash boundary.
  * @req FR:reactor/board-page/state.crash
+ * @req FR:reactor/board-page/keep.save
+ * @req FR:reactor/board-page/keep.restore
  */
 function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }) {
   const [state, setState] = useState<Phase>({ phase: 'loading' });
-  const [picked, setPicked] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const [status, setStatus] = useState<LoadStatus>({});
+  const [ps, setPs] = useState(EMPTY);
+  const psRef = useRef(ps);
+  const [psReady, setPsReady] = useState(!host.state);
+  const [search, setSearch] = useState('');
+  const [saved, setSaved] = useState<Saved>({ actions: {}, comments: {} });
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const list = state.phase === 'ready' ? state.list : null;
   // The document title carries the same number as the page: @req FR:reactor/board-page/open.count.title
@@ -181,14 +165,23 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const load = useCallback(async () => {
     try { setState({ phase: 'ready', list: await host.queue() }); }
-    catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); }
+    catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); return; }
+    host.actions?.().then((a) => setSaved({ actions: Object.fromEntries(a.actions.map((x) => [x.key, x.kind])), comments: Object.fromEntries(a.comments.map((x) => [x.key, x.text])) })).catch(() => undefined);
+  }, [host]);
+
+  // The saved page state is read once: @req FR:reactor/board-page/keep.restore
+  useEffect(() => {
+    if (!host.state) return;
+    let live = true;
+    host.state().then((s) => { if (live) { psRef.current = { ...EMPTY, ...s }; setPs(psRef.current); } }).catch(() => undefined).finally(() => { if (live) setPsReady(true); });
+    return () => { live = false; };
   }, [host]);
 
   // The host signals a change: @req FR:reactor/board-page/state.live
   useEffect(() => { void load(); return host.subscribe(() => void load()); }, [host, load]);
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 10_000); return () => clearInterval(t); }, []);
   // The step, asked for once a second while the first queue loads: @req FR:reactor/board-page/state.loading.step.poll
-  const loading = state.phase === 'loading';
+  const loading = state.phase === 'loading' || !psReady;
   useEffect(() => {
     if (!host.status) return;
     let live = true;
@@ -199,27 +192,73 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return () => { live = false; clearInterval(t); };
   }, [host, loading]);
 
-  if (state.phase === 'loading') return <LoadingNote status={status} />;
   if (state.phase === 'error') return <><ErrorNote message={state.message} onRetry={() => void load()} /><OwnNote status={status} /></>;
+  if (state.phase === 'loading' || !psReady) return <LoadingNote status={status} />;
+
+  /** Saves what the owner changed. @req FR:reactor/board-page/keep.save */
+  const patch = (p: Partial<Required<PageState>>) => {
+    psRef.current = { ...psRef.current, ...p };
+    setPs(psRef.current);
+    host.state?.(psRef.current).catch(() => undefined);
+  };
+  const setDraft = (key: string, text: string | undefined) => setDrafts((d) => { const { [key]: _gone, ...rest } = d; return text === undefined ? rest : { ...rest, [key]: text }; });
+  const setComment = (key: string, text: string | null) => {
+    setSaved((s) => { const { [key]: _gone, ...rest } = s.comments; return { ...s, comments: text ? { ...rest, [key]: text } : rest }; });
+    setDraft(key, undefined);
+    host.setComment?.(key, text).catch(() => undefined);
+  };
+  const setAction = (key: string, kind: ActionKind | null) => {
+    setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: kind ? { ...rest, [key]: kind } : rest }; });
+    host.setAction?.(key, kind ? { kind } : null).catch(() => undefined);
+  };
+  /**
+   * One choice at a time: an action, a comment, or neither.
+   * @req FR:reactor/board-page/act.select
+   * @req FR:reactor/board-page/act.comment
+   */
+  const pick = (row: QueueRow, v: ActionKind | 'comment' | '') => {
+    const key = rowKey(row);
+    if (saved.actions[key]) setAction(key, null);
+    if (v === 'comment') { setDraft(key, saved.comments[key] ?? ''); return; }
+    if (saved.comments[key] !== undefined) setComment(key, null); else setDraft(key, undefined);
+    if (v) setAction(key, v);
+  };
 
   const all = state.list.rows;
-  const rows = all;
-  // The first row is chosen on load: @req FR:reactor/board-page/act.select
-  const current = rows.find((r) => r.url === picked) ?? rows[0];
+  const sel: Sel = { repos: ps.repos, milestones: ps.milestones, search };
+  const shown = visible(all, sel);
+  const expanded = ps.milestones.length > 0;
+  const focus = host.focusRepos?.() ?? [];
+  const isFocus = (repo: string) => focus.includes(repo) || focus.includes(repo.split('/')[1] ?? '');
+  const open = (url: string) => host.open(url);
 
   return (
     <div className="rx-page">
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
-      <section className="rx-list-col" aria-label={S.listLabel}>
-        <QueueHead count={all.length} ageMs={now() - Date.parse(state.list.at)} onRefresh={() => void host.act({ type: 'refresh' })} />
-        {rows.length === 0 ? <><EmptyNote /><OwnNote status={status} /></> : (
-          <ol className="rx-rows" aria-label={S.listLabel}>
-            {rows.map((r) => <QueueRowItem key={r.url} row={r} rank={all.indexOf(r) + 1} selected={r.url === current?.url} host={host} onSelect={() => setPicked(r.url)} />)}
-          </ol>
-        )}
-        <QueueFooter list={state.list} host={host} />
-      </section>
-      {current && <Detail key={current.url} row={current} host={host} />}
+      <BoardHead list={state.list} ageMs={now() - Date.parse(state.list.at)} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void host.act({ type: 'run' })} />
+      {all.length === 0 ? <><EmptyNote /><OwnNote status={status} /></> : (
+        <>
+          <FilterBar rows={all} sel={sel} onSearch={setSearch} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} />
+          <div className="rx-groups">
+            {shown.length === 0 && <p className="rx-note">{S.noMatch}</p>}
+            {groupRows(shown).map((g) => (
+              <GroupSection key={g.id} id={g.id} count={g.rows.length} isOpen={isOpen(ps.open, g.id, expanded)}
+                onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open, g.id, expanded) } })}>
+                {g.rows.map((r) => {
+                  const key = rowKey(r);
+                  return (
+                    <BoardRow key={key} row={r} group={g.id} now={now()} open={open} expanded={!!ps.details[key]}
+                      onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details[key] } })}
+                      select={host.setAction ? { kind: saved.actions[key], focus: isFocus(r.repo), onPick: (v) => pick(r, v) } : undefined}
+                      comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key], onDraft: (text) => setDraft(key, text), onSave: (text) => setComment(key, text.trim() || null), onClear: () => setComment(key, null) } : undefined} />
+                  );
+                })}
+              </GroupSection>
+            ))}
+          </div>
+        </>
+      )}
+      <QueueFooter list={state.list} host={host} />
     </div>
   );
 }
