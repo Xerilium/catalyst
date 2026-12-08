@@ -196,11 +196,11 @@ steps:
 
   - if: ${{ get('skip-merge') === true }}
     then:
-      - display: "PR {{pr-number}} meets every merge gate, and Skip-Merge is set, so it didn't merge."
+      - display: "PR {{pr-number}} meets every merge gate, and --skip-merge is set, so it didn't merge."
       - return:
           outputs:
             code: MergeSkipped
-            message: PR meets every merge gate; Skip-Merge is set, so it was not merged.
+            message: PR meets every merge gate; --skip-merge is set, so it was not merged.
 
   # The merge refuses the PR if a push lands after this read
   # @req FR:pull-request-workflow/autopilot.merge

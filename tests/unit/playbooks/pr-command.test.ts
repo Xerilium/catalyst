@@ -8,6 +8,7 @@ import * as fs from "fs";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import * as path from "path";
+import * as yaml from "js-yaml";
 import { Engine } from "../../../src/playbooks/engine/engine";
 import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider";
 import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence";
@@ -1474,7 +1475,15 @@ describe("pr command: finops-hubs parity", () => {
       const { result, out } = await reconcileWith({ "pr-number": 5, "skip-merge": true }, ready);
       expect(result.status).toBe("completed");
       expect(merged()).toEqual([]);
-      expect(out.some((l) => l.includes("Skip-Merge is set"))).toBe(true);
+      expect(out.some((l) => l.includes("--skip-merge is set"))).toBe(true);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.skip-merge.result
+    it("returns MergeSkipped from the autopilot playbook when every gate passes", async () => {
+      github({ labels: [AUTOPILOT], reviews: [approval] });
+      const result = await run(AUTOPILOT_PLAYBOOK, { "pr-number": 5, "skip-merge": true });
+      expect(result.outputs).toMatchObject({ code: "MergeSkipped", message: expect.stringContaining("--skip-merge") });
+      expect(merged()).toEqual([]);
     });
 
     // @req FR:pull-request-workflow/reconcile.skip-merge.sync
@@ -1495,9 +1504,13 @@ describe("pr command: finops-hubs parity", () => {
 
     // @req FR:pull-request-workflow/reconcile.skip-merge
     it("is a pr command input and reaches the batch playbook", () => {
-      const text = fs.readFileSync(PR_COMMAND, "utf8");
-      expect(text).toMatch(/boolean: skip-merge/);
-      expect(text).toMatch(/skip-merge: \$\{\{ get\('skip-merge'\) === true \}\}/);
+      const doc = yaml.load(fs.readFileSync(PR_COMMAND, "utf8")) as {
+        inputs: Array<Record<string, string>>;
+        steps: Array<{ playbook: string; inputs: Record<string, unknown> }>;
+      };
+      expect(doc.inputs.some((i) => i.boolean === "skip-merge")).toBe(true);
+      const step = doc.steps.find((s) => s.playbook === "reconcile-pull-request-batch");
+      expect(step?.inputs["skip-merge"]).toBe("${{ get('skip-merge') === true }}");
     });
   });
 
