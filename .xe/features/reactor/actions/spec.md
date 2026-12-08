@@ -62,6 +62,7 @@ Project Maintainer needs to say "run actions" once so that AI does every saved a
   - The owner's go covers the listed set only
 - **FR:run.execute** (P1): Host MUST run each action with the Catalyst CLI in that PR's own repo checkout
   > - @req FR:cli-pr-actions/run.@cli
+- **FR:run.checkout** (P2): Host MUST find a PR's checkout at `queue.checkouts/{repo name}`, default `~/dev`, and fail that action when the folder is missing
 - **FR:run.clear** (P1): Host MUST clear an action only after its command succeeds
 - **FR:run.report** (P2): Host MUST keep a failed action and show the failure beside it
 

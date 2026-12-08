@@ -23,6 +23,7 @@ Project Maintainer needs one ordered list of every PR in scope, grouped by what 
 
 - **FR:list.@cli** (P2): Interface: `catalyst-queue queue [--json] [--md] [--config <file>]`, the library's own bin; `--config` reads policy keys from the file instead of Genesis config
   - **FR:list.@cli.config** (P2): Command MUST exit 2 with usage when `--config` has no file after it
+- **FR:list.input** (P1): Queue MUST take the owner's saved actions and comments (@req FR:reactor/actions/$pr-action) with the facts, and apply them in the groups
 - **FR:list.group** (P1): Queue MUST give each row exactly one group
   > - @req FR:groups.first
 - **FR:list.action** (P1): Queue MUST give each row exactly one action
@@ -216,6 +217,7 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `stalled` (number) — PRs that wait on an agent and have none
   - `hidden` (number) — PRs read and not shown, stalled PRs included
   - `unread` (number, optional) — Hidden PRs whose head read failed; omitted when none
+  - `snoozed` (number, optional) — PRs left out by a snooze; omitted when none
   - `limitedUntil` (string, optional) — Reset time of a GitHub rate limit, ISO 8601, set by a host while it holds
 - **FR:$queue-row** (P1): **`QueueRow`** — One PR the owner must act on.
   - `url` (string) — PR link

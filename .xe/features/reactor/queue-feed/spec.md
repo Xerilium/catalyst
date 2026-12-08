@@ -32,6 +32,9 @@ Project Maintainer needs the queue to appear at once and stay current so that th
     - **FR:fresh.@http.status.step** (P1): Host MUST give the step of the read in flight, and none when no read runs
       > - @req FR:reactor/github-connection/step.report
     - **FR:fresh.@http.status.own** (P1): Host MUST set `ownOnly` when no policy file is found
+  - **FR:fresh.@http.state** (P1): `GET /api/state` and `PUT /api/state`, the page state of `FR:reactor/board-page/keep.save` as one JSON object
+    - **FR:fresh.@http.state.store** (P1): Host MUST save the state to a file in the user's Catalyst folder, atomically
+    - **FR:fresh.@http.state.shape** (P2): Host MUST answer an empty object when the saved file is missing or not an object
 - **FR:fresh.output** (P1): `GET /api/queue` answers with the queue (@req FR:reactor/queue/$queue-list)
 - **FR:fresh.cache** (P1): Host MUST answer from the last good queue and refresh it in the background
   - **FR:fresh.cache.stale** (P2): Host MUST refresh in the background only when the queue is older than 60 seconds
