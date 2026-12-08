@@ -1,3 +1,4 @@
 {
-  "queue.owners": "flanakin,Xerilium"
+  "queue.owners": "flanakin,Xerilium",
+  "queue.ignore": "flanakin/catalyst-test-automation"
 }
