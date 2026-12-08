@@ -4,7 +4,8 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
 import { startHost } from '../src/host/serve';
-import { hostStore } from '../src/host/queue';
+import { hostActions, hostStore } from '../src/host/queue';
+import { stateFile } from '../src/host/actions';
 import { allowedExternal, allowedNavigation, badgeOf, windowPrefs } from './policy';
 
 /** Origin of the one window; the bridge answers only to pages from it. */
@@ -50,7 +51,8 @@ function focusExistingWindow() {
  * @req FR:reactor/app/host.window
  */
 async function open() {
-  const host = await startHost({ store: hostStore(__dirname), staticDir: join(__dirname, '..', 'renderer') });
+  const actions = hostActions(__dirname);
+  const host = await startHost({ store: hostStore(__dirname, process.env, actions), extras: { actions, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));

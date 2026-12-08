@@ -2,7 +2,36 @@
  * The host routes. Read-only toward GitHub: no route writes, and no response carries a credential.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { ActionError, readState, writeAtomic, type Actions } from './actions';
 import type { Store } from './store';
+
+/** What the action and state routes need; a host without it answers 404 on those routes. */
+export interface Extras { actions?: Actions; stateFile?: string }
+
+/** The most bytes of JSON a route reads. */
+const MAX_BODY = 64 * 1024;
+
+/** The JSON body, or an error with a status when it is too big or not JSON. */
+async function readBody(req: IncomingMessage): Promise<unknown> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > MAX_BODY) throw new ActionError(413, 'That is too big.');
+    parts.push(c as Buffer);
+  }
+  if (!size) return undefined;
+  try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { throw new ActionError(400, 'That is not JSON.'); }
+}
+
+/** `owner/repo#n` from the three path parts, or undefined. */
+function prKey(parts: string[]): string | undefined {
+  if (parts.length !== 3) return undefined;
+  try {
+    const [o, r, n] = parts.map(decodeURIComponent) as [string, string, string];
+    return /^\d+$/.test(n) && o && r ? `${o}/${r}#${n}` : undefined;
+  } catch { return undefined; }
+}
 
 const json = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -32,8 +61,12 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/fresh.events
  * @req FR:reactor/queue-feed/fresh.error
  * @req FR:reactor/queue-feed/private.write
+ * @req FR:reactor/actions/set.@http
+ * @req FR:reactor/actions/comment.@http
+ * @req FR:reactor/actions/run.@http
+ * @req FR:reactor/queue-feed/fresh.@http.state
  */
-export async function handleApi(req: IncomingMessage, res: ServerResponse, store: Store, own: (host: string) => boolean): Promise<boolean> {
+export async function handleApi(req: IncomingMessage, res: ServerResponse, store: Store, own: (host: string) => boolean, extras: Extras = {}): Promise<boolean> {
   const path = (req.url ?? '').split('?')[0] ?? '';
   if (!path.startsWith('/api/')) return false;
   if (!sameOrigin(req, own)) { json(res, 403, { message: 'Forbidden.' }); return true; }
@@ -60,6 +93,59 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     res.write(': ready\n\n');
     const off = store.subscribe(() => res.write('event: change\ndata: {}\n\n'));
     req.on('close', off);
+    return true;
+  }
+  const { actions } = extras;
+  const sub = path.match(/^\/api\/(actions|comments)\/(.+)$/);
+  if ((sub || path === '/api/actions') && actions) {
+    try {
+      if (path === '/api/actions') {
+        if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+        json(res, 200, actions.get());
+        return true;
+      }
+      if (path === '/api/actions/run') {
+        if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+        const body = await readBody(req);
+        const c = (body as { confirm?: unknown } | undefined)?.confirm;
+        const result = await actions.run(Array.isArray(c) ? c.filter((k): k is string => typeof k === 'string') : []);
+        await store.rebuild();
+        json(res, 200, result);
+        return true;
+      }
+      const key = prKey((sub?.[2] ?? '').split('/'));
+      if (!sub || !key) { json(res, 404, { message: 'Not found.' }); return true; }
+      const kind = sub[1];
+      if (method === 'PUT') {
+        const body = await readBody(req);
+        const saved = kind === 'actions' ? actions.setAction(key, body) : actions.setComment(key, body);
+        await store.rebuild();
+        json(res, 200, saved);
+      } else if (method === 'DELETE') {
+        if (kind === 'actions') actions.clearAction(key); else actions.clearComment(key);
+        await store.rebuild();
+        res.writeHead(204).end();
+      } else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message, ...e.detail });
+      else json(res, 500, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  if (path === '/api/state' && extras.stateFile) {
+    const f = extras.stateFile;
+    try {
+      if (method === 'GET') json(res, 200, readState(f));
+      else if (method === 'PUT') {
+        const body = await readBody(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ActionError(400, 'The state must be an object.');
+        writeAtomic(f, body);
+        res.writeHead(204).end();
+      } else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 500, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
     return true;
   }
   json(res, 404, { message: 'Not found.' });

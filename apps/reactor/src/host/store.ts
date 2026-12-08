@@ -8,6 +8,8 @@ export interface Store {
   get(): Promise<QueueList>;
   /** Reads now and resolves with the new list; rejects when the read fails. */
   refresh(): Promise<QueueList>;
+  /** Reads now, ignoring the refresh cap, and always calls the subscribers after: used when saved actions change. */
+  rebuild(): Promise<void>;
   /** Calls `fn` after a read that changed the list. */
   subscribe(fn: () => void): () => void;
   /** The step of the read in flight, and whether only the owner's own repos are read. */
@@ -84,6 +86,12 @@ export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0, ow
     refresh() {
       if (last && !inflight && now() - readAt < refreshCapMs) return Promise.resolve(view(last.list));
       return run();
+    },
+    async rebuild() {
+      // A read in flight may have begun before the change, so wait for it, then read again.
+      await inflight?.catch(() => undefined);
+      try { await run(); } catch { /* the page still re-reads the actions and the last good list */ }
+      for (const fn of subs) fn();
     },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
     status() { return { ...(step ? { step } : {}), ...(ownOnly ? { ownOnly } : {}) }; },

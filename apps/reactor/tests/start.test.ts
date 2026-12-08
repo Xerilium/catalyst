@@ -11,7 +11,7 @@ describe('start command', () => {
   // @req FR:reactor/app/host.single
   // @req FR:reactor/app/host.config
   it('the shell gives the host its own folder to find the policy file', () => {
-    expect(read('electron/main.ts')).toMatch(/hostStore\(__dirname\)/);
+    expect(read('electron/main.ts')).toMatch(/hostStore\(__dirname[,)]/);
     expect(read('scripts/dev.ts')).toMatch(/hostStore\(/);
   });
   it('the shell opens one window on its own host', () => {

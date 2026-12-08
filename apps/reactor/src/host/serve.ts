@@ -4,7 +4,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
-import { handleApi, sameOrigin } from './handler';
+import { handleApi, sameOrigin, type Extras } from './handler';
 import type { Store } from './store';
 
 export interface RunningHost { server: Server; port: number; origin: string; close(): Promise<void> }
@@ -23,13 +23,13 @@ export const CSP = "default-src 'self'; font-src 'self' data:; style-src 'self' 
  * @req FR:reactor/queue-feed/private.loopback
  * @req FR:reactor/queue-feed/fresh.@http
  */
-export async function startHost({ store, port = 0, staticDir }: { store: Store; port?: number; staticDir?: string }): Promise<RunningHost> {
+export async function startHost({ store, port = 0, staticDir, extras }: { store: Store; port?: number; staticDir?: string; /** The saved actions and page state; without it those routes answer 404. */ extras?: Extras }): Promise<RunningHost> {
   let own = new Set<string>();
   const server = createServer(async (req, res) => {
     const isOwn = (h: string) => own.has(h);
     // Every route, static files too, answers only to the host's own address. @req FR:reactor/queue-feed/private.origin
     if (!sameOrigin(req, isOwn)) { res.writeHead(403).end(); return; }
-    if (await handleApi(req, res, store, isOwn)) return;
+    if (await handleApi(req, res, store, isOwn, extras)) return;
     if (!staticDir) { res.writeHead(404).end(); return; }
     let rel: string;
     try { rel = normalize(decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/')).replace(/^(\.\.[/\\])+/, ''); } catch { res.writeHead(400).end(); return; }

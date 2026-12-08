@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { loadPolicy, readQueue } from '@xerilium/catalyst-queue/read';
-import type { Action, QueueList, ReadStep } from '@xerilium/catalyst-queue/schema';
+import type { Action, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
+import { actionsFile, createActions, type Actions } from './actions';
 import { plainError } from './plain';
 import { createStore, type Store } from './store';
 
@@ -24,17 +25,20 @@ export function policyFile(env: NodeJS.ProcessEnv, appDir: string): string | und
   }
 }
 
+/** The reader with the saved actions as its fourth argument. TODO: drop this cast when packages/queue types it. */
+const withSaved = (f: typeof readQueue) => f as unknown as (...a: [...Parameters<typeof readQueue>, SavedActions?]) => ReturnType<typeof readQueue>;
+
 /**
  * The reader: GitHub through the PR library, on the owner's own sign-in.
  * @req FR:reactor/github-connection/auth.token.private
  * @req FR:reactor/github-connection/auth.token
  */
-export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env): (onStep?: (s: ReadStep) => void) => Promise<QueueList> {
+export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env, saved?: () => SavedActions): (onStep?: (s: ReadStep) => void) => Promise<QueueList> {
   // One ETag store for the life of the host, so each refresh asks GitHub only what changed.
   const io = { etags: new Map(), fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   return async (onStep) => {
     const file = policyFile(env, appDir);
-    try { return (await readQueue(io, loadPolicy(file, io), onStep)).list; } catch (e) { throw plainError(e, file); }
+    try { return (await withSaved(readQueue)(io, loadPolicy(file, io), onStep, saved?.())).list; } catch (e) { throw plainError(e, file); }
   };
 }
 
@@ -100,7 +104,29 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
   };
 }
 
+/** One policy value as a list: the file holds comma-separated text. */
+function policyList(appDir: string, env: NodeJS.ProcessEnv, name: string): string[] {
+  const f = policyFile(env, appDir);
+  try {
+    const v = f ? (JSON.parse(readFileSync(f, 'utf8')) as Record<string, unknown>)[name] : undefined;
+    return typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean) : [];
+  } catch { return []; }
+}
+
+/**
+ * The saved actions a host serves: the file, the `queue.focus` repos, and the checkouts folder.
+ * @req FR:reactor/actions/set.store
+ * @req FR:reactor/actions/run.checkout
+ */
+export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env): Actions {
+  return createActions({
+    file: actionsFile(env),
+    focus: () => policyList(appDir, env, 'queue.focus'),
+    checkouts: () => env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || join(homedir(), 'dev'),
+  });
+}
+
 /** The store a host runs: the reader and the saved list wired together. */
-export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env): Store {
-  return createStore({ read: queueReader(appDir, env), ...diskCache(env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, ownOnly: !policyFile(env, appDir) });
+export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, actions?: Actions): Store {
+  return createStore({ read: queueReader(appDir, env, actions && (() => actions.get())), ...diskCache(env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, ownOnly: !policyFile(env, appDir) });
 }
