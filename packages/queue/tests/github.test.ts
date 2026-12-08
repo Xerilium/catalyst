@@ -373,6 +373,11 @@ describe('long lists', () => {
     const f: Fetch = async (_u, init) => ({ ok: true, status: 200, json: async () => (JSON.parse(init.body!).query.includes('node(id:') ? { errors: [{ message: 'boom' }] } : { data: { nodes: [node(1, { id: 'N1', files: { pageInfo: info(true, 'f1'), nodes: [] } })] } }) });
     await expect(new GitHub('t', f).hydrate(['N1'])).rejects.toThrow('GitHub read failed: boom');
   });
+  // @req FR:reactor/github-connection/read.window
+  it('fails the read when a full read returns some nodes and an error', async () => {
+    const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: { nodes: [null] }, errors: [{ message: 'node failed' }] }) });
+    await expect(new GitHub('t', f).hydrate(['N1'])).rejects.toThrow('GitHub read failed: node failed');
+  });
   // @req FR:reactor/github-connection/read.window.search
   it('says so when one search matches more than GitHub returns', async () => {
     const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ total_count: 1001, items: [] }) });

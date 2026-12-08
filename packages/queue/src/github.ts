@@ -300,7 +300,7 @@ export class GitHub {
     const batches: string[][] = [];
     for (let i = 0; i < ids.length; i += 20) batches.push(ids.slice(i, i + 20));
     for (const r of await Promise.all(batches.map((b) => this.call('https://api.github.com/graphql', { query: HYDRATE, variables: { ids: b } }) as Promise<Node>))) {
-      if (!r.data?.nodes) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+      if (!r.data?.nodes || r.errors?.length) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
       for (const n of (r.data?.nodes ?? []) as Node[]) if (n?.url) { await this.complete(n); out.set(String(n.url).toLowerCase(), factsOf(n)); }
     }
     return out;
