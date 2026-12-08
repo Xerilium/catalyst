@@ -16,6 +16,13 @@ describe('diskCache', () => {
     diskCache(env).save(list);
     expect(diskCache(env).seed).toEqual(list);
   });
+  // @req FR:reactor/queue-feed/fresh.cache.disk.start
+  it('keeps a saved board with group rows', () => {
+    const row = { url: 'u', repo: 'o/r', number: 1, title: 't', reason: 'r', minutes: 0, project: 'o' };
+    const board = { ...list, rows: (['review', 'sweep', 'wait'] as const).map((action) => ({ ...row, action })) };
+    diskCache(env).save(board);
+    expect(diskCache(env).seed).toEqual(board);
+  });
   // @req FR:reactor/queue-feed/fresh.cache.disk.shape
   it('ignores a saved file that is not a queue', () => {
     const bad = [{}, [], 'x', null, { ...list, rows: {} }, { ...list, hidden: '0' }, { ...list, user: 1 }, { ...list, pendingLive: [1] }, { ...list, rows: [{ url: 'u' }] }, { ...list, unread: 'x' }, { ...list, limitedUntil: 5 }];

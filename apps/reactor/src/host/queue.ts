@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { loadPolicy, readQueue } from '@xerilium/catalyst-queue/read';
 import type { Action, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { actionsFile, createActions, type Actions } from './actions';
+import { ACTION_WORD } from '@xerilium/catalyst-queue/strings';
 import { plainError } from './plain';
 import { createStore, type Store } from './store';
 
@@ -43,7 +44,7 @@ export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env
 
 const str = (v: unknown): boolean => typeof v === 'string';
 const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
-const ACTIONS: readonly Action[] = ['autopilot', 'publish', 'approve', 'signoff', 'decide', 'validate'];
+const ACTIONS = Object.keys(ACTION_WORD) as Action[];
 const isRow = (r: unknown): boolean => { const o = r as Record<string, unknown> | null; return !!o && typeof o === 'object' && str(o.url) && str(o.repo) && num(o.number) && str(o.title) && ACTIONS.includes(o.action as Action) && str(o.reason) && num(o.minutes) && str(o.project); };
 
 /** A parsed value that has every field of a queue list. */
