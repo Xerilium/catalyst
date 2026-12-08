@@ -164,6 +164,81 @@ describe('product.md template validation', () => {
     });
   });
 
+  // Prose lines only: skip blank lines; strip markdown and instruction prefix.
+  const sectionProse = (text: string, heading: string): string[] => {
+    const body = text.split(new RegExp(`^## ${heading}\\n`, 'm'))[1]?.split(/^## /m)[0] || '';
+    return body
+      .split('\n')
+      .map(line => line.replace(/^>\s*(\[INSTRUCTIONS\])?\s*/, '').replace(/^[-*]\s+/, '').replace(/[*`]/g, '').trim())
+      .filter(line => line.length > 0);
+  };
+  const agentNames = (): string[] =>
+    fs
+      .readdirSync(path.join(__dirname, '../../src/resources/ai-plugin/agents'))
+      .filter(f => f.endsWith('.md'))
+      .map(f => f.replace(/\.md$/, ''));
+  const readRendered = (): string => fs.readFileSync(path.join(__dirname, '../../.xe/product.md'), 'utf-8');
+
+  // @req FR:product-context/product.team.humans
+  describe('FR:product.team.humans: Roles are humans', () => {
+    it('should state that Team roles are for humans', () => {
+      expect(sectionProse(content, 'Team').join(' ')).toMatch(/roles are for humans/i);
+    });
+  });
+
+  // @req FR:product-context/product.agents
+  describe('FR:product.agents: AI Agents section', () => {
+    it('should include AI Agents section after the Team section', () => {
+      expect(content).toMatch(/^## AI Agents/m);
+      expect(content.indexOf('## AI Agents')).toBeGreaterThan(content.indexOf('## Team'));
+    });
+  });
+
+  // @req FR:product-context/product.agents.roster
+  describe('FR:product.agents.roster: Built-in agent roster', () => {
+    it('should list every built-in Catalyst agent with a one-line role', () => {
+      const names = agentNames();
+      expect(names.length).toBeGreaterThan(0);
+      const lines = sectionProse(content, 'AI Agents');
+      names.forEach(name => {
+        const line = lines.find(l => l.includes('catalyst:' + name));
+        expect(line).toBeDefined();
+        expect(line!.split('):').slice(1).join('):').trim().length).toBeGreaterThan(10);
+      });
+    });
+  });
+
+  // @req FR:product-context/product.agents.fill-roles
+  describe('FR:product.agents.fill-roles: Agents fill roles', () => {
+    it('should state that AI agents fill the work of human-owned roles', () => {
+      const agents = sectionProse(content, 'AI Agents').join(' ');
+      expect(agents).toMatch(/agents fill the work of roles/i);
+      expect(agents).toMatch(/humans own the roles/i);
+    });
+  });
+
+  // @req FR:product-context/product.agents.rendered
+  describe('FR:product.agents.rendered: Rendered product.md', () => {
+    it('should include every built-in agent in this repo .xe/product.md', () => {
+      const rendered = readRendered();
+      expect(rendered).toMatch(/^## AI Agents/m);
+      agentNames().forEach(name => expect(rendered).toContain('catalyst:' + name));
+    });
+  });
+
+  // @req FR:product-context/product.ste
+  describe('FR:product.ste: Simplified Technical English', () => {
+    it.each(['Team', 'AI Agents'])('should keep every %s line under 20 words', heading => {
+      const lines = sectionProse(content, heading);
+      expect(lines.length).toBeGreaterThan(0);
+      lines.forEach(line => expect(line.split(/\s+/).length).toBeLessThan(20));
+    });
+
+    it('should keep every AI Agents line in this repo .xe/product.md under 20 words', () => {
+      sectionProse(readRendered(), 'AI Agents').forEach(line => expect(line.split(/\s+/).length).toBeLessThan(20));
+    });
+  });
+
   describe('FR:product.optimized: Token optimization', () => {
     // @req FR:product-context/product.optimized
     // @req NFR:product-context/cost.token-efficiency

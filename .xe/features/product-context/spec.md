@@ -37,6 +37,12 @@ Product Manager needs a concise template for documenting product vision, capabil
 - **FR:product.journey** (P2): Template MUST include a Customer Journey section that links to `.xe/customer-journey.md` when present
   - Section is optional; omit it when no customer journey exists
 - **FR:product.team** (P2): Template MUST include Team section (product, engineering, AI reviewer roles)
+  - **FR:product.team.humans** (P2): Template MUST state that Team roles are for humans
+- **FR:product.agents** (P2): Template MUST include an AI Agents section after the Team section
+  - **FR:product.agents.roster** (P2): Template MUST list every built-in Catalyst agent with a one-line role
+  - **FR:product.agents.fill-roles** (P2): Template MUST state that AI agents fill the work of the roles that humans own
+  - **FR:product.agents.rendered** (P2): Rendered `.xe/product.md` MUST include the AI Agents section
+- **FR:product.ste** (P2): Template MUST write the Team and AI Agents sections in Simplified Technical English
 - **FR:product.optimized** (P2): Template MUST be token-optimized with concise instructions
 - **FR:product.location** (P1): Rendered product files MUST be stored at `.xe/product.md`
   > - @req FR:context-storage/storage.project

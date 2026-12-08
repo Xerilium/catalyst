@@ -71,6 +71,9 @@ See [customer-journey.md](customer-journey.md) for the product-level workflows s
 
 ## Team
 
+> [INSTRUCTIONS]
+> Roles are for humans. Name one person per role. AI agents are not roles.
+
 **Roles:**
 
 - **Product Manager**: {product-manager}
@@ -81,3 +84,14 @@ See [customer-journey.md](customer-journey.md) for the product-level workflows s
 
 - Claude Code
 - GitHub Copilot
+
+## AI Agents
+
+> [INSTRUCTIONS]
+> List every built-in Catalyst agent. Humans own the roles. AI agents fill the work of roles.
+
+- **Architect** (`catalyst:architect`): Owns system structure, technology choices, quality attributes, and technical design decisions.
+- **Content Strategist** (`catalyst:content-strategist`): Owns product copy, content standards, voice and tone, and glossary.
+- **Creative Director** (`catalyst:creative-director`): Owns brand, visual design, UX, and creative direction.
+- **Engineer** (`catalyst:engineer`): Builds, tests, and fixes code to the feature spec and architecture.
+- **Product Manager** (`catalyst:product-manager`): Owns vision, scope, priority, and feature specs. Accepts results.
