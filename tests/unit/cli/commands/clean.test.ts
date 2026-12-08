@@ -4,9 +4,14 @@ import * as yaml from 'js-yaml';
 import { cleanCommand } from '../../../../src/cli/commands/clean';
 
 describe('clean command', () => {
-  // @req FR:cli-clean/inventory.apply-refused
-  it('rejects --apply before touching anything', async () => {
-    await expect(cleanCommand({ apply: true })).rejects.toThrow(/apply/i);
+  // @req FR:cli-clean/apply.scope
+  it('--apply --yes on an empty root removes nothing', async () => {
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'clean-'));
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    await cleanCommand({ root: dir, out: path.join(dir, 'c.csv'), apply: true, yes: true });
+    expect(log.mock.calls.flat().join('\n')).toMatch(/removed: 0/);
+    log.mockRestore();
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   // @req FR:cli-clean/inventory.@cli
@@ -31,7 +36,7 @@ describe('clean-workspace playbook', () => {
   it('declares inputs with dry-run default', () => {
     expect(pb.id).toBe('clean-workspace');
     const names = pb.inputs.map((i: any) => Object.values(i)[0]);
-    expect(names).toEqual(expect.arrayContaining(['apply', 'root', 'repos', 'inventory-path']));
+    expect(names).toEqual(expect.arrayContaining(['apply', 'yes', 'root', 'repos', 'inventory-path']));
     expect(pb.inputs.find((i: any) => i.boolean === 'apply').default).toBe(false);
   });
 });

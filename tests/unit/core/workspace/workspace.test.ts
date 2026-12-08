@@ -4,7 +4,8 @@ import {
   toCsv,
   buildReport,
   collectInventory,
-  assertDryRun,
+  applyRemovals,
+  confirmApply,
   type InventoryRow,
   type Exec,
 } from '../../../../src/core/workspace/inventory';
@@ -79,11 +80,82 @@ describe('buildReport', () => {
   });
 });
 
-describe('assertDryRun', () => {
-  // @req FR:cli-clean/inventory.apply-refused
-  it('throws when apply is true', () => {
-    expect(() => assertDryRun(true)).toThrow(/apply/i);
-    expect(() => assertDryRun(false)).not.toThrow();
+describe('applyRemovals', () => {
+  const primary = row({ primary: true, type: 'clone', folder: '/d/r', branch: 'main', prState: '' });
+  const mk = (over: Record<string, string | Error> = {}) => {
+    const calls: { cwd: string; args: string[] }[] = [];
+    const exec: Exec = {
+      git: (cwd, args) => {
+        calls.push({ cwd, args });
+        const k = args.join(' ');
+        const o = over[k];
+        if (o instanceof Error) { throw o; }
+        if (o !== undefined) { return o; }
+        if (k === 'status --porcelain') { return ''; }
+        if (k.startsWith('rev-list')) { return '0'; }
+        return '';
+      },
+      gh: () => '',
+    };
+    return { exec, calls };
+  };
+
+  // @req FR:cli-clean/apply.scope
+  // @req FR:cli-clean/apply.non-force
+  // @req FR:cli-clean/apply.primary
+  // @req FR:cli-clean/apply.branch
+  it('removes only candidates, non-force, from the primary clone, then deletes branch safely', () => {
+    const { exec, calls } = mk();
+    const res = applyRemovals([primary, row(), row({ folder: '/d/open', prState: 'OPEN' })], { exec, cwd: '/elsewhere' });
+    expect(res.map((r) => r.status)).toEqual(['removed']);
+    const rm = calls.find((c) => c.args[0] === 'worktree' && c.args[1] === 'remove')!;
+    expect(rm.cwd).toBe('/d/r');
+    expect(rm.args).toEqual(['worktree', 'remove', '/d/r.wt/b']);
+    expect(calls.some((c) => c.args.includes('--force') || c.args.includes('-f') || c.args.includes('-D'))).toBe(false);
+    expect(calls.find((c) => c.args[0] === 'branch')!.args).toEqual(['branch', '-d', 'b']);
+    expect(calls.some((c) => c.args.includes('/d/open'))).toBe(false);
+  });
+
+  // @req FR:cli-clean/apply.recheck
+  it('skips a candidate that became dirty or unpushed', () => {
+    const dirty = applyRemovals([primary, row()], { exec: mk({ 'status --porcelain': ' M a' }).exec, cwd: '/x' });
+    expect(dirty[0].status).toBe('skipped');
+    const ahead = mk({ 'rev-list --count @{upstream}..HEAD': '2' });
+    expect(applyRemovals([primary, row()], { exec: ahead.exec, cwd: '/x' })[0].status).toBe('skipped');
+    expect(ahead.calls.some((c) => c.args[1] === 'remove')).toBe(false);
+  });
+
+  // @req FR:cli-clean/apply.in-use
+  it('skips a worktree containing the current directory', () => {
+    const { exec, calls } = mk();
+    const res = applyRemovals([primary, row()], { exec, cwd: '/d/r.wt/b/src' });
+    expect(res[0]).toMatchObject({ status: 'skipped' });
+    expect(res[0].reason).toMatch(/current/i);
+    expect(calls.some((c) => c.args[1] === 'remove')).toBe(false);
+  });
+
+  // @req FR:cli-clean/apply.continue
+  // @req FR:cli-clean/apply.branch
+  it('reports failures, keeps going, and keeps an unmerged branch', () => {
+    const { exec } = mk({ 'worktree remove /d/r.wt/a': new Error('locked'), 'branch -d b': new Error('not fully merged') });
+    const res = applyRemovals([primary, row({ folder: '/d/r.wt/a', branch: 'a' }), row()], { exec, cwd: '/x' });
+    expect(res.map((r) => r.status)).toEqual(['failed', 'removed']);
+    expect(res[1].reason).toMatch(/branch kept/i);
+  });
+});
+
+describe('confirmApply', () => {
+  // @req FR:cli-clean/apply.confirm
+  it('skips prompt with yes; otherwise asks', async () => {
+    const ask = jest.fn().mockResolvedValue(false);
+    expect(await confirmApply({ yes: true, interactive: false, count: 2, ask })).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    expect(await confirmApply({ yes: false, interactive: true, count: 2, ask })).toBe(false);
+    expect(ask).toHaveBeenCalled();
+  });
+  // @req FR:cli-clean/apply.confirm.non-interactive
+  it('fails when confirmation needed but input not interactive', async () => {
+    await expect(confirmApply({ yes: false, interactive: false, count: 1, ask: jest.fn() })).rejects.toThrow(/--yes/);
   });
 });
 

@@ -169,15 +169,16 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
       await checkCommand(feature, options);
     });
 
-  // Clean command (read-only inventory + phase-b report)
+  // Clean command (inventory + phase-b report; --apply removes safe worktrees)
   // @req FR:cli-clean/inventory.@cli
   program
     .command('clean')
-    .description('Inventory clones/worktrees and report safe removals (dry-run)')
+    .description('Inventory clones/worktrees and report safe removals (dry-run unless --apply)')
     .requiredOption('--root <dir>', 'Folder containing clones')
     .option('--repos <filter>', 'Only repos whose slug contains this text')
     .option('--out <csv>', 'Inventory CSV path', '.xe/runs/clean-inventory.csv')
-    .option('--apply', 'Act on the plan (not supported yet)')
+    .option('--apply', 'Remove candidate worktrees (non-force; asks to confirm)')
+    .option('--yes', 'Skip the confirmation prompt')
     .action(async (options: CleanOptions) => {
       await cleanCommand(options);
     });

@@ -21,7 +21,7 @@ Give developers running many parallel AI sessions a safe, repeatable way to find
 
 Developer needs a read-only inventory of every clone and worktree under a root folder so that cleanup candidates can be reviewed before anything is removed.
 
-- **FR:inventory.@cli** (P1): Interface: `catalyst clean --root <dir> [--repos <filter>] [--out <csv>] [--apply]`
+- **FR:inventory.@cli** (P1): Interface: `catalyst clean --root <dir> [--repos <filter>] [--out <csv>] [--apply [--yes]]`
   > - @req FR:cli-engine/cli.entry
 - **FR:inventory.@playbook** (P2): Interface: playbook `clean-workspace`
   > - @req FR:playbook-definition/types.playbook.interface
@@ -30,8 +30,8 @@ Developer needs a read-only inventory of every clone and worktree under a root f
   - Repo filter (string) — optional; only repos whose slug contains this text
   - Output path (string) — optional; default `.xe/runs/clean-inventory.csv`
   - Apply (boolean) — optional; default false
-- **FR:inventory.read-only** (P1): CLI MUST NOT modify, remove, archive, or move any file, branch, worktree, or session other than the output CSV
-- **FR:inventory.apply-refused** (P1): CLI MUST fail with a clear error when `apply` is true, until an apply-capable phase exists
+  - Yes (boolean) — optional; default false; skips the confirmation prompt
+- **FR:inventory.read-only** (P1): CLI MUST NOT modify, remove, archive, or move any file, branch, worktree, or session other than the output CSV, unless `apply` is true (see FR:apply)
 - **FR:inventory.discover** (P1): CLI MUST list every primary clone and linked worktree under the root, one row each
 - **FR:inventory.git-state** (P1): CLI MUST record per row its repo, branch, folder, uncommitted count, unpushed count, and last commit date
 - **FR:inventory.pr-state** (P2): CLI SHOULD record PR number and state (OPEN, MERGED, CLOSED, none) per branch via `gh`
@@ -49,6 +49,20 @@ Developer needs a dry-run table of worktrees safe to remove so that disk can be 
 - **FR:report.flagged** (P2): CLI MUST list dirty or unpushed rows separately as flagged for human or AI triage
 - **FR:report.size** (P3): CLI SHOULD sum folder size of candidates
 - **FR:report.output** (P1): Terse table of candidates, plus counts of candidates, flagged, and total GB
+
+### FR:apply: Apply Removal
+
+Developer needs the CLI to remove the reported candidate worktrees so that disk is reclaimed without manual commands.
+
+- **FR:apply.scope** (P1): CLI MUST remove only rows classified as candidates by FR:report.safe-candidate, and only when `apply` is true
+- **FR:apply.recheck** (P1): CLI MUST re-read uncommitted and unpushed state of each candidate immediately before removal and skip it when no longer clean
+- **FR:apply.non-force** (P1): CLI MUST remove worktrees with non-force `git worktree remove` and MUST NOT use `--force`, so git refuses locked or dirty worktrees
+- **FR:apply.in-use** (P1): CLI MUST skip a worktree that contains the current working directory
+- **FR:apply.branch** (P2): CLI MUST delete the worktree branch only with safe `git branch -d`, so unmerged branches stay
+- **FR:apply.confirm** (P1): CLI MUST list the candidates and require confirmation before removal unless `yes` is true
+  - **FR:apply.confirm.non-interactive** (P1): CLI MUST fail without removing anything when confirmation is required and input is not interactive
+- **FR:apply.continue** (P2): CLI MUST continue after a failed removal and report each removed, skipped, and failed row with its reason
+- **FR:apply.primary** (P1): CLI MUST NOT remove primary clones
 
 ## Data Model
 
