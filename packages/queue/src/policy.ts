@@ -35,7 +35,7 @@ export const DEFAULT_POLICY: PrPolicy = {
   user: '',
   owners: [],
   exclude: [],
-  minutes: { autopilot: 1, publish: 2, approve: 3, signoff: 5, decide: 5, validate: 10 },
+  minutes: { autopilot: 1, publish: 2, approve: 3, signoff: 5, decide: 5, validate: 10, review: 3, sweep: 1, wait: 0 },
   specLinesPerMinute: 20,
   agentPrefixes: ['🤖 [AI]', '⚛️ [Catalyst]'],
   waitPhrases: ['hold', 'on hold', 'wait for', 'wait until', 'my ack', 'ack first', 'until i ack', "don't merge", 'do not merge'],

@@ -17,7 +17,13 @@ function parseRecord(v: unknown): PrReport | undefined {
   const blocker = line(b?.text, 200);
   const nextAction = line(o.nextAction);
   const link = typeof b?.threadUrl === 'string' && GH.test(b.threadUrl) ? b.threadUrl : undefined;
+  const strs = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.map((x) => line(x, 200)).filter((x): x is string => !!x) : undefined);
+  const text = (k: string, n = 300) => { const v = line(o[k], n); return v ? { [k]: v } : {}; };
+  const lists = (k: string) => { const v = strs(o[k]); return v?.length ? { [k]: v } : {}; };
+  const srv = typeof o.server === 'string' && GH.test(o.server) || typeof o.server === 'string' && /^https?:\/\//.test(o.server) ? { server: o.server } : {};
   return {
+    ...text('verdict', 40), ...text('why'), ...text('context'), ...text('problem'), ...text('proposal'), ...text('ask'), ...text('eta', 40), ...text('holder', 60), ...text('group', 30),
+    ...lists('items'), ...lists('steps'), ...srv, ...(o.answered === true ? { answered: true } : {}),
     state: o.state, owner: typeof o.owner === 'string' ? o.owner : 'none',
     ...(blocker ? { blocker } : {}), ...(nextAction ? { nextAction } : {}),
     ...(o.headSha ? { headSha: (o.headSha as string).toLowerCase() } : {}), ...(link ? { link } : {}),

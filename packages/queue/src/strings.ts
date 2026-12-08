@@ -4,7 +4,7 @@
 import type { Action } from './schema';
 
 export const ACTION_WORD: Record<Action, string> = {
-  autopilot: 'Enable Autopilot', publish: 'Publish review', approve: 'Approve', signoff: 'Sign off', decide: 'Decide', validate: 'Validate',
+  autopilot: 'Enable Autopilot', publish: 'Publish review', approve: 'Approve', signoff: 'Sign off', decide: 'Decide', validate: 'Validate', review: 'Review', sweep: 'Sweep', wait: 'Wait',
 };
 
 /** Ask text in our words: never hold, escalate, or blocked. */
