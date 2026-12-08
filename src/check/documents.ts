@@ -7,6 +7,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Document } from './types';
+import { MAX_OUTPUT_BYTES } from '../core/limits';
 
 /** Match a feature ID against an exact ID or a `*` / `?` glob. */
 export function featureMatcher(pattern: string | undefined): (id: string) => boolean {
@@ -54,7 +55,7 @@ export function loadTrackedRollouts(root: string): Document[] {
     listed = execFileSync('git', ['ls-files', '--', '.xe/rollouts/rollout-*.md'], {
       cwd: root,
       encoding: 'utf-8',
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: MAX_OUTPUT_BYTES,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
   } catch {

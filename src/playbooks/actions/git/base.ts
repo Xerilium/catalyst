@@ -29,14 +29,12 @@ import {
 } from './errors';
 import { CatalystError } from '@core/errors';
 import { LogManager } from '@core/logging';
+import { MAX_OUTPUT_BYTES } from '@core/limits';
 
 /**
  * Default command execution timeout (15 seconds)
  */
 const DEFAULT_TIMEOUT = 15000;
-
-/** Largest stdout from a gh call; large PRs (hundreds of files) exceed the 1 MB default */
-const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 /**
  * Abstract base class for all GitHub actions

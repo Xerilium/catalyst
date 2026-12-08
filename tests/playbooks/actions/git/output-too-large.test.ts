@@ -20,7 +20,7 @@ class Probe extends GitHubActionBase<{ command: string }, string> {
   map(error: Error) { return this.mapExecutionError(error); }
 }
 
-describe('large gh output', () => {
+describe('large command output', () => {
   // @req FR:playbook-actions-git/github-pr-get.large-pr
   it('reads more than 1 MB of command output without ENOBUFS', async () => {
     const mb = 3;
