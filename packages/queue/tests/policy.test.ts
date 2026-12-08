@@ -21,7 +21,7 @@ describe('policyFromConfig', () => {
   // @req FR:reactor/queue/policy.defaults.minutes
   // @req FR:reactor/queue/policy.defaults.prefixes
   it('defaults the minutes and prefixes', () => {
-    expect(DEFAULT_POLICY.minutes).toEqual({ autopilot: 1, publish: 2, approve: 3, signoff: 5, decide: 5, validate: 10 });
+    expect(DEFAULT_POLICY.minutes).toEqual({ autopilot: 1, publish: 2, approve: 3, signoff: 5, decide: 5, validate: 10, review: 3, sweep: 1, wait: 0 });
     expect(DEFAULT_POLICY.agentPrefixes).toEqual(['🤖 [AI]', '⚛️ [Catalyst]']);
   });
   // @req FR:reactor/queue/policy.@config

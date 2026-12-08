@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildQueue } from '../src/queue';
+import { GROUP_ORDER } from '../src/schema';
 import { renderMd } from '../src/render';
 import { ctx } from './helpers';
 
@@ -23,19 +24,17 @@ describe('golden board: mixed', () => {
   // @req FR:reactor/queue/list.action.only
   it('gives each row exactly one action and no other status', () => {
     for (const r of list.rows) {
-      expect(['autopilot', 'publish', 'approve', 'signoff', 'decide', 'validate']).toContain(r.action);
+      expect(['autopilot', 'publish', 'approve', 'signoff', 'decide', 'validate', 'review', 'sweep', 'wait']).toContain(r.action);
       expect(r).not.toHaveProperty('status');
     }
   });
   // @req FR:reactor/queue/list.md.table
   it('matches the markdown', () => expect(renderMd(list)).toBe(read('mixed.queue.md')));
   // @req FR:reactor/queue/list.order
-  it('is ordered by minutes, fewest first', () => {
-    const mins = list.rows.map((r) => r.minutes);
-    expect(mins).toEqual([...mins].sort((a, b) => a - b));
+  it('is ordered by group', () => {
+    const rank = list.rows.map((r) => GROUP_ORDER.indexOf(r.group!));
+    expect(rank).toEqual([...rank].sort((a, b) => a - b));
   });
-  it('shows no own-Autopilot, unreviewed, or other-held PR', () => {
-    const shown = new Set(list.rows.map((r) => r.number));
-    for (const n of [4, 5, 6]) expect(shown.has(n)).toBe(false);
-  });
+  // @req FR:reactor/queue/groups.first
+  it('gives every row a group', () => { for (const r of list.rows) expect(r.group).toBeDefined(); });
 });

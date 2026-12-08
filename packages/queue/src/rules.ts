@@ -129,9 +129,11 @@ export function excluded(pr: QueueFacts, list: string[] = []): boolean {
   });
 }
 
-const ownsRepo = (repo: string, user: string, list: string[]) => {
+/** True when the repo belongs to an owner the policy reads (the user's own when none). */
+export const ownsRepo = (repo: string, ctx: Pick<RuleCtx, 'user' | 'policy'>): boolean => {
   const owner = repo.slice(0, repo.indexOf('/'));
-  if (!list.length) return same(owner, user);
+  const list = ctx.policy.owners;
+  if (!list.length) return same(owner, ctx.user);
   return list.some((e) => same(e, repo) || same(e, owner));
 };
 
@@ -158,7 +160,7 @@ export function groupOf(pr: QueueFacts, ctx: RuleCtx): PrGroup | null {
   if (isAutopilot(pr, ctx.policy) && (authored || pr.assignees.some((a) => same(a, ctx.user)))) return 'processing';
   if (!authored && !pr.draft) {
     const askedMe = pr.requested.some((l) => same(l, ctx.user));
-    if (!approvedByMe(pr, ctx.user) && (askedMe || ownsRepo(pr.repo, ctx.user, ctx.policy.owners))) return 'waiting';
+    if (!approvedByMe(pr, ctx.user) && (askedMe || ownsRepo(pr.repo, ctx))) return 'waiting';
   }
   if (authored) return 'pending';
   return null;

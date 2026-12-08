@@ -1,8 +1,9 @@
 /**
  * The queue: which PRs wait on the owner, in one order, one action each.
  */
-import type { Action, QueueList, QueueRow, QueueFacts } from './schema';
-import { ciOf, compareRank, groupOf, isAgentText, isAutopilot, minutesOf, nextActionOf, projectOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
+import { GROUP_ORDER, type GroupId, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
+import { actionOfGroup, boardGroupOf, detailOf, groupKey, inScope, latestMilestones, savedFor } from './board';
+import { awaitsLive, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, projectOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 
 /**
@@ -20,14 +21,10 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
 }
 
 /**
- * All rows in one flat order: lowest score first, then project order, first repos, oldest.
+ * Facts and the owner's saved actions to the board. Pure.
+ * @req FR:reactor/queue/list.group
  * @req FR:reactor/queue/list.order
  * @req FR:reactor/queue/list.order.tie
- */
-const ranked = <T extends Parameters<typeof compareRank>[0]>(rows: T[], policy: RuleCtx['policy']): T[] => [...rows].sort((a, b) => compareRank(a, b, policy));
-
-/**
- * Facts to the queue. Pure.
  * @req FR:reactor/queue/list.reason
  * @req FR:reactor/queue/list.reason.once
  * @req FR:reactor/queue/list.action.set
@@ -37,45 +34,50 @@ const ranked = <T extends Parameters<typeof compareRank>[0]>(rows: T[], policy: 
  * @req FR:reactor/queue/hidden.count
  * @req FR:reactor/queue/hidden.unread
  */
-export function buildQueue(facts: QueueFacts[], ctx: RuleCtx): QueueList {
+export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedActions = { actions: [], comments: [] }): QueueList {
   const seen = new Set<string>();
-  const rows: (QueueRow & { score: number; unknown: boolean; createdAt: string })[] = [];
+  type Built = { row: QueueRow; key: number[]; score: number; createdAt: string };
+  const built: Built[] = [];
   const pendingLive: string[] = [];
-  let stalled = 0;
-  let total = 0;
-  let unread = 0;
+  const latest = latestMilestones(facts, ctx.now);
+  let stalled = 0, total = 0, unread = 0, snoozed = 0;
   for (const pr of facts) {
-    const key = pr.url.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const url = pr.url.toLowerCase();
+    if (seen.has(url)) continue;
+    seen.add(url);
     total++;
     if (pr.unread) unread++;
-    const group = groupOf(pr, ctx);
-    if (!group) continue;
+    if (!inScope(pr, ctx)) continue;
+    const mine = same(pr.author, ctx.user);
+    const waiting = !mine && (pr.requested.some((l) => same(l, ctx.user)) || ownsRepo(pr.repo, ctx));
+    if (!mine && !waiting && !isAutopilot(pr, ctx.policy)) continue;
     const st = stateOf(pr, ctx);
     if (st.stalled) stalled++;
-    if (group === 'processing' && same(pr.author, ctx.user)) continue;
-    if (st.owner === 'reviewer') continue;
-    const next = nextActionOf(pr, ctx, group);
-    // @req FR:reactor/queue/list.action
-    const action: Action | null = next ?? (st.owner === 'me' ? 'decide' : null);
-    // The label alone names no ask: hide it until an agent writes one.
-    if (st.noAsk) continue;
-    if (!action) continue;
-    // @req FR:reactor/queue/mine.reviewed
-    if (!reviewedAtHead(pr, ctx)) continue;
-    if (action === 'validate') { pendingLive.push(pr.url); continue; }
+    const s = savedFor(pr, saved, ctx.now);
+    if (s.snoozed) { snoozed++; continue; }
+    const group = boardGroupOf(pr, ctx, s);
+    if (mine && group !== 'live' && group !== 'pending' && awaitsLive(pr) && !pr.draft) { pendingLive.push(pr.url); continue; }
+    const d = detailOf(pr, ctx, group, s);
+    const action = actionOfGroup(group);
     const lines = specLinesOf(pr);
-    rows.push({
-      url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action,
-      reason: reasonOf(action, st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
-      minutes: minutesOf(action, lines, ctx.policy), project: projectOf(pr.repo, ctx.policy),
-      score: scoreOf(action, lines, ctx.policy), unknown: lines === null, createdAt: pr.createdAt,
+    const m = pr.milestone?.name;
+    const isLatest = m ? latest.get(pr.repo) === m : !latest.has(pr.repo);
+    built.push({
+      key: groupKey(group, pr, d, s), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
+      row: {
+        url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, project: projectOf(pr.repo, ctx.policy),
+        reason: reasonOf(action, d.ask ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
+        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(isLatest ? { latest: true } : {}) },
+      },
     });
   }
+  const rank = (g?: string) => GROUP_ORDER.indexOf(g as GroupId);
+  const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, project: x.row.project, createdAt: x.createdAt, url: x.row.url });
+  built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));
   return {
-    v: 1, at: ctx.now.toISOString(), user: ctx.user,
-    rows: ranked(rows, ctx.policy).map(({ score: _s, unknown: _u, createdAt: _c, ...r }) => r),
-    pendingLive, stalled, hidden: total - rows.length - pendingLive.length, ...(unread ? { unread } : {}),
+    v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row),
+    pendingLive, stalled, hidden: total - built.length - pendingLive.length - snoozed, ...(unread ? { unread } : {}), ...(snoozed ? { snoozed } : {}),
   };
 }
+
+const cmpKey = (a: number[], b: number[]): number => { for (let i = 0; i < a.length; i++) { const d = a[i]! - b[i]!; if (d) return d < 0 ? -1 : 1; } return 0; };

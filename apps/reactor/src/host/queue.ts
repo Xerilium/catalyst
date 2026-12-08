@@ -26,7 +26,6 @@ export function policyFile(env: NodeJS.ProcessEnv, appDir: string): string | und
 }
 
 /** The reader with the saved actions as its fourth argument. TODO: drop this cast when packages/queue types it. */
-const withSaved = (f: typeof readQueue) => f as unknown as (...a: [...Parameters<typeof readQueue>, SavedActions?]) => ReturnType<typeof readQueue>;
 
 /**
  * The reader: GitHub through the PR library, on the owner's own sign-in.
@@ -38,7 +37,7 @@ export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env
   const io = { etags: new Map(), fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   return async (onStep) => {
     const file = policyFile(env, appDir);
-    try { return (await withSaved(readQueue)(io, loadPolicy(file, io), onStep, saved?.())).list; } catch (e) { throw plainError(e, file); }
+    try { return (await readQueue(io, loadPolicy(file, io), onStep, saved?.())).list; } catch (e) { throw plainError(e, file); }
   };
 }
 

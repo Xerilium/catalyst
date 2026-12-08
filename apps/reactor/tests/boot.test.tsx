@@ -16,7 +16,7 @@ describe('boot', () => {
     const { getActiveI18n } = await import('@xerilium/genesis-core');
     await boot(mount(), host);
     expect(getActiveI18n()).not.toBeNull();
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Pull requests');
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Reactor');
   });
   // @req FR:reactor/app/host.genesis.theme
   it('reads ui.theme from the address query', async () => {

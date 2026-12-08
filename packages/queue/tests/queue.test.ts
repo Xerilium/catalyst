@@ -21,32 +21,18 @@ describe('reviewed gate', () => {
     expect(reviewedAtHead(p, ctx({ reports: new Map([[p.url.toLowerCase(), { owner: 'none', headSha: HEAD }]]) }))).toBe(true);
   });
   // @req FR:reactor/queue/mine.reviewed
-  it('an unreviewed PR never reaches the list, but counts as hidden', () => {
-    const l = buildQueue([unreviewed()], ctx());
-    expect(l.rows).toEqual([]);
-    expect(l.hidden).toBe(1);
-  });
+  it('an unreviewed PR still shows on the board', () => expect(buildQueue([unreviewed()], ctx()).rows).toHaveLength(1));
 });
 
 describe('gate', () => {
-  it("drops the owner's own Autopilot PR", () => expect(buildQueue([pr({ labels: [AP] })], ctx()).rows).toEqual([]));
-  it('drops a PR with no action and no ask', () => expect(buildQueue([pr({ draft: true })], ctx()).rows).toEqual([]));
-  it('drops a PR another person holds', () => expect(buildQueue([pr({ requested: ['dev'] })], ctx()).rows).toEqual([]));
+  it("shows the owner's own Autopilot PR in a sweep group", () => expect(buildQueue([pr({ labels: [AP] })], ctx()).rows[0]?.group).toBe('autopilot-review'));
+  it("drops another person's draft", () => expect(buildQueue([pr({ author: 'dev', draft: true, requested: ['owner'] })], ctx()).rows).toEqual([]));
+  // @req FR:reactor/queue/list.group
   // @req FR:reactor/queue/list.action
-  it('keeps one action per PR', () => {
+  it('gives each row one group and one action', () => {
     const l = buildQueue([pr()], ctx());
     expect(l.rows).toHaveLength(1);
-    expect(l.rows[0]).toMatchObject({ action: 'autopilot', minutes: 1, reason: 'Agent review clean. No open threads.' });
-  });
-  it('hides the attention label until an agent writes the ask', () => {
-    const l = buildQueue([pr({ draft: true, labels: ['Needs: Attention'] })], ctx());
-    expect(l.rows).toEqual([]);
-    expect(l.hidden).toBe(1);
-  });
-  it('keeps an owner-held ask with no action as decide', () => {
-    const c = [{ author: 'owner', body: '🤖 [AI] 🧭 Which license do we ship?' }];
-    const l = buildQueue([pr({ draft: true, comments: c })], ctx());
-    expect(l.rows[0]).toMatchObject({ action: 'decide', reason: 'Which license do we ship?' });
+    expect(l.rows[0]).toMatchObject({ group: 'autopilot', action: 'autopilot', minutes: 1 });
   });
   // @req FR:reactor/queue/hidden.live
   it('lists a live-validation PR apart from rows', () => {
@@ -57,16 +43,15 @@ describe('gate', () => {
   });
   // @req FR:reactor/queue/hidden.unread
   it('counts a PR whose head read failed apart from other hidden PRs', () => {
-    const l = buildQueue([pr({ draft: true }), pr({ unread: true, headOid: '' })], ctx());
+    const l = buildQueue([pr({ author: 'dev', draft: true }), pr({ author: 'dev', unread: true, headOid: '' })], ctx());
     expect(l).toMatchObject({ hidden: 2, unread: 1 });
-    expect('unread' in buildQueue([pr({ draft: true })], ctx())).toBe(false);
+    expect('unread' in buildQueue([pr({ author: 'dev', draft: true })], ctx())).toBe(false);
   });
   // @req FR:reactor/queue/hidden.stalled
   // @req FR:reactor/queue/hidden.count
   it('counts stalled agent work and hidden PRs', () => {
-    const l = buildQueue([pr({ draft: true, checks: [{ name: 'ci', state: 'fail' }] }), pr({ labels: [AP] }), pr()], ctx());
-    expect(l).toMatchObject({ stalled: 1, hidden: 2 });
-    expect(l.rows).toHaveLength(1);
+    const l = buildQueue([pr({ checks: [{ name: 'ci', state: 'fail' }] }), pr({ author: 'dev', draft: true })], ctx());
+    expect(l).toMatchObject({ stalled: 1, hidden: 1 });
   });
   it('ignores a duplicate PR', () => {
     const p = pr();
@@ -85,14 +70,6 @@ describe('one reason', () => {
 });
 
 describe('order and words', () => {
-  // @req FR:reactor/queue/list.order
-  it('one flat order by minutes across repos', () => {
-    const approve = pr({ author: 'dev', requested: ['owner'], repo: 'z/z', url: 'https://github.com/z/z/pull/1' });
-    const auto = pr();
-    const signoff = pr({ threads: [{ resolved: false, lastAuthor: 'owner', lastBody: 'hold until I ack' }] });
-    expect(urls(buildQueue([signoff, approve, auto], ctx())).map((u) => u.split('/pull/')[0])).toEqual([auto.url, approve.url, signoff.url].map((u) => u.split('/pull/')[0]));
-    expect(buildQueue([signoff, approve, auto], ctx()).rows.map((r) => r.minutes)).toEqual([1, 3, 5]);
-  });
   // @req FR:reactor/queue/policy.minutes
   it('spec lines move a PR later', () => {
     const big = pr({ files: [{ path: '.xe/features/x/spec.md', additions: 100, deletions: 0 }] });

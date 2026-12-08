@@ -18,6 +18,10 @@ export interface PrPolicy {
   /** Phrases in the owner's own words that ask an agent to wait. */
   waitPhrases: string[];
   labels: { autopilot: string; wip: string; paused: string };
+  /** Repos (`owner/repo`) kept only when the owner wrote or reviewed the PR. @req FR:reactor/queue/policy.focus */
+  focus: string[];
+  /** Repos (`owner/repo`) whose PRs are kept and marked ignored. @req FR:reactor/queue/policy.ignore */
+  ignore: string[];
   /** Order is the project order; the first match names the project. */
   projects: Project[];
   /** Repos (`name` only) that sort first within their project. */
@@ -40,6 +44,8 @@ export const DEFAULT_POLICY: PrPolicy = {
   agentPrefixes: ['🤖 [AI]', '⚛️ [Catalyst]'],
   waitPhrases: ['hold', 'on hold', 'wait for', 'wait until', 'my ack', 'ack first', 'until i ack', "don't merge", 'do not merge'],
   labels: { autopilot: 'Status: 🤖 Autopilot', wip: 'Status: 🚧 WIP', paused: 'Status: ⏸️ Paused' },
+  focus: [],
+  ignore: [],
   projects: [],
   firstRepos: [],
   reportsFile: '',
@@ -81,6 +87,8 @@ export function policyFromConfig(): PrPolicy {
     agentPrefixes: csv('queue.agent-prefixes', d.agentPrefixes),
     waitPhrases: csv('queue.wait-phrases', d.waitPhrases),
     labels: { autopilot: str('queue.label.autopilot', d.labels.autopilot), wip: str('queue.label.wip', d.labels.wip), paused: str('queue.label.paused', d.labels.paused) },
+    focus: csv('queue.focus', d.focus),
+    ignore: csv('queue.ignore', d.ignore),
     projects: Config.get('queue.projects') ? parseProjects(Config.get('queue.projects')) : d.projects,
     firstRepos: csv('queue.first-repos', d.firstRepos),
     reportsFile: str('queue.reports-file', d.reportsFile),

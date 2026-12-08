@@ -3,10 +3,11 @@
  */
 import { Config } from './genesis';
 import { GitHub, getToken, readFactsLight, type EtagCache, type Fetch } from './github';
-import { buildQueue, reviewedAtHead } from './queue';
+import { buildQueue } from './queue';
+import { inScope } from './board';
 import { policyFromConfig } from './policy';
 import { parseReports } from './reports';
-import type { QueueList, ReadStep } from './schema';
+import type { QueueList, ReadStep, SavedActions } from './schema';
 import type { PrPolicy } from './policy';
 
 
@@ -19,12 +20,12 @@ export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile
 }
 
 /** Read the queue from GitHub: token, policy, facts, then the gate. One call for every host. */
-export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined): Promise<{ list: QueueList; policy: PrPolicy }> {
+export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions): Promise<{ list: QueueList; policy: PrPolicy }> {
   onStep({ step: 'signin' });
   const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags);
   const user = policy.user || (await gh.login());
   const reports = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
   const ctx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports };
-  const facts = await readFactsLight(gh, user, policy.owners, (f) => reviewedAtHead(f, ctx), onStep);
-  return { list: buildQueue(facts, ctx), policy };
+  const facts = await readFactsLight(gh, user, policy.owners, (f) => inScope(f, ctx), onStep);
+  return { list: buildQueue(facts, ctx, saved), policy };
 }

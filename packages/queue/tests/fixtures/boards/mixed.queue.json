@@ -4,59 +4,177 @@
   "user": "owner",
   "rows": [
     {
-      "url": "https://github.com/acme/app/pull/1",
-      "repo": "acme/app",
-      "number": 1,
-      "title": "Add export command",
-      "action": "autopilot",
-      "reason": "Agent review clean. No open threads.",
-      "minutes": 1,
-      "project": "Core"
-    },
-    {
-      "url": "https://github.com/acme/app/pull/10",
-      "repo": "acme/app",
-      "number": 10,
-      "title": "Review comments ready",
-      "action": "publish",
-      "reason": "Pending review has 1 comment.",
-      "minutes": 2,
-      "project": "Core"
-    },
-    {
-      "url": "https://github.com/acme/app/pull/2",
-      "repo": "acme/app",
-      "number": 2,
-      "title": "Fix login redirect loop",
-      "action": "approve",
-      "reason": "Agent review clean. CI passing.",
-      "minutes": 3,
-      "project": "Core"
-    },
-    {
       "url": "https://github.com/acme/app/pull/11",
       "repo": "acme/app",
       "number": 11,
       "title": "License question",
       "action": "decide",
+      "group": "decision",
+      "project": "Core",
       "reason": "Which license do we ship?",
       "minutes": 5,
-      "project": "Core"
+      "detail": {
+        "subject": "License question",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "ask": "Which license do we ship?",
+        "latest": true
+      }
     },
     {
       "url": "https://github.com/acme/core/pull/3",
       "repo": "acme/core",
       "number": 3,
       "title": "Rework the retry policy",
-      "action": "signoff",
-      "reason": "Sign-off until I ack the new limits",
+      "action": "decide",
+      "group": "decision",
+      "project": "Core",
+      "reason": "Sign-off: sign-off until I ack the new limits",
       "minutes": 9,
-      "project": "Core"
+      "detail": {
+        "subject": "Rework the retry policy",
+        "lines": 80,
+        "xeLines": 80,
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "ask": "Sign-off: Hold until I ack the new limits",
+        "latest": true
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/10",
+      "repo": "acme/app",
+      "number": 10,
+      "title": "Review comments ready",
+      "action": "review",
+      "group": "review",
+      "project": "Core",
+      "reason": "Your decision is due.",
+      "minutes": 3,
+      "detail": {
+        "subject": "Review comments ready",
+        "author": "dev",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/2",
+      "repo": "acme/app",
+      "number": 2,
+      "title": "Fix login redirect loop",
+      "action": "review",
+      "group": "review",
+      "project": "Core",
+      "reason": "Your decision is due.",
+      "minutes": 3,
+      "detail": {
+        "subject": "Fix login redirect loop",
+        "author": "dev",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/1",
+      "repo": "acme/app",
+      "number": 1,
+      "title": "Add export command",
+      "action": "autopilot",
+      "group": "autopilot",
+      "project": "Core",
+      "reason": "Agent review clean. No open threads.",
+      "minutes": 1,
+      "detail": {
+        "subject": "Add export command",
+        "lines": 10,
+        "xeLines": 10,
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/5",
+      "repo": "acme/app",
+      "number": 5,
+      "title": "Unreviewed work",
+      "action": "autopilot",
+      "group": "autopilot",
+      "project": "Core",
+      "reason": "Agent review clean. No open threads.",
+      "minutes": 1,
+      "detail": {
+        "subject": "Unreviewed work",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/6",
+      "repo": "acme/app",
+      "number": 6,
+      "title": "Waits on a teammate",
+      "action": "autopilot",
+      "group": "autopilot",
+      "project": "Core",
+      "reason": "Agent review clean. No open threads.",
+      "minutes": 1,
+      "detail": {
+        "subject": "Waits on a teammate",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/7",
+      "repo": "acme/app",
+      "number": 7,
+      "title": "Needs a call",
+      "action": "autopilot",
+      "group": "autopilot",
+      "project": "Core",
+      "reason": "Agent review clean. No open threads.",
+      "minutes": 1,
+      "detail": {
+        "subject": "Needs a call",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/8",
+      "repo": "acme/app",
+      "number": 8,
+      "title": "Draft with broken CI",
+      "action": "autopilot",
+      "group": "autopilot",
+      "project": "Core",
+      "reason": "Agent review clean. No open threads.",
+      "minutes": 1,
+      "detail": {
+        "subject": "Draft with broken CI",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/4",
+      "repo": "acme/app",
+      "number": 4,
+      "title": "Release automation",
+      "action": "review",
+      "group": "autopilot-review",
+      "project": "Core",
+      "reason": "Your decision is due.",
+      "minutes": 3,
+      "detail": {
+        "subject": "Release automation",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
     }
   ],
   "pendingLive": [
     "https://github.com/acme/app/pull/9"
   ],
   "stalled": 1,
-  "hidden": 5
+  "hidden": 0
 }

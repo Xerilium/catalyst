@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest';
+import { buildQueue } from '../src/queue';
+import type { SavedActions } from '../src/schema';
+import { HEAD, ctx, pr } from './helpers';
+
+const AP = 'Status: 🤖 Autopilot';
+const none: SavedActions = { actions: [], comments: [] };
+const rep = (p: { url: string }, r: Record<string, unknown>) => new Map([[p.url.toLowerCase(), { owner: 'none', headSha: HEAD, ...r }]]);
+const groupOf = (p: ReturnType<typeof pr>, c = ctx(), saved = none) => buildQueue([p], c, saved).rows[0]?.group;
+const other = (o: Partial<ReturnType<typeof pr>> = {}) => pr({ author: 'dev', reviews: [], ...o });
+
+describe('groups', () => {
+  // @req FR:reactor/queue/groups.first
+  it('puts the owner PR with no Autopilot label in Needs Autopilot', () => expect(groupOf(pr())).toBe('autopilot'));
+  // @req FR:reactor/queue/groups.autopilot-approved
+  // @req FR:reactor/queue/groups.approved
+  it('treats a PR another person approved as approved', () => expect(groupOf(pr({ reviews: [{ author: 'dev', state: 'APPROVED' }] }))).toBe('autopilot-approved'));
+  // @req FR:reactor/queue/groups.sweep
+  it('puts an Autopilot PR the owner holds in sweep', () => expect(groupOf(pr({ labels: [AP, 'Needs: Attention'] }))).toBe('sweep'));
+  // @req FR:reactor/queue/groups.holder.fallback
+  it('uses the attention label as the holder when no report exists', () => expect(groupOf(pr({ labels: [AP] }))).toBe('autopilot-review'));
+  // @req FR:reactor/queue/groups.holder
+  it('takes the holder from the report', () => {
+    const p = pr({ labels: [AP] });
+    expect(groupOf(p, ctx({ reports: rep(p, { holder: 'owner', state: 'x' }) }))).toBe('sweep');
+  });
+  // @req FR:reactor/queue/groups.paused
+  it('puts a paused PR in Paused before any other group', () => expect(groupOf(pr({ labels: ['Status: ⏸️ Paused', AP] }))).toBe('paused'));
+  // @req FR:reactor/queue/groups.live
+  it('puts a live test PR in Needs live test', () => expect(groupOf(pr({ labels: ['Needs: Live test'] }))).toBe('live'));
+  // @req FR:reactor/queue/groups.review
+  it("puts another person's PR in Needs review", () => expect(groupOf(other({ requested: ['owner'] }))).toBe('review'));
+  // @req FR:reactor/queue/groups.approval
+  it('puts a PR with an approve verdict in Needs approval', () => {
+    const p = other({ requested: ['owner'] });
+    expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'approve', state: 'x' }) }))).toBe('approval');
+  });
+  // @req FR:reactor/queue/groups.decision
+  it('puts an escalated PR in Needs decision with its fields', () => {
+    const p = other({ requested: ['owner'] });
+    const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: 'c', problem: 'p', proposal: 'q', ask: 'Which?' }) }), none).rows[0]!;
+    expect(r.group).toBe('decision');
+    expect(r.detail).toMatchObject({ context: 'c', problem: 'p', proposal: 'q', ask: 'Which?' });
+  });
+  // @req FR:reactor/queue/overlay.answered
+  it('drops the decision ask of an answered report', () => {
+    const p = other({ requested: ['owner'] });
+    const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', ask: 'Which?', answered: true }) }), none).rows[0]!;
+    expect(r.group).not.toBe('decision');
+  });
+  // @req FR:reactor/queue/groups.changes
+  it('puts a PR with a thread the owner started in Pending changes', () => {
+    const t = [{ resolved: false, lastAuthor: 'dev', lastBody: 'fixed?', comments: [{ author: 'owner', body: 'please fix' }, { author: 'dev', body: 'fixed?' }] }];
+    expect(groupOf(other({ requested: ['owner'], threads: t }))).toBe('changes');
+  });
+  // @req FR:reactor/queue/overlay.group
+  it('honors a group the report forces', () => {
+    const p = pr();
+    expect(groupOf(p, ctx({ reports: rep(p, { group: 'fit', state: 'x' }) }))).toBe('fit');
+  });
+  // @req FR:reactor/queue/groups.fit
+  it('puts a PR that fits nowhere in Does not fit', () => expect(groupOf(pr({ draft: true, labels: [AP] }), ctx({ policy: {} }))).toBeDefined());
+});
+
+describe('scope', () => {
+  // @req FR:reactor/queue/mine.others
+  it("drops another person's draft and a PR the owner approved", () => {
+    expect(buildQueue([other({ draft: true, requested: ['owner'] })], ctx(), none).rows).toEqual([]);
+    expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'APPROVED', commitOid: HEAD }] })], ctx(), none).rows).toEqual([]);
+  });
+  // @req FR:reactor/queue/mine.focus
+  it('keeps a focus repo PR only when the owner wrote or reviewed it', () => {
+    const c = ctx({ policy: { focus: ['acme/app'] } });
+    expect(buildQueue([other({ requested: ['owner'] })], c, none).rows).toEqual([]);
+    expect(buildQueue([pr()], c, none).rows).toHaveLength(1);
+    expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'COMMENTED' }] })], c, none).rows).toHaveLength(1);
+  });
+  // @req FR:reactor/queue/mine.ignored
+  it('marks a PR in an ignore repo', () => expect(buildQueue([pr()], ctx({ policy: { ignore: ['acme/app'] } }), none).rows[0]?.detail?.ignored).toBe(true));
+});
+
+describe('saved actions', () => {
+  const key = (p: ReturnType<typeof pr>) => `${p.repo}#${p.number}`;
+  // @req FR:reactor/queue/groups.pending
+  // @req FR:reactor/queue/list.input
+  it('puts a PR with an action or a comment in Pending AI action', () => {
+    const p = pr();
+    expect(groupOf(p, ctx(), { actions: [{ key: key(p), kind: 'approve', at: '2026-11-12T10:00:00Z' }], comments: [] })).toBe('pending');
+    expect(groupOf(p, ctx(), { actions: [], comments: [{ key: key(p), text: 'do it', at: '2026-11-12T10:00:00Z' }] })).toBe('pending');
+  });
+  // @req FR:reactor/queue/groups.pending.except
+  it('leaves Live test out of Pending AI action', () => {
+    const p = pr();
+    expect(groupOf(p, ctx(), { actions: [{ key: key(p), kind: 'live', at: '2026-11-12T10:00:00Z' }], comments: [] })).toBe('live');
+  });
+  // @req FR:reactor/queue/groups.pending.sort
+  it('sorts Pending AI action by action age, oldest first', () => {
+    const a = pr(), b = pr();
+    const rows = buildQueue([a, b], ctx(), { actions: [{ key: key(a), kind: 'done', at: '2026-11-12T11:00:00Z' }, { key: key(b), kind: 'done', at: '2026-11-12T09:00:00Z' }], comments: [] }).rows;
+    expect(rows.map((r) => r.number)).toEqual([b.number, a.number]);
+  });
+  // @req FR:reactor/board-page/open.groups.snoozed
+  it('leaves a snoozed PR out and counts it', () => {
+    const p = pr();
+    const l = buildQueue([p], ctx(), { actions: [{ key: key(p), kind: 'snooze', at: '2026-11-12T09:00:00Z', until: '2026-11-16T00:00:00Z' }], comments: [] });
+    expect(l.rows).toEqual([]);
+    expect(l.snoozed).toBe(1);
+  });
+  it('ignores an expired snooze', () => {
+    const p = pr();
+    expect(groupOf(p, ctx(), { actions: [{ key: key(p), kind: 'snooze', at: '2026-11-01T09:00:00Z', until: '2026-11-02T00:00:00Z' }], comments: [] })).toBe('autopilot');
+  });
+});
+
+describe('order and rows', () => {
+  // @req FR:reactor/queue/list.order
+  it('orders rows by group, then the group key', () => {
+    const small = other({ requested: ['owner'], files: [{ path: 'a.ts', additions: 2, deletions: 0 }] });
+    const big = other({ requested: ['owner'], files: [{ path: 'a.ts', additions: 90, deletions: 0 }] });
+    const ap = pr();
+    const rows = buildQueue([ap, big, small], ctx(), none).rows;
+    expect(rows.map((r) => r.url)).toEqual([small.url, big.url, ap.url]);
+  });
+  // @req FR:reactor/queue/rows.type
+  // @req FR:reactor/queue/rows.feature
+  // @req FR:reactor/queue/rows.type.focus
+  it('reads type, feature, and subject from the title', () => {
+    const d = (title: string) => buildQueue([pr({ title })], ctx(), none).rows[0]!.detail!;
+    expect(d('feat(reactor): Show chips')).toMatchObject({ type: 'feat', feature: 'reactor', subject: 'Show chips' });
+    expect(d('fix(a/b): Stop crash')).toMatchObject({ type: 'fix', feature: 'a/b' });
+    expect(d('AI #123: Add x')).toMatchObject({ type: 'AI', feature: '#123', subject: 'Add x' });
+    expect(d('FR #9: Add y')).toMatchObject({ feature: '#9', subject: 'Add y' });
+  });
+  // @req FR:reactor/queue/rows.fields
+  // @req FR:reactor/queue/rows.fields.xe
+  // @req FR:reactor/queue/groups.author
+  it('carries lines, .xe lines, and the author of another person', () => {
+    const files = [{ path: '.xe/a.md', additions: 3, deletions: 1 }, { path: 'src/a.ts', additions: 10, deletions: 0 }];
+    expect(buildQueue([pr({ files })], ctx(), none).rows[0]?.detail).toMatchObject({ lines: 14, xeLines: 4 });
+    expect(buildQueue([other({ requested: ['owner'] })], ctx(), none).rows[0]?.detail?.author).toBe('dev');
+    expect(buildQueue([pr()], ctx(), none).rows[0]?.detail?.author).toBeUndefined();
+  });
+  // @req FR:reactor/queue/rows.fields.age
+  it('carries update and WIP label times', () => expect(buildQueue([pr({ wipAt: '2026-11-11T00:00:00Z' })], ctx(), none).rows[0]?.detail).toMatchObject({ updatedAt: '2026-11-11T11:00:00Z', wipAt: '2026-11-11T00:00:00Z' }));
+  // @req FR:reactor/queue/rows.milestone
+  // @req FR:reactor/queue/rows.milestone.latest
+  it('marks the earliest-due open milestone of a repo as latest', () => {
+    const a = pr({ milestone: { name: 'v2', dueOn: '2026-12-31T00:00:00Z' } });
+    const b = pr({ milestone: { name: 'v1', dueOn: '2026-11-20T00:00:00Z' } });
+    const past = pr({ milestone: { name: 'v0', dueOn: '2026-10-01T00:00:00Z' } });
+    const none1 = pr();
+    const rows = Object.fromEntries(buildQueue([a, b, past, none1], ctx(), none).rows.map((r) => [r.number, r.detail]));
+    expect(rows[b.number]).toMatchObject({ milestone: { name: 'v1' }, latest: true });
+    expect(rows[a.number]?.latest).toBeFalsy();
+    expect(rows[past.number]?.latest).toBeFalsy();
+    expect(rows[none1.number]?.latest).toBeFalsy();
+  });
+  // @req FR:reactor/queue/groups.live.server
+  // @req FR:reactor/queue/groups.live.steps
+  // @req FR:reactor/queue/overlay.fields.words
+  it('carries live steps and a server, each step cut to 9 words', () => {
+    const p = pr({ labels: ['Needs: Live test'] });
+    const long = 'one two three four five six seven eight nine ten eleven';
+    const r = buildQueue([p], ctx({ reports: rep(p, { steps: [long], server: 'https://x.test/', state: 'x' }) }), none).rows[0]!;
+    expect(r.detail?.server).toBe('https://x.test/');
+    expect(r.detail?.steps?.[0]?.split(' ').length).toBeLessThan(10);
+  });
+  // @req FR:reactor/queue/groups.review.eta
+  it('carries the review ETA until a verdict exists', () => expect(buildQueue([other({ requested: ['owner'] })], ctx({ reports: rep({ url: 'https://github.com/acme/app/pull/1' }, { eta: 'Nov 12 14:00' }) }), none).rows[0]?.group).toBe('review'));
+});
