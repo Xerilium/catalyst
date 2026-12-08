@@ -205,6 +205,10 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   > - @req FR:config-settings/$config
   > - @req FR:config-settings/config.@api
   > - @req FR:sweep.input
+- **FR:loop.label** (P1): Command MUST remove the Needs PR Loop label unless the loop ended blocked
+  - Rationale: A blocked PR stays unmergeable.
+  > - @req FR:repo-labels/catalog.needs-pr-loop
+  - **FR:loop.label.reconcile** (P1): Command MUST run `catalyst pr` again after removing the label
 - **FR:loop.output** (P1): Terminal summary — TLDR, not verbose:
   - Per-round findings by severity with resolution
   - Aggregate totals: feedback applied, bugs fixed, improvements made
@@ -579,6 +583,8 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:repo-labels/catalog.blocked
   - **FR:autopilot.gates.needs-live-test** (P1): Playbook MUST refuse a PR with the Needs Live Test label
     > - @req FR:repo-labels/catalog.needs-live-test
+  - **FR:autopilot.gates.needs-pr-loop** (P1): Playbook MUST refuse a PR with the Needs PR Loop label
+    > - @req FR:repo-labels/catalog.needs-pr-loop
   - **FR:autopilot.gates.wip** (P1): Playbook MUST refuse a PR with the WIP label
     > - @req FR:repo-labels/catalog.wip
   - **FR:autopilot.gates.draft** (P1): Playbook MUST refuse a draft PR
@@ -645,6 +651,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     - `PullRequestPaused`
     - `PullRequestBlocked`
     - `PullRequestNeedsLiveTest`
+    - `PullRequestNeedsPrLoop`
     - `PullRequestBusy`
     - `PullRequestNotPublished`
     - `PullRequestNotMergeable`
