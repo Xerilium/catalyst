@@ -459,6 +459,8 @@ describe('states', () => {
     } finally { vi.useRealTimers(); }
   });
   // @req FR:reactor/board-page/state.loading.own
+  // @req FR:reactor/board-page/state.loading.own.how
+  // @req FR:reactor/board-page/state.loading.own.states
   it('says only own repos are read and how to add owners, in the loading, error, and empty states', async () => {
     const own = /Only your own repos are read\. To add owners, create \.xe\/config\/reactor\.json with \{"queue\.owners":"org-a,org-b"\}\./;
     const base = { subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, status: async () => ({ ownOnly: true }) };

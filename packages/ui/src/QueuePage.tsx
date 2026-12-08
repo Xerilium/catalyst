@@ -29,8 +29,10 @@ function LoadingNote({ status }: { status: LoadStatus }) {
 }
 
 /**
- * Says that only the owner's own repos are read, and how to add owners.
+ * Says that only the owner's own repos are read, and how to add owners, in the loading, error, and empty states.
  * @req FR:reactor/board-page/state.loading.own
+ * @req FR:reactor/board-page/state.loading.own.how
+ * @req FR:reactor/board-page/state.loading.own.states
  */
 function OwnNote({ status }: { status: LoadStatus }) {
   return status.ownOnly ? <p className="rx-note">{S.ownOnly}</p> : null;
@@ -39,6 +41,7 @@ function OwnNote({ status }: { status: LoadStatus }) {
 /**
  * The host's error message with a retry button.
  * @req FR:reactor/board-page/state.error
+ * @req FR:reactor/board-page/state.error.retry
  */
 function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
@@ -54,6 +57,8 @@ function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void 
 /**
  * The retry time above the queue the page still shows.
  * @req FR:reactor/board-page/state.limit
+ * @req FR:reactor/board-page/state.limit.text
+ * @req FR:reactor/board-page/state.limit.queue
  */
 function LimitBanner({ until }: { until: string }) {
   return <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{limitText(until)}</MessageBarBody></MessageBar></div>;
@@ -156,6 +161,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [psReady, setPsReady] = useState(!host.state);
   const [search, setSearch] = useState('');
   const [saved, setSaved] = useState<Saved>({ actions: {}, comments: {} });
+  // Drafts live here, not in the row, so a refresh never closes a box: @req FR:reactor/board-page/act.comment.keep
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const list = state.phase === 'ready' ? state.list : null;

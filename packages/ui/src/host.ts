@@ -12,6 +12,7 @@ export type QueueAction = { type: 'refresh' } | { type: 'run' };
 /**
  * @req FR:reactor/board-page/open.input
  * @req FR:reactor/board-page/$queue-host
+ * @req FR:reactor/board-page/keep.save
  */
 export interface QueueHost {
   /** The queue. Rejects with a readable message when the read fails. */
@@ -29,7 +30,7 @@ export interface QueueHost {
   setAction?(key: string, action: Pick<PrAction, 'kind'> | null): Promise<void>;
   /** Saves the comment of one PR, or clears it with null. */
   setComment?(key: string, text: string | null): Promise<void>;
-  /** Without an argument, reads the saved page state; with one, saves it. @req FR:reactor/board-page/keep.save */
+  /** Without an argument, reads the saved page state; with one, saves it. */
   state?(next?: PageState): Promise<PageState>;
   /** Repos (`owner/repo`) where Autopilot is not offered. @req FR:reactor/board-page/act.select.focus */
   focusRepos?(): string[];
