@@ -19,7 +19,7 @@ const rest = (url: string): unknown => {
 const fetchOk: Fetch = async (url) => ({ ok: true, status: 200, json: async () => rest(url) });
 const io = (o: Partial<CliIo> = {}) => {
   const out: string[] = [], err: string[] = [];
-  const base: CliIo = { out: (s) => out.push(s), err: (s) => err.push(s), fetch: fetchOk, env: { GITHUB_TOKEN: 't' }, now: () => new Date('2026-11-12T12:00:00Z'), readFile: () => '{}', ...o };
+  const base: CliIo = { out: (s) => out.push(s), err: (s) => err.push(s), fetch: fetchOk, env: { GITHUB_TOKEN: 't' }, now: () => new Date('2026-11-12T12:00:00Z'), readFile: () => '{}', searchGapMs: 0, ...o };
   return { io: base, out, err };
 };
 

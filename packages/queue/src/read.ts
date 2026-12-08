@@ -11,7 +11,7 @@ import type { QueueList, ReadStep, SavedActions } from './schema';
 import type { PrPolicy } from './policy';
 
 
-export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache }
+export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number }
 
 /** Policy from an optional JSON file of flat `queue.*` keys over the defaults. */
 export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile'>): PrPolicy {
@@ -22,7 +22,7 @@ export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile
 /** Read the queue from GitHub: token, policy, facts, then the gate. One call for every host. */
 export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions): Promise<{ list: QueueList; policy: PrPolicy }> {
   onStep({ step: 'signin' });
-  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags);
+  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs);
   const user = policy.user || (await gh.login());
   const reports = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
   const ctx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports };

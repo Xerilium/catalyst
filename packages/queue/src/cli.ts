@@ -6,7 +6,7 @@ import type { Fetch } from './github';
 import { renderMd } from './render';
 import { loadPolicy, readQueue } from './read';
 
-export interface CliIo { out(s: string): void; err(s: string): void; fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string }
+export interface CliIo { out(s: string): void; err(s: string): void; fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; searchGapMs?: number }
 
 export const nodeIo = (): CliIo => ({
   out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s),
