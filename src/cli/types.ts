@@ -76,4 +76,5 @@ export interface CleanOptions extends CLIOptions {
   repos?: string;
   out?: string;
   apply?: boolean;
+  yes?: boolean;
 }

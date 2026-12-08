@@ -1,7 +1,9 @@
 /**
- * Workspace cleanup: read-only inventory of clones/worktrees and phase-b removal report.
+ * Workspace cleanup: read-only inventory of clones/worktrees, phase-b removal report,
+ * and opt-in apply that removes safe worktrees.
  *
- * Never mutates anything: only read-only git/gh commands are issued.
+ * Inventory and report issue only read-only git/gh commands. Mutation happens only in
+ * applyRemovals, which is never called unless apply is requested.
  *
  * @req FR:cli-clean/inventory.read-only
  */
@@ -91,7 +93,7 @@ export function toCsv(rows: InventoryRow[]): string {
  * @req FR:cli-clean/report.output
  * @req FR:cli-clean/report.size
  */
-export function buildReport(rows: InventoryRow[], sizes: Record<string, number> = {}): string {
+export function buildReport(rows: InventoryRow[], sizes: Record<string, number> = {}, apply = false): string {
   const cands = rows.filter((r) => classifyRow(r) === 'candidate');
   const flagged = rows.filter((r) => classifyRow(r) === 'flagged');
   const bytes = cands.reduce((s, r) => s + (sizes[r.folder] ?? 0), 0);
@@ -104,18 +106,97 @@ export function buildReport(rows: InventoryRow[], sizes: Record<string, number> 
     `candidates: ${cands.length}`,
     `flagged: ${flagged.length}`,
     `total: ${(bytes / 1024 ** 3).toFixed(1)} GB`,
-    'dry-run: nothing removed',
+    apply ? 'apply: removing candidates' : 'dry-run: nothing removed',
   ].join('\n');
 }
 
-/** @req FR:cli-clean/inventory.apply-refused */
-export function assertDryRun(apply: boolean): void {
-  if (apply) {
+export interface ApplyResult {
+  folder: string;
+  branch: string;
+  status: 'removed' | 'skipped' | 'failed';
+  reason: string;
+}
+
+export interface ApplyOptions {
+  exec?: Exec;
+  /** Current working directory; worktrees containing it are skipped */
+  cwd?: string;
+}
+
+/**
+ * Remove candidate worktrees with non-force git commands. Re-checks state per row.
+ * @req FR:cli-clean/apply.scope
+ * @req FR:cli-clean/apply.recheck
+ * @req FR:cli-clean/apply.non-force
+ * @req FR:cli-clean/apply.in-use
+ * @req FR:cli-clean/apply.branch
+ * @req FR:cli-clean/apply.continue
+ * @req FR:cli-clean/apply.primary
+ */
+export function applyRemovals(rows: InventoryRow[], opts: ApplyOptions = {}): ApplyResult[] {
+  const exec = opts.exec ?? realExec;
+  const cwd = path.resolve(opts.cwd ?? process.cwd());
+  const results: ApplyResult[] = [];
+  for (const r of rows) {
+    if (classifyRow(r) !== 'candidate') {continue;}
+    const base = { folder: r.folder, branch: r.branch };
+    const primary = rows.find((p) => p.primary && p.repo === r.repo);
+    if (!primary) {
+      results.push({ ...base, status: 'skipped', reason: 'primary clone not found' });
+      continue;
+    }
+    const rel = path.relative(r.folder, cwd);
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
+      results.push({ ...base, status: 'skipped', reason: 'contains current directory' });
+      continue;
+    }
+    try {
+      const dirty = exec.git(r.folder, ['status', '--porcelain']);
+      let ahead = '0';
+      try { ahead = exec.git(r.folder, ['rev-list', '--count', '@{upstream}..HEAD']); } catch { ahead = 'x'; }
+      if (dirty || ahead === 'x' || parseInt(ahead, 10) > 0) {
+        results.push({ ...base, status: 'skipped', reason: 'no longer clean' });
+        continue;
+      }
+      exec.git(primary.folder, ['worktree', 'remove', r.folder]);
+    } catch (e) {
+      results.push({ ...base, status: 'failed', reason: e instanceof Error ? e.message : String(e) });
+      continue;
+    }
+    let reason = 'worktree removed';
+    if (r.branch && r.branch !== 'HEAD') {
+      try {
+        exec.git(primary.folder, ['branch', '-d', r.branch]);
+        reason += '; branch deleted';
+      } catch {
+        reason += '; branch kept (not merged)';
+      }
+    }
+    results.push({ ...base, status: 'removed', reason });
+  }
+  return results;
+}
+
+export interface ConfirmOptions {
+  yes: boolean;
+  interactive: boolean;
+  count: number;
+  ask: (question: string) => Promise<boolean>;
+}
+
+/**
+ * @req FR:cli-clean/apply.confirm
+ * @req FR:cli-clean/apply.confirm.non-interactive
+ */
+export async function confirmApply(o: ConfirmOptions): Promise<boolean> {
+  if (o.yes) {return true;}
+  if (!o.interactive) {
     throw new CatalystError(
-      'clean: apply is not supported yet; this slice is read-only',
-      'CleanApplyUnsupported', 'Run without --apply; apply arrives in a later phase.'
+      'clean: confirmation required but input is not interactive; pass --yes',
+      'CleanConfirmRequired', 'Re-run with --yes to remove without a prompt.'
     );
   }
+  return o.ask(`Remove ${o.count} worktree(s)?`);
 }
 
 export const realExec: Exec = {
