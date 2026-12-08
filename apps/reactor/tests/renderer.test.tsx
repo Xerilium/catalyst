@@ -43,3 +43,43 @@ describe('httpHost', () => {
     expect(closes).toHaveLength(1);
   });
 });
+
+describe('httpHost actions', () => {
+  // @req FR:reactor/actions/set.@http
+  // @req FR:reactor/actions/comment.@http
+  it('puts and deletes an action and a comment on the PR route', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 204 }));
+    vi.stubGlobal('fetch', f);
+    const h = httpHost();
+    await h.setAction('o/r#5', { kind: 'review' });
+    await h.setAction('o/r#5', null);
+    await h.setComment('o/r#5', 'rebase');
+    await h.setComment('o/r#5', null);
+    expect(f.mock.calls).toEqual([
+      ['/api/actions/o/r/5', { method: 'PUT', body: '{"kind":"review"}' }],
+      ['/api/actions/o/r/5', { method: 'DELETE' }],
+      ['/api/comments/o/r/5', { method: 'PUT', body: '{"text":"rebase"}' }],
+      ['/api/comments/o/r/5', { method: 'DELETE' }],
+    ]);
+  });
+  // @req FR:reactor/actions/set.kinds.focus
+  it('throws the host message when a set is refused', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'Autopilot is off.' }) })));
+    await expect(httpHost().setAction('o/r#5', { kind: 'autopilot' })).rejects.toThrow('Autopilot is off.');
+  });
+  // @req FR:reactor/actions/run.list
+  it('sends the confirmed keys on a run and carries the pending keys of a 409', async () => {
+    const f = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'Confirm these.', pending: ['o/r#1'] }) }));
+    vi.stubGlobal('fetch', f);
+    await expect(httpHost().act({ type: 'run', confirm: [] })).rejects.toMatchObject({ pending: ['o/r#1'] });
+    expect(f).toHaveBeenCalledWith('/api/actions/run', { method: 'POST', body: '{"confirm":[]}' });
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.state
+  it('reads and saves the page state', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ repos: ['a'] }) }));
+    vi.stubGlobal('fetch', f);
+    expect(await httpHost().state()).toEqual({ repos: ['a'] });
+    await httpHost().saveState({ repos: ['a'] });
+    expect(f).toHaveBeenLastCalledWith('/api/state', { method: 'PUT', body: '{"repos":["a"]}' });
+  });
+});

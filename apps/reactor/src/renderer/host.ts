@@ -1,15 +1,42 @@
 /**
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
-import type { QueueAction, QueueHost } from '@xerilium/catalyst-ui';
+import type { PageState, PrAction, SavedActions } from '@xerilium/catalyst-queue/schema';
+import type { QueueHost } from '@xerilium/catalyst-ui';
+
+/** What the page asks the host to do. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
+export type ReactorAction = { type: 'refresh' } | { type: 'run'; confirm?: string[] };
+
+/** The host the page gets: the queue host plus saved actions, comments, and page state. */
+export type ReactorHost = Omit<QueueHost, 'act'> & {
+  act(action: ReactorAction): Promise<void>;
+  actions(): Promise<SavedActions>;
+  setAction(key: string, action: { kind: PrAction['kind'] } | null): Promise<void>;
+  setComment(key: string, text: string | null): Promise<void>;
+  state(): Promise<PageState>;
+  saveState(state: PageState): Promise<void>;
+};
+
+/** Throws the host's plain message; a 409 from a run carries the keys that need a go. */
+async function fail(res: Response): Promise<never> {
+  const body = (await res.json().catch(() => ({}))) as { message?: string; pending?: string[] };
+  throw Object.assign(new Error(body.message ?? 'That failed.'), body.pending ? { pending: body.pending } : {});
+}
+
+/** `owner/repo#n` as the route path. */
+const route = (kind: 'actions' | 'comments', key: string) => `/api/${kind}/${key.replace('#', '/').split('/').map(encodeURIComponent).join('/')}`;
 
 declare global { interface Window { reactor?: { open(url: string): void } } }
 
 /**
  * @req FR:reactor/app/host.bridge
  * @req FR:reactor/board-page/$queue-host
+ * @req FR:reactor/actions/set.@http
+ * @req FR:reactor/actions/comment.@http
+ * @req FR:reactor/actions/run.@http
+ * @req FR:reactor/queue-feed/fresh.@http.state
  */
-export function httpHost(): QueueHost {
+export function httpHost(): ReactorHost {
   return {
     async queue() {
       const res = await fetch('/api/queue');
@@ -23,8 +50,26 @@ export function httpHost(): QueueHost {
       es.addEventListener('change', fn);
       return () => es.close();
     },
-    async act(a: QueueAction) {
+    async act(a) {
       if (a.type === 'refresh') await fetch('/api/refresh', { method: 'POST' });
+      else {
+        const res = await fetch('/api/actions/run', { method: 'POST', body: JSON.stringify({ confirm: a.confirm ?? [] }) });
+        if (!res.ok) await fail(res);
+      }
+    },
+    async actions() { return (await fetch('/api/actions')).json(); },
+    async setAction(key, action) {
+      const res = await fetch(route('actions', key), action ? { method: 'PUT', body: JSON.stringify(action) } : { method: 'DELETE' });
+      if (!res.ok) await fail(res);
+    },
+    async setComment(key, text) {
+      const res = await fetch(route('comments', key), text === null ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify({ text }) });
+      if (!res.ok) await fail(res);
+    },
+    async state() { return (await fetch('/api/state')).json(); },
+    async saveState(state) {
+      const res = await fetch('/api/state', { method: 'PUT', body: JSON.stringify(state) });
+      if (!res.ok) await fail(res);
     },
     open(url) {
       (globalThis as { reactor?: { open(u: string): void } }).reactor?.open(url);
