@@ -23,6 +23,20 @@ describe('httpHost', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ ownOnly: true }) })));
     expect(await httpHost().status!()).toEqual({ ownOnly: true });
   });
+  // @req FR:reactor/app/host.focus
+  it('reads the focus repos from /api/focus before it gives the queue', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => ({ ok: true, json: async () => (u === '/api/focus' ? ['o/focus'] : { v: 1, rows: [] }) })));
+    const h = httpHost();
+    expect(h.focusRepos!()).toEqual([]);
+    await h.queue();
+    expect(h.focusRepos!()).toEqual(['o/focus']);
+  });
+  it('keeps no focus repos when the route fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => { if (u === '/api/focus') throw new Error('down'); return { ok: true, json: async () => ({ v: 1, rows: [] }) }; }));
+    const h = httpHost();
+    await h.queue();
+    expect(h.focusRepos!()).toEqual([]);
+  });
   // @req FR:reactor/app/host.bridge
   it('opens through the shell bridge when there is one', () => {
     const open = vi.fn();

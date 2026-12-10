@@ -10,7 +10,7 @@ export const NONE = 'none';
 export interface Sel { repos: string[]; milestones: string[]; search: string }
 export interface RepoChip { repo: string; count: number }
 export interface Container { name: string; chips: RepoChip[] }
-export interface MilestoneChip { key: string; repo: string; name: string; dueOn?: string; count: number }
+export interface MilestoneChip { key: string; repo: string; name: string; emoji?: string; dueOn?: string; count: number }
 
 /** `owner/repo#n`, the key of a saved action. @req FR:reactor/actions/$pr-action */
 export const rowKey = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.number}`;
@@ -89,7 +89,7 @@ export function milestoneChips(rows: QueueRow[], s: Sel): MilestoneChip[] {
   const byKey = new Map(rows.map((r) => [msKey(r), r] as const));
   return [...all.keys()].map((key) => {
     const r = byKey.get(key)!;
-    return { key, repo: r.repo, name: r.detail?.milestone?.name ?? '', dueOn: r.detail?.milestone?.dueOn, count: shown.get(key) ?? 0, total: all.get(key) ?? 0 };
+    return { key, repo: r.repo, name: r.detail?.milestone?.name ?? '', emoji: r.detail?.emoji, dueOn: r.detail?.milestone?.dueOn, count: shown.get(key) ?? 0, total: all.get(key) ?? 0 };
   }).sort((a, b) => {
     if (a.key === NONE || b.key === NONE) return a.key === NONE ? 1 : -1;
     if (a.dueOn && b.dueOn) return Date.parse(a.dueOn) - Date.parse(b.dueOn);

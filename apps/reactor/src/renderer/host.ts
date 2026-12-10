@@ -30,6 +30,7 @@ declare global { interface Window { reactor?: { open(url: string): void } } }
 
 /**
  * @req FR:reactor/app/host.bridge
+ * @req FR:reactor/app/host.focus
  * @req FR:reactor/board-page/$queue-host
  * @req FR:reactor/actions/set.@http
  * @req FR:reactor/actions/comment.@http
@@ -37,8 +38,12 @@ declare global { interface Window { reactor?: { open(url: string): void } } }
  * @req FR:reactor/queue-feed/fresh.@http.state
  */
 export function httpHost(): ReactorHost {
+  let focus: string[] = [];
   return {
+    focusRepos: () => focus,
     async queue() {
+      // The page gets the focus repos before its first rows.
+      focus = await fetch('/api/focus').then((r) => r.json()).then((x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : [])).catch(() => []);
       const res = await fetch('/api/queue');
       const body = await res.json();
       if (!res.ok) throw new Error((body as { message?: string }).message ?? 'Read failed.');

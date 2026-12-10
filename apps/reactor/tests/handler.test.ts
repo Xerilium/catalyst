@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { CSP, startHost, type RunningHost } from '../src/host/serve';
+import { createActions } from '../src/host/actions';
 import { createStore } from '../src/host/store';
 
 const golden: QueueList = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'packages', 'queue', 'tests', 'fixtures', 'boards', 'mixed.queue.json'), 'utf8'));
@@ -33,6 +34,25 @@ describe('status route', () => {
   it('rejects a foreign Host header like the other routes', async () => {
     host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0 });
     expect(await raw(host, { host: 'evil.test' }, '/api/status')).toBe(403);
+  });
+});
+
+describe('focus route', () => {
+  // @req FR:reactor/app/host.focus
+  // @req FR:reactor/app/host.focus.@http
+  it('serves the focus repos as a JSON list', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rx-'));
+    const actions = createActions({ file: join(dir, 'a.json'), focus: () => ['o/focus'] });
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { actions } });
+    const res = await fetch(url(host, '/api/focus'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(['o/focus']);
+    expect((await fetch(url(host, '/api/focus'), { method: 'POST' })).status).toBe(405);
+  });
+  // @req FR:reactor/app/host.focus.@http
+  it('rejects a foreign Host header', async () => {
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0 });
+    expect(await raw(host, { host: 'evil.test' }, '/api/focus')).toBe(403);
   });
 });
 

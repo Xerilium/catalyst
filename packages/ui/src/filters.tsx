@@ -20,7 +20,7 @@ import { S } from './strings';
 export function FilterBar({ rows, sel, onSearch, onRepos, onMilestones }: { rows: QueueRow[]; sel: Sel; onSearch: (s: string) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void }) {
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const ms = milestoneChips(rows, sel);
-  const chipLabel = (m: (typeof ms)[number]) => (m.name ? `${repoEmoji(m.repo)} ${m.name}` : S.noMilestone);
+  const chipLabel = (m: (typeof ms)[number]) => (m.name ? `${m.emoji ?? repoEmoji(m.repo)} ${m.name}` : S.noMilestone);
   return (
     <div className="rx-top">
       <div className="rx-bar"><Input type="search" className="rx-search" aria-label={S.searchLabel} placeholder={S.search} value={sel.search} onChange={(_, d) => onSearch(d.value)} /></div>
@@ -43,7 +43,7 @@ export function FilterBar({ rows, sel, onSearch, onRepos, onMilestones }: { rows
             <MenuTrigger disableButtonEnhancement><Button size="small" shape="circular" className="rx-chip" aria-label={S.milestoneMenu} title={S.milestoneMenu}>⋯</Button></MenuTrigger>
             <MenuPopover>
               <MenuList>
-                {ms.map((m) => <MenuItemCheckbox key={m.key} name="ms" value={m.key}><span className="rx-mi"><span>{m.name ? `${repoEmoji(m.repo)} ${m.repo.split('/')[1]} · ${m.name}` : S.noMilestone}</span><span className="rx-mc">{m.count}</span></span></MenuItemCheckbox>)}
+                {ms.map((m) => <MenuItemCheckbox key={m.key} name="ms" value={m.key}><span className="rx-mi"><span>{m.name ? `${m.emoji ?? repoEmoji(m.repo)} ${m.repo.split('/')[1]} · ${m.name}` : S.noMilestone}</span><span className="rx-mc">{m.count}</span></span></MenuItemCheckbox>)}
               </MenuList>
             </MenuPopover>
           </Menu>

@@ -19,6 +19,8 @@ export type Runner = (file: string, args: string[], cwd: string) => Promise<void
 export interface Actions {
   /** Saved actions and comments; an expired snooze is left out. */
   get(): SavedActions;
+  /** The `queue.focus` repos. @req FR:reactor/app/host.focus */
+  focus(): string[];
   setAction(key: string, body: unknown): PrAction;
   clearAction(key: string): void;
   setComment(key: string, body: unknown): PrSavedComment;
@@ -112,6 +114,7 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
 
   return {
     get,
+    focus,
     setAction(key, body) {
       keyed(key);
       const kind = obj(body) ? body.kind : undefined;

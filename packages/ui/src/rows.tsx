@@ -103,6 +103,7 @@ export interface RowProps {
  * @req FR:reactor/board-page/open.rows.fields
  * @req FR:reactor/board-page/open.rows.link
  * @req FR:reactor/board-page/open.rows.agent
+ * @req FR:reactor/board-page/open.rows.emoji
  * @req FR:reactor/board-page/open.rows.cap
  * @req FR:reactor/board-page/details.toggle
  * @req FR:reactor/board-page/details.toggle.controls
@@ -131,7 +132,7 @@ export function BoardRow({ row, group, now, open, expanded, onToggle, select, co
     <li className="rx-row" data-more={more || undefined} data-open={(more && expanded) || undefined} onClick={onRow}>
       <div className="rx-rl">
         <span data-cell="agent">{d?.agent && <Link href={d.agent} aria-label={S.agent} title={S.agent} onClick={go(d.agent)}>🤖</Link>}</span>
-        <span data-cell="repo" title={row.repo}>{repoEmoji(row.repo)}</span>
+        <span data-cell="repo" title={row.repo}>{d?.emoji ?? repoEmoji(row.repo)}</span>
         <span data-cell="number"><Link href={row.url} onClick={go(row.url)}>{row.number}</Link></span>
         <span data-cell="type" title={d?.type ? t(TYPE_WORD[d.type]) : undefined}>{d?.type ? TYPE_EMOJI[d.type] : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>

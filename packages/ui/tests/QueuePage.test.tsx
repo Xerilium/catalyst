@@ -18,7 +18,7 @@ const mk = (n: number, group: GroupId, over: Partial<QueueRow> = {}, detail: Par
 const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ ...golden, rows, pendingLive: [], stalled: 0, hidden: 0, ...over });
 const board = list([
   mk(1, 'approval', {}, { type: 'feat', feature: 'cli', lines: 14, agent: 'https://claude.ai/s/1', author: 'rpatel', why: 'AI review: approve.' }),
-  mk(2, 'approval', { repo: 'acme/core' }, { type: 'fix', lines: 46 }),
+  mk(2, 'approval', { repo: 'acme/core' }, { type: 'fix', lines: 46, emoji: '🧊' }),
   mk(3, 'decision', {}, { ask: 'Choose store', context: 'Ctx text', problem: 'Prob text', proposal: 'Prop text', lines: 310 }),
   mk(4, 'live', {}, { server: 'http://localhost:3000', steps: ['Start it.', 'Tab through.'], lines: 72 }),
   mk(5, 'review', {}, { eta: 'Dec 6 14:30', blocker: 'AI review running.', milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }),
@@ -95,6 +95,12 @@ describe('board', () => {
     expect(r).toHaveTextContent('cli');
     expect(r).toHaveTextContent('Subject 1');
     expect(rowOf(2).querySelector('[data-cell=agent]')).toBeEmptyDOMElement();
+  });
+  // @req FR:reactor/board-page/open.rows.emoji
+  it('shows the emoji the row carries in the repo cell', async () => {
+    await show();
+    expect(rowOf(2).querySelector('[data-cell=repo]')).toHaveTextContent('🧊');
+    expect(rowOf(1).querySelector('[data-cell=repo]')).not.toBeEmptyDOMElement();
   });
   // @req FR:reactor/board-page/open.rows.cap
   it('shows the full feature and subject on hover', async () => {
