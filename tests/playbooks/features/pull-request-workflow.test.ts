@@ -356,16 +356,10 @@ describe("Pull Request Workflow", () => {
       expect(content).toMatch(/one plain commit on top of the branch/);
     });
 
-    /** @req FR:pull-request-workflow/update.commit.no-force-push */
-    it("should never force-push in the update flow", async () => {
-      const content = await readFile(playbookPath, "utf-8");
-      expect(content).toMatch(/never force-push; the only rebase and force-push is the sweep/);
-    });
-
     /** @req FR:pull-request-workflow/update.commit.no-amend */
-    it("should never amend or force-push in the update flow", async () => {
+    it("should never amend in the update flow", async () => {
       const content = await readFile(playbookPath, "utf-8");
-      expect(content).toMatch(/Never amend and never/);
+      expect(content).toMatch(/Never amend\. The only force-push is `--force-with-lease` after a rebase/);
     });
 
     /** @req FR:pull-request-workflow/update */
