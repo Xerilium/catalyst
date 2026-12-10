@@ -91,7 +91,7 @@ Each flagged item MUST name what the AI was uncertain about or disagreed with, i
 
 Before the summary: Run `npx catalyst pr {pr-number}`
 
-Then, if the PR has the `Needs: PR loop 🔁` label: remove it unless the loop ended blocked (the label keeps a blocked PR from merging), and Run `npx catalyst pr {pr-number} --skip-merge` once more (a plain `catalyst pr` merges Autopilot PRs; the loop never merges).
+Then, if the PR has the `Needs: PR loop 🔁` label and the loop did not end blocked: remove the label, then Run `npx catalyst pr {pr-number}` once more so an Autopilot PR can merge. If the loop ended blocked, leave the label and skip this run.
 
 Report to the console — **TLDR, not verbose**. This is the deliverable the user reads instead of per-round prompts.
 
