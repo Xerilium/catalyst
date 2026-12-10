@@ -19,6 +19,7 @@ import { depsCommand } from './commands/deps';
 import { indexCommand } from './commands/index';
 import { checkCommand } from './commands/check';
 import { prActCommand } from './commands/pr';
+import { prReportCommand } from './commands/pr-report';
 import { registerDynamicCommands } from './commands/dynamic';
 import { formatError, getExitCode } from './utils/errors';
 import { generateBanner } from './utils/output';
@@ -64,7 +65,7 @@ function getVersion(): string {
  * @req FR:cli.help
  * @req FR:cli.version
  */
-function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
+export function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
   const program = new Command();
 
   program
@@ -183,6 +184,17 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
     .action(async (number: string, action: string, options: { json?: boolean }) => {
       const parentOpts = program.opts();
       await prActCommand(number, action, { quiet: parentOpts.quiet, json: parentOpts.json || options.json });
+    });
+
+  // `pr report` joins the same command, so `catalyst pr report 7` never parses as a PR number.
+  pr
+    .command('report <number>')
+    .description('Record, or print, what an AI review found about a PR')
+    .option('--set <file>', 'JSON file that holds the record to save')
+    .option('--json', 'Output in compact JSON format')
+    .action(async (number: string, options: { set?: string; json?: boolean }) => {
+      const parentOpts = program.opts();
+      await prReportCommand(number, { quiet: parentOpts.quiet, json: parentOpts.json || options.json, set: options.set });
     });
 
   // Show help if no command provided

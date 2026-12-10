@@ -24,17 +24,17 @@ export interface PrActDeps {
 }
 
 const DEFAULT_LABEL = 'Status: 🤖 Autopilot';
-const fail = (message: string): CatalystError => new CatalystError(message, 'PrActionFailed', 'Fix the cause, then run the action again.');
+export const fail = (message: string): CatalystError => new CatalystError(message, 'PrActionFailed', 'Fix the cause, then run the action again.');
 
-type Records = Record<string, { headSha?: string; verdict?: string } | undefined>;
+export type Records = Record<string, ({ headSha?: string; verdict?: string } & Record<string, unknown>) | undefined>;
 
-const sameHead = (a?: string, b?: string): boolean => !!a && !!b && (a.toLowerCase().startsWith(b.toLowerCase()) || b.toLowerCase().startsWith(a.toLowerCase()));
+export const sameHead = (a?: string, b?: string): boolean => !!a && !!b && (a.toLowerCase().startsWith(b.toLowerCase()) || b.toLowerCase().startsWith(a.toLowerCase()));
 
 function policyFile(cwd: string): Record<string, string> {
   try { return JSON.parse(fs.readFileSync(path.join(cwd, '.xe', 'config', 'reactor.json'), 'utf8')) as Record<string, string>; } catch { return {}; }
 }
 
-function defaultDeps(opts: CLIOptions): PrActDeps {
+export function defaultDeps(opts: CLIOptions): PrActDeps {
   return {
     exec: (file, args) => new Promise((ok, no) => execFile(file, args, { maxBuffer: 16 * 1024 * 1024 }, (e, out, err) => (e ? no(new Error(String(err).trim() || e.message)) : ok(String(out))))),
     policy: policyFile(process.cwd()),
@@ -44,9 +44,9 @@ function defaultDeps(opts: CLIOptions): PrActDeps {
   };
 }
 
-const reportsFile = (d: PrActDeps): string => d.policy['queue.reports-file'] || path.join(d.home, '.catalyst', 'pr-reports.json');
+export const reportsFile = (d: PrActDeps): string => d.policy['queue.reports-file'] || path.join(d.home, '.catalyst', 'pr-reports.json');
 
-function readRecords(file: string): Records {
+export function readRecords(file: string): Records {
   try {
     const x = JSON.parse(fs.readFileSync(file, 'utf8')) as { records?: Records };
     return x.records && typeof x.records === 'object' ? x.records : {};
@@ -54,7 +54,7 @@ function readRecords(file: string): Records {
 }
 
 /** Writes beside the file, then renames, so a crash leaves the old file or the new one. */
-function writeRecords(file: string, records: Records): void {
+export function writeRecords(file: string, records: Records): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ records }), { mode: 0o600 });
