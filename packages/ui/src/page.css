@@ -10,6 +10,8 @@ body { margin: 0; background: var(--gen-color-surface-1); }
 .rx-count { font-size: inherit; font-weight: inherit; }
 .rx-sub { margin: var(--gen-space-xs) 0 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 .rx-actions { display: flex; gap: var(--gen-space-s); }
+.rx-end { display: flex; flex-direction: column; align-items: flex-end; gap: var(--gen-space-xs); margin-inline-start: auto; }
+.rx-asof { margin: 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); text-align: end; }
 .rx-banner { margin-bottom: var(--gen-space-m); }
 .rx-top { position: sticky; top: 0; z-index: 5; background: var(--gen-color-surface-1); padding: var(--gen-space-m) 0 var(--gen-space-s); margin-top: var(--gen-space-m); border-bottom: 1px solid var(--gen-color-surface-stroke); }
 .rx-bar { display: flex; flex-wrap: wrap; gap: var(--gen-space-s) var(--gen-space-xs); align-items: center; margin-top: var(--gen-space-s); }
@@ -44,7 +46,10 @@ body { margin: 0; background: var(--gen-color-surface-1); }
 .rx-dt b { color: var(--gen-color-text-secondary); font-weight: var(--gen-type-weight-semibold); }
 .rx-dt ul, .rx-dt ol { margin: var(--gen-space-xxs) 0; padding-inline-start: 1.2rem; }
 .rx-cm { display: flex; gap: var(--gen-space-s); align-items: flex-start; padding: 0 var(--gen-space-s) var(--gen-space-s) 3.4rem; }
-.rx-cm textarea, .rx-cm > span:first-child { flex: 1; }
+.rx-cm textarea, .rx-cm > span:first-child { flex: 1 1 100%; }
+.rx-cm:has(textarea) { flex-wrap: wrap; }
+.rx-cm textarea { width: 100%; min-width: 100%; box-sizing: border-box; }
+.rx-cb { display: flex; gap: var(--gen-space-s); width: 100%; }
 .rx-cm-text { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 .rx-foot { margin-top: var(--gen-space-xl); color: var(--gen-color-text-secondary); font-size: var(--gen-type-body1-size); display: grid; gap: var(--gen-space-xs); }
 .rx-note { padding: var(--gen-space-l); color: var(--gen-color-text-secondary); }

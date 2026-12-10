@@ -7,7 +7,7 @@ import type { PageState, QueueList, ReadStep, SavedActions, PrAction } from '@xe
 export interface LoadStatus { step?: ReadStep; ownOnly?: boolean }
 
 /** What the page asks of the host. Nothing here merges, approves, or closes a PR. */
-export type QueueAction = { type: 'refresh' } | { type: 'run' };
+export type QueueAction = { type: 'refresh' } | { type: 'run'; /** The `approve` and `autopilot` keys the owner confirmed. */ confirm?: string[] };
 
 /**
  * @req FR:reactor/board-page/open.input

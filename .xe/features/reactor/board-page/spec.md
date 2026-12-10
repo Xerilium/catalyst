@@ -35,7 +35,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - Owner agent link
     - Repo emoji
     - PR number link
-    - Type emoji
+    - Type emoji (feature 💎, fix 🛠️, song 🎵, album 💿, AI 📋)
     - Feature and subject
     - Group extras
     - Action select
@@ -48,9 +48,12 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - Lines changed, or `.xe/` lines in the Autopilot approval groups
     - A server link in Needs live test
     - Time since update in the Autopilot sweep and review groups
-    - The ETA in Needs review
+    - The ETA in Needs review and in Pending AI action
+    - A dash in Needs live test when no server runs
+    - `.xe ?` when the `.xe/` lines are unknown
     - The ask in Needs decision
     - The milestone, and the `ignored` mark
+- **FR:open.shown** (P2): Page MUST show `n of N open PRs shown` in the subtitle, with the filters applied to n
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
 - **FR:open.footer** (P2): Page MUST end with a footer of summary lines
   - **FR:open.footer.live** (P2): The pending live review line MUST link each PR by number
@@ -77,6 +80,8 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
   - Numbered live test steps
   - Other report items
   - The author, for a PR the owner did not write
+  - The age of the WIP label, in the Autopilot sweep group
+  - The failure of a saved action that did not run
 
 ### FR:filter: Narrow the board
 
@@ -86,6 +91,8 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
   - **FR:filter.repo.sort** (P2): Page MUST sort each container by count, highest first
   - **FR:filter.repo.tip** (P3): Chip MUST show the long repo name on hover
+  - **FR:filter.repo.order** (P2): Page MUST order the containers as the queue lists the projects
+  - **FR:filter.repo.emoji** (P2): Chip MUST show the repo emoji its rows carry, else a fixed emoji from the repo name
 - **FR:filter.milestone** (P1): Page MUST show a milestone chip row with:
   - A `Latest` chip
   - A chip for each selected milestone
@@ -96,7 +103,13 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
     > - @req FR:reactor/queue/rows.milestone.latest
   - **FR:filter.milestone.expand** (P2): Page MUST expand every group when a milestone is selected
   - **FR:filter.milestone.menu** (P2): The menu MUST close on an outside click or `Escape`
-- **FR:filter.search** (P1): Page MUST filter by number, title, and repo as the owner types
+    - **FR:filter.milestone.menu.sort** (P2): The menu MUST sort milestones by repo name, then due date with undated last, then milestone name, with `None` last
+    - **FR:filter.milestone.menu.item** (P2): Each menu item MUST show the repo emoji, the repo name, the milestone, and its count
+  - **FR:filter.milestone.name** (P2): Page MUST treat milestones of one name in many repos as one chip
+    - The chip label MUST start with the emoji of each of those repos
+    - The chip MUST show its count and, on hover, the repos and the earliest due date
+  - **FR:filter.milestone.latest.tip** (P3): The `Latest` chip MUST show the latest milestone of each repo on hover
+- **FR:filter.search** (P1): Page MUST filter by number, title, repo, feature, and subject as the owner types
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
 - **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters, the snooze, and the search
   - **FR:filter.counts.order** (P2): Chip order MUST use the unfiltered counts
@@ -109,15 +122,22 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
 - **FR:act.select** (P1): Row MUST offer one action select with Done, Review, Snooze, Approve, Autopilot, Sweep, Live test, and Comment
   > - @req FR:reactor/actions/set.kinds
   - **FR:act.select.focus** (P2): Select MUST leave out Autopilot for a PR in a focus repo
+    - Page MUST match the repo without regard to case
+  - **FR:act.select.clear** (P2): Select MUST show `✖ Clear` and the emoji of the set action as its first option while an action is set
 - **FR:act.comment** (P1): Page MUST open a comment box on Comment and save it on `Cmd+Enter` or `Ctrl+Enter`
   > - @req FR:reactor/actions/comment.@http
   - **FR:act.comment.edit** (P2): Row MUST show a saved comment with Edit and Clear
   - **FR:act.comment.keep** (P2): Row MUST stay open while the owner types
+  - **FR:act.comment.box** (P2): The open comment box MUST fill the row width and offer Save, Cancel, and Clear
 - **FR:act.open** (P1): Page MUST open every PR link through the host, never through the page
 - **FR:act.nomerge** (P1): Page MUST NOT merge, approve, or close a PR itself in any host
   - Approve and Autopilot are saved as actions and run by the repo's own tools
 - **FR:act.run** (P2): Page MUST offer one Run actions button that asks the host to run every saved action
   > - @req FR:reactor/actions/run.@http
+  - **FR:act.run.confirm** (P1): Page MUST list the `approve` and `autopilot` actions when the host asks for a go
+    - Page MUST run them only after the owner confirms the list
+    > - @req FR:reactor/actions/run.list
+  - **FR:act.run.report** (P2): Page MUST show a failed action's message beside its row and the failed count after a run
 
 ### FR:state: Know when the board is loading, failed, old, or limited
 
@@ -138,6 +158,7 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
 - **FR:state.refresh** (P2): Page MUST offer a refresh button that asks the host to refresh
 - **FR:state.age** (P2): Page MUST show when the queue was last read, with its relative age
+  - **FR:state.age.place** (P2): Page MUST put the as-of text at the top right, opposite the title
 - **FR:state.crash** (P2): Page MUST show the Genesis error screen when it throws while it renders
 
 ### FR:keep: Keep my place

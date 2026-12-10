@@ -53,11 +53,14 @@ describe('board', () => {
   // @req FR:reactor/board-page/open.count.title
   // @req FR:reactor/board-page/state.age
   // @req FR:reactor/board-page/open.groups.snoozed
+  // @req FR:reactor/board-page/open.shown
   it('shows one number in the title, the snoozed count, and the age', async () => {
     await show();
     await waitFor(() => expect(document.title).toBe('Reactor (8)'));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor (8)');
-    expect(screen.getByText(/3 snoozed/)).toHaveTextContent(/12 s ago/);
+    expect(screen.getByText(/3 snoozed till Monday/)).toBeInTheDocument();
+    expect(screen.getByText(/8 of 8 open PRs shown/)).toBeInTheDocument();
+    expect(screen.getByText(/As of/)).toHaveTextContent(/12 s ago/);
   });
   // @req FR:reactor/board-page/open.groups
   // @req FR:reactor/board-page/keep.defaults
@@ -282,6 +285,7 @@ describe('filters', () => {
   // @req FR:reactor/board-page/filter.milestone.multi
   // @req FR:reactor/board-page/filter.milestone.expand
   // @req FR:reactor/board-page/filter.milestone.menu
+  // @req FR:reactor/board-page/filter.milestone.menu.item
   it('shows a Latest chip and a menu, selects several milestones with OR, and expands every group', async () => {
     const user = userEvent.setup();
     await show(host(rows));
@@ -289,6 +293,8 @@ describe('filters', () => {
     await user.click(screen.getByRole('button', { name: 'All milestones' }));
     const items = await screen.findAllByRole('menuitemcheckbox');
     expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining('v1'), expect.stringContaining('v2'), expect.stringContaining('None')]);
+    // Each item reads repo emoji, repo name, milestone, then its count.
+    expect(items[0]).toHaveTextContent(/^\S+ app · v1\d+$/);
     await user.click(items[0]!);
     await user.click(items[1]!);
     await user.keyboard('{Escape}');
@@ -318,7 +324,7 @@ describe('actions', () => {
   it('offers every action, and no Autopilot in a focus repo', async () => {
     await show(withActions());
     const opts = (n: number) => within(within(rowOf(n)).getByRole('combobox')).getAllByRole('option').map((o) => o.textContent);
-    expect(opts(1)).toEqual(['⚡', '✅ Done', '🔍 Review', '💤 Snooze', '👍 Approve', '🏷️ Autopilot', '🔄 Sweep', '🧪 Live test', '💬 Comment']);
+    expect(opts(1)).toEqual(['⚡', '✅ Done', '🔍 Review', '💤 Snooze', '👍 Approve', '🏷️ Autopilot', '🔄 Sweep', '🧪 Live test', '🔃 Refresh', '🪄 Assist', '💬 Comment']);
     expect(opts(2)).not.toContain('🏷️ Autopilot');
   });
   // @req FR:reactor/board-page/act.select
@@ -369,6 +375,55 @@ describe('actions', () => {
     const hh = await show(withActions());
     await user.click(screen.getByRole('button', { name: 'Run actions' }));
     expect(hh.h.act).toHaveBeenCalledWith({ type: 'run' });
+  });
+  // @req FR:reactor/board-page/act.run.confirm
+  it('lists the actions that need a go, and runs them only after the owner confirms', async () => {
+    const user = userEvent.setup();
+    const hh = host(rows, { actions: vi.fn(async () => saved()), setAction: vi.fn(), setComment: vi.fn() });
+    vi.mocked(hh.h.act).mockRejectedValueOnce(Object.assign(new Error('Confirm these before they run.'), { pending: ['acme/app#1', 'acme/app#2'] }));
+    await show(hh);
+    await user.click(screen.getByRole('button', { name: 'Run actions' }));
+    expect(await screen.findByText(/acme\/app#1, acme\/app#2/)).toBeInTheDocument();
+    expect(hh.h.act).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Run them' }));
+    expect(hh.h.act).toHaveBeenLastCalledWith({ type: 'run', confirm: ['acme/app#1', 'acme/app#2'] });
+    await waitFor(() => expect(screen.queryByText(/need your go/)).toBeNull());
+  });
+  // @req FR:reactor/board-page/act.run.report
+  // @req FR:reactor/board-page/details.content
+  it('shows the failure of a saved action beside its row, and the failed count', async () => {
+    const user = userEvent.setup();
+    await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x', error: 'No checkout at ~/dev/app.' }] })));
+    await waitFor(() => expect(screen.getByText('1 failed to run.')).toBeInTheDocument());
+    expect(within(rowOf(1)).getByText('Failed', { selector: '.rx-tag' })).toBeInTheDocument();
+    await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
+    expect(rowOf(1)).toHaveTextContent('No checkout at ~/dev/app.');
+  });
+  // @req FR:reactor/board-page/act.select.clear
+  it('shows Clear with the emoji of the set action as the first option', async () => {
+    await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })));
+    await waitFor(() => expect(within(rowOf(1)).getAllByRole('option')[0]).toHaveTextContent('✖ Clear 🔄'));
+    expect(within(rowOf(2)).getAllByRole('option')[0]).toHaveTextContent('⚡');
+  });
+  // @req FR:reactor/board-page/act.select.focus
+  it('matches the focus repo without regard to case', async () => {
+    await show(host(rows, { actions: vi.fn(async () => saved()), setAction: vi.fn(), setComment: vi.fn(), focusRepos: () => ['ACME/Focus'] }));
+    expect(within(within(rowOf(2)).getByRole('combobox')).queryByRole('option', { name: '🏷️ Autopilot' })).toBeNull();
+  });
+  // @req FR:reactor/board-page/act.comment.box
+  it('offers Save, Cancel, and Clear in the open comment box', async () => {
+    const user = userEvent.setup();
+    const hh = await show(withActions(saved({ comments: [{ key: 'acme/app#1', text: 'Saved note', at: 'x' }] })));
+    await waitFor(() => expect(rowOf(1)).toHaveTextContent('Saved note'));
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Cancel' }));
+    expect(rowOf(1)).toHaveTextContent('Saved note');
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
+    await user.type(within(rowOf(1)).getByRole('textbox'), '!');
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Save' }));
+    expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Saved note!');
+    await user.selectOptions(within(rowOf(2)).getByRole('combobox'), 'comment');
+    expect(within(rowOf(2)).queryByRole('button', { name: 'Clear' })).toBeNull();
   });
   // @req FR:reactor/board-page/act.select
   it('offers no select when the host cannot save actions', async () => {
@@ -509,5 +564,42 @@ describe('states', () => {
     const hh = await show();
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(hh.h.act).toHaveBeenCalledWith({ type: 'refresh' });
+  });
+});
+
+describe('board rows', () => {
+  const rows = list([
+    mk(1, 'approval', {}, { type: 'AI', feature: '#7', lines: 3 }),
+    mk(2, 'live', {}, { lines: 5 }),
+    mk(3, 'autopilot', {}, { lines: 5 }),
+    mk(4, 'sweep', {}, { updatedAt: new Date(NOW - 3600_000).toISOString(), wipAt: new Date(NOW - 5 * 86_400_000).toISOString() }),
+  ]);
+  // @req FR:reactor/board-page/open.rows.fields
+  it('shows the action item type as a clipboard', async () => {
+    await show(host(rows));
+    expect(within(rowOf(1)).getByTitle('Action item')).toHaveTextContent('📋');
+  });
+  // @req FR:reactor/board-page/open.rows.extras
+  it('shows a dash with no server, and .xe ? with unknown .xe lines', async () => {
+    const user = userEvent.setup();
+    await show(host(rows));
+    await user.click(screen.getByRole('button', { name: /Needs Autopilot/ }));
+    expect(within(rowOf(2)).getByTitle('No server running')).toHaveTextContent('—');
+    expect(within(rowOf(3)).getByTitle('.xe/ lines changed')).toHaveTextContent('.xe ?');
+  });
+  // @req FR:reactor/board-page/details.content
+  it('shows the age of the WIP label in the sweep group', async () => {
+    const user = userEvent.setup();
+    await show(host(rows));
+    await user.click(screen.getByRole('button', { name: /needs sweep/ }));
+    await user.click(rowOf(4).querySelector('[data-cell=subject]')!);
+    expect(rowOf(4)).toHaveTextContent('WIP label added 5d ago');
+  });
+  // @req FR:reactor/board-page/state.age.place
+  it('puts the as-of text in the header end, apart from the subtitle', async () => {
+    await show(host(rows));
+    const asof = screen.getByText(/As of/);
+    expect(asof.closest('.rx-end')).not.toBeNull();
+    expect(asof.closest('.rx-sub')).toBeNull();
   });
 });

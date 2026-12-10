@@ -58,7 +58,15 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.pending** (P1): Pending AI action: Queue MUST place a PR here while the owner has an action or comment on it
   > - @req FR:reactor/actions/set.one
   > - @req FR:reactor/actions/comment.pending
-  - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze or Live test out of this group
+  - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
+    - Queue MUST also leave out a PR with Live test once a server runs
+  - **FR:groups.pending.live** (P1): Queue MUST place a PR with Live test and no running server here, never in Needs live test
+  - **FR:groups.pending.threads** (P1): Queue MUST place the owner's PR here while it has an open thread the owner started
+    - The PR goes here instead of a Needs Autopilot group
+    - The PR leaves this group when the sweep resolves the thread
+  - **FR:groups.pending.unreviewed** (P1): Queue MUST place another person's PR here until the AI review sets a verdict
+    - The PR must meet the other conditions of Needs approval and Needs review
+    - The row MUST carry the review ETA while no verdict exists
   - **FR:groups.pending.sort** (P2): Queue MUST sort this group by action age, oldest first
 - **FR:groups.approval** (P1): Needs approval: Queue MUST place another person's PR here when all of these hold:
   - It is not a draft and not paused
@@ -73,9 +81,10 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.review** (P1): Needs review: Queue MUST place another person's PR here when all of these hold:
   - It is not a draft and not paused
   - The owner has no approval on it and started no thread on it
-  - It has no report, or the verdict is not `approve`
+  - It has a report with a verdict other than `approve`
   - **FR:groups.review.blocker** (P1): Row MUST carry the blocker in under 20 words
-  - **FR:groups.review.eta** (P2): Row MUST carry the review ETA as `Mmm d hh:mm` until a verdict exists
+  - **FR:groups.review.eta** (P2): Row MUST carry the review ETA as `Mmm d hh:mm` only while no verdict exists
+    - Queue MUST drop the ETA once a verdict exists
   - **FR:groups.review.sort** (P2): Queue MUST sort this group by changed lines, fewest first
 - **FR:groups.live** (P1): Needs live test: Queue MUST place a PR with the label `Needs: Live test` here
   - **FR:groups.live.server** (P2): Row MUST carry the link of a running server when the report names one
@@ -85,12 +94,12 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - It is approved
   - It lacks the Autopilot label
   - It is not in live test
-  - **FR:groups.autopilot-approved.sort** (P2): Queue MUST sort this group by changed `.xe/` lines, fewest first
+  - **FR:groups.autopilot-approved.sort** (P2): Queue MUST sort this group by changed `.xe/` lines, fewest first, then by changed lines
 - **FR:groups.autopilot** (P1): Needs Autopilot: Queue MUST place the owner's PR here when all of these hold:
   - It is not approved
   - It lacks the Autopilot label
   - It is not in live test
-  - **FR:groups.autopilot.sort** (P2): Queue MUST sort this group by changed `.xe/` lines, fewest first
+  - **FR:groups.autopilot.sort** (P2): Queue MUST sort this group by changed `.xe/` lines, fewest first, then by changed lines
 - **FR:groups.sweep** (P1): Autopilot needs sweep: Queue MUST place the owner's Autopilot PR here when all of these hold:
   - It is not paused
   - It is not in live test
@@ -103,6 +112,12 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.paused** (P1): Paused: Queue MUST place a PR with the label `Status: Paused` here
 - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
 - **FR:groups.fit** (P2): Does not fit: Queue MUST place a PR here when no group matches, with the reason it fits nowhere
+  - **FR:groups.fit.focus** (P2): Queue MUST place the owner's PR in a focus repo here
+    - The reason says that staff merge it and Autopilot is off
+  - **FR:groups.fit.reason** (P2): Row MUST carry in its details the reason it fits nowhere
+    - Source: the report `why`, else the rule that placed it
+- **FR:groups.sort.repo** (P2): Queue MUST sort Needs decision, Paused, and Does not fit by project order, first repos, repo, and PR number
+  - Queue MUST sort Pending changes by changed lines, fewest first
 - **FR:groups.approved** (P1): Queue MUST treat the owner's own PR as approved when another person approved it or GitHub reports it approved
 - **FR:groups.author** (P2): Row MUST carry the author of every PR the owner did not write
 - **FR:groups.holder** (P2): Queue MUST take the holder of an Autopilot PR from the repo's own PR reconcile result
@@ -126,6 +141,7 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
 - **FR:mine.focus** (P1): Queue MUST keep a PR in a `queue.focus` repo only when the owner wrote or reviewed it
   - **FR:mine.focus.sweep** (P2): Queue MUST also keep a focus-repo PR that the sweep tracks
     - The sweep tracks a PR when a report record names it
+- **FR:mine.focus.milestone** (P2): Queue MUST also keep a focus-repo PR whose milestone the policy `queue.focus-milestones` lists for that repo, whoever wrote it
 - **FR:mine.ignored** (P2): Queue MUST keep a PR in a `queue.ignore` repo and mark it `ignored`
 - **FR:mine.others** (P1): Queue MUST drop another person's draft, and another person's PR the owner approved
 - **FR:mine.state** (P1): Queue MUST name the holder of each PR as `me`, `reviewer`, `ci`, `runner`, or `none`
@@ -162,6 +178,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - Latest: the earliest-due milestone not yet past that has open PRs; a PR with no milestone is latest when its repo has no such milestone
 - **FR:rows.agent** (P3): Row MUST carry the link of the session that owns the PR
   - Prefer an open session over an archived one
+  - Limit: the link comes from the report record only, never from a live list of sessions
   - **FR:rows.agent.source** (P3): Queue MUST take the sessions of a PR from the `sessions` list of its report record, each `{url, archived?}`
   - **FR:rows.agent.source.head** (P3): Queue MUST carry the link even when the report names another head
 - **FR:rows.emoji** (P3): Row MUST carry the emoji that policy `queue.emoji` sets for its repo
@@ -209,7 +226,9 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
 - **FR:policy.minutes** (P1): Policy MUST set owner minutes to the action minutes plus changed spec lines divided by the rate, rounded down
   - **FR:policy.minutes.lines** (P1): Policy MUST count the added and deleted lines of files under `.xe/`, files named `spec.md`, and markdown files under `docs/`
 - **FR:policy.projects** (P2): Policy MUST group repos into named, ordered projects
+  - **FR:policy.projects.order** (P2): Queue MUST list the project names in policy order in `projects`, then the owners that no project names
 - **FR:policy.focus** (P2): Policy MUST take the repos for `FR:mine.focus` from `queue.focus`
+- **FR:policy.focus-milestones** (P2): Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`, as `owner/repo=name` entries
 - **FR:policy.ignore** (P2): Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
 - **FR:policy.emoji** (P3): Policy MUST take the repo emoji for `FR:rows.emoji` from `queue.emoji`
 
@@ -220,6 +239,7 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `at` (string) — Read time, ISO 8601
   - `user` (string) — Owner login
   - `rows` (@req FR:$queue-row) — Ordered rows
+  - `projects` (string[], optional) — Project names in policy order
   - `pendingLive` (string[]) — PR urls that need live validation
   - `stalled` (number) — PRs that wait on an agent and have none
   - `hidden` (number) — PRs read and not shown, stalled PRs included

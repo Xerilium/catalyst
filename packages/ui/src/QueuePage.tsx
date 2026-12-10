@@ -9,6 +9,9 @@ import { groupRows, isOpen, rowKey, visible, type Sel } from './board';
 import { FilterBar } from './filters';
 import { BoardRow, GroupSection } from './rows';
 import { S, ageText, hiddenText, limitText, snoozedText, stalledText, stepText, t, unreadText } from './strings';
+// The styles read Genesis `--gen-` values only.
+// @req FR:reactor/board-page/look.values.none
+// @req FR:reactor/board-page/look.values.known
 import './page.css';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
@@ -122,29 +125,49 @@ function Region({ children }: { children: ReactNode }) {
  * @req FR:reactor/board-page/open.count
  * @req FR:reactor/board-page/open.groups.snoozed
  * @req FR:reactor/board-page/state.age
+ * @req FR:reactor/board-page/state.age.place
+ * @req FR:reactor/board-page/open.shown
  * @req FR:reactor/board-page/state.refresh
  * @req FR:reactor/board-page/act.run
  * @req FR:reactor/board-page/look.controls
  */
-function BoardHead({ list, ageMs, onRefresh, onRun }: { list: QueueList; ageMs: number; onRefresh: () => void; onRun: () => void }) {
+function BoardHead({ list, shown, ageMs, onRefresh, onRun }: { list: QueueList; shown: number; ageMs: number; onRefresh: () => void; onRun: () => void }) {
   const at = new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  const sub = [list.snoozed ? snoozedText(list.snoozed) : '', t('asOf', { time: at, age: ageText(ageMs) })].filter(Boolean).join(' · ');
+  const sub = [t('shown', { n: shown, all: list.rows.length }), list.snoozed ? snoozedText(list.snoozed) : ''].filter(Boolean).join(' · ');
   return (
     <header className="rx-head">
       <div>
         <h1>{S.title} <span className="rx-count">({list.rows.length})</span></h1>
         <p className="rx-sub">{sub}</p>
       </div>
+      <div className="rx-end">
+      <p className="rx-asof">{t('asOf', { time: at, age: ageText(ageMs) })}</p>
       <div className="rx-actions">
         <Button icon={<ArrowClockwise16Regular />} onClick={onRefresh}>{S.refresh}</Button>
         <Button title={S.runTip} onClick={onRun}>{S.run}</Button>
+      </div>
       </div>
     </header>
   );
 }
 
 const EMPTY: Required<PageState> = { open: {}, details: {}, repos: [], milestones: [] };
-interface Saved { actions: Record<string, ActionKind>; comments: Record<string, string> }
+interface Saved { actions: Record<string, ActionKind>; comments: Record<string, string>; errors: Record<string, string> }
+
+/**
+ * The approve and autopilot actions that wait for the owner's go, then a button that runs them.
+ * @req FR:reactor/board-page/act.run.confirm
+ */
+function RunGate({ keys, onGo }: { keys: string[]; onGo: () => void }) {
+  return (
+    <div className="rx-banner" role="status">
+      <MessageBar intent="warning">
+        <MessageBarBody>{t('runConfirm', { keys: keys.join(', ') })}</MessageBarBody>
+        <MessageBarActions><Button size="small" onClick={onGo}>{S.runGo}</Button></MessageBarActions>
+      </MessageBar>
+    </div>
+  );
+}
 
 /**
  * The page behind the region and the crash boundary.
@@ -160,7 +183,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const psRef = useRef(ps);
   const [psReady, setPsReady] = useState(!host.state);
   const [search, setSearch] = useState('');
-  const [saved, setSaved] = useState<Saved>({ actions: {}, comments: {} });
+  const [saved, setSaved] = useState<Saved>({ actions: {}, comments: {}, errors: {} });
+  // The keys that wait for the owner's go before a run: @req FR:reactor/board-page/act.run.confirm
+  const [gate, setGate] = useState<string[] | null>(null);
+  const [runNote, setRunNote] = useState('');
   // Drafts live here, not in the row, so a refresh never closes a box: @req FR:reactor/board-page/act.comment.keep
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
@@ -172,8 +198,19 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const load = useCallback(async () => {
     try { setState({ phase: 'ready', list: await host.queue() }); }
     catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); return; }
-    host.actions?.().then((a) => setSaved({ actions: Object.fromEntries(a.actions.map((x) => [x.key, x.kind])), comments: Object.fromEntries(a.comments.map((x) => [x.key, x.text])) })).catch(() => undefined);
+    host.actions?.().then((a) => setSaved({ actions: Object.fromEntries(a.actions.map((x) => [x.key, x.kind])), comments: Object.fromEntries(a.comments.map((x) => [x.key, x.text])), errors: Object.fromEntries(a.actions.flatMap((x) => (x.error ? [[x.key, x.error]] : []))) })).catch(() => undefined);
   }, [host]);
+
+  /** Runs every saved action; a 409 with keys opens the gate. @req FR:reactor/board-page/act.run.confirm */
+  const run = async (confirm?: string[]) => {
+    setRunNote('');
+    try { await host.act(confirm ? { type: 'run', confirm } : { type: 'run' }); setGate(null); }
+    catch (e) {
+      const pending = (e as { pending?: unknown }).pending;
+      if (Array.isArray(pending) && pending.length) setGate(pending.map(String)); else setRunNote(e instanceof Error ? e.message : String(e));
+    }
+    void load();
+  };
 
   // The saved page state is read once: @req FR:reactor/board-page/keep.restore
   useEffect(() => {
@@ -214,7 +251,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     host.setComment?.(key, text).catch(() => undefined);
   };
   const setAction = (key: string, kind: ActionKind | null) => {
-    setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: kind ? { ...rest, [key]: kind } : rest }; });
+    setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; const { [key]: _err, ...errs } = s.errors; return { ...s, actions: kind ? { ...rest, [key]: kind } : rest, errors: errs }; });
     host.setAction?.(key, kind ? { kind } : null).catch(() => undefined);
   };
   /**
@@ -235,16 +272,21 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const shown = visible(all, sel);
   const expanded = ps.milestones.length > 0;
   const focus = host.focusRepos?.() ?? [];
-  const isFocus = (repo: string) => focus.includes(repo) || focus.includes(repo.split('/')[1] ?? '');
+  const lower = focus.map((f) => f.toLowerCase());
+  const isFocus = (repo: string) => lower.includes(repo.toLowerCase()) || lower.includes((repo.split('/')[1] ?? '').toLowerCase());
+  const failed = Object.keys(saved.errors).length;
   const open = (url: string) => host.open(url);
 
   return (
     <div className="rx-page">
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
-      <BoardHead list={state.list} ageMs={now() - Date.parse(state.list.at)} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void host.act({ type: 'run' })} />
+      <BoardHead list={state.list} shown={shown.length} ageMs={now() - Date.parse(state.list.at)} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void run()} />
+      {gate && <RunGate keys={gate} onGo={() => void run(gate)} />}
+      {runNote && <div className="rx-note" role="alert">{runNote}</div>}
+      {!gate && !runNote && failed > 0 && <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{t('runFailed', { n: failed })}</MessageBarBody></MessageBar></div>}
       {all.length === 0 ? <><EmptyNote /><OwnNote status={status} /></> : (
         <>
-          <FilterBar rows={all} sel={sel} onSearch={setSearch} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} />
+          <FilterBar rows={all} sel={sel} projects={state.list.projects} onSearch={setSearch} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} />
           <div className="rx-groups">
             {shown.length === 0 && <p className="rx-note">{S.noMatch}</p>}
             {groupRows(shown).map((g) => (
@@ -255,6 +297,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
                   return (
                     <BoardRow key={key} row={r} group={g.id} now={now()} open={open} expanded={!!ps.details[key]}
                       onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details[key] } })}
+                      error={saved.errors[key]}
                       select={host.setAction ? { kind: saved.actions[key], focus: isFocus(r.repo), onPick: (v) => pick(r, v) } : undefined}
                       comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key], onDraft: (text) => setDraft(key, text), onSave: (text) => setComment(key, text.trim() || null), onClear: () => setComment(key, null) } : undefined} />
                   );

@@ -20,6 +20,8 @@ export interface PrPolicy {
   labels: { autopilot: string; wip: string; paused: string };
   /** Repos (`owner/repo`) kept only when the owner wrote or reviewed the PR. @req FR:reactor/queue/policy.focus */
   focus: string[];
+  /** Milestones whose PRs are kept in a focus repo, whoever wrote them. @req FR:reactor/queue/policy.focus-milestones */
+  focusMilestones: { repo: string; name: string }[];
   /** Repos (`owner/repo`) whose PRs are kept and marked ignored. @req FR:reactor/queue/policy.ignore */
   ignore: string[];
   /** Repo emoji by `owner/repo` or `owner`. @req FR:reactor/queue/policy.emoji */
@@ -47,6 +49,7 @@ export const DEFAULT_POLICY: PrPolicy = {
   waitPhrases: ['hold', 'on hold', 'wait for', 'wait until', 'my ack', 'ack first', 'until i ack', "don't merge", 'do not merge'],
   labels: { autopilot: 'Status: 🤖 Autopilot', wip: 'Status: 🚧 WIP', paused: 'Status: ⏸️ Paused' },
   focus: [],
+  focusMilestones: [],
   ignore: [],
   emoji: {},
   projects: [],
@@ -69,6 +72,14 @@ export function parseProjects(s: string): Project[] {
 }
 
 /**
+ * `owner/repo=milestone,owner/repo=milestone`.
+ * @req FR:reactor/queue/policy.focus-milestones
+ */
+export function parseFocusMilestones(s: string): { repo: string; name: string }[] {
+  return list(s).flatMap((e) => { const i = e.indexOf('='); const repo = e.slice(0, i).trim(); const name = e.slice(i + 1).trim(); return i > 0 && repo && name ? [{ repo, name }] : []; });
+}
+
+/**
  * `owner/repo=emoji;owner=emoji`.
  * @req FR:reactor/queue/policy.emoji
  */
@@ -84,6 +95,7 @@ export function parseEmoji(s: string): Record<string, string> {
  * @req FR:reactor/queue/policy.projects
  * @req FR:reactor/queue/policy.defaults
  * @req FR:reactor/queue/policy.focus
+ * @req FR:reactor/queue/policy.focus-milestones
  * @req FR:reactor/queue/policy.ignore
  */
 export function policyFromConfig(): PrPolicy {
@@ -101,6 +113,7 @@ export function policyFromConfig(): PrPolicy {
     waitPhrases: csv('queue.wait-phrases', d.waitPhrases),
     labels: { autopilot: str('queue.label.autopilot', d.labels.autopilot), wip: str('queue.label.wip', d.labels.wip), paused: str('queue.label.paused', d.labels.paused) },
     focus: csv('queue.focus', d.focus),
+    focusMilestones: parseFocusMilestones(Config.get('queue.focus-milestones') || ''),
     ignore: csv('queue.ignore', d.ignore),
     emoji: Config.get('queue.emoji') ? parseEmoji(Config.get('queue.emoji')) : d.emoji,
     projects: Config.get('queue.projects') ? parseProjects(Config.get('queue.projects')) : d.projects,

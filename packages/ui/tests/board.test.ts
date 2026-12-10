@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { LATEST, NONE, groupRows, isOpen, milestoneChips, repoChips, rowKey, visible } from '../src/board';
+import { LATEST, NONE, groupRows, isOpen, latestTip, milestoneChips, milestoneMenu, repoChips, rowKey, visible } from '../src/board';
 
 const row = (n: number, over: Partial<QueueRow> & { ms?: { name: string; dueOn?: string }; latest?: boolean } = {}): QueueRow => {
   const { ms, latest, ...rest } = over;
@@ -33,18 +33,22 @@ describe('board logic', () => {
   it('opens every group while a milestone is selected', () => expect(isOpen({ review: false }, 'review', true)).toBe(true));
 
   // @req FR:reactor/board-page/filter.search
-  it('searches number, title, and repo', () => {
+  it('searches number, title, repo, feature, and subject', () => {
     const rows = [row(12, { title: 'Fix login' }), row(34, { repo: 'x/y', title: 'Other' })];
     expect(visible(rows, { ...none, search: '#12' })).toHaveLength(1);
     expect(visible(rows, { ...none, search: 'LOGIN' })).toHaveLength(1);
     expect(visible(rows, { ...none, search: 'x/y' }).map((r) => r.number)).toEqual([34]);
+    const f = [row(5, { title: 'x' })];
+    f[0]!.detail = { subject: 'Wire shell', feature: 'reactor/app' };
+    expect(visible(f, { ...none, search: 'reactor/app' })).toHaveLength(1);
+    expect(visible(f, { ...none, search: 'wire' })).toHaveLength(1);
   });
   // @req FR:reactor/board-page/filter.combine
   it('combines repo, milestone, and search with AND, and milestones with OR', () => {
     const rows = [row(1, { ms: { name: 'v1' } }), row(2, { ms: { name: 'v2' } }), row(3), row(4, { repo: 'x/y', ms: { name: 'v1' } })];
-    expect(visible(rows, { repos: ['a/r'], milestones: ['a/r|v1', 'a/r|v2'], search: '' }).map((r) => r.number)).toEqual([1, 2]);
+    expect(visible(rows, { repos: ['a/r'], milestones: ['v1', 'v2'], search: '' }).map((r) => r.number)).toEqual([1, 2]);
     expect(visible(rows, { repos: ['a/r'], milestones: [NONE], search: '' }).map((r) => r.number)).toEqual([3]);
-    expect(visible(rows, { repos: ['a/r'], milestones: ['a/r|v1', NONE], search: '3' }).map((r) => r.number)).toEqual([3]);
+    expect(visible(rows, { repos: ['a/r'], milestones: ['v1', NONE], search: '3' }).map((r) => r.number)).toEqual([3]);
   });
   // @req FR:reactor/board-page/filter.milestone.latest
   it('selects the rows marked latest', () => {
@@ -62,7 +66,7 @@ describe('board logic', () => {
     const c = repoChips(rows, sel);
     expect(c.map((x) => x.name)).toEqual(['P', 'Q']);
     expect(c[0]!.chips.map((x) => [x.repo, x.count])).toEqual([['a/r', 2], ['a/s', 1]]);
-    const z = repoChips(rows, { ...sel, milestones: ['a/s|v1'] });
+    const z = repoChips(rows, { ...sel, milestones: ['v1'] });
     expect(z[0]!.chips.map((x) => [x.repo, x.count])).toEqual([['a/r', 0], ['a/s', 1]]);
     expect(z[1]!.chips.map((x) => [x.repo, x.count])).toEqual([['b/t', 0]]);
   });
@@ -77,12 +81,48 @@ describe('board logic', () => {
       row(1, { ms: { name: 'late', dueOn: '2026-12-31' } }), row(2, { ms: { name: 'soon', dueOn: '2026-12-01' } }),
       row(3, { ms: { name: 'u1' } }), row(4, { ms: { name: 'u2' } }), row(5, { ms: { name: 'u2' } }), row(6),
     ];
-    expect(milestoneChips(rows, none).map((m) => m.key)).toEqual(['a/r|soon', 'a/r|late', 'a/r|u2', 'a/r|u1', NONE]);
+    expect(milestoneChips(rows, none).map((m) => m.key)).toEqual(['soon', 'late', 'u2', 'u1', NONE]);
   });
   it('counts milestones under the repo and search filters but not the milestone filter', () => {
-    const rows = [row(1, { ms: { name: 'v1' } }), row(2, { ms: { name: 'v1' } }), row(3, { repo: 'x/y', ms: { name: 'v1' } })];
-    const m = milestoneChips(rows, { repos: ['a/r'], milestones: ['a/r|v1'], search: '' });
-    expect(m.find((x) => x.key === 'a/r|v1')!.count).toBe(2);
-    expect(m.find((x) => x.key === 'x/y|v1')!.count).toBe(0);
+    const rows = [row(1, { ms: { name: 'v1' } }), row(2, { ms: { name: 'v1' } }), row(3, { repo: 'x/y', ms: { name: 'v2' } })];
+    const m = milestoneChips(rows, { repos: ['a/r'], milestones: ['v1'], search: '' });
+    expect(m.find((x) => x.key === 'v1')!.count).toBe(2);
+    expect(m.find((x) => x.key === 'v2')!.count).toBe(0);
+  });
+
+  // @req FR:reactor/board-page/filter.milestone.name
+  it('treats one milestone name in many repos as one chip, with each repo emoji and the earliest due date', () => {
+    const rows = [
+      row(1, { ms: { name: 'v1', dueOn: '2026-12-31' } }), row(2, { repo: 'x/y', ms: { name: 'v1', dueOn: '2026-12-01' } }), row(3, { repo: 'x/y', ms: { name: 'v1' } }),
+    ];
+    rows[1]!.detail!.emoji = '🧊';
+    const m = milestoneChips(rows, none);
+    expect(m).toHaveLength(1);
+    expect(m[0]).toMatchObject({ key: 'v1', count: 3, dueOn: '2026-12-01' });
+    expect(m[0]!.repos.map((r) => r.repo)).toEqual(['a/r', 'x/y']);
+    expect(m[0]!.repos[1]!.emoji).toBe('🧊');
+    expect(visible(rows, { ...none, milestones: ['v1'] })).toHaveLength(3);
+  });
+  // @req FR:reactor/board-page/filter.milestone.menu.sort
+  it('sorts the menu by repo name, then due date with undated last, then name, and None last', () => {
+    const rows = [
+      row(1, { repo: 'a/zed', ms: { name: 'b' } }), row(2, { repo: 'a/alpha', ms: { name: 'late', dueOn: '2026-12-31' } }), row(3, { repo: 'a/alpha', ms: { name: 'soon', dueOn: '2026-12-01' } }),
+      row(4, { repo: 'a/alpha', ms: { name: 'a' } }), row(5),
+    ];
+    expect(milestoneMenu(milestoneChips(rows, none)).map((m) => m.key)).toEqual(['soon', 'late', 'a', 'b', NONE]);
+  });
+  // @req FR:reactor/board-page/filter.milestone.latest.tip
+  it('lists the latest milestone of each repo for the tip', () => {
+    const rows = [row(1, { ms: { name: 'v1', dueOn: '2026-12-01T00:00:00Z' }, latest: true }), row(2)];
+    expect(latestTip(rows)).toEqual(['r v1 (2026-12-01)']);
+  });
+  // @req FR:reactor/board-page/filter.repo.order
+  // @req FR:reactor/board-page/filter.repo.emoji
+  it('orders the containers as the queue lists the projects and carries the row emoji', () => {
+    const rows = [row(1), row(2), row(3, { repo: 'b/t', project: 'Q' })];
+    rows[2]!.detail!.emoji = '🧊';
+    const c = repoChips(rows, none, ['Q', 'P']);
+    expect(c.map((x) => x.name)).toEqual(['Q', 'P']);
+    expect(c[0]!.chips[0]!.emoji).toBe('🧊');
   });
 });

@@ -13,7 +13,8 @@ export type ReactorHost = Omit<QueueHost, 'act'> & {
   actions(): Promise<SavedActions>;
   setAction(key: string, action: { kind: PrAction['kind'] } | null): Promise<void>;
   setComment(key: string, text: string | null): Promise<void>;
-  state(): Promise<PageState>;
+  /** Without an argument, reads the page state; with one, saves it and returns it. */
+  state(next?: PageState): Promise<PageState>;
   saveState(state: PageState): Promise<void>;
 };
 
@@ -36,6 +37,7 @@ declare global { interface Window { reactor?: { open(url: string): void } } }
  * @req FR:reactor/actions/comment.@http
  * @req FR:reactor/actions/run.@http
  * @req FR:reactor/queue-feed/fresh.@http.state
+ * @req FR:reactor/app/host.state
  */
 export function httpHost(): ReactorHost {
   let focus: string[] = [];
@@ -71,7 +73,11 @@ export function httpHost(): ReactorHost {
       const res = await fetch(route('comments', key), text === null ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify({ text }) });
       if (!res.ok) await fail(res);
     },
-    async state() { return (await fetch('/api/state')).json(); },
+    // The page saves through `state(next)`, so one call reads and saves.
+    async state(next) {
+      if (next) { await this.saveState(next); return next; }
+      return (await fetch('/api/state')).json();
+    },
     async saveState(state) {
       const res = await fetch('/api/state', { method: 'PUT', body: JSON.stringify(state) });
       if (!res.ok) await fail(res);

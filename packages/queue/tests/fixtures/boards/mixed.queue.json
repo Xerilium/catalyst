@@ -4,6 +4,40 @@
   "user": "owner",
   "rows": [
     {
+      "url": "https://github.com/acme/app/pull/10",
+      "repo": "acme/app",
+      "number": 10,
+      "title": "Review comments ready",
+      "action": "wait",
+      "group": "pending",
+      "project": "Core",
+      "reason": "Your decision is due.",
+      "minutes": 0,
+      "detail": {
+        "subject": "Review comments ready",
+        "author": "dev",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
+      "url": "https://github.com/acme/app/pull/2",
+      "repo": "acme/app",
+      "number": 2,
+      "title": "Fix login redirect loop",
+      "action": "wait",
+      "group": "pending",
+      "project": "Core",
+      "reason": "Your decision is due.",
+      "minutes": 0,
+      "detail": {
+        "subject": "Fix login redirect loop",
+        "author": "dev",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
       "url": "https://github.com/acme/app/pull/11",
       "repo": "acme/app",
       "number": 11,
@@ -36,40 +70,6 @@
         "xeLines": 80,
         "updatedAt": "2026-11-11T11:00:00Z",
         "ask": "Sign-off: Hold until I ack the new limits",
-        "latest": true
-      }
-    },
-    {
-      "url": "https://github.com/acme/app/pull/10",
-      "repo": "acme/app",
-      "number": 10,
-      "title": "Review comments ready",
-      "action": "review",
-      "group": "review",
-      "project": "Core",
-      "reason": "Your decision is due.",
-      "minutes": 3,
-      "detail": {
-        "subject": "Review comments ready",
-        "author": "dev",
-        "updatedAt": "2026-11-11T11:00:00Z",
-        "latest": true
-      }
-    },
-    {
-      "url": "https://github.com/acme/app/pull/2",
-      "repo": "acme/app",
-      "number": 2,
-      "title": "Fix login redirect loop",
-      "action": "review",
-      "group": "review",
-      "project": "Core",
-      "reason": "Your decision is due.",
-      "minutes": 3,
-      "detail": {
-        "subject": "Fix login redirect loop",
-        "author": "dev",
-        "updatedAt": "2026-11-11T11:00:00Z",
         "latest": true
       }
     },
@@ -171,6 +171,9 @@
         "latest": true
       }
     }
+  ],
+  "projects": [
+    "Core"
   ],
   "pendingLive": [
     "https://github.com/acme/app/pull/9"

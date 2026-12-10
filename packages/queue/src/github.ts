@@ -26,6 +26,7 @@ export const runGh: RunGh = (args) => new Promise((ok, fail) => {
  * `GITHUB_TOKEN`, then `gh auth token`; a clear message when there is none.
  * @req FR:reactor/github-connection/auth.token
  * @req FR:reactor/github-connection/auth.token.private
+ * @req FR:reactor/github-connection/auth.token.private.output
  * @req FR:reactor/github-connection/auth.token.missing
  */
 export async function getToken(env: NodeJS.ProcessEnv = process.env, gh: RunGh = runGh): Promise<string> {
@@ -77,7 +78,11 @@ const wipAtOf = (n: Node): { wipAt?: string } => {
   return at ? { wipAt: at } : {};
 };
 
-/** One GraphQL PR node to facts; CI comes later. */
+/**
+ * One GraphQL PR node to facts; CI comes later.
+ * @req FR:reactor/github-connection/read.output
+ * @req FR:reactor/github-connection/read.sources
+ */
 export function factsOf(n: Node): QueueFacts {
   const threads: PrThread[] = nodes(n.reviewThreads).map((t) => {
     const cs = nodes(t.comments).map(comment);
@@ -261,6 +266,15 @@ export class GitHub {
     return [first, ...rest].flatMap((r) => (r.items ?? []) as Node[]).filter((i) => i.pull_request).map(lightOf);
   }
 
+  /**
+   * One open PR by number, as light facts; undefined when it is closed or unreadable.
+   * @req FR:reactor/github-connection/read.light.focus.sweep
+   */
+  async pullLight(repo: string, n: number): Promise<LightPr | undefined> {
+    const p = (await this.call(`https://api.github.com/repos/${repo}/pulls/${n}`)) as Node;
+    return p.state === 'open' ? lightOf({ ...p, repository_url: `https://api.github.com/repos/${repo}` }) : undefined;
+  }
+
   /** Head, requested reviewers, mergeable state, and reviews for one PR. @req FR:reactor/github-connection/read.light */
   async detail(f: LightPr): Promise<QueueFacts> {
     const base = `https://api.github.com/repos/${f.repo}/pulls/${f.number}`;
@@ -328,17 +342,36 @@ const qualifier = (o: string): string => (o.includes('/') ? `repo:${o}` : `user:
  * @req FR:reactor/github-connection/read.light.scope
  * @req FR:reactor/github-connection/read.light.scope.repo
  */
-export const queriesFor = (user: string, owners: string[]): string[] => {
-  const scope = owners.map((o) => ` ${qualifier(o)}`).join('');
-  return [
-    `is:pr is:open author:${user} archived:false${scope}`,
-    `is:pr is:open review-requested:${user} archived:false${scope}`,
-    ...(owners.length ? owners : [user]).map((o) => `is:pr is:open ${qualifier(o)} archived:false`),
-  ];
-};
+export const queriesFor = (user: string, owners: string[], scope: ReadScope = {}): string[] => searchPlan(user, owners, scope).map((x) => x.q);
 
-/** The owner each query of `queriesFor` lists, in the same order. */
-const queryOwners = (user: string, owners: string[]): string[] => [user, user, ...(owners.length ? owners : [user])];
+/** What a read narrows in focus repos. */
+export interface ReadScope {
+  /** Repos (`owner/repo`) where only the owner's own PRs are listed. */
+  focus?: string[];
+  /** Milestones whose PRs are listed in a focus repo, whoever wrote them. */
+  milestones?: { repo: string; name: string }[];
+  /** Urls of PRs that a report record names, read by number when a search missed them. */
+  tracked?: string[];
+}
+
+/**
+ * Every search of a read, each with the owner it lists. A focus repo is never listed whole.
+ * @req FR:reactor/github-connection/read.light.focus
+ */
+function searchPlan(user: string, owners: string[], scope: ReadScope = {}): { q: string; who: string }[] {
+  const focus = (scope.focus ?? []).map((f) => f.toLowerCase());
+  const own = (o: string) => !focus.includes(o.toLowerCase());
+  const mine = owners.map((o) => ` ${qualifier(o)}`).join('');
+  return [
+    { q: `is:pr is:open author:${user} archived:false${mine}`, who: user },
+    { q: `is:pr is:open review-requested:${user} archived:false${mine}`, who: user },
+    ...(owners.length ? owners : [user]).filter(own).map((o) => ({ q: `is:pr is:open ${qualifier(o)} archived:false`, who: o })),
+    ...(scope.focus ?? []).flatMap((f) => [
+      { q: `is:pr is:open reviewed-by:${user} repo:${f} archived:false`, who: f },
+      ...(scope.milestones ?? []).filter((m) => m.repo.toLowerCase() === f.toLowerCase()).map((m) => ({ q: `is:pr is:open repo:${f} milestone:"${m.name}" archived:false`, who: f })),
+    ]),
+  ];
+}
 
 /** A CI read that failed counts as running, never as passing or absent. */
 const UNKNOWN_CI: PrCheck[] = [{ name: 'CI read failed', state: 'pending' }];
@@ -376,12 +409,19 @@ const rethrowLimit = <T>(fallback: T) => (e: unknown): T => { if (e instanceof R
  * @req FR:reactor/github-connection/step.report.order
  * @req FR:reactor/github-connection/step.report.none
  */
-export async function readFactsLight(gh: GitHub, user: string, owners: string[], keep: (f: QueueFacts) => boolean, onStep: (s: ReadStep) => void = () => undefined): Promise<QueueFacts[]> {
+export async function readFactsLight(gh: GitHub, user: string, owners: string[], keep: (f: QueueFacts) => boolean, onStep: (s: ReadStep) => void = () => undefined, scope: ReadScope = {}): Promise<QueueFacts[]> {
   const byUrl = new Map<string, LightPr>();
-  const queries = queriesFor(user, owners);
-  const who = queryOwners(user, owners);
+  const plan = searchPlan(user, owners, scope);
   // One search at a time: GitHub allows 30 search requests a minute.
-  for (const [i, q] of queries.entries()) { onStep({ step: 'list', owner: who[i]!, n: i + 1, of: queries.length }); for (const f of await gh.searchLight(q)) byUrl.set(f.url.toLowerCase(), f); }
+  for (const [i, { q, who }] of plan.entries()) { onStep({ step: 'list', owner: who, n: i + 1, of: plan.length }); for (const f of await gh.searchLight(q)) byUrl.set(f.url.toLowerCase(), f); }
+  // A report record can name a focus-repo PR that no search found. @req FR:reactor/github-connection/read.light.focus.sweep
+  const focus = (scope.focus ?? []).map((f) => f.toLowerCase());
+  for (const url of scope.tracked ?? []) {
+    const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/i.exec(url);
+    if (!m || byUrl.has(url.toLowerCase()) || !focus.includes(m[1]!.toLowerCase())) continue;
+    const f = await gh.pullLight(m[1]!, Number(m[2])).catch(rethrowLimit(undefined));
+    if (f) byUrl.set(f.url.toLowerCase(), f);
+  }
   const light = [...byUrl.values()];
   const detailed: LightPr[] = [];
   let done = 0;

@@ -35,7 +35,9 @@ Project Maintainer needs to mark what should happen to a PR so that the board sh
   - `approve`: AI submits the owner's approval and clears the action
   - `autopilot`: AI adds the Autopilot label, then sweeps the PR
   - `sweep`: AI sweeps the PR and clears the action
-  - `live`: move the PR to Needs live test until cleared
+  - `live`: move the PR to Needs live test until cleared; the PR waits in Pending AI action until a server runs
+  - `refresh`: the row is stale; AI re-verifies the PR live, fixes its group and data, and clears the action
+  - `assist`: AI does whatever the row needs from the owner, or hands it to a subagent, and clears the action
   - **FR:set.kinds.focus** (P2): Host MUST refuse `autopilot` for a PR in a `queue.focus` repo
   - **FR:set.kinds.snooze** (P1): Host MUST expire a snooze at its `until` time, with no owner step
 - **FR:set.store** (P1): Host MUST save every action to a file in the user's Catalyst folder
@@ -63,6 +65,7 @@ Project Maintainer needs to say "run actions" once so that AI does every saved a
 - **FR:run.execute** (P1): Host MUST run each action with the Catalyst CLI in that PR's own repo checkout
   > - @req FR:cli-pr-actions/run.@cli
 - **FR:run.checkout** (P2): Host MUST find a PR's checkout at `queue.checkouts/{repo name}`, default `~/dev`, and fail that action when the folder is missing
+- **FR:run.manual** (P2): Host MUST keep `refresh` and `assist` actions, and comments, for the AI to process, and report their keys as skipped
 - **FR:run.clear** (P1): Host MUST clear an action only after its command succeeds
 - **FR:run.report** (P2): Host MUST keep a failed action and show the failure beside it
 

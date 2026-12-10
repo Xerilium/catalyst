@@ -38,6 +38,11 @@ describe('policyFromConfig', () => {
 });
 
 describe('focus and ignore policy', () => {
+  // @req FR:reactor/queue/policy.focus-milestones
+  it('takes the focus milestones from queue.focus-milestones', () => {
+    Config.load([{ 'queue.focus-milestones': 'a/b=v16, c/d = v2, bad' }]);
+    expect(policyFromConfig().focusMilestones).toEqual([{ repo: 'a/b', name: 'v16' }, { repo: 'c/d', name: 'v2' }]);
+  });
   // @req FR:reactor/queue/policy.focus
   // @req FR:reactor/queue/policy.ignore
   it('takes the focus and ignore repos from queue.focus and queue.ignore', () => {

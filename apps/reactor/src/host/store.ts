@@ -27,6 +27,7 @@ export interface Store {
  * @req FR:reactor/queue-feed/fresh.cache.disk
  * @req FR:reactor/queue-feed/fresh.limit
  * @req FR:reactor/queue-feed/fresh.limit.hold
+ * @req FR:reactor/queue-feed/fresh.limit.time
  * @req FR:reactor/queue-feed/fresh.@http.refresh.now
  * @req FR:reactor/queue-feed/fresh.@http.refresh.cap
  * @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer

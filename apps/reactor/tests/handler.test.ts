@@ -3,15 +3,17 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { request } from 'node:http';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { CSP, startHost, type RunningHost } from '../src/host/serve';
 import { createActions } from '../src/host/actions';
 import { createStore } from '../src/host/store';
+import { hostActions } from '../src/host/queue';
+import { httpHost } from '../src/renderer/host';
 
 const golden: QueueList = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'packages', 'queue', 'tests', 'fixtures', 'boards', 'mixed.queue.json'), 'utf8'));
 let host: RunningHost | undefined;
-afterEach(async () => { await host?.close(); host = undefined; });
+afterEach(async () => { await host?.close(); host = undefined; vi.unstubAllGlobals(); });
 
 const start = async (read: () => Promise<QueueList> = async () => golden) => {
   host = await startHost({ store: createStore({ read, ttlMs: 60_000, now: Date.now }), port: 0 });
@@ -48,6 +50,23 @@ describe('focus route', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(['o/focus']);
     expect((await fetch(url(host, '/api/focus'), { method: 'POST' })).status).toBe(405);
+  });
+  // @req FR:reactor/app/host.focus
+  // @req FR:reactor/app/host.focus.@http
+  it('carries queue.focus from the policy file through /api/focus to the page host', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rx-'));
+    const cfg = join(dir, 'reactor.json');
+    writeFileSync(cfg, JSON.stringify({ 'queue.focus': 'Org-A/Spec_Repo, o/tool' }));
+    const actions = hostActions(dir, { REACTOR_QUEUE_CONFIG: cfg });
+    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { actions } });
+    host = h;
+    // The page uses relative routes, so point them at the running host.
+    const real = fetch;
+    vi.stubGlobal('fetch', (p: string, init?: RequestInit) => real(url(h, p), init));
+    const page = httpHost();
+    expect(page.focusRepos!()).toEqual([]);
+    await page.queue();
+    expect(page.focusRepos!()).toEqual(['Org-A/Spec_Repo', 'o/tool']);
   });
   // @req FR:reactor/app/host.focus.@http
   it('rejects a foreign Host header', async () => {

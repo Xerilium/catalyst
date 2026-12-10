@@ -47,6 +47,8 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos, where Autopilot is left out
   - **FR:host.focus.@http** (P2): Interface: `GET /api/focus` returns the repos as a JSON list
   > - @req FR:reactor/board-page/act.select.focus
+- **FR:host.state** (P1): Host MUST give the page a way to save its page state, through the same `state` call that reads it
+  > - @req FR:reactor/board-page/keep.save
 - **FR:host.badge** (P2): Shell MUST show the number in the window title `Reactor (n)` as the dock badge
   - **FR:host.badge.zero** (P2): Shell MUST show no badge for zero
   > - @req FR:reactor/board-page/open.count.title

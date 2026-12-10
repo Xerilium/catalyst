@@ -33,10 +33,11 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
  * @req FR:reactor/queue/hidden.stalled
  * @req FR:reactor/queue/hidden.count
  * @req FR:reactor/queue/hidden.unread
+ * @req FR:reactor/queue/policy.projects.order
  */
 export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedActions = { actions: [], comments: [] }): QueueList {
   const seen = new Set<string>();
-  type Built = { row: QueueRow; key: number[]; score: number; createdAt: string };
+  type Built = { row: QueueRow; key: (number | string)[]; score: number; createdAt: string };
   const built: Built[] = [];
   const pendingLive: string[] = [];
   const latest = latestMilestones(facts, ctx.now);
@@ -63,7 +64,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     const m = pr.milestone?.name;
     const isLatest = m ? latest.get(pr.repo) === m : !latest.has(pr.repo);
     built.push({
-      key: groupKey(group, pr, d, s), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
+      key: groupKey(group, pr, d, s, ctx), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
       row: {
         url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, project: projectOf(pr.repo, ctx.policy),
         reason: reasonOf(action, d.ask ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
@@ -75,9 +76,22 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
   const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, project: x.row.project, createdAt: x.createdAt, url: x.row.url });
   built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));
   return {
-    v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row),
+    v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row), ...(built.length ? { projects: projectsOf(built.map((x) => x.row), ctx) } : {}),
     pendingLive, stalled, hidden: total - built.length - pendingLive.length - snoozed, ...(unread ? { unread } : {}), ...(snoozed ? { snoozed } : {}),
   };
 }
 
-const cmpKey = (a: number[], b: number[]): number => { for (let i = 0; i < a.length; i++) { const d = a[i]! - b[i]!; if (d) return d < 0 ? -1 : 1; } return 0; };
+const cmpKey = (a: (number | string)[], b: (number | string)[]): number => {
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!, y = b[i]!;
+    const d = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y)) : x === y ? 0 : x < y ? -1 : 1;
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return 0;
+};
+
+/** Project names: policy order first, then the rest as they appear. */
+const projectsOf = (rows: QueueRow[], ctx: RuleCtx): string[] => {
+  const named = ctx.policy.projects.map((p) => p.name);
+  return [...new Set([...named, ...rows.map((r) => r.project)])].filter((n) => rows.some((r) => r.project === n));
+};

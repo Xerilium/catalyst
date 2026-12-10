@@ -76,6 +76,8 @@ describe('GitHub', () => {
 });
 
 describe('facts', () => {
+  // @req FR:reactor/github-connection/read.output
+  // @req FR:reactor/github-connection/read.sources
   it('maps a PR node to facts', () => {
     const f = factsOf(node(7));
     expect(f).toMatchObject({ repo: 'o/r', number: 7, author: 'me', labels: ['L'], requested: ['x'], headOid: 'sha7', files: [{ path: 'a', additions: 1, deletions: 2 }] });
@@ -316,6 +318,25 @@ describe('readFactsLight', () => {
     const qs = queriesFor('me', ['o1', 'o2']);
     expect(qs[0]).toContain('user:o1 user:o2');
     expect(qs[1]).toContain('user:o1 user:o2');
+  });
+  // @req FR:reactor/github-connection/read.light.focus
+  it('lists a focus repo by reviewer and milestone, never whole', () => {
+    const qs = queriesFor('me', ['a', 'b/c'], { focus: ['b/c'], milestones: [{ repo: 'b/c', name: 'v16' }, { repo: 'x/y', name: 'v1' }] });
+    expect(qs.filter((q) => q.includes('repo:b/c') && !q.includes('author:') && !q.includes('review-requested:') && !q.includes('reviewed-by:') && !q.includes('milestone:'))).toHaveLength(0);
+    expect(qs.some((q) => q.includes('reviewed-by:me repo:b/c'))).toBe(true);
+    expect(qs.filter((q) => q.includes('milestone:'))).toEqual(['is:pr is:open repo:b/c milestone:"v16" archived:false']);
+    expect(qs.some((q) => q.endsWith('user:a archived:false'))).toBe(true);
+  });
+  // @req FR:reactor/github-connection/read.light.focus.sweep
+  it('reads a tracked focus-repo PR by number when no search found it', async () => {
+    const { f, urls } = fakeRest(1);
+    const g: Fetch = async (u, i) => (/\/repos\/o\/f\/pulls\/5$/.test(u)
+      ? { ok: true, status: 200, json: async () => ({ state: 'open', node_id: 'N5', html_url: 'https://github.com/o/f/pull/5', number: 5, title: 'T5', user: { login: 'x' }, created_at: 'c', updated_at: 'u', labels: [], assignees: [], milestone: { title: 'v16', due_on: 'd' }, draft: false, head: { sha: 'sha5' } }) }
+      : /\/repos\/o\/f\/pulls\/6$/.test(u) ? { ok: true, status: 200, json: async () => ({ state: 'closed' }) } : f(u, i));
+    const facts = await readFactsLight(new GitHub('t', g, 0, undefined, 0), 'me', ['o'], () => false, undefined, { focus: ['o/f'], tracked: ['https://github.com/o/f/pull/5', 'https://github.com/o/f/pull/6', 'https://github.com/o/other/pull/7'] });
+    expect(facts.map((x) => x.number).sort()).toEqual([1, 5]);
+    expect(facts.find((x) => x.number === 5)?.milestone).toEqual({ name: 'v16', dueOn: 'd' });
+    expect(urls.some((u) => u.includes('/other/'))).toBe(false);
   });
   // @req FR:reactor/github-connection/limit.stop
   it('stops the read when hydration is rate limited, so no degraded list is cached', async () => {

@@ -141,6 +141,17 @@ describe('run', () => {
     expect(kept.find((x) => x.key === 'o/r#1')?.error).toBe('boom');
     expect(kept.find((x) => x.key === 'o/missing#2')?.error).toMatch(/No checkout/);
   });
+  // @req FR:reactor/actions/run.manual
+  // @req FR:reactor/actions/set.kinds
+  it('keeps refresh and assist for the AI and reports them as skipped', async () => {
+    const { a } = rig();
+    a.setAction('o/r#1', { kind: 'refresh' });
+    a.setAction('o/r#2', { kind: 'assist' });
+    const res = await a.run([]);
+    expect(res.ran).toEqual([]);
+    expect(res.skipped).toEqual(['o/r#1', 'o/r#2']);
+    expect(a.get().actions.map((x) => x.kind)).toEqual(['refresh', 'assist']);
+  });
   // @req FR:reactor/actions/comment.instruction
   it('keeps comments and reports them as not run', async () => {
     const { a } = rig();

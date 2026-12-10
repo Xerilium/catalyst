@@ -96,4 +96,11 @@ describe('httpHost actions', () => {
     await httpHost().saveState({ repos: ['a'] });
     expect(f).toHaveBeenLastCalledWith('/api/state', { method: 'PUT', body: '{"repos":["a"]}' });
   });
+  // @req FR:reactor/app/host.state
+  it('saves the page state through the state call the page makes', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+    vi.stubGlobal('fetch', f);
+    expect(await httpHost().state({ open: { paused: true } })).toEqual({ open: { paused: true } });
+    expect(f).toHaveBeenLastCalledWith('/api/state', { method: 'PUT', body: '{"open":{"paused":true}}' });
+  });
 });

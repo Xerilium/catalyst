@@ -151,13 +151,16 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
      * @req FR:reactor/actions/run.clear
      * @req FR:reactor/actions/run.report
      * @req FR:reactor/actions/run.checkout
+     * @req FR:reactor/actions/run.manual
      */
     async run(confirm) {
-      const todo = get().actions.filter((a) => a.kind !== 'snooze' && a.kind !== 'live');
+      // Snooze and live test are marks only. Refresh and assist wait for the AI, as comments do. @req FR:reactor/actions/run.manual
+      const MANUAL: PrAction['kind'][] = ['snooze', 'live', 'refresh', 'assist'];
+      const todo = get().actions.filter((a) => !MANUAL.includes(a.kind));
       const gated = todo.filter((a) => a.kind === 'approve' || a.kind === 'autopilot').map((a) => a.key);
       const open = gated.filter((k) => !confirm.includes(k));
       if (open.length) throw new ActionError(409, 'Confirm these before they run.', { pending: open });
-      const result: RunResult = { ran: [], failed: [], skipped: get().comments.map((c) => c.key) };
+      const result: RunResult = { ran: [], failed: [], skipped: [...get().comments.map((c) => c.key), ...get().actions.filter((a) => a.kind === 'refresh' || a.kind === 'assist').map((a) => a.key)] };
       const root = checkouts();
       for (const a of todo) {
         // Re-read each time: the owner may have changed the saved set during a long run.

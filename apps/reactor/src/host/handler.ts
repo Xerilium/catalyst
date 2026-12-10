@@ -70,6 +70,7 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/actions/comment.@http
  * @req FR:reactor/actions/run.@http
  * @req FR:reactor/queue-feed/fresh.@http.state
+ * @req FR:reactor/queue-feed/fresh.@http.state.store
  */
 export async function handleApi(req: IncomingMessage, res: ServerResponse, store: Store, own: (host: string) => boolean, extras: Extras = {}): Promise<boolean> {
   const path = (req.url ?? '').split('?')[0] ?? '';

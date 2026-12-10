@@ -13,7 +13,7 @@ export const GROUP_ORDER = ['pending', 'approval', 'decision', 'review', 'live',
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'assist'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** @req FR:reactor/actions/$pr-action */
 export interface PrAction { key: string; kind: ActionKind; at: string; until?: string; error?: string }
@@ -116,6 +116,8 @@ export interface RowDetail {
  */
 export interface QueueList {
   v: 1; at: string; user: string; rows: QueueRow[];
+  /** Project names in policy order. @req FR:reactor/queue/policy.projects.order */
+  projects?: string[];
   /** PR urls that need live validation, shown as one line. */
   pendingLive: string[];
   /** PRs that need an agent and have none. */

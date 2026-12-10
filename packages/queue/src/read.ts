@@ -26,6 +26,7 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
   const user = policy.user || (await gh.login());
   const reports = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
   const ctx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports };
-  const facts = await readFactsLight(gh, user, policy.owners, (f) => inScope(f, ctx), onStep);
+  const tracked = [...(reports?.keys() ?? [])];
+  const facts = await readFactsLight(gh, user, policy.owners, (f) => inScope(f, ctx), onStep, { focus: policy.focus, milestones: policy.focusMilestones, tracked });
   return { list: buildQueue(facts, ctx, saved), policy };
 }

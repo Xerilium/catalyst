@@ -71,6 +71,9 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:read.light.detail** (P1): Reader MUST fetch threads, comments, files, and CI only for the PRs the caller keeps
   - **FR:read.light.scope** (P2): Reader MUST limit the authored and review-requested searches to the owners when owners are set in the policy file `.xe/config/reactor.json`
   - **FR:read.light.scope.repo** (P2): Reader MUST search an `owner/repo` entry of the owners with the `repo:` qualifier, and any other entry with `user:`
+  - **FR:read.light.focus** (P2): Reader MUST NOT list every PR of a `queue.focus` repo
+    - Reader reads only the PRs the owner wrote, reviewed, or was asked to review, the PRs of a `queue.focus-milestones` milestone, and the PRs a report record names
+  - **FR:read.light.focus.sweep** (P2): Reader MUST read each open PR of a focus repo that a report record names, by number
   - **FR:read.light.degrade** (P1): Reader MUST show a PR as hidden when its head read fails for a reason other than a rate limit
 - **FR:read.cond** (P1): Reader MUST send `If-None-Match` with the stored `ETag` on a REST read it made before
   - **FR:read.cond.reuse** (P1): Reader MUST reuse the stored answer when GitHub replies `304`

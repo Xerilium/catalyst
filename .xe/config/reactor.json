@@ -1,5 +1,6 @@
 {
-  "queue.owners": "flanakin,Xerilium,FinOps-Open-Cost-and-Usage-Spec,microsoft/finops-toolkit",
+  "queue.owners": "flanakin,Xerilium,FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec,microsoft/finops-toolkit",
   "queue.focus": "FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec,microsoft/finops-toolkit",
+  "queue.focus-milestones": "microsoft/finops-toolkit=v16",
   "queue.ignore": "flanakin/catalyst-test-automation"
 }

@@ -16,4 +16,4 @@ export function repoEmoji(repo: string): string {
   return REPO_EMOJI[h % REPO_EMOJI.length]!;
 }
 
-export const TYPE_EMOJI: Record<NonNullable<RowDetail['type']>, string> = { feat: '💎', fix: '🛠️', song: '🎵', album: '💿', AI: '🧠' };
+export const TYPE_EMOJI: Record<NonNullable<RowDetail['type']>, string> = { feat: '💎', fix: '🛠️', song: '🎵', album: '💿', AI: '📋' };

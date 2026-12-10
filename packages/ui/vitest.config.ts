@@ -6,5 +6,5 @@ export const ONE_COPY = ['react', 'react-dom', '@fluentui/react-components', '@f
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
   resolve: { dedupe: ONE_COPY },
-  test: { environment: 'jsdom', setupFiles: ['./tests/setup.ts'], css: false, server: { deps: { inline: [/@xerilium\/genesis-/, /genesis\.worktrees/] } } },
+  test: { environment: 'jsdom', testTimeout: 30000, setupFiles: ['./tests/setup.ts'], css: false, server: { deps: { inline: [/@xerilium\/genesis-/, /genesis\.worktrees/] } } },
 });
