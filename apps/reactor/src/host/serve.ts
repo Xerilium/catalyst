@@ -16,6 +16,10 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
  * Scripts stay on `default-src 'self'`.
  * @req FR:reactor/app/host.csp
  * @req FR:reactor/app/host.csp.scripts
+ * @req FR:reactor/app/host.csp.own
+ * @req FR:reactor/app/host.csp.fonts
+ * @req FR:reactor/app/host.csp.styles
+ * @req FR:reactor/app/host.csp.other
  */
 export const CSP = "default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'";
 

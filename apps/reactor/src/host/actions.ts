@@ -51,7 +51,10 @@ const opt = (v: unknown): boolean => v === undefined || str(v);
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const KEY = /^[^/\s#]+\/[^/\s#]+#\d+$/;
 
-/** @req FR:reactor/actions/set.store.shape */
+/** @req FR:reactor/actions/set.store.shape
+ * @req FR:reactor/actions/$pr-action
+ * @req FR:reactor/actions/$pr-comment
+ */
 export const isAction = (v: unknown): v is PrAction => obj(v) && str(v.key) && KEY.test(v.key) && (ACTION_KINDS as readonly unknown[]).includes(v.kind) && str(v.at) && opt(v.until) && opt(v.error);
 export const isComment = (v: unknown): v is PrSavedComment => obj(v) && str(v.key) && KEY.test(v.key) && str(v.text) && str(v.at);
 
@@ -88,6 +91,9 @@ export interface ActionsOptions {
 
 /**
  * @req FR:reactor/actions/set.one
+ * @req FR:reactor/actions/set.input
+ * @req FR:reactor/actions/comment.input
+ * @req FR:reactor/actions/comment.pending
  * @req FR:reactor/actions/set.store
  * @req FR:reactor/actions/set.store.atomic
  * @req FR:reactor/actions/set.kinds.focus
@@ -139,6 +145,7 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
     },
     clearComment(key) { keyed(key); const s = get(); save({ ...s, comments: s.comments.filter((x) => x.key !== key) }); },
     /**
+     * @req FR:reactor/actions/comment.instruction
      * @req FR:reactor/actions/run.list
      * @req FR:reactor/actions/run.execute
      * @req FR:reactor/actions/run.clear

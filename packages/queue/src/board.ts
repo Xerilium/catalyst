@@ -58,6 +58,7 @@ const FORCED: Record<string, GroupId> = { decision: 'decision', review: 'review'
  * The first group a PR fits.
  * @req FR:reactor/queue/groups.first
  * @req FR:reactor/queue/groups.pending
+ * @req FR:reactor/actions/comment.pending
  * @req FR:reactor/queue/groups.pending.except
  * @req FR:reactor/queue/groups.paused
  * @req FR:reactor/queue/groups.decision

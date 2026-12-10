@@ -40,6 +40,7 @@ function badgeFromTitle(win: BrowserWindow) {
 /**
  * A second launch focuses the one window.
  * @req FR:reactor/app/host.single
+ * @req FR:reactor/app/host.config
  */
 function focusExistingWindow() {
   const [w] = BrowserWindow.getAllWindows();

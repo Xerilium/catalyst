@@ -146,6 +146,7 @@ describe('scope', () => {
 describe('saved actions', () => {
   const key = (p: ReturnType<typeof pr>) => `${p.repo}#${p.number}`;
   // @req FR:reactor/queue/groups.pending
+  // @req FR:reactor/actions/comment.pending
   // @req FR:reactor/queue/list.input
   it('puts a PR with an action or a comment in Pending AI action', () => {
     const p = pr();

@@ -28,6 +28,8 @@ describe('nextMonday', () => {
 });
 
 describe('actions store', () => {
+  // @req FR:reactor/actions/set.input
+  // @req FR:reactor/actions/$pr-action
   // @req FR:reactor/actions/set.one
   // @req FR:reactor/actions/set.store
   it('keeps one action per PR and saves it to the file', () => {
@@ -46,6 +48,7 @@ describe('actions store', () => {
     expect(existsSync(join(dir, `actions.json.${process.pid}.tmp`))).toBe(false);
   });
   // @req FR:reactor/actions/set.store.shape
+  // @req FR:reactor/actions/$pr-comment
   it('ignores a saved action that is not an action', () => {
     const { a, file } = make();
     writeFileSync(file, JSON.stringify({ actions: [{ key: 'o/r#1', kind: 'nuke', at: 'x' }, { key: 'o/r#2', kind: 'done', at: 'x' }, 5], comments: 'x' }));
@@ -79,6 +82,7 @@ describe('actions store', () => {
     expect(() => a.setAction('o/r#1', { kind: 'merge' })).toThrow(/not an action/);
     expect(() => a.setAction('nope', { kind: 'done' })).toThrow(/not a PR/);
   });
+  // @req FR:reactor/actions/comment.input
   // @req FR:reactor/actions/comment.edit
   it('replaces a comment on a second put and removes it on delete', () => {
     const { a } = make();
@@ -162,6 +166,9 @@ describe('routes', () => {
   };
   const put = (url: string, body: unknown) => fetch(url, { method: 'PUT', body: JSON.stringify(body) });
   // @req FR:reactor/actions/set.@http
+  // @req FR:reactor/actions/set.@http.list
+  // @req FR:reactor/actions/set.@http.put
+  // @req FR:reactor/actions/set.@http.clear
   it('lists, puts, and clears an action and rebuilds the queue each time', async () => {
     const { u, rebuilds } = await start();
     expect((await put(u('/api/actions/o/r/5'), { kind: 'review' })).status).toBe(200);

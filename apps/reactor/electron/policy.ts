@@ -22,6 +22,7 @@ export function allowedNavigation(url: string, origin: string): boolean {
 /**
  * The dock badge: the one number a page title ends in, as in `Reactor (4)`; none is zero.
  * @req FR:reactor/app/host.badge
+ * @req FR:reactor/app/host.badge.zero
  */
 export function badgeOf(title: string): number {
   const n = /\((\d+)\)\s*$/.exec(title);
@@ -30,5 +31,8 @@ export function badgeOf(title: string): number {
 
 /**
  * @req FR:reactor/app/host.isolation
+ * @req FR:reactor/app/host.isolation.context
+ * @req FR:reactor/app/host.isolation.node
+ * @req FR:reactor/app/host.isolation.sandbox
  */
 export const windowPrefs = (preload: string) => ({ preload, contextIsolation: true, nodeIntegration: false, sandbox: true });

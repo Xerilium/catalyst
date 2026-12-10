@@ -63,6 +63,10 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/private.write
  * @req FR:reactor/app/host.focus.@http
  * @req FR:reactor/actions/set.@http
+ * @req FR:reactor/actions/set.@http.list
+ * @req FR:reactor/actions/set.@http.put
+ * @req FR:reactor/actions/set.@http.clear
+ * @req FR:reactor/actions/comment.input
  * @req FR:reactor/actions/comment.@http
  * @req FR:reactor/actions/run.@http
  * @req FR:reactor/queue-feed/fresh.@http.state
