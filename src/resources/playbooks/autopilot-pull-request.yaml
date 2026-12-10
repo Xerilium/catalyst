@@ -14,7 +14,7 @@ inputs:
     required: false
   # @req FR:pull-request-workflow/autopilot.skip-checks
   - string: skip-checks
-    description: Comma-separated names of checks to ignore, added to pull-requests.reconcile.skip-checks
+    description: Comma-separated names of checks to ignore, added to pullRequests.reconcile.skipChecks
     required: false
   # @req FR:pull-request-workflow/autopilot.dry-run.labels
   - string: projected-labels
@@ -54,13 +54,10 @@ steps:
   # required checks, then the tests. Tests run only on your own Autopilot PR.
   # As on GitHub, only owners of changed files gate: a file owned by anyone but
   # the author (user, team, or email) needs a human approval; a solo repo needs none.
-  # Settings live in `pull-requests.merge` in `.xe/config/catalyst.json` on the base branch:
-  # - `never`: repos that never merge (`owner/repo`, `*` = any)
-  # - `approval-waiver-days`: repo to days idle before code-owner sign-off is waived
-  # - `strict-check`: fail on `catalyst check` warnings, not just errors
-  # - `checks`: `local` (default) ignores GitHub checks and needs a top-level comment
-  #   from the author or signed-in user that starts with `🤖 [AI] local CI passed` and
-  #   names the head SHA or is newer than the head commit; `remote` gates on GitHub checks
+  # Settings live in `pullRequests.merge` in `.xe/config/catalyst.json` on the base branch:
+  # - `excludeRepos`: repos that never merge (`owner/repo`, `*` = any)
+  # - `approvalWaiverDays`: repo to days idle before code-owner sign-off is waived
+  # - `strictCheck`: fail on `catalyst check` warnings, not just errors
   # A missing setting turns that rule off.
   # @req FR:pull-request-workflow/autopilot.gates.policy
   # @req FR:pull-request-workflow/autopilot.gates.policy.excluded

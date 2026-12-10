@@ -53,76 +53,81 @@ const obj = (description: string): Leaf<Obj> => ({
  * @req FR:config-settings/$config
  */
 const FILE = {
-  // @req FR:config-settings/$config.check
+  // @req FR:config-settings/$config
+  autonomy: bool(
+    false,
+    "Whether Catalyst agents act on their own without asking",
+  ),
+  // @req FR:config-settings/$config-check
   check: {
-    // @req FR:config-settings/$config.check.rules
+    // @req FR:config-settings/$config-check
     rules: obj("Rule ID or {namespace}.* to error, warning, or disable"),
   },
-  // @req FR:config-settings/$config.labels
+  // @req FR:config-settings/$config-labels
   labels: {
-    // @req FR:config-settings/$config.labels.style
+    // @req FR:config-settings/$config-labels
     style: str(
       "",
       "Label naming style: key-value, simple, or custom; empty uses the standard names",
     ),
-    // @req FR:config-settings/$config.labels.names
+    // @req FR:config-settings/$config-labels
     names: obj("Label ID to the repository's label name"),
   },
-  // @req FR:config-settings/$config.pull-requests
-  "pull-requests": {
-    // @req FR:config-settings/$config.pull-requests.long-lived-branches
-    "long-lived-branches": strs(
+  // @req FR:config-settings/$config-pull-requests
+  pullRequests: {
+    // @req FR:config-settings/$config-pull-requests
+    longLivedBranches: strs(
       [],
       "Branches never deleted or retargeted; read from the base branch",
     ),
     reconcile: {
-      // @req FR:config-settings/$config.pull-requests.reconcile.skip-checks
-      "skip-checks": strs(
+      // @req FR:config-settings/$config-reconcile
+      skipChecks: strs(
         [],
         "Check names reconcile ignores; read from the base branch",
       ),
     },
-    // @req FR:config-settings/$config.pull-requests.merge
+    // @req FR:config-settings/$config-merge
     merge: {
-      // @req FR:config-settings/$config.pull-requests.merge.never
-      never: strs(
+      // @req FR:config-settings/$config-merge
+      excludeRepos: strs(
         [],
         "owner/repo patterns Autopilot never merges; read from the base branch",
       ),
-      // @req FR:config-settings/$config.pull-requests.merge.approval-waiver-days
-      "approval-waiver-days": obj(
+      // @req FR:config-settings/$config-merge
+      approvalWaiverDays: obj(
         "owner/repo pattern to days of inactivity that waive code-owner sign-off; read from the base branch",
       ),
-      // @req FR:config-settings/$config.pull-requests.merge.strict-check
-      "strict-check": bool(
+      // @req FR:config-settings/$config-merge
+      strictCheck: bool(
         false,
         "Fail the Catalyst check gate on a warning; read from the base branch",
       ),
       // local is the default while GitHub Actions can't run; set remote to gate on GitHub checks again
-      // @req FR:config-settings/$config.pull-requests.merge.checks
+      // @req FR:config-settings/$config-merge
       checks: str(
         "local",
         "Where the merge gates read check results: local (a local CI pass comment) or remote (GitHub checks); read from the base branch",
       ),
     },
   },
-  // @req FR:config-settings/$config.traceability
+  // @req FR:config-settings/$config-traceability
   traceability: {
-    // @req FR:config-settings/$config.traceability.default
+    // @req FR:config-settings/$config-trace-modes
     default: obj("Project code and test traceability modes"),
-    // @req FR:config-settings/$config.traceability.features
+    // @req FR:config-settings/$config-trace-modes
     features: obj(
       "Feature ID or * pattern to code and test traceability modes",
     ),
     paths: {
-      // @req FR:config-settings/$config.traceability.paths.code
+      // @req FR:config-settings/$config-paths
       code: strs(["src/"], "Source paths to scan"),
-      // @req FR:config-settings/$config.traceability.paths.test
+      // @req FR:config-settings/$config-paths
       test: strs(
         ["tests/", "__tests__/", "test/", "**/*.test.*", "**/*.spec.*"],
         "Test paths to scan",
       ),
-      // @req FR:config-settings/$config.traceability.paths.exclude
+      // @req FR:config-settings/$config-paths
       exclude: strs(
         [
           "**/node_modules/**",
@@ -134,11 +139,11 @@ const FILE = {
         "Paths to skip",
       ),
     },
-    // @req FR:config-settings/$config.traceability.gitignore
+    // @req FR:config-settings/$config-traceability
     gitignore: bool(true, "Skip paths that .gitignore ignores"),
-    // @req FR:config-settings/$config.traceability.thresholds
+    // @req FR:config-settings/$config-thresholds
     thresholds: obj("Minimum implementation and test coverage, 0-100"),
-    // @req FR:config-settings/$config.traceability.feature-dirs
+    // @req FR:config-settings/$config-traceability
     featureDirs: strs(
       [".xe/features/", ".xe/initiatives/"],
       "Folders that hold feature specs",
@@ -148,14 +153,14 @@ const FILE = {
 
 /**
  * Environment properties, never read from the file.
- * @req FR:config-settings/$config.env
+ * @req FR:config-settings/$config-env
  */
 const ENV = {
-  // @req FR:config-settings/$config.env.acp-command
+  // @req FR:config-settings/$config-env
   CATALYST_ACP_COMMAND: str("", "Command that starts an ACP agent"),
-  // @req FR:config-settings/$config.env.checks-token
+  // @req FR:config-settings/$config-env
   CATALYST_CHECKS_TOKEN: str("", "GitHub token for check runs"),
-  // @req FR:config-settings/$config.env.diagnostics
+  // @req FR:config-settings/$config-env
   CATALYST_DIAGNOSTICS: bool(false, "Show framework logs"),
 };
 
@@ -233,10 +238,30 @@ function valueOf(leaf: Leaf<unknown>, value: unknown): unknown {
   return structuredClone(leaf.default);
 }
 
+/**
+ * 0.4 property names, read when the current name is not set.
+ * @req FR:config-settings/config.legacy
+ */
+const LEGACY: Readonly<Record<string, string>> = {
+  pullRequests: "pull-requests",
+  longLivedBranches: "long-lived-branches",
+  skipChecks: "skip-checks",
+  excludeRepos: "never",
+  approvalWaiverDays: "approval-waiver-days",
+  strictCheck: "strict-check",
+};
+
 function fill(schema: Obj, raw: unknown): Obj {
   const out: Obj = {};
   for (const [key, node] of Object.entries(schema)) {
-    const value = isObject(raw) ? raw[key] : undefined;
+    const legacy = Object.prototype.hasOwnProperty.call(LEGACY, key)
+      ? LEGACY[key]
+      : undefined;
+    const value = !isObject(raw)
+      ? undefined
+      : raw[key] === undefined && legacy !== undefined
+        ? raw[legacy]
+        : raw[key];
     out[key] = isLeaf(node) ? valueOf(node, value) : fill(node as Obj, value);
   }
   return out;

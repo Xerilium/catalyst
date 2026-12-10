@@ -1039,7 +1039,7 @@ describe('local CI mode', () => {
   // @req FR:playbook-actions-git/github-pr-get.local-ci.blocking
   // @req FR:playbook-actions-git/github-pr-get.local-ci.no-fail
   // @req FR:playbook-actions-git/github-pr-get.local-ci.output
-  // @req FR:config-settings/$config.pull-requests.merge.checks
+  // @req FR:config-settings/$config-merge
   it('ignores every GitHub check, and holds the PR until a local CI pass comment exists', async () => {
     github({ view: rollup, config: null });
     const snap = await read();

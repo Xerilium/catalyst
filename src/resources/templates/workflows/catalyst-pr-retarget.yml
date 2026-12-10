@@ -1,6 +1,6 @@
 # Catalyst PR Retarget: when a PR closes without merging, moves the open PRs stacked on it
 # onto its base branch, with one comment on each. Never touches PRs stacked on a long-lived
-# branch (the default branch, or one listed in `pull-requests.long-lived-branches` in
+# branch (the default branch, or one listed in `pullRequests.longLivedBranches` in
 # .xe/config/catalyst.json). GitHub already retargets stacked PRs when a merged PR's branch
 # is deleted, so merged PRs are skipped.
 #

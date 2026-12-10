@@ -7,11 +7,11 @@
 import { CatalystError } from "@core/errors";
 import { createConfig, type CatalystConfig } from "@core/config";
 
-/** `pull-requests.merge` in `.xe/config/catalyst.json` */
+/** `pullRequests.merge` in `.xe/config/catalyst.json` */
 // @req FR:playbook-actions-git/github-pr-gates.config.keys
 export interface MergePolicy {
   /** Repositories (`owner/repo`, `*` wildcards) that never merge */
-  never: string[];
+  excludeRepos: string[];
   /** Repositories whose inactive published PRs merge without code-owner sign-off, with the days of inactivity */
   approvalWaiverDays: Record<string, number>;
   /** Fail the Catalyst check gate on a warning, not only on an error */
@@ -27,7 +27,7 @@ export type CheckSource = "local" | "remote";
 export const LOCAL_CI_PREFIX = "🤖 [AI] local CI passed";
 
 /** The check source a config value sets: only `remote` turns GitHub checks back on */
-// @req FR:config-settings/$config.pull-requests.merge.checks
+// @req FR:config-settings/$config-merge
 export function checkSource(value: unknown): CheckSource {
   return value === "remote" ? "remote" : "local";
 }
@@ -55,17 +55,17 @@ export function parseMergePolicy(text: string | undefined): MergePolicy {
     );
   }
   const waivers: Record<string, number> = {};
-  const raw = config["pull-requests"].merge["approval-waiver-days"];
+  const raw = config.pullRequests.merge.approvalWaiverDays;
   for (const [repo, days] of Object.entries(raw)) {
     if (typeof days === "number" && days >= 0) {
       waivers[repo] = days;
     }
   }
   return {
-    never: config["pull-requests"].merge.never,
+    excludeRepos: config.pullRequests.merge.excludeRepos,
     approvalWaiverDays: waivers,
-    strictCheck: config["pull-requests"].merge["strict-check"],
-    checks: checkSource(config["pull-requests"].merge.checks),
+    strictCheck: config.pullRequests.merge.strictCheck,
+    checks: checkSource(config.pullRequests.merge.checks),
   };
 }
 
@@ -84,7 +84,7 @@ export function repoMatches(repository: string, pattern: string): boolean {
 
 // @req FR:playbook-actions-git/github-pr-gates.excluded
 export function isExcluded(repository: string, policy: MergePolicy): boolean {
-  return policy.never.some((p) => repoMatches(repository, p));
+  return policy.excludeRepos.some((p) => repoMatches(repository, p));
 }
 
 /** Days of inactivity after which `repository` waives code-owner sign-off, if it is listed */

@@ -49,9 +49,9 @@ describe("config file", () => {
   // @req FR:config-settings/config.@json
   it("reads a dotted path from nested objects", () => {
     expect(
-      createConfig('{ "pull-requests": { "merge": { "never": ["a/b"] } } }')[
-        "pull-requests"
-      ].merge.never,
+      createConfig(
+        '{ "pullRequests": { "merge": { "excludeRepos": ["a/b"] } } }',
+      ).pullRequests.merge.excludeRepos,
     ).toEqual(["a/b"]);
   });
 
@@ -190,7 +190,7 @@ describe("environment properties", () => {
     ).toBe(false);
   });
 
-  // @req FR:config-settings/$config.env
+  // @req FR:config-settings/$config-env
   it("never reads environment properties from the file", () => {
     expect(
       createConfig('{ "env": { "CATALYST_ACP_COMMAND": "x" } }', {}).env
@@ -205,27 +205,57 @@ describe("values and defaults", () => {
     const config = createConfig(
       JSON.stringify({
         labels: { style: "simple" },
-        "pull-requests": {
-          merge: { "strict-check": true, "approval-waiver-days": { "a/*": 3 } },
+        pullRequests: {
+          merge: { strictCheck: true, approvalWaiverDays: { "a/*": 3 } },
         },
         traceability: { paths: { code: ["lib/"] }, gitignore: false },
       }),
     );
     expect(config.labels.style).toBe("simple");
-    expect(config["pull-requests"].merge["strict-check"]).toBe(true);
-    expect(config["pull-requests"].merge["approval-waiver-days"]).toEqual({
+    expect(config.pullRequests.merge.strictCheck).toBe(true);
+    expect(config.pullRequests.merge.approvalWaiverDays).toEqual({
       "a/*": 3,
     });
     expect(config.traceability.paths.code).toEqual(["lib/"]);
     expect(config.traceability.gitignore).toBe(false);
   });
 
+  // @req FR:config-settings/config.legacy
+  it("reads a 0.4 property name when the current name is not set", () => {
+    const legacy = createConfig(
+      JSON.stringify({
+        "pull-requests": {
+          "long-lived-branches": ["release"],
+          reconcile: { "skip-checks": ["flaky"] },
+          merge: {
+            never: ["a/b"],
+            "approval-waiver-days": { "a/*": 3 },
+            "strict-check": true,
+          },
+        },
+      }),
+    ).pullRequests;
+    expect(legacy.longLivedBranches).toEqual(["release"]);
+    expect(legacy.reconcile.skipChecks).toEqual(["flaky"]);
+    expect(legacy.merge.excludeRepos).toEqual(["a/b"]);
+    expect(legacy.merge.approvalWaiverDays).toEqual({ "a/*": 3 });
+    expect(legacy.merge.strictCheck).toBe(true);
+    const both = createConfig(
+      JSON.stringify({
+        pullRequests: { merge: { excludeRepos: ["new/x"], never: ["old/y"] } },
+        "pull-requests": { merge: { strictCheck: true } },
+      }),
+    ).pullRequests;
+    expect(both.merge.excludeRepos).toEqual(["new/x"]);
+    expect(both.merge.strictCheck).toBe(false);
+  });
+
   // @req FR:config-settings/config.value.strings
   it("keeps only the string items of a string[] value", () => {
     expect(
       createConfig(
-        '{ "pull-requests": { "merge": { "never": [1, "a/b", null] } } }',
-      )["pull-requests"].merge.never,
+        '{ "pullRequests": { "merge": { "excludeRepos": [1, "a/b", null] } } }',
+      ).pullRequests.merge.excludeRepos,
     ).toEqual(["a/b"]);
   });
 
@@ -240,7 +270,7 @@ describe("values and defaults", () => {
   // @req FR:config-settings/config.default
   it("holds the default when a property is not set", () => {
     const config = createConfig('{ "traceability": { "paths": null } }');
-    expect(config["pull-requests"].merge["strict-check"]).toBe(false);
+    expect(config.pullRequests.merge.strictCheck).toBe(false);
     expect(config.traceability.gitignore).toBe(true);
     expect(config.traceability.paths.code).toEqual(["src/"]);
   });
@@ -249,13 +279,13 @@ describe("values and defaults", () => {
   it("holds the default when the set value has a different type", () => {
     const config = createConfig(
       JSON.stringify({
-        "pull-requests": { merge: { "strict-check": "true", never: "a/b" } },
+        pullRequests: { merge: { strictCheck: "true", excludeRepos: "a/b" } },
         check: { rules: ["x"] },
         labels: { style: 2 },
       }),
     );
-    expect(config["pull-requests"].merge["strict-check"]).toBe(false);
-    expect(config["pull-requests"].merge.never).toEqual([]);
+    expect(config.pullRequests.merge.strictCheck).toBe(false);
+    expect(config.pullRequests.merge.excludeRepos).toEqual([]);
     expect(config.check.rules).toEqual({});
     expect(config.labels.style).toBe("");
   });
@@ -284,7 +314,7 @@ describe("config object definition", () => {
         ![
           "rules",
           "names",
-          "approval-waiver-days",
+          "approvalWaiverDays",
           "default",
           "features",
           "thresholds",
@@ -294,18 +324,19 @@ describe("config object definition", () => {
       );
     expect(paths(defaults).sort()).toEqual(
       [
+        "autonomy",
         "check.rules",
         "env.CATALYST_ACP_COMMAND",
         "env.CATALYST_CHECKS_TOKEN",
         "env.CATALYST_DIAGNOSTICS",
         "labels.names",
         "labels.style",
-        "pull-requests.long-lived-branches",
-        "pull-requests.merge.approval-waiver-days",
-        "pull-requests.merge.checks",
-        "pull-requests.merge.never",
-        "pull-requests.merge.strict-check",
-        "pull-requests.reconcile.skip-checks",
+        "pullRequests.longLivedBranches",
+        "pullRequests.merge.approvalWaiverDays",
+        "pullRequests.merge.checks",
+        "pullRequests.merge.excludeRepos",
+        "pullRequests.merge.strictCheck",
+        "pullRequests.reconcile.skipChecks",
         "traceability.default",
         "traceability.featureDirs",
         "traceability.features",
@@ -318,7 +349,7 @@ describe("config object definition", () => {
     );
   });
 
-  // @req FR:config-settings/$config.env
+  // @req FR:config-settings/$config-env
   it("covers every CATALYST_* variable that source code reads", () => {
     const src = path.join(__dirname, "../../../../src");
     const found = new Set<string>();
@@ -362,46 +393,49 @@ describe("config object definition", () => {
     expect(Object.keys(defaults.env)).not.toContain("CATALYST_RUNS_ON");
   });
 
-  // @req FR:config-settings/$config.check
-  // @req FR:config-settings/$config.check.rules
-  it("$config.check.rules", () => expect(defaults.check.rules).toEqual({}));
+  // @req FR:config-settings/$config-check
+  // @req FR:config-settings/$config
+  it("$config autonomy defaults to false", () =>
+    expect(defaults.autonomy).toBe(false));
 
-  // @req FR:config-settings/$config.labels
-  // @req FR:config-settings/$config.labels.style
-  // @req FR:config-settings/$config.labels.names
-  it("$config.labels", () => {
+  // @req FR:config-settings/$config-check
+  it("$config-check", () => expect(defaults.check.rules).toEqual({}));
+
+  // @req FR:config-settings/$config-labels
+  // @req FR:config-settings/$config-labels
+  // @req FR:config-settings/$config-labels
+  it("$config-labels", () => {
     expect(defaults.labels.style).toBe("");
     expect(defaults.labels.names).toEqual({});
   });
 
-  // @req FR:config-settings/$config.pull-requests
-  // @req FR:config-settings/$config.pull-requests.long-lived-branches
-  // @req FR:config-settings/$config.pull-requests.reconcile.skip-checks
-  // @req FR:config-settings/$config.pull-requests.merge
-  // @req FR:config-settings/$config.pull-requests.merge.never
-  // @req FR:config-settings/$config.pull-requests.merge.approval-waiver-days
-  // @req FR:config-settings/$config.pull-requests.merge.strict-check
-  // @req FR:config-settings/$config.pull-requests.merge.checks
-  it("$config.pull-requests", () => {
-    const pr = defaults["pull-requests"];
-    expect(pr["long-lived-branches"]).toEqual([]);
-    expect(pr.reconcile["skip-checks"]).toEqual([]);
-    expect(pr.merge.never).toEqual([]);
-    expect(pr.merge["approval-waiver-days"]).toEqual({});
-    expect(pr.merge["strict-check"]).toBe(false);
+  // @req FR:config-settings/$config-pull-requests
+  // @req FR:config-settings/$config-pull-requests
+  // @req FR:config-settings/$config-reconcile
+  // @req FR:config-settings/$config-merge
+  // @req FR:config-settings/$config-merge
+  // @req FR:config-settings/$config-merge
+  // @req FR:config-settings/$config-merge
+  it("$config-pull-requests", () => {
+    const pr = defaults.pullRequests;
+    expect(pr.longLivedBranches).toEqual([]);
+    expect(pr.reconcile.skipChecks).toEqual([]);
+    expect(pr.merge.excludeRepos).toEqual([]);
+    expect(pr.merge.approvalWaiverDays).toEqual({});
+    expect(pr.merge.strictCheck).toBe(false);
     expect(pr.merge.checks).toBe("local");
   });
 
-  // @req FR:config-settings/$config.traceability
-  // @req FR:config-settings/$config.traceability.default
-  // @req FR:config-settings/$config.traceability.features
-  // @req FR:config-settings/$config.traceability.paths.code
-  // @req FR:config-settings/$config.traceability.paths.test
-  // @req FR:config-settings/$config.traceability.paths.exclude
-  // @req FR:config-settings/$config.traceability.gitignore
-  // @req FR:config-settings/$config.traceability.thresholds
-  // @req FR:config-settings/$config.traceability.feature-dirs
-  it("$config.traceability", () => {
+  // @req FR:config-settings/$config-traceability
+  // @req FR:config-settings/$config-trace-modes
+  // @req FR:config-settings/$config-trace-modes
+  // @req FR:config-settings/$config-paths
+  // @req FR:config-settings/$config-paths
+  // @req FR:config-settings/$config-paths
+  // @req FR:config-settings/$config-traceability
+  // @req FR:config-settings/$config-thresholds
+  // @req FR:config-settings/$config-traceability
+  it("$config-traceability", () => {
     const t = defaults.traceability;
     expect(t.default).toEqual({});
     expect(t.features).toEqual({});
@@ -425,10 +459,10 @@ describe("config object definition", () => {
     expect(t.featureDirs).toEqual([".xe/features/", ".xe/initiatives/"]);
   });
 
-  // @req FR:config-settings/$config.env.acp-command
-  // @req FR:config-settings/$config.env.checks-token
-  // @req FR:config-settings/$config.env.diagnostics
-  it("$config.env", () => {
+  // @req FR:config-settings/$config-env
+  // @req FR:config-settings/$config-env
+  // @req FR:config-settings/$config-env
+  it("$config-env", () => {
     expect(defaults.env.CATALYST_ACP_COMMAND).toBe("");
     expect(defaults.env.CATALYST_CHECKS_TOKEN).toBe("");
     expect(defaults.env.CATALYST_DIAGNOSTICS).toBe(false);

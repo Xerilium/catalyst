@@ -57,3 +57,20 @@
 **Rejected**:
 
 - **Warn and fall back**: the run still ignores the user's settings.
+
+## camelCase property names; 0.4 names still read
+
+**Decision**: File property names are camelCase (`pullRequests.merge.excludeRepos`). Config reads the 0.4 kebab-case name when the new name is not set.
+
+**Date**: 2026-12-09
+
+**Why**: camelCase is the JavaScript convention for JSON config, and `featureDirs` already used it. Release 0.4.1 shipped `pull-requests.merge.never`, `approval-waiver-days`, and `strict-check`. A silent drop of `never` would let Autopilot merge a repository the owner excluded.
+
+**Rejected**:
+
+- **Keep kebab-case**: mixes two styles in one file.
+- **Rename with no fallback**: breaks 0.4.1 configs with no error, and fails open for `excludeRepos`.
+
+**Evidence**:
+
+- https://github.com/Xerilium/catalyst/pull/362 — review asks for camelCase and a better name than `never`
