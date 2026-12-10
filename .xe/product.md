@@ -18,12 +18,15 @@ Phased implementation priorities guide feature development sequencing and trade-
 ## Design Principles
 
 - **Collaborative: Work with the team, as a team**
+
   > Catalyst operates within GitHub issues and PRs as a team member, not a tool. Contributions should feel natural in tone, timely, and contextual, as if written by a human with deep understanding. Human-AI collaboration should be seamless.
 
 - **Transparent: Work in the open**
+
   > Catalyst thinks and acts in the open. All work is traceable by default and reversible by design. Every input, output, decision, and action must be visible, inspectable, and auditable.
 
 - **Autonomous: Act independently, own the outcome**
+
   > Catalyst takes initiative to make informed decisions and perform safe, reversible actions based on context. Catalyst doesn't wait for step-by-step instructions or pause for questions and clarifications within predefined guardrails and risk thresholds. Catalyst declares intent, provides rationale, and moves forward, leaving final, course-correcting decisions to reviewers.
 
 - **Accountable: Enforce strategic coherence**
@@ -80,25 +83,21 @@ See [customer-journey.md](customer-journey.md) for the product-level workflows s
 
 ## Team
 
-Roles are for humans. AI agents are listed separately.
-
-**Roles:**
+**Team leads:**
 
 - **Product Manager**: @flanakin
 - **Architect**: @flanakin
 - **Engineer**: @flanakin
 
-**AI Reviewers:**
-
-- Claude Code
-- GitHub Copilot
-
-## AI Agents
-
-Catalyst ships these agents. Humans own the roles. AI agents fill the work of roles.
+**AI agents:**
 
 - **Architect** (`catalyst:architect`): Owns system structure, technology choices, quality attributes, and technical design decisions.
 - **Content Strategist** (`catalyst:content-strategist`): Owns product copy, content standards, voice and tone, and glossary.
 - **Creative Director** (`catalyst:creative-director`): Owns brand, visual design, UX, and creative direction.
 - **Engineer** (`catalyst:engineer`): Builds, tests, and fixes code to the feature spec and architecture.
 - **Product Manager** (`catalyst:product-manager`): Owns vision, scope, priority, and feature specs. Accepts results.
+
+**AI platforms:**
+
+- Claude Code
+- GitHub Copilot

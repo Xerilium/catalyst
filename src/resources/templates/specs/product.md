@@ -24,6 +24,7 @@
 
 > [INSTRUCTIONS]
 > 3-5 non-negotiable values guiding implementation decisions. Each principle must:
+>
 > - Be memorable and directive (declarative statements)
 > - Reflect clear value/tradeoff that guides decisions
 > - Be actionable and opinionated across use cases
@@ -33,6 +34,7 @@
 > Rationale: 1-3 sentences clarifying when it applies, what it enables/constrains.
 >
 > Examples:
+>
 > - **Transparent: Work in the open** - Think and act in the open. All work is traceable by default, reversible by design. Every decision must be auditable.
 > - **Accountable: Enforce strategic coherence** - Proactively seek oversight at checkpoints. Never hide logic or bypass control.
 
@@ -72,26 +74,25 @@ See [customer-journey.md](customer-journey.md) for the product-level workflows s
 ## Team
 
 > [INSTRUCTIONS]
-> Roles are for humans. Name one person per role. AI agents are not roles.
+> Keep three blocks. Team leads are humans who sign off. AI agents do the work. AI platforms inform automation requirements.
+> Name one person per lead role.
+> Propose new AI agents when a product goal needs a role that the built-in agents do not cover.
 
-**Roles:**
+**Team leads:**
 
 - **Product Manager**: {product-manager}
 - **Architect**: {architect}
 - **Engineer**: {engineer}
 
-**AI Reviewers** (remove platforms not used):
-
-- Claude Code
-- GitHub Copilot
-
-## AI Agents
-
-> [INSTRUCTIONS]
-> List every built-in Catalyst agent. Humans own the roles. AI agents fill the work of roles.
+**AI agents:**
 
 - **Architect** (`catalyst:architect`): Owns system structure, technology choices, quality attributes, and technical design decisions.
 - **Content Strategist** (`catalyst:content-strategist`): Owns product copy, content standards, voice and tone, and glossary.
 - **Creative Director** (`catalyst:creative-director`): Owns brand, visual design, UX, and creative direction.
 - **Engineer** (`catalyst:engineer`): Builds, tests, and fixes code to the feature spec and architecture.
 - **Product Manager** (`catalyst:product-manager`): Owns vision, scope, priority, and feature specs. Accepts results.
+
+**AI platforms** (remove platforms not used):
+
+- Claude Code
+- GitHub Copilot

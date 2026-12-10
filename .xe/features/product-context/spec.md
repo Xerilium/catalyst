@@ -36,13 +36,12 @@ Product Manager needs a concise template for documenting product vision, capabil
     - Rationale: Detailed requirements belong in feature specs at `.xe/features/{feature-id}/spec.md`.
 - **FR:product.journey** (P2): Template MUST include a Customer Journey section that links to `.xe/customer-journey.md` when present
   - Section is optional; omit it when no customer journey exists
-- **FR:product.team** (P2): Template MUST include Team section (product, engineering, AI reviewer roles)
-  - **FR:product.team.humans** (P2): Template MUST state that Team roles are for humans
-- **FR:product.agents** (P2): Template MUST include an AI Agents section after the Team section
-  - **FR:product.agents.roster** (P2): Template MUST list every built-in Catalyst agent with a one-line role
-  - **FR:product.agents.fill-roles** (P2): Template MUST state that AI agents fill the work of the roles that humans own
-  - **FR:product.agents.rendered** (P2): Rendered `.xe/product.md` MUST include the AI Agents section
-- **FR:product.ste** (P2): Template MUST write the Team and AI Agents sections in Simplified Technical English
+- **FR:product.team** (P2): Template MUST include one Team section with three blocks: Team leads, AI agents, AI platforms
+  - **FR:product.team.leads** (P2): Team leads block MUST list humans who fill leadership roles for sign-off
+  - **FR:product.team.agents** (P2): AI agents block MUST list every built-in Catalyst agent with a one-line role for execution
+    - **FR:product.team.agents.propose** (P2): Template MUST instruct to propose new AI agents when product goals need roles that built-in agents do not cover
+  - **FR:product.team.platforms** (P2): AI platforms block MUST list the AI platforms used on the project to inform automation requirements
+  - **FR:product.team.rendered** (P2): Rendered `.xe/product.md` MUST include the AI agents block
 - **FR:product.optimized** (P2): Template MUST be token-optimized with concise instructions
 - **FR:product.location** (P1): Rendered product files MUST be stored at `.xe/product.md`
   > - @req FR:context-storage/storage.project
