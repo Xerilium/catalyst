@@ -1,11 +1,5 @@
 /**
  * `catalyst pr act`: run one saved owner action on one PR through the quality gates.
- *
- * @req FR:cli-pr-actions/run.@cli
- * @req FR:cli-pr-actions/run.input
- * @req FR:cli-pr-actions/run.gate
- * @req FR:cli-pr-actions/run.output
- * @req FR:cli-pr-actions/run.exit
  */
 
 import { execFile } from 'child_process';
@@ -47,7 +41,7 @@ function defaultDeps(opts: CLIOptions): PrActDeps {
     env: process.env,
     policy: policyFile(process.cwd()),
     home: os.homedir(),
-    print: (l) => { if (!opts.quiet) console.log(l); },
+    print: (l) => { if (!opts.quiet) {console.log(l);} },
     self: [process.execPath, process.argv[1] ?? 'catalyst'],
   };
 }
@@ -71,6 +65,11 @@ function writeRecords(file: string, records: Records): void {
 
 /**
  * Run one action on one PR. Throws a CatalystError when any gate or step fails; never merges.
+ * @req FR:cli-pr-actions/run.@cli
+ * @req FR:cli-pr-actions/run.input
+ * @req FR:cli-pr-actions/run.gate
+ * @req FR:cli-pr-actions/run.output
+ * @req FR:cli-pr-actions/run.exit
  * @req FR:cli-pr-actions/run.gate.head
  * @req FR:cli-pr-actions/run.gate.report
  * @req FR:cli-pr-actions/run.gate.checks
@@ -84,15 +83,15 @@ function writeRecords(file: string, records: Records): void {
  * @req FR:cli-pr-actions/run.merge
  */
 export async function prActCommand(numberArg: string, actionArg: string, options: CLIOptions = {}, deps: PrActDeps = defaultDeps(options)): Promise<void> {
-  if (!/^\d+$/.test(numberArg)) throw new CatalystError(`Invalid PR number: "${numberArg}"`, 'InvalidInput', 'Usage: catalyst pr act <number> <action>');
-  if (!(PR_ACTIONS as readonly string[]).includes(actionArg)) throw new CatalystError(`Invalid action: "${actionArg}"`, 'InvalidInput', `Action must be one of: ${PR_ACTIONS.join(', ')}`);
+  if (!/^\d+$/.test(numberArg)) {throw new CatalystError(`Invalid PR number: "${numberArg}"`, 'InvalidInput', 'Usage: catalyst pr act <number> <action>');}
+  if (!(PR_ACTIONS as readonly string[]).includes(actionArg)) {throw new CatalystError(`Invalid action: "${actionArg}"`, 'InvalidInput', `Action must be one of: ${PR_ACTIONS.join(', ')}`);}
   const n = numberArg;
   const action = actionArg as PrAct;
 
   let view: { headRefOid?: string; url?: string };
   try { view = JSON.parse(await deps.exec('gh', ['pr', 'view', n, '--json', 'headRefOid,url'])) as typeof view; } catch (e) { throw fail(`Cannot read PR ${n}: ${(e as Error).message}`); }
   const repo = /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(view.url ?? '')?.[1];
-  if (!repo) throw fail(`Cannot tell the repo of PR ${n}.`);
+  if (!repo) {throw fail(`Cannot tell the repo of PR ${n}.`);}
   const key = `${repo}#${n}`;
   const file = reportsFile(deps);
   const records = readRecords(file);
@@ -103,18 +102,18 @@ export async function prActCommand(numberArg: string, actionArg: string, options
   const sweep = () => run(deps.self[0]!, [...deps.self.slice(1), 'run', 'sweep-pull-requests', '--input', `pr-numbers=${n}`]);
 
   if (action === 'approve' || action === 'autopilot' || action === 'sweep') {
-    if (stale) throw fail(`${key}: the report is stale. It covers ${rec?.headSha}, but the head is ${view.headRefOid}.`);
+    if (stale) {throw fail(`${key}: the report is stale. It covers ${rec?.headSha}, but the head is ${view.headRefOid}.`);}
   }
   if (action === 'approve') {
-    if (!rec) throw fail(`${key}: no report to approve. Run the review first.`);
-    if (rec.verdict !== 'approve') throw fail(`${key}: the report verdict is ${rec.verdict ?? 'missing'}, not approve.`);
+    if (!rec) {throw fail(`${key}: no report to approve. Run the review first.`);}
+    if (rec.verdict !== 'approve') {throw fail(`${key}: the report verdict is ${rec.verdict ?? 'missing'}, not approve.`);}
     const checks = JSON.parse((await deps.exec('gh', ['pr', 'checks', n, '--required', '--json', 'name,bucket']).catch(() => '[]')) || '[]') as { name: string; bucket: string }[];
     const bad = checks.find((c) => c.bucket === 'fail');
-    if (bad) throw fail(`${key}: required check ${bad.name} fails.`);
+    if (bad) {throw fail(`${key}: required check ${bad.name} fails.`);}
     await run('gh', ['pr', 'review', n, '--approve']);
   } else if (action === 'autopilot') {
     const focus = (deps.policy['queue.focus'] ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
-    if (focus.includes(repo.toLowerCase())) throw fail(`${key}: ${repo} is a focus repo, so Autopilot is off.`);
+    if (focus.includes(repo.toLowerCase())) {throw fail(`${key}: ${repo} is a focus repo, so Autopilot is off.`);}
     await run('gh', ['pr', 'edit', n, '--add-label', deps.policy['queue.label.autopilot'] || DEFAULT_LABEL]);
     await sweep();
   } else if (action === 'sweep') {
