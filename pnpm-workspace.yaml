@@ -7,4 +7,5 @@ allowBuilds:
   esbuild: true
   electron: true
   '@parcel/watcher': set this to true or false
+  electron-winstaller: false
 verifyDepsBeforeRun: false

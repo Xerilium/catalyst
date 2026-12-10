@@ -1,0 +1,67 @@
+/**
+ * Installer build rules. Pure, so a test can hold them.
+ * A release build (`RELEASE=1`) must be signed. A local build may be unsigned.
+ */
+import type { Configuration } from 'electron-builder';
+
+export type Platform = 'mac' | 'windows' | 'linux';
+
+/** Env inputs each platform needs to sign its installer. Linux packages are not signed. */
+const SIGNING: Record<Platform, string[]> = {
+  mac: ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID'],
+  windows: ['WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD'],
+  linux: [],
+};
+
+export const isRelease = (env: NodeJS.ProcessEnv) => env.RELEASE === '1';
+
+/**
+ * Signing inputs that are unset or blank.
+ * @req FR:reactor/app/install.signed
+ */
+export function missingSigning(platform: Platform, env: NodeJS.ProcessEnv): string[] {
+  return SIGNING[platform].filter((k) => !env[k]?.trim());
+}
+
+/**
+ * A release build throws when a signing input is missing.
+ * @req FR:reactor/app/install.signed
+ */
+export function assertSigning(platform: Platform, env: NodeJS.ProcessEnv): void {
+  if (!isRelease(env)) return;
+  const missing = missingSigning(platform, env);
+  if (missing.length) throw new Error(`Release build for ${platform} is missing signing inputs: ${missing.join(', ')}`);
+}
+
+/**
+ * The electron-builder configuration.
+ * The app is bundled by esbuild, so no node_modules ship with it.
+ * @req FR:reactor/app/install.@installer
+ * @req FR:reactor/app/install.standalone
+ */
+export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
+  const signMac = isRelease(env);
+  return {
+    appId: 'com.xerilium.catalyst.reactor',
+    productName: 'Reactor',
+    directories: { output: 'release', buildResources: 'build' },
+    files: ['dist/**', 'package.json', '!dist/**/*.map', '!node_modules/**'],
+    asar: true,
+    npmRebuild: false,
+    publish: { provider: 'github', owner: 'Xerilium', repo: 'catalyst', releaseType: 'release' },
+    // @req FR:reactor/app/install.@installer.mac
+    mac: {
+      target: ['dmg', 'zip'],
+      category: 'public.app-category.developer-tools',
+      ...(signMac
+        ? { hardenedRuntime: true, gatekeeperAssess: false, entitlements: 'build/entitlements.mac.plist', entitlementsInherit: 'build/entitlements.mac.plist', notarize: true }
+        : { identity: null, notarize: false }),
+    },
+    // @req FR:reactor/app/install.@installer.windows
+    win: { target: ['nsis'], ...(isRelease(env) ? {} : { signAndEditExecutable: false }) },
+    // @req FR:reactor/app/install.start
+    nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, createStartMenuShortcut: true, createDesktopShortcut: 'always' },
+    // @req FR:reactor/app/install.@installer.linux
+    linux: { target: ['AppImage', 'deb'], category: 'Development', desktop: { entry: { Name: 'Reactor', Comment: 'Catalyst pull request queue', Categories: 'Development;' } } },
+  };
+}

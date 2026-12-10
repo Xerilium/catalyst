@@ -2,10 +2,12 @@
  * The desktop shell (Reactor): starts the local host, opens one window on it, and opens PR links in the browser.
  */
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { startHost } from '../src/host/serve';
 import { hostActions, hostStore } from '../src/host/queue';
 import { stateFile } from '../src/host/actions';
+import { shouldOffer, updateEnabled } from './update';
 import { allowedExternal, allowedNavigation, badgeOf, windowPrefs } from './policy';
 
 /** Origin of the one window; the bridge answers only to pages from it. */
@@ -48,6 +50,26 @@ function focusExistingWindow() {
 }
 
 /**
+ * Checks for a newer release. Asks before it downloads, and again before it restarts.
+ * @req FR:reactor/app/install.update
+ */
+function offerUpdates(win: BrowserWindow) {
+  if (!updateEnabled(app.isPackaged, process.env)) return;
+  autoUpdater.autoDownload = false;
+  autoUpdater.on('update-available', async (info) => {
+    if (!shouldOffer(app.getVersion(), info.version)) return;
+    const { response } = await dialog.showMessageBox(win, { type: 'info', message: `Reactor ${info.version} is available.`, detail: 'Download it now? Reactor offers to restart when it is ready.', buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1 });
+    if (response === 0) void autoUpdater.downloadUpdate().catch(console.error);
+  });
+  autoUpdater.on('update-downloaded', async () => {
+    const { response } = await dialog.showMessageBox(win, { type: 'info', message: 'The update is ready.', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1 });
+    if (response === 0) autoUpdater.quitAndInstall();
+  });
+  autoUpdater.on('error', (e) => console.error('update check failed', e));
+  void autoUpdater.checkForUpdates().catch(console.error);
+}
+
+/**
  * Starts the host and opens the one window on it.
  * @req FR:reactor/app/host.window
  */
@@ -62,6 +84,7 @@ async function open() {
   pinToOrigin(win, origin);
   badgeFromTitle(win);
   await win.loadURL(origin);
+  offerUpdates(win);
   app.on('before-quit', () => void host.close());
 }
 
