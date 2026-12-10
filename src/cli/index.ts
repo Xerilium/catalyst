@@ -169,20 +169,21 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
       await checkCommand(feature, options);
     });
 
-  // PR command group
-  // @req FR:cli-pr-actions/run.@cli
-  const pr = program.command('pr').description('Pull request commands');
-  pr
-    .command('act <number> <action>')
-    .description('Run one saved action (done, review, approve, autopilot, sweep) on a PR through the quality gates')
-    .action(async (number: string, action: string) => {
-      const parentOpts = program.opts();
-      await prActCommand(number, action, { quiet: parentOpts.quiet, json: parentOpts.json });
-    });
-
   // Register dynamic commands from cli-commands directory
   // @req FR:cli.dynamic
   registerDynamicCommands(program, logLevel, playbookLogger);
+
+  // `pr act` joins the dynamic `pr` command; `catalyst pr <n>` still reconciles.
+  // @req FR:cli-pr-actions/run.@cli
+  const pr = program.commands.find((c) => c.name() === 'pr') ?? program.command('pr').description('Pull request commands');
+  pr
+    .command('act <number> <action>')
+    .description('Run one saved action (done, review, approve, autopilot, sweep) on a PR through the quality gates')
+    .option('--json', 'Output in compact JSON format')
+    .action(async (number: string, action: string, options: { json?: boolean }) => {
+      const parentOpts = program.opts();
+      await prActCommand(number, action, { quiet: parentOpts.quiet, json: parentOpts.json || options.json });
+    });
 
   // Show help if no command provided
   program.action(() => {

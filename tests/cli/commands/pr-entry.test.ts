@@ -18,5 +18,6 @@ describe('catalyst pr act registration', () => {
     await main(['pr', 'act', '--help']).catch(() => undefined);
     jest.restoreAllMocks();
     expect(help).toMatch(/Usage: catalyst pr act \[options\] <number> <action>/);
+    expect(help).toContain('--json');
   });
 });
