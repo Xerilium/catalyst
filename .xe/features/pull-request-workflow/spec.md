@@ -475,7 +475,6 @@ PR participants need each PR's labels and assignees to show its state and who ac
     > - @req FR:playbook-actions-git/github-pr-edit.dry-run.projected
 - **FR:reconcile.skip-merge** (P1): Playbook MUST NOT merge the PR when Skip-Merge is set
   - **FR:reconcile.skip-merge.sync** (P1): Playbook MUST still set labels and assignees when Skip-Merge is set
-  - Rationale: Agents that review or sweep a PR reconcile it for labels only; a merge there is a side effect nobody asked for
   > - @req FR:autopilot.skip-merge
 - **FR:reconcile.diagnostics** (P2): Playbook MUST write a diagnostics log of each run
   - The log holds the inputs, rule values, the rule that fired for each label, the checks left out, the changes, and the merge outcome
