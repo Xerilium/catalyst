@@ -60,56 +60,54 @@ None
 File properties read from the working tree unless marked base branch.
 
 - **FR:$config** (P2): **`CatalystConfig`** — every Catalyst setting
-  - `check` (`CheckConfig`)
-  - `labels` (`LabelsConfig`)
-  - `pull-requests` (`PullRequestsConfig`) — all base branch
-  - `traceability` (`TraceabilityConfig`)
-  - `env` (`EnvConfig`) — read from environment variables, never from the file
-- **FR:$config-check** (P3): **`CheckConfig`** — Settings for `catalyst check`
+  - `check` ((@req FR:$config-check))
+  - `labels` ((@req FR:$config-labels))
+  - `pull-requests` ((@req FR:$config-pull-requests)) — all base branch
+  - `traceability` ((@req FR:$config-traceability))
+  - `env` ((@req FR:$config-env)) — read from environment variables, never from the file
+- **FR:$config-check** (P3): **(@req FR:$config-check)** — Settings for `catalyst check`
   - `rules` (object) — rule ID or `{namespace}.*` to `error`, `warning`, or `disable`
     - Default: `{}`
-- **FR:$config-labels** (P3): **`LabelsConfig`** — Settings for the repository's label names
+- **FR:$config-labels** (P3): **(@req FR:$config-labels)** — Settings for the repository's label names
   - `style` (string) — Which label names Catalyst uses
     - Allowed: `key-value`, `simple`, `custom`. Default: empty, which uses the standard names.
   - `names` (object) — Label ID to the repository's label name
     - Default: `{}`
-- **FR:$config-pull-requests** (P2): **`PullRequestsConfig`** — Settings for pull request workflows
+- **FR:$config-pull-requests** (P2): **(@req FR:$config-pull-requests)** — Settings for pull request workflows
   - `long-lived-branches` (string[]) — Branches never deleted or retargeted
     - Default: `[]`
-  - `reconcile` (`ReconcileConfig`)
-  - `merge` (`MergeConfig`)
-- **FR:$config-reconcile** (P2): **`ReconcileConfig`** — Settings for pull request reconcile
+  - `reconcile` ((@req FR:$config-reconcile))
+  - `merge` ((@req FR:$config-merge))
+- **FR:$config-reconcile** (P2): **(@req FR:$config-reconcile)** — Settings for pull request reconcile
   - `skip-checks` (string[]) — Check names reconcile ignores
     - Default: `[]`
-- **FR:$config-merge** (P1): **`MergeConfig`** — Settings for Autopilot merges
+- **FR:$config-merge** (P1): **(@req FR:$config-merge)** — Settings for Autopilot merges
   - `never` (string[]) — `owner/repo` patterns, `*` wildcards, that Autopilot never merges
     - Default: `[]`
   - `approval-waiver-days` (object) — `owner/repo` pattern to days of inactivity that waive code-owner sign-off
     - Default: `{}`
   - `strict-check` (boolean) — Fail the Catalyst check gate on a warning
     - Default: `false`
-  - `checks` (string) — Where the merge gates read check results: `local` (a local CI pass comment) or `remote` (GitHub checks)
-    - Default: `local`; any other value is `local`. Set `remote` to gate on GitHub checks again.
-- **FR:$config-traceability** (P3): **`TraceabilityConfig`** — Settings for `catalyst traceability`
+- **FR:$config-traceability** (P3): **(@req FR:$config-traceability)** — Settings for `catalyst traceability`
   - `default` (object) — Project `code` and `test` modes
     - Default: `{}`
   - `features` (object) — Feature ID or `*` pattern to `code` and `test` modes
     - Default: `{}`
-  - `paths` (`PathsConfig`)
+  - `paths` ((@req FR:$config-paths))
   - `gitignore` (boolean) — Skip paths that `.gitignore` ignores
     - Default: `true`
   - `thresholds` (object) — Minimum `implementation` and `test` coverage
     - Validation: 0-100. Default: `{}`
   - `featureDirs` (string[]) — Folders that hold feature specs
     - Default: `[".xe/features/", ".xe/initiatives/"]`
-- **FR:$config-paths** (P3): **`PathsConfig`** — Paths that traceability scans
+- **FR:$config-paths** (P3): **(@req FR:$config-paths)** — Paths that traceability scans
   - `code` (string[]) — Source paths to scan
     - Default: `["src/"]`
   - `test` (string[]) — Test paths to scan
     - Default: `["tests/", "__tests__/", "test/", "**/*.test.*", "**/*.spec.*"]`
   - `exclude` (string[]) — Paths to skip
     - Default: `["**/node_modules/**", "**/dist/**", "**/build/**", "**/.git/**", "**/coverage/**"]`
-- **FR:$config-env** (P2): **`EnvConfig`** — Settings read from environment variables
+- **FR:$config-env** (P2): **(@req FR:$config-env)** — Settings read from environment variables
   - `CATALYST_ACP_COMMAND` (string) — Command that starts an ACP agent
     - Default: empty
   - `CATALYST_CHECKS_TOKEN` (string) — GitHub token for check runs
