@@ -44,7 +44,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - **FR:host.single** (P2): Shell MUST open at most one window per user session
 - **FR:host.bridge** (P1): Shell MUST give the page a bridge with one call, `open(url)`
   - **FR:host.bridge.allow** (P1): Bridge MUST open only `https://github.com/` addresses, in the default browser
-- **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos so that the page leaves out Autopilot there
+- **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos, where Autopilot is left out
   - **FR:host.focus.@http** (P2): Interface: `GET /api/focus` returns the repos as a JSON list
   > - @req FR:reactor/board-page/act.select.focus
 - **FR:host.badge** (P2): Shell MUST show the number in the window title `Reactor (n)` as the dock badge
