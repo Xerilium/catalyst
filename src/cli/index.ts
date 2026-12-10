@@ -18,6 +18,7 @@ import { traceabilityCommand } from './commands/traceability';
 import { depsCommand } from './commands/deps';
 import { indexCommand } from './commands/index';
 import { checkCommand } from './commands/check';
+import { prActCommand } from './commands/pr';
 import { registerDynamicCommands } from './commands/dynamic';
 import { formatError, getExitCode } from './utils/errors';
 import { generateBanner } from './utils/output';
@@ -166,6 +167,17 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
       if (parentOpts.quiet) {options.quiet = true;}
       if (parentOpts.json) {options.json = true;}
       await checkCommand(feature, options);
+    });
+
+  // PR command group
+  // @req FR:cli-pr-actions/run.@cli
+  const pr = program.command('pr').description('Pull request commands');
+  pr
+    .command('act <number> <action>')
+    .description('Run one saved action (done, review, approve, autopilot, sweep) on a PR through the quality gates')
+    .action(async (number: string, action: string) => {
+      const parentOpts = program.opts();
+      await prActCommand(number, action, { quiet: parentOpts.quiet, json: parentOpts.json });
     });
 
   // Register dynamic commands from cli-commands directory

@@ -18,6 +18,7 @@ const EXIT_CODES: Record<string, number> = {
   PlaybookNotFound: 1,
   PlaybookExecutionFailed: 1,
   TraceabilityAnalysisFailed: 1,
+  PrActionFailed: 1,
 
   // Usage errors (exit code 2)
   InvalidInput: 2,
