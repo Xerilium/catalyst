@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { groupKey, inScope } from '../src/board';
 import { buildQueue } from '../src/queue';
+import type { RowDetail } from '../src/schema';
 import type { SavedActions } from '../src/schema';
 import { HEAD, ctx, pr } from './helpers';
 
@@ -42,6 +44,46 @@ describe('groups', () => {
     expect(r.group).toBe('decision');
     expect(r.detail).toMatchObject({ context: 'c', problem: 'p', proposal: 'q', ask: 'Which?' });
   });
+  // @req FR:reactor/queue/groups.decision.ack
+  it('puts a PR here when the owner asked to answer and no report exists', () => {
+    const t = [{ resolved: false, lastAuthor: 'owner', lastBody: '🤖 [AI] 🧭 Which store?', comments: [{ author: 'owner', body: '🤖 [AI] 🧭 Which store?' }] }];
+    expect(groupOf(pr({ threads: t }))).toBe('decision');
+  });
+  // @req FR:reactor/queue/groups.decision.ai
+  it('leaves a PR out of decision when a report can decide it', () => {
+    const p = other({ requested: ['owner'], comments: [{ author: 'owner', body: '🤖 [AI] 🧭 Which store?' }] });
+    expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'approve', state: 'x' }) }))).toBe('approval');
+  });
+  // @req FR:reactor/queue/groups.decision.fields
+  // @req FR:reactor/queue/groups.decision.items
+  // @req FR:reactor/queue/overlay.fields.words
+  it('caps the decision fields and items at their word limits', () => {
+    const p = other({ requested: ['owner'] });
+    const long = Array.from({ length: 30 }, (_, i) => `w${i}`).join(' ');
+    const d = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: long, problem: long, proposal: long, items: [long] }) }), none).rows[0]!.detail!;
+    for (const f of [d.context, d.problem, d.proposal]) expect(f!.replace('…', '').trim().split(/\s+/).length).toBeLessThanOrEqual(20);
+    expect(d.items![0]!.replace('…', '').trim().split(/\s+/).length).toBeLessThanOrEqual(10);
+  });
+  // @req FR:reactor/queue/groups.review.blocker
+  it('carries the blocker of a review PR in under 20 words', () => {
+    const p = other({ requested: ['owner'] });
+    const long = Array.from({ length: 30 }, (_, i) => `w${i}`).join(' ');
+    const d = buildQueue([p], ctx({ reports: rep(p, { verdict: 'changes', state: 'x', blocker: long }) }), none).rows[0]!.detail!;
+    expect(d.blocker!.replace('…', '').trim().split(/\s+/).length).toBeLessThanOrEqual(20);
+  });
+  // @req FR:reactor/queue/overlay.input
+  // @req FR:reactor/queue/overlay.head
+  it('ignores a report whose head is not the current head', () => {
+    const p = other({ requested: ['owner'] });
+    const stale = new Map([[p.url.toLowerCase(), { owner: 'none', headSha: 'ffffff0', state: 'x', verdict: 'approve' }]]);
+    expect(groupOf(p, ctx({ reports: stale }))).toBe('review');
+  });
+  // @req FR:reactor/queue/groups.review.eta
+  it('carries the ETA of a review PR until a verdict exists', () => {
+    const p = other({ requested: ['owner'] });
+    expect(buildQueue([p], ctx({ reports: rep(p, { state: 'x', eta: 'Dec 6 14:30' }) }), none).rows[0]?.detail?.eta).toBe('Dec 6 14:30');
+    expect(buildQueue([p], ctx({ reports: rep(p, { state: 'x', eta: 'Dec 6 14:30', verdict: 'changes' }) }), none).rows[0]?.detail?.eta).toBeUndefined();
+  });
   // @req FR:reactor/queue/overlay.answered
   it('drops the decision ask of an answered report', () => {
     const p = other({ requested: ['owner'] });
@@ -75,6 +117,12 @@ describe('scope', () => {
     expect(buildQueue([pr()], c, none).rows).toHaveLength(1);
     expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'COMMENTED' }] })], c, none).rows).toHaveLength(1);
   });
+  // @req FR:reactor/queue/mine.focus.sweep
+  it('keeps a focus repo PR that a report record names', () => {
+    const p = other({ requested: ['owner'] });
+    expect(inScope(p, ctx({ policy: { focus: ['acme/app'] } }))).toBe(false);
+    expect(inScope(p, ctx({ policy: { focus: ['acme/app'] }, reports: rep(p, { state: 'x' }) }))).toBe(true);
+  });
   // @req FR:reactor/queue/rows.emoji
   it('carries the repo emoji, the repo entry before the owner entry', () => {
     expect(buildQueue([pr()], ctx({ policy: { emoji: { acme: '🧊', 'acme/app': '🔥' } } }), none).rows[0]?.detail?.emoji).toBe('🔥');
@@ -91,6 +139,7 @@ describe('scope', () => {
     expect(buildQueue([p], ctx({ reports: old }), none).rows[0]?.detail?.agent).toBe('https://claude.ai/s/old');
   });
   // @req FR:reactor/queue/mine.ignored
+  // @req FR:reactor/queue/rows.ignored
   it('marks a PR in an ignore repo', () => expect(buildQueue([pr()], ctx({ policy: { ignore: ['acme/app'] } }), none).rows[0]?.detail?.ignored).toBe(true));
 });
 
@@ -124,6 +173,33 @@ describe('saved actions', () => {
   it('ignores an expired snooze', () => {
     const p = pr();
     expect(groupOf(p, ctx(), { actions: [{ key: key(p), kind: 'snooze', at: '2026-11-01T09:00:00Z', until: '2026-11-02T00:00:00Z' }], comments: [] })).toBe('autopilot');
+  });
+});
+
+describe('group keys', () => {
+  const d = (o: Partial<RowDetail>) => o as RowDetail;
+  const s0 = { snoozed: false };
+  const p = pr();
+  // @req FR:reactor/queue/groups.approval.sort
+  // @req FR:reactor/queue/groups.review.sort
+  it('sorts approval and review by fewest changed lines', () => {
+    for (const g of ['approval', 'review'] as const) expect(groupKey(g, p, d({ lines: 3 }), s0)[0]).toBeLessThan(groupKey(g, p, d({ lines: 9 }), s0)[0]!);
+  });
+  // @req FR:reactor/queue/groups.live.sort
+  it('sorts live by running server, then fewest lines', () => {
+    expect(groupKey('live', p, d({ server: 'http://x', lines: 99 }), s0)).toEqual([0, 99]);
+    expect(groupKey('live', p, d({ lines: 1 }), s0)).toEqual([1, 1]);
+  });
+  // @req FR:reactor/queue/groups.autopilot-approved.sort
+  // @req FR:reactor/queue/groups.autopilot.sort
+  it('sorts the Autopilot groups by fewest .xe/ lines', () => {
+    for (const g of ['autopilot', 'autopilot-approved'] as const) expect(groupKey(g, p, d({ xeLines: 2 }), s0)[0]).toBeLessThan(groupKey(g, p, d({ xeLines: 8 }), s0)[0]!);
+  });
+  // @req FR:reactor/queue/groups.sweep.sort
+  // @req FR:reactor/queue/groups.autopilot-review.sort
+  it('sorts the sweep and review groups by oldest update', () => {
+    const old = pr({ updatedAt: '2026-11-01T00:00:00Z' }), fresh = pr({ updatedAt: '2026-11-10T00:00:00Z' });
+    for (const g of ['sweep', 'autopilot-review'] as const) expect(groupKey(g, old, d({}), s0)[0]).toBeLessThan(groupKey(g, fresh, d({}), s0)[0]!);
   });
 });
 

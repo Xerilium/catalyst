@@ -83,6 +83,8 @@ export function parseEmoji(s: string): Record<string, string> {
  * @req FR:reactor/queue/policy.defaults.prefixes
  * @req FR:reactor/queue/policy.projects
  * @req FR:reactor/queue/policy.defaults
+ * @req FR:reactor/queue/policy.focus
+ * @req FR:reactor/queue/policy.ignore
  */
 export function policyFromConfig(): PrPolicy {
   const d = DEFAULT_POLICY;

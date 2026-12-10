@@ -37,6 +37,15 @@ describe('policyFromConfig', () => {
   it('parses projects in order', () => expect(parseProjects('A=x;B=y').map((p) => p.name)).toEqual(['A', 'B']));
 });
 
+describe('focus and ignore policy', () => {
+  // @req FR:reactor/queue/policy.focus
+  // @req FR:reactor/queue/policy.ignore
+  it('takes the focus and ignore repos from queue.focus and queue.ignore', () => {
+    Config.load([{ 'queue.focus': 'a/b, c/d', 'queue.ignore': 'e/f' }]);
+    expect(policyFromConfig()).toMatchObject({ focus: ['a/b', 'c/d'], ignore: ['e/f'] });
+  });
+});
+
 describe('emoji policy', () => {
   // @req FR:reactor/queue/policy.emoji
   it('parses queue.emoji as owner/repo=emoji pairs', () => {

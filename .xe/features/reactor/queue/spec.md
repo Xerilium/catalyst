@@ -125,6 +125,7 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
     - A bare `#n` names no repo and matches nothing
 - **FR:mine.focus** (P1): Queue MUST keep a PR in a `queue.focus` repo only when the owner wrote or reviewed it
   - **FR:mine.focus.sweep** (P2): Queue MUST also keep a focus-repo PR that the sweep tracks
+    - The sweep tracks a PR when a report record names it
 - **FR:mine.ignored** (P2): Queue MUST keep a PR in a `queue.ignore` repo and mark it `ignored`
 - **FR:mine.others** (P1): Queue MUST drop another person's draft, and another person's PR the owner approved
 - **FR:mine.state** (P1): Queue MUST name the holder of each PR as `me`, `reviewer`, `ci`, `runner`, or `none`

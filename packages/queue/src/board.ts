@@ -9,6 +9,10 @@ const norm = (s: string) => s.replace(/[\p{Extended_Pictographic}︎️‍]/gu, 
 const label = (pr: QueueFacts, l: string) => pr.labels.some((x) => norm(x) === norm(l));
 export const keyOf = (pr: Pick<QueueFacts, 'repo' | 'number'>) => `${pr.repo}#${pr.number}`;
 const inList = (list: string[], repo: string) => list.some((e) => same(e, repo));
+/**
+ * The report of a PR, only when it covers the current head.
+ * @req FR:reactor/queue/overlay.head
+ */
 const reportOf = (pr: QueueFacts, ctx: RuleCtx): PrReport | undefined => {
   const r = ctx.reports?.get(pr.url.toLowerCase());
   return r && r.headSha && pr.headOid && (pr.headOid.toLowerCase().startsWith(r.headSha.toLowerCase()) || r.headSha.toLowerCase().startsWith(pr.headOid.toLowerCase())) ? r : undefined;
@@ -34,6 +38,7 @@ export function savedFor(pr: QueueFacts, saved: SavedActions, now: Date): SavedF
  * True when the owner's concern includes the PR, and the policy does not drop it.
  * @req FR:reactor/queue/mine.others
  * @req FR:reactor/queue/mine.focus
+ * @req FR:reactor/queue/mine.focus.sweep
  * @req FR:reactor/queue/mine.scope
  */
 export function inScope(pr: QueueFacts, ctx: RuleCtx): boolean {
@@ -42,7 +47,7 @@ export function inScope(pr: QueueFacts, ctx: RuleCtx): boolean {
   if (p.exclude.some((e) => [`${pr.repo}#${pr.number}`.toLowerCase(), pr.url.toLowerCase()].includes(e.trim().toLowerCase()))) return false;
   const mine = same(pr.author, user);
   if (!mine && (pr.draft || approvedByMe(pr, user))) return false;
-  if (inList(p.focus, pr.repo) && !mine && !pr.reviews.some((r) => same(r.author, user))) return false;
+  if (inList(p.focus, pr.repo) && !mine && !pr.reviews.some((r) => same(r.author, user)) && !ctx.reports?.has(pr.url.toLowerCase())) return false;
   return true;
 }
 
@@ -70,6 +75,7 @@ const FORCED: Record<string, GroupId> = { decision: 'decision', review: 'review'
  * @req FR:reactor/queue/groups.approved
  * @req FR:reactor/queue/overlay.group
  * @req FR:reactor/queue/overlay.answered
+ * @req FR:reactor/queue/groups.holder.fallback
  */
 export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId {
   const p = ctx.policy;
@@ -140,6 +146,9 @@ const some = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.e
  * @req FR:reactor/queue/groups.live.server
  * @req FR:reactor/queue/groups.live.steps
  * @req FR:reactor/queue/rows.emoji
+ * @req FR:reactor/queue/rows.ignored
+ * @req FR:reactor/queue/mine.ignored
+ * @req FR:reactor/queue/groups.review.eta
  * @req FR:reactor/queue/rows.agent
  * @req FR:reactor/queue/rows.agent.source
  * @req FR:reactor/queue/rows.agent.source.head

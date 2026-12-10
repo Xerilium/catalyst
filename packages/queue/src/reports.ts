@@ -38,6 +38,7 @@ function parseRecord(v: unknown): PrReport | undefined {
  * Reports by lowercase PR url.
  * @req FR:reactor/queue/mine.state.report
  * @req FR:reactor/queue/rows.agent.source
+ * @req FR:reactor/queue/overlay.input
  */
 export function parseReports(file: unknown): Map<string, PrReport> {
   const out = new Map<string, PrReport>();
