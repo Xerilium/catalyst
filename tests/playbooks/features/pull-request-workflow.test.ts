@@ -65,7 +65,9 @@ describe("Pull Request Workflow", () => {
         "utf-8",
       );
       expect(content).toMatch(/Clean at \{head-sha\}[\s\S]*headRefOid/);
-      expect(content).toMatch(/Skip only its review pass: the Title pass still runs/);
+      expect(content).toMatch(
+        /Skip the review pass for PRs[\s\S]*The Title pass still runs/,
+      );
     });
 
     /** @req FR:pull-request-workflow/review.analyze.spec-form */
