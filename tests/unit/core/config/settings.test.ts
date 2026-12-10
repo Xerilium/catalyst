@@ -393,7 +393,6 @@ describe("config object definition", () => {
     expect(Object.keys(defaults.env)).not.toContain("CATALYST_RUNS_ON");
   });
 
-  // @req FR:config-settings/$config-check
   // @req FR:config-settings/$config
   it("$config autonomy defaults to false", () =>
     expect(defaults.autonomy).toBe(false));
@@ -402,19 +401,13 @@ describe("config object definition", () => {
   it("$config-check", () => expect(defaults.check.rules).toEqual({}));
 
   // @req FR:config-settings/$config-labels
-  // @req FR:config-settings/$config-labels
-  // @req FR:config-settings/$config-labels
   it("$config-labels", () => {
     expect(defaults.labels.style).toBe("");
     expect(defaults.labels.names).toEqual({});
   });
 
   // @req FR:config-settings/$config-pull-requests
-  // @req FR:config-settings/$config-pull-requests
   // @req FR:config-settings/$config-reconcile
-  // @req FR:config-settings/$config-merge
-  // @req FR:config-settings/$config-merge
-  // @req FR:config-settings/$config-merge
   // @req FR:config-settings/$config-merge
   it("$config-pull-requests", () => {
     const pr = defaults.pullRequests;
@@ -428,9 +421,6 @@ describe("config object definition", () => {
 
   // @req FR:config-settings/$config-traceability
   // @req FR:config-settings/$config-trace-modes
-  // @req FR:config-settings/$config-trace-modes
-  // @req FR:config-settings/$config-paths
-  // @req FR:config-settings/$config-paths
   // @req FR:config-settings/$config-paths
   // @req FR:config-settings/$config-traceability
   // @req FR:config-settings/$config-thresholds
@@ -459,8 +449,6 @@ describe("config object definition", () => {
     expect(t.featureDirs).toEqual([".xe/features/", ".xe/initiatives/"]);
   });
 
-  // @req FR:config-settings/$config-env
-  // @req FR:config-settings/$config-env
   // @req FR:config-settings/$config-env
   it("$config-env", () => {
     expect(defaults.env.CATALYST_ACP_COMMAND).toBe("");
