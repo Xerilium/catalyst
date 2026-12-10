@@ -161,6 +161,11 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - Latest: the earliest-due milestone not yet past that has open PRs; a PR with no milestone is latest when its repo has no such milestone
 - **FR:rows.agent** (P3): Row MUST carry the link of the session that owns the PR
   - Prefer an open session over an archived one
+  - **FR:rows.agent.source** (P3): Queue MUST take the sessions of a PR from the `sessions` list of its report record, each `{url, archived?}`
+  - **FR:rows.agent.source.head** (P3): Queue MUST carry the link even when the report names another head
+- **FR:rows.emoji** (P3): Row MUST carry the emoji that policy `queue.emoji` sets for its repo
+  - `queue.emoji` is `owner/repo=emoji;owner=emoji`; the repo entry wins over the owner entry
+  - A row with no entry carries none; the page picks a fixed emoji from the repo name
 - **FR:rows.ignored** (P2): Row MUST carry the `ignored` mark from `FR:mine.ignored`
 
 ### FR:overlay: Read what the AI found
@@ -205,6 +210,7 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
 - **FR:policy.projects** (P2): Policy MUST group repos into named, ordered projects
 - **FR:policy.focus** (P2): Policy MUST take the repos for `FR:mine.focus` from `queue.focus`
 - **FR:policy.ignore** (P2): Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
+- **FR:policy.emoji** (P3): Policy MUST take the repo emoji for `FR:rows.emoji` from `queue.emoji`
 
 ## Data Model
 

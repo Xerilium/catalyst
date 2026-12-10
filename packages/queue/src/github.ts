@@ -320,16 +320,20 @@ export class GitHub {
   }
 }
 
+/** The search qualifier of an owners entry: `repo:` for `owner/repo`, else `user:`. */
+const qualifier = (o: string): string => (o.includes('/') ? `repo:${o}` : `user:${o}`);
+
 /**
  * Queries for the owner's concern: authored, review-requested, and every PR in the owners' repos.
  * @req FR:reactor/github-connection/read.light.scope
+ * @req FR:reactor/github-connection/read.light.scope.repo
  */
 export const queriesFor = (user: string, owners: string[]): string[] => {
-  const scope = owners.map((o) => ` user:${o}`).join('');
+  const scope = owners.map((o) => ` ${qualifier(o)}`).join('');
   return [
     `is:pr is:open author:${user} archived:false${scope}`,
     `is:pr is:open review-requested:${user} archived:false${scope}`,
-    ...(owners.length ? owners : [user]).map((o) => `is:pr is:open user:${o} archived:false`),
+    ...(owners.length ? owners : [user]).map((o) => `is:pr is:open ${qualifier(o)} archived:false`),
   ];
 };
 

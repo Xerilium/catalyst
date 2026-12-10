@@ -37,6 +37,14 @@ describe('policyFromConfig', () => {
   it('parses projects in order', () => expect(parseProjects('A=x;B=y').map((p) => p.name)).toEqual(['A', 'B']));
 });
 
+describe('emoji policy', () => {
+  // @req FR:reactor/queue/policy.emoji
+  it('parses queue.emoji as owner/repo=emoji pairs', () => {
+    Config.load([{ 'queue.emoji': 'a/b=🧊; c=🔥' }]);
+    expect(policyFromConfig().emoji).toEqual({ 'a/b': '🧊', c: '🔥' });
+  });
+});
+
 describe('defaults name no owner', () => {
   it('source never names an org, product, or person from the policy values', () => {
     const dir = join(__dirname, '..', 'src');

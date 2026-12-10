@@ -76,5 +76,10 @@ describe('parseReports', () => {
     expect([...m.keys()]).toEqual(['https://github.com/o/r/pull/1']);
     expect(m.get('https://github.com/o/r/pull/1')).toMatchObject({ owner: 'me', blocker: 'Pick', headSha: 'abc1234' });
   });
+  // @req FR:reactor/queue/rows.agent.source
+  it('keeps session links that are https and drops the rest', () => {
+    const m = parseReports({ records: { 'o/r#1': { state: 's', sessions: [{ url: 'https://claude.ai/s/1', archived: true }, { url: 'javascript:x' }, { url: 5 }, 'x'] } } });
+    expect(m.get('https://github.com/o/r/pull/1')?.sessions).toEqual([{ url: 'https://claude.ai/s/1', archived: true }]);
+  });
   it('reads nothing from garbage', () => expect(parseReports('x').size).toBe(0));
 });

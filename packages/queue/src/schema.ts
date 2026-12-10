@@ -58,6 +58,8 @@ export interface PrReport {
   group?: string;
   /** The owner answered the ask. @req FR:reactor/queue/overlay.answered */
   answered?: boolean;
+  /** The agent sessions of the PR. @req FR:reactor/queue/rows.agent.source */
+  sessions?: { url: string; archived?: boolean }[];
 }
 
 export interface PrState { owner: Owner; login?: string; blocker: string; link: string; stalled: boolean; source: 'report' | 'rule'; /** The attention label with no written ask. */ noAsk?: boolean }
@@ -101,6 +103,8 @@ export interface RowDetail {
   milestone?: { name: string; dueOn?: string };
   latest?: boolean; ignored?: boolean;
   agent?: string;
+  /** The emoji policy sets for the repo. @req FR:reactor/queue/rows.emoji */
+  emoji?: string;
   verdict?: string; why?: string; blocker?: string; items?: string[];
   context?: string; problem?: string; proposal?: string; ask?: string;
   steps?: string[]; server?: string; holder?: string; eta?: string;

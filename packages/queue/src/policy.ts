@@ -22,6 +22,8 @@ export interface PrPolicy {
   focus: string[];
   /** Repos (`owner/repo`) whose PRs are kept and marked ignored. @req FR:reactor/queue/policy.ignore */
   ignore: string[];
+  /** Repo emoji by `owner/repo` or `owner`. @req FR:reactor/queue/policy.emoji */
+  emoji: Record<string, string>;
   /** Order is the project order; the first match names the project. */
   projects: Project[];
   /** Repos (`name` only) that sort first within their project. */
@@ -46,6 +48,7 @@ export const DEFAULT_POLICY: PrPolicy = {
   labels: { autopilot: 'Status: 🤖 Autopilot', wip: 'Status: 🚧 WIP', paused: 'Status: ⏸️ Paused' },
   focus: [],
   ignore: [],
+  emoji: {},
   projects: [],
   firstRepos: [],
   reportsFile: '',
@@ -63,6 +66,14 @@ export function parseProjects(s: string): Project[] {
     const name = (head ?? '').trim();
     return name ? [{ name, match: tail.split('|').map((x) => x.trim()).filter(Boolean) }] : [];
   });
+}
+
+/**
+ * `owner/repo=emoji;owner=emoji`.
+ * @req FR:reactor/queue/policy.emoji
+ */
+export function parseEmoji(s: string): Record<string, string> {
+  return Object.fromEntries(s.split(/[;,]/).flatMap((e) => { const [k = '', v = ''] = e.split('='); return k.trim() && v.trim() ? [[k.trim().toLowerCase(), v.trim()]] : []; }));
 }
 
 /**
@@ -89,6 +100,7 @@ export function policyFromConfig(): PrPolicy {
     labels: { autopilot: str('queue.label.autopilot', d.labels.autopilot), wip: str('queue.label.wip', d.labels.wip), paused: str('queue.label.paused', d.labels.paused) },
     focus: csv('queue.focus', d.focus),
     ignore: csv('queue.ignore', d.ignore),
+    emoji: Config.get('queue.emoji') ? parseEmoji(Config.get('queue.emoji')) : d.emoji,
     projects: Config.get('queue.projects') ? parseProjects(Config.get('queue.projects')) : d.projects,
     firstRepos: csv('queue.first-repos', d.firstRepos),
     reportsFile: str('queue.reports-file', d.reportsFile),

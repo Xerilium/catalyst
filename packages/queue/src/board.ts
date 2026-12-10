@@ -16,6 +16,9 @@ const reportOf = (pr: QueueFacts, ctx: RuleCtx): PrReport | undefined => {
 const startedThread = (pr: QueueFacts, user: string) => (pr.threads ?? []).some((t) => !t.resolved && same(t.comments?.[0]?.author ?? '', user));
 const startedAny = (pr: QueueFacts, user: string) => (pr.threads ?? []).some((t) => same(t.comments?.[0]?.author ?? '', user));
 
+/** The session link of a report: an open session before an archived one. */
+const agentOf = (r: PrReport | undefined): string | undefined => (r?.sessions?.find((x) => !x.archived) ?? r?.sessions?.[0])?.url;
+
 /** The action the saved state puts on a PR, with the snooze already expired. */
 export interface SavedFor { action?: PrAction; comment?: { text: string; at: string }; snoozed: boolean }
 /** @req FR:reactor/queue/list.input */
@@ -136,6 +139,10 @@ const some = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.e
  * @req FR:reactor/queue/groups.review.blocker
  * @req FR:reactor/queue/groups.live.server
  * @req FR:reactor/queue/groups.live.steps
+ * @req FR:reactor/queue/rows.emoji
+ * @req FR:reactor/queue/rows.agent
+ * @req FR:reactor/queue/rows.agent.source
+ * @req FR:reactor/queue/rows.agent.source.head
  */
 export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedFor): RowDetail {
   const r = reportOf(pr, ctx);
@@ -146,6 +153,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
     ...parseTitle(pr.title),
     ...some({
       author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), updatedAt: pr.updatedAt, wipAt: pr.wipAt,
+      emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: agentOf(ctx.reports?.get(pr.url.toLowerCase())),
       milestone: pr.milestone, ignored: inList(ctx.policy.ignore, pr.repo) ? true : undefined,
       verdict: r?.verdict, why: cut(r?.why, 19), blocker,
       items: r?.items?.map((i) => words(i, 9)),

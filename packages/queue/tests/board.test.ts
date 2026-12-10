@@ -75,6 +75,21 @@ describe('scope', () => {
     expect(buildQueue([pr()], c, none).rows).toHaveLength(1);
     expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'COMMENTED' }] })], c, none).rows).toHaveLength(1);
   });
+  // @req FR:reactor/queue/rows.emoji
+  it('carries the repo emoji, the repo entry before the owner entry', () => {
+    expect(buildQueue([pr()], ctx({ policy: { emoji: { acme: '🧊', 'acme/app': '🔥' } } }), none).rows[0]?.detail?.emoji).toBe('🔥');
+    expect(buildQueue([pr()], ctx({ policy: { emoji: { acme: '🧊' } } }), none).rows[0]?.detail?.emoji).toBe('🧊');
+    expect(buildQueue([pr()], ctx(), none).rows[0]?.detail?.emoji).toBeUndefined();
+  });
+  // @req FR:reactor/queue/rows.agent.source
+  // @req FR:reactor/queue/rows.agent.source.head
+  it('carries the open session link of the report, even for another head', () => {
+    const p = pr();
+    const reports = new Map([[p.url.toLowerCase(), { state: 's', owner: 'none', headSha: 'ffffff0', sessions: [{ url: 'https://claude.ai/s/old', archived: true }, { url: 'https://claude.ai/s/new' }] }]]);
+    expect(buildQueue([p], ctx({ reports }), none).rows[0]?.detail?.agent).toBe('https://claude.ai/s/new');
+    const old = new Map([[p.url.toLowerCase(), { state: 's', owner: 'none', sessions: [{ url: 'https://claude.ai/s/old', archived: true }] }]]);
+    expect(buildQueue([p], ctx({ reports: old }), none).rows[0]?.detail?.agent).toBe('https://claude.ai/s/old');
+  });
   // @req FR:reactor/queue/mine.ignored
   it('marks a PR in an ignore repo', () => expect(buildQueue([pr()], ctx({ policy: { ignore: ['acme/app'] } }), none).rows[0]?.detail?.ignored).toBe(true));
 });

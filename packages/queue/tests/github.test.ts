@@ -125,6 +125,14 @@ describe('readFacts', () => {
     expect(queriesFor('me', ['a', 'b'])).toHaveLength(4);
     expect(queriesFor('me', [])[2]).toContain('user:me');
   });
+  // @req FR:reactor/github-connection/read.light.scope.repo
+  it('searches an owner/repo entry with repo: and an owner with user:', () => {
+    const qs = queriesFor('me', ['a', 'b/c']);
+    expect(qs[0]).toContain(' user:a repo:b/c');
+    expect(qs[3]).toContain('repo:b/c');
+    expect(qs[3]).not.toContain('user:b/c');
+    expect(qs[2]).toContain('user:a');
+  });
 });
 
 const hdr = (h: Record<string, string>) => ({ get: (n: string) => h[n.toLowerCase()] ?? null });

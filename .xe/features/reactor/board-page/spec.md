@@ -41,6 +41,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - Details chevron
   - **FR:open.rows.link** (P1): Page MUST make the PR number a link to the PR
   - **FR:open.rows.agent** (P3): Page MUST make the owner agent a link to its session, empty when none
+  - **FR:open.rows.emoji** (P3): Page MUST show the repo emoji the row carries, else a fixed emoji from the repo name
   - **FR:open.rows.cap** (P2): Row MUST cut the feature and subject to fit and show the full text on hover
   - **FR:open.rows.extras** (P2): Row MUST show the extras of its group:
     - Lines changed, or `.xe/` lines in the Autopilot approval groups
