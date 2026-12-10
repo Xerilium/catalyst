@@ -26,8 +26,23 @@ const conditionalDescribe = distExists ? describe : describe.skip;
 
 const CATALYST_SECTION = "# Catalyst commands\n";
 
+/**
+ * A dir holding only `node`. node's own dir can't go on PATH: a global npm
+ * install of Claude Code puts `claude` right beside node.
+ */
+function nodeOnlyBin(): string {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "catalyst-node-bin-"));
+  try {
+    fs.symlinkSync(process.execPath, path.join(bin, path.basename(process.execPath)));
+    return bin;
+  } catch {
+    // Symlinks can need privileges (Windows): fall back to node's own dir
+    return path.dirname(process.execPath);
+  }
+}
+
 /** PATH with node but without any claude CLI. */
-const NO_CLAUDE_PATH = [path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter);
+const NO_CLAUDE_PATH = [nodeOnlyBin(), "/usr/bin", "/bin"].join(path.delimiter);
 
 function runInit(cwd: string, args = "", env: NodeJS.ProcessEnv = {}): {
   stdout: string;

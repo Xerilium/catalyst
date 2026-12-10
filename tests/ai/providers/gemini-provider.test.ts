@@ -576,8 +576,15 @@ describe('GeminiProvider', () => {
       abortController.abort();
 
       const request = createRequest({ abortSignal: abortController.signal });
+      const clearSpy = jest.spyOn(global, 'clearTimeout');
 
-      await expect(provider.execute(request)).rejects.toThrow('cancelled');
+      try {
+        await expect(provider.execute(request)).rejects.toThrow('cancelled');
+        // The inactivity timer must not outlive the call
+        expect(clearSpy).toHaveBeenCalled();
+      } finally {
+        clearSpy.mockRestore();
+      }
     });
   });
 });

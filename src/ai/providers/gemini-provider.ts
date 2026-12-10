@@ -132,6 +132,8 @@ export class GeminiProvider implements AIProvider {
       });
 
       if (request.abortSignal.aborted) {
+        // Clear the timer, or its rejection fires later with nothing listening
+        if (timeoutId) {clearTimeout(timeoutId);}
         throw new CatalystError(
           'Gemini request was cancelled',
           'AIProviderCancelled',
