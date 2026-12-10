@@ -28,7 +28,7 @@ describe("Pull Request Workflow", () => {
     it("should reproduce each blocker before the verdict", async () => {
       const content = await readFile(playbookPath, "utf-8");
       expect(content).toMatch(
-        /Reproduce every blocker[^\n]*drop a blocker that does not reproduce/,
+        /Reproduce each blocker[^\n]*Drop each blocker that does not reproduce/,
       );
     });
 
@@ -292,7 +292,7 @@ describe("Pull Request Workflow", () => {
     it("should verify findings before classifying them", async () => {
       const content = await readFile(playbookPath, "utf-8");
       expect(content).toMatch(
-        /Verify each finding against the real code before classifying it\. Drop any you cannot reproduce/,
+        /check it against the real code\. Drop each finding you cannot reproduce/,
       );
     });
 
