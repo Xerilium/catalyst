@@ -22,6 +22,7 @@ Developer needs every Catalyst setting in one typed object so that features read
 
 - **FR:config.@json** (P2): Interface: `.xe/config/catalyst.json` at the project root
   - A property path is the dotted path to its value; `pull-requests.merge.never` is `{ "pull-requests": { "merge": { "never": [...] } } }`
+  - Property names are kebab-case (`pull-requests`, `skip-checks`); kebab-case is valid JSON, and renaming would break existing configs
 - **FR:config.@env** (P2): Interface: process environment variables named `CATALYST_*`
 - **FR:config.@api** (P2): Interface: `Config`, `createConfig(text?, env?)`, and `loadConfig(projectRoot, env?)` from `src/core/config`
 - **FR:config.input** (P2):
