@@ -74,3 +74,19 @@
 **Evidence**:
 
 - https://github.com/Xerilium/catalyst/pull/362 — review asks for camelCase and a better name than `never`
+
+## Lower-case enum values
+
+**Decision**: Enum values in settings are lower case (`error`, `warning`, `disable`, `key-value`, `simple`, `custom`). Property names stay camelCase.
+
+**Date**: 2026-12-09
+
+**Why**: Every spec's `traceability` frontmatter already uses these values. Pascal case would change every spec in every repo. JavaScript config tools also use lower-case values (ESLint `"error"`, tsconfig `"commonjs"`).
+
+**Rejected**:
+
+- **Pascal-case enums**: Rewrites all spec frontmatter, and breaks existing configs.
+
+**Evidence**:
+
+- https://github.com/Xerilium/catalyst/pull/362 — review asks about enum casing
