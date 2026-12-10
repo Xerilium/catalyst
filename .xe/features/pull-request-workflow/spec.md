@@ -197,9 +197,8 @@ AI Agent needs to iterate review and update cycles without supervision so that a
 - **FR:loop.lifecycle** (P1): Command MUST reconcile the PR's labels and assignees before the summary
   > - @req FR:reconcile
 - **FR:loop.label** (P1): Command MUST remove the Needs PR Loop label unless the loop ended blocked
-  - Rationale: A blocked PR stays unmergeable.
   > - @req FR:repo-labels/catalog.needs-pr-loop
-  - **FR:loop.label.reconcile** (P1): Command MUST run `catalyst pr` again after removing the label
+  - **FR:loop.label.reconcile** (P1): Command MUST run `catalyst pr --skip-merge` again after removing the label
 - **FR:loop.output** (P1): Terminal summary — TLDR, not verbose:
   - Per-round findings by severity with resolution
   - Aggregate totals: feedback applied, bugs fixed, improvements made
