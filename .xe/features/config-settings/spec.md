@@ -60,11 +60,11 @@ None
 File properties read from the working tree unless marked base branch.
 
 - **FR:$config** (P2): **`CatalystConfig`** — every Catalyst setting
-  - `check` ((@req FR:$config-check))
-  - `labels` ((@req FR:$config-labels))
-  - `pull-requests` ((@req FR:$config-pull-requests)) — all base branch
-  - `traceability` ((@req FR:$config-traceability))
-  - `env` ((@req FR:$config-env)) — read from environment variables, never from the file
+  - `check` (@req FR:$config-check)
+  - `labels` (@req FR:$config-labels)
+  - `pull-requests` (@req FR:$config-pull-requests) — all base branch
+  - `traceability` (@req FR:$config-traceability)
+  - `env` (@req FR:$config-env) — read from environment variables, never from the file
 - **FR:$config-check** (P3): **(@req FR:$config-check)** — Settings for `catalyst check`
   - `rules` (object) — rule ID or `{namespace}.*` to `error`, `warning`, or `disable`
     - Default: `{}`
@@ -76,8 +76,8 @@ File properties read from the working tree unless marked base branch.
 - **FR:$config-pull-requests** (P2): **(@req FR:$config-pull-requests)** — Settings for pull request workflows
   - `long-lived-branches` (string[]) — Branches never deleted or retargeted
     - Default: `[]`
-  - `reconcile` ((@req FR:$config-reconcile))
-  - `merge` ((@req FR:$config-merge))
+  - `reconcile` (@req FR:$config-reconcile)
+  - `merge` (@req FR:$config-merge)
 - **FR:$config-reconcile** (P2): **(@req FR:$config-reconcile)** — Settings for pull request reconcile
   - `skip-checks` (string[]) — Check names reconcile ignores
     - Default: `[]`
@@ -93,7 +93,7 @@ File properties read from the working tree unless marked base branch.
     - Default: `{}`
   - `features` (object) — Feature ID or `*` pattern to `code` and `test` modes
     - Default: `{}`
-  - `paths` ((@req FR:$config-paths))
+  - `paths` (@req FR:$config-paths)
   - `gitignore` (boolean) — Skip paths that `.gitignore` ignores
     - Default: `true`
   - `thresholds` (object) — Minimum `implementation` and `test` coverage
