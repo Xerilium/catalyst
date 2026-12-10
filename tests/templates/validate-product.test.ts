@@ -175,7 +175,10 @@ describe("product.md template validation", () => {
 
   // Team section body (up to the next H2).
   const teamSection = (text: string): string =>
-    text.split(/^## Team\n/m)[1]?.split(/^## /m)[0] || "";
+    text.split(/^## Team\r?\n/m)[1]?.split(/^## /m)[0] || "";
+  // Split a Team section on a bold block label (tolerates colon placement and spacing).
+  const block = (team: string, label: string): string[] =>
+    team.split(new RegExp("^\\s*\\*\\*" + label + "\\s*:?\\s*\\*\\*:?", "m"));
   const agentNames = (): string[] =>
     fs
       .readdirSync(path.join(__dirname, "../../src/resources/ai-plugin/agents"))
@@ -202,7 +205,7 @@ describe("product.md template validation", () => {
   // @req FR:product-context/product.team.leads
   describe("FR:product.team.leads: Team leads", () => {
     it("should list the leadership roles as humans", () => {
-      const leads = teamSection(content).split("**AI agents:**")[0];
+      const leads = block(teamSection(content), "AI agents")[0];
       expect(leads).toMatch(/Product Manager/);
       expect(leads).toMatch(/Architect/);
       expect(leads).toMatch(/Engineer/);
@@ -215,9 +218,7 @@ describe("product.md template validation", () => {
       const names = agentNames();
       expect(names.length).toBeGreaterThan(0);
       const agents =
-        teamSection(content)
-          .split("**AI agents:**")[1]
-          ?.split("**AI platforms")[0] || "";
+        block(block(teamSection(content), "AI agents")[1] || "", "AI platforms")[0];
       const lines = agents.split("\n");
       names.forEach((name) => {
         const line = lines.find((l) => l.includes("catalyst:" + name));
@@ -239,7 +240,7 @@ describe("product.md template validation", () => {
   // @req FR:product-context/product.team.platforms
   describe("FR:product.team.platforms: AI platforms", () => {
     it("should list AI platforms", () => {
-      const platforms = teamSection(content).split("**AI platforms")[1] || "";
+      const platforms = block(teamSection(content), "AI platforms")[1] || "";
       expect(platforms).toMatch(/Claude Code/);
       expect(platforms).toMatch(/GitHub Copilot/);
     });
