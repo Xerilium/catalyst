@@ -28,8 +28,7 @@ function setup(opts: { view?: string; report?: unknown; policy?: Record<string, 
       if (cmd.startsWith('gh pr checks')) return opts.checks ?? '[]';
       return '';
     },
-    env: { CATALYST_PR_REPORTS: reports },
-    policy: opts.policy ?? {},
+    policy: { 'queue.reports-file': reports, ...opts.policy },
     home: dir,
     print: (l) => out.push(l),
     self: ['node', 'catalyst'],
@@ -139,14 +138,14 @@ describe('pr act', () => {
   it('drops a stale report on done', async () => {
     const s = setup({ report: report({ headSha: 'ffffff0' }) });
     await prActCommand('7', 'done', {}, s.deps);
-    expect(JSON.parse(fs.readFileSync(s.deps.env.CATALYST_PR_REPORTS!, 'utf8')).records).toEqual({});
+    expect(JSON.parse(fs.readFileSync(s.deps.policy['queue.reports-file']!, 'utf8')).records).toEqual({});
   });
 
   // @req FR:cli-pr-actions/run.done
   it('keeps a current report on done', async () => {
     const s = setup({ report: report() });
     await prActCommand('7', 'done', {}, s.deps);
-    expect(Object.keys(JSON.parse(fs.readFileSync(s.deps.env.CATALYST_PR_REPORTS!, 'utf8')).records)).toEqual(['o/r#7']);
+    expect(Object.keys(JSON.parse(fs.readFileSync(s.deps.policy['queue.reports-file']!, 'utf8')).records)).toEqual(['o/r#7']);
   });
 
   // @req FR:cli-pr-actions/run.merge

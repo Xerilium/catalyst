@@ -5,6 +5,7 @@ description: Host-agnostic page that shows every PR in attention groups, with fi
 dependencies:
   - reactor/actions
   - reactor/queue
+  - reactor/queue-feed
 ---
 
 <!-- markdownlint-disable single-title -->

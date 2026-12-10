@@ -15,7 +15,6 @@ export type PrAct = (typeof PR_ACTIONS)[number];
 export interface PrActDeps {
   /** Runs a program with no shell and returns its output. */
   exec(file: string, args: string[]): Promise<string>;
-  env: NodeJS.ProcessEnv;
   /** Flat `queue.*` keys of the policy file. */
   policy: Record<string, string>;
   home: string;
@@ -38,7 +37,6 @@ function policyFile(cwd: string): Record<string, string> {
 function defaultDeps(opts: CLIOptions): PrActDeps {
   return {
     exec: (file, args) => new Promise((ok, no) => execFile(file, args, { maxBuffer: 16 * 1024 * 1024 }, (e, out, err) => (e ? no(new Error(String(err).trim() || e.message)) : ok(String(out))))),
-    env: process.env,
     policy: policyFile(process.cwd()),
     home: os.homedir(),
     print: (l) => { if (!opts.quiet) {console.log(l);} },
@@ -46,7 +44,7 @@ function defaultDeps(opts: CLIOptions): PrActDeps {
   };
 }
 
-const reportsFile = (d: PrActDeps): string => d.env.CATALYST_PR_REPORTS || d.policy['queue.reports-file'] || path.join(d.home, '.catalyst', 'pr-reports.json');
+const reportsFile = (d: PrActDeps): string => d.policy['queue.reports-file'] || path.join(d.home, '.catalyst', 'pr-reports.json');
 
 function readRecords(file: string): Records {
   try {
