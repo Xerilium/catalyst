@@ -307,8 +307,8 @@ Developer needs to control which traceability types (code, test) apply to each f
     ```
 
 - **FR:scan.traceability-mode.config** (P2): Config loader MUST read traceability mode defaults and per-feature overrides from `.xe/config/catalyst.json`
-  > - @req FR:config-settings/$config.traceability.default
-  > - @req FR:config-settings/$config.traceability.features
+  > - @req FR:config-settings/$config-trace-modes
+  > - @req FR:config-settings/$config-trace-modes
   - **FR:scan.traceability-mode.config.input** (P2): Input: JSON at `traceability.default` and `traceability.features.{key}`, each with optional `code` and `test` properties
     - `traceability.default` applies project-wide; `traceability.features.{key}` applies per feature
     - Accepted values: `"error"`, `"warning"`, `"inherit"`, `"disable"`

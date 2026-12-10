@@ -410,7 +410,7 @@ PR participants need each PR's labels and assignees to show its state and who ac
 - **FR:reconcile.input** (P2):
   - `pr-number` (int) – the PR to reconcile
   - `dry-run` (bool?) – decide and report without changing anything; Default: false
-  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pull-requests.reconcile.skip-checks`
+  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pullRequests.reconcile.skipChecks`
   - `skip-merge` (bool?) – reconcile labels and assignees but never merge; Default: false
 - **FR:reconcile.yaml** (P1): Playbook MUST decide in YAML steps, with no script or AI step
   > - @req FR:playbook-actions-git/github-pr-get.derived
@@ -493,10 +493,7 @@ PR participants need each PR's labels and assignees to show its state and who ac
     > - @req FR:playbook-actions-git/github-pr-get.code-owner-approved
   - **FR:reconcile.check-runs.permission** (P2): Workflow MUST grant `checks: write`
     > - @req FR:reconcile.@gh-action
-  - **FR:reconcile.check-runs.fail-open** (P1): Playbook MUST finish the run and report the failure when a check run write fails
-  - **FR:reconcile.check-runs.no-app** (P2): Playbook MUST say nothing about check runs when no GitHub App token is available
-    > - @req FR:playbook-actions-git/github-check-run.app-token
-- **FR:reconcile.skip-checks** (P2): Playbook MUST ignore the checks named in Skip-Checks and in `pull-requests.reconcile.skip-checks` when it decides whether checks passed or failed
+- **FR:reconcile.skip-checks** (P2): Playbook MUST ignore the checks named in Skip-Checks and in `pullRequests.reconcile.skipChecks` when it decides whether checks passed or failed
   > - @req FR:playbook-actions-git/github-pr-get.skip-checks
   > - @req FR:autopilot.skip-checks
 - **FR:reconcile.dry-run** (P2): Playbook MUST display each label, assignee, check-run, and merge decision it would make when Dry-Run is set
@@ -569,7 +566,7 @@ PR author needs a stacked PR moved onto the base of the PR it was stacked on whe
   - **FR:retarget.move.continue** (P2): Playbook MUST go on to the next stacked PR when one fails to retarget
   - **FR:retarget.move.fail** (P2): Playbook MUST fail after the last stacked PR when any failed to retarget
 - **FR:retarget.long-lived** (P2): Playbook MUST retarget only for a PR whose head branch isn't long-lived
-  - A long-lived branch is the default branch or one listed in `pull-requests.long-lived-branches`
+  - A long-lived branch is the default branch or one listed in `pullRequests.longLivedBranches`
   > - @req FR:playbook-actions-git/github-pr-get.head-long-lived
 
 ### FR:autopilot: Merge Autopilot pull requests
@@ -580,7 +577,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
 - **FR:autopilot.input** (P2):
   - `pr-number` (int) – the PR to check and merge
   - `dry-run` (bool?) – say whether the PR would merge without changing anything on GitHub; Default: false
-  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pull-requests.reconcile.skip-checks`
+  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pullRequests.reconcile.skipChecks`
   - `projected-labels` (string?) – on a dry run, the labels the caller would leave on the PR, one per line
   - `skip-merge` (bool?) – check the gates and set Finalized but never merge; Default: false
 - **FR:autopilot.yaml** (P1): Playbook MUST decide in YAML steps, with no script or AI step
@@ -634,7 +631,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
       > - @req FR:playbook-actions-git/github-pr-gates.playwright
     - **FR:autopilot.gates.policy.catalyst-check** (P1): Playbook MUST refuse a PR when `npx catalyst check` returns an error
       > - @req FR:playbook-actions-git/github-pr-gates.catalyst-check
-      - **FR:autopilot.gates.policy.catalyst-check.strict** (P2): Playbook MUST also refuse the PR on a warning when `pull-requests.merge.strict-check` is `true`
+      - **FR:autopilot.gates.policy.catalyst-check.strict** (P2): Playbook MUST also refuse the PR on a warning when `pullRequests.merge.strictCheck` is `true`
     - **FR:autopilot.gates.policy.tests** (P1): Playbook MUST run the tests only for an Autopilot PR from its merge identity that meets every other gate
       - Code-owner approval or its waiver is one of the other gates
       > - @req FR:playbook-actions-git/github-pr-gates.verified
@@ -706,7 +703,7 @@ PR participants need a ready pull request merged by a script under the standard 
   - `sha` (string?) – the head commit the caller checked; the merge is refused when the PR has moved past it
   - `dry-run` (bool?) – say whether the PR would merge without merging it; Default: false
   - `retry-delay-seconds` (number?) – seconds to wait between merge attempts; Default: 5
-  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pull-requests.reconcile.skip-checks`
+  - `skip-checks` (string?) – comma-separated names of checks to ignore, added to the repository's `pullRequests.reconcile.skipChecks`
   - `code-owner-waived` (bool?) – skip the code-owner rule; set only when the Autopilot approval waiver applied
 - **FR:merge.squash** (P1): Playbook MUST squash-merge the PR when every standard merge rule holds
   > - @req FR:playbook-actions-git/github-pr-merge.gates

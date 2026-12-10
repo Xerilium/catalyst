@@ -30,19 +30,19 @@ describe("parseMergePolicy", () => {
   });
 
   // @req FR:playbook-actions-git/github-pr-gates.config.keys
-  it("reads never, approval-waiver-days, and strict-check", () => {
+  it("reads excludeRepos, approvalWaiverDays, and strictCheck", () => {
     const text = JSON.stringify({
-      "pull-requests": {
+      pullRequests: {
         merge: {
-          never: ["*/finops-hubs", "Org/*"],
-          "approval-waiver-days": { "*/printer": 7 },
-          "strict-check": true,
+          excludeRepos: ["*/finops-hubs", "Org/*"],
+          approvalWaiverDays: { "*/printer": 7 },
+          strictCheck: true,
           checks: "remote",
         },
       },
     });
     expect(parseMergePolicy(text)).toEqual({
-      never: ["*/finops-hubs", "Org/*"],
+      excludeRepos: ["*/finops-hubs", "Org/*"],
       approvalWaiverDays: { "*/printer": 7 },
       strictCheck: true,
       checks: "remote",
@@ -50,15 +50,15 @@ describe("parseMergePolicy", () => {
   });
 
   // @req FR:playbook-actions-git/github-pr-gates.config.keys
-  it("ignores values of the wrong type, and counts only a true strict-check", () => {
+  it("ignores values of the wrong type, and counts only a true strictCheck", () => {
     const merge = {
-      never: "x",
-      "approval-waiver-days": { a: "seven", b: -1 },
-      "strict-check": "yes",
+      excludeRepos: "x",
+      approvalWaiverDays: { a: "seven", b: -1 },
+      strictCheck: "yes",
       checks: "github",
     };
     expect(
-      parseMergePolicy(JSON.stringify({ "pull-requests": { merge } })),
+      parseMergePolicy(JSON.stringify({ pullRequests: { merge } })),
     ).toEqual(DEFAULT_POLICY);
   });
 
@@ -101,7 +101,7 @@ describe("repository matching", () => {
 
   // @req FR:playbook-actions-git/github-pr-gates.excluded
   it("excludes a repository on the never-merge list", () => {
-    const policy = { ...DEFAULT_POLICY, never: ["*/finops-hubs"] };
+    const policy = { ...DEFAULT_POLICY, excludeRepos: ["*/finops-hubs"] };
     expect(isExcluded("a/finops-hubs", policy)).toBe(true);
     expect(isExcluded("a/other", policy)).toBe(false);
     expect(isExcluded("a/finops-hubs", DEFAULT_POLICY)).toBe(false);
