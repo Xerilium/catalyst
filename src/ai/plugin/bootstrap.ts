@@ -16,7 +16,6 @@ import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { MAX_OUTPUT_BYTES } from '../../core/limits';
 
 export const PACKAGE_NAME = '@xerilium/catalyst';
 
@@ -247,7 +246,7 @@ const defaultRunner: Runner = (command, args, cwd) => {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     shell: process.platform === 'win32',
-    maxBuffer: MAX_OUTPUT_BYTES,
+    maxBuffer: 64 * 1024 * 1024,
   });
   return {
     status: result.status,
