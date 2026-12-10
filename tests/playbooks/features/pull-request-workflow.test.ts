@@ -1132,14 +1132,14 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb.read */
     it(
       "should read a breadcrumb only when its head SHA matches",
-      matches(/Read it only when its head SHA matches the current PR head/),
+      matches(/Read it only when its head SHA matches the PR head/),
     );
 
     /** @req FR:pull-request-workflow/sweep.subagent.breadcrumb.delete */
     it(
       "should delete the breadcrumb on a clean end with no retry",
       matches(
-        /Delete the file when the PR's pass ends cleanly with no retry used/,
+        /Delete the file when a pass ends cleanly with no retry/,
       ),
     );
 
@@ -1153,7 +1153,7 @@ describe("Pull Request Workflow", () => {
     it(
       "should map Stalled to Decide with a manual-review next action",
       matches(
-        /`Stalled` \(reported as `Decide`; next action: review the PR by hand\)/,
+        /`Stalled` \(reported as `Decide`; review the PR by hand\)/,
       ),
     );
 
@@ -1161,14 +1161,14 @@ describe("Pull Request Workflow", () => {
     it(
       "should keep a per-PR breadcrumb",
       matches(
-        /state file per PR at `\.xe\/runs\/sweep-\{pr-number\}\.json`[\s\S]*never in the pass worktree/,
+        /`\.xe\/runs\/sweep-\{pr-number\}\.json` per PR[\s\S]*not in the pass worktree/,
       ),
     );
 
     /** @req FR:pull-request-workflow/sweep.progress */
     it(
       "should print a progress table at each iteration",
-      matches(/time-stamped progress table[\s\S]*omitting empty rows/),
+      matches(/time-stamped progress table[\s\S]*omit empty rows/),
     );
 
     /** @req FR:pull-request-workflow/sweep.survey.no-agents */
