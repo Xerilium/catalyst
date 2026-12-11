@@ -46,7 +46,7 @@ Each feature in `.xe/features/{feature-id}/` contains:
 
 - **`spec.md`** — Requirements: purpose, scenarios (FRs), architecture constraints, dependencies
 
-Active work is tracked in `.xe/rollouts/rollout-{id}.md` — ephemeral files deleted when complete.
+Active work is tracked in `.xe/rollouts/rollout-{id}.md`. Rollout files may be committed while any work is pending, not only validation. Example: spec-review opens a PR with the spec before the tests and code exist, so the rollout stays. Delete the rollout file when the work is complete.
 
 ## Quality Standards
 
