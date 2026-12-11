@@ -152,6 +152,17 @@ function usesPackage(template: string): boolean {
 }
 
 /**
+ * Appended to the package check. Inside the Catalyst repo the package is built
+ * from `src/resources/`, so the installed copy may be missing or stale.
+ *
+ * @req FR:ai-plugin/skills.ensure.in-repo
+ */
+const IN_REPO_NOTE =
+  ' In the Catalyst repo itself (`src/resources/` exists), read every `node_modules/' +
+  PACKAGE_NAME +
+  '/` path from `src/resources/` instead.';
+
+/**
  * The package check at the top of every skill that reaches into the package.
  *
  * Claude skills run the bootstrap unconditionally: it is the only place the
@@ -171,10 +182,10 @@ function packageCheck(target: Target): string {
     return (
       `> **Setup**: Run \`${CLAUDE_BOOTSTRAP_COMMAND}\` before continuing. It installs ` +
       `\`${PACKAGE_NAME}\` if the project is missing it and stops with upgrade instructions if the ` +
-      `installed version is older than this plugin requires, or with the exact settings fix if the loaded plugin is older than the repo's pin. Stop if it reports an error.`
+      `installed version is older than this plugin requires, or with the exact settings fix if the loaded plugin is older than the repo's pin. Stop if it reports an error.${IN_REPO_NOTE}`
     );
   }
-  return `> **Setup**: If \`node_modules/${PACKAGE_NAME}/package.json\` doesn't exist, run \`${PORTABLE_BOOTSTRAP_COMMAND}\` before continuing.`;
+  return `> **Setup**: If \`node_modules/${PACKAGE_NAME}/package.json\` doesn't exist, run \`${PORTABLE_BOOTSTRAP_COMMAND}\` before continuing.${IN_REPO_NOTE}`;
 }
 
 /**
