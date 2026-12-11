@@ -74,29 +74,20 @@ describe('engineering.md template validation', () => {
       expect(principles.length).toBe(14);
     });
 
-    // @req FR:engineering-context/eng.principles
-    it('should name common Plain Language cuts inline', () => {
+    // @req FR:engineering-context/eng.principles.plain-language
+    it('should name Simplified Technical English and cut filler, hedges, jargon, and ceremony', () => {
       const principlesSection = content.split('## Core Principles')[1]?.split('##')[0] || '';
-      const plainLanguageBlock = principlesSection
+      const block = principlesSection
         .split(/^- \*\*/m)
         .find(s => s.startsWith('Plain Language')) || '';
-      expect(plainLanguageBlock).toMatch(/before submitting/i);
-      expect(plainLanguageBlock).toMatch(/preamble/i);
-      expect(plainLanguageBlock).toMatch(/ceremony/i);
-      expect(plainLanguageBlock).toMatch(/balance clauses/i);
-    });
-
-    // @req FR:engineering-context/eng.principles
-    it('should tell the writer to sound like a human explaining to a teammate', () => {
-      const principlesSection = content.split('## Core Principles')[1]?.split('##')[0] || '';
-      const plainLanguageBlock = principlesSection
-        .split(/^- \*\*/m)
-        .find(s => s.startsWith('Plain Language')) || '';
-      expect(plainLanguageBlock).toMatch(/human/i);
-      expect(plainLanguageBlock).toMatch(/teammate/i);
-      expect(plainLanguageBlock).toMatch(/jargon/i);
-      expect(plainLanguageBlock).toMatch(/legalese/i);
-      expect(plainLanguageBlock).toMatch(/simpler sentence/i);
+      expect(block).toMatch(/Simplified Technical English \(ASD-STE100\)/);
+      expect(block).toMatch(/active voice/i);
+      expect(block).toMatch(/filler/i);
+      expect(block).toMatch(/hedges/i);
+      expect(block).toMatch(/jargon/i);
+      expect(block).toMatch(/ceremony/i);
+      expect(block).toMatch(/simpler sentence/i);
+      expect(block.length).toBeLessThan(300);
     });
   });
 

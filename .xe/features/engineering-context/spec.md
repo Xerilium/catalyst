@@ -72,6 +72,7 @@ Engineer needs a template for engineering principles that AI can consume without
   > - @req FR:context-storage/standards.catalyst-templates
   > - @req FR:context-storage/templates.framework
 - **FR:eng.principles** (P1): Template MUST include Core Principles section with actionable engineering guidelines
+  - **FR:eng.principles.plain-language** (P2): Plain Language principle MUST name Simplified Technical English (ASD-STE100) as the writing standard and MUST stay under 300 characters
   - **FR:eng.principles.list** (P2): Principles MUST include the following
     - Plain Language, Boy Scout Rule, Convention over Configuration, KISS, YAGNI
     - Separation of Concerns, Single Responsibility, Open/Closed, Dependency Inversion

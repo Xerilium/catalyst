@@ -818,6 +818,16 @@ describe('Playbook Orchestration', () => {
       expect(content).toMatch(/\*\*Plain Language\*\*/);
     });
 
+    // @req FR:engineering-context/eng.principles.plain-language
+    it('Plain Language principle should name Simplified Technical English and stay short', async () => {
+      for (const rel of ['../../../src/resources/templates/specs/engineering.md', '../../../.xe/engineering.md']) {
+        const content = await readFile(join(__dirname, rel), 'utf-8');
+        const line = content.split('\n').find(l => l.startsWith('- **Plain Language**')) ?? '';
+        expect(line).toMatch(/Simplified Technical English \(ASD-STE100\)/);
+        expect(line.length).toBeLessThan(300);
+      }
+    });
+
     // @req FR:feature-workflow/workflow.auq-self-check
     // @req FR:workflow-context/auq.action
     // @req FR:workflow-context/auq.action.inline
