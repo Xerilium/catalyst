@@ -31,6 +31,13 @@ describe('development.md template validation', () => {
     });
   });
 
+  // @req FR:engineering-context/dev.feature-docs
+  it('should list design-decisions.md under Feature Documentation', () => {
+    const section = content.split('## Feature Documentation')[1]?.split(/^## /m)[0] || '';
+    expect(section).toMatch(/`spec\.md`/);
+    expect(section).toMatch(/`design-decisions\.md`/);
+  });
+
   // @req FR:engineering-context/dev.workflow
   describe('FR:dev.workflow: Development process standards', () => {
     it('should include Living Specification Principle section', () => {
