@@ -28,11 +28,11 @@ if (fs.existsSync(installedPath)) {
     require('tsx/cjs');
     modulePath = srcPath;
   } catch {
-    console.error('Error: TypeScript source found but tsx not available. Run: npm run build');
+    console.error('Error: TypeScript source found but tsx not available. Run: pnpm run build');
     process.exit(1);
   }
 } else {
-  console.error('Error: Catalyst bootstrap not found. Run: npm run build');
+  console.error('Error: Catalyst bootstrap not found. Run: pnpm run build');
   process.exit(1);
 }
 

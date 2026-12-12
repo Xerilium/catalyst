@@ -47,7 +47,7 @@ describe('Catalyst CLI', () => {
   describe('entry point', () => {
     // @req FR:cli.entry
     // Verifies launchers/catalyst.js prefers dist/cli/index.js over the tsx src fallback
-    // when a built dist is available. Without this, npm run cli loads from src/ but
+    // when a built dist is available. Without this, pnpm run cli loads from src/ but
     // the playbook provider searches node_modules/@xerilium/catalyst/playbooks/ —
     // a path mismatch that causes PlaybookNotFound for playbooks like remove-legacy-commands.
     (distCliExists ? it : it.skip)('should load from dist/cli/index.js when dist is built', () => {

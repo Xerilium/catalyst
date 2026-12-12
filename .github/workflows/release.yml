@@ -97,13 +97,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.exists == 'true' && format('v{0}', needs.plan.outputs.tag) || github.sha }}
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Stamp the release version
         run: npm version ${{ needs.plan.outputs.release }} --no-git-tag-version --allow-same-version
-      - run: npm run build -- --skip-install
+      - run: pnpm run build --skip-install
       - uses: actions/upload-artifact@v4
         with:
           name: release-dist
@@ -150,6 +152,8 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.exists == 'true' && 'main' || github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
+      # For the reinstall and rebuild after the dev bump
+      - uses: pnpm/action-setup@v4
       - name: Configure git
         run: |
           git config --global user.name 'github-actions[bot]'
@@ -195,8 +199,8 @@ jobs:
       - name: Reinstall latest build
         if: steps.bump.outputs.needed == 'true'
         run: |
-          npm ci
-          npm run build
+          pnpm install --frozen-lockfile
+          pnpm run build
       - name: Commit version bump
         if: steps.bump.outputs.needed == 'true'
         run: |
@@ -245,6 +249,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: v${{ needs.plan.outputs.tag }}
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '18'
@@ -258,7 +263,7 @@ jobs:
             exit 0
           fi
           git clone --depth 1 "https://x-access-token:${AI_PLUGINS_TOKEN}@github.com/xerilium/ai-plugins.git" ../ai-plugins
-          npx -y tsx scripts/generate-plugin.ts --marketplace ../ai-plugins/.claude-plugin/marketplace.json
+          pnpm dlx tsx scripts/generate-plugin.ts --marketplace ../ai-plugins/.claude-plugin/marketplace.json
           cd ../ai-plugins
           if git diff --quiet; then
             echo "Marketplace listing is up to date"

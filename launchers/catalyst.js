@@ -12,10 +12,10 @@ const fs = require('fs');
 
 // Check possible CLI locations in order of priority:
 // 1. Installed package: ../cli/index.js (when in node_modules/@xerilium/catalyst/bin/)
-// 2. Local dev build: ../dist/cli/index.js (when running npm run cli from project root after build)
+// 2. Local dev build: ../dist/cli/index.js (when running pnpm run cli from project root after build)
 // 3. Development with tsx: ../src/cli/index.ts (when running from project root without build)
 //
-// Priority 2 is critical: without it, npm run cli falls back to tsx/src, which resolves
+// Priority 2 is critical: without it, pnpm run cli falls back to tsx/src, which resolves
 // cli-commands from src/resources/ but the playbook provider searches
 // node_modules/@xerilium/catalyst/playbooks/ — a path mismatch causing PlaybookNotFound.
 const installedPath = path.join(__dirname, '..', 'cli', 'index.js');
@@ -36,11 +36,11 @@ if (fs.existsSync(installedPath)) {
     cliPath = srcPath;
   } catch {
     console.error('Error: TypeScript source found but tsx not available.');
-    console.error('Run: npm run build or npm install tsx');
+    console.error('Run: pnpm run build or pnpm add tsx');
     process.exit(1);
   }
 } else {
-  console.error('Error: Catalyst CLI not found. Run: npm run build');
+  console.error('Error: Catalyst CLI not found. Run: pnpm run build');
   process.exit(1);
 }
 

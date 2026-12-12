@@ -50,9 +50,9 @@ Active work is tracked in `.xe/rollouts/rollout-{id}.md`. Commit when work is pe
 
 ### Validation
 
-- `npm run format` — Format all markdown and code files
-- `npm run lint` — Zero critical issues
-- `npm run test` — All tests passing
+- `pnpm run format` — Format all markdown and code files
+- `pnpm run lint` — Zero critical issues
+- `pnpm run test` — All tests passing
 - `npx catalyst traceability {feature-id}` — All spec requirements have `@req` coverage
 - Code coverage per `.xe/engineering.md` targets
 - All standards in `.xe/standards/` applied

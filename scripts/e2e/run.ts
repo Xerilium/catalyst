@@ -18,7 +18,7 @@
  *
  * Usage: tsx scripts/e2e/run.ts [--plan] [--skills init,fix] [--keep] [--budget 5] [--model sonnet] [--out dir]
  * Requires: gh (authed; delete_repo scope for cleanup), claude, pnpm, git, and a built
- * dist/catalyst-latest.tgz + dist/ (run `npm run build` first; see README).
+ * dist/catalyst-latest.tgz + dist/ (run `pnpm run build` first; see README).
  */
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
@@ -146,7 +146,7 @@ function packGate(tgz: string) {
 
 function setup() {
   const tgz = TARBALL;
-  if (!fs.existsSync(tgz)) {throw new Error('Run `npm run build` first (tarball not found: ' + tgz + ')');}
+  if (!fs.existsSync(tgz)) {throw new Error('Run `pnpm run build` first (tarball not found: ' + tgz + ')');}
   const w = (f: string, c: string) => { fs.mkdirSync(path.dirname(path.join(WORK, f)), { recursive: true }); fs.writeFileSync(path.join(WORK, f), c); };
   w('package.json', JSON.stringify({ name: 'toy-app', version: '1.0.0', private: true, type: 'module', packageManager: 'pnpm@11.0.8',
     scripts: { test: 'tsx --test src/*.test.ts', build: 'tsc -p .' } }, null, 2));

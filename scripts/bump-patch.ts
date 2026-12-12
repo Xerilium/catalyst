@@ -19,12 +19,6 @@ const newVersion = `${major}.${minor}.${Number(patch) + 1}${suffix}`;
 pkg.version = newVersion;
 fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
 
-// package-lock.json: update the two canonical version fields (root + "" package).
-// Leave the "node_modules/@xerilium/catalyst" self-dependency entry alone — that reflects
-// the last built tarball's version and is rewritten by the package build.
-const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
-lock.version = newVersion;
-if (lock.packages?.['']) {lock.packages[''].version = newVersion;}
-fs.writeFileSync('package-lock.json', JSON.stringify(lock, null, 2) + '\n');
+// pnpm-lock.yaml does not record this package's own version, so there is nothing else to update.
 
 console.log(`📦 ${match[0]} → ${newVersion}`);
