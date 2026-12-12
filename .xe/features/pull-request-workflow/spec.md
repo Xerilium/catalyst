@@ -200,7 +200,7 @@ AI Agent needs to iterate review and update cycles without supervision so that a
 - **FR:loop.consult** (P1): Command MUST consult the user via AUQ on all flagged items once, at the end of the loop after every other finding is resolved
 - **FR:loop.lifecycle** (P1): Command MUST reconcile the PR's labels and assignees before the summary
   > - @req FR:reconcile
-- **FR:loop.autopilot** (P2): When `autonomy` is `true` in the config and the loop did not stop blocked, Command MUST add the Autopilot label, then sweep that PR
+- **FR:loop.autopilot** (P2): When `autonomy` is `true` and the loop did not stop blocked, Command MUST add the Autopilot label and sweep the PR
   > - @req FR:config-settings/$config
   > - @req FR:config-settings/config.@api
   > - @req FR:sweep.input
