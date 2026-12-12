@@ -121,10 +121,11 @@ Developer needs to execute playbooks by ID from the command line so that workflo
 - **FR:run.what-if** (P3): CLI MUST support what-if mode via `--what-if` flag
   - `catalyst run <playbook-id> --what-if` passes `mode: 'what-if'` to `Engine.run()`
   - What-if mode returns step metadata without executing actions
-  - Output displays the what-if summary (step names, action types, variable references, protocol paths)
-  - Output displays each input with its bound value (provided or default) and type
-  - Output displays an unbound input with only its type
-  - Escaped template references (`\{{var}}`, `\{{var\}}`) MUST be excluded — they are literal text, not data flow
+  - **FR:run.what-if.summary** (P3): Output MUST display the what-if summary (step names, action types, variable references, protocol paths)
+  - **FR:run.what-if.escaped** (P3): Output MUST exclude escaped template references (`\{{var}}`, `\{{var\}}`) — they are literal text, not data flow
+  - **FR:run.what-if.input-value** (P3): Output MUST display each input with its bound value (provided or default) and type
+  - **FR:run.what-if.input-unbound** (P3): Output MUST display an unbound input with only its type
+  - **FR:run.what-if.input-secret** (P3): Output MUST mask the value of an input whose name is secret-like (for example `github-token`, `apiKey`)
 
 ### FR:traceability: Traceability Command
 

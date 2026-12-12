@@ -207,6 +207,7 @@ describe('What-If Mode', () => {
     expect(summary[0].inputVarRefs).toEqual(['user-name']);
   });
 
+  /** @req FR:cli-engine/run.what-if.escaped */
   it('should ignore escaped template references', async () => {
     const playbook: Playbook = {
       name: 'escaped-test',
@@ -325,7 +326,7 @@ describe('What-If Mode', () => {
     expect(result.status).toBe('failed');
   });
 
-  /** @req FR:cli-engine/run.what-if */
+  /** @req FR:cli-engine/run.what-if.input-value */
   it('should report bound input values, including defaults', async () => {
     const playbook: Playbook = {
       name: 'bound-inputs-test',
