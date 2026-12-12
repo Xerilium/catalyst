@@ -16,6 +16,9 @@ inputs:
   - string: skip-checks
     description: Comma-separated names of checks to ignore, added to pull-requests.reconcile.skip-checks
     required: false
+  - boolean: skip-merge
+    description: Reconcile labels and assignees but never merge
+    required: false
 
 steps:
   - var: diag
@@ -229,6 +232,7 @@ steps:
         inputs:
           pr-number: "{{pr-number}}"
           dry-run: ${{ get('dry-run') === true }}
+          skip-merge: ${{ get('skip-merge') === true }}
           # @req FR:pull-request-workflow/reconcile.skip-checks
           skip-checks: "${{ get('skip-checks') || '' }}"
           # A dry run changed no label, so Autopilot decides on the labels this run would set

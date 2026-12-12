@@ -40,7 +40,7 @@ gh search prs --state open --author @me -- -label:"{paused}" --json repository,n
 gh search prs --state open --review-requested @me --draft=false -- -label:"{paused}" --json repository,number,title,url,labels,updatedAt
 ```
 
-Per candidate, first run `npx catalyst pr {pr-number}` to reconcile it, so labels are current and an Autopilot PR that already meets its merge gates merges without AI work. Then fetch once: `gh pr view {pr} --json title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
+Per candidate, first run `npx catalyst pr {pr-number} --skip-merge` to reconcile it, so labels are current. Always pass `--skip-merge`: plain `catalyst pr` merges Autopilot PRs that meet every gate. Then fetch once: `gh pr view {pr} --json title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
 
 Then drop what the query can't express:
 
@@ -91,7 +91,7 @@ Never discard or overwrite uncommitted work you did not create. If the PR's bran
 
 Stash only in this pass's own worktree, on a PR whose WIP label this run added. Never stash in the main repo folder.
 
-Never approve or merge a PR; `npx catalyst pr` merges Autopilot PRs.
+Never approve or merge a PR. Plain `npx catalyst pr` merges Autopilot PRs, so always pass `--skip-merge`.
 
 Fork PRs from someone without write access to the repo: never execute their code without confirmation. If no one can answer (an unattended run), treat it as declined: review by reading only, never run the head another way, and report that checks were not run locally.
 
@@ -108,7 +108,7 @@ Part of every PR's one pass, authored or reviewed, even when nothing else needs 
 
 #### Reconcile
 
-After a PR's last change (push, reply, or review), and for every other PR in scope: remove this run's WIP label first, then run `npx catalyst pr {pr-number}` to reconcile labels/assignees before the report.
+After a PR's last change (push, reply, or review), and for every other PR in scope: remove this run's WIP label first, then run `npx catalyst pr {pr-number} --skip-merge` to reconcile labels/assignees before the report.
 
 When it says `isn't merging` on an Autopilot PR you authored, fix the blocker the PR owns, push, and run it again: an unresolved thread, a failing or pending check, a failing Playwright test or console error, a `catalyst check` finding, or a merge state other than `CLEAN`. Per `mergeStateStatus`: `BEHIND` or `DIRTY` → rebase (resolve the conflict); `UNSTABLE` → fix the failing non-required check; `BLOCKED` → name the unmet rule after the other fixes; `UNKNOWN` → read again after a short wait, and report it if it persists; any other state, such as `DRAFT` → report it. Report any other hold, such as a missing code-owner approval, as the next action.
 

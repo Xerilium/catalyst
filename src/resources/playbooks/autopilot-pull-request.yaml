@@ -20,6 +20,9 @@ inputs:
   - string: projected-labels
     description: On a dry run, the labels the caller would leave on the PR, one per line; Default the PR's labels
     required: false
+  - boolean: skip-merge
+    description: Check the gates and set Finalized, but never merge
+    required: false
 
 steps:
   - name: labels
@@ -194,6 +197,14 @@ steps:
           outputs:
             code: NotPullRequestAuthor
             message: "{{hold}}"
+
+  - if: ${{ get('skip-merge') === true }}
+    then:
+      - display: "PR {{pr-number}} meets every merge gate, and --skip-merge is set, so it didn't merge."
+      - return:
+          outputs:
+            code: MergeSkipped
+            message: PR meets every merge gate; --skip-merge is set, so it was not merged.
 
   # The merge refuses the PR if a push lands after this read
   # @req FR:pull-request-workflow/autopilot.merge

@@ -8,6 +8,7 @@ import * as fs from "fs";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import * as path from "path";
+import * as yaml from "js-yaml";
 import { Engine } from "../../../src/playbooks/engine/engine";
 import { PlaybookProvider } from "../../../src/playbooks/registry/playbook-provider";
 import { StatePersistence } from "../../../src/playbooks/persistence/state-persistence";
@@ -1493,6 +1494,76 @@ describe("pr command: finops-hubs parity", () => {
       expect(out.some((l) => l.includes("Would squash-merge PR 5"))).toBe(true);
       expect(merged()).toEqual([]);
     });
+  });
+
+  describe("skip merge", () => {
+    // @req FR:pull-request-workflow/reconcile.skip-merge
+    // @req FR:pull-request-workflow/autopilot.skip-merge
+    // @req FR:pull-request-workflow/autopilot.skip-merge.result
+    it("merges a PR that meets every gate by default, and not when Skip-Merge is set", async () => {
+      const ready = { labels: [AUTOPILOT], reviews: [approval] };
+      await reconcileWith({ "pr-number": 5 }, ready);
+      expect(merged().length).toBe(1);
+      gh.length = 0;
+      const { result, out } = await reconcileWith({ "pr-number": 5, "skip-merge": true }, ready);
+      expect(result.status).toBe("completed");
+      expect(merged()).toEqual([]);
+      expect(out.some((l) => l.includes("--skip-merge is set"))).toBe(true);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.skip-merge.result
+    it("returns MergeSkipped from the autopilot playbook when every gate passes", async () => {
+      github({ labels: [AUTOPILOT], reviews: [approval] });
+      const result = await run(AUTOPILOT_PLAYBOOK, { "pr-number": 5, "skip-merge": true });
+      expect(result.outputs).toMatchObject({ code: "MergeSkipped", message: expect.stringContaining("--skip-merge") });
+      expect(merged()).toEqual([]);
+    });
+
+    // @req FR:pull-request-workflow/reconcile.skip-merge.sync
+    it("still sets labels and assignees when Skip-Merge is set", async () => {
+      gh.length = 0;
+      await reconcileWith({ "pr-number": 5, "skip-merge": true }, { labels: [AUTOPILOT], assignees: ["me"] });
+      expect(edits().length).toBeGreaterThan(0);
+      expect(merged()).toEqual([]);
+    });
+
+    // @req FR:pull-request-workflow/autopilot.skip-merge.hold
+    it("still returns the first refused gate when Skip-Merge is set", async () => {
+      github({ labels: [AUTOPILOT, BLOCKED], reviews: [approval] });
+      const result = await run(AUTOPILOT_PLAYBOOK, { "pr-number": 5, "skip-merge": true });
+      expect(result.outputs).toMatchObject({ code: "PullRequestBlocked" });
+      expect(merged()).toEqual([]);
+    });
+
+    // @req FR:pull-request-workflow/reconcile.skip-merge
+    it("is a pr command input and reaches the batch playbook", () => {
+      const doc = yaml.load(fs.readFileSync(PR_COMMAND, "utf8")) as {
+        inputs: Array<Record<string, string>>;
+        steps: Array<{ playbook: string; inputs: Record<string, unknown> }>;
+      };
+      expect(doc.inputs.some((i) => i.boolean === "skip-merge")).toBe(true);
+      const step = doc.steps.find((s) => s.playbook === "reconcile-pull-request-batch");
+      expect(step?.inputs["skip-merge"]).toBe("${{ get('skip-merge') === true }}");
+    });
+  });
+
+  describe("playbooks that run catalyst pr as a side step", () => {
+    const pb = (n: string) => fs.readFileSync(path.join(ROOT, "src/resources/playbooks", n), "utf8");
+    // @req FR:pull-request-workflow/review.skip-merge
+    // @req FR:pull-request-workflow/update.skip-merge
+    // @req FR:pull-request-workflow/loop.skip-merge
+    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge
+    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge.warn
+    it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md", "sweep-pull-requests.md"])(
+      "%s never runs catalyst pr without --skip-merge",
+      (name) => {
+        const calls = pb(name).match(/npx catalyst pr[^\n`]*/g) ?? [];
+        const run = calls.filter((c) => /\{pr-number\}/.test(c));
+        expect(run.length).toBeGreaterThan(0);
+        for (const c of run) { expect(c).toContain("--skip-merge"); }
+        expect(pb(name)).toMatch(/merges Autopilot PRs/);
+      },
+    );
   });
 
   describe("merge", () => {
