@@ -24,6 +24,52 @@ describe("Pull Request Workflow", () => {
   describe("review-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "review-pull-request.md");
 
+    /** @req FR:pull-request-workflow/review.analyze.depth */
+    /** @req FR:pull-request-workflow/review.analyze.depth.light */
+    /** @req FR:pull-request-workflow/review.analyze.depth.full */
+    it("should scale review depth to the diff", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /\*\*Review depth[^\n]*light pass[^\n]*full pass/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/review.analyze.related */
+    /** @req FR:pull-request-workflow/review.analyze.siblings */
+    it("should check related FRs and sibling layers", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/catalyst deps \{feature-id\} --reverse/);
+      expect(content).toMatch(/every sibling layer/);
+    });
+
+    /** @req FR:pull-request-workflow/review.post.clean-marker */
+    it("should post a clean marker review", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /⚛️ \[Catalyst\]\[\{ai-platform\}\] Clean at \{head-sha\}/,
+      );
+    });
+
+    /** @req FR:pull-request-workflow/review.post.clean-marker.head */
+    it("should pin the clean marker to the head captured in setup", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/Capture the head[\s\S]*headRefOid/);
+      expect(content).toMatch(/also passed as `commit_id`/);
+    });
+
+    /** @req FR:pull-request-workflow/sweep.survey.filter.clean */
+    /** @req FR:pull-request-workflow/sweep.survey.filter.clean.title */
+    it("should skip PRs with a clean marker at the current head", async () => {
+      const content = await readFile(
+        join(PLAYBOOKS_DIR, "sweep-pull-requests.md"),
+        "utf-8",
+      );
+      expect(content).toMatch(/Clean at \{head-sha\}[\s\S]*headRefOid/);
+      expect(content).toMatch(
+        /Skip the review pass for PRs[\s\S]*The Title pass still runs/,
+      );
+    });
+
     /** @req FR:pull-request-workflow/review.analyze.spec-form */
     it("should check spec form of changed FRs", async () => {
       const content = await readFile(playbookPath, "utf-8");
