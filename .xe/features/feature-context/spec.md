@@ -154,7 +154,7 @@ Developer needs a structured template for defining feature requirements so that 
   - **FR:spec.examples.review-only** (P3): Spec-authoring guidance MUST show a bad → good example for each rule only review enforces
     - Rules: Purpose stays put, and code comments link instead of restating.
   - **FR:spec.examples.plain-language** (P3): Spec-authoring guidance MUST point authors to the Plain Language principle in `.xe/engineering.md`
-    > - @req FR:engineering-context/eng.principles.list
+    > - @req FR:engineering-context/eng.principles.plain-language
 - **FR:spec.nfr** (P3): Template MUST include Non-functional Requirements subsection, explicitly optional with guidance to delete if no measurable targets exist
   - **FR:spec.nfr.single** (P3): Each NFR MUST contain exactly one normative statement
     - **FR:spec.nfr.single.split** (P3): Multiple normative statements MUST split into sibling or nested NFRs
