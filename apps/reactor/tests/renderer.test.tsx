@@ -1,0 +1,106 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { httpHost } from '../src/renderer/host';
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe('httpHost', () => {
+  it('reads the list from /api/queue', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ v: 1, rows: [] }) })));
+    expect(await httpHost().queue()).toEqual({ v: 1, rows: [] });
+  });
+  it('turns a failed read into the host message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 502, json: async () => ({ message: 'No GitHub token.' }) })));
+    await expect(httpHost().queue()).rejects.toThrow('No GitHub token.');
+  });
+  it('posts a refresh', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 204 }));
+    vi.stubGlobal('fetch', f);
+    await httpHost().act({ type: 'refresh' });
+    expect(f).toHaveBeenCalledWith('/api/refresh', { method: 'POST' });
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.status
+  it('reads the read status from /api/status', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ ownOnly: true }) })));
+    expect(await httpHost().status!()).toEqual({ ownOnly: true });
+  });
+  // @req FR:reactor/app/host.focus
+  it('reads the focus repos from /api/focus before it gives the queue', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => ({ ok: true, json: async () => (u === '/api/focus' ? ['o/focus'] : { v: 1, rows: [] }) })));
+    const h = httpHost();
+    expect(h.focusRepos!()).toEqual([]);
+    await h.queue();
+    expect(h.focusRepos!()).toEqual(['o/focus']);
+  });
+  it('keeps no focus repos when the route fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => { if (u === '/api/focus') throw new Error('down'); return { ok: true, json: async () => ({ v: 1, rows: [] }) }; }));
+    const h = httpHost();
+    await h.queue();
+    expect(h.focusRepos!()).toEqual([]);
+  });
+  // @req FR:reactor/app/host.bridge
+  it('opens through the shell bridge when there is one', () => {
+    const open = vi.fn();
+    vi.stubGlobal('reactor', { open });
+    httpHost().open('https://github.com/a/b/pull/1');
+    expect(open).toHaveBeenCalledWith('https://github.com/a/b/pull/1');
+  });
+  it('subscribes to change events and unsubscribes', () => {
+    const closes: string[] = [];
+    class ES { listeners: Record<string, () => void> = {}; addEventListener(t: string, f: () => void) { this.listeners[t] = f; } close() { closes.push('x'); } }
+    const made: ES[] = [];
+    vi.stubGlobal('EventSource', class extends ES { constructor() { super(); made.push(this); } });
+    const fn = vi.fn();
+    const off = httpHost().subscribe(fn);
+    made[0]!.listeners.change!();
+    expect(fn).toHaveBeenCalledTimes(1);
+    off();
+    expect(closes).toHaveLength(1);
+  });
+});
+
+describe('httpHost actions', () => {
+  // @req FR:reactor/actions/set.@http
+  // @req FR:reactor/actions/comment.@http
+  it('puts and deletes an action and a comment on the PR route', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 204 }));
+    vi.stubGlobal('fetch', f);
+    const h = httpHost();
+    await h.setAction('o/r#5', { kind: 'review' });
+    await h.setAction('o/r#5', null);
+    await h.setComment('o/r#5', 'rebase');
+    await h.setComment('o/r#5', null);
+    expect(f.mock.calls).toEqual([
+      ['/api/actions/o/r/5', { method: 'PUT', body: '{"kind":"review"}' }],
+      ['/api/actions/o/r/5', { method: 'DELETE' }],
+      ['/api/comments/o/r/5', { method: 'PUT', body: '{"text":"rebase"}' }],
+      ['/api/comments/o/r/5', { method: 'DELETE' }],
+    ]);
+  });
+  // @req FR:reactor/actions/set.kinds.focus
+  it('throws the host message when a set is refused', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'Autopilot is off.' }) })));
+    await expect(httpHost().setAction('o/r#5', { kind: 'autopilot' })).rejects.toThrow('Autopilot is off.');
+  });
+  // @req FR:reactor/actions/run.list
+  it('sends the confirmed keys on a run and carries the pending keys of a 409', async () => {
+    const f = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'Confirm these.', pending: ['o/r#1'] }) }));
+    vi.stubGlobal('fetch', f);
+    await expect(httpHost().act({ type: 'run', confirm: [] })).rejects.toMatchObject({ pending: ['o/r#1'] });
+    expect(f).toHaveBeenCalledWith('/api/actions/run', { method: 'POST', body: '{"confirm":[]}' });
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.state
+  it('reads and saves the page state', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ repos: ['a'] }) }));
+    vi.stubGlobal('fetch', f);
+    expect(await httpHost().state()).toEqual({ repos: ['a'] });
+    await httpHost().saveState({ repos: ['a'] });
+    expect(f).toHaveBeenLastCalledWith('/api/state', { method: 'PUT', body: '{"repos":["a"]}' });
+  });
+  // @req FR:reactor/app/host.state
+  it('saves the page state through the state call the page makes', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+    vi.stubGlobal('fetch', f);
+    expect(await httpHost().state({ open: { paused: true } })).toEqual({ open: { paused: true } });
+    expect(f).toHaveBeenLastCalledWith('/api/state', { method: 'PUT', body: '{"open":{"paused":true}}' });
+  });
+});

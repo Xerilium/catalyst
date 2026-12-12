@@ -1,0 +1,65 @@
+# Design Decisions: Reactor Queue
+
+## The queue replaces the owner's PR board
+
+- **Decision**: The queue holds the board's rules: scope, twelve attention groups, group order, and each group's sort key. Every reader shows the same board.
+- **Date**: 2026-12-06
+- **Why**: The owner runs their day from a PR board, and Reactor has to replace it. A queue simpler than the board would leave the board in use.
+- **Rejected**: A flat ranked list. It had no groups, no live test lane, no Autopilot lanes, and no way to show the owner's saved actions.
+- **Evidence**: Owner's PR board requirements; [PR 353](https://github.com/Xerilium/catalyst/pull/353) review.
+
+## Group order is attention order; minutes only break ties
+
+- **Decision**: Rows sort by group, then by the group's own key, such as fewest changed lines. Owner minutes break equal keys.
+- **Date**: 2026-12-06
+- **Why**: The board's group order is the owner's attention order. Changed lines already order most groups, and minutes grow with lines.
+- **Rejected**: One flat order by minutes. It mixed a quick approval with a live test.
+- **Evidence**: Owner's PR board requirements.
+
+## Own Autopilot PRs show in two groups
+
+- **Decision**: The owner's Autopilot PRs show in Autopilot needs sweep and Autopilot needs review. A stuck one shows in the sweep group and in the stalled count.
+- **Date**: 2026-12-06
+- **Why**: The board shows them, and "needs sweep" is how the owner finds a stuck one.
+- **Rejected**: Hiding them. The owner could not tell a stuck PR from a finished one.
+- **Evidence**: Owner's PR board requirements.
+
+## An unreviewed PR shows in Needs review
+
+- **Decision**: A PR with no agent review of its current head shows in Needs review with an ETA, and moves to another group when a report arrives.
+- **Date**: 2026-12-06
+- **Why**: The board starts the review and shows when it ends. A hidden PR looks like a lost PR. A head-bound report still makes a stale verdict fall away when new commits land.
+- **Rejected**: Dropping it until a review exists.
+- **Evidence**: Owner's PR board requirements.
+
+## The queue has no Catalyst CLI command
+
+- **Decision**: The queue ships its own bin. `catalyst pr queue` and the `CATALYST_QUEUE_BIN` setting are cut.
+- **Date**: 2026-12-06
+- **Why**: The Catalyst CLI is for one repo. The queue reads every repo the owner touches, so it cannot be a repo-local command.
+- **Rejected**: Routing `catalyst pr queue` to the library. It put a cross-repo command in a repo-local CLI and needed a setting to find the library.
+- **Evidence**: [PR 353](https://github.com/Xerilium/catalyst/pull/353) review.
+
+## Each row carries one action word and short text
+
+- **Decision**: The action is the only next-step word on a row. Reason has fewer than 10 words. Markdown shows title in 5 words or fewer.
+- **Date**: 2026-12-03
+- **Why**: The first slice also carried a status word (Approve, Review, Decide, Unblock) beside the action, so one next step had two names. The action already says what to do first (Approve, then Decide), and the reason says why.
+- **Rejected**: Keeping status and dropping action. Minutes and order come from the action, so the action is the one that does work.
+- **Evidence**: [PR 353](https://github.com/Xerilium/catalyst/pull/353) review item 7.
+
+## The list is called the queue, not needs
+
+- **Decision**: The ordered list of PRs that wait on the owner is the queue. Feature, CLI, API route, types, and UI copy all say queue. `pr` stays only where it names the existing `catalyst pr` command group.
+- **Date**: 2026-12-03
+- **Why**: "Needs" was a verb, a noun, and a prefix at once (needs list, needs rows, needs command). One noun names one idea.
+- **Rejected**: Keeping `needs`. It read as the persona's wants, not as a list of work.
+- **Evidence**: [PR 353](https://github.com/Xerilium/catalyst/pull/353) review.
+
+## Scenarios are user goals; requirements sit under the goal they serve
+
+- **Decision**: Scenarios are "see what to do now", "know what each PR needs from me", "see only PRs that matter to me", "give each row what the board shows", "read what the AI found", "see why a PR is hidden", and "set my own rules". Reading and signing in to GitHub belong to the GitHub connection feature.
+- **Date**: 2026-12-06
+- **Why**: Spec guidance: one observable unit of behavior per scenario, and a detail is an FR under its scenario. The reader is its own responsibility.
+- **Rejected**: Layer groupings (rules, gate, rows, command, reader) that split one goal across scenarios and repeated the same requirement.
+- **Evidence**: `feature-context` spec, `FR:spec.scenarios.coverage`.

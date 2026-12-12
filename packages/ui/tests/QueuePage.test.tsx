@@ -1,0 +1,605 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { GroupId, PageState, QueueList, QueueRow, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
+import { QueuePage, type QueueHost } from '../src';
+
+// The golden queue of the PR library: its rows carry no group yet, so it serves the footer and state tests.
+const golden: QueueList = JSON.parse(readFileSync(join(__dirname, '..', '..', 'queue', 'tests', 'fixtures', 'boards', 'mixed.queue.json'), 'utf8'));
+const NOW = Date.parse(golden.at) + 12_000;
+
+/** One row of a group, with the detail the group carries. */
+const mk = (n: number, group: GroupId, over: Partial<QueueRow> = {}, detail: Partial<NonNullable<QueueRow['detail']>> = {}): QueueRow => ({
+  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, project: 'Core', group,
+  detail: { subject: `Subject ${n}`, ...detail }, ...over,
+});
+const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ ...golden, rows, pendingLive: [], stalled: 0, hidden: 0, ...over });
+const board = list([
+  mk(1, 'approval', {}, { type: 'feat', feature: 'cli', lines: 14, agent: 'https://claude.ai/s/1', author: 'rpatel', why: 'AI review: approve.' }),
+  mk(2, 'approval', { repo: 'acme/core' }, { type: 'fix', lines: 46, emoji: '🧊' }),
+  mk(3, 'decision', {}, { ask: 'Choose store', context: 'Ctx text', problem: 'Prob text', proposal: 'Prop text', lines: 310 }),
+  mk(4, 'live', {}, { server: 'http://localhost:3000', steps: ['Start it.', 'Tab through.'], lines: 72 }),
+  mk(5, 'review', {}, { eta: 'Dec 6 14:30', blocker: 'AI review running.', milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }),
+  mk(6, 'autopilot', {}, { xeLines: 6, lines: 99 }),
+  mk(7, 'sweep', {}, { updatedAt: new Date(NOW - 9 * 3600_000).toISOString(), ignored: true }),
+  mk(8, 'paused', { project: 'Other', repo: 'acme/spec' }, { lines: 0 }),
+], { snoozed: 3 });
+
+function host(l: QueueList | Error = golden, over: Partial<QueueHost> = {}) {
+  let change: (() => void) | undefined;
+  const h = {
+    queue: vi.fn(async () => { if (l instanceof Error) throw l; return l; }),
+    subscribe: vi.fn((fn: () => void) => { change = fn; return () => { change = undefined; }; }),
+    act: vi.fn(async () => undefined),
+    open: vi.fn(),
+    ...over,
+  } satisfies QueueHost;
+  return { h, fire: () => change?.() };
+}
+const show = async (hh = host(board)) => {
+  render(<QueuePage host={hh.h} now={() => NOW} />);
+  await screen.findByRole('heading', { level: 1 });
+  return hh;
+};
+const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).closest('li') as HTMLElement;
+
+// @req FR:reactor/board-page/open.@page
+// @req FR:reactor/board-page/open.input
+// @req FR:reactor/board-page/$queue-host
+describe('board', () => {
+  // @req FR:reactor/board-page/open.count
+  // @req FR:reactor/board-page/open.count.title
+  // @req FR:reactor/board-page/state.age
+  // @req FR:reactor/board-page/open.groups.snoozed
+  // @req FR:reactor/board-page/open.shown
+  it('shows one number in the title, the snoozed count, and the age', async () => {
+    await show();
+    await waitFor(() => expect(document.title).toBe('Reactor (8)'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor (8)');
+    expect(screen.getByText(/3 snoozed till Monday/)).toBeInTheDocument();
+    expect(screen.getByText(/8 of 8 open PRs shown/)).toBeInTheDocument();
+    expect(screen.getByText(/As of/)).toHaveTextContent(/12 s ago/);
+  });
+  // @req FR:reactor/board-page/open.groups
+  // @req FR:reactor/board-page/keep.defaults
+  it('shows one section per non-empty group with title and count, and opens only the four default groups', async () => {
+    await show();
+    const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
+    expect(names).toEqual([
+      ['✅ Needs approval2', 'true'], ['🧭 Needs decision1', 'true'], ['👀 Needs review1', 'true'], ['🔬 Needs live test1', 'true'],
+      ['🏷️ Needs Autopilot1', 'false'], ['🤖 Autopilot · needs sweep1', 'false'], ['⏸️ Paused1', 'false'],
+    ]);
+    expect(screen.queryByRole('link', { name: '6' })).toBeNull();
+  });
+  // @req FR:reactor/board-page/keep.owner
+  it('opens and closes a group on the owner toggle only, even after a refresh', async () => {
+    const user = userEvent.setup();
+    const hh = await show();
+    await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
+    expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
+    await act(async () => hh.fire());
+    expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Needs approval/ }));
+    expect(screen.queryByRole('link', { name: '1' })).toBeNull();
+  });
+  // @req FR:reactor/board-page/open.rows
+  // @req FR:reactor/board-page/open.rows.fields
+  // @req FR:reactor/board-page/open.rows.link
+  // @req FR:reactor/board-page/open.rows.agent
+  it('shows the row fields in order, the agent link, and the PR number link', async () => {
+    await show();
+    const r = rowOf(1);
+    const cells = [...r.querySelectorAll('[data-cell]')].map((c) => c.getAttribute('data-cell'));
+    expect(cells).toEqual(['agent', 'repo', 'number', 'type', 'feature', 'subject', 'extras', 'action', 'chevron']);
+    expect(within(r).getByRole('link', { name: 'Owner session' })).toHaveAttribute('href', 'https://claude.ai/s/1');
+    expect(within(r).getByRole('link', { name: '1' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/1');
+    expect(r).toHaveTextContent('cli');
+    expect(r).toHaveTextContent('Subject 1');
+    expect(rowOf(2).querySelector('[data-cell=agent]')).toBeEmptyDOMElement();
+  });
+  // @req FR:reactor/board-page/open.rows.emoji
+  it('shows the emoji the row carries in the repo cell', async () => {
+    await show();
+    expect(rowOf(2).querySelector('[data-cell=repo]')).toHaveTextContent('🧊');
+    expect(rowOf(1).querySelector('[data-cell=repo]')).not.toBeEmptyDOMElement();
+  });
+  // @req FR:reactor/board-page/open.rows.cap
+  it('shows the full feature and subject on hover', async () => {
+    await show();
+    expect(rowOf(1).querySelector('[data-cell=subject]')).toHaveAttribute('title', 'Subject 1');
+    expect(rowOf(1).querySelector('[data-cell=feature]')).toHaveAttribute('title', 'cli');
+  });
+  // @req FR:reactor/board-page/open.rows.extras
+  it('shows the extras of each group', async () => {
+    const user = userEvent.setup();
+    await show();
+    expect(rowOf(1)).toHaveTextContent('14 ln');
+    expect(rowOf(3)).toHaveTextContent('Choose store');
+    expect(rowOf(3)).toHaveTextContent('310 ln');
+    expect(rowOf(4)).toHaveTextContent('72 ln');
+    expect(within(rowOf(4)).getByRole('link', { name: 'Running server' })).toHaveAttribute('href', 'http://localhost:3000');
+    expect(rowOf(5)).toHaveTextContent('ETA Dec 6 14:30');
+    expect(rowOf(5)).toHaveTextContent('v1');
+    await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
+    await user.click(screen.getByRole('button', { name: /needs sweep/ }));
+    expect(rowOf(6)).toHaveTextContent('.xe 6');
+    expect(rowOf(6)).not.toHaveTextContent('99 ln');
+    expect(rowOf(7)).toHaveTextContent('9h');
+    expect(rowOf(7)).toHaveTextContent('ignored');
+  });
+  // @req FR:reactor/board-page/act.open
+  it('opens a row link through the host, not the page', async () => {
+    const user = userEvent.setup();
+    const hh = await show();
+    await user.click(within(rowOf(2)).getByRole('link', { name: '2' }));
+    expect(hh.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/2');
+    await user.click(within(rowOf(1)).getByRole('link', { name: 'Owner session' }));
+    expect(hh.h.open).toHaveBeenCalledWith('https://claude.ai/s/1');
+  });
+  // @req FR:reactor/board-page/open.empty
+  it('says nothing waits on you when the list is empty', async () => {
+    await show(host(list([])));
+    expect(screen.getByText('Nothing waits on you.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/state.limit
+  // @req FR:reactor/board-page/state.limit.text
+  // @req FR:reactor/board-page/state.limit.queue
+  it('shows the retry time above the groups it still shows', async () => {
+    const at = new Date(2026, 11, 3, 14, 5).toISOString();
+    await show(host({ ...board, limitedUntil: at }));
+    expect(screen.getByRole('status')).toHaveTextContent('Rate limited. Retry at 14:05.');
+    expect(rowOf(1)).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/open.footer
+  // @req FR:reactor/board-page/open.footer.live
+  it('links each pending live review by number', async () => {
+    await show(host({ ...board, pendingLive: ['https://github.com/acme/app/pull/9'] }));
+    expect(screen.getByText(/Pending live review:/)).toHaveTextContent('Pending live review: 9');
+    expect(screen.getByRole('link', { name: '9' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/9');
+  });
+  // @req FR:reactor/board-page/open.footer.stalled
+  it('shows the stalled count', async () => {
+    await show(host({ ...board, stalled: 3 }));
+    expect(screen.getByText('3 PRs stalled with no agent.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/open.footer.hidden
+  it('shows the not-shown count', async () => {
+    await show(host({ ...board, hidden: 4 }));
+    expect(screen.getByText('4 PRs not shown.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/open.footer.unread
+  it('shows the could-not-read count only when set', async () => {
+    await show(host({ ...board, unread: 2 }));
+    expect(screen.getByText('2 PRs could not be read.')).toBeInTheDocument();
+  });
+});
+
+describe('details', () => {
+  // @req FR:reactor/board-page/details.toggle
+  // @req FR:reactor/board-page/details.content
+  it('toggles details on a click anywhere on the row and shows what the group carries', async () => {
+    const user = userEvent.setup();
+    await show();
+    expect(screen.queryByText('Ctx text')).toBeNull();
+    await user.click(rowOf(3).querySelector('[data-cell=subject]')!);
+    expect(screen.getByText('Ctx text')).toBeInTheDocument();
+    expect(screen.getByText('Prob text')).toBeInTheDocument();
+    expect(screen.getByText('Prop text')).toBeInTheDocument();
+    await user.click(rowOf(3).querySelector('[data-cell=subject]')!);
+    expect(screen.queryByText('Ctx text')).toBeNull();
+  });
+  // @req FR:reactor/board-page/details.content
+  it('shows the author, the reason, numbered steps, and the blocker', async () => {
+    const user = userEvent.setup();
+    await show();
+    await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
+    expect(rowOf(1)).toHaveTextContent('rpatel');
+    expect(rowOf(1)).toHaveTextContent('AI review: approve.');
+    await user.click(rowOf(4).querySelector('[data-cell=subject]')!);
+    expect(within(rowOf(4)).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Start it.', 'Tab through.']);
+    await user.click(rowOf(5).querySelector('[data-cell=subject]')!);
+    expect(rowOf(5)).toHaveTextContent('AI review running.');
+  });
+  // @req FR:reactor/board-page/details.toggle.controls
+  it('leaves a click on a link, the select, or the chevron to that control', async () => {
+    const user = userEvent.setup();
+    await show(host(board, { setAction: async () => undefined }));
+    await user.click(within(rowOf(3)).getByRole('link', { name: '3' }));
+    await user.click(within(rowOf(3)).getByRole('combobox'));
+    expect(screen.queryByText('Ctx text')).toBeNull();
+    await user.click(within(rowOf(3)).getByRole('button', { name: 'Toggle details' }));
+    expect(screen.getByText('Ctx text')).toBeInTheDocument();
+    expect(within(rowOf(3)).getByRole('button', { name: 'Toggle details' })).toHaveAttribute('aria-expanded', 'true');
+  });
+  // @req FR:reactor/board-page/details.toggle.none
+  it('shows no chevron for a row with no details', async () => {
+    await show();
+    expect(within(rowOf(2)).queryByRole('button', { name: 'Toggle details' })).toBeNull();
+    expect(rowOf(2).querySelector('[data-cell=chevron]')).toBeEmptyDOMElement();
+  });
+  // @req FR:reactor/board-page/details.toggle.inside
+  it('does not toggle on a click inside open details or one that ends a text selection', async () => {
+    const user = userEvent.setup();
+    await show();
+    await user.click(rowOf(3).querySelector('[data-cell=subject]')!);
+    await user.click(screen.getByText('Ctx text'));
+    expect(screen.getByText('Ctx text')).toBeInTheDocument();
+    await user.click(rowOf(3).querySelector('[data-cell=subject]')!);
+    const sel = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'abc' } as Selection);
+    await user.click(rowOf(3).querySelector('[data-cell=subject]')!);
+    sel.mockRestore();
+    expect(screen.queryByText('Ctx text')).toBeNull();
+  });
+});
+
+describe('filters', () => {
+  const rows = list([
+    mk(1, 'approval', { repo: 'acme/app', title: 'Fix login' }, { milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }),
+    mk(2, 'approval', { repo: 'acme/app', title: 'Add export' }, { milestone: { name: 'v2', dueOn: '2027-01-31' } }),
+    mk(3, 'review', { repo: 'acme/core', title: 'Tune cache', project: 'Other' }),
+    mk(4, 'review', { repo: 'acme/zed', title: 'Zed thing', project: 'Other' }),
+  ]);
+  const chip = (name: RegExp) => screen.getByRole('button', { name });
+  // @req FR:reactor/board-page/filter.repo
+  // @req FR:reactor/board-page/filter.repo.group
+  // @req FR:reactor/board-page/filter.repo.tip
+  // @req FR:reactor/board-page/filter.counts
+  // @req FR:reactor/board-page/filter.counts.zero
+  it('shows repo chips in project containers and filters on a click, with counts under the other filters', async () => {
+    const user = userEvent.setup();
+    await show(host(rows));
+    const core = screen.getByRole('group', { name: 'Core' });
+    expect(within(core).getAllByRole('button')).toHaveLength(1);
+    expect(within(core).getByRole('button')).toHaveAttribute('title', 'acme/app');
+    expect(within(core).getByRole('button')).toHaveTextContent('2');
+    expect(screen.getByRole('group', { name: 'Other' })).toBeInTheDocument();
+    await user.click(within(core).getByRole('button'));
+    expect(within(core).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('link', { name: '3' })).toBeNull();
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox'), 'zed');
+    const chips = within(screen.getByRole('group', { name: 'Other' })).getAllByRole('button');
+    expect(chips.map((c) => c.textContent?.replace(/\D/g, ''))).toEqual(['0', '1']);
+  });
+  // @req FR:reactor/board-page/filter.search
+  // @req FR:reactor/board-page/filter.combine
+  it('filters by search and combines it with the repo filter', async () => {
+    const user = userEvent.setup();
+    await show(host(rows));
+    await user.type(screen.getByRole('searchbox'), 'cache');
+    expect(screen.getByRole('link', { name: '3' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '1' })).toBeNull();
+  });
+  // @req FR:reactor/board-page/filter.counts.zero
+  it('keeps a zero-count chip visible and dims it', async () => {
+    const user = userEvent.setup();
+    await show(host(rows));
+    await user.type(screen.getByRole('searchbox'), 'cache');
+    const zero = screen.getByRole('group', { name: 'Core' }).querySelector('button')!;
+    expect(zero).toHaveTextContent('0');
+    expect(zero).toHaveAttribute('data-zero', 'true');
+  });
+  // @req FR:reactor/board-page/filter.milestone
+  // @req FR:reactor/board-page/filter.milestone.multi
+  // @req FR:reactor/board-page/filter.milestone.expand
+  // @req FR:reactor/board-page/filter.milestone.menu
+  // @req FR:reactor/board-page/filter.milestone.menu.item
+  it('shows a Latest chip and a menu, selects several milestones with OR, and expands every group', async () => {
+    const user = userEvent.setup();
+    await show(host(rows));
+    expect(chip(/Latest/)).toHaveTextContent('1');
+    await user.click(screen.getByRole('button', { name: 'All milestones' }));
+    const items = await screen.findAllByRole('menuitemcheckbox');
+    expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining('v1'), expect.stringContaining('v2'), expect.stringContaining('None')]);
+    // Each item reads repo emoji, repo name, milestone, then its count.
+    expect(items[0]).toHaveTextContent(/^\S+ app · v1\d+$/);
+    await user.click(items[0]!);
+    await user.click(items[1]!);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    expect(screen.getByRole('button', { name: /v1/, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /v2/, pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '2' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '3' })).toBeNull();
+  });
+  // @req FR:reactor/board-page/filter.milestone.latest
+  it('selects the rows marked latest on the Latest chip', async () => {
+    const user = userEvent.setup();
+    await show(host(rows));
+    await user.click(chip(/Latest/));
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '2' })).toBeNull();
+  });
+});
+
+describe('actions', () => {
+  const rows = list([mk(1, 'approval'), mk(2, 'approval', { repo: 'acme/focus' })]);
+  const saved = (over: Partial<SavedActions> = {}): SavedActions => ({ actions: [], comments: [], ...over });
+  const withActions = (s: SavedActions = saved()) => host(rows, { actions: vi.fn(async () => s), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), focusRepos: () => ['acme/focus'] });
+  // @req FR:reactor/board-page/act.select
+  // @req FR:reactor/board-page/act.select.focus
+  it('offers every action, and no Autopilot in a focus repo', async () => {
+    await show(withActions());
+    const opts = (n: number) => within(within(rowOf(n)).getByRole('combobox')).getAllByRole('option').map((o) => o.textContent);
+    expect(opts(1)).toEqual(['⚡', '✅ Done', '🔍 Review', '💤 Snooze', '👍 Approve', '🏷️ Autopilot', '🔄 Sweep', '🧪 Live test', '🔃 Refresh', '🪄 Assist', '💬 Comment']);
+    expect(opts(2)).not.toContain('🏷️ Autopilot');
+  });
+  // @req FR:reactor/board-page/act.select
+  it('saves the chosen action by row key and shows the saved one', async () => {
+    const user = userEvent.setup();
+    const hh = await show(withActions(saved({ actions: [{ key: 'acme/focus#2', kind: 'sweep', at: 'x' }] })));
+    await waitFor(() => expect(within(rowOf(2)).getByRole('combobox')).toHaveValue('sweep'));
+    await user.selectOptions(within(rowOf(1)).getByRole('combobox'), 'review');
+    expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'review' });
+    await user.selectOptions(within(rowOf(1)).getByRole('combobox'), '');
+    expect(hh.h.setAction).toHaveBeenLastCalledWith('acme/app#1', null);
+  });
+  // @req FR:reactor/board-page/act.comment
+  // @req FR:reactor/board-page/act.comment.keep
+  it('opens a comment box on Comment, keeps it open across a refresh, and saves on Cmd+Enter or Ctrl+Enter', async () => {
+    const user = userEvent.setup();
+    const hh = await show(withActions());
+    await user.selectOptions(within(rowOf(1)).getByRole('combobox'), 'comment');
+    const box = within(rowOf(1)).getByRole('textbox');
+    await user.type(box, 'Looks odd');
+    await act(async () => hh.fire());
+    expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Looks odd');
+    fireEvent.keyDown(within(rowOf(1)).getByRole('textbox'), { key: 'Enter', metaKey: true });
+    expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Looks odd');
+    await user.selectOptions(within(rowOf(2)).getByRole('combobox'), 'comment');
+    await user.type(within(rowOf(2)).getByRole('textbox'), 'Two');
+    fireEvent.keyDown(within(rowOf(2)).getByRole('textbox'), { key: 'Enter', ctrlKey: true });
+    expect(hh.h.setComment).toHaveBeenLastCalledWith('acme/focus#2', 'Two');
+  });
+  // @req FR:reactor/board-page/act.comment.edit
+  it('shows a saved comment with Edit and Clear', async () => {
+    const user = userEvent.setup();
+    const hh = await show(withActions(saved({ comments: [{ key: 'acme/app#1', text: 'Saved note', at: 'x' }] })));
+    await waitFor(() => expect(rowOf(1)).toHaveTextContent('Saved note'));
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
+    expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Saved note');
+    await user.clear(within(rowOf(1)).getByRole('textbox'));
+    await user.type(within(rowOf(1)).getByRole('textbox'), 'Changed');
+    fireEvent.keyDown(within(rowOf(1)).getByRole('textbox'), { key: 'Enter', metaKey: true });
+    expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Changed');
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Clear' }));
+    expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', null);
+    expect(rowOf(1)).not.toHaveTextContent('Saved note');
+  });
+  // @req FR:reactor/board-page/act.run
+  it('asks the host to run every saved action', async () => {
+    const user = userEvent.setup();
+    const hh = await show(withActions());
+    await user.click(screen.getByRole('button', { name: 'Run actions' }));
+    expect(hh.h.act).toHaveBeenCalledWith({ type: 'run' });
+  });
+  // @req FR:reactor/board-page/act.run.confirm
+  it('lists the actions that need a go, and runs them only after the owner confirms', async () => {
+    const user = userEvent.setup();
+    const hh = host(rows, { actions: vi.fn(async () => saved()), setAction: vi.fn(), setComment: vi.fn() });
+    vi.mocked(hh.h.act).mockRejectedValueOnce(Object.assign(new Error('Confirm these before they run.'), { pending: ['acme/app#1', 'acme/app#2'] }));
+    await show(hh);
+    await user.click(screen.getByRole('button', { name: 'Run actions' }));
+    expect(await screen.findByText(/acme\/app#1, acme\/app#2/)).toBeInTheDocument();
+    expect(hh.h.act).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Run them' }));
+    expect(hh.h.act).toHaveBeenLastCalledWith({ type: 'run', confirm: ['acme/app#1', 'acme/app#2'] });
+    await waitFor(() => expect(screen.queryByText(/need your go/)).toBeNull());
+  });
+  // @req FR:reactor/board-page/act.run.report
+  // @req FR:reactor/board-page/details.content
+  it('shows the failure of a saved action beside its row, and the failed count', async () => {
+    const user = userEvent.setup();
+    await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x', error: 'No checkout at ~/dev/app.' }] })));
+    await waitFor(() => expect(screen.getByText('1 failed to run.')).toBeInTheDocument());
+    expect(within(rowOf(1)).getByText('Failed', { selector: '.rx-tag' })).toBeInTheDocument();
+    await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
+    expect(rowOf(1)).toHaveTextContent('No checkout at ~/dev/app.');
+  });
+  // @req FR:reactor/board-page/act.select.clear
+  it('shows Clear with the emoji of the set action as the first option', async () => {
+    await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })));
+    await waitFor(() => expect(within(rowOf(1)).getAllByRole('option')[0]).toHaveTextContent('✖ Clear 🔄'));
+    expect(within(rowOf(2)).getAllByRole('option')[0]).toHaveTextContent('⚡');
+  });
+  // @req FR:reactor/board-page/act.select.focus
+  it('matches the focus repo without regard to case', async () => {
+    await show(host(rows, { actions: vi.fn(async () => saved()), setAction: vi.fn(), setComment: vi.fn(), focusRepos: () => ['ACME/Focus'] }));
+    expect(within(within(rowOf(2)).getByRole('combobox')).queryByRole('option', { name: '🏷️ Autopilot' })).toBeNull();
+  });
+  // @req FR:reactor/board-page/act.comment.box
+  it('offers Save, Cancel, and Clear in the open comment box', async () => {
+    const user = userEvent.setup();
+    const hh = await show(withActions(saved({ comments: [{ key: 'acme/app#1', text: 'Saved note', at: 'x' }] })));
+    await waitFor(() => expect(rowOf(1)).toHaveTextContent('Saved note'));
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Cancel' }));
+    expect(rowOf(1)).toHaveTextContent('Saved note');
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
+    await user.type(within(rowOf(1)).getByRole('textbox'), '!');
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Save' }));
+    expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Saved note!');
+    await user.selectOptions(within(rowOf(2)).getByRole('combobox'), 'comment');
+    expect(within(rowOf(2)).queryByRole('button', { name: 'Clear' })).toBeNull();
+  });
+  // @req FR:reactor/board-page/act.select
+  it('offers no select when the host cannot save actions', async () => {
+    await show(host(rows));
+    expect(within(rowOf(1)).queryByRole('combobox')).toBeNull();
+  });
+});
+
+describe('keep', () => {
+  const rows = list([mk(1, 'approval', {}, { why: 'Why text' }), mk(2, 'paused', {}, { lines: 1 })]);
+  const stateHost = (s: PageState) => {
+    const saves: PageState[] = [];
+    const state = vi.fn(async (next?: PageState) => { if (next) { saves.push(next); return next; } return s; });
+    return { ...host(rows, { state }), saves, state };
+  };
+  // @req FR:reactor/board-page/keep.save
+  it('saves groups, details, and repo and milestone selections when the owner changes them', async () => {
+    const user = userEvent.setup();
+    const hh = stateHost({});
+    await show(hh);
+    await user.click(screen.getByRole('button', { name: /Paused/ }));
+    await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
+    await user.click(screen.getByRole('group', { name: 'Core' }).querySelector('button')!);
+    const last = hh.saves.at(-1)!;
+    expect(last.open).toEqual({ paused: true });
+    expect(last.details).toEqual({ 'acme/app#1': true });
+    expect(last.repos).toEqual(['acme/app']);
+    expect(last.milestones).toEqual([]);
+  });
+  // @req FR:reactor/board-page/keep.restore
+  it('restores the saved state on start, and saves nothing for the restore', async () => {
+    const hh = stateHost({ open: { approval: false, paused: true }, details: { 'acme/app#1': true }, repos: ['acme/app'] });
+    await show(hh);
+    expect(screen.queryByRole('link', { name: '1' })).toBeNull();
+    expect(screen.getByRole('link', { name: '2' })).toBeInTheDocument();
+    expect(hh.saves).toHaveLength(0);
+  });
+  // @req FR:reactor/board-page/keep.defaults
+  it('falls back to the defaults when the state cannot be read', async () => {
+    await show(host(rows, { state: async () => { throw new Error('no'); } }));
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+  });
+});
+
+describe('guards', () => {
+  // @req FR:reactor/board-page/act.nomerge
+  it('offers no merge, approve-on-GitHub, or close control', async () => {
+    await show();
+    expect(screen.queryByRole('button', { name: /merge|close/i })).toBeNull();
+    expect(screen.queryByRole('menuitem')).toBeNull();
+  });
+  // @req FR:reactor/github-connection/auth.token.private
+  it('never sees a token: the host contract has no credential', () => {
+    const src = readFileSync(join(__dirname, '..', 'src', 'host.ts'), 'utf8');
+    expect(src).not.toMatch(/token/i);
+  });
+});
+
+describe('states', () => {
+  // @req FR:reactor/board-page/state.loading
+  it('shows loading until the first list arrives', async () => {
+    let resolve: (l: QueueList) => void = () => undefined;
+    const h = { queue: () => new Promise<QueueList>((r) => { resolve = r; }), subscribe: () => () => undefined, act: async () => undefined, open: () => undefined } satisfies QueueHost;
+    render(<QueuePage host={h} now={() => NOW} />);
+    expect(screen.getByText('Loading pull requests…')).toBeInTheDocument();
+    await act(async () => resolve(golden));
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/state.loading.step
+  // @req FR:reactor/board-page/state.loading.step.poll
+  it('shows the step the host reports and asks again every second', async () => {
+    vi.useFakeTimers();
+    try {
+      let step: ReadStep = { step: 'signin' };
+      let resolve: (l: QueueList) => void = () => undefined;
+      const status = vi.fn(async () => ({ step }));
+      const h = { queue: () => new Promise<QueueList>((r) => { resolve = r; }), subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, status } satisfies QueueHost;
+      render(<QueuePage host={h} now={() => NOW} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(screen.getByRole('status')).toHaveTextContent('Signing in to GitHub…');
+      step = { step: 'list', owner: 'acme', n: 2, of: 3 };
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByRole('status')).toHaveTextContent('Listing PRs for acme (2 of 3)…');
+      step = { step: 'read', n: 4, of: 12 };
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByRole('status')).toHaveTextContent('Reading PR 4 of 12…');
+      step = { step: 'detail', of: 5 };
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(screen.getByRole('status')).toHaveTextContent('Reading comments, files, and checks of 5 PRs…');
+      await act(async () => resolve(golden));
+      const calls = status.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(status.mock.calls.length).toBe(calls);
+    } finally { vi.useRealTimers(); }
+  });
+  // @req FR:reactor/board-page/state.loading.own
+  // @req FR:reactor/board-page/state.loading.own.how
+  // @req FR:reactor/board-page/state.loading.own.states
+  it('says only own repos are read and how to add owners, in the loading, error, and empty states', async () => {
+    const own = /Only your own repos are read\. To add owners, create \.xe\/config\/reactor\.json with \{"queue\.owners":"org-a,org-b"\}\./;
+    const base = { subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, status: async () => ({ ownOnly: true }) };
+    const loading = render(<QueuePage host={{ ...base, queue: () => new Promise<QueueList>(() => undefined) }} now={() => NOW} />);
+    expect(await screen.findByText(own)).toBeInTheDocument();
+    loading.unmount();
+    const failed = render(<QueuePage host={{ ...base, queue: async () => { throw new Error('boom'); } }} now={() => NOW} />);
+    expect(await screen.findByText(own)).toBeInTheDocument();
+    failed.unmount();
+    render(<QueuePage host={{ ...base, queue: async () => ({ ...golden, rows: [], pendingLive: [], stalled: 0, hidden: 0 }) }} now={() => NOW} />);
+    expect(await screen.findByText('Nothing waits on you.')).toBeInTheDocument();
+    expect(await screen.findByText(own)).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/state.loading.own
+  it('shows no own-repos line when the host reports none', async () => {
+    const hh = host();
+    render(<QueuePage host={{ ...hh.h, status: async () => ({}) }} now={() => NOW} />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByText(/Only your own repos/)).toBeNull();
+  });
+  // @req FR:reactor/board-page/state.error
+  // @req FR:reactor/board-page/state.error.retry
+  it('shows the error message with a retry button', async () => {
+    const hh = host(new Error('Sign in to GitHub'));
+    const user = userEvent.setup();
+    render(<QueuePage host={hh.h} now={() => NOW} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to GitHub');
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(hh.h.queue).toHaveBeenCalledTimes(2);
+  });
+  // @req FR:reactor/board-page/state.live
+  it('re-reads the list on a host change event', async () => {
+    const hh = await show();
+    await act(async () => hh.fire());
+    expect(hh.h.queue).toHaveBeenCalledTimes(2);
+  });
+  // @req FR:reactor/board-page/state.refresh
+  it('asks the host to refresh', async () => {
+    const user = userEvent.setup();
+    const hh = await show();
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(hh.h.act).toHaveBeenCalledWith({ type: 'refresh' });
+  });
+});
+
+describe('board rows', () => {
+  const rows = list([
+    mk(1, 'approval', {}, { type: 'AI', feature: '#7', lines: 3 }),
+    mk(2, 'live', {}, { lines: 5 }),
+    mk(3, 'autopilot', {}, { lines: 5 }),
+    mk(4, 'sweep', {}, { updatedAt: new Date(NOW - 3600_000).toISOString(), wipAt: new Date(NOW - 5 * 86_400_000).toISOString() }),
+  ]);
+  // @req FR:reactor/board-page/open.rows.fields
+  it('shows the action item type as a clipboard', async () => {
+    await show(host(rows));
+    expect(within(rowOf(1)).getByTitle('Action item')).toHaveTextContent('📋');
+  });
+  // @req FR:reactor/board-page/open.rows.extras
+  it('shows a dash with no server, and .xe ? with unknown .xe lines', async () => {
+    const user = userEvent.setup();
+    await show(host(rows));
+    await user.click(screen.getByRole('button', { name: /Needs Autopilot/ }));
+    expect(within(rowOf(2)).getByTitle('No server running')).toHaveTextContent('—');
+    expect(within(rowOf(3)).getByTitle('.xe/ lines changed')).toHaveTextContent('.xe ?');
+  });
+  // @req FR:reactor/board-page/details.content
+  it('shows the age of the WIP label in the sweep group', async () => {
+    const user = userEvent.setup();
+    await show(host(rows));
+    await user.click(screen.getByRole('button', { name: /needs sweep/ }));
+    await user.click(rowOf(4).querySelector('[data-cell=subject]')!);
+    expect(rowOf(4)).toHaveTextContent('WIP label added 5d ago');
+  });
+  // @req FR:reactor/board-page/state.age.place
+  it('puts the as-of text in the header end, apart from the subtitle', async () => {
+    await show(host(rows));
+    const asof = screen.getByText(/As of/);
+    expect(asof.closest('.rx-end')).not.toBeNull();
+    expect(asof.closest('.rx-sub')).toBeNull();
+  });
+});

@@ -1,0 +1,442 @@
+/**
+ * GitHub read: token lookup, a paged PR search, and CI read apart from it. The token never leaves this module.
+ */
+import { execFile } from 'node:child_process';
+import type { PrCheck, PrComment, QueueFacts, PrThread, ReadStep } from './schema';
+
+/**
+ */
+export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; headers?: { get(name: string): string | null }; json(): Promise<unknown> }>;
+
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/**
+ * GitHub says no more reads until `resetAt`. Never retried.
+ * @req FR:reactor/github-connection/limit.stop
+ */
+export class RateLimitError extends Error {
+  constructor(readonly resetAt: Date) { super(`GitHub rate limit reached. Retry at ${hhmm(resetAt)}.`); }
+}
+export type RunGh = (args: string[]) => Promise<string>;
+
+export const runGh: RunGh = (args) => new Promise((ok, fail) => {
+  execFile('gh', args, { maxBuffer: 16 * 1024 * 1024 }, (e, out) => (e ? fail(new Error('gh failed. Run `gh auth login`.')) : ok(String(out))));
+});
+
+/**
+ * `GITHUB_TOKEN`, then `gh auth token`; a clear message when there is none.
+ * @req FR:reactor/github-connection/auth.token
+ * @req FR:reactor/github-connection/auth.token.private
+ * @req FR:reactor/github-connection/auth.token.private.output
+ * @req FR:reactor/github-connection/auth.token.missing
+ */
+export async function getToken(env: NodeJS.ProcessEnv = process.env, gh: RunGh = runGh): Promise<string> {
+  if (env.GITHUB_TOKEN?.trim()) return env.GITHUB_TOKEN.trim();
+  const t = (await gh(['auth', 'token'])).trim();
+  if (!t) throw new Error('No GitHub token. Set GITHUB_TOKEN or run `gh auth login`.');
+  return t;
+}
+
+const PAGE = 10;
+/**
+ * Statuses worth another try. A rate limit is never one of them.
+ * @req FR:reactor/github-connection/limit.stop.retry
+ */
+const RETRY_STATUS = new Set([502, 503, 504]);
+const MAX_PRS = 500;
+/** The REST search returns at most this many results for one query. */
+const SEARCH_CAP = 1000;
+/** The long lists of one PR. A list longer than its first window is read to the end, never cut. */
+const LISTS = {
+  reviews: { dir: 'last', size: 30, sel: 'state body url author { login } commit { oid } comments(first: 20) { nodes { path body } }' },
+  comments: { dir: 'last', size: 20, sel: 'body url createdAt author { login }' },
+  reviewThreads: { dir: 'first', size: 30, sel: 'isResolved comments(last: 3) { nodes { body url databaseId createdAt author { login } } }' },
+  files: { dir: 'first', size: 100, sel: 'path additions deletions' },
+} as const;
+type ListName = keyof typeof LISTS;
+const PAGE_INFO = 'pageInfo { hasNextPage hasPreviousPage startCursor endCursor }';
+const listOf = (name: ListName, size: number = LISTS[name].size, cursor = '') => `${name}(${LISTS[name].dir}: ${size}${cursor}) { ${PAGE_INFO} nodes { ${LISTS[name].sel} } }`;
+const FIELDS = `
+    id url number title isDraft createdAt updatedAt body headRefOid mergeable
+    milestone { title dueOn }
+    timelineItems(last: 30, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
+    repository { nameWithOwner }
+    author { login }
+    labels(first: 30) { nodes { name } }
+    assignees(first: 10) { nodes { login } }
+    reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } } } }
+    ${(Object.keys(LISTS) as ListName[]).map((n) => listOf(n)).join('\n    ')}
+    commits(last: 1) { nodes { commit { committedDate } } }`;
+const HYDRATE = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { ${FIELDS} } } }`;
+
+type Node = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const nodes = (x: Node | undefined): Node[] => x?.nodes ?? [];
+const comment = (c: Node): PrComment => ({ author: c.author?.login ?? '', body: c.body ?? '', url: c.url, at: c.createdAt });
+
+/** When the WIP label was last added, from the label events of a PR node. */
+const wipAtOf = (n: Node): { wipAt?: string } => {
+  const at = nodes(n.timelineItems).filter((e) => /wip/i.test(String(e.label?.name ?? ''))).map((e) => String(e.createdAt)).sort().pop();
+  return at ? { wipAt: at } : {};
+};
+
+/**
+ * One GraphQL PR node to facts; CI comes later.
+ * @req FR:reactor/github-connection/read.output
+ * @req FR:reactor/github-connection/read.sources
+ */
+export function factsOf(n: Node): QueueFacts {
+  const threads: PrThread[] = nodes(n.reviewThreads).map((t) => {
+    const cs = nodes(t.comments).map(comment);
+    const last = cs[cs.length - 1];
+    return { resolved: !!t.isResolved, lastAuthor: last?.author ?? '', lastBody: last?.body ?? '', url: last?.url, comments: cs };
+  });
+  const pending = nodes(n.reviews).find((r) => r.state === 'PENDING');
+  return {
+    url: n.url, repo: n.repository.nameWithOwner, number: n.number, title: n.title, author: n.author?.login ?? '', draft: !!n.isDraft,
+    createdAt: n.createdAt, updatedAt: n.updatedAt, headOid: n.headRefOid ?? '', headAt: nodes(n.commits)[0]?.commit?.committedDate, body: n.body ?? '',
+    labels: nodes(n.labels).map((l) => l.name), assignees: nodes(n.assignees).map((a) => a.login),
+    requested: nodes(n.reviewRequests).flatMap((r) => (r.requestedReviewer?.login ? [r.requestedReviewer.login] : [])),
+    ...(pending ? { pendingReview: { url: pending.url ?? n.url, body: pending.body ?? '', comments: nodes(pending.comments).map((c) => ({ path: c.path, body: c.body })) } } : {}),
+    reviews: nodes(n.reviews).filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.author?.login ?? '', state: r.state, body: r.body ?? '', commitOid: r.commit?.oid })),
+    ...(n.milestone ? { milestone: { name: n.milestone.title, ...(n.milestone.dueOn ? { dueOn: n.milestone.dueOn } : {}) } } : {}),
+    ...wipAtOf(n),
+    mergeable: n.mergeable ?? 'UNKNOWN', checks: [], threads, comments: nodes(n.comments).map(comment),
+    files: nodes(n.files).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions })),
+  };
+}
+
+/** What the REST search gives for one PR; the node id is for the full read. */
+export type LightPr = QueueFacts & { nodeId: string };
+const lightOf = (i: Node): LightPr => ({
+  nodeId: i.node_id, url: i.html_url, repo: String(i.repository_url).replace('https://api.github.com/repos/', ''), number: i.number, title: i.title,
+  author: i.user?.login ?? '', draft: !!i.draft, createdAt: i.created_at, updatedAt: i.updated_at, headOid: '', body: i.body ?? '',
+  labels: ((i.labels ?? []) as Node[]).map((l) => l.name), assignees: ((i.assignees ?? []) as Node[]).map((a) => a.login),
+  requested: [], reviews: [], mergeable: 'UNKNOWN', checks: [],
+  ...(i.milestone ? { milestone: { name: String(i.milestone.title), ...(i.milestone.due_on ? { dueOn: String(i.milestone.due_on) } : {}) } } : {}),
+});
+
+/** Check runs to checks. Pending is any run not completed. */
+export function checksOf(runs: Node[]): PrCheck[] {
+  return runs.map((r) => {
+    const c = r.conclusion as string | null;
+    const state: PrCheck['state'] = r.status !== 'completed' ? 'pending'
+      : c === 'success' ? 'pass' : c === 'neutral' || c === 'skipped' ? 'skip' : c === 'action_required' ? 'action' : 'fail';
+    return { name: r.name, state, startedAt: r.started_at };
+  });
+}
+
+/** Legacy commit statuses to checks. */
+export function statusesOf(list: Node[]): PrCheck[] {
+  return list.map((s) => ({ name: s.context, state: s.state === 'success' ? 'pass' : s.state === 'pending' ? 'pending' : 'fail' }));
+}
+
+/**
+ * Status 429, or 403 with no quota left or a `Retry-After`, is a rate limit.
+ * @req FR:reactor/github-connection/limit.signal
+ */
+const isRateLimit = (status: number, h: (n: string) => string | null): boolean => status === 429 || (status === 403 && (h('x-ratelimit-remaining') === '0' || !!h('retry-after')));
+
+/**
+ * A 403 whose body names a secondary (abuse) rate limit, which GitHub may send with no rate-limit headers.
+ * @req FR:reactor/github-connection/limit.signal
+ */
+const secondaryLimit = async (res: { ok: boolean; status: number; json(): Promise<unknown> }): Promise<boolean> => {
+  if (res.status !== 403) return false;
+  try { return /secondary rate limit|abuse detection/i.test(String(((await res.json()) as Node)?.message ?? '')); } catch { return false; }
+};
+
+/**
+ * A GraphQL answer that carries a rate limit error is a rate limit.
+ * @req FR:reactor/github-connection/limit.signal
+ */
+const graphqlLimited = (r: Node): boolean => !!r?.errors?.some((e: Node) => e.type === 'RATE_LIMITED' || /rate limit/i.test(String(e.message ?? '')));
+
+/** REST answers by URL, kept with their ETag so a repeat read can be conditional. */
+export type EtagCache = Map<string, { etag: string; json: unknown }>;
+const MAX_ETAGS = 5000;
+
+/**
+ * @req FR:reactor/github-connection/read.retry
+ * @req FR:reactor/github-connection/read.cond
+ * @req FR:reactor/github-connection/read.cond.reuse
+ * @req FR:reactor/github-connection/limit.stop
+ */
+export class GitHub {
+  /** When the last search request began, for pacing. */
+  private searchAt = 0;
+  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map(), private readonly searchGapMs = 2100) {}
+
+  private async call(url: string, body?: unknown): Promise<unknown> {
+    let res;
+    // A REST read made before is sent with its stored ETag; GitHub answers 304 and does not count it against the quota.
+    const known = body ? undefined : this.etags.get(url);
+    for (let attempt = 0; ; attempt++) {
+      res = await this.fetchFn(url, {
+        method: body ? 'POST' : 'GET',
+        headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-queue', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(known ? { 'If-None-Match': known.etag } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      if (res.ok || !RETRY_STATUS.has(res.status) || attempt >= 2) break;
+      await new Promise((r) => setTimeout(r, this.retryMs * (attempt + 1)));
+    }
+    const h = (n: string) => res.headers?.get(n) ?? null;
+    if (res.status === 304 && known) return known.json;
+    if (isRateLimit(res.status, h) || (await secondaryLimit(res))) throw this.limited(h);
+    // The status is safe to report; the request headers are not.
+    if (!res.ok) throw new Error(`GitHub request failed (${res.status}).`);
+    const json = await res.json();
+    // A GraphQL rate limit arrives as a 200 with errors; it carries the same reset headers.
+    if (graphqlLimited(json as Node)) throw this.limited(h);
+    const etag = body ? null : h('etag');
+    if (etag) this.remember(url, { etag, json });
+    return json;
+  }
+
+  /**
+   * Keep one answer with its ETag; the oldest entry goes when the store is full.
+   * @req FR:reactor/github-connection/read.cond.store
+   */
+  private remember(url: string, entry: { etag: string; json: unknown }): void {
+    this.etags.delete(url);
+    this.etags.set(url, entry);
+    if (this.etags.size > MAX_ETAGS) this.etags.delete(this.etags.keys().next().value as string);
+  }
+
+  /**
+   * The reset time from `Retry-After` (seconds or an HTTP date) or `X-RateLimit-Reset` (epoch seconds), never before now; a quarter hour when neither is sent.
+   * @req FR:reactor/github-connection/limit.stop.reset
+   */
+  private limited(h: (n: string) => string | null): RateLimitError {
+    const now = Date.now();
+    const raw = h('retry-after');
+    const after = Number(raw);
+    const dated = raw && !(after > 0) ? Date.parse(raw) : NaN;
+    const reset = Number(h('x-ratelimit-reset'));
+    const at = after > 0 ? now + after * 1000 : dated > 0 ? dated : reset > 0 ? reset * 1000 : now + 15 * 60_000;
+    return new RateLimitError(new Date(Math.max(at, now)));
+  }
+
+  async login(): Promise<string> {
+    return String(((await this.call('https://api.github.com/user')) as Node).login);
+  }
+
+  /**
+   * One search, paged past 50.
+   * @req FR:reactor/github-connection/read.page
+   * @req FR:reactor/github-connection/read.window.search
+   */
+  async search(q: string): Promise<QueueFacts[]> {
+    const out: QueueFacts[] = [];
+    let after: string | null = null;
+    for (;;) {
+      const r = (await this.call('https://api.github.com/graphql', { query: `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: ${PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { ${FIELDS} } } } }`, variables: { q, after } })) as Node;
+      if (r.errors?.length) throw new Error(`GitHub search failed: ${String(r.errors[0]?.message ?? 'error').slice(0, 120)}`);
+      const s = r.data.search;
+      const page = nodes(s).filter((n) => n.url);
+      for (const n of page) await this.complete(n);
+      out.push(...page.map(factsOf));
+      if (!s.pageInfo.hasNextPage) break;
+      // A search this long is cut by GitHub, so say so instead of showing part of it.
+      if (out.length >= MAX_PRS) throw new Error(`More than ${MAX_PRS} open PRs match one search. Narrow \`queue.owners\`.`);
+      after = s.pageInfo.endCursor;
+    }
+    return out;
+  }
+
+  /**
+   * One search through REST, 100 a page, one request at a time. Basic facts only.
+   * @req FR:reactor/github-connection/read.light
+   * @req FR:reactor/github-connection/read.page.serial
+   * @req FR:reactor/github-connection/read.page.pace
+   * @req FR:reactor/github-connection/read.window.search
+   */
+  async searchLight(q: string): Promise<LightPr[]> {
+    const url = (page: number) => `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=100&page=${page}`;
+    const paced = async (page: number) => {
+      const wait = this.searchAt + this.searchGapMs - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      this.searchAt = Date.now();
+      return (await this.call(url(page))) as Node;
+    };
+    const first = await paced(1);
+    // The search stops at 1000 results; a query with more says so instead of showing a cut list.
+    if ((first.total_count ?? 0) > SEARCH_CAP) throw new Error(`More than ${SEARCH_CAP} open PRs match one search. Narrow \`queue.owners\`.`);
+    const pages = Math.ceil((first.total_count ?? 0) / 100);
+    const rest: Node[] = [];
+    for (let page = 2; page <= pages; page++) rest.push(await paced(page));
+    return [first, ...rest].flatMap((r) => (r.items ?? []) as Node[]).filter((i) => i.pull_request).map(lightOf);
+  }
+
+  /**
+   * One open PR by number, as light facts; undefined when it is closed or unreadable.
+   * @req FR:reactor/github-connection/read.light.focus.sweep
+   */
+  async pullLight(repo: string, n: number): Promise<LightPr | undefined> {
+    const p = (await this.call(`https://api.github.com/repos/${repo}/pulls/${n}`)) as Node;
+    return p.state === 'open' ? lightOf({ ...p, repository_url: `https://api.github.com/repos/${repo}` }) : undefined;
+  }
+
+  /** Head, requested reviewers, mergeable state, and reviews for one PR. @req FR:reactor/github-connection/read.light */
+  async detail(f: LightPr): Promise<QueueFacts> {
+    const base = `https://api.github.com/repos/${f.repo}/pulls/${f.number}`;
+    const [pr, reviews] = (await Promise.all([this.call(base), this.call(`${base}/reviews?per_page=100`)])) as [Node, Node[]];
+    return {
+      ...f, draft: !!pr.draft, headOid: pr.head?.sha ?? '',
+      requested: ((pr.requested_reviewers ?? []) as Node[]).map((r) => r.login),
+      mergeable: pr.mergeable === true ? 'MERGEABLE' : pr.mergeable === false ? 'CONFLICTING' : 'UNKNOWN',
+      reviews: reviews.filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.user?.login ?? '', state: r.state, body: r.body ?? '', commitOid: r.commit_id })),
+    };
+  }
+
+  /**
+   * Read each list of a PR node past its first window, so a long review history, thread list, comment list, or file list is never cut.
+   * @req FR:reactor/github-connection/read.window
+   */
+  private async complete(n: Node): Promise<void> {
+    for (const name of Object.keys(LISTS) as ListName[]) {
+      const list = n[name] as Node | undefined;
+      const back = LISTS[name].dir === 'last';
+      let info = list?.pageInfo as Node | undefined;
+      while (list && (back ? info?.hasPreviousPage : info?.hasNextPage)) {
+        const cursor = String(back ? info!.startCursor : info!.endCursor);
+        const arg = `, ${back ? 'before' : 'after'}: ${JSON.stringify(cursor)}`;
+        const r = (await this.call('https://api.github.com/graphql', { query: `query { node(id: ${JSON.stringify(String(n.id))}) { ... on PullRequest { ${listOf(name, 100, arg)} } } }` })) as Node;
+        const more = r.data?.node?.[name] as Node | undefined;
+        if (!more) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+        list.nodes = back ? [...nodes(more), ...nodes(list)] : [...nodes(list), ...nodes(more)];
+        info = more.pageInfo as Node | undefined;
+      }
+    }
+  }
+
+  /** Full facts (threads, comments, files, pending review) for PRs by node id, 20 a call. @req FR:reactor/github-connection/read.light */
+  async hydrate(ids: string[]): Promise<Map<string, QueueFacts>> {
+    const out = new Map<string, QueueFacts>();
+    const batches: string[][] = [];
+    for (let i = 0; i < ids.length; i += 20) batches.push(ids.slice(i, i + 20));
+    for (const r of await Promise.all(batches.map((b) => this.call('https://api.github.com/graphql', { query: HYDRATE, variables: { ids: b } }) as Promise<Node>))) {
+      if (!r.data?.nodes || r.errors?.length) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+      for (const n of (r.data?.nodes ?? []) as Node[]) if (n?.url) { await this.complete(n); out.set(String(n.url).toLowerCase(), factsOf(n)); }
+    }
+    return out;
+  }
+
+  /** CI for one head, read apart from the search: all check-run pages, then commit statuses. @req FR:reactor/github-connection/read.ci */
+  async checks(repo: string, sha: string): Promise<PrCheck[]> {
+    if (!sha) return [];
+    const runs: Node[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const r = (await this.call(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs?per_page=100&page=${page}`)) as Node;
+      runs.push(...(r.check_runs ?? []));
+      if ((r.check_runs ?? []).length < 100) break;
+    }
+    const st = (await this.call(`https://api.github.com/repos/${repo}/commits/${sha}/status`)) as Node;
+    return [...checksOf(runs), ...statusesOf(st.statuses ?? [])];
+  }
+}
+
+/** The search qualifier of an owners entry: `repo:` for `owner/repo`, else `user:`. */
+const qualifier = (o: string): string => (o.includes('/') ? `repo:${o}` : `user:${o}`);
+
+/**
+ * Queries for the owner's concern: authored, review-requested, and every PR in the owners' repos.
+ * @req FR:reactor/github-connection/read.light.scope
+ * @req FR:reactor/github-connection/read.light.scope.repo
+ */
+export const queriesFor = (user: string, owners: string[], scope: ReadScope = {}): string[] => searchPlan(user, owners, scope).map((x) => x.q);
+
+/** What a read narrows in focus repos. */
+export interface ReadScope {
+  /** Repos (`owner/repo`) where only the owner's own PRs are listed. */
+  focus?: string[];
+  /** Milestones whose PRs are listed in a focus repo, whoever wrote them. */
+  milestones?: { repo: string; name: string }[];
+  /** Urls of PRs that a report record names, read by number when a search missed them. */
+  tracked?: string[];
+}
+
+/**
+ * Every search of a read, each with the owner it lists. A focus repo is never listed whole.
+ * @req FR:reactor/github-connection/read.light.focus
+ */
+function searchPlan(user: string, owners: string[], scope: ReadScope = {}): { q: string; who: string }[] {
+  const focus = (scope.focus ?? []).map((f) => f.toLowerCase());
+  const own = (o: string) => !focus.includes(o.toLowerCase());
+  const mine = owners.map((o) => ` ${qualifier(o)}`).join('');
+  return [
+    { q: `is:pr is:open author:${user} archived:false${mine}`, who: user },
+    { q: `is:pr is:open review-requested:${user} archived:false${mine}`, who: user },
+    ...(owners.length ? owners : [user]).filter(own).map((o) => ({ q: `is:pr is:open ${qualifier(o)} archived:false`, who: o })),
+    ...(scope.focus ?? []).flatMap((f) => [
+      { q: `is:pr is:open reviewed-by:${user} repo:${f} archived:false`, who: f },
+      ...(scope.milestones ?? []).filter((m) => m.repo.toLowerCase() === f.toLowerCase()).map((m) => ({ q: `is:pr is:open repo:${f} milestone:"${m.name}" archived:false`, who: f })),
+    ]),
+  ];
+}
+
+/** A CI read that failed counts as running, never as passing or absent. */
+const UNKNOWN_CI: PrCheck[] = [{ name: 'CI read failed', state: 'pending' }];
+
+/** Run `work` over `items`, `limit` at a time. */
+async function pool<T>(items: T[], limit: number, work: (x: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  let failed = false;
+  // After one failure no worker starts another item, so a rate limit sends no more requests.
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length && !failed) { try { await work(items[i++]!); } catch (e) { failed = true; throw e; } }
+  }));
+}
+
+/** All facts for a user, deduplicated, with CI read at most `limit` at a time. */
+export async function readFacts(gh: GitHub, user: string, owners: string[], limit = 6): Promise<QueueFacts[]> {
+  const byUrl = new Map<string, QueueFacts>();
+  for (const found of await Promise.all(queriesFor(user, owners).map((q) => gh.search(q)))) for (const f of found) byUrl.set(f.url.toLowerCase(), f);
+  const all = [...byUrl.values()];
+  await pool(all, limit, async (f) => { f.checks = await gh.checks(f.repo, f.headOid).catch(rethrowLimit(UNKNOWN_CI)); });
+  return all;
+}
+
+/** A rate limit stops the read; any other CI failure counts as running. */
+const rethrowLimit = <T>(fallback: T) => (e: unknown): T => { if (e instanceof RateLimitError) throw e; return fallback; };
+
+/**
+ * The light read: REST for every PR, then threads, comments, files, and CI only for PRs `keep` passes.
+ * A PR kept out stays in the list as light facts, so the hidden count holds.
+ * @req FR:reactor/github-connection/read.light
+ * @req FR:reactor/github-connection/read.light.detail
+ * @req FR:reactor/github-connection/read.light.degrade
+ * @req FR:reactor/queue/hidden.unread
+ * @req FR:reactor/github-connection/step.report
+ * @req FR:reactor/github-connection/step.report.order
+ * @req FR:reactor/github-connection/step.report.none
+ */
+export async function readFactsLight(gh: GitHub, user: string, owners: string[], keep: (f: QueueFacts) => boolean, onStep: (s: ReadStep) => void = () => undefined, scope: ReadScope = {}): Promise<QueueFacts[]> {
+  const byUrl = new Map<string, LightPr>();
+  const plan = searchPlan(user, owners, scope);
+  // One search at a time: GitHub allows 30 search requests a minute.
+  for (const [i, { q, who }] of plan.entries()) { onStep({ step: 'list', owner: who, n: i + 1, of: plan.length }); for (const f of await gh.searchLight(q)) byUrl.set(f.url.toLowerCase(), f); }
+  // A report record can name a focus-repo PR that no search found. @req FR:reactor/github-connection/read.light.focus.sweep
+  const focus = (scope.focus ?? []).map((f) => f.toLowerCase());
+  for (const url of scope.tracked ?? []) {
+    const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/i.exec(url);
+    if (!m || byUrl.has(url.toLowerCase()) || !focus.includes(m[1]!.toLowerCase())) continue;
+    const f = await gh.pullLight(m[1]!, Number(m[2])).catch(rethrowLimit(undefined));
+    if (f) byUrl.set(f.url.toLowerCase(), f);
+  }
+  const light = [...byUrl.values()];
+  const detailed: LightPr[] = [];
+  let done = 0;
+  // A head read that fails for any reason but a rate limit leaves that PR as light facts, so it counts as hidden and the queue still loads.
+  await pool(light, 8, async (f) => { onStep({ step: 'read', n: ++done, of: light.length }); detailed.push({ ...(await gh.detail(f).catch(rethrowLimit({ ...f, unread: true }))), nodeId: f.nodeId }); });
+  const kept = detailed.filter(keep);
+  onStep({ step: 'detail', of: kept.length });
+  // A rate limit stops the whole read, so the caller keeps its last good list and shows the reset time.
+  const full = await gh.hydrate(kept.map((k) => k.nodeId));
+  const out: QueueFacts[] = detailed.map((d) => {
+    const f = full.get(d.url.toLowerCase());
+    // Keep the REST head and reviews; the full read adds threads, comments, files, and the pending review.
+    return f ? { ...d, ...f, headOid: d.headOid, reviews: d.reviews, requested: d.requested, mergeable: d.mergeable } : d;
+  });
+  const keptUrls = new Set(kept.map((k) => k.url.toLowerCase()));
+  await pool(out.filter((f) => keptUrls.has(f.url.toLowerCase())), 6, async (f) => { f.checks = await gh.checks(f.repo, f.headOid).catch(rethrowLimit(UNKNOWN_CI)); });
+  return out;
+}

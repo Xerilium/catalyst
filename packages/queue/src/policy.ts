@@ -1,0 +1,123 @@
+/**
+ * Policy: every value that depends on who runs the library. Defaults ship here; owners set values through Genesis config.
+ */
+import { Config } from './genesis';
+import type { Action } from './schema';
+
+export interface Project { name: string; /** `owner` or `owner/repo` entries. */ match: string[]; }
+export interface PrPolicy {
+  user: string;
+  /** Owners (users or orgs) whose repos to read; empty means the user's own. */
+  owners: string[];
+  /** `owner/repo#n`, PR urls, or `#n`. A bare `#n` drops PR n in every repo read; prefer `owner/repo#n`. */
+  exclude: string[];
+  minutes: Record<Action, number>;
+  specLinesPerMinute: number;
+  /** A review or comment starting with one of these was written by an agent. */
+  agentPrefixes: string[];
+  /** Phrases in the owner's own words that ask an agent to wait. */
+  waitPhrases: string[];
+  labels: { autopilot: string; wip: string; paused: string };
+  /** Repos (`owner/repo`) kept only when the owner wrote or reviewed the PR. @req FR:reactor/queue/policy.focus */
+  focus: string[];
+  /** Milestones whose PRs are kept in a focus repo, whoever wrote them. @req FR:reactor/queue/policy.focus-milestones */
+  focusMilestones: { repo: string; name: string }[];
+  /** Repos (`owner/repo`) whose PRs are kept and marked ignored. @req FR:reactor/queue/policy.ignore */
+  ignore: string[];
+  /** Repo emoji by `owner/repo` or `owner`. @req FR:reactor/queue/policy.emoji */
+  emoji: Record<string, string>;
+  /** Order is the project order; the first match names the project. */
+  projects: Project[];
+  /** Repos (`name` only) that sort first within their project. */
+  firstRepos: string[];
+  /** Agent report records file; empty means none. */
+  reportsFile: string;
+}
+
+/**
+ * @req FR:reactor/queue/policy.defaults.minutes
+ * @req FR:reactor/queue/policy.defaults.rate
+ * @req FR:reactor/queue/policy.defaults.prefixes
+ */
+export const DEFAULT_POLICY: PrPolicy = {
+  user: '',
+  owners: [],
+  exclude: [],
+  minutes: { autopilot: 1, publish: 2, approve: 3, signoff: 5, decide: 5, validate: 10, review: 3, sweep: 1, wait: 0 },
+  specLinesPerMinute: 20,
+  agentPrefixes: ['🤖 [AI]', '⚛️ [Catalyst]'],
+  waitPhrases: ['hold', 'on hold', 'wait for', 'wait until', 'my ack', 'ack first', 'until i ack', "don't merge", 'do not merge'],
+  labels: { autopilot: 'Status: 🤖 Autopilot', wip: 'Status: 🚧 WIP', paused: 'Status: ⏸️ Paused' },
+  focus: [],
+  focusMilestones: [],
+  ignore: [],
+  emoji: {},
+  projects: [],
+  firstRepos: [],
+  reportsFile: '',
+};
+
+const list = (s: string): string[] => s.split(',').map((x) => x.trim()).filter(Boolean);
+
+/**
+ * `Name=owner|owner/repo;Name2=owner`.
+ * @req FR:reactor/queue/policy.projects
+ */
+export function parseProjects(s: string): Project[] {
+  return s.split(';').map((x) => x.trim()).filter(Boolean).flatMap((entry) => {
+    const [head, tail = ''] = entry.split('=');
+    const name = (head ?? '').trim();
+    return name ? [{ name, match: tail.split('|').map((x) => x.trim()).filter(Boolean) }] : [];
+  });
+}
+
+/**
+ * `owner/repo=milestone,owner/repo=milestone`.
+ * @req FR:reactor/queue/policy.focus-milestones
+ */
+export function parseFocusMilestones(s: string): { repo: string; name: string }[] {
+  return list(s).flatMap((e) => { const i = e.indexOf('='); const repo = e.slice(0, i).trim(); const name = e.slice(i + 1).trim(); return i > 0 && repo && name ? [{ repo, name }] : []; });
+}
+
+/**
+ * `owner/repo=emoji;owner=emoji`.
+ * @req FR:reactor/queue/policy.emoji
+ */
+export function parseEmoji(s: string): Record<string, string> {
+  return Object.fromEntries(s.split(/[;,]/).flatMap((e) => { const [k = '', v = ''] = e.split('='); return k.trim() && v.trim() ? [[k.trim().toLowerCase(), v.trim()]] : []; }));
+}
+
+/**
+ * Policy from the loaded Genesis config (`queue.*` keys) over the defaults. Unset keys keep the default.
+ * @req FR:reactor/queue/policy.@config
+ * @req FR:reactor/queue/policy.defaults.minutes
+ * @req FR:reactor/queue/policy.defaults.prefixes
+ * @req FR:reactor/queue/policy.projects
+ * @req FR:reactor/queue/policy.defaults
+ * @req FR:reactor/queue/policy.focus
+ * @req FR:reactor/queue/policy.focus-milestones
+ * @req FR:reactor/queue/policy.ignore
+ */
+export function policyFromConfig(): PrPolicy {
+  const d = DEFAULT_POLICY;
+  const str = (k: string, fallback: string) => Config.get(k) || fallback;
+  const csv = (k: string, fallback: string[]) => (Config.get(k) ? list(Config.get(k)) : fallback);
+  const min = (a: Action) => (Config.get(`queue.minutes.${a}`) ? Config.getNumber(`queue.minutes.${a}`) : d.minutes[a]);
+  return {
+    user: str('queue.user', d.user),
+    owners: csv('queue.owners', d.owners),
+    exclude: csv('queue.exclude', d.exclude),
+    minutes: Object.fromEntries((Object.keys(d.minutes) as Action[]).map((a) => [a, min(a)])) as Record<Action, number>,
+    specLinesPerMinute: Config.get('queue.spec-lines-per-minute') ? Config.getNumber('queue.spec-lines-per-minute') : d.specLinesPerMinute,
+    agentPrefixes: csv('queue.agent-prefixes', d.agentPrefixes),
+    waitPhrases: csv('queue.wait-phrases', d.waitPhrases),
+    labels: { autopilot: str('queue.label.autopilot', d.labels.autopilot), wip: str('queue.label.wip', d.labels.wip), paused: str('queue.label.paused', d.labels.paused) },
+    focus: csv('queue.focus', d.focus),
+    focusMilestones: parseFocusMilestones(Config.get('queue.focus-milestones') || ''),
+    ignore: csv('queue.ignore', d.ignore),
+    emoji: Config.get('queue.emoji') ? parseEmoji(Config.get('queue.emoji')) : d.emoji,
+    projects: Config.get('queue.projects') ? parseProjects(Config.get('queue.projects')) : d.projects,
+    firstRepos: csv('queue.first-repos', d.firstRepos),
+    reportsFile: str('queue.reports-file', d.reportsFile),
+  };
+}

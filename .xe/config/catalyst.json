@@ -22,6 +22,9 @@
       "code": [
         "src/",
         "scripts/",
+        "packages/",
+        "apps/",
+        ".pnpmfile.cjs",
         ".github/"
       ],
       "test": [

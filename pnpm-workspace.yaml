@@ -1,0 +1,11 @@
+# Reactor workspace: apps and shared packages. The root npm project stays out of it.
+# Install with: pnpm install --filter './apps/*' --filter './packages/*'
+packages:
+  - packages/*
+  - apps/*
+allowBuilds:
+  esbuild: true
+  electron: true
+  '@parcel/watcher': set this to true or false
+  electron-winstaller: false
+verifyDepsBeforeRun: false
