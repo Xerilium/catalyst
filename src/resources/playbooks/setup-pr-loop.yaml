@@ -1,0 +1,91 @@
+name: setup-pr-loop
+description: Ask whether a clean pr-loop stands in for human review, when the repository asks for no review, and save the answer to pull-requests.merge.loop.
+owner: Engineer
+
+# @req FR:cli-init/init.loop
+# @req FR:cli-init/init.loop.skip
+steps:
+  - var: config-path
+    value: .xe/config/catalyst.json
+  - name: has-config
+    file-exists: "{{config-path}}"
+  - var: config
+    value: null
+  - try:
+      - if: "{{has-config}}"
+        then:
+          - name: current
+            json-read: "{{config-path}}"
+          - var: config
+            value: "{{current}}"
+    catch:
+      # An unreadable config is the user's to fix; never rewrite it
+      - code: "*"
+        steps:
+          - return: PullRequestLoopSkipped
+
+  # Already answered, true or false
+  - name: answered
+    script: |
+      const config = get('config');
+      return typeof config?.['pull-requests']?.merge?.loop === 'boolean';
+  - if: "{{answered}}"
+    then:
+      - return: PullRequestLoopSkipped
+
+  # Code owners need their own review, so a loop can't stand in
+  - name: owners-github
+    file-exists: .github/CODEOWNERS
+  - name: owners-root
+    file-exists: CODEOWNERS
+  - name: owners-docs
+    file-exists: docs/CODEOWNERS
+  - if: ${{ get('owners-github') || get('owners-root') || get('owners-docs') }}
+    then:
+      - return: PullRequestLoopSkipped
+
+  # No gh, no remote, or rules it can't read: don't ask
+  - var: approvals
+    value: null
+  - try:
+      - name: repo
+        github-repo:
+          reviewRules: true
+      - var: approvals
+        value: ${{ get('repo').requiredApprovals }}
+    catch:
+      - code: "*"
+        steps:
+          - log-verbose: "Skipped the pr-loop question: {{$error.message}}"
+  - if: ${{ get('approvals') !== 0 }}
+    then:
+      - return: PullRequestLoopSkipped
+
+  # @req FR:cli-init/init.loop.default
+  - name: ask
+    checkpoint:
+      header: "Pull request review"
+      message: "Let a clean pr-loop stand in for human review?"
+      context: |
+        This repository has no CODEOWNERS file and its default branch requires
+        no approvals. With this on, pull requests skip the Needs Review label,
+        and Autopilot merges a PR once pr-loop passes on its head commit.
+      options:
+        - key: "yes"
+          label: "&Yes, use pr-loop"
+          description: Autopilot merges after a clean pr-loop, with no human review
+        - key: "no"
+          label: "&No, keep human review"
+          description: PRs wait for a person to review them
+      default: "no"
+
+  # @req FR:cli-init/init.loop.save
+  - name: merged
+    script: |
+      const config = get('config') || {};
+      const prs = config['pull-requests'] || {};
+      return { ...config, 'pull-requests': { ...prs, merge: { ...(prs.merge || {}), loop: get('ask').selected === 'yes' } } };
+  - json-write:
+      path: "{{config-path}}"
+      value: "{{merged}}"
+  - display: "\n✓ Pull request review: set pull-requests.merge.loop to {{merged.pull-requests.merge.loop}} in .xe/config/catalyst.json."

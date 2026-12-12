@@ -260,7 +260,7 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
     - **FR:sweep.route.update.local-ci** (P1): Command MUST, when the check source is `local`, run the repository's CI steps locally on the head of a PR the user authored and post a local CI pass comment that names the head SHA only when every step passes
       > - @req FR:playbook-actions-git/github-pr-get.local-ci
       - **FR:sweep.route.update.local-ci.no-remote** (P1): Command MUST NOT wait for or fix GitHub checks when the check source is `local`
-    - **FR:sweep.route.update.loop** (P2): Command MUST run the loop workflow on an authored Autopilot PR held only by a missing pr-loop pass
+    - **FR:sweep.route.update.loop** (P2): Command MUST run the loop workflow on an authored Autopilot PR held by a missing pr-loop pass
       > - @req FR:autopilot.gates.loop
       > - @req FR:loop.@playbook
   - **FR:sweep.route.review** (P1): Command MUST run the review workflow on PRs awaiting the user's review
@@ -653,6 +653,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     - `PullRequestChangesRequested`
     - `PullRequestNotApproved`
     - `PullRequestNotCodeOwnerApproved`
+    - `PullRequestNotLooped`
     - `PullRequestHasUnresolvedThreads`
     - `PullRequestNeedsAttention`
     - Each policy gate's own code, after those

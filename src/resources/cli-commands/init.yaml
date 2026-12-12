@@ -185,6 +185,13 @@ steps:
   # @req FR:pull-request-workflow/reconcile.install
   - playbook: setup-pr-workflow
 
+  # Scripted runs ask nothing
+  # @req FR:cli-init/init.loop
+  # @req FR:cli-init/init.loop.skip
+  - if: ${{ !get('platform') }}
+    then:
+      - playbook: setup-pr-loop
+
   # @req FR:cli-init/init.handoff
   # @req FR:cli-init/init.handoff.once
   - name: has-product

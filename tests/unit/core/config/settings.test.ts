@@ -303,6 +303,7 @@ describe("config object definition", () => {
         "pull-requests.long-lived-branches",
         "pull-requests.merge.approval-waiver-days",
         "pull-requests.merge.checks",
+        "pull-requests.merge.loop",
         "pull-requests.merge.never",
         "pull-requests.merge.strict-check",
         "pull-requests.reconcile.skip-checks",
@@ -381,6 +382,7 @@ describe("config object definition", () => {
   // @req FR:config-settings/$config.pull-requests.merge.never
   // @req FR:config-settings/$config.pull-requests.merge.approval-waiver-days
   // @req FR:config-settings/$config.pull-requests.merge.strict-check
+  // @req FR:config-settings/$config.pull-requests.merge.loop
   // @req FR:config-settings/$config.pull-requests.merge.checks
   it("$config.pull-requests", () => {
     const pr = defaults["pull-requests"];
@@ -390,6 +392,7 @@ describe("config object definition", () => {
     expect(pr.merge["approval-waiver-days"]).toEqual({});
     expect(pr.merge["strict-check"]).toBe(false);
     expect(pr.merge.checks).toBe("local");
+    expect(pr.merge.loop).toBe(false);
   });
 
   // @req FR:config-settings/$config.traceability

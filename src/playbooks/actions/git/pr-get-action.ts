@@ -3,7 +3,7 @@
  * @module playbooks/actions/git/pr-get-action
  */
 
-import { type CheckSource, LOCAL_CI_PREFIX, checkSource, localCiComment } from './merge-policy';
+import { type CheckSource, LOCAL_CI_PREFIX, LOOP_PASS_PREFIX, checkSource, localCiComment } from './merge-policy';
 import { GitHubActionBase } from './base';
 import type { GitHubPRGetConfig, PRSnapshot } from './types';
 import { CatalystError } from '@core/errors';
@@ -108,6 +108,7 @@ interface ReconcileSettings {
   longLived: string[];
   skipChecks: string[];
   checks: CheckSource;
+  loop: boolean;
 }
 
 const strings = (value: unknown): string[] =>
@@ -126,9 +127,10 @@ export function reconcileSettings(text: string | undefined): ReconcileSettings {
       longLived: strings(config['pull-requests']['long-lived-branches']),
       skipChecks: strings(config['pull-requests'].reconcile['skip-checks']),
       checks: checkSource(config['pull-requests'].merge.checks),
+      loop: config['pull-requests'].merge.loop === true,
     };
   } catch {
-    return { longLived: [], skipChecks: [], checks: checkSource(undefined) };
+    return { longLived: [], skipChecks: [], checks: checkSource(undefined), loop: false };
   }
 }
 
@@ -539,18 +541,34 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // @req FR:playbook-actions-git/github-pr-get.local-ci
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh.unread
-  let localCiUrl = '';
-  if (local) {
-    let headAt = '';
-    try {
-      headAt = gh(['api', `repos/${repository}/commits/${view.headRefOid}`, '--jq', '.commit.committer.date']).trim();
-    } catch {
-      headAt = '';
+  // A clean pr-loop stands in for human review when the repository asks for none
+  // @req FR:playbook-actions-git/github-pr-get.loop-review
+  // @req FR:playbook-actions-git/github-pr-get.review-required
+  const reviewDecision = view.reviewDecision ?? '';
+  const loopReview = settings.loop && !hasOwnerRules(codeowners) && reviewDecision === '';
+
+  // The head commit's time, read at most once and only for a pass comment
+  let headAt: string | undefined;
+  const passComment = (prefix: string): string => {
+    if (headAt === undefined) {
+      try {
+        headAt = gh(['api', `repos/${repository}/commits/${view.headRefOid}`, '--jq', '.commit.committer.date']).trim();
+      } catch {
+        headAt = '';
+      }
     }
-    localCiUrl = localCiComment(
+    return localCiComment(
       said.filter((c) => c.topLevel).map((c) => ({ login: c.user?.login ?? '', body: c.body ?? '', at: c.at, url: c.html_url })),
       { author, viewer, headSha: view.headRefOid, headAt },
+      prefix,
     );
+  };
+  // @req FR:playbook-actions-git/github-pr-get.loop-review.pass
+  const loopPassUrl = loopReview ? passComment(LOOP_PASS_PREFIX) : '';
+
+  let localCiUrl = '';
+  if (local) {
+    localCiUrl = passComment(LOCAL_CI_PREFIX);
     // @req FR:playbook-actions-git/github-pr-get.local-ci.no-fail
     checks.set('local', { name: LOCAL_CI_CHECK, workflow: '', state: localCiUrl ? 'pass' : 'pending' });
   }
@@ -561,9 +579,6 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     ...awaitedWorkflows.map((p) => `${p.split('/').pop()} (no check reported yet)`),
   ];
   const checkStates = [...checks.values()].map((c) => c.state);
-  // @req FR:playbook-actions-git/github-pr-get.review-required
-  const reviewDecision = view.reviewDecision ?? '';
-
   return {
     number: view.number,
     title: view.title,
@@ -639,6 +654,8 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     // @req FR:playbook-actions-git/github-pr-get.local-ci.output
     checkSource: settings.checks,
     localCiUrl,
+    loopReview,
+    loopPassUrl,
   };
 }
 
