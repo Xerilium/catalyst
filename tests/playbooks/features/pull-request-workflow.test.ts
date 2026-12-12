@@ -755,7 +755,6 @@ describe("Pull Request Workflow", () => {
   describe("loop-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "loop-pull-request.md");
 
-    /** @req FR:pull-request-workflow/loop.@json */
     /** @req FR:pull-request-workflow/loop.autopilot */
     it("should add the Autopilot label only when autonomy is true and the loop did not stop blocked", async () => {
       const content = await readFile(playbookPath, "utf-8");
@@ -765,7 +764,7 @@ describe("Pull Request Workflow", () => {
       expect(step).toMatch(/Autopilot label/);
     });
 
-    /** @req FR:pull-request-workflow/loop.autopilot.sweep */
+    /** @req FR:pull-request-workflow/loop.autopilot */
     it("should then sweep that PR only", async () => {
       const content = await readFile(playbookPath, "utf-8");
       const step = content.slice(content.indexOf("### Phase 6: Autonomy"));

@@ -58,8 +58,6 @@ None
 ## Data Model
 
 - **FR:$config** (P2): **`CatalystConfig`** — every Catalyst setting; file properties read from the working tree unless marked base branch
-  - **FR:$config.autonomy** (P2): `autonomy` (boolean) — hands a finished PR to Autopilot; default `false`
-    - The loop adds the Autopilot label and sweeps the PR when it did not stop blocked
   - **FR:$config.check** (P3): `check` (object)
     - **FR:$config.check.rules** (P3): `rules` (object) — rule ID or `{namespace}.*` to `error`, `warning`, or `disable`; default `{}`
   - **FR:$config.labels** (P3): `labels` (object)
