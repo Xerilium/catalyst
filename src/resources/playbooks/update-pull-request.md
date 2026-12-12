@@ -163,7 +163,8 @@ Only if implementation changes were made:
 1. **Run relevant tests** from `CLAUDE.md`. Focus on changed files — full suite only if changes are broad.
 2. Tests MUST have no errors. Tests SHOULD have no warnings.
 3. If any spec changed, run `npx catalyst check` and fix every error before proceeding.
-4. If tests fail, fix before proceeding. If the fix changes approach, update the corresponding PR reply.
+4. **Mutation-verify each fix that adds or changes a test:** copy the file aside, revert the fix by hand (no git command that touches the working tree), confirm the new test fails, then restore the copy. Skip fixes with no test.
+5. If tests fail, fix before proceeding. If the fix changes approach, update the corresponding PR reply.
 
 ### Phase 7: Review and Commit
 
@@ -175,6 +176,9 @@ Only if implementation changes were made:
    - `files` = the explicit list of files changed addressing this PR feedback
    - `description` = `Address PR #{pr-number} feedback` plus a short summary of what changed
    - `extra-trailers` = one `Co-authored-by: {reviewer} <{reviewer}@users.noreply.github.com>` line per reviewer whose feedback was addressed, plus `Co-authored-by: {ai-platform} <{ai-platform-email}>` for the executing AI platform
+
+   One plain commit per round. Never amend. The only force-push is `--force-with-lease` after a rebase, under `sweep-pull-requests.md`.
+
 3. **Push:** run `npx catalyst check`; push only if it reports 0 errors. Then `git push`
 4. **Review PR title and body** — see Phase 8
 5. **Post summary comment:**
