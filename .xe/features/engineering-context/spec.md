@@ -98,7 +98,7 @@ Engineer needs a development process template defining workflow phases and quali
 - **FR:dev.template** (P1): Template MUST exist at `src/resources/templates/process/development.md` and follow template standard defined in `src/resources/standards/catalyst-templates.md`
   > - @req FR:context-storage/standards.catalyst-templates
 - **FR:dev.workflow** (P1): Template MUST include sections for workflow phases, human checkpoints, and quality gates
-- **FR:dev.rollout-lifecycle** (P2): Template MUST say rollout files may be committed while work is pending and MUST be deleted when the work is complete
+- **FR:dev.rollout-lifecycle** (P2): Template MUST say to commit rollout files while work is pending (not only validation) and delete them when work is complete
 - **FR:dev.output** (P1): Output: `.xe/process/development.md`
   > - @req FR:feature-context/rollout.@file
 

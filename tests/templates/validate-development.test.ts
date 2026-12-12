@@ -32,10 +32,10 @@ describe('development.md template validation', () => {
   });
 
   // @req FR:engineering-context/dev.rollout-lifecycle
-  it('should say when rollout files may be committed and when to delete them', () => {
+  it('should say to commit while work is pending and delete when complete', () => {
     const section = content.split('## Feature Documentation')[1]?.split(/^## /m)[0] || '';
-    expect(section).toMatch(/may be committed while .*work is pending/i);
-    expect(section).toMatch(/Delete the rollout file when the work is complete/);
+    expect(section).toMatch(/Commit when work is pending \(not only validation\)/);
+    expect(section).toMatch(/Delete when work is complete/);
   });
 
   // @req FR:engineering-context/dev.workflow
