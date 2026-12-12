@@ -89,10 +89,9 @@ Developer or AI Agent needs spec template mistakes caught mechanically so that r
   > - @req FR:feature-context/spec.template
 - **FR:spec.placeholder** (P2): Rule `spec.placeholder` MUST flag an unfilled template placeholder in the body or frontmatter
   > - @req FR:feature-context/spec.template
-- **FR:spec.sections** (P2): Rule `spec.sections` MUST flag a spec missing the Purpose, Scenarios, Data Model, Architecture Constraints, or External Dependencies section
+- **FR:spec.sections** (P2): Rule `spec.sections` MUST flag a spec missing the Purpose, Scenarios, Architecture Constraints, or External Dependencies section
   > - @req FR:feature-context/spec.purpose
   > - @req FR:feature-context/spec.scenarios
-  > - @req FR:feature-context/spec.data-model
   > - @req FR:feature-context/spec.constraints
   > - @req FR:feature-context/spec.dependencies
 - **FR:spec.deps-sorted** (P3): Rule `spec.deps-sorted` MUST flag frontmatter `dependencies` not in ASCII order
