@@ -818,7 +818,8 @@ describe('Playbook Orchestration', () => {
       expect(content).toMatch(/\*\*Plain Language\*\*/);
     });
 
-    // @req FR:engineering-context/eng.principles.plain-language
+    // @req FR:engineering-context/eng.principles.plain-language.ste
+    // @req FR:engineering-context/eng.principles.plain-language.length
     it('Plain Language principle should name Simplified Technical English and stay short', async () => {
       for (const rel of ['../../../src/resources/templates/specs/engineering.md', '../../../.xe/engineering.md']) {
         const content = await readFile(join(__dirname, rel), 'utf-8');

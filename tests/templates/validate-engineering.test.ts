@@ -39,7 +39,20 @@ describe('engineering.md template validation', () => {
   });
 
   // @req FR:engineering-context/eng.principles
-  // @req FR:engineering-context/eng.principles.list
+  // @req FR:engineering-context/eng.principles.plain-language
+  // @req FR:engineering-context/eng.principles.boy-scout
+  // @req FR:engineering-context/eng.principles.convention
+  // @req FR:engineering-context/eng.principles.kiss
+  // @req FR:engineering-context/eng.principles.yagni
+  // @req FR:engineering-context/eng.principles.soc
+  // @req FR:engineering-context/eng.principles.srp
+  // @req FR:engineering-context/eng.principles.ocp
+  // @req FR:engineering-context/eng.principles.dip
+  // @req FR:engineering-context/eng.principles.pola
+  // @req FR:engineering-context/eng.principles.dry
+  // @req FR:engineering-context/eng.principles.fail-fast
+  // @req FR:engineering-context/eng.principles.testability
+  // @req FR:engineering-context/eng.principles.deterministic
   describe('FR:eng.principles: Core Principles section', () => {
     it('should include Core Principles section', () => {
       expect(content).toMatch(/^## Core Principles/m);
@@ -74,7 +87,8 @@ describe('engineering.md template validation', () => {
       expect(principles.length).toBe(14);
     });
 
-    // @req FR:engineering-context/eng.principles.plain-language
+    // @req FR:engineering-context/eng.principles.plain-language.ste
+    // @req FR:engineering-context/eng.principles.plain-language.length
     it('should name Simplified Technical English and cut filler, hedges, jargon, and ceremony', () => {
       const principlesSection = content.split('## Core Principles')[1]?.split('##')[0] || '';
       const block = principlesSection
