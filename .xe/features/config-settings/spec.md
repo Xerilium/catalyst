@@ -21,7 +21,8 @@ Give Catalyst one typed config object. Every setting has its type and default in
 Developer needs every Catalyst setting in one typed object so that features read settings with the same defaults and type rules and need no lookup function.
 
 - **FR:config.@json** (P2): Interface: `.xe/config/catalyst.json` at the project root
-  - A property path is the dotted path to its value; `pull-requests.merge.never` is `{ "pull-requests": { "merge": { "never": [...] } } }`
+  - A property path is the dotted path to its value; `pullRequests.merge.excludeRepos` is `{ "pullRequests": { "merge": { "excludeRepos": [...] } } }`
+  - Property names are camelCase
 - **FR:config.@env** (P2): Interface: process environment variables named `CATALYST_*`
 - **FR:config.@api** (P2): Interface: `Config`, `createConfig(text?, env?)`, and `loadConfig(projectRoot, env?)` from `src/core/config`
 - **FR:config.input** (P2):
@@ -38,6 +39,8 @@ Developer needs every Catalyst setting in one typed object so that features read
 - **FR:config.default** (P1): Config MUST hold the property default when the property is not set
   - **FR:config.default.mismatch** (P2): Config MUST hold the property default when the set value has a different type
   - **FR:config.default.copy** (P3): Config MUST hold a new copy of an array or object default in each config object
+- **FR:config.legacy** (P2): Config MUST read a property from its 0.4 name when the current name is not set
+  - 0.4 names: `pull-requests` for `pullRequests`, `long-lived-branches` for `longLivedBranches`, `skip-checks` for `skipChecks`, `never` for `excludeRepos`, `approval-waiver-days` for `approvalWaiverDays`, `strict-check` for `strictCheck`
 - **FR:config.env** (P2): Config MUST read each `Config.env` property from its `CATALYST_*` variable at access time
   - **FR:config.env.boolean** (P3): Config MUST read `1` or `true` as true for a boolean environment property
     - **FR:config.env.boolean.other** (P3): Config MUST read any other value as false
@@ -57,34 +60,74 @@ None
 
 ## Data Model
 
-- **FR:$config** (P2): **`CatalystConfig`** — every Catalyst setting; file properties read from the working tree unless marked base branch
-  - **FR:$config.check** (P3): `check` (object)
-    - **FR:$config.check.rules** (P3): `rules` (object) — rule ID or `{namespace}.*` to `error`, `warning`, or `disable`; default `{}`
-  - **FR:$config.labels** (P3): `labels` (object)
-    - **FR:$config.labels.style** (P3): `style` (string) — `key-value`, `simple`, or `custom`; default empty, which uses the standard names
-    - **FR:$config.labels.names** (P3): `names` (object) — label ID to the repository's label name; default `{}`
-  - **FR:$config.pull-requests** (P2): `pull-requests` (object) — all base branch
-    - **FR:$config.pull-requests.long-lived-branches** (P2): `long-lived-branches` (string[]) — branches never deleted or retargeted; default `[]`
-    - **FR:$config.pull-requests.reconcile.skip-checks** (P2): `reconcile.skip-checks` (string[]) — check names reconcile ignores; default `[]`
-    - **FR:$config.pull-requests.merge** (P1): `merge` (object)
-      - **FR:$config.pull-requests.merge.never** (P1): `never` (string[]) — `owner/repo` patterns, `*` wildcards, that Autopilot never merges; default `[]`
-      - **FR:$config.pull-requests.merge.approval-waiver-days** (P2): `approval-waiver-days` (object) — `owner/repo` pattern to days of inactivity that waive code-owner sign-off; default `{}`
-      - **FR:$config.pull-requests.merge.strict-check** (P2): `strict-check` (boolean) — fail the Catalyst check gate on a warning; default `false`
-      - **FR:$config.pull-requests.merge.checks** (P1): `checks` (string) — where the merge gates read check results: `local` (a local CI pass comment) or `remote` (GitHub checks); default `local`; any other value is `local`
-        - `local` is the default while GitHub Actions can't run; set `remote` to gate on GitHub checks again
-  - **FR:$config.traceability** (P3): `traceability` (object)
-    - **FR:$config.traceability.default** (P3): `default` (object) — project `code` and `test` modes; default `{}`
-    - **FR:$config.traceability.features** (P3): `features` (object) — feature ID or `*` pattern to `code` and `test` modes; default `{}`
-    - **FR:$config.traceability.paths.code** (P3): `paths.code` (string[]) — source paths to scan; default `["src/"]`
-    - **FR:$config.traceability.paths.test** (P3): `paths.test` (string[]) — test paths to scan; default `["tests/", "__tests__/", "test/", "**/*.test.*", "**/*.spec.*"]`
-    - **FR:$config.traceability.paths.exclude** (P3): `paths.exclude` (string[]) — paths to skip; default `["**/node_modules/**", "**/dist/**", "**/build/**", "**/.git/**", "**/coverage/**"]`
-    - **FR:$config.traceability.gitignore** (P3): `gitignore` (boolean) — skip paths that `.gitignore` ignores; default `true`
-    - **FR:$config.traceability.thresholds** (P3): `thresholds` (object) — minimum `implementation` and `test` coverage, 0-100; default `{}`
-    - **FR:$config.traceability.feature-dirs** (P3): `featureDirs` (string[]) — folders that hold feature specs; default `[".xe/features/", ".xe/initiatives/"]`
-  - **FR:$config.env** (P2): `env` (object) — environment variables, never from the file
-    - **FR:$config.env.acp-command** (P3): `CATALYST_ACP_COMMAND` (string) — command that starts an ACP agent; default empty
-    - **FR:$config.env.checks-token** (P1): `CATALYST_CHECKS_TOKEN` (string) — GitHub token for check runs; default empty
-    - **FR:$config.env.diagnostics** (P4): `CATALYST_DIAGNOSTICS` (boolean) — show framework logs; default `false`
+File properties read from the working tree unless marked base branch.
+
+- **FR:$config** (P2): **`CatalystConfig`** — every Catalyst setting
+  - `autonomy` (boolean) — Whether Catalyst agents act on their own without asking; default `false`
+  - `check` (@req FR:$config-check)
+  - `labels` (@req FR:$config-labels)
+  - `pullRequests` (@req FR:$config-pull-requests) — all base branch
+  - `traceability` (@req FR:$config-traceability)
+  - `env` (@req FR:$config-env) — read from environment variables, never from the file
+- **FR:$config-check** (P3): **`CheckConfig`** — Settings for `catalyst check`
+  - `rules` (map<string, string>) — Rule ID or `{namespace}.*` to the rule's severity
+    - Allowed values: `error`, `warning`, `disable`. Default: `{}`.
+- **FR:$config-labels** (P3): **`LabelsConfig`** — Settings for the repository's label names
+  - `style` (string) — Which label names Catalyst uses
+    - Allowed: `key-value`, `simple`, `custom`. Default: empty, which uses the standard names.
+  - `names` (map<string, string>) — Label ID to the repository's label name
+    - Default: `{}`
+- **FR:$config-pull-requests** (P2): **`PullRequestsConfig`** — Settings for pull request workflows
+  - `longLivedBranches` (string[]) — Branches never deleted or retargeted
+    - Default: `[]`
+  - `reconcile` (@req FR:$config-reconcile)
+  - `merge` (@req FR:$config-merge)
+- **FR:$config-reconcile** (P2): **`ReconcileConfig`** — Settings for pull request reconcile
+  - `skipChecks` (string[]) — Check names reconcile ignores
+    - Default: `[]`
+- **FR:$config-merge** (P1): **`MergeConfig`** — Settings for Autopilot merges
+  - `excludeRepos` (string[]) — `owner/repo` patterns, `*` wildcards, that Autopilot never merges
+    - Default: `[]`
+  - `approvalWaiverDays` (map<string, int>) — `owner/repo` pattern to days of inactivity that waive code-owner sign-off
+    - Default: `{}`
+  - `strictCheck` (boolean) — Fail the Catalyst check gate on a warning
+    - Default: `false`
+  - `checks` (string) — Where the merge gates read check results: `local` (a local CI pass comment) or `remote` (GitHub checks)
+    - Default: `local`; any other value is `local`
+- **FR:$config-traceability** (P3): **`TraceabilityConfig`** — Settings for `catalyst traceability`
+  - `default` (@req FR:$config-trace-modes) — Project modes
+    - Default: `{}`
+  - `features` (map<string, @req FR:$config-trace-modes>) — Feature ID or `*` pattern to its modes
+    - Default: `{}`
+  - `paths` (@req FR:$config-paths)
+  - `gitignore` (boolean) — Skip paths that `.gitignore` ignores
+    - Default: `true`
+  - `thresholds` (@req FR:$config-thresholds)
+    - Default: `{}`
+  - `featureDirs` (string[]) — Folders that hold feature specs
+    - Default: `[".xe/features/", ".xe/initiatives/"]`
+- **FR:$config-trace-modes** (P3): **`TraceabilityMode`** — Which traceability gaps a feature reports
+  - `code` (string?) — Mode for code gaps
+  - `test` (string?) — Mode for test gaps
+    - Allowed: `error`, `warning`, `inherit`, `disable`. Default: not set, which uses the parent level.
+- **FR:$config-thresholds** (P3): **`ThresholdConfig`** — Minimum coverage that `catalyst traceability` requires
+  - `implementation` (int?) — Minimum implementation coverage, in percent
+  - `test` (int?) — Minimum test coverage, in percent
+    - Validation: 0-100. Default: not set, which requires no minimum.
+- **FR:$config-paths** (P3): **`TraceabilityPaths`** — Paths that traceability scans
+  - `code` (string[]) — Source paths to scan
+    - Default: `["src/"]`
+  - `test` (string[]) — Test paths to scan
+    - Default: `["tests/", "__tests__/", "test/", "**/*.test.*", "**/*.spec.*"]`
+  - `exclude` (string[]) — Paths to skip
+    - Default: `["**/node_modules/**", "**/dist/**", "**/build/**", "**/.git/**", "**/coverage/**"]`
+- **FR:$config-env** (P2): **`EnvConfig`** — Settings read from environment variables
+  - `CATALYST_ACP_COMMAND` (string) — Command that starts an ACP agent
+    - Default: empty
+  - `CATALYST_CHECKS_TOKEN` (string) — GitHub token for check runs
+    - Default: empty
+  - `CATALYST_DIAGNOSTICS` (boolean) — Show framework logs
+    - Default: `false`
 
 ## Architecture Constraints
 

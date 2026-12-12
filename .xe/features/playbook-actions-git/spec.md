@@ -161,10 +161,9 @@ Playbook author needs to read and change repository labels so that playbooks can
 Playbook author needs a pull request's live state from its number alone so that a playbook can decide what to do without extra API calls.
 
 - **FR:github-pr-get.@action** (P1): Interface: `github-pr-get`
-- **FR:github-pr-get.@json** (P2): Interface: `.xe/config/catalyst.json`, keys `pull-requests.long-lived-branches` (string[]), `pull-requests.reconcile.skip-checks` (string[]), and `pull-requests.merge.checks` (string)
-  > - @req FR:config-settings/$config.pull-requests.long-lived-branches
-  > - @req FR:config-settings/$config.pull-requests.reconcile.skip-checks
-  > - @req FR:config-settings/$config.pull-requests.merge.checks
+- **FR:github-pr-get.@json** (P2): Interface: `.xe/config/catalyst.json`, keys `pullRequests.longLivedBranches` (string[]) and `pullRequests.reconcile.skipChecks` (string[])
+  > - @req FR:config-settings/$config-pull-requests
+  > - @req FR:config-settings/$config-reconcile
 - **FR:github-pr-get.input** (P1):
   - PR (number) — Required. PR number; primary property
   - Skip-Checks (string[]? or comma-separated string?) — Names of checks to ignore
@@ -191,7 +190,7 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.checks-passed.workflow** (P1): Action MUST track each check by its workflow and job name
   - **FR:github-pr-get.checks-blocking** (P1): Action MUST list each check that failed or is running by its workflow and name
     - **FR:github-pr-get.checks-blocking.awaited** (P1): Action MUST list each workflow that would run on the PR but has no check yet
-  - **FR:github-pr-get.local-ci** (P1): Action MUST ignore every GitHub check when `pull-requests.merge.checks` is `local`, and report checks as passed only when a local CI pass comment exists
+  - **FR:github-pr-get.local-ci** (P1): Action MUST ignore every GitHub check when `pullRequests.merge.checks` is `local`, and report checks as passed only when a local CI pass comment exists
     > - @req FR:github-pr-get.@json
     - A local CI pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] local CI passed`, ignoring case and leading space
     - **FR:github-pr-get.local-ci.author** (P1): Action MUST count only a comment by the PR author or the signed-in user, ignoring case
@@ -226,12 +225,12 @@ Playbook author needs a pull request's live state from its number alone so that 
   - **FR:github-pr-get.ready-at** (P2): Action MUST report when the PR was last marked ready for review
   - **FR:github-pr-get.head-long-lived** (P2): Action MUST report whether the head branch is long-lived
   - **FR:github-pr-get.base-gone** (P2): Action MUST report the base branch as gone when it no longer exists and isn't long-lived
-    - A long-lived branch is the repository's default branch or one listed in `pull-requests.long-lived-branches`
+    - A long-lived branch is the repository's default branch or one listed in `pullRequests.longLivedBranches`
     > - @req FR:github-pr-get.@json
     - **FR:github-pr-get.base-gone.unread** (P2): Action MUST report the base branch as present when it can't tell whether the branch exists
     - **FR:github-pr-get.base-gone.config** (P2): Action MUST read the settings of a deleted base branch from the branch's last commit
   - **FR:github-pr-get.same-repository** (P2): Action MUST report whether the head branch is in the PR's own repository
-  - **FR:github-pr-get.skip-checks** (P2): Action MUST leave out of every check fact a check named in Skip-Checks or in `pull-requests.reconcile.skip-checks`
+  - **FR:github-pr-get.skip-checks** (P2): Action MUST leave out of every check fact a check named in Skip-Checks or in `pullRequests.reconcile.skipChecks`
     > - @req FR:github-pr-get.@json
     - **FR:github-pr-get.skip-checks.no-steps** (P2): Action MUST also leave out a failed GitHub Actions job that ran no steps
     - **FR:github-pr-get.skip-checks.report** (P2): Action MUST report the name of each check it leaves out
@@ -351,7 +350,7 @@ Playbook author needs to publish a pass or fail result on a commit so that branc
 - **FR:github-check-run.idempotent** (P2): Action MUST skip the write when the existing check run's conclusion and summary already match
 - **FR:github-check-run.dry-run** (P2): Action MUST report the check it would write, instead of writing it, when Dry-Run is set
 - **FR:github-check-run.token** (P1): Action MUST run `gh` with `CATALYST_CHECKS_TOKEN` as its token when that variable is set
-  > - @req FR:config-settings/$config.env.checks-token
+  > - @req FR:config-settings/$config-env
 - **FR:github-check-run.no-shell** (P1): Action MUST run `gh` without a shell, for cross-platform support
 - **FR:github-check-run.app-token** (P1): Action MUST skip the check run, with no `gh` call, when no GitHub App token is available
   - A GitHub App token is available when `CATALYST_CHECKS_TOKEN` is set or the action runs in GitHub Actions (`GITHUB_ACTIONS` is `true`)
@@ -370,12 +369,11 @@ Playbook author needs the Autopilot merge policy checked from a pull request's n
   - Snapshot (object?) — The PR as `github-pr-get` returns it
   - **FR:github-pr-gates.input.snapshot** (P2): Action MUST check the Snapshot it is given instead of reading the PR again
 - **FR:github-pr-gates.order** (P1): Action MUST check the gates in the order below and stop at the first failure
-- **FR:github-pr-gates.config** (P1): Action MUST read `pull-requests.merge` from `.xe/config/catalyst.json` on the PR's base branch, never its head
-  - **FR:github-pr-gates.config.keys** (P1): Action MUST read `never` (string[]), `approval-waiver-days` (object of repository to days), `strict-check` (bool), and `checks` (string)
-    > - @req FR:config-settings/$config.pull-requests.merge.checks
-    > - @req FR:config-settings/$config.pull-requests.merge.never
-    > - @req FR:config-settings/$config.pull-requests.merge.approval-waiver-days
-    > - @req FR:config-settings/$config.pull-requests.merge.strict-check
+- **FR:github-pr-gates.config** (P1): Action MUST read `pullRequests.merge` from `.xe/config/catalyst.json` on the PR's base branch, never its head
+  - **FR:github-pr-gates.config.keys** (P1): Action MUST read `excludeRepos` (string[]), `approvalWaiverDays` (map of repository to days), and `strictCheck` (bool)
+    > - @req FR:config-settings/$config-merge
+    > - @req FR:config-settings/$config-merge
+    > - @req FR:config-settings/$config-merge
   - **FR:github-pr-gates.config.default** (P1): Action MUST treat a missing key as an empty list, an empty object, or `false`
   - **FR:github-pr-gates.config.match** (P2): Action MUST match each repository entry as `owner/repo`, where `*` stands for any owner or any repository
   - **FR:github-pr-gates.config.invalid** (P1): Action MUST fail the gates when the config exists but is not a JSON object
@@ -412,7 +410,7 @@ Playbook author needs the Autopilot merge policy checked from a pull request's n
     - **FR:github-pr-gates.playwright.console.titles** (P2): Action MUST skip a line that names a test, marked by Playwright's `›` title separator
 - **FR:github-pr-gates.catalyst-check** (P1): Action MUST fail the gates when the repository has `@xerilium/catalyst` installed and `npx catalyst check` returns an error
   - **FR:github-pr-gates.catalyst-check.detect** (P1): Action MUST treat Catalyst as installed when `@xerilium/catalyst` is in the `dependencies` or `devDependencies` of `package.json`
-  - **FR:github-pr-gates.catalyst-check.strict** (P2): Action MUST also fail the gates on a warning when `strict-check` is `true`
+  - **FR:github-pr-gates.catalyst-check.strict** (P2): Action MUST also fail the gates on a warning when `strictCheck` is `true`
 - **FR:github-pr-gates.verified** (P1): Action MUST fail the gates with the code `NotVerified` when Tests is not set
   - **FR:github-pr-gates.verified.unrun** (P1): Action MUST fail the gates with the code `NotVerified` when it can't prepare the PR for its tests
 - **FR:github-pr-gates.refused** (P1): Action MUST return a failed gate as `Pass: false` with its Gate, Code, and Message, never throw

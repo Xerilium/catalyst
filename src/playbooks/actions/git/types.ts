@@ -408,7 +408,7 @@ export interface PRSnapshot {
   readyAt: string;
   /** The base branch no longer exists and isn't long-lived */
   baseGone: boolean;
-  /** The head branch is long-lived: the default branch or one in `pull-requests.long-lived-branches` */
+  /** The head branch is long-lived: the default branch or one in `pullRequests.longLivedBranches` */
   headLongLived: boolean;
   /** The head branch lives in this repository, not a fork */
   sameRepository: boolean;
@@ -424,7 +424,7 @@ export interface PRSnapshot {
 export interface GitHubPRGetConfig {
   /** PR number (primary) */
   pr: number;
-  /** Names of checks to ignore, added to `pull-requests.reconcile.skip-checks` */
+  /** Names of checks to ignore, added to `pullRequests.reconcile.skipChecks` */
   skipChecks?: (string | null)[] | string;
   repository?: string;
 }
@@ -476,7 +476,7 @@ export interface GitHubPRMergeConfig {
   retryDelaySeconds?: number;
   /** Report whether the PR would merge without merging it */
   dryRun?: boolean;
-  /** Names of checks to ignore, added to `pull-requests.reconcile.skip-checks` */
+  /** Names of checks to ignore, added to `pullRequests.reconcile.skipChecks` */
   skipChecks?: (string | null)[] | string;
   repository?: string;
 }

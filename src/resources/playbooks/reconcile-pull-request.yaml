@@ -14,7 +14,7 @@ inputs:
     required: false
   # @req FR:pull-request-workflow/reconcile.skip-checks
   - string: skip-checks
-    description: Comma-separated names of checks to ignore, added to pull-requests.reconcile.skip-checks
+    description: Comma-separated names of checks to ignore, added to pullRequests.reconcile.skipChecks
     required: false
 
 steps:
