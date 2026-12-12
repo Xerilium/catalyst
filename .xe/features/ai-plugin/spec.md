@@ -54,6 +54,7 @@ Developer needs Catalyst workflows available as skills in their AI platform so t
   - **FR:skills.transform.platform-portable** (P2): Build MUST replace `$$AI_PLATFORM$$` in portable skills with an instruction to use the running AI platform's name
 - **FR:skills.ensure** (P1): Build MUST prepend a package check to every skill whose body references the `@xerilium/catalyst` package
   - **FR:skills.ensure.allowed-tools** (P3): Build MUST let the package check run without a permission prompt in skills that restrict tools
+  - **FR:skills.ensure.in-repo** (P2): Package check MUST tell the agent to read `node_modules/@xerilium/catalyst/` paths from `src/resources/` when working in the Catalyst repo
   - **FR:skills.ensure.min-version** (P1): Build MUST make Claude skills run the bootstrap unconditionally, so a package that is installed but older than the declared minimum is caught
 
 ### FR:bootstrap: Package Bootstrap

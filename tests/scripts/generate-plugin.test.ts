@@ -227,6 +227,13 @@ describe('package check', () => {
     expect(body.indexOf(CLAUDE_BOOTSTRAP_COMMAND)).toBeLessThan(body.indexOf('# '));
   });
 
+  // @req FR:ai-plugin/skills.ensure.in-repo
+  it.each(templateNames.filter(usesPackage))('%s check maps package paths to src/resources in the Catalyst repo', (name) => {
+    for (const skill of [claudeSkill(name), portableSkill(name)]) {
+      expect(skill).toContain('read every `node_modules/@xerilium/catalyst/` path from `src/resources/`');
+    }
+  });
+
   // @req FR:ai-plugin/skills.ensure.allowed-tools
   it('pre-approves the bootstrap command when Bash is restricted', () => {
     const tools = parseFrontmatter(claudeSkill('pr-review')).fields.get('allowed-tools')!;
