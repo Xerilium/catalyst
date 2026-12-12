@@ -36,6 +36,7 @@ Follow the full TDD cycle for every change:
 Each feature in `.xe/features/{feature-id}/` contains:
 
 - **`spec.md`** — Requirements: purpose, scenarios (FRs), architecture constraints, dependencies
+- **`design-decisions.md`** — Current decisions and the reasons behind them: why, rejected options, evidence; never a history ledger
 
 Active work is tracked in `.xe/rollouts/rollout-{id}.md` — ephemeral files deleted when complete.
 

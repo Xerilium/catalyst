@@ -97,7 +97,9 @@ Engineer needs a development process template defining workflow phases and quali
 
 - **FR:dev.template** (P1): Template MUST exist at `src/resources/templates/process/development.md` and follow template standard defined in `src/resources/standards/catalyst-templates.md`
   > - @req FR:context-storage/standards.catalyst-templates
-- **FR:dev.workflow** (P1): Template MUST include sections for workflow phases, human checkpoints, and quality gates
+- **FR:dev.sections** (P1): Template MUST include these sections
+  - **FR:dev.sections.workflow** (P1): Workflow phases, human checkpoints, and quality gates
+  - **FR:dev.sections.feature-docs** (P2): Feature Documentation section that lists both `spec.md` and `design-decisions.md` as files in each feature folder
 - **FR:dev.output** (P1): Output: `.xe/process/development.md`
   > - @req FR:feature-context/rollout.@file
 
