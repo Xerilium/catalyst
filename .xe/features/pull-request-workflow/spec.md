@@ -467,6 +467,9 @@ PR participants need each PR's labels and assignees to show its state and who ac
     > - @req FR:playbook-actions-git/github-pr-get.code-owner-approved
   - **FR:reconcile.check-runs.permission** (P2): Workflow MUST grant `checks: write`
     > - @req FR:reconcile.@gh-action
+  - **FR:reconcile.check-runs.fail-open** (P1): Playbook MUST finish the run and report the failure when a check run write fails
+  - **FR:reconcile.check-runs.no-app** (P2): Playbook MUST say nothing about check runs when no GitHub App token is available
+    > - @req FR:playbook-actions-git/github-check-run.app-token
 - **FR:reconcile.skip-checks** (P2): Playbook MUST ignore the checks named in Skip-Checks and in `pull-requests.reconcile.skip-checks` when it decides whether checks passed or failed
   > - @req FR:playbook-actions-git/github-pr-get.skip-checks
   > - @req FR:autopilot.skip-checks

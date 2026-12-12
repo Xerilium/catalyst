@@ -565,6 +565,37 @@ describe('github-check-run', () => {
     new GitHubCheckRunAction().execute({ name: 'Threads resolved', sha: 'abc1234', conclusion: 'success', title: 'All resolved', repository: 'o/r', ...config });
   const writes = () => calls().filter((c) => /-X (POST|PATCH)/.test(c));
 
+  // Actions provides a GitHub App token; each test that needs none removes it
+  const saved = { actions: process.env.GITHUB_ACTIONS, token: process.env.CATALYST_CHECKS_TOKEN };
+  beforeEach(() => {
+    process.env.GITHUB_ACTIONS = 'true';
+    delete process.env.CATALYST_CHECKS_TOKEN;
+  });
+  afterEach(() => {
+    if (saved.actions === undefined) { delete process.env.GITHUB_ACTIONS; } else { process.env.GITHUB_ACTIONS = saved.actions; }
+    if (saved.token === undefined) { delete process.env.CATALYST_CHECKS_TOKEN; } else { process.env.CATALYST_CHECKS_TOKEN = saved.token; }
+  });
+
+  // @req FR:playbook-actions-git/github-check-run.app-token
+  it('skips the check run, calling no gh, when no GitHub App token is available', async () => {
+    github();
+    delete process.env.GITHUB_ACTIONS;
+    const result = await check();
+    expect(result.code).toBe('Success');
+    expect(calls()).toEqual([]);
+    expect((result.value as { action: string }).action).toBe('skipped');
+    expect(result.message).toContain('Skipped');
+  });
+
+  // @req FR:playbook-actions-git/github-check-run.app-token
+  it('writes the check run outside Actions when CATALYST_CHECKS_TOKEN is set', async () => {
+    github();
+    delete process.env.GITHUB_ACTIONS;
+    process.env.CATALYST_CHECKS_TOKEN = 'checks-token';
+    await check();
+    expect(writes()).toHaveLength(1);
+  });
+
   // @req FR:playbook-actions-git/github-check-run.@action
   it('is the github-check-run action, taking the name first', () => {
     expect(GitHubCheckRunAction.actionType).toBe('github-check-run');

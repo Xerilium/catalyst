@@ -255,6 +255,7 @@ const answer = (args: string[], file = "gh"): string => {
 
 let runsDir: string;
 let cwd: string;
+let savedEnv: { actions?: string; token?: string };
 
 beforeEach(() => {
   PlaybookProvider.resetInstance();
@@ -273,9 +274,15 @@ beforeEach(() => {
   fs.symlinkSync(path.join(ROOT, "src/resources/playbooks"), path.join(runsDir, "node_modules/@xerilium/catalyst/playbooks"));
   cwd = process.cwd();
   process.chdir(runsDir);
+  // A GitHub App token for check runs, as the workflow sets it; tests that need none remove it
+  savedEnv = { actions: process.env.GITHUB_ACTIONS, token: process.env.CATALYST_CHECKS_TOKEN };
+  process.env.CATALYST_CHECKS_TOKEN = "checks-token";
 });
 
 afterEach(() => {
+  for (const [key, value] of [["GITHUB_ACTIONS", savedEnv.actions], ["CATALYST_CHECKS_TOKEN", savedEnv.token]] as const) {
+    if (value === undefined) { delete process.env[key]; } else { process.env[key] = value; }
+  }
   process.chdir(cwd);
   rmSync(runsDir, { recursive: true, force: true });
 });
@@ -1375,7 +1382,21 @@ describe("pr command: finops-hubs parity", () => {
       expect(checkWrites()).toEqual([]);
     });
 
+    // @req FR:pull-request-workflow/reconcile.check-runs.no-app
+    it("writes no check run and says nothing about them when no GitHub App token is available", async () => {
+      delete process.env.CATALYST_CHECKS_TOKEN;
+      delete process.env.GITHUB_ACTIONS;
+      for (const dryRun of [false, true]) {
+        gh.length = 0;
+        const { result, out } = await reconcileWith({ "pr-number": 5, "dry-run": dryRun });
+        expect(result.status).toBe("completed");
+        expect(gh.filter((c) => c.includes("check-runs"))).toEqual([]);
+        expect(out.some((l) => l.includes("check runs"))).toBe(false);
+      }
+    });
+
     // @req FR:pull-request-workflow/reconcile.check-runs
+    // @req FR:pull-request-workflow/reconcile.check-runs.fail-open
     it("never fails the run when the check runs can't be written", async () => {
       github();
       const inner = ghFile.getMockImplementation() as (...a: unknown[]) => string;

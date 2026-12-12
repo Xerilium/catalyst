@@ -171,6 +171,7 @@ Playbook author needs a pull request's live state from its number alone so that 
   - Repository (string?) — Repository in 'owner/repo' format; defaults to the current repository
 - **FR:github-pr-get.paginate** (P1): Action MUST page through every review thread, comment, and changed file, not just the first page
 - **FR:github-pr-get.large-pr** (P1): Action MUST read pull requests with hundreds of files without an output size error: every `gh` call MUST allow at least 64 MB of output
+  - **FR:github-pr-get.large-pr.all-calls** (P1): Catalyst MUST allow at least 64 MB of output on every synchronous `gh`, `git`, and package manager call
 
 - **FR:github-pr-get.derived** (P1): Action MUST return each fact a playbook branches on as a separate field
   - **FR:github-pr-get.approved** (P1): Action MUST report a PR as approved when GitHub says its approvals meet the base branch's review rules
@@ -352,6 +353,10 @@ Playbook author needs to publish a pass or fail result on a commit so that branc
 - **FR:github-check-run.token** (P1): Action MUST run `gh` with `CATALYST_CHECKS_TOKEN` as its token when that variable is set
   > - @req FR:config-settings/$config.env.checks-token
 - **FR:github-check-run.no-shell** (P1): Action MUST run `gh` without a shell, for cross-platform support
+- **FR:github-check-run.app-token** (P1): Action MUST skip the check run, with no `gh` call, when no GitHub App token is available
+  - A GitHub App token is available when `CATALYST_CHECKS_TOKEN` is set or the action runs in GitHub Actions (`GITHUB_ACTIONS` is `true`)
+  - A user token cannot write check runs; the merge gates check threads and code owners on their own, so a local run loses nothing
+  > - @req FR:config-settings/$config.env.checks-token
 
 ### FR:github-pr-gates: Pull Request Merge Policy
 
@@ -428,6 +433,10 @@ Playbook author needs graceful failure handling and actionable error messages so
   - Not found errors: Explain what resource wasn't found
   - Permission errors: Explain required permissions
   - Network errors: Suggest checking connectivity
+
+- **FR:errors.output-too-large** (P1): Actions MUST report `gh` output over the limit as its own error, not a network error
+  - Error code: `{Action}OutputTooLarge`
+  - Message: states that `gh` output exceeded the buffer limit; guidance: reduce the data requested or report a Catalyst bug
 
 - **FR:errors.access-validation** (P2): System MUST validate GitHub access before operations
   - Check authentication status before operations
