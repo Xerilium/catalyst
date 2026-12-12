@@ -32,9 +32,10 @@ const ATTENTION = "Needs: Attention 👋";
 const REVIEW = "Needs: Review 👀";
 const TRIAGE = "Needs: Triage 🔍";
 const LIVE_TEST = "Needs: Live test 🔬";
+const PR_LOOP = "Needs: PR loop 🔁";
 const WONT_FIX = "Resolution: Won't fix";
 const PRIORITY = "Release: Priority ⭐";
-const ALL = [AUTOPILOT, BLOCKED, FINALIZED, PAUSED, READY, WIP, ATTENTION, LIVE_TEST, REVIEW, TRIAGE, WONT_FIX, PRIORITY];
+const ALL = [AUTOPILOT, BLOCKED, FINALIZED, PAUSED, READY, WIP, ATTENTION, LIVE_TEST, PR_LOOP, REVIEW, TRIAGE, WONT_FIX, PRIORITY];
 const HEAD = "abc1234def5678";
 /** Config that gates on GitHub checks */
 const REMOTE = JSON.stringify({ "pull-requests": { merge: { checks: "remote" } } });
@@ -479,6 +480,7 @@ describe("pr command (reconcile)", () => {
       ["that is a draft", { isDraft: true }],
       ["that is Blocked", { labels: [AUTOPILOT, FINALIZED, BLOCKED] }],
       ["that needs a live test", { labels: [AUTOPILOT, FINALIZED, LIVE_TEST] }],
+      ["that needs a PR loop", { labels: [AUTOPILOT, FINALIZED, PR_LOOP] }],
       ["that is a work in progress", { labels: [AUTOPILOT, FINALIZED, WIP] }],
       ["short of the approvals the repository requires", { reviews: [approval], reviewDecision: "REVIEW_REQUIRED" }],
       ["with a cancelled check", { checks: ["CANCELLED"] }],
@@ -666,12 +668,14 @@ describe("pr command (reconcile)", () => {
     // @req FR:pull-request-workflow/autopilot.result
     // @req FR:pull-request-workflow/autopilot.gates.order
     // @req FR:pull-request-workflow/autopilot.gates.needs-live-test
+    // @req FR:pull-request-workflow/autopilot.gates.needs-pr-loop
     // @req FR:pull-request-workflow/autopilot.gates.needs-attention
     it.each([
       ["PullRequestNotAutopilot", { labels: [] }],
       ["PullRequestPaused", { labels: [AUTOPILOT, PAUSED] }],
       ["PullRequestBlocked", { labels: [AUTOPILOT, BLOCKED] }],
       ["PullRequestNeedsLiveTest", { labels: [AUTOPILOT, LIVE_TEST, WIP] }],
+      ["PullRequestNeedsPrLoop", { labels: [AUTOPILOT, PR_LOOP, WIP] }],
       ["PullRequestBusy", { labels: [AUTOPILOT, WIP] }],
       ["PullRequestNotPublished", { isDraft: true }],
       ["PullRequestNotMergeable", { mergeStateStatus: "BEHIND" }],
