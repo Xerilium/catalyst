@@ -89,6 +89,8 @@ Each flagged item MUST name what the AI was uncertain about or disagreed with, i
 
 ### Phase 5: Summary
 
+**pr-loop pass:** post one only when `loopReview` is `true`, the loop ended ✅ or 📉, and nothing was flagged. Post it before you reconcile. `loopReview` is `true` when `pull-requests.merge.loop` is `true` in `.xe/config/catalyst.json` on the base branch, `CODEOWNERS` has no owner rule, and `gh pr view {pr-number} --json reviewDecision` is empty. The pass is a top-level comment whose body starts with `🤖 [AI] pr-loop passed` and names the full head SHA. Autopilot accepts it in place of a human review.
+
 Before the summary: Run `npx catalyst pr {pr-number}`
 
 Report to the console — **TLDR, not verbose**. This is the deliverable the user reads instead of per-round prompts.

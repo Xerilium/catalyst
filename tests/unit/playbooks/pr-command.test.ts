@@ -1730,3 +1730,36 @@ describe("pr-retarget command", () => {
     expect(out).toContain("PR 8: Would move onto main (was feature).");
   });
 });
+
+describe("pr command: loop review", () => {
+  const LOOP = JSON.stringify({ "pull-requests": { merge: { checks: "remote", loop: true } } });
+  const looped: Fake["comments"] = [["me", `🤖 [AI] pr-loop passed on ${HEAD}`]];
+
+  // @req FR:pull-request-workflow/reconcile.sync.needs-review.loop
+  it("leaves Needs Review off when a clean pr-loop stands in for human review", async () => {
+    expect((await reconcile({ config: LOOP })).labels).toEqual([]);
+    expect((await reconcile({ config: LOOP, codeowners: "* @someone" })).labels).toEqual([REVIEW]);
+    expect((await reconcile({ config: LOOP, reviewDecision: "REVIEW_REQUIRED" })).labels).toEqual([REVIEW]);
+  });
+
+  // @req FR:pull-request-workflow/autopilot.gates.loop
+  it("holds an Autopilot PR until a pr-loop pass comment names its head", async () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    github({ config: LOOP, labels: [AUTOPILOT] });
+    const result = await run(AUTOPILOT_PLAYBOOK);
+    expect(result.outputs).toMatchObject({ code: "PullRequestNotLooped" });
+    expect(merged()).toHaveLength(0);
+
+    github({ config: LOOP, labels: [AUTOPILOT], comments: looped });
+    expect((await run(AUTOPILOT_PLAYBOOK)).outputs).toMatchObject({ code: "PullRequestMerged" });
+    log.mockRestore();
+  });
+
+  // @req FR:pull-request-workflow/autopilot.gates.loop
+  it("doesn't ask for a pr-loop pass when loop is off", async () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    github({ labels: [AUTOPILOT] });
+    expect((await run(AUTOPILOT_PLAYBOOK)).outputs).toMatchObject({ code: "PullRequestMerged" });
+    log.mockRestore();
+  });
+});

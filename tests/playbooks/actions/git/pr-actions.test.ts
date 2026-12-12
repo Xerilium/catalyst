@@ -779,7 +779,7 @@ describe('mergeRefusal', () => {
     changedFiles: ['a.ts'], codeOwners: [], codeOwned: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
     reviewDecision: '', approved: false, reviewRequired: false, pendingCodeOwners: [], checksFailed: false, checksBlocking: [], checksPassed: true, threadsUnresolved: 0, threadsAwaitingAuthor: 0,
     viewer: 'me', authoredByViewer: true, codeOwnerApproved: true, codeOwnersConfigured: false, codeOwnedByOthers: false, changesRequested: false, hashCommands: {}, latestHashCommands: {}, authorCommentedAt: '', labelsRemovedAt: {}, readyAt: '', baseGone: false, headLongLived: false, sameRepository: true, skippedChecks: [],
-    checkSource: 'remote', localCiUrl: '',
+    checkSource: 'remote', localCiUrl: '', loopReview: false, loopPassUrl: '',
     ...over,
   });
   const code = (over: Partial<PRSnapshot>, sha?: string) => mergeRefusal(snap(over), sha)?.code;
@@ -1095,5 +1095,45 @@ describe('local CI mode', () => {
       return (remote as any)(file, args);
     }) as any);
     expect((await new GitHubPRGatesAction().execute({ pr: 5, repository: 'o/r' })).value).toMatchObject({ pass: false, gate: 'required-checks' });
+  });
+});
+
+describe('loop review', () => {
+  const head = { ...view, reviewDecision: '', headRefOid: '4f12ddea9f345618bd0afd102f05d374a8abc4b0' };
+  const me = { login: 'me', type: 'User' };
+  const LOOP = JSON.stringify({ 'pull-requests': { merge: { checks: 'remote', loop: true } } });
+  const pass = (body: string, at: string, user = me) => ({ user, body, created_at: at, html_url: 'https://x/loop' });
+  const read = async () => (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
+
+  // @req FR:playbook-actions-git/github-pr-get.loop-review
+  // @req FR:playbook-actions-git/github-pr-get.@json
+  // @req FR:config-settings/$config.pull-requests.merge.loop
+  it('lets a clean pr-loop stand in for review only when loop is on and no review is needed', async () => {
+    github({ view: head, config: LOOP });
+    expect((await read()).loopReview).toBe(true);
+
+    github({ view: head });
+    expect((await read()).loopReview).toBe(false);
+
+    github({ view: head, config: LOOP, codeowners: '* @owner' });
+    expect((await read()).loopReview).toBe(false);
+
+    github({ view: { ...head, reviewDecision: 'REVIEW_REQUIRED' }, config: LOOP });
+    expect((await read()).loopReview).toBe(false);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.loop-review.pass
+  it('reports the latest pr-loop pass comment for the head commit', async () => {
+    github({ view: head, config: LOOP, said: { comments: [pass('🤖 [AI] pr-loop passed on 4f12ddea9f345618bd0afd102f05d374a8abc4b0', '2026-11-26T06:00:00Z')] } });
+    expect((await read()).loopPassUrl).toBe('https://x/loop');
+
+    github({ view: head, config: LOOP, said: { comments: [pass('🤖 [AI] pr-loop passed on 1111111', '2026-11-26T06:00:00Z')] } });
+    expect((await read()).loopPassUrl).toBe('');
+
+    github({ view: head, config: LOOP, said: { comments: [pass('🤖 [AI] pr-loop passed on 4f12ddea', '2026-11-26T06:00:00Z', { login: 'other', type: 'User' })] } });
+    expect((await read()).loopPassUrl).toBe('');
+
+    github({ view: head, config: LOOP, said: { comments: [pass('🤖 [AI] local CI passed on 4f12ddea', '2026-11-26T06:00:00Z')] } });
+    expect((await read()).loopPassUrl).toBe('');
   });
 });

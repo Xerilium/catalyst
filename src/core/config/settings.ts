@@ -104,6 +104,11 @@ const FILE = {
         "local",
         "Where the merge gates read check results: local (a local CI pass comment) or remote (GitHub checks); read from the base branch",
       ),
+      // @req FR:config-settings/$config.pull-requests.merge.loop
+      loop: bool(
+        false,
+        "Let a clean pr-loop replace human review when the base branch needs none; read from the base branch",
+      ),
     },
   },
   // @req FR:config-settings/$config.traceability

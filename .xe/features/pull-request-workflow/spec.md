@@ -198,6 +198,12 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.exit.no-progress** (P1): Command MUST stop when a round resolves no findings and applies no changes, to prevent a loop that never converges
   - **FR:loop.exit.blocked** (P1): Command MUST stop and surface to the user when a step fails or a merge conflict occurs
 - **FR:loop.consult** (P1): Command MUST consult the user via AUQ on all flagged items once, at the end of the loop after every other finding is resolved
+- **FR:loop.pass** (P2): Command MUST post a pr-loop pass comment naming the full head SHA when the loop ends clean
+  > - @req FR:playbook-actions-git/github-pr-get.loop-review
+  > - @req FR:playbook-actions-git/github-pr-get.loop-review.pass
+  - Clean: all findings resolved, or diminishing returns, with nothing flagged
+  - **FR:loop.pass.scope** (P2): Command MUST post the pass comment only when a clean pr-loop stands in for human review
+  - **FR:loop.pass.order** (P2): Command MUST post the pass comment before it reconciles the PR
 - **FR:loop.lifecycle** (P1): Command MUST reconcile the PR's labels and assignees before the summary
   > - @req FR:reconcile
 - **FR:loop.output** (P1): Terminal summary — TLDR, not verbose:
@@ -262,6 +268,9 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
     - **FR:sweep.route.update.local-ci** (P1): Command MUST, when the check source is `local`, run the repository's CI steps locally on the head of a PR the user authored and post a local CI pass comment that names the head SHA only when every step passes
       > - @req FR:playbook-actions-git/github-pr-get.local-ci
       - **FR:sweep.route.update.local-ci.no-remote** (P1): Command MUST NOT wait for or fix GitHub checks when the check source is `local`
+    - **FR:sweep.route.update.loop** (P2): Command MUST run the loop workflow on an authored Autopilot PR held by a missing pr-loop pass
+      > - @req FR:autopilot.gates.loop
+      > - @req FR:loop.@playbook
   - **FR:sweep.route.review** (P1): Command MUST run the review workflow on PRs awaiting the user's review
     - **FR:sweep.route.review.post** (P1): Command MUST post one `COMMENT` review per reviewed PR, with findings as line-level or file-level comments
     - **FR:sweep.route.review.no-body-comments** (P1): Command MUST NOT post findings as PR comments
@@ -423,6 +432,8 @@ PR participants need each PR's labels and assignees to show its state and who ac
   - **FR:reconcile.sync.needs-review** (P1): Playbook MUST apply Needs Review to a non-draft PR that gets neither Needs Attention nor Ready
     > - @req FR:repo-labels/catalog.needs-review
     - **FR:reconcile.sync.needs-review.live-test** (P1): Playbook MUST NOT apply Needs Review to an approved PR with the Needs Live Test label
+    - **FR:reconcile.sync.needs-review.loop** (P2): Playbook MUST NOT apply Needs Review when a clean pr-loop stands in for human review
+      > - @req FR:playbook-actions-git/github-pr-get.loop-review
 - **FR:reconcile.assignment** (P1): Playbook MUST assign the PR to whoever acts next
   > - @req FR:playbook-actions-git/github-pr-edit.assignees
   - **FR:reconcile.assignment.author** (P1): Playbook MUST assign only the author to a draft PR or one that needs attention
@@ -591,6 +602,9 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:playbook-actions-git/github-pr-get.review-required
   - **FR:autopilot.gates.code-owner** (P1): Playbook MUST refuse a PR when a changed file has a code owner but none of its owners approved
     > - @req FR:playbook-actions-git/github-pr-get.code-owner-approved
+  - **FR:autopilot.gates.loop** (P2): Playbook MUST refuse a PR without a pr-loop pass comment when a clean pr-loop stands in for human review
+    > - @req FR:playbook-actions-git/github-pr-get.loop-review
+    > - @req FR:playbook-actions-git/github-pr-get.loop-review.pass
   - **FR:autopilot.gates.threads** (P1): Playbook MUST refuse a PR with an unresolved review thread
   - **FR:autopilot.gates.needs-attention** (P1): Playbook MUST refuse a PR with the Needs Attention label
     > - @req FR:repo-labels/catalog.needs-attention
@@ -647,6 +661,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     - `PullRequestChangesRequested`
     - `PullRequestNotApproved`
     - `PullRequestNotCodeOwnerApproved`
+    - `PullRequestNotLooped`
     - `PullRequestHasUnresolvedThreads`
     - `PullRequestNeedsAttention`
     - Each policy gate's own code, after those

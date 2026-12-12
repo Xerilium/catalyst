@@ -940,6 +940,20 @@ describe("Pull Request Workflow", () => {
       expect(phase5).toMatch(/stop reason/i);
     });
 
+    /** @req FR:pull-request-workflow/loop.pass */
+    /** @req FR:pull-request-workflow/loop.pass.scope */
+    /** @req FR:pull-request-workflow/loop.pass.order */
+    it("should post a pr-loop pass comment before reconciling, only when it stands in for review", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      const phase5 = content.match(/### Phase 5: Summary[\s\S]+?(?=\n## CLI Reference)/)![0];
+      const pass = phase5.indexOf("🤖 [AI] pr-loop passed");
+      expect(pass).toBeGreaterThan(-1);
+      expect(pass).toBeLessThan(phase5.indexOf("npx catalyst pr"));
+      expect(phase5).toMatch(/`loopReview`[^\n]*`true`/);
+      expect(phase5).toMatch(/full head SHA/);
+      expect(phase5).toMatch(/[Nn]othing (was )?flagged/);
+    });
+
     it("should have Error Handling section", async () => {
       const content = await readFile(playbookPath, "utf-8");
       expect(content).toMatch(/## Error Handling/);
@@ -1322,6 +1336,12 @@ describe("Pull Request Workflow", () => {
     it(
       "should not wait for or fix GitHub checks in local CI mode",
       matches(/ignore GitHub checks\. Never wait for or fix them/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.route.update.loop */
+    it(
+      "should run pr-loop on an authored Autopilot PR held by a missing pr-loop pass",
+      matches(/`PullRequestNotLooped`[^\n]*loop-pull-request\.md/),
     );
 
     /** @req FR:pull-request-workflow/sweep.route.update.checks.boy-scout */

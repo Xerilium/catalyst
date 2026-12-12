@@ -47,6 +47,7 @@ steps:
       && get('pr').checksPassed
       && !get('pr').changesRequested
       && (!get('pr').reviewRequired || get('pr').approved)
+      && (!get('pr').loopReview || !!get('pr').loopPassUrl)
       && get('pr').threadsUnresolved === 0
       && !get('pr-labels').includes(get('labels').needsAttention) }}
 
@@ -61,6 +62,8 @@ steps:
   # - `checks`: `local` (default) ignores GitHub checks and needs a top-level comment
   #   from the author or signed-in user that starts with `🤖 [AI] local CI passed` and
   #   names the head SHA or is newer than the head commit; `remote` gates on GitHub checks
+  # - `loop`: with no code owners and no review rule, needs a `🤖 [AI] pr-loop passed`
+  #   comment for the head, by the same rules as the local CI comment
   # A missing setting turns that rule off.
   # @req FR:pull-request-workflow/autopilot.gates.policy
   # @req FR:pull-request-workflow/autopilot.gates.policy.excluded
@@ -134,6 +137,11 @@ steps:
           - refused: ${{ !get('pr').codeOwnerApproved && !get('policy').waived }}
             code: PullRequestNotCodeOwnerApproved
             message: PR needs a code owner's approval.
+          # With no review rule, a clean pr-loop on the head commit stands in for human review
+          # @req FR:pull-request-workflow/autopilot.gates.loop
+          - refused: ${{ get('pr').loopReview && !get('pr').loopPassUrl }}
+            code: PullRequestNotLooped
+            message: "${{ 'PR needs a clean pr-loop: no \"🤖 [AI] pr-loop passed\" comment for ' + get('pr').headSha.slice(0, 7) + '.' }}"
           # @req FR:pull-request-workflow/autopilot.gates.threads
           - refused: ${{ get('pr').threadsUnresolved > 0 }}
             code: PullRequestHasUnresolvedThreads

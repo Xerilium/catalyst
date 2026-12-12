@@ -80,6 +80,8 @@ export interface RepoData {
   visibility: 'public' | 'private' | 'internal';
   /** Repository URL */
   url: string;
+  /** Most approvals the default branch requires; null when unread; set only when reviewRules is true */
+  requiredApprovals?: number | null;
 }
 
 /**
@@ -146,6 +148,8 @@ export interface GitHubPRCommentConfig {
 export interface GitHubRepoConfig {
   /** Repository (owner/repo format, defaults to current repository) (primary) */
   repository?: string;
+  /** Also read the default branch's review rules */
+  reviewRules?: boolean;
 }
 
 /**
@@ -194,6 +198,8 @@ export interface GitHubRepoResult {
   visibility: string;
   /** Repository URL */
   url: string;
+  /** Most approvals the default branch requires; null when unread; set only when reviewRules is true */
+  requiredApprovals?: number | null;
 }
 
 
@@ -418,6 +424,10 @@ export interface PRSnapshot {
   checkSource: 'local' | 'remote';
   /** The local CI pass comment counted; empty when none or when the source is remote */
   localCiUrl: string;
+  /** A clean pr-loop stands in for human review: loop is on and the repository asks for no review */
+  loopReview: boolean;
+  /** The pr-loop pass comment counted; empty when none or when loopReview is false */
+  loopPassUrl: string;
 }
 
 /** Configuration for reading a pull request */

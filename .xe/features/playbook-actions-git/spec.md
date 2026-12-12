@@ -104,12 +104,17 @@ Playbook author needs repository queries for feature workflow automation so that
 - **FR:repository.info** (P1): System MUST provide `github-repo` action
   - Configuration interface:
     - `repository` (string, optional, primary): Repository in 'owner/repo' format (defaults to current repository)
+    - `reviewRules` (boolean, optional): Also read the default branch's review rules; default `false`
   - Result value:
     - `owner` (string): Repository owner
     - `name` (string): Repository name
     - `defaultBranch` (string): Default branch name
     - `visibility` (string): Repository visibility ('public' or 'private')
     - `url` (string): Repository URL
+  - **FR:repository.info.review-rules** (P2): Action MUST report the default branch's required approvals as `requiredApprovals` when `reviewRules` is `true`
+    - Required approvals are the most that branch protection or any ruleset requires
+    - **FR:repository.info.review-rules.none** (P2): Action MUST report 0 when the default branch has no protection and no ruleset requires a pull request review
+    - **FR:repository.info.review-rules.unread** (P2): Action MUST report null when it can't read a rule that could require approvals
 
 ### FR:labels: Label Management Actions
 
@@ -161,10 +166,11 @@ Playbook author needs to read and change repository labels so that playbooks can
 Playbook author needs a pull request's live state from its number alone so that a playbook can decide what to do without extra API calls.
 
 - **FR:github-pr-get.@action** (P1): Interface: `github-pr-get`
-- **FR:github-pr-get.@json** (P2): Interface: `.xe/config/catalyst.json`, keys `pull-requests.long-lived-branches` (string[]), `pull-requests.reconcile.skip-checks` (string[]), and `pull-requests.merge.checks` (string)
+- **FR:github-pr-get.@json** (P2): Interface: `.xe/config/catalyst.json`, keys `pull-requests.long-lived-branches` (string[]), `pull-requests.reconcile.skip-checks` (string[]), `pull-requests.merge.checks` (string), and `pull-requests.merge.loop` (boolean)
   > - @req FR:config-settings/$config.pull-requests.long-lived-branches
   > - @req FR:config-settings/$config.pull-requests.reconcile.skip-checks
   > - @req FR:config-settings/$config.pull-requests.merge.checks
+  > - @req FR:config-settings/$config.pull-requests.merge.loop
 - **FR:github-pr-get.input** (P1):
   - PR (number) — Required. PR number; primary property
   - Skip-Checks (string[]? or comma-separated string?) — Names of checks to ignore
@@ -201,6 +207,14 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.local-ci.blocking** (P1): Action MUST list the missing local CI pass comment, with the short head SHA, as the one blocking check
     - **FR:github-pr-get.local-ci.no-fail** (P1): Action MUST NOT report a check as failed in local mode, since a missing comment is not a failure
     - **FR:github-pr-get.local-ci.output** (P1): Action MUST report the check source and the URL of the comment it counted
+  - **FR:github-pr-get.loop-review** (P2): Action MUST report `loopReview` as true only when `pull-requests.merge.loop` is true and no human review is needed
+    - No human review is needed when `CODEOWNERS` has no owner rule and the base branch requires no review
+    > - @req FR:github-pr-get.@json
+    > - @req FR:github-pr-get.review-required
+    - **FR:github-pr-get.loop-review.pass** (P2): Action MUST report the URL of the latest pr-loop pass comment, counted by the local CI comment rules
+      - A pr-loop pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] pr-loop passed`, ignoring case and leading space
+      > - @req FR:github-pr-get.local-ci.author
+      > - @req FR:github-pr-get.local-ci.fresh
   - **FR:github-pr-get.code-owner-approved** (P1): Action MUST report code-owner approval when every changed file owned by a non-author user has an owner's approval
   - **FR:github-pr-get.changes-requested** (P1): Action MUST report changes as requested when any reviewer's latest review requests changes
   - **FR:github-pr-get.awaiting-author** (P1): Action MUST count an unresolved thread as waiting on the author when its last comment isn't the author's
@@ -535,6 +549,8 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `skippedChecks` (string[]) — Per FR:github-pr-get.skip-checks.report
   - `checkSource` (string) — `local` or `remote`, per FR:github-pr-get.local-ci
   - `localCiUrl` (string) — The local CI pass comment counted, per FR:github-pr-get.local-ci.output; empty when none or when `remote`
+  - `loopReview` (bool) — Per FR:github-pr-get.loop-review
+  - `loopPassUrl` (string) — Per FR:github-pr-get.loop-review.pass; empty when none
 
 - **FR:$pr-list-item** (P1): **`PRListItem`** — One pull request in a list
   - `number` (int), `title` (string)
