@@ -130,7 +130,7 @@ describe("workflow-closure action", () => {
     expect(content).toMatch(/## Exit Criteria/);
   });
 
-  // @req FR:workflow-context/closure.pr.kept-commits
+  // @req FR:workflow-context/scope.setup.fresh-base.open-pr
   it("should count commits kept by scope setup as rollout commits", () => {
     expect(content).toMatch(
       /kept because an open PR has this branch as its head/,
