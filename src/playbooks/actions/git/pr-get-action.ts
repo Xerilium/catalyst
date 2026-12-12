@@ -126,9 +126,10 @@ export function reconcileSettings(text: string | undefined): ReconcileSettings {
       longLived: strings(config.pullRequests.longLivedBranches),
       skipChecks: strings(config.pullRequests.reconcile.skipChecks),
       checks: checkSource(config.pullRequests.merge.checks),
+      loop: config.pullRequests.merge.loop === true,
     };
   } catch {
-    return { longLived: [], skipChecks: [], checks: checkSource(undefined) };
+    return { longLived: [], skipChecks: [], checks: checkSource(undefined), loop: false };
   }
 }
 

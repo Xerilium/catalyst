@@ -114,6 +114,11 @@ const FILE = {
         "remote-local",
         "Where the merge gates read check results: remote-local (GitHub checks first, a local CI pass comment when CI reports nothing), remote (GitHub checks only), or local (a local CI pass comment only); read from the base branch",
       ),
+      // @req FR:config-settings/$config-merge
+      loop: bool(
+        false,
+        "Let a clean pr-loop replace human review when the base branch needs none; read from the base branch",
+      ),
     },
   },
   // @req FR:config-settings/$config-traceability
