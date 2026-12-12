@@ -185,6 +185,9 @@ steps:
   # @req FR:pull-request-workflow/reconcile.install
   - playbook: setup-pr-workflow
 
+  # @req FR:cli-init/init.schedule
+  - playbook: setup-schedule-trigger
+
   # @req FR:cli-init/init.handoff
   # @req FR:cli-init/init.handoff.once
   - name: has-product

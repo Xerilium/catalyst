@@ -173,6 +173,29 @@ conditionalDescribe("catalyst init", () => {
     });
   });
 
+  describe("scheduled playbooks", () => {
+    /** @req FR:cli-init/init.schedule.skip */
+    it("does not offer the OS entry when the project has no schedules folder", () => {
+      const result = runInit(tmpDir);
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).not.toContain("Scheduled playbooks");
+    });
+
+    /**
+     * @req FR:cli-init/init.schedule
+     * @req FR:cli-init/init.schedule.approve
+     * @req FR:cli-init/init.schedule.skip
+     */
+    it("offers the OS entry for a schedules folder and installs nothing when declined", () => {
+      write(tmpDir, ".xe/schedules/daily.yaml", "name: daily\n");
+      // stdin is a pipe, so the checkpoint takes its default answer: no
+      const result = runInit(tmpDir);
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain("Scheduled playbooks: not installed");
+      expect(result.stdout).not.toContain("the install failed");
+    });
+  });
+
   describe("PR workflow", () => {
     const WF = ".github/workflows/catalyst-pr.yml";
     const npmProject = (root: string) => {

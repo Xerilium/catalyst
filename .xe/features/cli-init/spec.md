@@ -66,6 +66,9 @@ Developer needs a single command to initialize Catalyst in their project so that
   > - @req FR:init-agents/sync.@playbook
 - **FR:init.labels** (P2): Command MUST sync the repository's standard labels
   > - @req FR:repo-labels/sync.@playbook
+- **FR:init.schedule** (P2): Command MUST offer to install the Arc OS entry for scheduled playbooks when the project has a schedules folder
+  - **FR:init.schedule.approve** (P2): Command MUST install the entry only after the user approves
+  - **FR:init.schedule.skip** (P2): Command MUST install nothing and continue when the project has no schedules folder or the user declines
 - **FR:init.handoff** (P2): Command MUST output a closing message instructing the user to run `/catalyst:init` to set up product context
   > - @req FR:init-workflow/workflow.@ai-skill
   - **FR:init.handoff.once** (P2): Command MUST omit the `/catalyst:init` instruction when `.xe/product.md` already exists
