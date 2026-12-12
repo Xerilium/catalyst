@@ -353,7 +353,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/update.commit.one */
     it("should land each round as one plain commit", async () => {
       const content = await readFile(playbookPath, "utf-8");
-      expect(content).toMatch(/one plain commit on top of the branch/);
+      expect(content).toMatch(/One plain commit per round/);
     });
 
     /** @req FR:pull-request-workflow/update.commit.no-amend */
