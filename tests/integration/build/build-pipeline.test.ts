@@ -24,7 +24,7 @@ const at = (needle: string): number => BUILD.indexOf(needle);
 
 describe("build script", () => {
   /** @req FR:devops-build/build.@script */
-  it("runs as npm run build", () => {
+  it("runs as pnpm run build", () => {
     expect(PACKAGE_JSON.scripts.build).toBe("tsx scripts/build.ts");
   });
 
@@ -79,7 +79,7 @@ describe("build script", () => {
   it("installs locally, runs init, self-hosts, and injects feedback unless told to skip", () => {
     const install = at("if (!skipInstall)");
     expect(install).toBeGreaterThan(-1);
-    for (const step of ["npm install --no-save", "launchers/catalyst.js init", "--self-host", "inject-feedback"]) {
+    for (const step of ["scripts/install-local.cjs", "launchers/catalyst.js init", "--self-host", "inject-feedback"]) {
       expect(at(step)).toBeGreaterThan(install);
     }
   });
@@ -96,8 +96,8 @@ describe("build script", () => {
 
   /** @req AC:devops-build/one-build */
   it("is the only build path CI and release use", () => {
-    expect(CI_TEXT).toMatch(/npm run build -- --skip-install/);
-    expect(fs.readFileSync(path.join(ROOT, ".github/workflows/release.yml"), "utf8")).toMatch(/npm run build/);
+    expect(CI_TEXT).toMatch(/pnpm run build --skip-install/);
+    expect(fs.readFileSync(path.join(ROOT, ".github/workflows/release.yml"), "utf8")).toMatch(/pnpm run build/);
   });
 });
 
@@ -116,15 +116,15 @@ describe("CI workflow", () => {
   /** @req FR:devops-build/ci.verify */
   it("builds and type-checks", () => {
     const runs = CI.jobs.verify.steps.map((s) => s.run ?? "").join("\n");
-    expect(runs).toMatch(/npm run build/);
-    expect(runs).toMatch(/npm run type-check/);
+    expect(runs).toMatch(/pnpm run build/);
+    expect(runs).toMatch(/pnpm run type-check/);
   });
 
   /** @req FR:devops-build/ci.test */
   it("installs the fresh build, runs the suite, and fails on new failures", () => {
     const runs = CI.jobs.test.steps.map((s) => s.run ?? "");
-    const install = runs.findIndex((r) => /file:\.\/dist\/catalyst-latest\.tgz/.test(r));
-    const jest = runs.findIndex((r) => /npx jest/.test(r));
+    const install = runs.findIndex((r) => /pnpm run install:local/.test(r));
+    const jest = runs.findIndex((r) => /pnpm exec jest/.test(r));
     const baseline = runs.findIndex((r) => /check-test-baseline/.test(r));
     expect(install).toBeGreaterThanOrEqual(0);
     expect(jest).toBeGreaterThan(install);
@@ -134,7 +134,7 @@ describe("CI workflow", () => {
 
   /** @req FR:devops-build/ci.lint */
   it("reports lint without blocking", () => {
-    const eslint = CI.jobs.lint.steps.find((s) => /npm run lint/.test(s.run ?? ""));
+    const eslint = CI.jobs.lint.steps.find((s) => /pnpm run lint/.test(s.run ?? ""));
     expect(eslint?.["continue-on-error"]).toBe(true);
   });
 

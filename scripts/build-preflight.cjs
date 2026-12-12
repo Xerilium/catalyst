@@ -5,6 +5,6 @@ const fs = require('fs');
 const path = require('path');
 
 if (!fs.existsSync(path.join(process.cwd(), 'node_modules', '.bin', 'tsc'))) {
-  console.error('Dependencies are not installed (fresh clone or worktree?). Run `npm ci`, then `npm run build`.');
+  console.error('Dependencies are not installed (fresh clone or worktree?). Run `pnpm install --frozen-lockfile`, then `pnpm run build`.');
   process.exit(1);
 }

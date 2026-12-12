@@ -2238,9 +2238,9 @@ catch:
 # Finale:    Cleanup, return results, and catch unhandled errors
 #
 # 🎯 NEXT STEPS:
-# - Run this playbook: npm run cli -- kitchen-sink
-# - Try with different inputs: npm run cli -- kitchen-sink -i product-name="MyCoolApp" -i environment="production"
-# - Adjust log levels: npm run cli -- kitchen-sink --log-level debug
+# - Run this playbook: pnpm run cli kitchen-sink
+# - Try with different inputs: pnpm run cli kitchen-sink -i product-name="MyCoolApp" -i environment="production"
+# - Adjust log levels: pnpm run cli kitchen-sink --log-level debug
 # - Build your own playbooks using these patterns!
 #
 # 📚 QUICK REFERENCE:

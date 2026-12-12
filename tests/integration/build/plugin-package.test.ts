@@ -5,7 +5,7 @@
  * Code plugin, and the portable Agent Plugins payload. The package root is the
  * plugin root, so it must have no top-level `bin/` directory.
  *
- * Requires `npm run build`; skipped when the output is absent (running a build
+ * Requires `pnpm run build`; skipped when the output is absent (running a build
  * here would stomp on other tests that read it in parallel).
  */
 

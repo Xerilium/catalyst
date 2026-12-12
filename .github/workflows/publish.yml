@@ -65,6 +65,9 @@ jobs:
         if: ${{ !inputs.artifact }}
         with:
           ref: ${{ steps.info.outputs.commit }}
+      # Only the build-from-tag fallback installs and builds; publishing itself stays on npm
+      - uses: pnpm/action-setup@v4
+        if: ${{ !inputs.artifact }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -84,8 +87,8 @@ jobs:
         if: ${{ !inputs.artifact }}
         run: |
           echo "Building and publishing version: $(node -p "require('./package.json').version")"
-          npm ci
-          npm run build -- --skip-install
+          pnpm install --frozen-lockfile
+          pnpm run build --skip-install
       # One package: the CLI, the Claude Code plugin, and the portable Agent
       # Plugins payload all ship in dist/. The marketplace entry sources it.
       # Skip when this version is already on npm, so a rerun after a failed

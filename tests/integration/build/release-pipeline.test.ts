@@ -62,7 +62,7 @@ describe("release pipeline", () => {
   it("publishes the built package from dist", () => {
     const steps = Object.values(publish.jobs ?? {}).flatMap((job) => job.steps ?? []);
     const runs = steps.map((step) => step.run ?? "");
-    const build = runs.findIndex((run) => run.includes("npm run build"));
+    const build = runs.findIndex((run) => run.includes("pnpm run build"));
     const pack = runs.findIndex((run) => /\bnpm publish\b/.test(run));
 
     expect(build).toBeGreaterThanOrEqual(0);
@@ -220,7 +220,7 @@ describe("validated artifact", () => {
     expect(needsOf(build!)).toContain("plan");
     const steps = build!.steps ?? [];
     const stamp = steps.findIndex((s) => /npm version/.test(s.run ?? ""));
-    const pack = steps.findIndex((s) => /npm run build/.test(s.run ?? ""));
+    const pack = steps.findIndex((s) => /pnpm run build/.test(s.run ?? ""));
     const upload = steps.findIndex((s) => (s.uses ?? "").startsWith("actions/upload-artifact"));
     expect(stamp).toBeGreaterThanOrEqual(0);
     expect(pack).toBeGreaterThan(stamp);
@@ -262,7 +262,7 @@ describe("validated artifact", () => {
   /** @req FR:devops-release/artifact.fallback */
   it("still rebuilds from the tag when run by hand with no artifact", () => {
     expect(publishText).toMatch(/inputs\.artifact/);
-    expect(publishText).toMatch(/npm run build/);
+    expect(publishText).toMatch(/pnpm run build/);
   });
 
   /** @req FR:devops-release/release.order */
@@ -323,7 +323,7 @@ describe("validated artifact", () => {
   /** @req FR:e2e-gate/gate.skip-github */
   it("plans skills per available auth", () => {
     const plan = (env: Record<string, string>) =>
-      execFileSync("npx", ["tsx", "scripts/e2e/run.ts", "--plan", "--out", fs.mkdtempSync(path.join(os.tmpdir(), "e2e-plan-"))], {
+      execFileSync("pnpm", ["exec", "tsx", "scripts/e2e/run.ts", "--plan", "--out", fs.mkdtempSync(path.join(os.tmpdir(), "e2e-plan-"))], {
         cwd: ROOT,
         encoding: "utf8",
         env: { ...process.env, ANTHROPIC_API_KEY: "", CLAUDE_CODE_OAUTH_TOKEN: "", GH_TOKEN: "", ...env },

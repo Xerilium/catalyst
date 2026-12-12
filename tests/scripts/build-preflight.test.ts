@@ -20,10 +20,10 @@ describe('build preflight (runs before tsx, dependency-free)', () => {
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  it('fails with the npm ci instruction when node_modules is missing', () => {
+  it('fails with the pnpm install instruction when node_modules is missing', () => {
     const r = run(dir);
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain('npm ci');
+    expect(r.stderr).toContain('pnpm install --frozen-lockfile');
   });
 
   it('passes when the compiler is installed', () => {
