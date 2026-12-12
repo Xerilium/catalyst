@@ -207,6 +207,7 @@ describe('What-If Mode', () => {
     expect(summary[0].inputVarRefs).toEqual(['user-name']);
   });
 
+  /** @req FR:cli-engine/run.what-if.escaped */
   it('should ignore escaped template references', async () => {
     const playbook: Playbook = {
       name: 'escaped-test',
@@ -323,5 +324,27 @@ describe('What-If Mode', () => {
     // Missing required input should still fail
     const result = await engine.run(playbook, {}, { mode: 'what-if' });
     expect(result.status).toBe('failed');
+  });
+
+  /** @req FR:cli-engine/run.what-if.input-value */
+  it('should report bound input values, including defaults', async () => {
+    const playbook: Playbook = {
+      name: 'bound-inputs-test',
+      description: 'Inputs carry their bound values',
+      owner: 'Engineer',
+      inputs: [
+        { name: 'pr-number', type: 'number', required: true },
+        { name: 'label', type: 'string', default: 'x' },
+        { name: 'unbound', type: 'string' }
+      ],
+      steps: [{ name: 'step', action: 'fail-if-called', config: {} }]
+    };
+
+    const result = await engine.run(playbook, { 'pr-number': 1143 }, { mode: 'what-if' });
+    expect(result.status).toBe('completed');
+    const inputs = result.outputs?.inputs as Array<{ name: string; value?: unknown }>;
+    expect(inputs.find(i => i.name === 'pr-number')?.value).toBe(1143);
+    expect(inputs.find(i => i.name === 'label')?.value).toBe('x');
+    expect(inputs.find(i => i.name === 'unbound')?.value).toBeUndefined();
   });
 });

@@ -20,9 +20,58 @@ import { LogManager } from '../../core/logging';
 import type { Logger } from '../../core/logging';
 
 /** Playbook input parameter from the what-if output */
-interface WhatIfInput {
+export interface WhatIfInput {
   name: string;
   type: string;
+  /** Value bound for this run (provided or default); the key is absent when unbound */
+  value?: unknown;
+}
+
+/** Longest bound value shown in a what-if cell before it is truncated */
+const WHAT_IF_VALUE_MAX = 60;
+
+/** Input names whose values must not reach console or CI logs (the input schema has no secret marker) */
+const SECRET_NAME_PATTERN =
+  /token|secret|password|passwd|credential|api-?key|private-?key|(^|[-_.])(key|auth|pwd)([-_.]|$)/i;
+
+/** Detect secret-like input names, e.g. github-token, apiKey, client_secret */
+function isSecretLikeName(name: string): boolean {
+  return SECRET_NAME_PATTERN.test(name.replace(/([a-z])([A-Z])/g, '$1-$2'));
+}
+
+/** Render a value on one line, never throwing (BigInt, circular objects) and capped in length */
+function formatWhatIfValue(value: unknown): string {
+  let text: string;
+  if (typeof value === 'string') {
+    text = value;
+  } else {
+    try {
+      text = JSON.stringify(value) ?? String(value);
+    } catch {
+      text = String(value);
+    }
+  }
+  text = text.replace(/\s*[\r\n]+\s*/g, ' ');
+  return text.length > WHAT_IF_VALUE_MAX
+    ? `${text.slice(0, WHAT_IF_VALUE_MAX - 1)}…`
+    : text;
+}
+
+/**
+ * Render an input cell: the bound value when present, otherwise its declared type
+ *
+ * @req FR:cli-engine/run.what-if.input-value
+ * @req FR:cli-engine/run.what-if.input-unbound
+ * @req FR:cli-engine/run.what-if.input-secret
+ */
+export function formatWhatIfInput(input: WhatIfInput): string {
+  if (!('value' in input)) {
+    return input.type;
+  }
+  const shown = isSecretLikeName(input.name)
+    ? '********'
+    : formatWhatIfValue(input.value);
+  return `${shown === '' ? '""' : shown} (${input.type})`;
 }
 
 /** Step entry from the engine's what-if summary tree */
@@ -52,7 +101,7 @@ function computeGlobalWidths(
   if (isRoot) {
     for (const input of inputs) {
       name = Math.max(name, input.name.length);
-      actionCol = Math.max(actionCol, input.type.length);
+      actionCol = Math.max(actionCol, formatWhatIfInput(input).length);
     }
   }
 
@@ -61,9 +110,10 @@ function computeGlobalWidths(
       name = Math.max(name, step.stepName.length);
     }
     // Nested named steps render as "name = action" within the action column
-    const label = (!isRoot && step.hasExplicitName)
-      ? `${step.stepName} = ${step.actionType}`
-      : step.actionType;
+    const label =
+      !isRoot && step.hasExplicitName
+        ? `${step.stepName} = ${step.actionType}`
+        : step.actionType;
     actionCol = Math.max(actionCol, depth * 2 + label.length);
     if (step.children) {
       for (const [, childSteps] of Object.entries(step.children)) {
@@ -86,9 +136,11 @@ function printWhatIfInputs(
   actionColWidth: number
 ): void {
   for (const input of inputs) {
-    const nameCol = input.name + ' '.repeat(nameColWidth - input.name.length) + ' = ';
-    const actionPad = actionColWidth - input.type.length;
-    const actionCol = input.type + ' '.repeat(Math.max(0, actionPad));
+    const nameCol =
+      input.name + ' '.repeat(nameColWidth - input.name.length) + ' = ';
+    const cell = formatWhatIfInput(input);
+    const actionPad = actionColWidth - cell.length;
+    const actionCol = cell + ' '.repeat(Math.max(0, actionPad));
     console.log(`${nameCol}${actionCol}`);
   }
 }
@@ -107,7 +159,7 @@ function printWhatIfInputs(
  *   repo       = github-repo
  *                return       ← outputs
  *
- * @req FR:cli-engine/run.what-if
+ * @req FR:cli-engine/run.what-if.summary
  */
 function printWhatIfTree(
   steps: WhatIfStep[],
@@ -127,7 +179,9 @@ function printWhatIfTree(
       // Root-level: name in its own column, action separate
       if (nameColWidth > 0) {
         nameCol = step.hasExplicitName
-          ? step.stepName + ' '.repeat(nameColWidth - step.stepName.length) + ' = '
+          ? step.stepName +
+            ' '.repeat(nameColWidth - step.stepName.length) +
+            ' = '
           : ' '.repeat(nameGutter);
       }
       label = step.actionType;
@@ -144,16 +198,23 @@ function printWhatIfTree(
     const actionCol = label + ' '.repeat(Math.max(0, actionPad));
 
     // Params suffix
-    const params = step.inputVarRefs.length > 0
-      ? ` \u2190 ${step.inputVarRefs.join(', ')}`
-      : '';
+    const params =
+      step.inputVarRefs.length > 0
+        ? ` \u2190 ${step.inputVarRefs.join(', ')}`
+        : '';
 
     console.log(`${nameCol}${indent}${actionCol}${params}`);
 
     if (step.children) {
       for (const [childLabel, childSteps] of Object.entries(step.children)) {
         console.log(`${' '.repeat(nameGutter)}${indent}  ${childLabel}:`);
-        printWhatIfTree(childSteps, depth + 2, nameColWidth, actionColWidth, false);
+        printWhatIfTree(
+          childSteps,
+          depth + 2,
+          nameColWidth,
+          actionColWidth,
+          false
+        );
       }
     }
   }
@@ -167,7 +228,9 @@ function printWhatIfTree(
  *
  * @req FR:run.execute
  */
-export function parseInputs(inputs: string[] | undefined): Record<string, string> {
+export function parseInputs(
+  inputs: string[] | undefined
+): Record<string, string> {
   if (!inputs || !Array.isArray(inputs)) {
     return {};
   }
@@ -235,7 +298,14 @@ export async function runCommand(
 
   // Execute playbook — pass playbook logger so log actions route through it
   // @req FR:playbook-engine/execution.playbook-output
-  const engine = new Engine(undefined, undefined, undefined, undefined, undefined, playbookLogger);
+  const engine = new Engine(
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    playbookLogger
+  );
   try {
     // Build execution options from CLI flags
     const executionOptions: ExecutionOptions = {};
@@ -279,20 +349,40 @@ export async function runCommand(
             console.log(String(value));
           } else {
             // Object/array: output as JSON
-            console.log(options.json ? JSON.stringify(value) : JSON.stringify(value, null, 2));
+            console.log(
+              options.json
+                ? JSON.stringify(value)
+                : JSON.stringify(value, null, 2)
+            );
           }
         } else {
           // Multiple keys or non-result key: output entire object as JSON
-          console.log(options.json ? JSON.stringify(outputs) : JSON.stringify(outputs, null, 2));
+          console.log(
+            options.json
+              ? JSON.stringify(outputs)
+              : JSON.stringify(outputs, null, 2)
+          );
         }
       } else {
-        logger.info('CLI', 'Run', formatSuccess(`Playbook "${playbookId}" completed successfully`));
+        logger.info(
+          'CLI',
+          'Run',
+          formatSuccess(`Playbook "${playbookId}" completed successfully`)
+        );
       }
     } else if (result.status === 'failed') {
       const reason = result.error?.message || 'Unknown error';
-      throw createPlaybookExecutionFailedError(playbookId, reason, result.error);
+      throw createPlaybookExecutionFailedError(
+        playbookId,
+        reason,
+        result.error
+      );
     } else if (result.status === 'paused') {
-      logger.info('CLI', 'Run', `Playbook "${playbookId}" paused at checkpoint`);
+      logger.info(
+        'CLI',
+        'Run',
+        `Playbook "${playbookId}" paused at checkpoint`
+      );
     }
   } catch (error) {
     if (error instanceof CatalystError) {
