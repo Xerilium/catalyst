@@ -201,7 +201,7 @@ Playbook Engine needs a shared closure action so external-issue routing, cleanup
   - Title MUST follow Conventional Commits: `{type}({feature-id}): {change-description}`; for init/blueprint, set `feature-id` to `init` or `blueprint`; for multi-feature PRs, use the primary feature ID, or drop `({feature-id})` when none applies
   - Body: Use Completed/Remaining/Findings structure from review summary
   - **FR:closure.pr.foreign-commits** (P1): Action MUST NOT open a pull request whose branch holds commits from outside the rollout
-<<<<<<< HEAD
+  - **FR:closure.pr.existing** (P1): When the branch has an open PR, action MUST push to it and MUST NOT open a second PR
 - **FR:closure.output** (P2): Output:
   - Rollout state – deleted on confirmed completion, retained when continued work is queued
   - Persisted work – commit, pull request, or none (per user selection)
