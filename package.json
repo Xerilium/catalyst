@@ -12,6 +12,7 @@
   "bugs": {
     "url": "https://github.com/xerilium/catalyst/issues"
   },
+  "packageManager": "pnpm@10.28.0",
   "keywords": [
     "agent",
     "agentic",
@@ -56,6 +57,7 @@
     "cli": "node launchers/catalyst.js",
     "prebuild": "node scripts/build-preflight.cjs",
     "build": "tsx scripts/build.ts",
+    "install:local": "node scripts/install-local.cjs",
     "release": "tsx scripts/release.ts",
     "patch": "tsx scripts/bump-patch.ts",
     "type-check": "tsc --noEmit",
@@ -67,16 +69,18 @@
     "test:unit": "jest tests/unit",
     "test:integration": "jest tests/integration",
     "test:ci": "jest --ci --coverage --watchAll=false",
-    "test:install": "cd tests && npm install --save-dev ../dist/catalyst-latest.tgz",
+    "test:install": "cd tests && pnpm add --save-dev ../dist/catalyst-latest.tgz",
     "traceability": "tsx scripts/run-traceability.ts",
     "validate-spec": "tsx scripts/validate-spec.ts --all",
     "plugin:validate": "claude plugin validate ./dist"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@jest/globals": "^30.4.1",
     "@types/jest": "^30.0.0",
     "@types/js-yaml": "^4.0.9",
-    "@typescript-eslint/eslint-plugin": "^8.65.0",
-    "@typescript-eslint/parser": "^8.65.0",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
     "eslint": "^9.39.5",
     "jest": "^30.4.2",
     "ts-jest": "^29.4.12",
@@ -97,10 +101,14 @@
     "openai": "^6.49.0",
     "picocolors": "^1.1.1"
   },
-  "overrides": {
-    "glob": "$glob",
-    "test-exclude": {
-      "minimatch": "^11.0.8"
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "unrs-resolver"
+    ],
+    "overrides": {
+      "glob": "$glob",
+      "test-exclude>minimatch": "^11.0.8"
     }
   }
 }

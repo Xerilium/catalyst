@@ -413,7 +413,7 @@ export function generateClaudePlugin(options: {
   fs.rmSync(path.join(outDir, BOOTSTRAP_SCRIPT), { force: true });
   const bootstrap = path.join(outDir, PACKAGE_BOOTSTRAP_SCRIPT);
   if (!fs.existsSync(bootstrap)) {
-    throw new Error(`Compiled bootstrap not found at ${bootstrap}. Run: npm run build`);
+    throw new Error(`Compiled bootstrap not found at ${bootstrap}. Run: pnpm run build`);
   }
 
   const skills = listSkills(sourceDir);

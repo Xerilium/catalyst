@@ -1,8 +1,8 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env -S pnpm exec tsx
 /**
  * Run traceability analysis and generate a report.
  *
- * Usage: npx tsx scripts/run-traceability.ts [feature-path-or-id] [--json] [--min-priority <P1-P5>]
+ * Usage: pnpm exec tsx scripts/run-traceability.ts [feature-path-or-id] [--json] [--min-priority <P1-P5>]
  *
  * Arguments:
  *   feature-path-or-id      Filter to a single feature by path or ID (e.g., .xe/features/error-handling or error-handling)
