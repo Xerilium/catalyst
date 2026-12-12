@@ -353,6 +353,10 @@ Playbook author needs to publish a pass or fail result on a commit so that branc
 - **FR:github-check-run.token** (P1): Action MUST run `gh` with `CATALYST_CHECKS_TOKEN` as its token when that variable is set
   > - @req FR:config-settings/$config.env.checks-token
 - **FR:github-check-run.no-shell** (P1): Action MUST run `gh` without a shell, for cross-platform support
+- **FR:github-check-run.app-token** (P1): Action MUST skip the check run, with no `gh` call, when no GitHub App token is available
+  - A GitHub App token is available when `CATALYST_CHECKS_TOKEN` is set or the action runs in GitHub Actions (`GITHUB_ACTIONS` is `true`)
+  - A user token cannot write check runs; the merge gates check threads and code owners on their own, so a local run loses nothing
+  > - @req FR:config-settings/$config.env.checks-token
 
 ### FR:github-pr-gates: Pull Request Merge Policy
 

@@ -186,7 +186,8 @@ steps:
         value: "${{ get('diag') + '\\n## Changes\\n- ' + (get('dry-run') === true ? 'would ' + get('edit').changes : 'labels: ' + (get('pr').labels.join(', ') || 'none') + ' -> ' + (get('edit').labels.join(', ') || 'none') + '; assignees: ' + (get('pr').assignees.join(', ') || 'none') + ' -> ' + (get('edit').assignees.join(', ') || 'none')) + '\\n' }}"
 
       # Check runs let branch protection require "threads resolved" and "code owner approved".
-      # Writing one needs GITHUB_TOKEN with checks: write; a failure never fails the run.
+      # Writing one needs a GitHub App token (GITHUB_TOKEN with checks: write); with none, the action skips quietly.
+      # A failure never fails the run.
       # @req FR:pull-request-workflow/reconcile.check-runs
       # @req FR:pull-request-workflow/reconcile.check-runs.threads
       # @req FR:pull-request-workflow/reconcile.check-runs.codeowner
@@ -203,9 +204,11 @@ steps:
             conclusion: "${{ get('pr').codeOwnerApproved ? 'success' : 'failure' }}"
             title: "${{ get('pr').codeOwnerApproved ? (get('pr').codeOwned ? 'Code owners approved' : 'No code owner reviews this PR') : 'Waiting on ' + get('pr').pendingCodeOwners.join(', ') }}"
             dryRun: ${{ get('dry-run') === true }}
-          - if: ${{ get('dry-run') === true }}
+          # @req FR:pull-request-workflow/reconcile.check-runs.no-app
+          - if: ${{ get('dry-run') === true && get('threads-check').action !== 'skipped' }}
             then:
               - display: "PR {{pr-number}}: Would write the check runs Threads resolved ({{threads-check.conclusion}}) and Codeowner approved ({{codeowner-check.conclusion}})."
+        # @req FR:pull-request-workflow/reconcile.check-runs.fail-open
         catch:
           - code: "*"
             steps:
