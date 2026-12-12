@@ -101,6 +101,8 @@ Playbook Engine needs a shared scope action so context gathering, scope approval
     > - @req FR:commit.trailer
   - **FR:scope.setup.fresh-base** (P1): Under `autonomous` mode, action MUST create each new rollout branch from the fresh remote default branch
   - **FR:scope.setup.fresh-base.resume** (P1): Action MUST keep the existing commits on a resumed rollout branch
+  - **FR:scope.setup.fresh-base.open-pr** (P1): When the session branch has an open PR for the same effort, action MUST keep its commits and count them as rollout commits
+  - **FR:scope.setup.fresh-base.foreign** (P1): When the session branch has commits and no open PR for the same effort, action MUST reset it to the fresh default branch
 - **FR:scope.output** (P2): Output:
   - `rollout-id` (string) – propagated to subsequent phases
   - `execution-mode` (@req FR:$execution-mode) – propagated to subsequent phases
@@ -199,6 +201,7 @@ Playbook Engine needs a shared closure action so external-issue routing, cleanup
   - Title MUST follow Conventional Commits: `{type}({feature-id}): {change-description}`; for init/blueprint, set `feature-id` to `init` or `blueprint`; for multi-feature PRs, use the primary feature ID, or drop `({feature-id})` when none applies
   - Body: Use Completed/Remaining/Findings structure from review summary
   - **FR:closure.pr.foreign-commits** (P1): Action MUST NOT open a pull request whose branch holds commits from outside the rollout
+  - **FR:closure.pr.existing** (P1): When the branch has an open PR, action MUST push to it and MUST NOT open a second PR
 - **FR:closure.output** (P2): Output:
   - Rollout state – deleted on confirmed completion, retained when continued work is queued
   - Persisted work – commit, pull request, or none (per user selection)
