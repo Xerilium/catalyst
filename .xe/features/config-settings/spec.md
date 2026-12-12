@@ -97,6 +97,9 @@ File properties read from the working tree unless marked base branch.
     - Default: `false`
   - `checks` (string) — Where the merge gates read check results: `remote-local` (default; GitHub checks first, a local CI pass comment when CI reports nothing), `remote` (GitHub checks only), or `local` (a local CI pass comment only)
     - Default: `remote-local`; any other value is `remote-local`
+  - `loop` (boolean) — Whether a clean pr-loop replaces human review when the base branch needs none
+    - Default: `false`
+    - A base branch needs no human review when `CODEOWNERS` has no owner rule and its rules require no approvals
 - **FR:$config-traceability** (P3): **`TraceabilityConfig`** — Settings for `catalyst traceability`
   - `default` (@req FR:$config-trace-modes) — Project modes
     - Default: `{}`
