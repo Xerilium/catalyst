@@ -4,6 +4,7 @@ title: Pull Request Workflow
 description: AI-assisted PR review, update, and autonomous loop workflows with severity-classified findings and threaded response posting.
 dependencies:
   - ai-plugin
+  - config-settings
   - context-storage
   - engineering-context
   - feature-context

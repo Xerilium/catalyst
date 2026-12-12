@@ -5,6 +5,7 @@ description: Orchestrates feature development from discovery through implementat
 dependencies:
   - ai-plugin
   - cli-engine
+  - config-settings
   - context-storage
   - engineering-context
   - feature-context
