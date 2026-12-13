@@ -3,7 +3,8 @@
 name: pr
 description: |
   Reconcile pull requests: set lifecycle labels and assignees from live state,
-  then merge each Autopilot PR that meets every merge gate at its head commit.
+  then merge each Autopilot PR that meets every merge gate at its head commit
+  unless --skip-merge is set.
   Reconciles the PR for the checked-out branch unless given a PR number or
   --all. Runs as a script with no AI judgment.
 owner: Engineer
@@ -21,6 +22,9 @@ inputs:
   - string: skip-checks
     description: Comma-separated names of checks to ignore, added to pull-requests.reconcile.skip-checks
     required: false
+  - boolean: skip-merge
+    description: Reconcile labels and assignees but never merge. Agents that only review, update, or sweep a PR MUST pass it; without it an Autopilot PR that meets every gate merges
+    required: false
 
 steps:
   - playbook: reconcile-pull-request-batch
@@ -29,3 +33,4 @@ steps:
       all: ${{ get('all') === true }}
       dry-run: ${{ get('dry-run') === true }}
       skip-checks: "${{ get('skip-checks') || '' }}"
+      skip-merge: ${{ get('skip-merge') === true }}
