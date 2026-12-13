@@ -102,6 +102,9 @@ steps:
           - label: needsLiveTest
             code: PullRequestNeedsLiveTest
             message: PR needs manual verification by a human.
+          - label: needsPrLoop
+            code: PullRequestNeedsPrLoop
+            message: PR needs the PR loop run first.
           # @req FR:pull-request-workflow/autopilot.gates.wip
           - label: wip
             code: PullRequestBusy
