@@ -32,9 +32,24 @@ import { LogManager } from '@core/logging';
 import { MAX_OUTPUT_BYTES } from '@core/limits';
 
 /**
- * Default command execution timeout (15 seconds)
+ * Time limit for a command that reads one response (15 seconds)
  */
 const DEFAULT_TIMEOUT = 15000;
+
+/**
+ * Time limit for a `gh` call that reads every page of a list in one run (5 minutes).
+ * A PR with many comments, reviews, or files needs many requests, so it gets more time.
+ */
+const PAGINATED_TIMEOUT = 5 * 60 * 1000;
+
+/**
+ * Time limit in milliseconds for a `gh` call, given its argument list or its shell command string
+ */
+// @req FR:playbook-actions-git/github-pr-get.large-pr.timeout
+function commandTimeout(command: string | readonly string[]): number {
+  const paginated = typeof command === 'string' ? /(^|\s)--paginate(\s|$)/.test(command) : command.includes('--paginate');
+  return paginated ? PAGINATED_TIMEOUT : DEFAULT_TIMEOUT;
+}
 
 /**
  * Abstract base class for all GitHub actions
@@ -112,10 +127,11 @@ export abstract class GitHubActionBase<TConfig, TResult>
     const logger = LogManager.framework();
     logger.trace('GitHubAction', 'ExecuteCommand', 'Executing CLI command', { command: command.substring(0, 100) });
 
+    const timeout = commandTimeout(command);
     try {
       const output = execSync(command, {
         encoding: 'utf-8',
-        timeout: DEFAULT_TIMEOUT,
+        timeout,
         maxBuffer: MAX_OUTPUT_BYTES,
         stdio: ['pipe', 'pipe', 'pipe'],
       });
@@ -123,7 +139,7 @@ export abstract class GitHubActionBase<TConfig, TResult>
       return output.trim();
     } catch (error: any) {
       logger.trace('GitHubAction', 'ExecuteCommand', 'CLI failed', { error: error.message });
-      throw this.mapExecutionError(error);
+      throw this.mapExecutionError(error, timeout);
     }
   }
 
@@ -136,10 +152,11 @@ export abstract class GitHubActionBase<TConfig, TResult>
     const logger = LogManager.framework();
     logger.trace('GitHubAction', 'ExecuteGh', 'Executing CLI command', { args: args.slice(0, 3).join(' ') });
 
+    const timeout = commandTimeout(args);
     try {
       const output = execFileSync('gh', args, {
         encoding: 'utf-8',
-        timeout: DEFAULT_TIMEOUT,
+        timeout,
         maxBuffer: MAX_OUTPUT_BYTES,
         stdio: ['pipe', 'pipe', 'pipe'],
         ...(env ? { env } : {}),
@@ -147,14 +164,14 @@ export abstract class GitHubActionBase<TConfig, TResult>
       return String(output ?? '').trim();
     } catch (error: any) {
       logger.trace('GitHubAction', 'ExecuteGh', 'CLI failed', { error: error.message });
-      throw this.mapExecutionError(error);
+      throw this.mapExecutionError(error, timeout);
     }
   }
 
   /**
-   * Map execution errors to GitHubError types
+   * Map execution errors to GitHubError types. `timeout` is the time limit in milliseconds the command ran under.
    */
-  protected mapExecutionError(error: any): GitHubError {
+  protected mapExecutionError(error: any, timeout?: number): GitHubError {
     const message = error.message || String(error);
 
     // GitHub CLI not installed
@@ -231,8 +248,8 @@ export abstract class GitHubActionBase<TConfig, TResult>
     // Timeout errors
     if (error.code === 'ETIMEDOUT' || message.includes('timed out')) {
       return new GitHubNetworkError(
-        'GitHub CLI command timed out',
-        'Check your network connection and try again',
+        'GitHub CLI command timed out' + (timeout ? ` after ${timeout / 1000} seconds` : ''),
+        'Check your network connection and try again. If this happens again on a large pull request or list, report a Catalyst bug with the command that failed',
         error,
       );
     }

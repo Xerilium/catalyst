@@ -172,6 +172,8 @@ Playbook author needs a pull request's live state from its number alone so that 
 - **FR:github-pr-get.paginate** (P1): Action MUST page through every review thread, comment, and changed file, not just the first page
 - **FR:github-pr-get.large-pr** (P1): Action MUST read pull requests with hundreds of files without an output size error: every `gh` call MUST allow at least 64 MB of output
   - **FR:github-pr-get.large-pr.all-calls** (P1): Catalyst MUST allow at least 64 MB of output on every synchronous `gh`, `git`, and package manager call
+  - **FR:github-pr-get.large-pr.timeout** (P1): Every action MUST allow at least 5 minutes for a `gh` call that reads every page of a list (`--paginate`); other `gh` calls keep the 15 second limit
+    - A timeout error MUST state the time limit that was reached
 
 - **FR:github-pr-get.derived** (P1): Action MUST return each fact a playbook branches on as a separate field
   - **FR:github-pr-get.approved** (P1): Action MUST report a PR as approved when GitHub says its approvals meet the base branch's review rules
