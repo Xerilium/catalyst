@@ -1917,8 +1917,8 @@ describe("Pull Request Workflow", () => {
      * @req FR:pull-request-workflow/loop.label.reconcile
      */
     it(
-      "loop removes the PR loop label unless blocked, then reconciles again",
-      has("loop-pull-request.md", /Needs: PR loop 🔁[\s\S]*did not end blocked[\s\S]*Run `npx catalyst pr \{pr-number\}` once more/),
+      "loop removes the PR loop label unless blocked, then reconciles again without merging",
+      has("loop-pull-request.md", /Needs: PR loop 🔁[\s\S]*did not end blocked[\s\S]*run `npx catalyst pr \{pr-number\} --skip-merge` once more/),
     );
     /** @req FR:pull-request-workflow/sweep.lifecycle.before */
     it(
