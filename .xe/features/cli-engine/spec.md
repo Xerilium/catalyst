@@ -211,7 +211,8 @@ Developer or AI Agent needs to reconcile a pull request from the CLI so that its
   > - @req FR:cli.dynamic.positional
 - **FR:pr.@playbook** (P2): Interface: `src/resources/cli-commands/pr.yaml`
   > - @req FR:pull-request-workflow/reconcile.batch.@playbook
-- **FR:pr.skip-merge** (P2): Command MUST NOT merge any PR when `--skip-merge` is set, and MUST still reconcile labels and assignees
+- **FR:pr.skip-merge** (P2): Command MUST NOT merge any PR when `--skip-merge` is set
+  - **FR:pr.skip-merge.sync** (P2): Command MUST still reconcile labels and assignees when `--skip-merge` is set
   > - @req FR:pull-request-workflow/reconcile.skip-merge
 - **FR:pr.retarget** (P2): Interface: `catalyst pr-retarget <pr-number> [--dry-run]`, from `src/resources/cli-commands/pr-retarget.yaml`
   > - @req FR:pull-request-workflow/retarget.@playbook
