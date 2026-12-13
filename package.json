@@ -79,8 +79,8 @@
     "@jest/globals": "^30.4.1",
     "@types/jest": "^30.0.0",
     "@types/js-yaml": "^4.0.9",
-    "@typescript-eslint/eslint-plugin": "^8.65.0",
-    "@typescript-eslint/parser": "^8.65.0",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
     "eslint": "^9.39.5",
     "jest": "^30.4.2",
     "ts-jest": "^29.4.12",
@@ -94,7 +94,7 @@
     "@google/generative-ai": "^0.24.1",
     "ajv": "^8.20.0",
     "commander": "^14.0.3",
-    "glob": "^14.0.2",
+    "glob": "^14.0.6",
     "js-yaml": "^4.3.0",
     "jse-eval": "^1.5.2",
     "ollama": "^0.6.3",
@@ -105,6 +105,10 @@
     "onlyBuiltDependencies": [
       "esbuild",
       "unrs-resolver"
-    ]
+    ],
+    "overrides": {
+      "glob": "$glob",
+      "test-exclude>minimatch": "^11.0.8"
+    }
   }
 }
