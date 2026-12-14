@@ -122,6 +122,7 @@ export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env
   return createActions({
     file: actionsFile(env),
     focus: () => policyList(appDir, env, 'queue.focus'),
+    releaseRepos: () => policyList(appDir, env, 'queue.release-repos'),
     checkouts: () => env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || join(homedir(), 'dev'),
   });
 }

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { ACTION_KINDS, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { ACTION_KINDS, RELEASE_KINDS, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
 
 /** A refusal the route turns into an HTTP status and a plain message. */
 export class ActionError extends Error {
@@ -25,8 +25,8 @@ export interface Actions {
   clearAction(key: string): void;
   setComment(key: string, body: unknown): PrSavedComment;
   clearComment(key: string): void;
-  /** Runs the saved actions. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
-  run(confirm: string[]): Promise<RunResult>;
+  /** Runs the saved actions, or only `only` when set. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
+  run(confirm: string[], only?: string): Promise<RunResult>;
   subscribe(fn: () => void): () => void;
 }
 
@@ -58,6 +58,14 @@ const KEY = /^[^/\s#]+\/[^/\s#]+#\d+$/;
 export const isAction = (v: unknown): v is PrAction => obj(v) && str(v.key) && KEY.test(v.key) && (ACTION_KINDS as readonly unknown[]).includes(v.kind) && str(v.at) && opt(v.until) && opt(v.error);
 export const isComment = (v: unknown): v is PrSavedComment => obj(v) && str(v.key) && KEY.test(v.key) && str(v.text) && str(v.at);
 
+/** The kinds the AI keeps: the host only marks them. @req FR:reactor/actions/run.manual */
+const MANUAL: PrAction['kind'][] = ['snooze', 'live', 'refresh', 'assist', ...RELEASE_KINDS];
+/**
+ * True when the host runs the kind at once, with no go from the owner.
+ * @req FR:reactor/actions/run.auto
+ */
+export const isAuto = (kind: PrAction['kind']): boolean => !MANUAL.includes(kind) && kind !== 'approve' && kind !== 'autopilot';
+
 /** The coming Monday at 00:00 local time, always after `now`. @req FR:reactor/actions/set.kinds */
 export function nextMonday(now: Date): Date {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -85,6 +93,8 @@ export interface ActionsOptions {
   now?: () => Date;
   /** The `queue.focus` repos, as `owner/repo`. */
   focus?: () => string[];
+  /** The `queue.release-repos` repos, as `owner/repo`. */
+  releaseRepos?: () => string[];
   checkouts?: () => string;
   runner?: Runner;
 }
@@ -99,8 +109,10 @@ export interface ActionsOptions {
  * @req FR:reactor/actions/set.kinds.focus
  * @req FR:reactor/actions/set.kinds.snooze
  * @req FR:reactor/actions/comment.edit
+ * @req FR:reactor/actions/comment.coexist
+ * @req FR:reactor/actions/set.kinds.release
  */
-export function createActions({ file, now = () => new Date(), focus = () => [], checkouts = () => join(homedir(), 'dev'), runner = execRunner }: ActionsOptions): Actions {
+export function createActions({ file, now = () => new Date(), focus = () => [], releaseRepos = () => [], checkouts = () => join(homedir(), 'dev'), runner = execRunner }: ActionsOptions): Actions {
   const subs = new Set<() => void>();
   const load = (): SavedActions => {
     try {
@@ -127,6 +139,7 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
       if (!(ACTION_KINDS as readonly unknown[]).includes(kind)) throw new ActionError(400, 'That is not an action.');
       const repo = key.slice(0, key.indexOf('#')).toLowerCase();
       if (kind === 'autopilot' && focus().some((r) => r.toLowerCase() === repo)) throw new ActionError(409, `Autopilot is off for ${key.slice(0, key.indexOf('#'))}: you review every PR there.`);
+      if (RELEASE_KINDS.includes(kind as PrAction['kind']) && !releaseRepos().some((r) => r.toLowerCase() === repo)) throw new ActionError(409, `Release actions are off for ${key.slice(0, key.indexOf('#'))}.`);
       const at = now();
       const a: PrAction = { key, kind: kind as PrAction['kind'], at: at.toISOString(), ...(kind === 'snooze' ? { until: nextMonday(at).toISOString() } : {}) };
       const s = get();
@@ -152,15 +165,15 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
      * @req FR:reactor/actions/run.report
      * @req FR:reactor/actions/run.checkout
      * @req FR:reactor/actions/run.manual
+     * @req FR:reactor/actions/run.auto
      */
-    async run(confirm) {
-      // Snooze and live test are marks only. Refresh and assist wait for the AI, as comments do. @req FR:reactor/actions/run.manual
-      const MANUAL: PrAction['kind'][] = ['snooze', 'live', 'refresh', 'assist'];
-      const todo = get().actions.filter((a) => !MANUAL.includes(a.kind));
+    async run(confirm, only) {
+      // Snooze and live test are marks only. Refresh, assist, and release kinds wait for the AI, as comments do.
+      const todo = get().actions.filter((a) => !MANUAL.includes(a.kind) && (!only || a.key === only));
       const gated = todo.filter((a) => a.kind === 'approve' || a.kind === 'autopilot').map((a) => a.key);
       const open = gated.filter((k) => !confirm.includes(k));
       if (open.length) throw new ActionError(409, 'Confirm these before they run.', { pending: open });
-      const result: RunResult = { ran: [], failed: [], skipped: [...get().comments.map((c) => c.key), ...get().actions.filter((a) => a.kind === 'refresh' || a.kind === 'assist').map((a) => a.key)] };
+      const result: RunResult = { ran: [], failed: [], skipped: only ? [] : [...get().comments.map((c) => c.key), ...get().actions.filter((a) => a.kind === 'refresh' || a.kind === 'assist' || RELEASE_KINDS.includes(a.kind)).map((a) => a.key)] };
       const root = checkouts();
       for (const a of todo) {
         // Re-read each time: the owner may have changed the saved set during a long run.

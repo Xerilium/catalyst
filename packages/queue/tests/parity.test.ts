@@ -181,6 +181,7 @@ describe('policy', () => {
     const k = (repo: string) => groupKey('decision', pr({ repo: `o/${repo}` }), {} as RowDetail, { snoozed: false }, c).slice(1, 2)[0] as number;
     expect(k('b')).toBeLessThan(k('a'));
     expect(k('a')).toBeLessThan(k('zzz'));
+    expect(buildQueue([pr()], c, none).firstRepos).toEqual(['b', 'a']);
     Config.load([{ 'queue.first-repos': 'x, y' }]);
     expect(policyFromConfig().firstRepos).toEqual(['x', 'y']);
   });

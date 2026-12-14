@@ -182,6 +182,8 @@ export interface QueueList {
   v: 1; at: string; user: string; rows: QueueRow[];
   /** Project names in policy order. @req FR:reactor/queue/policy.projects.order */
   projects?: string[];
+  /** Repo names (no owner) that sort first within a project, in policy order; omitted when none. @req FR:reactor/queue/policy.first-repos */
+  firstRepos?: string[];
   /** PR urls that need live validation, shown as one line. */
   pendingLive: string[];
   /** PRs that need an agent and have none. */

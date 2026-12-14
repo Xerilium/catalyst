@@ -36,12 +36,12 @@ export function allowedNavigation(url: string, origin: string): boolean {
 }
 
 /**
- * The dock badge: the one number a page title ends in, as in `Reactor (4)`; none is zero.
+ * The dock badge: the number in a page title such as `PR board (4 need you)`, or ending the title as in `Reactor (4)`; none is zero.
  * @req FR:reactor/app/host.badge
  * @req FR:reactor/app/host.badge.zero
  */
 export function badgeOf(title: string): number {
-  const n = /\((\d+)\)\s*$/.exec(title);
+  const n = /\((\d+)(?: need you)?\)\s*$/.exec(title);
   return n ? Number(n[1]) : 0;
 }
 

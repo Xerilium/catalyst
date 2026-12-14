@@ -2,11 +2,12 @@
  * The host routes. Read-only toward GitHub: no route writes, and no response carries a credential.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { ActionError, readState, writeAtomic, type Actions } from './actions';
+import { ActionError, isAuto, readState, writeAtomic, type Actions } from './actions';
+import { bannersFile, readBanners } from './banners';
 import type { Store } from './store';
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { actions?: Actions; stateFile?: string }
+export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.catalyst/banners.json`. */ bannersFile?: string }
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -71,6 +72,10 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/actions/run.@http
  * @req FR:reactor/queue-feed/fresh.@http.state
  * @req FR:reactor/queue-feed/fresh.@http.state.store
+ * @req FR:reactor/queue-feed/banners
+ * @req FR:reactor/queue-feed/banners.@http
+ * @req FR:reactor/queue-feed/banners.store
+ * @req FR:reactor/actions/run.auto
  */
 export async function handleApi(req: IncomingMessage, res: ServerResponse, store: Store, own: (host: string) => boolean, extras: Extras = {}): Promise<boolean> {
   const path = (req.url ?? '').split('?')[0] ?? '';
@@ -99,6 +104,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     res.write(': ready\n\n');
     const off = store.subscribe(() => res.write('event: change\ndata: {}\n\n'));
     req.on('close', off);
+    return true;
+  }
+  if (path === '/api/banners') {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    json(res, 200, readBanners(extras.bannersFile ?? bannersFile()));
     return true;
   }
   const { actions } = extras;
@@ -131,6 +141,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
         const body = await readBody(req);
         const saved = kind === 'actions' ? actions.setAction(key, body) : actions.setComment(key, body);
         await store.rebuild();
+        // A saved action runs at once, but never one that needs the owner's go. The reply does not wait for the run. @req FR:reactor/actions/run.auto
+        if (kind === 'actions' && isAuto((saved as { kind: Parameters<typeof isAuto>[0] }).kind)) void actions.run([], key).catch(() => undefined).finally(() => store.rebuild());
         json(res, 200, saved);
       } else if (method === 'DELETE') {
         if (kind === 'actions') actions.clearAction(key); else actions.clearComment(key);

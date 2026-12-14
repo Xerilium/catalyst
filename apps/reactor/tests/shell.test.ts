@@ -24,8 +24,11 @@ describe('shell policy', () => {
   // @req FR:reactor/app/host.badge
   // @req FR:reactor/app/host.badge.zero
   it('takes the dock badge from the page title', () => {
+    expect(badgeOf('PR board (4 need you)')).toBe(4);
+    expect(badgeOf('PR board (12 need you)')).toBe(12);
+    expect(badgeOf('PR board (0 need you)')).toBe(0);
+    expect(badgeOf('PR board')).toBe(0);
     expect(badgeOf('Reactor (4)')).toBe(4);
-    expect(badgeOf('Reactor')).toBe(0);
   });
   // @req FR:reactor/app/host.isolation
   // @req FR:reactor/app/host.isolation.context

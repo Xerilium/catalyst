@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
-import { ActionError, createActions, nextMonday, type Runner } from '../src/host/actions';
+import { ActionError, createActions, isAuto, nextMonday, type Runner } from '../src/host/actions';
+import { readBanners } from '../src/host/banners';
 import { startHost, type RunningHost } from '../src/host/serve';
 import { createStore } from '../src/host/store';
 
@@ -77,6 +78,25 @@ describe('actions store', () => {
     expect(() => a.setAction('xerilium/focus#3', { kind: 'autopilot' })).toThrow(ActionError);
     expect(() => a.setAction('xerilium/focus#3', { kind: 'approve' })).not.toThrow();
   });
+  // @req FR:reactor/actions/set.kinds
+  // @req FR:reactor/actions/set.kinds.release
+  it('offers the release kinds only in a release repo', () => {
+    const { a } = make({ releaseRepos: () => ['Acme/FH'] });
+    for (const kind of ['blocker', 'priority', 'stretch']) expect(a.setAction('acme/fh#4', { kind }).kind).toBe(kind);
+    expect(() => a.setAction('acme/other#4', { kind: 'blocker' })).toThrow(ActionError);
+    expect(() => a.setAction('acme/other#4', { kind: 'stretch' })).toThrow(/release/i);
+    expect(() => a.setAction('acme/other#4', { kind: 'done' })).not.toThrow();
+  });
+  // @req FR:reactor/actions/comment.coexist
+  it('keeps a comment and an action on one PR together', () => {
+    const { a } = make();
+    a.setComment('o/r#1', { text: 'note' });
+    a.setAction('o/r#1', { kind: 'review' });
+    expect(a.get().comments).toHaveLength(1);
+    expect(a.get().actions).toHaveLength(1);
+    a.setComment('o/r#1', { text: 'note 2' });
+    expect(a.get().actions).toHaveLength(1);
+  });
   it('refuses an unknown kind and a bad key', () => {
     const { a } = make();
     expect(() => a.setAction('o/r#1', { kind: 'merge' })).toThrow(/not an action/);
@@ -127,6 +147,29 @@ describe('run', () => {
     expect(calls).toEqual([{ args: ['pr', 'act', '7', 'review', '--json'], cwd: join(root, 'r') }]);
     expect(a.get().actions.map((x) => x.key)).toEqual(['o/r#8']);
   });
+  // @req FR:reactor/actions/run.manual
+  it('keeps the release kinds for the AI', async () => {
+    const { a, calls } = rig();
+    const m = make({ releaseRepos: () => ['o/r'] });
+    m.a.setAction('o/r#1', { kind: 'blocker' });
+    const res = await m.a.run([]);
+    expect(res.ran).toEqual([]);
+    expect(res.skipped).toContain('o/r#1');
+    expect(calls).toEqual([]);
+    expect(a).toBeTruthy();
+  });
+  // @req FR:reactor/actions/run.auto
+  it('runs one key only when asked, and judges which kinds run alone', async () => {
+    const { a, calls } = rig();
+    a.setAction('o/r#1', { kind: 'review' });
+    a.setAction('o/r#2', { kind: 'sweep' });
+    const res = await a.run([], 'o/r#2');
+    expect(res.ran).toEqual(['o/r#2']);
+    expect(calls.map((c) => c.args[2])).toEqual(['2']);
+    expect(a.get().actions.map((x) => x.key)).toEqual(['o/r#1']);
+    expect(['done', 'review', 'sweep'].every((k) => isAuto(k as never))).toBe(true);
+    expect(['approve', 'autopilot', 'snooze', 'live', 'refresh', 'assist', 'blocker', 'priority', 'stretch'].some((k) => isAuto(k as never))).toBe(false);
+  });
   // @req FR:reactor/actions/run.report
   it('keeps a failed action with its error, and a missing checkout fails that action only', async () => {
     const { a, failOn } = rig();
@@ -165,13 +208,14 @@ describe('routes', () => {
   const start = async () => {
     const dir = tmp();
     const runs: string[][] = [];
-    const actions = createActions({ file: join(dir, 'a.json'), focus: () => ['o/focus'], checkouts: () => dir, runner: async (_f, args) => { runs.push(args); } });
+    const actions = createActions({ file: join(dir, 'a.json'), focus: () => ['o/focus'], releaseRepos: () => ['o/rel'], checkouts: () => dir, runner: async (_f, args) => { runs.push(args); } });
     mkdirSync(join(dir, 'r'));
+    mkdirSync(join(dir, 'rel'));
     let rebuilds = 0;
     const store = { ...createStore({ read: async () => list, ttlMs: 60_000, now: Date.now }) };
     const rebuild = store.rebuild;
     store.rebuild = async () => { rebuilds++; await rebuild(); };
-    host = await startHost({ store, extras: { actions, stateFile: join(dir, 's.json') }, port: 0 });
+    host = await startHost({ store, extras: { actions, stateFile: join(dir, 's.json'), bannersFile: join(dir, 'b.json') }, port: 0 });
     const u = (p: string) => `${host!.origin}${p}`;
     return { u, runs, rebuilds: () => rebuilds, dir };
   };
@@ -182,7 +226,7 @@ describe('routes', () => {
   // @req FR:reactor/actions/set.@http.clear
   it('lists, puts, and clears an action and rebuilds the queue each time', async () => {
     const { u, rebuilds } = await start();
-    expect((await put(u('/api/actions/o/r/5'), { kind: 'review' })).status).toBe(200);
+    expect((await put(u('/api/actions/o/r/5'), { kind: 'snooze' })).status).toBe(200);
     expect((await (await fetch(u('/api/actions'))).json()).actions).toHaveLength(1);
     expect((await fetch(u('/api/actions/o/r/5'), { method: 'DELETE' })).status).toBe(204);
     expect((await (await fetch(u('/api/actions'))).json()).actions).toEqual([]);
@@ -219,6 +263,35 @@ describe('routes', () => {
     expect((await ok.json()).ran).toEqual(['o/r#1']);
     expect(runs).toEqual([['pr', 'act', '1', 'approve', '--json']]);
   });
+  // @req FR:reactor/actions/run.auto
+  it('runs a saved action at once, except approve and autopilot', async () => {
+    const { u, runs, rebuilds } = await start();
+    await put(u('/api/actions/o/r/1'), { kind: 'approve' });
+    await put(u('/api/actions/o/r/2'), { kind: 'autopilot' });
+    await put(u('/api/actions/o/r/3'), { kind: 'review' });
+    await vi.waitFor(() => expect(runs).toEqual([['pr', 'act', '3', 'review', '--json']]));
+    await vi.waitFor(async () => expect((await (await fetch(u('/api/actions'))).json()).actions.map((x: { key: string }) => x.key)).toEqual(['o/r#1', 'o/r#2']));
+    await vi.waitFor(() => expect(rebuilds()).toBeGreaterThanOrEqual(4));
+  });
+  // @req FR:reactor/actions/set.kinds.release
+  it('answers 409 for a release kind outside a release repo', async () => {
+    const { u } = await start();
+    const r = await put(u('/api/actions/o/r/5'), { kind: 'blocker' });
+    expect(r.status).toBe(409);
+    expect((await put(u('/api/actions/o/rel/5'), { kind: 'blocker' })).status).toBe(200);
+  });
+  // @req FR:reactor/queue-feed/banners
+  // @req FR:reactor/queue-feed/banners.@http
+  // @req FR:reactor/queue-feed/banners.store
+  it('serves the banners of the file on each request', async () => {
+    const { u, dir } = await start();
+    expect(await (await fetch(u('/api/banners'))).json()).toEqual([]);
+    writeFileSync(join(dir, 'b.json'), JSON.stringify([{ sev: 'warning', title: 'CI is down', detail: ['Runners fail.'], prs: ['o/r#1'] }]));
+    expect(await (await fetch(u('/api/banners'))).json()).toEqual([{ sev: 'warning', title: 'CI is down', detail: ['Runners fail.'], prs: ['o/r#1'] }]);
+    writeFileSync(join(dir, 'b.json'), '[]');
+    expect(await (await fetch(u('/api/banners'))).json()).toEqual([]);
+    expect((await fetch(u('/api/banners'), { method: 'POST' })).status).toBe(405);
+  });
   it('rejects a foreign origin', async () => {
     const { u } = await start();
     expect((await fetch(u('/api/actions'), { headers: { Origin: 'http://evil.test' } })).status).toBe(403);
@@ -234,5 +307,21 @@ describe('routes', () => {
     expect((await put(u('/api/state'), [1])).status).toBe(400);
     writeFileSync(join(dir, 's.json'), '[1]');
     expect(await (await fetch(u('/api/state'))).json()).toEqual({});
+  });
+});
+
+describe('banners file', () => {
+  const read = (v: unknown) => { const f = join(tmp(), 'b.json'); writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); return readBanners(f); };
+  // @req FR:reactor/queue-feed/banners.empty
+  it('answers an empty array when the file is missing or not an array', () => {
+    expect(readBanners(join(tmp(), 'none.json'))).toEqual([]);
+    expect(read({ sev: 'info', title: 'x' })).toEqual([]);
+    expect(read('not json')).toEqual([]);
+  });
+  // @req FR:reactor/queue-feed/banners.shape
+  // @req FR:reactor/queue-feed/$banner
+  it('ignores an entry with no title or no known severity', () => {
+    expect(read([{ sev: 'info' }, { title: 'x' }, { sev: 'loud', title: 'y' }, { sev: 'critical', title: 'ok', detail: ['a', 3], prs: ['o/r#1', 2] }, 4, null]))
+      .toEqual([{ sev: 'critical', title: 'ok', detail: ['a'], prs: ['o/r#1'] }]);
   });
 });
