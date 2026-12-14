@@ -188,6 +188,7 @@ ipcMain.handle('reactor:pane', handlePane);
  * @req FR:reactor/board-page/settings.@page.open
  */
 ipcMain.handle('reactor:settings', (e) => { if (fromPage(e)) openSettings(); });
+ipcMain.handle('reactor:about', (e) => { if (fromPage(e)) app.showAboutPanel(); });
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {

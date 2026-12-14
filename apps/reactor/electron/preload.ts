@@ -4,7 +4,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 /**
- * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, and `openSettings()`.
+ * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, `openSettings()`, and `about()`.
  * @req FR:reactor/app/host.bridge
  * @req FR:reactor/app/native.keys
  * @req FR:reactor/board-page/settings.@page.open
@@ -12,6 +12,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 const bridge = {
   platform: process.platform,
   openSettings: () => ipcRenderer.invoke('reactor:settings'),
+  about: () => ipcRenderer.invoke('reactor:about'),
   onCommand: (listener: (command: 'settings' | 'toggle-sidebar' | 'shortcuts' | 'refresh') => void) => {
     const on = (_e: unknown, command: 'settings' | 'toggle-sidebar' | 'shortcuts' | 'refresh') => listener(command);
     ipcRenderer.on('reactor:command', on);
