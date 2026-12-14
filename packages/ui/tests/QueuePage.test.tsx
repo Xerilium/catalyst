@@ -49,17 +49,19 @@ const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).close
 // @req FR:reactor/board-page/open.input
 // @req FR:reactor/board-page/$queue-host
 describe('board', () => {
-  // @req FR:reactor/board-page/open.count
-  // @req FR:reactor/board-page/open.count.title
+  // @req FR:reactor/board-page/open.title
+  // @req FR:reactor/board-page/open.title.window
   // @req FR:reactor/board-page/state.age
   // @req FR:reactor/board-page/open.groups.snoozed
   // @req FR:reactor/board-page/open.shown
-  it('shows one number in the title, the snoozed count, and the age', async () => {
+  // @req FR:reactor/board-page/open.shown.total
+  // @req FR:reactor/board-page/open.shown.count
+  // @req FR:reactor/board-page/open.shown.snoozed
+  it('shows the heading with no count, the Needs me count in the window title, the shown line, and the age', async () => {
     await show();
-    await waitFor(() => expect(document.title).toBe('Reactor (8)'));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor (8)');
-    expect(screen.getByText(/3 snoozed till Monday/)).toBeInTheDocument();
-    expect(screen.getByText(/8 of 8 open PRs shown/)).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('PR board (6 need you)'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^PR board$/);
+    expect(screen.getByText('8 of 11 open PRs shown · 3 snoozed till Monday.')).toBeInTheDocument();
     expect(screen.getByText(/As of/)).toHaveTextContent(/12 s ago/);
   });
   // @req FR:reactor/board-page/open.groups
@@ -136,7 +138,7 @@ describe('board', () => {
     await user.click(within(rowOf(2)).getByRole('link', { name: '2' }));
     expect(hh.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/2');
     await user.click(within(rowOf(1)).getByRole('link', { name: 'Owner session' }));
-    expect(hh.h.open).toHaveBeenCalledWith('https://claude.ai/s/1');
+    expect(hh.h.open).toHaveBeenCalledWith('https://claude.ai/s/1', { external: true });
   });
   // @req FR:reactor/board-page/open.empty
   it('says nothing waits on you when the list is empty', async () => {
@@ -149,7 +151,7 @@ describe('board', () => {
   it('shows the retry time above the groups it still shows', async () => {
     const at = new Date(2026, 11, 3, 14, 5).toISOString();
     await show(host({ ...board, limitedUntil: at }));
-    expect(screen.getByRole('status')).toHaveTextContent('Rate limited. Retry at 14:05.');
+    expect(screen.getByText('Rate limited. Retry at 14:05.')).toBeInTheDocument();
     expect(rowOf(1)).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/open.footer
@@ -207,8 +209,9 @@ describe('details', () => {
     const user = userEvent.setup();
     await show(host(board, { setAction: async () => undefined }));
     await user.click(within(rowOf(3)).getByRole('link', { name: '3' }));
-    await user.click(within(rowOf(3)).getByRole('combobox'));
+    await user.click(within(rowOf(3)).getByRole('button', { name: 'Action for the AI' }));
     expect(screen.queryByText('Ctx text')).toBeNull();
+    await user.keyboard('{Escape}');
     await user.click(within(rowOf(3)).getByRole('button', { name: 'Toggle details' }));
     expect(screen.getByText('Ctx text')).toBeInTheDocument();
     expect(within(rowOf(3)).getByRole('button', { name: 'Toggle details' })).toHaveAttribute('aria-expanded', 'true');
@@ -252,7 +255,7 @@ describe('filters', () => {
     await show(host(rows));
     const core = screen.getByRole('group', { name: 'Core' });
     expect(within(core).getAllByRole('button')).toHaveLength(1);
-    expect(within(core).getByRole('button')).toHaveAttribute('title', 'acme/app');
+    expect(within(core).getByRole('button')).toHaveAttribute('title', 'app');
     expect(within(core).getByRole('button')).toHaveTextContent('2');
     expect(screen.getByRole('group', { name: 'Other' })).toBeInTheDocument();
     await user.click(within(core).getByRole('button'));
@@ -318,47 +321,78 @@ describe('filters', () => {
 describe('actions', () => {
   const rows = list([mk(1, 'approval'), mk(2, 'approval', { repo: 'acme/focus' })]);
   const saved = (over: Partial<SavedActions> = {}): SavedActions => ({ actions: [], comments: [], ...over });
-  const withActions = (s: SavedActions = saved()) => host(rows, { actions: vi.fn(async () => s), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), focusRepos: () => ['acme/focus'] });
+  const withActions = (s: SavedActions = saved(), over: Partial<QueueHost> = {}) => host(rows, { actions: vi.fn(async () => s), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), focusRepos: () => ['acme/focus'], ...over });
+  const menu = async (user: ReturnType<typeof userEvent.setup>, n: number) => { await user.click(within(rowOf(n)).getByRole('button', { name: 'Action for the AI' })); return screen.getAllByRole('menuitem'); };
+  const choose = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp | string) => { await menu(user, n); await user.click(screen.getByRole('menuitem', { name })); };
   // @req FR:reactor/board-page/act.select
+  // @req FR:reactor/board-page/act.select.kinds
   // @req FR:reactor/board-page/act.select.focus
-  it('offers every action, and no Autopilot in a focus repo', async () => {
+  // @req FR:reactor/board-page/act.select.words
+  it('offers every action with its name and description, and no Autopilot in a focus repo', async () => {
+    const user = userEvent.setup();
     await show(withActions());
-    const opts = (n: number) => within(within(rowOf(n)).getByRole('combobox')).getAllByRole('option').map((o) => o.textContent);
-    expect(opts(1)).toEqual(['⚡', '✅ Done', '🔍 Review', '💤 Snooze', '👍 Approve', '🏷️ Autopilot', '🔄 Sweep', '🧪 Live test', '🔃 Refresh', '🪄 Assist', '💬 Comment']);
-    expect(opts(2)).not.toContain('🏷️ Autopilot');
+    const items = await menu(user, 1);
+    expect(items.map((o) => o.textContent)).toEqual([
+      '✅ DoneDone: I did it, refresh the row', '🔍 ReviewReview: I wait for your AI review', '💤 SnoozeSnooze: hide until Monday', '👍 ApproveApprove: you approve for me', '🤖 AutopilotAutopilot: label it, then sweep',
+      '🧹 SweepSweep: run pr-sweep', '🔬 Live testNeeds live test: move to group 4', '🔄 RefreshRefresh: this row is stale, re-verify it live', '🪄 AssistAssist: do whatever my action needs, or have a subagent do it', '💬 Comment…c',
+    ]);
+    await user.keyboard('{Escape}');
+    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).not.toContain('Autopilot');
+  });
+  // @req FR:reactor/board-page/act.select.release
+  it('offers the release actions in a release repo only', async () => {
+    const user = userEvent.setup();
+    await show(withActions(saved(), { releaseRepos: () => ['acme/app'] }));
+    expect((await menu(user, 1)).map((o) => o.textContent).join('|')).toMatch(/⛔ Release: Blocker.*⭐ Release: Priority.*🍒 Release: Stretch/);
+    await user.keyboard('{Escape}');
+    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).not.toContain('Release');
   });
   // @req FR:reactor/board-page/act.select
-  it('saves the chosen action by row key and shows the saved one', async () => {
+  // @req FR:reactor/board-page/act.select.shape
+  // @req FR:reactor/board-page/act.select.title
+  // @req FR:reactor/board-page/act.select.on
+  it('saves the chosen action by row key and shows only its emoji', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions(saved({ actions: [{ key: 'acme/focus#2', kind: 'sweep', at: 'x' }] })));
-    await waitFor(() => expect(within(rowOf(2)).getByRole('combobox')).toHaveValue('sweep'));
-    await user.selectOptions(within(rowOf(1)).getByRole('combobox'), 'review');
+    const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action for the AI' });
+    await waitFor(() => expect(trigger(2)).toHaveTextContent('🧹'));
+    expect(trigger(2)).toHaveAttribute('data-on');
+    expect(trigger(1)).toHaveTextContent('⚡');
+    expect(trigger(1)).toHaveAttribute('title', 'Action for the AI: Done, Review, Snooze, Approve, Autopilot, Sweep, Comment');
+    await choose(user, 1, /^🔍 Review/);
     expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'review' });
-    await user.selectOptions(within(rowOf(1)).getByRole('combobox'), '');
+    expect(trigger(1)).toHaveTextContent('🔍');
+    await choose(user, 1, /^✖ Clear 🔍/);
     expect(hh.h.setAction).toHaveBeenLastCalledWith('acme/app#1', null);
   });
   // @req FR:reactor/board-page/act.comment
   // @req FR:reactor/board-page/act.comment.keep
+  // @req FR:reactor/board-page/act.comment.box.text
   it('opens a comment box on Comment, keeps it open across a refresh, and saves on Cmd+Enter or Ctrl+Enter', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions());
-    await user.selectOptions(within(rowOf(1)).getByRole('combobox'), 'comment');
+    await choose(user, 1, /^💬 Comment…/);
     const box = within(rowOf(1)).getByRole('textbox');
+    expect(box).toHaveAttribute('rows', '3');
+    expect(box).toHaveAttribute('placeholder', 'Comment for AI on this PR');
     await user.type(box, 'Looks odd');
     await act(async () => hh.fire());
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Looks odd');
     fireEvent.keyDown(within(rowOf(1)).getByRole('textbox'), { key: 'Enter', metaKey: true });
     expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Looks odd');
-    await user.selectOptions(within(rowOf(2)).getByRole('combobox'), 'comment');
+    await choose(user, 2, /^💬 Comment…/);
     await user.type(within(rowOf(2)).getByRole('textbox'), 'Two');
     fireEvent.keyDown(within(rowOf(2)).getByRole('textbox'), { key: 'Enter', ctrlKey: true });
     expect(hh.h.setComment).toHaveBeenLastCalledWith('acme/focus#2', 'Two');
   });
   // @req FR:reactor/board-page/act.comment.edit
-  it('shows a saved comment with Edit and Clear', async () => {
+  // @req FR:reactor/board-page/act.comment.label
+  it('shows a saved comment with Edit and Clear, and words the menu item Edit comment', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions(saved({ comments: [{ key: 'acme/app#1', text: 'Saved note', at: 'x' }] })));
     await waitFor(() => expect(rowOf(1)).toHaveTextContent('Saved note'));
+    expect((await menu(user, 1)).at(-1)).toHaveTextContent('💬 Edit comment');
+    await user.keyboard('{Escape}');
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Saved note');
     await user.clear(within(rowOf(1)).getByRole('textbox'));
@@ -373,7 +407,7 @@ describe('actions', () => {
   it('asks the host to run every saved action', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions());
-    await user.click(screen.getByRole('button', { name: 'Run actions' }));
+    await user.click(screen.getByRole('button', { name: 'Run' }));
     expect(hh.h.act).toHaveBeenCalledWith({ type: 'run' });
   });
   // @req FR:reactor/board-page/act.run.confirm
@@ -382,12 +416,12 @@ describe('actions', () => {
     const hh = host(rows, { actions: vi.fn(async () => saved()), setAction: vi.fn(), setComment: vi.fn() });
     vi.mocked(hh.h.act).mockRejectedValueOnce(Object.assign(new Error('Confirm these before they run.'), { pending: ['acme/app#1', 'acme/app#2'] }));
     await show(hh);
-    await user.click(screen.getByRole('button', { name: 'Run actions' }));
-    expect(await screen.findByText(/acme\/app#1, acme\/app#2/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(/acme\/app#1, acme\/app#2/);
     expect(hh.h.act).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'Run them' }));
     expect(hh.h.act).toHaveBeenLastCalledWith({ type: 'run', confirm: ['acme/app#1', 'acme/app#2'] });
-    await waitFor(() => expect(screen.queryByText(/need your go/)).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
   // @req FR:reactor/board-page/act.run.report
   // @req FR:reactor/board-page/details.content
@@ -400,15 +434,19 @@ describe('actions', () => {
     expect(rowOf(1)).toHaveTextContent('No checkout at ~/dev/app.');
   });
   // @req FR:reactor/board-page/act.select.clear
-  it('shows Clear with the emoji of the set action as the first option', async () => {
+  it('shows Clear with the emoji of the set action as the first option, and none while no action is set', async () => {
+    const user = userEvent.setup();
     await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })));
-    await waitFor(() => expect(within(rowOf(1)).getAllByRole('option')[0]).toHaveTextContent('✖ Clear 🔄'));
-    expect(within(rowOf(2)).getAllByRole('option')[0]).toHaveTextContent('⚡');
+    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action for the AI' })).toHaveTextContent('🧹'));
+    expect((await menu(user, 1))[0]).toHaveTextContent('✖ Clear 🧹');
+    await user.keyboard('{Escape}');
+    expect((await menu(user, 2))[0]).toHaveTextContent('✅ Done');
   });
   // @req FR:reactor/board-page/act.select.focus
   it('matches the focus repo without regard to case', async () => {
     await show(host(rows, { actions: vi.fn(async () => saved()), setAction: vi.fn(), setComment: vi.fn(), focusRepos: () => ['ACME/Focus'] }));
-    expect(within(within(rowOf(2)).getByRole('combobox')).queryByRole('option', { name: '🏷️ Autopilot' })).toBeNull();
+    const user = userEvent.setup();
+    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).not.toContain('Autopilot');
   });
   // @req FR:reactor/board-page/act.comment.box
   it('offers Save, Cancel, and Clear in the open comment box', async () => {
@@ -422,13 +460,13 @@ describe('actions', () => {
     await user.type(within(rowOf(1)).getByRole('textbox'), '!');
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Save' }));
     expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Saved note!');
-    await user.selectOptions(within(rowOf(2)).getByRole('combobox'), 'comment');
+    await choose(user, 2, /^💬 Comment…/);
     expect(within(rowOf(2)).queryByRole('button', { name: 'Clear' })).toBeNull();
   });
   // @req FR:reactor/board-page/act.select
   it('offers no select when the host cannot save actions', async () => {
     await show(host(rows));
-    expect(within(rowOf(1)).queryByRole('combobox')).toBeNull();
+    expect(within(rowOf(1)).queryByRole('button', { name: 'Action for the AI' })).toBeNull();
   });
 });
 
@@ -448,7 +486,7 @@ describe('keep', () => {
     await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
     await user.click(screen.getByRole('group', { name: 'Core' }).querySelector('button')!);
     const last = hh.saves.at(-1)!;
-    expect(last.open).toEqual({ paused: true });
+    expect(last.open?.paused).toBe(true);
     expect(last.details).toEqual({ 'acme/app#1': true });
     expect(last.repos).toEqual(['acme/app']);
     expect(last.milestones).toEqual([]);

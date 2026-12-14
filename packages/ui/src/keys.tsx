@@ -1,0 +1,88 @@
+/**
+ * Single-key triage: the key map and the cheat sheet. The map is pure; the page wires it to rows.
+ */
+import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle } from './genesis';
+import { S } from './strings';
+
+/** What a key asks of the board. */
+export type KeyAction =
+  | { type: 'move'; by: 1 | -1 }
+  | { type: 'open' | 'external' | 'toggle' | 'expand' | 'collapse' | 'action' | 'comment' | 'search' | 'help' | 'chord' }
+  | { type: 'group'; n: number };
+
+/** A key press, reduced to what the map reads. */
+export interface KeyInput { key: string; meta: boolean; ctrl: boolean; alt: boolean; shift: boolean }
+
+/**
+ * Maps one key to an action. Single keys only: with a modifier held, nothing happens (`?` may carry Shift).
+ * `chord` is the first key of `g` then a digit.
+ * @req FR:reactor/board-page/keys.@keys
+ * @req FR:reactor/board-page/keys.rows.move
+ * @req FR:reactor/board-page/keys.open
+ * @req FR:reactor/board-page/keys.open.external
+ * @req FR:reactor/board-page/keys.details
+ * @req FR:reactor/board-page/keys.details.close
+ * @req FR:reactor/board-page/keys.details.toggle
+ * @req FR:reactor/board-page/keys.action
+ * @req FR:reactor/board-page/keys.comment
+ * @req FR:reactor/board-page/keys.search
+ * @req FR:reactor/board-page/keys.group
+ * @req FR:reactor/board-page/keys.help
+ */
+export function keyAction(k: KeyInput, chord: boolean): KeyAction | null {
+  if (k.meta || k.ctrl || k.alt) return null;
+  if (chord && /^[1-6]$/.test(k.key)) return { type: 'group', n: Number(k.key) };
+  if (k.key === '?') return { type: 'help' };
+  if (k.shift) return null;
+  switch (k.key) {
+    case 'j': case 'ArrowDown': return { type: 'move', by: 1 };
+    case 'k': case 'ArrowUp': return { type: 'move', by: -1 };
+    case 'Enter': return { type: 'open' };
+    case 'o': return { type: 'external' };
+    case ' ': return { type: 'toggle' };
+    case 'ArrowRight': return { type: 'expand' };
+    case 'ArrowLeft': return { type: 'collapse' };
+    case 'a': return { type: 'action' };
+    case 'c': return { type: 'comment' };
+    case '/': return { type: 'search' };
+    case 'g': return { type: 'chord' };
+    default: return null;
+  }
+}
+
+/** The keys the cheat sheet lists, each with its words. */
+const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyExternal' | 'keyDetails' | 'keyAction' | 'keyComment' | 'keySearch' | 'keyGroup' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp'][] = [
+  [['j', 'k'], 'keyMove'], [['Enter'], 'keyOpen'], [['Space', '→', '←'], 'keyDetails'], [['a'], 'keyAction'], [['c'], 'keyComment'], [['o'], 'keyExternal'],
+  [['/'], 'keySearch'], [['g', '1-6'], 'keyGroup'], [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['F6'], 'keySwitch'], [['?'], 'keyHelp'],
+];
+
+/**
+ * The cheat sheet: a dialog 480px wide that lists the keys. The pane hides while it is open.
+ * @req FR:reactor/board-page/keys.help
+ * @req FR:reactor/board-page/keys.help.size
+ * @req FR:reactor/board-page/keys.help.close
+ * @req FR:reactor/board-page/keys.help.layer
+ * @req FR:reactor/board-page/read.layer
+ */
+export function CheatSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={open} onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
+      <DialogSurface className="rx-keys" aria-label={S.keysTitle}>
+        <DialogBody>
+          <DialogTitle>{S.keysTitle}</DialogTitle>
+          <DialogContent>
+            <dl>
+              {LIST.map(([keys, word]) => (
+                <div key={word} className="rx-keyrow">
+                  <dt>{keys.map((k, i) => <span key={k}>{i > 0 && ' '}<kbd>{k}</kbd></span>)}</dt>
+                  <dd>{S[word]}</dd>
+                </div>
+              ))}
+            </dl>
+          </DialogContent>
+          <DialogActions><Button appearance="primary" onClick={onClose}>{S.keysClose}</Button></DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}

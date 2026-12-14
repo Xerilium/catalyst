@@ -1,84 +1,137 @@
 /**
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
-import type { MouseEvent, ReactNode } from 'react';
-import { ACTION_KINDS, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { Button, ChevronDown16Regular, ChevronRight16Regular, Link, Select, Textarea } from './genesis';
+import { createContext, useContext, type MouseEvent, type ReactNode } from 'react';
+import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
+import { Button, ChevronRight16Regular, Link, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
-import { TYPE_EMOJI, repoEmoji } from './emoji';
-import { S, actionWord, groupTitle, sinceText, t } from './strings';
+import { TYPE_EMOJI } from './emoji';
+import { codeParts, fieldLines } from './format';
+import { emojiOf, repoName } from './board';
+import { S, actionName, actionText, actionWord, etaText, groupTitle, sinceText, t, typeName } from './strings';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
 export type Open = (url: string, options?: OpenOptions) => void;
+
+/** The board column, so a menu stays inside it and never reaches under the pane. @req FR:reactor/board-page/read.layer.menu */
+export const BoardColumn = createContext<HTMLElement | null>(null);
 
 /**
  * A link opens in the pane on a plain click and in the default browser on Cmd-click, Ctrl-click, or middle-click. It never swallows the click.
  * @req FR:reactor/app/pane.external
  * @req FR:reactor/app/pane.load
+ * @req FR:reactor/board-page/read.click
+ * @req FR:reactor/board-page/read.click.external
  */
 export const linkOpen = (url: string, open: Open) => ({
   onClick: (e: MouseEvent) => { e.preventDefault(); if (e.metaKey || e.ctrlKey) open(url, { external: true }); else open(url); },
   onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } },
 });
 
-const TYPE_WORD = { feat: 'typeFeat', fix: 'typeFix', song: 'typeSong', album: 'typeAlbum', AI: 'typeAI' } as const;
+/** A link that always leaves the pane: a session or a running server. @req FR:reactor/board-page/open.rows.agent.open */
+const outside = (url: string, open: Open) => ({ onClick: (e: MouseEvent) => { e.preventDefault(); open(url, { external: true }); }, onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } } });
 
-/** The choices of the action select; Autopilot is left out for a focus repo. @req FR:reactor/board-page/act.select.focus */
-export const actionChoices = (focus: boolean): ActionKind[] => ACTION_KINDS.filter((k) => !(focus && k === 'autopilot'));
+/**
+ * The choices of the action select: Autopilot is left out for a focus repo, release kinds show in a release repo only.
+ * @req FR:reactor/board-page/act.select.kinds
+ * @req FR:reactor/board-page/act.select.release
+ * @req FR:reactor/board-page/act.select.focus
+ */
+export const actionChoices = (focus: boolean, release = false): ActionKind[] => ACTION_KINDS.filter((k) => !(focus && k === 'autopilot') && (release || !RELEASE_KINDS.includes(k)));
 
-/** True when the row has any text for its details. @req FR:reactor/board-page/details.toggle.none */
-export function hasDetails(d: RowDetail | undefined, group?: GroupId, error?: string): boolean {
-  return !!error || (!!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || d.verdict || d.steps?.length || d.items?.length || d.author || (group === 'sweep' && d.wipAt)));
+/** The DOM id of a row's details, for `aria-controls`. */
+const detailId = (row: Pick<QueueRow, 'repo' | 'number'>) => `rx-dt-${row.repo.replace(/[^a-zA-Z0-9]+/g, '-')}-${row.number}`;
+
+/** What the row knows of its saved action and comment. */
+export interface SavedFor { action?: { kind: ActionKind; at: string }; comment?: { text: string; at: string }; error?: string }
+
+/** The lines of the Status field. @req FR:reactor/board-page/details.status */
+function statusLines(d: RowDetail | undefined, group: GroupId, now: number): string[] {
+  const lines: string[] = [];
+  if (d?.author) lines.push(t('dAuthorLine', { author: d.author }));
+  if (d?.draft) lines.push(S.dDraftLine);
+  lines.push(...(d?.items ?? []));
+  if (group === 'sweep' && d?.wipAt) lines.push(t('dWipText', { age: age(now, d.wipAt) }));
+  return lines;
+}
+
+/**
+ * True when the row has any text for its details.
+ * @req FR:reactor/board-page/details.toggle.none
+ */
+export function hasDetails(d: RowDetail | undefined, group: GroupId, saved?: SavedFor): boolean {
+  return !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || statusLines(d, group, 0).length > 0;
 }
 
 const age = (now: number, iso?: string) => (iso ? sinceText(now - Date.parse(iso)) : '');
 
+const Tag = ({ title, className = '', children }: { title?: string; className?: string; children: ReactNode }) => <span className={`rx-tag ${className}`.trim()} title={title}>{children}</span>;
+
 /**
- * The extras of the row's group.
+ * The extras of the row's group, in the order of the spec.
  * @req FR:reactor/board-page/open.rows.extras
+ * @req FR:reactor/board-page/open.rows.extras.ask
+ * @req FR:reactor/board-page/open.rows.extras.action
+ * @req FR:reactor/board-page/open.rows.extras.comment
+ * @req FR:reactor/board-page/open.rows.extras.server
+ * @req FR:reactor/board-page/open.rows.extras.milestone
+ * @req FR:reactor/board-page/open.rows.extras.ignored
+ * @req FR:reactor/board-page/open.rows.extras.eta
  */
-function Extras({ row, group, now, open, error }: { row: QueueRow; group: GroupId; now: number; open: Open; error?: string }) {
+function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor }) {
   const d = row.detail;
   if (!d) return null;
   const xe = group === 'autopilot-approved' || group === 'autopilot';
-  const link = (href: string, label: string, text: string) => <Link href={href} title={label} aria-label={label} {...linkOpen(href, open)}>{text}</Link>;
+  const action = saved.action ?? (d.pending && d.pending.kind !== 'comment' ? { kind: d.pending.kind as ActionKind, at: d.pending.at } : undefined);
+  const comment = saved.comment ?? (d.pending?.kind === 'comment' ? { text: '', at: d.pending.at } : undefined);
   return (
     <>
-      {d.pending && <span className="rx-tag" title={actionWord(d.pending.kind as ActionKind)}>{actionWord(d.pending.kind as ActionKind).split(' ')[0]} {age(now, d.pending.at)}</span>}
-      {group === 'decision' && d.ask && <span className="rx-tag rx-ask">{d.ask}</span>}
-      {(group === 'review' || group === 'pending') && d.eta && <span className="rx-tag">{t('eta', { eta: d.eta })}</span>}
-      {group === 'live' && (d.server ? link(d.server, S.server, '💻') : <span title={S.noServer}>—</span>)}
       {xe ? <span title={S.xeTip}>{d.xeLines === undefined ? '.xe ?' : t('xe', { n: d.xeLines })}</span> : (d.lines !== undefined && <span title={S.linesTip}>{t('ln', { n: d.lines })}</span>)}
+      {group === 'live' && (d.server ? <Link href={d.server} title={S.server} aria-label={S.server} {...outside(d.server, open)}>💻</Link> : <span title={S.noServer} aria-label={S.noServer}>—</span>)}
       {(group === 'sweep' || group === 'autopilot-review') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
-      {error && <span className="rx-tag rx-ask" title={error}>{S.dFailed}</span>}
-      {d.milestone && <span className="rx-tag rx-ms" title={`${row.repo} · ${d.milestone.name}`}>{d.milestone.name}</span>}
-      {d.ignored && <span className="rx-tag" title={S.ignoredTip}>{S.ignored}</span>}
+      {(group === 'review' || group === 'pending') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
+      {group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
+      {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
+      {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
+      {saved.error && <Tag className="rx-ask" title={saved.error}>{S.dFailed}</Tag>}
+      {d.ignored && <Tag title={S.ignoredTip}>{S.ignored}</Tag>}
+      {d.milestone && <Tag className="rx-ms" title={`${repoName(row.repo)} · ${d.milestone.name}`}>{d.milestone.name}</Tag>}
     </>
   );
 }
 
-const Line = ({ label, children }: { label: string; children: ReactNode }) => <p><b>{label}</b> {children}</p>;
+/** One field text: a line each, the Recommend line apart, backticks as code. */
+function Text({ value }: { value: string }) {
+  return <>{fieldLines(value).map((l, i) => <div key={i} className="rx-ln" data-rec={l.rec || undefined}>{codeParts(l.text).map((p, j) => (p.code ? <code key={j}>{p.text}</code> : p.text))}</div>)}</>;
+}
+
+const Kv = ({ label, children }: { label: string; children: ReactNode }) => <div className="rx-kv"><span className="rx-k">{label}</span><div className="rx-v">{children}</div></div>;
 
 /**
- * The text behind a row: what its group carries.
+ * The text behind a row: a grid of label and value, in the order of the spec.
  * @req FR:reactor/board-page/details.content
+ * @req FR:reactor/board-page/details.grid
+ * @req FR:reactor/board-page/details.label
+ * @req FR:reactor/board-page/details.action
+ * @req FR:reactor/board-page/details.status
  */
-function Details({ row, group, now, error }: { row: QueueRow; group: GroupId; now: number; error?: string }) {
+function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; now: number; saved: SavedFor }) {
   const d = row.detail ?? { subject: row.title };
+  const action = saved.action ?? (d.pending && d.pending.kind !== 'comment' ? { kind: d.pending.kind as ActionKind, at: d.pending.at } : undefined);
+  const why = group === 'review' ? d.blocker ?? d.why : d.why ?? d.blocker;
+  const proposal = d.proposal ?? (group === 'decision' ? d.ask : undefined);
+  const status = statusLines(d, group, now);
   return (
-    <div className="rx-dt">
-      {error && <Line label={S.dFailed}>{error}</Line>}
-      {d.pending && <Line label={S.dAction}>{t('dActionText', { kind: actionWord(d.pending.kind as ActionKind), age: age(now, d.pending.at) })}</Line>}
-      {d.context && <Line label={S.dContext}>{d.context}</Line>}
-      {d.problem && <Line label={S.dProblem}>{d.problem}</Line>}
-      {d.proposal && <Line label={S.dProposal}>{d.proposal}</Line>}
-      {d.blocker && <Line label={S.dBlocker}>{d.blocker}</Line>}
-      {d.verdict && <Line label={S.dVerdict}>{d.verdict}</Line>}
-      {d.why && <Line label={group === 'fit' ? S.dReason : S.dWhy}>{d.why}</Line>}
-      {!!d.steps?.length && <><p><b>{S.dSteps}</b></p><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></>}
-      {!!d.items?.length && <ul>{d.items.map((s, i) => <li key={i}>{s}</li>)}</ul>}
-      {d.author && <Line label={S.dAuthor}>{d.author}</Line>}
-      {group === 'sweep' && d.wipAt && <Line label={S.dWip}>{t('dWipText', { age: age(now, d.wipAt) })}</Line>}
+    <div className="rx-dt" id={detailId(row)}>
+      {saved.error && <Kv label={S.dFailed}><Text value={saved.error} /></Kv>}
+      {action && <Kv label={S.dAction}>{t('dActionText', { text: actionText(action.kind), age: age(now, action.at) })}</Kv>}
+      {saved.comment && <Kv label={S.dComment}><span className="rx-pre">{saved.comment.text}</span></Kv>}
+      {d.context && <Kv label={S.dContext}><Text value={d.context} /></Kv>}
+      {d.problem && <Kv label={S.dProblem}><Text value={d.problem} /></Kv>}
+      {proposal && <Kv label={S.dProposal}><Text value={proposal} /></Kv>}
+      {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : S.dWhy}><Text value={why} /></Kv>}
+      {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
+      {status.length > 0 && <Kv label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
     </div>
   );
 }
@@ -86,19 +139,20 @@ function Details({ row, group, now, error }: { row: QueueRow; group: GroupId; no
 /**
  * The comment of a row: a box while the owner types, else the saved text with Edit and Clear.
  * @req FR:reactor/board-page/act.comment
-
  * @req FR:reactor/board-page/act.comment.edit
  * @req FR:reactor/board-page/act.comment.box
+ * @req FR:reactor/board-page/act.comment.box.text
+ * @req FR:reactor/board-page/act.comment.box.clear
  */
-function CommentArea({ draft, saved, onDraft, onSave, onClear }: { draft?: string; saved?: string; onDraft: (text: string | undefined) => void; onSave: (text: string) => void; onClear: () => void }) {
+function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFocus }: { draft?: string; saved?: string; onDraft: (text: string) => void; onSave: (text: string) => void; onClear: () => void; onCancel: () => void; autoFocus?: boolean }) {
   if (draft !== undefined) {
     return (
-      <div className="rx-cm">
-        <Textarea aria-label={S.commentLabel} value={draft} placeholder={S.commentHint} onChange={(_, d) => onDraft(d.value)}
+      <div className="rx-cm" data-editing>
+        <Textarea aria-label={S.commentLabel} rows={3} autoFocus={autoFocus} value={draft} placeholder={S.commentHint} onChange={(_, d) => onDraft(d.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onSave(draft); } }} />
         <div className="rx-cb">
           <Button size="small" appearance="primary" onClick={() => onSave(draft)}>{S.save}</Button>
-          <Button size="small" onClick={() => onDraft(undefined)}>{S.cancel}</Button>
+          <Button size="small" onClick={onCancel}>{S.cancel}</Button>
           {saved !== undefined && <Button size="small" appearance="subtle" onClick={onClear}>{S.clear}</Button>}
         </div>
       </div>
@@ -113,17 +167,56 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear }: { draft?: strin
   );
 }
 
+/** What the row does with the action menu. */
+export interface SelectProps { kind?: ActionKind; focus: boolean; release: boolean; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
+
+/**
+ * The action menu: an emoji button, then each action with its name and its one-line description.
+ * @req FR:reactor/board-page/act.select
+ * @req FR:reactor/board-page/act.select.shape
+ * @req FR:reactor/board-page/act.select.title
+ * @req FR:reactor/board-page/act.select.words
+ * @req FR:reactor/board-page/act.select.on
+ * @req FR:reactor/board-page/act.select.clear
+ * @req FR:reactor/board-page/act.comment.label
+ * @req FR:reactor/board-page/keys.names
+ * @req FR:reactor/board-page/read.layer.menu
+ */
+function ActionMenu({ kind, focus, release, hasComment, open, onOpen, onPick }: SelectProps) {
+  const column = useContext(BoardColumn);
+  return (
+    <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
+      <MenuTrigger disableButtonEnhancement>
+        <Button size="small" appearance="outline" className="rx-act" data-on={kind || hasComment || undefined} aria-label={S.actionLabel} title={S.actionTitle}>{kind ? ACTION_ICON[kind] : S.act_none}</Button>
+      </MenuTrigger>
+      <MenuPopover className="rx-menu">
+        <MenuList>
+          {kind && <MenuItem key="clear" onClick={() => onPick('')}>{t('act_clear', { icon: ACTION_ICON[kind] })}</MenuItem>}
+          {kind && <MenuDivider />}
+          {actionChoices(focus, release).map((k) => (
+            <MenuItem key={k} onClick={() => onPick(k)}><span className="rx-mn">{actionWord(k)}</span><span className="rx-md">{actionText(k)}</span></MenuItem>
+          ))}
+          <MenuItem key="comment" secondaryContent="c" onClick={() => onPick('comment')}>💬 {hasComment ? S.act_editComment : S.act_comment}</MenuItem>
+        </MenuList>
+      </MenuPopover>
+    </Menu>
+  );
+}
+
 export interface RowProps {
   row: QueueRow; group: GroupId; now: number; open: Open;
   /** The pane shows this row's PR. */
   active?: boolean;
+  /** The one row in the tab order. */
+  tabbable?: boolean;
+  /** The PR was loaded, or loaded and then updated. */
+  viewed?: 'viewed' | 'updated';
   /** Details shown. */
   expanded: boolean; onToggle: () => void;
-  /** Why the saved action did not run. @req FR:reactor/board-page/act.run.report */
-  error?: string;
+  saved: SavedFor;
   /** The select, absent when the host cannot save actions. */
-  select?: { kind?: ActionKind; focus: boolean; onPick: (v: ActionKind | 'comment' | '') => void };
-  comment?: { draft?: string; saved?: string; onDraft: (text: string | undefined) => void; onSave: (text: string) => void; onClear: () => void };
+  select?: SelectProps;
+  comment?: { draft?: string; saved?: string; focus?: boolean; onDraft: (text: string) => void; onSave: (text: string) => void; onClear: () => void; onCancel: () => void };
 }
 
 /**
@@ -131,47 +224,56 @@ export interface RowProps {
  * @req FR:reactor/board-page/open.rows.fields
  * @req FR:reactor/board-page/open.rows.link
  * @req FR:reactor/board-page/open.rows.agent
+ * @req FR:reactor/board-page/open.rows.agent.tip
  * @req FR:reactor/board-page/open.rows.emoji
+ * @req FR:reactor/board-page/open.rows.emoji.tip
+ * @req FR:reactor/board-page/open.rows.type
+ * @req FR:reactor/board-page/open.rows.type.tip
+ * @req FR:reactor/board-page/open.rows.draft
+ * @req FR:reactor/board-page/open.rows.draft.dim
  * @req FR:reactor/board-page/open.rows.cap
  * @req FR:reactor/board-page/details.toggle
  * @req FR:reactor/board-page/details.toggle.controls
  * @req FR:reactor/board-page/details.toggle.inside
- * @req FR:reactor/board-page/act.select.clear
  * @req FR:reactor/board-page/act.open
+ * @req FR:reactor/board-page/look.names
+ * @req FR:reactor/board-page/look.names.chevron
+ * @req FR:reactor/board-page/read.active
+ * @req FR:reactor/board-page/read.active.aria
+ * @req FR:reactor/board-page/keys.rows
+ * @req FR:reactor/board-page/read.viewed
+ * @req FR:reactor/board-page/read.viewed.dot
  * @req FR:reactor/app/pane.active
  */
-export function BoardRow({ row, group, now, open, active, expanded, onToggle, select, comment, error }: RowProps) {
+export function BoardRow({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved }: RowProps) {
   const d = row.detail;
-  const more = hasDetails(d, group, error);
+  const more = hasDetails(d, group, saved);
   const feature = d?.feature ?? '';
-  const subject = d?.subject ?? row.title;
+  const subject = `${d?.draft ? S.draftPrefix : ''}${d?.subject ?? row.title}`;
+  const type = d?.type;
+  const repo = repoName(row.repo);
+  const agentName = d?.agentTitle ? t('agentTitle', { title: d.agentTitle }) : S.agent;
   const onRow = (e: MouseEvent) => {
-    if (!more || (e.target as Element).closest('a, button, select, input, textarea, [data-cell=action], .rx-dt, .rx-cm')) return;
+    if (!more || (e.target as Element).closest('a, button, select, input, textarea, [role=menu], [data-cell=action], .rx-dt, .rx-cm')) return;
     if (window.getSelection()?.toString()) return;
     onToggle();
   };
-  const sel = select && (
-    <Select size="small" aria-label={S.actionLabel} value={select.kind ?? (comment?.draft !== undefined || comment?.saved ? 'comment' : '')} onChange={(_, v) => select.onPick(v.value as ActionKind | 'comment' | '')}>
-      <option value="">{select.kind ? t('act_clear', { kind: actionWord(select.kind).split(' ')[0]! }) : actionWord('none')}</option>
-      {actionChoices(select.focus).map((k) => <option key={k} value={k}>{actionWord(k)}</option>)}
-      <option value="comment">{actionWord('comment')}</option>
-    </Select>
-  );
   return (
-    <li className="rx-row" data-more={more || undefined} data-open={(more && expanded) || undefined} data-active={active || undefined} onClick={onRow}>
+    <li className="rx-row" data-key={`${row.repo}#${row.number}`} tabIndex={tabbable ? 0 : -1} data-more={more || undefined} data-open={(more && expanded) || undefined} data-active={active || undefined} data-draft={d?.draft || undefined}
+      aria-current={active ? 'true' : undefined} data-viewed={viewed} onClick={onRow}>
       <div className="rx-rl">
-        <span data-cell="agent">{d?.agent && <Link href={d.agent} aria-label={S.agent} title={S.agent} {...linkOpen(d.agent, open)}>🤖</Link>}</span>
-        <span data-cell="repo" title={row.repo}>{d?.emoji ?? repoEmoji(row.repo)}</span>
-        <span data-cell="number"><Link href={row.url} {...linkOpen(row.url, open)}>{row.number}</Link></span>
-        <span data-cell="type" title={d?.type ? t(TYPE_WORD[d.type]) : undefined}>{d?.type ? TYPE_EMOJI[d.type] : ''}</span>
+        <span data-cell="agent">{d?.agent && <Link href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}</span>
+        <span data-cell="repo" role="img" aria-label={repo} title={repo}>{emojiOf(row)}</span>
+        <span data-cell="number"><Link href={row.url} data-viewed={viewed} {...linkOpen(row.url, open)}>{row.number}</Link></span>
+        <span data-cell="type" role={type ? 'img' : undefined} aria-label={type ? typeName(type) : undefined} title={type ? typeName(type) : undefined}>{type ? TYPE_EMOJI[type] : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
         <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
-        <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} error={error} /></span>
-        <span data-cell="action">{sel}</span>
-        <span data-cell="chevron">{more && <Button size="small" appearance="transparent" aria-label={S.toggle} aria-expanded={expanded} icon={expanded ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={onToggle} />}</span>
+        <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
+        <span data-cell="action">{select && <ActionMenu {...select} />}</span>
+        <span data-cell="chevron">{more && <Button size="small" appearance="transparent" className="rx-chev" data-open={expanded || undefined} aria-label={S.toggle} title={S.details} aria-expanded={expanded} aria-controls={detailId(row)} icon={<ChevronRight16Regular />} onClick={onToggle} />}</span>
       </div>
-      {comment && <CommentArea {...comment} />}
-      {more && expanded && <Details row={row} group={group} now={now} error={error} />}
+      {comment && <CommentArea {...comment} autoFocus={comment.focus} />}
+      {more && expanded && <Details row={row} group={group} now={now} saved={saved} />}
     </li>
   );
 }
@@ -179,12 +281,13 @@ export function BoardRow({ row, group, now, open, active, expanded, onToggle, se
 /**
  * One group: its title and count in a toggle, then its rows when open.
  * @req FR:reactor/board-page/open.groups
+ * @req FR:reactor/board-page/open.groups.title.style
  * @req FR:reactor/board-page/open.rows
  */
 export function GroupSection({ id, count, isOpen, onToggle, children }: { id: GroupId; count: number; isOpen: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <section className="rx-grp-sec" aria-label={groupTitle(id)} data-group-id={id}>
-      <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} icon={isOpen ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={onToggle}>
+      <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
         {groupTitle(id)}<span className="rx-gc">{count}</span>
       </Button>
       {isOpen && <ul className="rx-rows">{children}</ul>}

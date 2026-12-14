@@ -1,4 +1,4 @@
-import type { ActionKind, GroupId, ReadStep } from '@xerilium/catalyst-queue/schema';
+import { ACTION_ICON, ACTION_TEXT, type ActionKind, type GroupId, type ReadStep, type RowType } from '@xerilium/catalyst-queue/schema';
 import { resolveString } from './genesis';
 
 /**
@@ -6,10 +6,13 @@ import { resolveString } from './genesis';
  * Row words (action, reason) come from the queue and its library strings.
  */
 export const EN = {
-  title: 'Reactor',
+  title: 'PR board',
+  windowTitle: 'PR board ({{n}} need you)',
+  needsMe: '🎯 Needs me',
+  needsMeTip: 'Only groups where the next move is yours: approve, decide, review, live test, Autopilot',
   listLabel: 'Do now, in order',
   empty: 'Nothing waits on you.',
-  noMatch: 'No PRs match the filters.',
+  noMatch: 'No PRs match.',
   loading: 'Loading pull requests…',
   retry: 'Try again',
   ownOnly: 'Only your own repos are read. To add owners, create .xe/config/reactor.json with {"queue.owners":"org-a,org-b"}.',
@@ -17,6 +20,13 @@ export const EN = {
   details: 'Details',
   pendingLive: 'Pending live review:',
   none: 'none',
+  noRepoName: 'No milestone',
+  filtered: 'Filtered',
+  footerLabel: 'Repository links',
+  repoPulls: '{{repo}} · open pull requests',
+  repoFiltered: '{{repo}} · milestone {{ms}}',
+  noMilestoneWord: 'no milestone',
+  etaWord: 'Review ETA',
   updated: 'Updated',
   min: 'min',
   ageSeconds: '{{n}} s ago',
@@ -32,11 +42,13 @@ export const EN = {
   stalled: '{{prs}} stalled with no agent.',
   hidden: '{{prs}} not shown.',
   unread: '{{prs}} could not be read.',
-  run: 'Run actions',
+  run: 'Run',
+  runCount: 'Run {{n}}',
   runTip: 'Ask the host to run every saved action',
   search: 'Filter by number, title or repo',
   searchLabel: 'Filter PRs',
   snoozed: '{{n}} snoozed till Monday',
+  shownLine: '{{n}} of {{all}} open PRs shown{{snoozed}}.',
   shown: '{{n}} of {{all}} open PRs shown',
   asOf: 'As of {{time}} ({{age}})',
   latest: 'Latest',
@@ -50,22 +62,29 @@ export const EN = {
   eta: 'ETA {{eta}}',
   server: 'Running server',
   agent: 'Owner session',
+  agentTitle: 'Owner session: {{title}}',
   ignored: 'ignored',
   ignoredTip: 'Ignored by the sweep',
   sinceUpdate: 'Since last update',
   linesTip: 'Lines changed',
   xeTip: '.xe/ lines changed',
   toggle: 'Toggle details',
-  actionLabel: 'Action',
+  actionLabel: 'Action for the AI',
+  actionTitle: 'Action for the AI: Done, Review, Snooze, Approve, Autopilot, Sweep, Comment',
+  draftPrefix: 'Draft: ',
   commentLabel: 'Comment',
-  commentHint: 'Press Cmd+Enter or Ctrl+Enter to save',
+  commentHint: 'Comment for AI on this PR',
   edit: 'Edit',
   clear: 'Clear',
   agoM: '{{n}}m',
   agoH: '{{n}}h',
   agoD: '{{n}}d',
   dAction: 'Action',
-  dActionText: '{{kind}} · set {{age}} ago',
+  dComment: 'Comment',
+  dStatus: 'Status',
+  dAuthorLine: 'Author: {{author}}',
+  dDraftLine: 'Draft PR',
+  dActionText: '{{text}} · set {{age}} ago',
   dContext: 'Context',
   dProblem: 'Problem',
   dProposal: 'Proposal',
@@ -76,7 +95,7 @@ export const EN = {
   dSteps: 'Test steps',
   dAuthor: 'Author',
   dWip: 'WIP label',
-  dWipText: 'added {{age}} ago',
+  dWipText: 'WIP label added {{age}} ago',
   dFailed: 'Failed',
   noServer: 'No server running',
   save: 'Save',
@@ -84,6 +103,31 @@ export const EN = {
   runConfirm: 'These need your go before they run: {{keys}}.',
   runGo: 'Run them',
   runFailed: '{{n}} failed to run.',
+  bannerMore: '+{{n}} more · details',
+  bannerDetails: 'details',
+  bannerAffected: 'Affected:',
+  bannerLabel: 'Banners',
+  markLine: 'Marked {{icon}} {{action}} on {{repo}} #{{n}}{{until}}.',
+  markUntil: ' until Monday',
+  undo: 'Undo',
+  latestNone: 'Repos without one: no-milestone PRs',
+  keysTitle: 'Keyboard shortcuts',
+  keysClose: 'Close',
+  keyMove: 'Move between rows',
+  keyOpen: 'Load the PR in the pane',
+  keyExternal: 'Open in the default browser',
+  keyDetails: 'Open or close details',
+  keyAction: 'Action menu',
+  keyComment: 'Comment',
+  keySearch: 'Search',
+  keyGroup: 'Jump to a Needs me group',
+  keyEscape: 'Clear search, then close menus',
+  keyPane: 'Toggle the pane',
+  keySwitch: 'Switch board and pane',
+  keyHelp: 'This sheet',
+  runDialog: 'Run these actions?',
+  runCancel: 'Cancel',
+  retryNow: 'Retry',
   paneLabel: 'PR pane',
   paneBack: 'Back',
   paneForward: 'Forward',
@@ -110,23 +154,39 @@ export const EN = {
   paneRetry: 'Retry',
   paneBrowser: 'Open in browser',
   paneDismiss: 'Dismiss',
-  typeFeat: 'Feature',
-  typeFix: 'Fix',
-  typeSong: 'Song',
-  typeAlbum: 'Album',
-  typeAI: 'Action item',
+  type_feat: 'Feature',
+  type_fix: 'Fix',
+  type_song: 'Song',
+  type_album: 'Album',
+  type_AI: 'Action item',
+  type_FR: 'Feature request',
+  type_docs: 'Docs',
+  type_chore: 'Chore',
+  type_CI: 'CI',
+  type_refactor: 'Refactor',
+  type_spec: 'Spec',
+  type_perf: 'Performance',
+  type_test: 'Test',
+  type_build: 'Build',
+  type_style: 'Style',
+  type_revert: 'Revert',
+  type_other: 'Other',
   act_none: '⚡',
-  act_clear: '✖ Clear {{kind}}',
-  act_done: '✅ Done',
-  act_review: '🔍 Review',
-  act_snooze: '💤 Snooze',
-  act_approve: '👍 Approve',
-  act_autopilot: '🏷️ Autopilot',
-  act_sweep: '🔄 Sweep',
-  act_live: '🧪 Live test',
-  act_refresh: '🔃 Refresh',
-  act_assist: '🪄 Assist',
-  act_comment: '💬 Comment',
+  act_clear: '✖ Clear {{icon}}',
+  act_done: 'Done',
+  act_review: 'Review',
+  act_snooze: 'Snooze',
+  act_approve: 'Approve',
+  act_autopilot: 'Autopilot',
+  act_sweep: 'Sweep',
+  act_live: 'Live test',
+  act_refresh: 'Refresh',
+  act_assist: 'Assist',
+  act_blocker: 'Release: Blocker',
+  act_priority: 'Release: Priority',
+  act_stretch: 'Release: Stretch',
+  act_comment: 'Comment…',
+  act_editComment: 'Edit comment',
   group_pending: '⏳ Pending AI action',
   group_approval: '✅ Needs approval',
   group_decision: '🧭 Needs decision',
@@ -135,9 +195,10 @@ export const EN = {
   'group_autopilot-approved': '🏷️ Needs Autopilot · approved',
   group_autopilot: '🏷️ Needs Autopilot',
   group_sweep: '🤖 Autopilot · needs sweep',
-  'group_autopilot-review': '🤖 Autopilot · needs review',
+  'group_autopilot-review': '🤖 Autopilot · in progress',
   group_paused: '⏸️ Paused',
   group_changes: '✍️ Pending changes',
+  group_waiting: '⌛ Waiting on others',
   group_fit: '❓ Does not fit a group',
 } as const;
 
@@ -183,13 +244,41 @@ export const unreadText = (n: number) => t('unread', { prs: prs(n) });
 
 /** The title of a group, with its emoji. @req FR:reactor/board-page/open.groups */
 export const groupTitle = (id: GroupId): string => t(`group_${id}`);
-/** The words of one action kind, `none` for the empty choice. @req FR:reactor/board-page/act.select */
-export const actionWord = (kind: ActionKind | 'comment' | 'none'): string => t(`act_${kind}`);
-/** `15m`, `9h`, `2d`: the time since a moment. */
+/** The name of one action kind, without its icon. @req FR:reactor/board-page/act.select.words */
+export const actionName = (kind: ActionKind): string => t(`act_${kind}`);
+/** The icon and name of one action kind, as the menu shows it. */
+export const actionWord = (kind: ActionKind): string => `${ACTION_ICON[kind]} ${actionName(kind)}`;
+/** The one-line description of an action kind. @req FR:reactor/board-page/act.select.words */
+export const actionText = (kind: ActionKind): string => ACTION_TEXT[kind];
+/** The name of a PR type, for its tooltip and accessible name. @req FR:reactor/board-page/open.rows.type.tip */
+export const typeName = (type: RowType): string => t(`type_${type}`);
+/**
+ * `15m`, `9h`, `2d`: the time since a moment, rounded to the nearest unit.
+ * @req FR:reactor/board-page/open.rows.extras.age
+ */
 export function sinceText(ms: number): string {
-  const m = Math.max(0, Math.floor(ms / 60_000));
-  if (m < 60) return t('agoM', { n: m });
-  if (m < 1440) return t('agoH', { n: Math.floor(m / 60) });
-  return t('agoD', { n: Math.floor(m / 1440) });
+  const m = Math.max(0, ms / 60_000);
+  if (m < 60) return t('agoM', { n: Math.round(m) });
+  if (m < 1440) return t('agoH', { n: Math.round(m / 60) });
+  return t('agoD', { n: Math.round(m / 1440) });
 }
 export const snoozedText = (n: number) => t('snoozed', { n });
+
+/**
+ * `n of N open PRs shown.`, with the snoozed count before the period.
+ * @req FR:reactor/board-page/open.shown
+ * @req FR:reactor/board-page/open.shown.snoozed
+ */
+export const shownText = (n: number, all: number, snoozed = 0) => t('shownLine', { n, all, snoozed: snoozed > 0 ? ` · ${snoozedText(snoozed)}` : '' });
+
+/**
+ * `Mmm d hh:mm` for an ISO time; any other text stays as the report wrote it.
+ * @req FR:reactor/board-page/open.rows.extras.eta
+ */
+export function etaText(eta: string): string {
+  if (!/^\d{4}-\d\d-\d\dT/.test(eta)) return eta;
+  const d = new Date(eta);
+  if (Number.isNaN(d.getTime())) return eta;
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `${d.toLocaleString('en-US', { month: 'short' })} ${d.getDate()} ${hm}`;
+}

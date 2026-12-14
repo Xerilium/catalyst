@@ -2,7 +2,7 @@
  * What a shell gives the page. No credential is part of it: a host keeps any secret itself.
  */
 import type { OpenOptions, PaneHost } from './pane';
-import type { PageState, QueueList, ReadStep, SavedActions, PrAction } from '@xerilium/catalyst-queue/schema';
+import type { Banner, PageState, QueueList, ReadStep, SavedActions, PrAction } from '@xerilium/catalyst-queue/schema';
 
 /** What the host reports while it reads. */
 export interface LoadStatus { step?: ReadStep; ownOnly?: boolean }
@@ -37,4 +37,10 @@ export interface QueueHost {
   state?(next?: PageState): Promise<PageState>;
   /** Repos (`owner/repo`) where Autopilot is not offered. @req FR:reactor/board-page/act.select.focus */
   focusRepos?(): string[];
+  /** Repos (`owner/repo`) that offer the release actions. @req FR:reactor/board-page/act.select.release */
+  releaseRepos?(): string[];
+  /** The first repos of the policy: they break equal chip counts. @req FR:reactor/board-page/filter.repo.ties */
+  firstRepos?(): string[];
+  /** The banners above the list; none when there are none. @req FR:reactor/queue-feed/$banner */
+  banners?(): Promise<Banner[]>;
 }

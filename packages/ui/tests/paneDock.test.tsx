@@ -231,7 +231,7 @@ describe('pane dock', () => {
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({ notice: { kind: 'signin' } }));
-    expect(screen.getByRole('status')).toHaveTextContent('Sign in to GitHub once. Reactor remembers it.');
+    expect(screen.getByText('Sign in to GitHub once. Reactor remembers it.')).toBeInTheDocument();
     await r.push(state({ notice: { kind: 'blocked', host: 'evil.example' } }));
     expect(screen.getByText('Blocked: evil.example.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Open in browser' }));

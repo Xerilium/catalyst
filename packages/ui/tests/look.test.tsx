@@ -80,7 +80,7 @@ describe('controls', () => {
     await show(host({ queue: async () => ({ ...golden, limitedUntil: new Date(2026, 11, 1, 14, 5).toISOString() }) }));
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('fui-Button');
     expect(screen.getAllByRole('link')[0]).toHaveClass('fui-Link');
-    expect(screen.getByRole('status').querySelector('.fui-MessageBar')).not.toBeNull();
+    expect(screen.getByText(/Rate limited/).closest('.fui-MessageBar')).not.toBeNull();
   });
 });
 
@@ -89,7 +89,7 @@ describe('words', () => {
   it('reads each word from the active catalog, with English as the base', async () => {
     const before = getActiveI18n();
     await show();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('PR board');
     expect(before).toBeNull();
     await initI18n({ en: { reactor: { ...EN, title: 'Open work' } } });
     await show();
