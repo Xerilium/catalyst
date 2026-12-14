@@ -1,0 +1,148 @@
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { createPolicy } from '../src/host/policy';
+import { startHost, type RunningHost } from '../src/host/serve';
+import { createStore } from '../src/host/store';
+
+const list: QueueList = { v: 1, at: 'a', user: 'me', rows: [], pendingLive: [], stalled: 0, hidden: 0 };
+let host: RunningHost | undefined;
+afterEach(async () => { await host?.close(); host = undefined; });
+
+const tmp = () => mkdtempSync(join(tmpdir(), 'rx-pol-'));
+const gh = (items: unknown[], seen: string[] = []) => (async (u: string, init: { headers: Record<string, string> }) => { seen.push(`${u} ${init.headers.Authorization}`); return { ok: true, status: 200, json: async () => ({ items }) }; }) as never;
+
+/** A host over a temp dir with the given policy file content (none when undefined). */
+async function boot(content?: Record<string, unknown>, opts: { reads?: () => void; fetch?: never } = {}) {
+  const dir = tmp();
+  const file = join(dir, 'reactor.json');
+  if (content) writeFileSync(file, JSON.stringify(content));
+  const read = vi.fn(async () => { opts.reads?.(); return list; });
+  const store = createStore({ read, ttlMs: 60_000, now: Date.now });
+  await store.get();
+  read.mockClear();
+  const env = { REACTOR_QUEUE_CONFIG: file, GITHUB_TOKEN: 'sekrit' };
+  host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: dir, env, home: dir, store, ...(opts.fetch ? { fetch: opts.fetch } : {}) }) } });
+  return { dir, file, store, read, base: `http://127.0.0.1:${host.port}` };
+}
+const put = (base: string, body: unknown) => fetch(`${base}/api/policy`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+describe('GET /api/policy', () => {
+  // @req FR:reactor/queue-feed/edit.@http.get
+  it('answers the file, the queue.* strings, and the repos with project and excluded', async () => {
+    const { base, file } = await boot({ 'queue.emoji': 'a/b=x;c/d=y', 'queue.projects': 'P=a', 'queue.exclude-repos': 'c/d', 'queue.minutes.approve': 4, 'other': 'z' });
+    const body = await (await fetch(`${base}/api/policy`)).json();
+    expect(body.file).toBe(file);
+    expect(body.values).toEqual({ 'queue.emoji': 'a/b=x;c/d=y', 'queue.projects': 'P=a', 'queue.exclude-repos': 'c/d' });
+    expect(body.repos).toEqual([{ repo: 'a/b', project: 'P', excluded: false }, { repo: 'c/d', project: 'c', excluded: true }]);
+  });
+  // @req FR:reactor/queue-feed/edit.@http.get
+  it('answers empty values when there is no file', async () => {
+    const { base } = await boot();
+    expect((await (await fetch(`${base}/api/policy`)).json()).values).toEqual({});
+  });
+});
+
+describe('PUT /api/policy', () => {
+  // @req FR:reactor/queue-feed/edit.@http.put
+  // @req FR:reactor/queue-feed/edit.keys
+  // @req FR:reactor/queue-feed/edit.store
+  it('saves the keys, keeps every other key, and answers the same shape as GET', async () => {
+    const { base, file } = await boot({ 'queue.user': 'jo', 'queue.minutes.approve': 4 });
+    const res = await put(base, { 'queue.exclude-repos': 'a/b', 'queue.focus': 'x/y' });
+    expect(res.status).toBe(200);
+    const saved = JSON.parse(readFileSync(file, 'utf8'));
+    expect(saved).toEqual({ 'queue.user': 'jo', 'queue.minutes.approve': 4, 'queue.exclude-repos': 'a/b', 'queue.focus': 'x/y' });
+    const body = await res.json();
+    expect(body.values).toEqual({ 'queue.exclude-repos': 'a/b', 'queue.focus': 'x/y' });
+    expect(body.repos).toEqual([{ repo: 'a/b', project: 'a', excluded: true }]);
+  });
+  // @req FR:reactor/queue-feed/edit.keys.reject
+  it('answers 400 for an unknown key or a value that is not a string, and writes nothing', async () => {
+    const { base, file } = await boot({ 'queue.user': 'jo' });
+    expect((await put(base, { 'queue.user': 'x' })).status).toBe(400);
+    expect((await put(base, { 'queue.focus': 5 })).status).toBe(400);
+    expect((await put(base, ['queue.focus'])).status).toBe(400);
+    expect((await put(base, 'x')).status).toBe(400);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ 'queue.user': 'jo' });
+  });
+  // @req FR:reactor/queue-feed/edit.keys
+  it('accepts each whitelisted key', async () => {
+    const { base } = await boot({});
+    const keys = ['queue.owners', 'queue.focus', 'queue.ignore', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.projects', 'queue.first-repos'];
+    expect((await put(base, Object.fromEntries(keys.map((k) => [k, 'v'])))).status).toBe(200);
+  });
+  // @req FR:reactor/queue-feed/edit.store.new
+  // @req FR:reactor/queue-feed/edit.store.path
+  it('creates reactor.json in the Catalyst folder of the user when no file exists', async () => {
+    const dir = tmp();
+    const store = createStore({ read: async () => list, ttlMs: 60_000, now: Date.now });
+    host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: join(dir, 'app'), env: {}, home: dir, store }) } });
+    const res = await put(`http://127.0.0.1:${host.port}`, { 'queue.focus': 'a/b' });
+    expect(res.status).toBe(200);
+    const want = join(dir, '.catalyst', 'reactor.json');
+    expect(JSON.parse(readFileSync(want, 'utf8'))).toEqual({ 'queue.focus': 'a/b' });
+    expect((await res.json()).file).toBe(want);
+  });
+  // @req FR:reactor/queue-feed/edit.store
+  it('writes the .xe/config/reactor.json that the walk finds', async () => {
+    const dir = tmp();
+    const f = join(dir, '.xe', 'config', 'reactor.json');
+    mkdirSync(join(dir, '.xe', 'config'), { recursive: true });
+    writeFileSync(f, '{"keep":"me"}');
+    const app = join(dir, 'apps', 'reactor');
+    mkdirSync(app, { recursive: true });
+    const store = createStore({ read: async () => list, ttlMs: 60_000, now: Date.now });
+    host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: app, env: {}, home: tmp(), store }) } });
+    await put(`http://127.0.0.1:${host.port}`, { 'queue.ignore': 'a/b' });
+    expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual({ keep: 'me', 'queue.ignore': 'a/b' });
+  });
+  // @req FR:reactor/queue-feed/edit.store.atomic
+  it('leaves no temp file after a save', async () => {
+    const { base, dir } = await boot({});
+    await put(base, { 'queue.focus': 'a/b' });
+    expect(readdirSync(dir)).toEqual(['reactor.json']);
+  });
+  // @req FR:reactor/queue-feed/edit.live
+  // @req FR:reactor/queue-feed/edit.live.read
+  // @req FR:reactor/queue-feed/edit.live.event
+  it('starts a read at once and sends a change event after a save', async () => {
+    const { base, read, store } = await boot({});
+    let events = 0;
+    store.subscribe(() => { events++; });
+    await put(base, { 'queue.focus': 'a/b' });
+    await vi.waitFor(() => { expect(read).toHaveBeenCalledTimes(1); expect(events).toBeGreaterThan(0); });
+  });
+  // @req FR:reactor/queue-feed/private.origin
+  it('rejects a foreign Host header', async () => {
+    const { base } = await boot({});
+    const res = await fetch(`${base}/api/policy`, { headers: { Origin: 'http://evil.test' } });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('GET /api/policy/search', () => {
+  // @req FR:reactor/queue-feed/edit.@http.search
+  // @req FR:reactor/queue-feed/edit.search.private
+  it('answers up to 20 owner/repo names, read-only, with no token in the response', async () => {
+    const seen: string[] = [];
+    const items = Array.from({ length: 30 }, (_, i) => ({ full_name: `o/r${i}` }));
+    const { base } = await boot({}, { fetch: gh(items, seen) });
+    const res = await fetch(`${base}/api/policy/search?q=foo`);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(JSON.parse(text)).toHaveLength(20);
+    expect(text).not.toContain('sekrit');
+    expect([...res.headers.values()].join(' ')).not.toContain('sekrit');
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain('/search/repositories?q=foo');
+  });
+  // @req FR:reactor/queue-feed/edit.@http.search
+  it('answers an empty list for an empty q and 405 for a write', async () => {
+    const { base } = await boot({}, { fetch: gh([]) });
+    expect(await (await fetch(`${base}/api/policy/search`)).json()).toEqual([]);
+    expect((await fetch(`${base}/api/policy/search?q=x`, { method: 'POST' })).status).toBe(405);
+  });
+});
