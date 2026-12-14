@@ -5,8 +5,6 @@
 - A next-in-queue line
 - A read count on the loading line
 
-- Genesis feedback: no ask, recommend, or warning color roles
-  - **Why**: The board needs a yellow ask tag, a green Recommend line, and a warning banner. `FR:look.palette.gap` forbids own colors, so the page uses the nearest roles until Genesis adds them.
 - Genesis feedback: no list row in `@xerilium/genesis-ui`
   - **Why**: The page composes its own row from Fluent UI and `--gen-` values in `packages/ui/src/genesis.tsx`. A shared row would replace it with one re-export.
 - Genesis feedback: no row or selection role values

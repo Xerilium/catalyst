@@ -29,6 +29,18 @@ Phased implementation priorities guide feature development sequencing and trade-
 - **Accountable: Enforce strategic coherence**
   > Catalyst proactively seeks oversight and approval at predetermined human checkpoints. Catalyst never hides logic or bypasses control. Humans define the guardrails, configure risk thresholds, and can opt in, opt out, or override AI autonomy at every stage.
 
+### Reactor (the owner's PR board)
+
+- **Next move first**: Order everything by what the owner must do next. Show titles and counts only; details open on demand.
+- **Read without leaving**: Open every PR and its context beside the list. Never switch windows or lose the list's place.
+- **Keyboard parity**: Anything reachable by pointer is reachable by keyboard, in the same order.
+- **State is sacred**: Open groups, filters, drafts, and the pane survive refreshes, updates, and restarts. A refresh never changes what the owner arranged.
+- **No silent failure**: A blocked link, a failed action, or an offline page says what happened and gives one next step.
+- **Self-contained asks**: Every row carries what the owner needs to decide. Never "see the thread".
+- **Quiet by default**: Use small muted text for anything that is not a decision. Badges and notifications count only what needs the owner.
+- **Least privilege browsing**: The pane reaches `github.com` only. Anything else is a deliberate, visible choice.
+- **Reversible marks**: Every mark can be cleared and undone before Run.
+
 ## Personas
 
 - **Developer**: A software developer using Catalyst to build features with AI assistance, operating within AI coding agents (Claude Code, Cursor, GitHub Copilot, Codex).

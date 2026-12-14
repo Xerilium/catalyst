@@ -54,7 +54,7 @@
 - **Date**: 2026-12-13
 - **Why**: Parity means the same roles and the same sizes, not the same hex codes. This keeps `FR:look.values.none` and the Genesis decision above.
 - **Rejected**: Bundling Inter and Space Grotesk, and copying the board hex values. Both fork the Genesis look.
-- **Evidence**: Gap list 1.6 and 1.7 allow mapping to Genesis. Open: Genesis has no ask, recommend, or warning role; see feedback.
+- **Evidence**: Gap list 1.6 and 1.7 allow mapping to Genesis. Roles map to Genesis status values: ask and warning to `status-warning`, recommend to `status-success`, critical to `status-error`, info to `status-info`.
 
 ## A click loads the pane, and the toolbar lives in the board window
 
