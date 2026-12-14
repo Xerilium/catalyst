@@ -1,7 +1,6 @@
 /**
  * The emoji of a repo and of a PR type.
  */
-import type { RowType } from '@xerilium/catalyst-queue/schema';
 
 /** No digits: a keycap would read as a count in a chip. */
 const REPO_EMOJI = ['⚛️', '💎', '🌈', '📚', '🧬', '🏁', '🔌', '🌊', '🏥', '📈', '🎯', '💰', '📝', '🚀', '🧪', '🔭', '🛰️', '🧭', '🔧', '🌿'];
@@ -17,10 +16,7 @@ export function repoEmoji(repo: string): string {
 }
 
 /**
- * The emoji of each PR type.
+ * The emoji of each PR type: one table, owned by the queue.
  * @req FR:reactor/board-page/open.rows.type
  */
-export const TYPE_EMOJI: Record<RowType, string> = {
-  feat: '💎', fix: '🛠️', song: '🎵', album: '💿', AI: '📋', FR: '💡', docs: '📝', chore: '🧹', CI: '⚙️', refactor: '♻️', spec: '📐', perf: '⚡',
-  test: '🧪', build: '📦', style: '🎨', revert: '⏪', other: '•',
-};
+export { TYPE_EMOJI } from '@xerilium/catalyst-queue/schema';

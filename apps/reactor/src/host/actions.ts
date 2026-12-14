@@ -21,6 +21,8 @@ export interface Actions {
   get(): SavedActions;
   /** The `queue.focus` repos. @req FR:reactor/app/host.focus */
   focus(): string[];
+  /** The `queue.release-repos` repos. @req FR:reactor/app/host.release */
+  release(): string[];
   setAction(key: string, body: unknown): PrAction;
   clearAction(key: string): void;
   setComment(key: string, body: unknown): PrSavedComment;
@@ -133,6 +135,7 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
   return {
     get,
     focus,
+    release: releaseRepos,
     setAction(key, body) {
       keyed(key);
       const kind = obj(body) ? body.kind : undefined;

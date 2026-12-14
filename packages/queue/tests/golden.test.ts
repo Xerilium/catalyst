@@ -19,9 +19,11 @@ describe('golden board: mixed', () => {
   it('matches the JSON list', () => expect(list).toEqual(JSON.parse(read('mixed.queue.json'))));
   // @req FR:reactor/queue/$queue-facts
   it('reads the facts of every open PR', () => expect(input.facts).toHaveLength(11));
-  // @req FR:reactor/queue/list.action
-  // @req FR:reactor/queue/list.action.set
-  // @req FR:reactor/queue/list.action.only
+  /**
+   * @req FR:reactor/queue/list.action
+   * @req FR:reactor/queue/list.action.set
+   * @req FR:reactor/queue/list.action.only
+   */
   it('gives each row exactly one action and no other status', () => {
     for (const r of list.rows) {
       expect(['autopilot', 'publish', 'approve', 'signoff', 'decide', 'validate', 'review', 'sweep', 'wait']).toContain(r.action);

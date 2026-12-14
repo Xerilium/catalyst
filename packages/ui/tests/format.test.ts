@@ -59,14 +59,16 @@ describe('key map', () => {
     expect([keyAction(k('j'), false), keyAction(k('ArrowDown'), false)]).toEqual([{ type: 'move', by: 1 }, { type: 'move', by: 1 }]);
     expect([keyAction(k('k'), false), keyAction(k('ArrowUp'), false)]).toEqual([{ type: 'move', by: -1 }, { type: 'move', by: -1 }]);
   });
-  // @req FR:reactor/board-page/keys.open
-  // @req FR:reactor/board-page/keys.open.external
-  // @req FR:reactor/board-page/keys.details
-  // @req FR:reactor/board-page/keys.details.close
-  // @req FR:reactor/board-page/keys.details.toggle
-  // @req FR:reactor/board-page/keys.action
-  // @req FR:reactor/board-page/keys.comment
-  // @req FR:reactor/board-page/keys.search
+  /**
+   * @req FR:reactor/board-page/keys.open
+   * @req FR:reactor/board-page/keys.open.external
+   * @req FR:reactor/board-page/keys.details
+   * @req FR:reactor/board-page/keys.details.close
+   * @req FR:reactor/board-page/keys.details.toggle
+   * @req FR:reactor/board-page/keys.action
+   * @req FR:reactor/board-page/keys.comment
+   * @req FR:reactor/board-page/keys.search
+   */
   it('maps each triage key to its action', () => {
     const t = (key: string) => keyAction(k(key), false)?.type;
     expect([t('Enter'), t('o'), t(' '), t('ArrowRight'), t('ArrowLeft'), t('a'), t('c'), t('/')]).toEqual(['open', 'external', 'toggle', 'expand', 'collapse', 'action', 'comment', 'search']);

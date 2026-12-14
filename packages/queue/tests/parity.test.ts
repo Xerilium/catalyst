@@ -68,6 +68,10 @@ describe('row type, draft, and flags', () => {
   it('gives every type an emoji and a name', () => {
     for (const t of ROW_TYPES) { expect(TYPE_EMOJI[t]).toBeTruthy(); expect(TYPE_NAME[t]).toBeTruthy(); }
   });
+  /** @req FR:reactor/board-page/open.rows.type */
+  it('matches the emoji table of the board page', () => {
+    expect(ROW_TYPES.map(t => TYPE_EMOJI[t]).join(' ')).toBe('💎 🛠️ 🎵 💿 📋 💡 📝 🧹 ⚙️ ♻️ 📐 ⚡ 🧪 📦 🎨 ⏪ •');
+  });
   // @req FR:reactor/queue/rows.draft
   it("flags the owner's own draft PR", () => {
     expect(row(pr({ draft: true })).detail?.draft).toBe(true);

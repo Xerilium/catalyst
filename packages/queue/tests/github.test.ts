@@ -140,9 +140,11 @@ describe('readFacts', () => {
 const hdr = (h: Record<string, string>) => ({ get: (n: string) => h[n.toLowerCase()] ?? null });
 
 describe('rate limit', () => {
-  // @req FR:reactor/github-connection/limit.stop
-  // @req FR:reactor/github-connection/limit.stop.retry
-  // @req FR:reactor/github-connection/limit.stop.reset
+  /**
+   * @req FR:reactor/github-connection/limit.stop
+   * @req FR:reactor/github-connection/limit.stop.retry
+   * @req FR:reactor/github-connection/limit.stop.reset
+   */
   it('stops on 403 with no quota left, reports the reset time, and never retries', async () => {
     let n = 0;
     const reset = Math.floor(Date.now() / 1000) + 600;
@@ -268,9 +270,11 @@ describe('readFactsLight', () => {
     const limited: Fetch = async (u, i) => (u.endsWith('/pulls/2') ? { ok: false, status: 429, headers: hdr({ 'retry-after': '60' }), json: async () => ({}) } : f(u, i));
     await expect(readFactsLight(new GitHub('t', limited), 'me', [], () => true)).rejects.toBeInstanceOf(RateLimitError);
   });
-  // @req FR:reactor/github-connection/read.cond
-  // @req FR:reactor/github-connection/read.cond.reuse
-  // @req FR:reactor/github-connection/read.cond.store
+  /**
+   * @req FR:reactor/github-connection/read.cond
+   * @req FR:reactor/github-connection/read.cond.reuse
+   * @req FR:reactor/github-connection/read.cond.store
+   */
   it('asks again with the stored ETag and reuses the answer on 304', async () => {
     const sent: (string | undefined)[] = [];
     const f: Fetch = async (_u, i) => {

@@ -25,7 +25,7 @@ export const ROW_TYPES = ['feat', 'fix', 'song', 'album', 'AI', 'FR', 'docs', 'c
 export type RowType = (typeof ROW_TYPES)[number];
 /** The emoji of each type. @req FR:reactor/queue/rows.type */
 export const TYPE_EMOJI: Record<RowType, string> = {
-  feat: '💎', fix: '🛠️', song: '🎵', album: '💿', AI: '📋', FR: '💎', docs: '📖', chore: '🧹', CI: '⚙️', refactor: '♻️', spec: '📐', perf: '⚡', test: '🧪', build: '📦', style: '🎨', revert: '⏪', other: '🔹',
+  feat: '💎', fix: '🛠️', song: '🎵', album: '💿', AI: '📋', FR: '💡', docs: '📝', chore: '🧹', CI: '⚙️', refactor: '♻️', spec: '📐', perf: '⚡', test: '🧪', build: '📦', style: '🎨', revert: '⏪', other: '•',
 };
 /** The tooltip name of each type. @req FR:reactor/queue/rows.type */
 export const TYPE_NAME: Record<RowType, string> = {

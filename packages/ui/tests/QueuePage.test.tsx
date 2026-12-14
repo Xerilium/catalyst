@@ -45,18 +45,22 @@ const show = async (hh = host(board)) => {
 };
 const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).closest('li') as HTMLElement;
 
-// @req FR:reactor/board-page/open.@page
-// @req FR:reactor/board-page/open.input
-// @req FR:reactor/board-page/$queue-host
+/**
+ * @req FR:reactor/board-page/open.@page
+ * @req FR:reactor/board-page/open.input
+ * @req FR:reactor/board-page/$queue-host
+ */
 describe('board', () => {
-  // @req FR:reactor/board-page/open.title
-  // @req FR:reactor/board-page/open.title.window
-  // @req FR:reactor/board-page/state.age
-  // @req FR:reactor/board-page/open.groups.snoozed
-  // @req FR:reactor/board-page/open.shown
-  // @req FR:reactor/board-page/open.shown.total
-  // @req FR:reactor/board-page/open.shown.count
-  // @req FR:reactor/board-page/open.shown.snoozed
+  /**
+   * @req FR:reactor/board-page/open.title
+   * @req FR:reactor/board-page/open.title.window
+   * @req FR:reactor/board-page/state.age
+   * @req FR:reactor/board-page/open.groups.snoozed
+   * @req FR:reactor/board-page/open.shown
+   * @req FR:reactor/board-page/open.shown.total
+   * @req FR:reactor/board-page/open.shown.count
+   * @req FR:reactor/board-page/open.shown.snoozed
+   */
   it('shows the heading with no count, the Needs me count in the window title, the shown line, and the age', async () => {
     await show();
     await waitFor(() => expect(document.title).toBe('PR board (6 need you)'));
@@ -86,10 +90,12 @@ describe('board', () => {
     await user.click(screen.getByRole('button', { name: /Needs approval/ }));
     expect(screen.queryByRole('link', { name: '1' })).toBeNull();
   });
-  // @req FR:reactor/board-page/open.rows
-  // @req FR:reactor/board-page/open.rows.fields
-  // @req FR:reactor/board-page/open.rows.link
-  // @req FR:reactor/board-page/open.rows.agent
+  /**
+   * @req FR:reactor/board-page/open.rows
+   * @req FR:reactor/board-page/open.rows.fields
+   * @req FR:reactor/board-page/open.rows.link
+   * @req FR:reactor/board-page/open.rows.agent
+   */
   it('shows the row fields in order, the agent link, and the PR number link', async () => {
     await show();
     const r = rowOf(1);
@@ -145,9 +151,11 @@ describe('board', () => {
     await show(host(list([])));
     expect(screen.getByText('Nothing waits on you.')).toBeInTheDocument();
   });
-  // @req FR:reactor/board-page/state.limit
-  // @req FR:reactor/board-page/state.limit.text
-  // @req FR:reactor/board-page/state.limit.queue
+  /**
+   * @req FR:reactor/board-page/state.limit
+   * @req FR:reactor/board-page/state.limit.text
+   * @req FR:reactor/board-page/state.limit.queue
+   */
   it('shows the retry time above the groups it still shows', async () => {
     const at = new Date(2026, 11, 3, 14, 5).toISOString();
     await show(host({ ...board, limitedUntil: at }));
@@ -245,11 +253,13 @@ describe('filters', () => {
     mk(4, 'review', { repo: 'acme/zed', title: 'Zed thing', project: 'Other' }),
   ]);
   const chip = (name: RegExp) => screen.getByRole('button', { name });
-  // @req FR:reactor/board-page/filter.repo
-  // @req FR:reactor/board-page/filter.repo.group
-  // @req FR:reactor/board-page/filter.repo.tip
-  // @req FR:reactor/board-page/filter.counts
-  // @req FR:reactor/board-page/filter.counts.zero
+  /**
+   * @req FR:reactor/board-page/filter.repo
+   * @req FR:reactor/board-page/filter.repo.group
+   * @req FR:reactor/board-page/filter.repo.tip
+   * @req FR:reactor/board-page/filter.counts
+   * @req FR:reactor/board-page/filter.counts.zero
+   */
   it('shows repo chips in project containers and filters on a click, with counts under the other filters', async () => {
     const user = userEvent.setup();
     await show(host(rows));
@@ -284,11 +294,13 @@ describe('filters', () => {
     expect(zero).toHaveTextContent('0');
     expect(zero).toHaveAttribute('data-zero', 'true');
   });
-  // @req FR:reactor/board-page/filter.milestone
-  // @req FR:reactor/board-page/filter.milestone.multi
-  // @req FR:reactor/board-page/filter.milestone.expand
-  // @req FR:reactor/board-page/filter.milestone.menu
-  // @req FR:reactor/board-page/filter.milestone.menu.item
+  /**
+   * @req FR:reactor/board-page/filter.milestone
+   * @req FR:reactor/board-page/filter.milestone.multi
+   * @req FR:reactor/board-page/filter.milestone.expand
+   * @req FR:reactor/board-page/filter.milestone.menu
+   * @req FR:reactor/board-page/filter.milestone.menu.item
+   */
   it('shows a Latest chip and a menu, selects several milestones with OR, and expands every group', async () => {
     const user = userEvent.setup();
     await show(host(rows));
@@ -324,10 +336,12 @@ describe('actions', () => {
   const withActions = (s: SavedActions = saved(), over: Partial<QueueHost> = {}) => host(rows, { actions: vi.fn(async () => s), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), focusRepos: () => ['acme/focus'], ...over });
   const menu = async (user: ReturnType<typeof userEvent.setup>, n: number) => { await user.click(within(rowOf(n)).getByRole('button', { name: 'Action for the AI' })); return screen.getAllByRole('menuitem'); };
   const choose = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp | string) => { await menu(user, n); await user.click(screen.getByRole('menuitem', { name })); };
-  // @req FR:reactor/board-page/act.select
-  // @req FR:reactor/board-page/act.select.kinds
-  // @req FR:reactor/board-page/act.select.focus
-  // @req FR:reactor/board-page/act.select.words
+  /**
+   * @req FR:reactor/board-page/act.select
+   * @req FR:reactor/board-page/act.select.kinds
+   * @req FR:reactor/board-page/act.select.focus
+   * @req FR:reactor/board-page/act.select.words
+   */
   it('offers every action with its name and description, and no Autopilot in a focus repo', async () => {
     const user = userEvent.setup();
     await show(withActions());
@@ -347,10 +361,12 @@ describe('actions', () => {
     await user.keyboard('{Escape}');
     expect((await menu(user, 2)).map((o) => o.textContent).join('|')).not.toContain('Release');
   });
-  // @req FR:reactor/board-page/act.select
-  // @req FR:reactor/board-page/act.select.shape
-  // @req FR:reactor/board-page/act.select.title
-  // @req FR:reactor/board-page/act.select.on
+  /**
+   * @req FR:reactor/board-page/act.select
+   * @req FR:reactor/board-page/act.select.shape
+   * @req FR:reactor/board-page/act.select.title
+   * @req FR:reactor/board-page/act.select.on
+   */
   it('saves the chosen action by row key and shows only its emoji', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions(saved({ actions: [{ key: 'acme/focus#2', kind: 'sweep', at: 'x' }] })));
@@ -365,9 +381,11 @@ describe('actions', () => {
     await choose(user, 1, /^✖ Clear 🔍/);
     expect(hh.h.setAction).toHaveBeenLastCalledWith('acme/app#1', null);
   });
-  // @req FR:reactor/board-page/act.comment
-  // @req FR:reactor/board-page/act.comment.keep
-  // @req FR:reactor/board-page/act.comment.box.text
+  /**
+   * @req FR:reactor/board-page/act.comment
+   * @req FR:reactor/board-page/act.comment.keep
+   * @req FR:reactor/board-page/act.comment.box.text
+   */
   it('opens a comment box on Comment, keeps it open across a refresh, and saves on Cmd+Enter or Ctrl+Enter', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions());
@@ -557,9 +575,11 @@ describe('states', () => {
       expect(status.mock.calls.length).toBe(calls);
     } finally { vi.useRealTimers(); }
   });
-  // @req FR:reactor/board-page/state.loading.own
-  // @req FR:reactor/board-page/state.loading.own.how
-  // @req FR:reactor/board-page/state.loading.own.states
+  /**
+   * @req FR:reactor/board-page/state.loading.own
+   * @req FR:reactor/board-page/state.loading.own.how
+   * @req FR:reactor/board-page/state.loading.own.states
+   */
   it('says only own repos are read and how to add owners, in the loading, error, and empty states', async () => {
     const own = /Only your own repos are read\. To add owners, create \.xe\/config\/reactor\.json with \{"queue\.owners":"org-a,org-b"\}\./;
     const base = { subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, status: async () => ({ ownOnly: true }) };

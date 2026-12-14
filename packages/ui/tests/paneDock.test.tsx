@@ -76,10 +76,12 @@ describe('pane dock', () => {
     for (const c of r.h.open.mock.calls) expect(c).toEqual([URL1, { external: true }]);
     expect(screen.queryByRole('toolbar', { name: 'PR pane' })).toBeNull();
   });
-  // @req FR:reactor/app/pane.external
-  // @req FR:reactor/app/pane.toolbar
-  // @req FR:reactor/app/pane.toolbar.history
-  // @req FR:reactor/app/pane.toolbar.loading
+  /**
+   * @req FR:reactor/app/pane.external
+   * @req FR:reactor/app/pane.toolbar
+   * @req FR:reactor/app/pane.toolbar.history
+   * @req FR:reactor/app/pane.toolbar.loading
+   */
   it('gives the toolbar controls in tab order, with history and loading state', async () => {
     const user = userEvent.setup();
     const r = await show();
@@ -169,9 +171,11 @@ describe('pane dock', () => {
     await user.click(screen.getByTestId('pane-scrim'));
     expect(screen.queryByRole('toolbar', { name: 'PR pane' })).toBeNull();
   });
-  // @req FR:reactor/app/pane.layout.collapse
-  // @req FR:reactor/app/pane.layout.collapse.reopen
-  // @req FR:reactor/app/pane.layout.keep
+  /**
+   * @req FR:reactor/app/pane.layout.collapse
+   * @req FR:reactor/app/pane.layout.collapse.reopen
+   * @req FR:reactor/app/pane.layout.keep
+   */
   it('collapses on Close and Cmd+\\, reopens with the address, and saves open, width, and address', async () => {
     const user = userEvent.setup();
     const r = await show();
@@ -223,9 +227,11 @@ describe('pane dock', () => {
     await user.click(screen.getByRole('button', { name: 'Open next: app #7' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/7');
   });
-  // @req FR:reactor/app/pane.notice
-  // @req FR:reactor/app/pane.notice.error
-  // @req FR:reactor/app/pane.notice.blocked
+  /**
+   * @req FR:reactor/app/pane.notice
+   * @req FR:reactor/app/pane.notice.error
+   * @req FR:reactor/app/pane.notice.blocked
+   */
   it('shows one notice line for sign-in, blocked, failure, and a stale PR', async () => {
     const user = userEvent.setup();
     const r = await show();

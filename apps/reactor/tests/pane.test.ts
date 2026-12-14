@@ -3,9 +3,11 @@ import { allowedAgent, allowedExternal, trustedSender } from '../electron/policy
 import { PANE_PARTITION, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, sameAddress, sanitizeBounds } from '../electron/pane';
 
 describe('pane policy', () => {
-  // @req FR:reactor/app/pane.session
-  // @req FR:reactor/app/pane.session.keep
-  // @req FR:reactor/app/pane.secure.isolation
+  /**
+   * @req FR:reactor/app/pane.session
+   * @req FR:reactor/app/pane.session.keep
+   * @req FR:reactor/app/pane.secure.isolation
+   */
   it('runs in its own persistent partition with no preload and the lock on', () => {
     expect(PANE_PARTITION).toBe('persist:github');
     expect(paneWebPrefs).toEqual({ sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'persist:github' });

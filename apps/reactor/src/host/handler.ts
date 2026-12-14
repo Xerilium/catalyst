@@ -63,6 +63,7 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/fresh.error
  * @req FR:reactor/queue-feed/private.write
  * @req FR:reactor/app/host.focus.@http
+ * @req FR:reactor/app/host.release.@http
  * @req FR:reactor/actions/set.@http
  * @req FR:reactor/actions/set.@http.list
  * @req FR:reactor/actions/set.@http.put
@@ -115,6 +116,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   if (path === '/api/focus') {
     if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
     json(res, 200, actions?.focus() ?? []);
+    return true;
+  }
+  if (path === '/api/release') {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    json(res, 200, actions?.release() ?? []);
     return true;
   }
   const sub = path.match(/^\/api\/(actions|comments)\/(.+)$/);

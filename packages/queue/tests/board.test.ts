@@ -59,9 +59,11 @@ describe('groups', () => {
     const p = other({ requested: ['owner'], comments: [{ author: 'owner', body: '🤖 [AI] 🧭 Which store?' }] });
     expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'approve', state: 'x' }) }))).toBe('approval');
   });
-  // @req FR:reactor/queue/groups.decision.fields
-  // @req FR:reactor/queue/groups.decision.items
-  // @req FR:reactor/queue/overlay.fields.words
+  /**
+   * @req FR:reactor/queue/groups.decision.fields
+   * @req FR:reactor/queue/groups.decision.items
+   * @req FR:reactor/queue/overlay.fields.words
+   */
   it('caps the decision fields and items at their word limits', () => {
     const p = other({ requested: ['owner'] });
     const long = Array.from({ length: 30 }, (_, i) => `w${i}`).join(' ');
@@ -151,9 +153,11 @@ describe('scope', () => {
 
 describe('saved actions', () => {
   const key = (p: ReturnType<typeof pr>) => `${p.repo}#${p.number}`;
-  // @req FR:reactor/queue/groups.pending
-  // @req FR:reactor/actions/comment.pending
-  // @req FR:reactor/queue/list.input
+  /**
+   * @req FR:reactor/queue/groups.pending
+   * @req FR:reactor/actions/comment.pending
+   * @req FR:reactor/queue/list.input
+   */
   it('puts a PR with an action or a comment in Pending AI action', () => {
     const p = pr();
     expect(groupOf(p, ctx(), { actions: [{ key: key(p), kind: 'approve', at: '2026-11-12T10:00:00Z' }], comments: [] })).toBe('pending');
@@ -237,9 +241,11 @@ describe('order and rows', () => {
     const rows = buildQueue([ap, big, small], ctx(), none).rows;
     expect(rows.map((r) => r.url)).toEqual([small.url, big.url, ap.url]);
   });
-  // @req FR:reactor/queue/rows.type
-  // @req FR:reactor/queue/rows.feature
-  // @req FR:reactor/queue/rows.type.focus
+  /**
+   * @req FR:reactor/queue/rows.type
+   * @req FR:reactor/queue/rows.feature
+   * @req FR:reactor/queue/rows.type.focus
+   */
   it('reads type, feature, and subject from the title', () => {
     const d = (title: string) => buildQueue([pr({ title })], ctx(), none).rows[0]!.detail!;
     expect(d('feat(reactor): Show chips')).toMatchObject({ type: 'feat', feature: 'reactor', subject: 'Show chips' });
@@ -247,9 +253,11 @@ describe('order and rows', () => {
     expect(d('AI #123: Add x')).toMatchObject({ type: 'AI', feature: '#123', subject: 'Add x' });
     expect(d('FR #9: Add y')).toMatchObject({ feature: '#9', subject: 'Add y' });
   });
-  // @req FR:reactor/queue/rows.fields
-  // @req FR:reactor/queue/rows.fields.xe
-  // @req FR:reactor/queue/groups.author
+  /**
+   * @req FR:reactor/queue/rows.fields
+   * @req FR:reactor/queue/rows.fields.xe
+   * @req FR:reactor/queue/groups.author
+   */
   it('carries lines, .xe lines, and the author of another person', () => {
     const files = [{ path: '.xe/a.md', additions: 3, deletions: 1 }, { path: 'src/a.ts', additions: 10, deletions: 0 }];
     expect(buildQueue([pr({ files })], ctx(), none).rows[0]?.detail).toMatchObject({ lines: 14, xeLines: 4 });
@@ -271,9 +279,11 @@ describe('order and rows', () => {
     expect(rows[past.number]?.latest).toBeFalsy();
     expect(rows[none1.number]?.latest).toBeFalsy();
   });
-  // @req FR:reactor/queue/groups.live.server
-  // @req FR:reactor/queue/groups.live.steps
-  // @req FR:reactor/queue/overlay.fields.words
+  /**
+   * @req FR:reactor/queue/groups.live.server
+   * @req FR:reactor/queue/groups.live.steps
+   * @req FR:reactor/queue/overlay.fields.words
+   */
   it('carries live steps and a server, each step cut to 9 words', () => {
     const p = pr({ labels: ['Needs: Live test'] });
     const long = 'one two three four five six seven eight nine ten eleven';

@@ -68,6 +68,17 @@ describe('focus route', () => {
     await page.queue();
     expect(page.focusRepos!()).toEqual(['Org-A/Spec_Repo', 'o/tool']);
   });
+  // @req FR:reactor/app/host.release
+  // @req FR:reactor/app/host.release.@http
+  it('serves the release repos as a JSON list', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rx-'));
+    const actions = createActions({ file: join(dir, 'a.json'), releaseRepos: () => ['o/rel'] });
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { actions } });
+    const res = await fetch(url(host, '/api/release'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(['o/rel']);
+    expect((await fetch(url(host, '/api/release'), { method: 'POST' })).status).toBe(405);
+  });
   // @req FR:reactor/app/host.focus.@http
   it('rejects a foreign Host header', async () => {
     host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0 });
@@ -83,19 +94,23 @@ describe('host', () => {
     host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, staticDir: dir });
     const policy = (await fetch(url(host, '/'))).headers.get('content-security-policy');
     expect(policy).toBe(CSP);
-    // @req FR:reactor/app/host.csp.own
-    // @req FR:reactor/app/host.csp.fonts
-    // @req FR:reactor/app/host.csp.styles
-    // @req FR:reactor/app/host.csp.other
+    /**
+     * @req FR:reactor/app/host.csp.own
+     * @req FR:reactor/app/host.csp.fonts
+     * @req FR:reactor/app/host.csp.styles
+     * @req FR:reactor/app/host.csp.other
+     */
     expect(CSP).toBe("default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'");
     // @req FR:reactor/app/host.csp.scripts
     expect(CSP).not.toMatch(/script-src|unsafe-eval/);
     expect(policy).toContain("default-src 'self'");
     expect(policy).toContain("font-src 'self' data:");
   });
-  // @req FR:reactor/queue-feed/private.loopback
-  // @req FR:reactor/queue-feed/fresh.@http
-  // @req FR:reactor/queue-feed/fresh.@http.queue
+  /**
+   * @req FR:reactor/queue-feed/private.loopback
+   * @req FR:reactor/queue-feed/fresh.@http
+   * @req FR:reactor/queue-feed/fresh.@http.queue
+   */
   it('listens on the loopback address only', async () => {
     const h = await start();
     expect((h.server.address() as AddressInfo).address).toBe('127.0.0.1');

@@ -9,10 +9,12 @@ const full: Record<Platform, NodeJS.ProcessEnv> = {
 };
 
 describe('installers', () => {
-  // @req FR:reactor/app/install.@installer
-  // @req FR:reactor/app/install.@installer.mac
-  // @req FR:reactor/app/install.@installer.windows
-  // @req FR:reactor/app/install.@installer.linux
+  /**
+   * @req FR:reactor/app/install.@installer
+   * @req FR:reactor/app/install.@installer.mac
+   * @req FR:reactor/app/install.@installer.windows
+   * @req FR:reactor/app/install.@installer.linux
+   */
   it('builds a dmg, an NSIS installer, and a Linux package', () => {
     const c = builderConfig({});
     expect(c.mac?.target).toContain('dmg');

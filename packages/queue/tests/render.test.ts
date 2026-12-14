@@ -5,11 +5,13 @@ import { ctx, pr } from './helpers';
 
 
 describe('renderMd', () => {
-  // @req FR:reactor/queue/list.md
-  // @req FR:reactor/queue/list.md.table
-  // @req FR:reactor/queue/list.md.footer.live
-  // @req FR:reactor/queue/list.md.footer.stalled
-  // @req FR:reactor/queue/list.md.footer.hidden
+  /**
+   * @req FR:reactor/queue/list.md
+   * @req FR:reactor/queue/list.md.table
+   * @req FR:reactor/queue/list.md.footer.live
+   * @req FR:reactor/queue/list.md.footer.stalled
+   * @req FR:reactor/queue/list.md.footer.hidden
+   */
   it('prints one table with linked PRs, then the footer', () => {
     const p = pr({ title: 'Add the very long feature title here' });
     const md = renderMd(buildQueue([p], ctx()));

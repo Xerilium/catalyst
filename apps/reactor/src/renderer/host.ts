@@ -38,6 +38,7 @@ declare global { interface Window { reactor?: Bridge } }
  * @req FR:reactor/app/host.bridge.open
  * @req FR:reactor/app/host.bridge.state
  * @req FR:reactor/app/host.focus
+ * @req FR:reactor/app/host.release
  * @req FR:reactor/board-page/$queue-host
  * @req FR:reactor/actions/set.@http
  * @req FR:reactor/actions/comment.@http

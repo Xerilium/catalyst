@@ -30,10 +30,12 @@ describe('shell policy', () => {
     expect(badgeOf('PR board')).toBe(0);
     expect(badgeOf('Reactor (4)')).toBe(4);
   });
-  // @req FR:reactor/app/host.isolation
-  // @req FR:reactor/app/host.isolation.context
-  // @req FR:reactor/app/host.isolation.node
-  // @req FR:reactor/app/host.isolation.sandbox
+  /**
+   * @req FR:reactor/app/host.isolation
+   * @req FR:reactor/app/host.isolation.context
+   * @req FR:reactor/app/host.isolation.node
+   * @req FR:reactor/app/host.isolation.sandbox
+   */
   it('locks the window down', () => {
     expect(windowPrefs('/p/preload.cjs')).toMatchObject({ contextIsolation: true, nodeIntegration: false, sandbox: true, preload: '/p/preload.cjs' });
   });

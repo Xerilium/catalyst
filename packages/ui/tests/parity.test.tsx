@@ -45,10 +45,12 @@ beforeEach(() => wide(1440));
 afterEach(() => { vi.useRealTimers(); });
 
 describe('rows', () => {
-  // @req FR:reactor/board-page/open.rows.agent.tip
-  // @req FR:reactor/board-page/open.rows.agent.open
-  // @req FR:reactor/board-page/open.rows.emoji.tip
-  // @req FR:reactor/board-page/look.names
+  /**
+   * @req FR:reactor/board-page/open.rows.agent.tip
+   * @req FR:reactor/board-page/open.rows.agent.open
+   * @req FR:reactor/board-page/open.rows.emoji.tip
+   * @req FR:reactor/board-page/look.names
+   */
   it('names the emoji cells and opens the session outside the pane', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows: [mk(1, 'approval', { agent: 'claude://session/1', agentTitle: 'Reactor MVP', emoji: '🧊' })] }));
@@ -81,12 +83,14 @@ describe('rows', () => {
     expect(rowOf(2).querySelector('[data-cell=subject]')).toHaveTextContent(/^Subject 2$/);
     expect(rowOf(2)).not.toHaveAttribute('data-draft');
   });
-  // @req FR:reactor/board-page/open.rows.extras
-  // @req FR:reactor/board-page/open.rows.extras.age
-  // @req FR:reactor/board-page/open.rows.extras.eta
-  // @req FR:reactor/board-page/open.rows.extras.ask
-  // @req FR:reactor/board-page/open.rows.extras.milestone
-  // @req FR:reactor/board-page/open.rows.extras.ignored
+  /**
+   * @req FR:reactor/board-page/open.rows.extras
+   * @req FR:reactor/board-page/open.rows.extras.age
+   * @req FR:reactor/board-page/open.rows.extras.eta
+   * @req FR:reactor/board-page/open.rows.extras.ask
+   * @req FR:reactor/board-page/open.rows.extras.milestone
+   * @req FR:reactor/board-page/open.rows.extras.ignored
+   */
   it('shows the extras in the order of the spec, with the tooltips', async () => {
     const user = userEvent.setup();
     const r = await show(rig({
@@ -141,10 +145,12 @@ describe('rows', () => {
 
 describe('details', () => {
   const open = async (r: ReturnType<typeof rig>, n: number) => { await userEvent.setup().click(within(rowOf(n)).getByRole('button', { name: 'Toggle details' })); return rowOf(n); };
-  // @req FR:reactor/board-page/details.content
-  // @req FR:reactor/board-page/details.grid
-  // @req FR:reactor/board-page/details.label
-  // @req FR:reactor/board-page/details.status
+  /**
+   * @req FR:reactor/board-page/details.content
+   * @req FR:reactor/board-page/details.grid
+   * @req FR:reactor/board-page/details.label
+   * @req FR:reactor/board-page/details.status
+   */
   it('lays fields out as label and value in order, with the Status list starting with the author', async () => {
     const r = await show(rig({ rows: [mk(1, 'decision', { context: 'Ctx', problem: 'Prob', proposal: 'Prop', why: 'Because', steps: ['One.', 'Two.'], author: 'rpatel', draft: true, items: ['Unposted: a'] })] }));
     const li = await open(r, 1);
@@ -167,9 +173,11 @@ describe('details', () => {
     const li = await open(r, 1);
     expect(li.querySelector('.rx-kv')).toHaveTextContent('ActionApprove: you approve for me · set 2h ago');
   });
-  // @req FR:reactor/board-page/details.format
-  // @req FR:reactor/board-page/details.recommend
-  // @req FR:reactor/board-page/details.code
+  /**
+   * @req FR:reactor/board-page/details.format
+   * @req FR:reactor/board-page/details.recommend
+   * @req FR:reactor/board-page/details.code
+   */
   it('puts options on their own lines, the Recommend line in bold apart, and backticks as code', async () => {
     const r = await show(rig({ rows: [mk(1, 'decision', { proposal: '(a) One file (b) A database. Recommend (a): keep `actions.json`.' })] }));
     const li = await open(r, 1);
@@ -198,11 +206,13 @@ describe('details', () => {
 
 describe('filters', () => {
   const rows = [mk(1, 'approval'), mk(2, 'paused'), mk(3, 'autopilot'), mk(4, 'sweep'), mk(5, 'waiting')];
-  // @req FR:reactor/board-page/filter.needs
-  // @req FR:reactor/board-page/filter.needs.groups
-  // @req FR:reactor/board-page/filter.needs.tip
-  // @req FR:reactor/board-page/filter.needs.state
-  // @req FR:reactor/board-page/filter.needs.keep
+  /**
+   * @req FR:reactor/board-page/filter.needs
+   * @req FR:reactor/board-page/filter.needs.groups
+   * @req FR:reactor/board-page/filter.needs.tip
+   * @req FR:reactor/board-page/filter.needs.state
+   * @req FR:reactor/board-page/filter.needs.keep
+   */
   it('shows a Needs me toggle first, filters to the Needs me groups, toggles off, and saves', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, state: { open: { approval: true, paused: true, autopilot: true, sweep: true, waiting: true } } }));
@@ -237,9 +247,11 @@ describe('filters', () => {
     await user.type(screen.getByRole('searchbox'), 'nothing like this');
     expect(screen.getByText('No PRs match.')).toBeInTheDocument();
   });
-  // @req FR:reactor/board-page/filter.milestone.menu.zero
-  // @req FR:reactor/board-page/filter.milestone.menu.stay
-  // @req FR:reactor/board-page/filter.milestone.latest.tip
+  /**
+   * @req FR:reactor/board-page/filter.milestone.menu.zero
+   * @req FR:reactor/board-page/filter.milestone.menu.stay
+   * @req FR:reactor/board-page/filter.milestone.latest.tip
+   */
   it('dims a zero-count milestone in the menu, keeps the menu open on a pick, and ends the Latest tip with the no-milestone line', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval', { milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }), mk(2, 'approval', { milestone: { name: 'v2' } }, { repo: 'acme/other' })] }));
@@ -273,11 +285,13 @@ describe('banner', () => {
     await show(rig({ rows: [mk(1, 'approval')] }));
     expect(screen.queryByRole('status', { name: 'Banners' })).toBeNull();
   });
-  // @req FR:reactor/board-page/banner.show.place
-  // @req FR:reactor/board-page/banner.show.role
-  // @req FR:reactor/board-page/banner.line
-  // @req FR:reactor/board-page/banner.severity
-  // @req FR:reactor/board-page/banner.severity.color
+  /**
+   * @req FR:reactor/board-page/banner.show.place
+   * @req FR:reactor/board-page/banner.show.role
+   * @req FR:reactor/board-page/banner.line
+   * @req FR:reactor/board-page/banner.severity
+   * @req FR:reactor/board-page/banner.severity.color
+   */
   it('shows one status line with the first title and the rest as a count, between the header and the subtitle', async () => {
     const { container } = render(<QueuePage host={rig({ rows: [mk(1, 'approval')], banners }).h} now={() => NOW} />);
     const bn = await screen.findByRole('status', { name: 'Banners' });
@@ -286,10 +300,12 @@ describe('banner', () => {
     const order = [...container.querySelectorAll('.rx-head, .rx-bn, .rx-sub, .rx-top')].map((e) => e.className.split(' ')[0]);
     expect(order).toEqual(['rx-head', 'rx-bn', 'rx-sub', 'rx-top']);
   });
-  // @req FR:reactor/board-page/banner.toggle
-  // @req FR:reactor/board-page/banner.toggle.aria
-  // @req FR:reactor/board-page/banner.body
-  // @req FR:reactor/board-page/banner.body.link
+  /**
+   * @req FR:reactor/board-page/banner.toggle
+   * @req FR:reactor/board-page/banner.toggle.aria
+   * @req FR:reactor/board-page/banner.body
+   * @req FR:reactor/board-page/banner.body.link
+   */
   it('opens the body on a click, Enter, or Space, with each banner, its details, and the affected PR links', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows: [mk(1, 'approval')], banners }));
@@ -312,9 +328,11 @@ describe('banner', () => {
 describe('marks', () => {
   const rows = [mk(1, 'approval')];
   const pickAction = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp) => { await user.click(trigger(n)); await user.click(screen.getByRole('menuitem', { name })); };
-  // @req FR:reactor/board-page/act.mark
-  // @req FR:reactor/board-page/act.mark.text
-  // @req FR:reactor/board-page/act.mark.live
+  /**
+   * @req FR:reactor/board-page/act.mark
+   * @req FR:reactor/board-page/act.mark.text
+   * @req FR:reactor/board-page/act.mark.live
+   */
   it('confirms a mark in a status line, and adds until Monday for Snooze', async () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
@@ -436,9 +454,11 @@ describe('drafts', () => {
 });
 
 describe('viewed', () => {
-  // @req FR:reactor/board-page/read.viewed
-  // @req FR:reactor/board-page/read.viewed.keep
-  // @req FR:reactor/board-page/read.viewed.dot
+  /**
+   * @req FR:reactor/board-page/read.viewed
+   * @req FR:reactor/board-page/read.viewed.keep
+   * @req FR:reactor/board-page/read.viewed.dot
+   */
   it('mutes the number of a loaded PR, saves the view, and shows a dot once the PR updates', async () => {
     const user = userEvent.setup();
     const rows = [mk(1, 'approval', { updatedAt: hoursAgo(5) }), mk(2, 'approval', { updatedAt: hoursAgo(1) })];
@@ -453,9 +473,11 @@ describe('viewed', () => {
 
 describe('footer', () => {
   const rows = [mk(1, 'approval', { milestone: { name: 'v1' } }), mk(2, 'approval', {}, { repo: 'acme/zed', project: 'Other' })];
-  // @req FR:reactor/board-page/open.footer.repos
-  // @req FR:reactor/board-page/open.footer.repos.open
-  // @req FR:reactor/board-page/read.links
+  /**
+   * @req FR:reactor/board-page/open.footer.repos
+   * @req FR:reactor/board-page/open.footer.repos.open
+   * @req FR:reactor/board-page/read.links
+   */
   it('shows the repo links by project and opens each in the pane', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, pane: true }));
@@ -501,21 +523,23 @@ describe('keys', () => {
     await user.keyboard('{ArrowUp}');
     expect(focused()).toBe('acme/app#1');
   });
-  // @req FR:reactor/board-page/keys.rows.ring
-  // @req FR:reactor/board-page/read.active.look
-  // @req FR:reactor/board-page/look.rows
-  // @req FR:reactor/board-page/look.type
-  // @req FR:reactor/board-page/look.type.min
-  // @req FR:reactor/board-page/look.width
-  // @req FR:reactor/board-page/look.chevron
-  // @req FR:reactor/board-page/look.header
-  // @req FR:reactor/board-page/details.grid.narrow
-  // @req FR:reactor/board-page/look.rows.narrow
-  // @req FR:reactor/board-page/details.grid.rule
-  // @req FR:reactor/board-page/filter.counts.zero
-  // @req FR:reactor/board-page/act.select.shape.dim
-  // @req FR:reactor/board-page/act.select.shape.target
-  // @req FR:reactor/board-page/look.palette
+  /**
+   * @req FR:reactor/board-page/keys.rows.ring
+   * @req FR:reactor/board-page/read.active.look
+   * @req FR:reactor/board-page/look.rows
+   * @req FR:reactor/board-page/look.type
+   * @req FR:reactor/board-page/look.type.min
+   * @req FR:reactor/board-page/look.width
+   * @req FR:reactor/board-page/look.chevron
+   * @req FR:reactor/board-page/look.header
+   * @req FR:reactor/board-page/details.grid.narrow
+   * @req FR:reactor/board-page/look.rows.narrow
+   * @req FR:reactor/board-page/details.grid.rule
+   * @req FR:reactor/board-page/filter.counts.zero
+   * @req FR:reactor/board-page/act.select.shape.dim
+   * @req FR:reactor/board-page/act.select.shape.target
+   * @req FR:reactor/board-page/look.palette
+   */
   it('styles the row ring, the active bar, type sizes, width, header height, chevron, and zero chips as the spec says', async () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(`${__dirname}/../src/page.css`, 'utf8');
@@ -533,9 +557,11 @@ describe('keys', () => {
     for (const m of css.matchAll(/font-size: (\d+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(11);
     expect(css).not.toMatch(/\.rx-chip\[data-zero\][^}]*opacity/);
   });
-  // @req FR:reactor/board-page/keys.open
-  // @req FR:reactor/board-page/read.click.focus
-  // @req FR:reactor/board-page/keys.open.external
+  /**
+   * @req FR:reactor/board-page/keys.open
+   * @req FR:reactor/board-page/read.click.focus
+   * @req FR:reactor/board-page/keys.open.external
+   */
   it('loads the PR on Enter and keeps the focus on the board, and opens the default browser on o', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, pane: true }));
@@ -546,9 +572,11 @@ describe('keys', () => {
     await user.keyboard('o');
     expect(r.h.open).toHaveBeenLastCalledWith('https://github.com/acme/app/pull/1', { external: true });
   });
-  // @req FR:reactor/board-page/keys.details
-  // @req FR:reactor/board-page/keys.details.close
-  // @req FR:reactor/board-page/keys.details.toggle
+  /**
+   * @req FR:reactor/board-page/keys.details
+   * @req FR:reactor/board-page/keys.details.close
+   * @req FR:reactor/board-page/keys.details.toggle
+   */
   it('opens details on Space or Right, closes them on Left, and toggles on Space', async () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
@@ -561,9 +589,11 @@ describe('keys', () => {
     await user.keyboard('{ArrowLeft}');
     expect(screen.queryByText('W1')).toBeNull();
   });
-  // @req FR:reactor/board-page/keys.action
-  // @req FR:reactor/board-page/keys.comment
-  // @req FR:reactor/board-page/keys.names
+  /**
+   * @req FR:reactor/board-page/keys.action
+   * @req FR:reactor/board-page/keys.comment
+   * @req FR:reactor/board-page/keys.names
+   */
   it('opens the action menu on a, with the key beside Comment, and the comment box on c', async () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
@@ -611,11 +641,13 @@ describe('keys', () => {
     await user.keyboard('j');
     expect(scroll).toHaveBeenCalled();
   });
-  // @req FR:reactor/board-page/keys.help
-  // @req FR:reactor/board-page/keys.help.size
-  // @req FR:reactor/board-page/keys.help.close
-  // @req FR:reactor/board-page/keys.help.layer
-  // @req FR:reactor/board-page/read.layer
+  /**
+   * @req FR:reactor/board-page/keys.help
+   * @req FR:reactor/board-page/keys.help.size
+   * @req FR:reactor/board-page/keys.help.close
+   * @req FR:reactor/board-page/keys.help.layer
+   * @req FR:reactor/board-page/read.layer
+   */
   it('opens a cheat sheet on ?, hides the pane while it is open, and returns the focus to the row on Esc', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, pane: true, state: { pane: { open: true, url: 'https://github.com/acme/app/pull/1' } } }));

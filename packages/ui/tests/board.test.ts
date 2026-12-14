@@ -55,11 +55,13 @@ describe('board logic', () => {
     expect(visible([row(1, { latest: true }), row(2)], { ...none, milestones: [LATEST] }).map((r) => r.number)).toEqual([1]);
   });
 
-  // @req FR:reactor/board-page/filter.repo.group
-  // @req FR:reactor/board-page/filter.repo.sort
-  // @req FR:reactor/board-page/filter.counts
-  // @req FR:reactor/board-page/filter.counts.order
-  // @req FR:reactor/board-page/filter.counts.zero
+  /**
+   * @req FR:reactor/board-page/filter.repo.group
+   * @req FR:reactor/board-page/filter.repo.sort
+   * @req FR:reactor/board-page/filter.counts
+   * @req FR:reactor/board-page/filter.counts.order
+   * @req FR:reactor/board-page/filter.counts.zero
+   */
   it('groups repo chips by project, sorts by unfiltered count, counts under the other filters', () => {
     const rows = [row(1), row(2), row(3, { repo: 'a/s' }), row(4, { repo: 'b/t', project: 'Q' }), row(5, { repo: 'a/s', ms: { name: 'v1' } })];
     const sel = { repos: [], milestones: [NONE], search: '' };
@@ -142,10 +144,12 @@ describe('board parity logic', () => {
     expect(names([])).toEqual(['o/alpha', 'o/beta', 'o/gamma']);
     expect(names(['gamma', 'beta'])).toEqual(['o/gamma', 'o/beta', 'o/alpha']);
   });
-  // @req FR:reactor/board-page/open.footer.repos
-  // @req FR:reactor/board-page/open.footer.repos.sort
-  // @req FR:reactor/board-page/open.footer.repos.link
-  // @req FR:reactor/board-page/open.footer.repos.wide
+  /**
+   * @req FR:reactor/board-page/open.footer.repos
+   * @req FR:reactor/board-page/open.footer.repos.sort
+   * @req FR:reactor/board-page/open.footer.repos.link
+   * @req FR:reactor/board-page/open.footer.repos.wide
+   */
   it('lists repo names by project, alphabetical, linked to the open PR list, wide above 8 repos', () => {
     const rows = [row(1, { repo: 'o/zed', project: 'B' }), row(2, { repo: 'o/Alpha', project: 'A' }), row(3, { repo: 'o/beta', project: 'A' }), ...Array.from({ length: 9 }, (_, i) => row(10 + i, { repo: `o/many${i}`, project: 'W' }))];
     const cols = footerColumns(rows, ['A', 'B', 'W']);

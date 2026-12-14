@@ -24,9 +24,11 @@ describe('store status', () => {
 });
 
 describe('store', () => {
-  // @req FR:reactor/queue-feed/fresh.limit
-  // @req FR:reactor/queue-feed/fresh.limit.hold
-  // @req FR:reactor/queue-feed/fresh.limit.time
+  /**
+   * @req FR:reactor/queue-feed/fresh.limit
+   * @req FR:reactor/queue-feed/fresh.limit.hold
+   * @req FR:reactor/queue-feed/fresh.limit.time
+   */
   it('on a rate limit keeps the last list with the reset time and does not read again before it', async () => {
     const c = clock();
     let reads = 0;

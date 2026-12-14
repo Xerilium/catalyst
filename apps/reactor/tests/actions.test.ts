@@ -29,10 +29,12 @@ describe('nextMonday', () => {
 });
 
 describe('actions store', () => {
-  // @req FR:reactor/actions/set.input
-  // @req FR:reactor/actions/$pr-action
-  // @req FR:reactor/actions/set.one
-  // @req FR:reactor/actions/set.store
+  /**
+   * @req FR:reactor/actions/set.input
+   * @req FR:reactor/actions/$pr-action
+   * @req FR:reactor/actions/set.one
+   * @req FR:reactor/actions/set.store
+   */
   it('keeps one action per PR and saves it to the file', () => {
     const { a, file } = make();
     a.setAction('o/r#1', { kind: 'review' });
@@ -135,9 +137,11 @@ describe('run', () => {
     await expect(a.run(['o/r#1'])).rejects.toMatchObject({ detail: { pending: ['o/r#2'] } });
     expect(calls).toEqual([]);
   });
-  // @req FR:reactor/actions/run.execute
-  // @req FR:reactor/actions/run.clear
-  // @req FR:reactor/actions/run.checkout
+  /**
+   * @req FR:reactor/actions/run.execute
+   * @req FR:reactor/actions/run.clear
+   * @req FR:reactor/actions/run.checkout
+   */
   it('runs the CLI in the repo checkout and clears a done action', async () => {
     const { a, calls, root } = rig();
     a.setAction('o/r#7', { kind: 'review' });
@@ -220,10 +224,12 @@ describe('routes', () => {
     return { u, runs, rebuilds: () => rebuilds, dir };
   };
   const put = (url: string, body: unknown) => fetch(url, { method: 'PUT', body: JSON.stringify(body) });
-  // @req FR:reactor/actions/set.@http
-  // @req FR:reactor/actions/set.@http.list
-  // @req FR:reactor/actions/set.@http.put
-  // @req FR:reactor/actions/set.@http.clear
+  /**
+   * @req FR:reactor/actions/set.@http
+   * @req FR:reactor/actions/set.@http.list
+   * @req FR:reactor/actions/set.@http.put
+   * @req FR:reactor/actions/set.@http.clear
+   */
   it('lists, puts, and clears an action and rebuilds the queue each time', async () => {
     const { u, rebuilds } = await start();
     expect((await put(u('/api/actions/o/r/5'), { kind: 'snooze' })).status).toBe(200);
@@ -280,9 +286,11 @@ describe('routes', () => {
     expect(r.status).toBe(409);
     expect((await put(u('/api/actions/o/rel/5'), { kind: 'blocker' })).status).toBe(200);
   });
-  // @req FR:reactor/queue-feed/banners
-  // @req FR:reactor/queue-feed/banners.@http
-  // @req FR:reactor/queue-feed/banners.store
+  /**
+   * @req FR:reactor/queue-feed/banners
+   * @req FR:reactor/queue-feed/banners.@http
+   * @req FR:reactor/queue-feed/banners.store
+   */
   it('serves the banners of the file on each request', async () => {
     const { u, dir } = await start();
     expect(await (await fetch(u('/api/banners'))).json()).toEqual([]);
@@ -296,9 +304,11 @@ describe('routes', () => {
     const { u } = await start();
     expect((await fetch(u('/api/actions'), { headers: { Origin: 'http://evil.test' } })).status).toBe(403);
   });
-  // @req FR:reactor/queue-feed/fresh.@http.state
-  // @req FR:reactor/queue-feed/fresh.@http.state.store
-  // @req FR:reactor/queue-feed/fresh.@http.state.shape
+  /**
+   * @req FR:reactor/queue-feed/fresh.@http.state
+   * @req FR:reactor/queue-feed/fresh.@http.state.store
+   * @req FR:reactor/queue-feed/fresh.@http.state.shape
+   */
   it('saves and returns the page state, and answers {} when it is missing or not an object', async () => {
     const { u, dir } = await start();
     expect(await (await fetch(u('/api/state'))).json()).toEqual({});
