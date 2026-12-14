@@ -35,6 +35,13 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.@http.state** (P1): `GET /api/state` and `PUT /api/state`, the page state of `FR:reactor/board-page/keep.save` as one JSON object
     - **FR:fresh.@http.state.store** (P1): Host MUST save the state to a file in the user's Catalyst folder, atomically
     - **FR:fresh.@http.state.shape** (P2): Host MUST answer an empty object when the saved file is missing or not an object
+- **FR:banners** (P2): Host MUST serve banners that the owner or an agent writes to a file
+  - **FR:banners.@http** (P2): Interface: `GET /api/banners`, answers an array of banners (@req FR:$banner)
+  - **FR:banners.store** (P2): Host MUST read `banners.json` from the user's Catalyst folder on each request
+  - **FR:banners.empty** (P2): Host MUST answer an empty array when the file is missing or not an array
+  - **FR:banners.shape** (P3): Host MUST ignore an entry that has no title or severity
+- **FR:sessions** (P3): Host MAY match open Claude sessions to PRs by PR number and checkout folder, and give them to the queue
+  - **FR:sessions.skip** (P3): Host MUST skip archived sessions
 - **FR:fresh.output** (P1): `GET /api/queue` answers with the queue (@req FR:reactor/queue/$queue-list)
 - **FR:fresh.cache** (P1): Host MUST answer from the last good queue and refresh it in the background
   - **FR:fresh.cache.stale** (P2): Host MUST refresh in the background only when the queue is older than 60 seconds
@@ -71,7 +78,11 @@ Project Maintainer needs the host to reach GitHub on their sign-in so that nothi
 
 ## Data Model
 
-None
+- **FR:$banner** (P2): **`Banner`** — One problem that touches many PRs.
+  - `sev` (string) — `critical`, `warning`, or `info`
+  - `title` (string) — One line
+  - `detail` (string[]) — Paragraphs
+  - `prs` (string[]) — Affected `owner/repo#n` keys
 
 ## Architecture Constraints
 
