@@ -1,7 +1,8 @@
 /* The shell sets the type families through Genesis values: body in Inter, headings in Space Grotesk.
    The fonts load from the app bundle (see fonts.ts). */
-:root {
+html:root {
   --gen-type-family: 'Inter', 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  --gen-type-title1-family: 'Space Grotesk', var(--gen-type-family);
   --gen-type-title2-family: 'Space Grotesk', var(--gen-type-family);
   --gen-type-subtitle2-family: 'Space Grotesk', var(--gen-type-family);
 }
