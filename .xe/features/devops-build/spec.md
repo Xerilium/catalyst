@@ -25,7 +25,7 @@ Maintainer needs one command to produce the publishable package so that local ru
 - **FR:build.deps** (P1): Build MUST stop before any other step when dependencies are not installed
   - Example: a fresh worktree.
   - **FR:build.deps.instruction** (P1): Build MUST tell the user to run `pnpm install --frozen-lockfile`
-  - **FR:build.deps.non-interactive** (P1): That install MUST run without a TTY, even when `node_modules` is stale
+  - **FR:build.deps.non-interactive** (P1): The repo pnpm config MUST let `pnpm install --frozen-lockfile` purge a stale `node_modules` without a TTY
 - **FR:build.clean** (P1): Build MUST remove the previous output before building
 - **FR:build.generate** (P1): Build MUST regenerate the registries, loader catalog, and playbook schema from source, and validate action conventions, before packing
 - **FR:build.compile** (P1): Build MUST compile TypeScript and resolve path aliases into `dist/`
