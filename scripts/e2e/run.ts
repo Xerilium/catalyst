@@ -52,7 +52,8 @@ function skipReason(s: string): string {
   if (LOCAL && GH_SKILLS.includes(s)) {return 'no GitHub token: set E2E_GH_TOKEN';}
   return '';
 }
-const OWNER = LOCAL ? 'local' : (opt('owner') ?? spawnSync('gh', ['api', 'user', '-q', '.login'], { encoding: 'utf8' }).stdout.trim());
+// --plan never touches GitHub. Elsewhere, a missing gh leaves stdout undefined, so never call .trim() on it directly.
+const OWNER = LOCAL ? 'local' : (opt('owner') ?? (PLAN ? 'plan' : (spawnSync('gh', ['api', 'user', '-q', '.login'], { encoding: 'utf8' }).stdout ?? '').trim()));
 const REPO = `catalyst-e2e-${Date.now().toString(36)}`;
 const SLUG = `${OWNER}/${REPO}`;
 const OUT = path.resolve(opt('out', path.join(ROOT, 'e2e-results'))!);
