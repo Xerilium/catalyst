@@ -23,7 +23,7 @@ Project Maintainer needs one ordered list of every PR in scope, grouped by what 
 
 - **FR:list.@cli** (P2): Interface: `catalyst-queue queue [--json] [--md] [--config <file>]`, the library's own bin; `--config` reads policy keys from the file instead of Genesis config
   - **FR:list.@cli.config** (P2): Command MUST exit 2 with usage when `--config` has no file after it
-- **FR:list.input** (P1): Queue MUST take the owner's saved actions and comments (@req FR:reactor/actions/$pr-action) with the facts, and apply them in the groups
+- **FR:list.input** (P1): Saved actions and comments (@req FR:reactor/actions/$pr-action) — the owner's marks, taken with the facts and applied in the groups
 - **FR:list.group** (P1): Queue MUST give each row exactly one group
   > - @req FR:groups.first
 - **FR:list.action** (P1): Queue MUST give each row exactly one action
