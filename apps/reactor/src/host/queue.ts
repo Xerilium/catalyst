@@ -9,6 +9,7 @@ import type { Action, QueueList, ReadStep, SavedActions } from '@xerilium/cataly
 import { actionsFile, createActions, type Actions } from './actions';
 import { ACTION_WORD } from '@xerilium/catalyst-queue/strings';
 import { plainError } from './plain';
+import { readSessions, sessionsFile, withSessions } from './sessions';
 import { createStore, type Store } from './store';
 
 /**
@@ -38,7 +39,7 @@ export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env
   const io = { etags: new Map(), fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   return async (onStep) => {
     const file = policyFile(env, appDir);
-    try { return (await readQueue(io, loadPolicy(file, io), onStep, saved?.())).list; } catch (e) { throw plainError(e, file); }
+    try { return withSessions((await readQueue(io, loadPolicy(file, io), onStep, saved?.())).list, readSessions(sessionsFile(env)), env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || join(homedir(), 'dev')); } catch (e) { throw plainError(e, file); }
   };
 }
 

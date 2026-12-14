@@ -3,7 +3,7 @@
  */
 import { app, BrowserWindow, WebContentsView, session } from 'electron';
 import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/catalyst-ui';
-import { PANE_PARTITION, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress } from './pane';
+import { MAX_HOSTS, PANE_PARTITION, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress } from './pane';
 
 const ZOOM_STEP = 0.5;
 /** Keys the page keeps for the pane: it gets them back, so one key map serves both. */
@@ -12,14 +12,16 @@ const FORWARDED = (i: { key: string; meta: boolean; control: boolean }) => i.key
 /**
  * Locks the pane's session down: no permission, no download, and no insecure or off-site frame.
  * @req FR:reactor/app/pane.secure.permissions
+ * @req FR:reactor/app/pane.secure.auth
+ * @req FR:reactor/app/pane.secure.auth.keep
  * @req FR:reactor/app/pane.secure.sub
  */
-function lockSession() {
+function lockSession(extra: ReadonlySet<string>) {
   const ses = session.fromPartition(PANE_PARTITION);
   ses.setPermissionRequestHandler((_wc, _p, done) => done(false));
   ses.setPermissionCheckHandler(() => false);
   ses.on('will-download', (e) => e.preventDefault());
-  ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !paneRequestAllowed(d.url, d.resourceType ?? '') }));
+  ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !paneRequestAllowed(d.url, d.resourceType ?? '', extra) }));
   return ses;
 }
 
@@ -38,7 +40,10 @@ function lockSession() {
  * @req FR:reactor/app/host.bridge.pane
  */
 export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
-  const ses = lockSession();
+  // The sign-in hosts the owner confirmed. The page sends the kept ones again at launch.
+  const extra = new Set<string>();
+  let blocked = '';
+  const ses = lockSession(extra);
   let view: WebContentsView | null = null;
   let notice: PaneNotice | undefined;
   let zoom = 0;
@@ -56,8 +61,9 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     win.contentView.addChildView(view);
     const wc = view.webContents;
     const guard = (e: { preventDefault(): void }, url: string) => {
-      if (paneNavAllowed(url)) return;
+      if (paneNavAllowed(url, extra)) return;
       e.preventDefault();
+      blocked = url;
       let host = '';
       try { host = new URL(url).host; } catch { /* not an address */ }
       notice = { kind: 'blocked', host: host || url.slice(0, 40) };
@@ -66,7 +72,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     wc.on('will-navigate', (d) => guard(d, d.url));
     wc.on('will-redirect', (d) => guard(d, d.url));
     wc.on('will-frame-navigate', (d) => guard(d, d.url));
-    wc.setWindowOpenHandler(({ url }) => { if (paneWindowOpen(url) === 'pane') void wc.loadURL(url); return { action: 'deny' }; });
+    wc.setWindowOpenHandler(({ url }) => { if (paneWindowOpen(url, extra) === 'pane') void wc.loadURL(url); return { action: 'deny' }; });
     wc.on('did-start-loading', () => { notice = undefined; emit(); });
     wc.on('did-navigate', () => { notice = noticeFor(wc.getURL()) ?? notice; emit(); });
     for (const ev of ['did-stop-loading', 'did-navigate-in-page', 'page-title-updated'] as const) wc.on(ev as 'did-stop-loading', emit);
@@ -96,6 +102,12 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
         const v = ensure();
         v.setBounds(c.bounds);
         v.setVisible(true);
+        return;
+      }
+      if (c.type === 'allow') {
+        if (extra.size < MAX_HOSTS) extra.add(c.host);
+        // The blocked address loads once its host is allowed.
+        try { if (view && blocked && new URL(blocked).hostname === c.host) { const u = blocked; blocked = ''; notice = undefined; void view.webContents.loadURL(u).catch(() => undefined); } } catch { /* not an address */ }
         return;
       }
       if (!view) return;

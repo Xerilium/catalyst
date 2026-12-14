@@ -82,6 +82,11 @@ describe('groups', () => {
       '🤖 Autopilot · needs sweep', '🤖 Autopilot · in progress', '⏸️ Paused', '✍️ Pending changes', '⌛ Waiting on others', '❓ Does not fit a group',
     ]);
   });
+  // @req FR:reactor/queue/groups.autopilot-review.title
+  it('never words the Autopilot in progress group as needs review', () => {
+    expect(groupTitle('autopilot-review')).not.toMatch(/needs review/i);
+    expect(groupTitle('autopilot-review')).toBe('🤖 Autopilot · in progress');
+  });
   // @req FR:reactor/board-page/open.groups.none
   // @req FR:reactor/board-page/open.groups.title.style
   it('shows a group with its title and a muted count, and no description', async () => {

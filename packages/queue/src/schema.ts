@@ -84,7 +84,8 @@ export interface PageState { open?: Record<string, boolean>; details?: Record<st
   drafts?: Record<string, string>;
   /** Update time (ISO 8601) of each PR when the page loaded it, by `owner/repo#n`. @req FR:reactor/board-page/read.viewed.keep */
   viewed?: Record<string, string>;
-  pane?: { open?: boolean; width?: number; url?: string } }
+  /** The pane state; `hosts` are the extra sign-in hosts the owner confirmed. @req FR:reactor/app/pane.secure.auth.keep */
+  pane?: { open?: boolean; width?: number; url?: string; hosts?: string[] } }
 
 export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean }
 export interface PrComment { author: string; body: string; url?: string; at?: string }

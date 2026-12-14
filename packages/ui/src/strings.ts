@@ -153,6 +153,7 @@ export const EN = {
   paneStale: 'This PR is no longer in the list.',
   paneRetry: 'Retry',
   paneBrowser: 'Open in browser',
+  paneAllow: 'Allow {{host}}',
   paneDismiss: 'Dismiss',
   type_feat: 'Feature',
   type_fix: 'Fix',
@@ -245,6 +246,7 @@ export const unreadText = (n: number) => t('unread', { prs: prs(n) });
 /**
  * The title of a group, with its emoji. @req FR:reactor/board-page/open.groups
  * @req FR:reactor/board-page/open.groups.titles
+ * @req FR:reactor/queue/groups.autopilot-review.title
  */
 export const groupTitle = (id: GroupId): string => t(`group_${id}`);
 /** The name of one action kind, without its icon. @req FR:reactor/board-page/act.select.words */

@@ -14,6 +14,7 @@ export interface PaneState { url: string; title: string; loading: boolean; canBa
 /** What the page may ask of the pane. @req FR:reactor/app/host.bridge.pane */
 export type PaneCommand =
   | { type: 'back' | 'forward' | 'reload' | 'stop' | 'close' | 'clear' | 'focus' }
+  | { type: 'allow'; host: string }
   | { type: 'zoom'; value: 'in' | 'out' | 'reset' }
   | { type: 'find'; text: string; forward?: boolean }
   | { type: 'bounds'; bounds: PaneBounds | null };

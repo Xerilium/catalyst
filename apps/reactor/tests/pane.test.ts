@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allowedAgent, allowedExternal, trustedSender } from '../electron/policy';
-import { PANE_PARTITION, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, sameAddress, sanitizeBounds } from '../electron/pane';
+import { PANE_PARTITION, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, sameAddress, sanitizeBounds, validHost } from '../electron/pane';
 
 describe('pane policy', () => {
   /**
@@ -98,6 +98,26 @@ describe('pane policy', () => {
     expect(trustedSender('https://github.com/acme/app', 'http://127.0.0.1:4173')).toBe(false);
     expect(trustedSender('http://127.0.0.1:4173/', '')).toBe(false);
     expect(trustedSender('', 'http://127.0.0.1:4173')).toBe(false);
+  });
+  // @req FR:reactor/app/pane.secure.auth
+  it('allows a confirmed sign-in host over https, and never its port, user, or http form', () => {
+    const extra = new Set(['login.microsoftonline.com']);
+    expect(paneNavAllowed('https://login.microsoftonline.com/x', extra)).toBe(true);
+    expect(paneNavAllowed('https://login.microsoftonline.com/x')).toBe(false);
+    expect(paneNavAllowed('http://login.microsoftonline.com/x', extra)).toBe(false);
+    expect(paneNavAllowed('https://login.microsoftonline.com:8443/x', extra)).toBe(false);
+    expect(paneNavAllowed('https://u@login.microsoftonline.com/x', extra)).toBe(false);
+    expect(paneNavAllowed('https://other.example/', extra)).toBe(false);
+    expect(paneRequestAllowed('https://login.microsoftonline.com/x', 'mainFrame', extra)).toBe(true);
+    expect(paneWindowOpen('https://login.microsoftonline.com/x', extra)).toBe('pane');
+  });
+  // @req FR:reactor/app/pane.secure.auth
+  // @req FR:reactor/app/host.bridge.pane
+  it('accepts an allow command for a plain host name only', () => {
+    expect(parsePaneCommand({ type: 'allow', host: 'Login.MicrosoftOnline.com' })).toEqual({ type: 'allow', host: 'login.microsoftonline.com' });
+    for (const host of ['github.com', 'https://x.example', 'x.example/path', '127.0.0.1', 'localhost', 'a b.example', '', 3, undefined]) expect(parsePaneCommand({ type: 'allow', host })).toBeNull();
+    expect(validHost('sso.example.org')).toBe(true);
+    expect(validHost('x'.repeat(300) + '.example')).toBe(false);
   });
   // @req FR:reactor/app/pane.@view — cannot be automated: the browser view needs a running Electron window
   it.skip('docks one browser view beside the board', () => undefined);

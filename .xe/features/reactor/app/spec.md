@@ -46,7 +46,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.bridge.open** (P1): `open(url)` MUST load a `https://github.com/` address in the PR pane
   - **FR:host.bridge.external** (P1): `open(url, { external: true })` MUST open a `https://github.com/` address in the default browser
   - **FR:host.bridge.agent** (P2): `open(url)` MUST open a `claude://` address in its handler app
-  - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `focus`, `zoom`, `find`, and `clear`
+  - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `focus`, `zoom`, `find`, `allow`, and `clear`
   - **FR:host.bridge.state** (P1): `onPane(listener)` MUST send the pane's address, title, loading flag, history flags, and notice
 - **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos, where Autopilot is left out
   - **FR:host.focus.@http** (P2): Interface: `GET /api/focus` returns the repos as a JSON list
@@ -130,7 +130,9 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - **FR:pane.secure.tools** (P2): Pane MUST turn DevTools off in packaged builds
   - **FR:pane.secure.http** (P1): Pane MUST refuse `http:` addresses and never bypass a certificate error
   - **FR:pane.secure.auth** (P2): Shell MAY allow an extra sign-in host after the owner confirms it in the notice
-  - **FR:pane.secure.auth.keep** (P2): Shell MUST keep each confirmed host in the page state
+    - The notice for a blocked address offers `Allow {host}`; the shell then loads the blocked address
+    - The shell allows only a plain host name, over `https:`, and at most 10 hosts
+  - **FR:pane.secure.auth.keep** (P2): Page MUST keep each confirmed host in the page state and send it to the shell at launch
 - **FR:pane.bridge** (P1): Shell MUST answer the pane calls only for the window's own origin
 
 ## Data Model

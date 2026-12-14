@@ -14,11 +14,24 @@ export const PANE_PARTITION = 'persist:github';
  */
 export const paneWebPrefs = { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: PANE_PARTITION } as const;
 
+const NO_HOSTS: ReadonlySet<string> = new Set();
+const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+/** The most sign-in hosts the shell keeps. */
+export const MAX_HOSTS = 10;
+
+/** True for a plain DNS name other than `github.com`: no scheme, port, path, or address. */
+export const validHost = (h: unknown): h is string => typeof h === 'string' && HOST.test(h.toLowerCase()) && h.toLowerCase() !== 'github.com';
+
 /**
- * Navigation, redirect, and frame navigation stay on `https://github.com/`.
+ * Navigation, redirect, and frame navigation stay on `https://github.com/`, plus each sign-in host the owner confirmed.
  * @req FR:reactor/app/pane.secure.allow
+ * @req FR:reactor/app/pane.secure.auth
  */
-export const paneNavAllowed = (url: unknown): boolean => allowedExternal(url);
+export function paneNavAllowed(url: unknown, extra: ReadonlySet<string> = NO_HOSTS): boolean {
+  if (allowedExternal(url)) return true;
+  if (typeof url !== 'string' || extra.size === 0) return false;
+  try { const u = new URL(url); return u.protocol === 'https:' && extra.has(u.hostname) && u.username === '' && u.port === ''; } catch { return false; }
+}
 
 /**
  * A request may load when it is secure. A frame may load only from GitHub, so an asset host never navigates.
@@ -26,10 +39,10 @@ export const paneNavAllowed = (url: unknown): boolean => allowedExternal(url);
  * @req FR:reactor/app/pane.secure.allow
  * @req FR:reactor/app/pane.secure.http
  */
-export function paneRequestAllowed(url: string, type: string): boolean {
+export function paneRequestAllowed(url: string, type: string, extra: ReadonlySet<string> = NO_HOSTS): boolean {
   let u: URL;
   try { u = new URL(url); } catch { return false; }
-  if (type === 'mainFrame' || type === 'subFrame') return paneNavAllowed(url);
+  if (type === 'mainFrame' || type === 'subFrame') return paneNavAllowed(url, extra);
   return ['https:', 'wss:', 'data:', 'blob:', 'about:'].includes(u.protocol);
 }
 
@@ -37,7 +50,7 @@ export function paneRequestAllowed(url: string, type: string): boolean {
  * A GitHub window request loads in the pane; every other is denied.
  * @req FR:reactor/app/pane.secure.popup
  */
-export const paneWindowOpen = (url: string): 'pane' | 'deny' => (paneNavAllowed(url) ? 'pane' : 'deny');
+export const paneWindowOpen = (url: string, extra: ReadonlySet<string> = NO_HOSTS): 'pane' | 'deny' => (paneNavAllowed(url, extra) ? 'pane' : 'deny');
 
 /** The address without its hash and trailing slash. */
 function bare(url: string): string {
@@ -79,6 +92,7 @@ export function parsePaneCommand(c: unknown): PaneCommand | null {
   const o = c as Record<string, unknown>;
   switch (o.type) {
     case 'back': case 'forward': case 'reload': case 'stop': case 'close': case 'clear': case 'focus': return { type: o.type };
+    case 'allow': return validHost(o.host) ? { type: 'allow', host: o.host.toLowerCase() } : null;
     case 'zoom': return o.value === 'in' || o.value === 'out' || o.value === 'reset' ? { type: 'zoom', value: o.value } : null;
     case 'find': return typeof o.text === 'string' ? { type: 'find', text: o.text.slice(0, 200), ...(typeof o.forward === 'boolean' ? { forward: o.forward } : {}) } : null;
     case 'bounds': {

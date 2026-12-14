@@ -99,6 +99,7 @@ export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
   useEffect(() => {
     if (!pane || !ready || restored.current) return;
     restored.current = true;
+    for (const h of savedRef.current.hosts ?? []) pane.command({ type: 'allow', host: h });
     if (savedRef.current.url) host.open(savedRef.current.url);
   }, [pane, ready, host]);
 
@@ -145,7 +146,7 @@ export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
         <Divider win={win} width={layout.width} onWidth={(w) => patch({ width: w })} />
         <Toolbar state={{ ...state, url }} pane={pane.command} onExternal={() => host.open(url, { external: true })} onClose={close} onMenu={setMenu} onFind={() => setFinding(true)} />
         {finding && <Find onFind={(text, forward) => pane.command({ type: 'find', text, forward })} onDone={() => { pane.command({ type: 'find', text: '' }); setFinding(false); }} />}
-        {notice && <Notice notice={notice} onRetry={() => pane.command({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
+        {notice && <Notice notice={notice} onAllow={(h) => { pane.command({ type: 'allow', host: h }); if (!(savedRef.current.hosts ?? []).includes(h)) patch({ hosts: [...(savedRef.current.hosts ?? []), h] }); }} onRetry={() => pane.command({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
         <div className="rx-slot" ref={slot}>
           {!url && <Empty next={next} onNext={() => next && openUrl(next.url)} />}
         </div>
@@ -237,14 +238,17 @@ function Find({ onFind, onDone }: { onFind: (text: string, forward: boolean) => 
  * @req FR:reactor/app/pane.notice
  * @req FR:reactor/app/pane.notice.error
  * @req FR:reactor/app/pane.notice.blocked
+ * @req FR:reactor/app/pane.secure.auth
+ * @req FR:reactor/app/pane.secure.auth.keep
  */
-function Notice({ notice, onRetry, onBrowser, onDismiss }: { notice: PaneNotice | 'stale'; onRetry: () => void; onBrowser: () => void; onDismiss: () => void }) {
+function Notice({ notice, onAllow, onRetry, onBrowser, onDismiss }: { notice: PaneNotice | 'stale'; onAllow: (host: string) => void; onRetry: () => void; onBrowser: () => void; onDismiss: () => void }) {
   const kind = typeof notice === 'string' ? notice : notice.kind;
   const text = kind === 'signin' ? S.paneSignIn : kind === 'blocked' ? t('paneBlocked', { host: (notice as { host: string }).host }) : kind === 'error' ? S.paneError : S.paneStale;
   return (
     <div className="rx-pnote" role="status">
       <span>{text}</span>
       {kind === 'error' && <Button size="small" onClick={onRetry}>{S.paneRetry}</Button>}
+      {kind === 'blocked' && <Button size="small" onClick={() => onAllow((notice as { host: string }).host)}>{t('paneAllow', { host: (notice as { host: string }).host })}</Button>}
       {(kind === 'error' || kind === 'blocked') && <Button size="small" onClick={onBrowser}>{S.paneBrowser}</Button>}
       <Button size="small" appearance="subtle" aria-label={S.paneDismiss} icon={<Dismiss16Regular />} onClick={onDismiss} />
     </div>

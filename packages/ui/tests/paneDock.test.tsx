@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GroupId, PageState, QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -249,6 +249,21 @@ describe('pane dock', () => {
     expect(screen.getAllByRole('button', { name: 'Open in browser' })).toHaveLength(1);
     await r.push({ type: 'state', state: { ...idle, url: 'https://github.com/acme/app/pull/99' } });
     expect(screen.getByText('This PR is no longer in the list.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/app/pane.secure.auth
+  // @req FR:reactor/app/pane.secure.auth.keep
+  it('allows a blocked sign-in host once, keeps it in the page state, and sends it again at launch', async () => {
+    const user = userEvent.setup();
+    const r = await show();
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await r.push(state({ notice: { kind: 'blocked', host: 'login.microsoftonline.com' } }));
+    await user.click(screen.getByRole('button', { name: 'Allow login.microsoftonline.com' }));
+    expect(r.command).toHaveBeenCalledWith({ type: 'allow', host: 'login.microsoftonline.com' });
+    await waitFor(() => expect(r.saved.at(-1)?.pane?.hosts).toEqual(['login.microsoftonline.com']));
+    cleanup();
+    const again = await show(rig({ saved: { pane: { open: true, url: URL1, hosts: ['login.microsoftonline.com', 'sso.example.org'] } } }));
+    await waitFor(() => expect(again.command).toHaveBeenCalledWith({ type: 'allow', host: 'sso.example.org' }));
+    expect(again.command).toHaveBeenCalledWith({ type: 'allow', host: 'login.microsoftonline.com' });
   });
   // @req FR:reactor/app/pane.keys
   it('goes back and forward with Cmd+[ and Cmd+], and cycles focus with F6', async () => {

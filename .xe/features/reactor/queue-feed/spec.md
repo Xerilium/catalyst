@@ -41,6 +41,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:banners.empty** (P2): Host MUST answer an empty array when the file is missing or not an array
   - **FR:banners.shape** (P3): Host MUST ignore an entry that has no title or severity
 - **FR:sessions** (P3): Host MAY match open Claude sessions to PRs by PR number and checkout folder, and give them to the queue
+  - **FR:sessions.file** (P3): Host MUST read the sessions from `sessions.json` in the user's Catalyst folder, each `{url, title?, archived?, prNumber, cwd}`
   - **FR:sessions.skip** (P3): Host MUST skip archived sessions
 - **FR:fresh.output** (P1): `GET /api/queue` answers with the queue (@req FR:reactor/queue/$queue-list)
 - **FR:fresh.cache** (P1): Host MUST answer from the last good queue and refresh it in the background
