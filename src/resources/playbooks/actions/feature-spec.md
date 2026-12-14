@@ -74,6 +74,8 @@ Create or update feature specifications.
      - `spec.output-last` — ✗ `FR:build.output` followed by `FR:build.report` · ✓ `FR:build.report` placed before `FR:build.output`
      - `spec.ste-rationale` — ✗ `Command MUST cache the result because reads are slow` · ✓ `Command MUST cache the result` + nested `Rationale: Reads are slow.`
    - **Review-only examples** (`catalyst check` can't judge these; reviewers do):
+     - No skill duplicates — ✗ feature `devops-review` that re-specs PR sweep and review · ✓ use `/catalyst:pr-sweep`, and escalate any gap to the Catalyst lead instead of writing a feature
+     - Docs owned by the component — ✗ `docs-site` FR listing which pages and playgrounds exist · ✓ `docs-site` is infra only; each component feature carries its own `@doc` or playground FR
      - Actor owns the behavior — ✗ `Report MUST list each finding` (the thing acted upon) · ✓ `Command MUST list each finding` (the owner that implements it)
      - Purpose stays put — ✗ `Shows Hierarchy, Charge breakdown, and Providers tabs with KPIs and a Sankey.` · ✓ `Help practitioners attribute cost to the account that owns it. Ends at account structure; allocation rules live elsewhere.`
      - Code comments link, don't restate — ✗ `// Resource-group views also count resources, so the KPI row shows how many sit inside.` · ✓ `// @req FR:services/general/accounts.kpis.resource-count`

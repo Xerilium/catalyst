@@ -155,7 +155,7 @@ Developer needs a structured template for defining feature requirements so that 
     > - @req FR:product-context/product.personas
 - **FR:spec.examples** (P3): Spec-authoring guidance MUST show a bad → good example for each rule that `catalyst check` enforces on specs
   - **FR:spec.examples.review-only** (P3): Spec-authoring guidance MUST show a bad → good example for each rule only review enforces
-    - Rules: Purpose stays put, code comments link instead of restating, and actor owns the behavior.
+    - Rules: Purpose stays put, code comments link instead of restating, actor owns the behavior, no skill duplicates, and docs owned by the component feature.
   - **FR:spec.examples.plain-language** (P3): Spec-authoring guidance MUST point authors to the Plain Language principle in `.xe/engineering.md`
     > - @req FR:engineering-context/eng.principles.plain-language
 - **FR:spec.nfr** (P3): Template MUST include Non-functional Requirements subsection, explicitly optional with guidance to delete if no measurable targets exist
