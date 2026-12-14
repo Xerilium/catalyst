@@ -88,7 +88,7 @@ describe('board', () => {
     await act(async () => hh.fire());
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Needs approval/ }));
-    expect(screen.queryByRole('link', { name: '1' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('link', { name: '1' })).toBeNull());
   });
   /**
    * @req FR:reactor/board-page/open.rows

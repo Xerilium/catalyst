@@ -474,6 +474,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.native.focus** (P2): Page MUST show a 2px accent focus ring on every focusable control
   - **FR:look.native.links** (P3): Page MUST NOT style chrome controls as underlined links
 - **FR:look.motion** (P3): Page MUST use the Genesis motion values for expand, chevron, toggle, toast, and dialog changes
+  - **FR:look.motion.collapse** (P3): Page MUST fade a group's rows out when the group closes, then remove them
   - **FR:look.motion.reduced** (P2): Page MUST turn every transition and animation off under `prefers-reduced-motion: reduce`
 - **FR:look.states** (P3): Page MUST show a skeleton of three groups while it loads
   - **FR:look.states.empty** (P3): Page MUST show `Nothing waits on you.` with a Refresh button for an empty queue

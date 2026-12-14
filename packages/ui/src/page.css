@@ -106,6 +106,8 @@ html[data-platform=win32] .rx-sbt { height: var(--gen-space-s); }
 .rx-gchev, .rx-chev svg { transition: transform var(--gen-duration-normal) var(--gen-ease-deliberate); }
 .rx-gchev[data-open], .rx-chev[data-open] svg { transform: rotate(90deg); }
 .rx-rows { list-style: none; margin: 0; padding: 0; animation: rx-open var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-rows[data-closing] { animation: rx-close var(--gen-duration-quick) var(--gen-ease-deliberate) forwards; pointer-events: none; }
+@keyframes rx-close { to { opacity: 0; transform: translateY(-4px); } }
 @keyframes rx-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .rx-row { border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); position: relative; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-row:last-child { border-bottom: 0; }

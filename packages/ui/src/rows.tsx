@@ -1,7 +1,7 @@
 /**
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
-import { createContext, useContext, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, isNeedsMe, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Button, ChevronRight16Regular, Link, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
@@ -294,14 +294,24 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
  * @req FR:reactor/board-page/open.groups.title.style
  * @req FR:reactor/board-page/open.rows
  * @req FR:reactor/board-page/look.chevron
+ * @req FR:reactor/board-page/look.motion.collapse
  */
 export function GroupSection({ id, count, isOpen, onToggle, children }: { id: GroupId; count: number; isOpen: boolean; onToggle: () => void; children: ReactNode }) {
+  const [closing, setClosing] = useState(false);
+  const [was, setWas] = useState(isOpen);
+  // A group that closes keeps its rows until the fade out ends; reduced motion removes them at once.
+  if (was !== isOpen) { setWas(isOpen); setClosing(!isOpen && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches); }
+  useEffect(() => {
+    if (!closing) return;
+    const id = setTimeout(() => setClosing(false), 400);
+    return () => clearTimeout(id);
+  }, [closing]);
   return (
     <section className="rx-grp-sec" aria-label={groupTitle(id)} data-group-id={id} data-needs={isNeedsMe(id) || undefined} data-open={isOpen || undefined}>
       <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
         {groupTitle(id)}<span className="rx-gc">{count}</span>
       </Button>
-      {isOpen && <ul className="rx-rows">{children}</ul>}
+      {(isOpen || closing) && <ul className="rx-rows" data-closing={closing && !isOpen || undefined} onAnimationEnd={(e) => { if (closing && e.target === e.currentTarget) setClosing(false); }}>{children}</ul>}
     </section>
   );
 }

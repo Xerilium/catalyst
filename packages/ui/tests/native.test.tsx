@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { QueuePage, type QueueHost, type ShellCommand } from '../src';
+import { GroupSection } from '../src/rows';
 import { NOW, list, mk, rig, show, wide } from './rig';
 
 const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
@@ -245,6 +246,24 @@ describe('look', () => {
     expect(css).toMatch(/transition: [^;]*var\(--gen-duration-quick\) var\(--gen-ease-deliberate\)/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ transition: none !important; animation: none !important; \}/);
     expect(css).not.toMatch(/transition: [^;]*\b\d+ms\b/);
+  });
+  /** @req FR:reactor/board-page/look.motion.collapse */
+  it('keeps the rows of a closed group until the fade out ends, and removes them at once under reduced motion', () => {
+    const match = vi.fn((q: string) => ({ matches: q.includes('reduce') && reduce, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    let reduce = false;
+    vi.stubGlobal('matchMedia', match);
+    const ui = (isOpen: boolean) => <GroupSection id="review" count={1} isOpen={isOpen} onToggle={() => undefined}><li>row</li></GroupSection>;
+    const { rerender, container } = render(ui(true));
+    rerender(ui(false));
+    const ul = container.querySelector('ul.rx-rows')!;
+    expect(ul).toHaveAttribute('data-closing');
+    fireEvent.animationEnd(ul);
+    expect(container.querySelector('ul')).toBeNull();
+    rerender(ui(true));
+    reduce = true;
+    rerender(ui(false));
+    expect(container.querySelector('ul')).toBeNull();
+    vi.unstubAllGlobals();
   });
   /** @req FR:reactor/board-page/open.groups.title.style */
   it('gives a Needs me group a full-strength title and an accent count, and other groups a muted title', () => {
