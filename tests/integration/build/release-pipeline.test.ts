@@ -340,6 +340,21 @@ describe("validated artifact", () => {
     expect(full).not.toMatch(/::warning::/);
   });
 
+  /** @req FR:e2e-gate/gate.needs-based */
+  it("plans without the gh CLI installed", () => {
+    // CI runners may have no gh on PATH: spawnSync then returns a null stdout.
+    const noGh = (process.env.PATH ?? "")
+      .split(path.delimiter)
+      .filter((d) => !fs.existsSync(path.join(d, "gh")))
+      .join(path.delimiter);
+    const out = execFileSync("pnpm", ["exec", "tsx", "scripts/e2e/run.ts", "--plan", "--out", fs.mkdtempSync(path.join(os.tmpdir(), "e2e-plan-"))], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: { ...process.env, PATH: noGh, ANTHROPIC_API_KEY: "x", CLAUDE_CODE_OAUTH_TOKEN: "", GH_TOKEN: "y" },
+    });
+    expect(out).toMatch(/pr-review, pr-update, pr-loop\]/);
+  });
+
   /** @req FR:e2e-gate/gate.summary */
   it("writes a ran/skipped/why summary", () => {
     const run = fs.readFileSync(path.join(ROOT, "scripts/e2e/run.ts"), "utf8");
