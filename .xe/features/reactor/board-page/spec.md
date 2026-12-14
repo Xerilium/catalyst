@@ -196,6 +196,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - A menu of every milestone
   - **FR:filter.milestone.multi** (P1): Page MUST combine selected milestones with OR
   - **FR:filter.milestone.sort** (P2): Page MUST sort milestones by earliest due date, undated by count, and `None` last
+  - ~~**FR:filter.milestone.expand**~~: [deprecated: FR:keep.filters] Page MUST expand every group when a milestone is selected
   - **FR:filter.milestone.latest** (P2): The `Latest` chip MUST select the rows marked `latest`
     > - @req FR:reactor/queue/rows.milestone.latest
   - **FR:filter.milestone.menu** (P2): The menu MUST close on an outside click or `Escape`
