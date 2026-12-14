@@ -17,14 +17,17 @@ import { createStore, type Store } from './store';
  * @req FR:reactor/queue-feed/fresh.config
  * @req FR:reactor/queue-feed/fresh.config.walk
  * @req FR:reactor/queue-feed/fresh.config.path
+ * @req FR:reactor/queue-feed/fresh.config.user
  */
-export function policyFile(env: NodeJS.ProcessEnv, appDir: string): string | undefined {
+export function policyFile(env: NodeJS.ProcessEnv, appDir: string, home: string = homedir()): string | undefined {
   if (env.REACTOR_QUEUE_CONFIG) return env.REACTOR_QUEUE_CONFIG;
   for (let dir = resolve(appDir); ; dir = dirname(dir)) {
     const f = join(dir, '.xe', 'config', 'reactor.json');
     if (existsSync(f)) return f;
-    if (dirname(dir) === dir) return undefined;
+    if (dirname(dir) === dir) break;
   }
+  const user = join(home, '.catalyst', 'reactor.json');
+  return existsSync(user) ? user : undefined;
 }
 
 /** The reader with the saved actions as its fourth argument. TODO: drop this cast when packages/queue types it. */

@@ -79,15 +79,23 @@ describe('policyFile', () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   // @req FR:reactor/queue-feed/fresh.config
   it('takes the policy file from REACTOR_QUEUE_CONFIG', () => expect(policyFile({ REACTOR_QUEUE_CONFIG: join('x', 'p.json') }, app)).toBe(join('x', 'p.json')));
+  // @req FR:reactor/queue-feed/fresh.config.user
+  it('falls back to reactor.json in the Catalyst folder of the user', () => {
+    const home = join(dir, 'home');
+    expect(policyFile({}, app, home)).toBeUndefined();
+    mkdirSync(join(home, '.catalyst'), { recursive: true });
+    writeFileSync(join(home, '.catalyst', 'reactor.json'), '{}');
+    expect(policyFile({}, app, home)).toBe(join(home, '.catalyst', 'reactor.json'));
+  });
   // @req FR:reactor/queue-feed/fresh.config.walk
   it('walks up from the app folder to the first .xe/config/reactor.json', () => {
-    expect(policyFile({}, app)).toBeUndefined();
+    expect(policyFile({}, app, join(dir, 'nohome'))).toBeUndefined();
     mkdirSync(join(dir, 'a', '.xe', 'config'), { recursive: true });
     writeFileSync(join(dir, 'a', '.xe', 'config', 'reactor.json'), '{}');
-    expect(policyFile({}, app)).toBe(join(dir, 'a', '.xe', 'config', 'reactor.json'));
+    expect(policyFile({}, app, join(dir, 'nohome'))).toBe(join(dir, 'a', '.xe', 'config', 'reactor.json'));
     mkdirSync(join(dir, 'a', 'b', '.xe', 'config'), { recursive: true });
     writeFileSync(join(dir, 'a', 'b', '.xe', 'config', 'reactor.json'), '{}');
-    expect(policyFile({}, app)).toBe(join(dir, 'a', 'b', '.xe', 'config', 'reactor.json'));
+    expect(policyFile({}, app, join(dir, 'nohome'))).toBe(join(dir, 'a', 'b', '.xe', 'config', 'reactor.json'));
   });
   // @req FR:reactor/queue-feed/fresh.config.walk
   it('never looks in the working folder', () => {
@@ -96,7 +104,7 @@ describe('policyFile', () => {
     mkdirSync(join(other, '.xe', 'config'), { recursive: true });
     writeFileSync(join(other, '.xe', 'config', 'reactor.json'), '{}');
     process.chdir(other);
-    try { expect(policyFile({}, join(dir, 'a', 'b', 'app', '..', '..', '..'))).toBeUndefined(); } finally { process.chdir(cwd); rmSync(other, { recursive: true, force: true }); }
+    try { expect(policyFile({}, join(dir, 'a', 'b', 'app', '..', '..', '..'), join(dir, 'nohome'))).toBeUndefined(); } finally { process.chdir(cwd); rmSync(other, { recursive: true, force: true }); }
   });
   // @req FR:reactor/queue-feed/fresh.config.path
   it('builds paths with node:path only', () => {

@@ -60,6 +60,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
 - **FR:fresh.events** (P2): Host MUST send a change event after each refresh that changes the queue
 - **FR:fresh.config** (P1): Host MUST read the policy from the file in `REACTOR_QUEUE_CONFIG`, else from the first `.xe/config/reactor.json` found
   - **FR:fresh.config.walk** (P1): Host MUST search from the app's own folder up to the root, never from the working folder
+  - **FR:fresh.config.user** (P2): Host MUST use `reactor.json` in the user's Catalyst folder when the search finds none
   - **FR:fresh.config.path** (P2): Host MUST build every path with `node:path`, with no fixed separator and no `~`
 - **FR:fresh.error** (P1): Host MUST answer a failed first read with a status 502 and the readable message
   > - @req FR:reactor/queue/list.exit

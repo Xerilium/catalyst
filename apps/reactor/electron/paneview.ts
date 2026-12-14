@@ -73,7 +73,8 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     wc.on('will-redirect', (d) => guard(d, d.url));
     wc.on('will-frame-navigate', (d) => guard(d, d.url));
     wc.setWindowOpenHandler(({ url }) => { if (paneWindowOpen(url, extra) === 'pane') void wc.loadURL(url); return { action: 'deny' }; });
-    wc.on('did-start-loading', () => { notice = undefined; emit(); });
+    // A later load on the sign-in page keeps its notice.
+    wc.on('did-start-loading', () => { notice = noticeFor(wc.getURL()); emit(); });
     wc.on('did-navigate', () => { notice = noticeFor(wc.getURL()) ?? notice; emit(); });
     for (const ev of ['did-stop-loading', 'did-navigate-in-page', 'page-title-updated'] as const) wc.on(ev as 'did-stop-loading', emit);
     // Error -3 is a load the page cancelled.
