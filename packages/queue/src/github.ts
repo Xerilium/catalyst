@@ -352,6 +352,8 @@ export interface ReadScope {
   milestones?: { repo: string; name: string }[];
   /** Urls of PRs that a report record names, read by number when a search missed them. */
   tracked?: string[];
+  /** Repos (`owner/repo`) whose PRs are dropped before any head read. */
+  exclude?: string[];
 }
 
 /**
@@ -423,7 +425,8 @@ export async function readFactsLight(gh: GitHub, user: string, owners: string[],
     const f = await gh.pullLight(m[1]!, Number(m[2])).catch(rethrowLimit(undefined));
     if (f) byUrl.set(f.url.toLowerCase(), f);
   }
-  const light = [...byUrl.values()];
+  const skip = (scope.exclude ?? []).map((x) => x.toLowerCase());
+  const light = [...byUrl.values()].filter((f) => !skip.includes(f.repo.toLowerCase()));
   const detailed: LightPr[] = [];
   let done = 0;
   // A head read that fails for any reason but a rate limit leaves that PR as light facts, so it counts as hidden and the queue still loads.

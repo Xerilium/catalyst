@@ -428,3 +428,19 @@ describe('search pace', () => {
     expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(110);
   });
 });
+
+describe('readFactsLight excluded repos', () => {
+  // @req FR:reactor/queue/mine.excluded
+  it('reads no PR of an excluded repo', async () => {
+    const item = (n: number, repo: string) => ({ node_id: `N${n}`, html_url: `https://github.com/${repo}/pull/${n}`, repository_url: `https://api.github.com/repos/${repo}`, number: n, title: `T${n}`, user: { login: 'me' }, created_at: 'c', updated_at: 'u', body: '', labels: [], assignees: [], pull_request: {} });
+    const urls: string[] = [];
+    const f: Fetch = async (url) => {
+      urls.push(url);
+      const json = async (): Promise<unknown> => (url.includes('/search/issues') ? { total_count: 2, items: [item(1, 'o/r'), item(2, 'o/skip')] } : {});
+      return { ok: true, status: 200, json };
+    };
+    const facts = await readFactsLight(new GitHub('t', f), 'me', [], () => false, undefined, { exclude: ['O/Skip'] });
+    expect(facts.map((x) => x.number)).toEqual([1]);
+    expect(urls.some((u) => u.includes('/pulls/2'))).toBe(false);
+  });
+});

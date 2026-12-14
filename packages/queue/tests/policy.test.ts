@@ -91,3 +91,23 @@ describe('known repos from config', () => {
     expect(knownRepos('Acme/App=🧊;acme=🔥;Acme/Zed=1', ['acme/app', 'x/Y', 'solo'])).toEqual(['Acme/App', 'Acme/Zed', 'x/Y']);
   });
 });
+
+describe('excluded repos', () => {
+  // @req FR:reactor/queue/policy.exclude-repos
+  it('takes the excluded repos from queue.exclude-repos', () => {
+    Config.load([{ 'queue.exclude-repos': 'a/b, c/d' }]);
+    expect(policyFromConfig().excludeRepos).toEqual(['a/b', 'c/d']);
+    expect(DEFAULT_POLICY.excludeRepos).toEqual([]);
+  });
+  // @req FR:reactor/queue/mine.excluded
+  it('places no PR of an excluded repo in any scope, whoever wrote it', () => {
+    const c = ctx({ policy: { excludeRepos: ['ACME/app'] } });
+    expect(buildQueue([pr()], c, { actions: [], comments: [] }).rows).toEqual([]);
+    expect(buildQueue([pr()], ctx(), { actions: [], comments: [] }).rows).toHaveLength(1);
+  });
+  // @req FR:reactor/queue/policy.repos
+  it('leaves an excluded repo out of repos', () => {
+    const c = ctx({ policy: { known: ['a/b', 'x/y'], excludeRepos: ['x/Y'] } });
+    expect(buildQueue([], c, { actions: [], comments: [] }).repos).toEqual([{ repo: 'a/b', project: 'a' }]);
+  });
+});

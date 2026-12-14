@@ -24,6 +24,8 @@ export interface PrPolicy {
   focusMilestones: { repo: string; name: string }[];
   /** Repos (`owner/repo`) whose PRs are kept and marked ignored. @req FR:reactor/queue/policy.ignore */
   ignore: string[];
+  /** Repos (`owner/repo`) whose PRs are never read or placed. @req FR:reactor/queue/policy.exclude-repos */
+  excludeRepos: string[];
   /** Repo emoji by `owner/repo` or `owner`. @req FR:reactor/queue/policy.emoji */
   emoji: Record<string, string>;
   /** Order is the project order; the first match names the project. */
@@ -59,6 +61,7 @@ export const DEFAULT_POLICY: PrPolicy = {
   focus: [],
   focusMilestones: [],
   ignore: [],
+  excludeRepos: [],
   emoji: {},
   names: {},
   known: [],
@@ -127,6 +130,7 @@ export function knownRepos(emoji: string, owners: string[]): string[] {
  * @req FR:reactor/queue/policy.focus
  * @req FR:reactor/queue/policy.focus-milestones
  * @req FR:reactor/queue/policy.ignore
+ * @req FR:reactor/queue/policy.exclude-repos
  * @req FR:reactor/queue/policy.release
  * @req FR:reactor/queue/policy.first-repos
  * @req FR:reactor/queue/policy.names
@@ -149,6 +153,7 @@ export function policyFromConfig(): PrPolicy {
     focus: csv('queue.focus', d.focus),
     focusMilestones: parseFocusMilestones(Config.get('queue.focus-milestones') || ''),
     ignore: csv('queue.ignore', d.ignore),
+    excludeRepos: csv('queue.exclude-repos', d.excludeRepos),
     emoji: Config.get('queue.emoji') ? parseEmoji(Config.get('queue.emoji')) : d.emoji,
     names: Config.get('queue.names') ? parseNames(Config.get('queue.names')) : d.names,
     known: knownRepos(Config.get('queue.emoji'), csv('queue.owners', d.owners)),

@@ -45,10 +45,12 @@ const inFocusMilestone = (pr: QueueFacts, ctx: RuleCtx): boolean => ctx.policy.f
  * @req FR:reactor/queue/mine.focus.milestone
  * @req FR:reactor/queue/mine.scope
  * @req FR:reactor/queue/mine.others.keep
+ * @req FR:reactor/queue/mine.excluded
  */
 export function inScope(pr: QueueFacts, ctx: RuleCtx): boolean {
   const p = ctx.policy;
   const user = ctx.user;
+  if (inList(p.excludeRepos, pr.repo)) return false;
   if (p.exclude.some((e) => [`${pr.repo}#${pr.number}`.toLowerCase(), pr.url.toLowerCase()].includes(e.trim().toLowerCase()))) return false;
   const mine = same(pr.author, user);
   const inMilestone = inFocusMilestone(pr, ctx);

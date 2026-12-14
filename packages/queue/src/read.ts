@@ -30,6 +30,6 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
   try { tags = policy.tagsFile ? parseTags(JSON.parse(io.readFile(policy.tagsFile))) : undefined; } catch { tags = undefined; }
   const ctx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports, tags };
   const tracked = [...(reports?.keys() ?? [])];
-  const facts = await readFactsLight(gh, user, policy.owners, (f) => inScope(f, ctx), onStep, { focus: policy.focus, milestones: policy.focusMilestones, tracked });
+  const facts = await readFactsLight(gh, user, policy.owners, (f) => inScope(f, ctx), onStep, { focus: policy.focus, milestones: policy.focusMilestones, tracked, exclude: policy.excludeRepos });
   return { list: buildQueue(facts, ctx, saved), policy };
 }

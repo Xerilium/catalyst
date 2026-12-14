@@ -35,6 +35,7 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
  * @req FR:reactor/queue/hidden.unread
  * @req FR:reactor/queue/policy.projects.order
  * @req FR:reactor/queue/policy.first-repos
+ * @req FR:reactor/queue/mine.excluded
  */
 export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedActions = { actions: [], comments: [] }): QueueList {
   const seen = new Set<string>();
@@ -73,7 +74,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
       },
     });
   }
-  const known = ctx.policy.known.filter((r) => !ctx.policy.ignore.some((i) => i.toLowerCase() === r.toLowerCase())).map((repo) => ({ repo, project: projectOf(repo, ctx.policy) }));
+  const known = ctx.policy.known.filter((r) => ![...ctx.policy.ignore, ...ctx.policy.excludeRepos].some((i) => i.toLowerCase() === r.toLowerCase())).map((repo) => ({ repo, project: projectOf(repo, ctx.policy) }));
   const rank = (g?: string) => GROUP_ORDER.indexOf(g as GroupId);
   const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, project: x.row.project, createdAt: x.createdAt, url: x.row.url });
   built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));
