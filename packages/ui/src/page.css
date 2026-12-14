@@ -58,3 +58,27 @@ body { margin: 0; background: var(--gen-color-surface-1); }
   .rx-rl [data-cell=feature], .rx-rl [data-cell=extras] { grid-column: 3 / -1; }
   .rx-dt, .rx-cm { padding-inline-start: var(--gen-space-l); }
 }
+
+/* The PR pane: the board keeps the left, the pane docks right. The shell's view sits over .rx-slot.
+   @req FR:reactor/app/pane.@view */
+.rx-split { display: flex; height: 100vh; position: relative; overflow: hidden; }
+.rx-board { flex: 1 1 0; min-width: 0; overflow-y: auto; }
+.rx-dock { position: relative; flex: none; display: flex; flex-direction: column; background: var(--gen-color-surface-1); border-inline-start: 1px solid var(--gen-color-surface-stroke); }
+.rx-split[data-mode=overlay] .rx-dock { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 20; }
+.rx-scrim { position: absolute; inset: 0; z-index: 10; background: var(--gen-color-text-primary); opacity: .35; }
+.rx-div { position: absolute; inset-block: 0; inset-inline-start: -4px; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
+.rx-div:hover, .rx-div:focus-visible { background: linear-gradient(to right, transparent 3px, var(--gen-color-primary-on-surface) 3px, var(--gen-color-primary-on-surface) 5px, transparent 5px); outline: none; }
+.rx-tb-wrap { flex: none; border-bottom: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-raised); }
+.rx-tb { display: flex; align-items: center; gap: var(--gen-space-xs); height: 40px; padding: 0 var(--gen-space-s); box-sizing: border-box; }
+.rx-addr { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-s); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-1); font-size: var(--gen-type-caption1-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rx-addr [data-part=path] { color: var(--gen-color-text-secondary); overflow: hidden; text-overflow: ellipsis; }
+.rx-pchip { flex: none; font-size: var(--gen-type-caption1-size); padding: 0 var(--gen-space-xs); border-radius: var(--gen-radius-s); background: var(--gen-color-brand-160); color: var(--gen-color-primary-on-surface); }
+.rx-load { height: 2px; }
+.rx-find { flex: none; padding: var(--gen-space-xs) var(--gen-space-s); border-bottom: 1px solid var(--gen-color-surface-stroke); }
+.rx-pnote { flex: none; display: flex; align-items: center; gap: var(--gen-space-s); min-height: 36px; padding: 0 var(--gen-space-s); box-sizing: border-box; background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); font-size: var(--gen-type-caption1-size); }
+.rx-pnote > span { flex: 1 1 0; min-width: 0; }
+.rx-slot { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.rx-empty { max-width: 320px; text-align: center; display: grid; gap: var(--gen-space-s); justify-items: center; }
+.rx-empty h2 { margin: 0; font-size: var(--gen-type-subtitle2-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-empty p { margin: 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
+.rx-row[data-active] { background: var(--gen-color-brand-160); }

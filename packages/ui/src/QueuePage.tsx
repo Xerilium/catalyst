@@ -7,7 +7,8 @@ import { ArrowClockwise16Regular, Button, ErrorBoundary, Link, MessageBar, Messa
 import type { LoadStatus, QueueHost } from './host';
 import { groupRows, isOpen, rowKey, visible, type Sel } from './board';
 import { FilterBar } from './filters';
-import { BoardRow, GroupSection } from './rows';
+import { BoardRow, GroupSection, linkOpen, type Open } from './rows';
+import { usePane } from './paneDock';
 import { S, ageText, hiddenText, limitText, snoozedText, stalledText, stepText, t, unreadText } from './strings';
 // The styles read Genesis `--gen-` values only.
 // @req FR:reactor/board-page/look.values.none
@@ -74,13 +75,14 @@ function LimitBanner({ until }: { until: string }) {
  * @req FR:reactor/board-page/open.footer.stalled
  * @req FR:reactor/board-page/open.footer.hidden
  * @req FR:reactor/board-page/open.footer.unread
+ * @req FR:reactor/app/pane.load.footer
  */
-function QueueFooter({ list, host }: { list: QueueList; host: QueueHost }) {
+function QueueFooter({ list, open }: { list: QueueList; open: Open }) {
   return (
     <div className="rx-foot">
       <span>{S.pendingLive}{' '}
         {list.pendingLive.length
-          ? list.pendingLive.map((u, i) => <span key={u}>{i > 0 && ', '}<Link href={u} onClick={(e) => { e.preventDefault(); host.open(u); }}>{u.split('/').pop()}</Link></span>)
+          ? list.pendingLive.map((u, i) => <span key={u}>{i > 0 && ', '}<Link href={u} {...linkOpen(u, open)}>{u.split('/').pop()}</Link></span>)
           : S.none}
       </span>
       {list.stalled > 0 && <span>{stalledText(list.stalled)}</span>}
@@ -151,7 +153,7 @@ function BoardHead({ list, shown, ageMs, onRefresh, onRun }: { list: QueueList; 
   );
 }
 
-const EMPTY: Required<PageState> = { open: {}, details: {}, repos: [], milestones: [] };
+const EMPTY: Required<PageState> = { open: {}, details: {}, repos: [], milestones: [], pane: {} };
 interface Saved { actions: Record<string, ActionKind>; comments: Record<string, string>; errors: Record<string, string> }
 
 /**
@@ -235,15 +237,21 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return () => { live = false; clearInterval(t); };
   }, [host, loading]);
 
-  if (state.phase === 'error') return <><ErrorNote message={state.message} onRetry={() => void load()} /><OwnNote status={status} /></>;
-  if (state.phase === 'loading' || !psReady) return <LoadingNote status={status} />;
-
   /** Saves what the owner changed. @req FR:reactor/board-page/keep.save */
-  const patch = (p: Partial<Required<PageState>>) => {
+  const patch = useCallback((p: Partial<Required<PageState>>) => {
     psRef.current = { ...psRef.current, ...p };
     setPs(psRef.current);
     host.state?.(psRef.current).catch(() => undefined);
-  };
+  }, [host]);
+  const savePane = useCallback((pane: Required<PageState>['pane']) => patch({ pane }), [patch]);
+  const rowsNow = list ? list.rows : [];
+  const nextRow = groupRows(visible(rowsNow, { repos: ps.repos, milestones: ps.milestones, search }))[0]?.rows[0];
+  const pane = usePane({ host, saved: ps.pane, save: savePane, ready: !loading, rows: rowsNow, next: nextRow });
+  const open = pane.openUrl;
+
+  if (state.phase === 'error') return <><ErrorNote message={state.message} onRetry={() => void load()} /><OwnNote status={status} /></>;
+  if (state.phase === 'loading' || !psReady) return <LoadingNote status={status} />;
+
   const setDraft = (key: string, text: string | undefined) => setDrafts((d) => { const { [key]: _gone, ...rest } = d; return text === undefined ? rest : { ...rest, [key]: text }; });
   const setComment = (key: string, text: string | null) => {
     setSaved((s) => { const { [key]: _gone, ...rest } = s.comments; return { ...s, comments: text ? { ...rest, [key]: text } : rest }; });
@@ -275,9 +283,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const lower = focus.map((f) => f.toLowerCase());
   const isFocus = (repo: string) => lower.includes(repo.toLowerCase()) || lower.includes((repo.split('/')[1] ?? '').toLowerCase());
   const failed = Object.keys(saved.errors).length;
-  const open = (url: string) => host.open(url);
 
-  return (
+  return pane.wrap(
     <div className="rx-page">
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <BoardHead list={state.list} shown={shown.length} ageMs={now() - Date.parse(state.list.at)} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void run()} />
@@ -295,7 +302,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
                 {g.rows.map((r) => {
                   const key = rowKey(r);
                   return (
-                    <BoardRow key={key} row={r} group={g.id} now={now()} open={open} expanded={!!ps.details[key]}
+                    <BoardRow key={key} row={r} group={g.id} now={now()} open={open} active={pane.active === key} expanded={!!ps.details[key]}
                       onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details[key] } })}
                       error={saved.errors[key]}
                       select={host.setAction ? { kind: saved.actions[key], focus: isFocus(r.repo), onPick: (v) => pick(r, v) } : undefined}
@@ -307,7 +314,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
           </div>
         </>
       )}
-      <QueueFooter list={state.list} host={host} />
+      <QueueFooter list={state.list} open={open} />
     </div>
   );
 }

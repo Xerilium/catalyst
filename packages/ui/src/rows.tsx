@@ -4,8 +4,22 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { ACTION_KINDS, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Button, ChevronDown16Regular, ChevronRight16Regular, Link, Select, Textarea } from './genesis';
+import type { OpenOptions } from './pane';
 import { TYPE_EMOJI, repoEmoji } from './emoji';
 import { S, actionWord, groupTitle, sinceText, t } from './strings';
+
+/** Loads a url in the pane, or in the default browser with `external`. */
+export type Open = (url: string, options?: OpenOptions) => void;
+
+/**
+ * A link opens in the pane on a plain click and in the default browser on Cmd-click, Ctrl-click, or middle-click. It never swallows the click.
+ * @req FR:reactor/app/pane.external
+ * @req FR:reactor/app/pane.load
+ */
+export const linkOpen = (url: string, open: Open) => ({
+  onClick: (e: MouseEvent) => { e.preventDefault(); if (e.metaKey || e.ctrlKey) open(url, { external: true }); else open(url); },
+  onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } },
+});
 
 const TYPE_WORD = { feat: 'typeFeat', fix: 'typeFix', song: 'typeSong', album: 'typeAlbum', AI: 'typeAI' } as const;
 
@@ -23,11 +37,11 @@ const age = (now: number, iso?: string) => (iso ? sinceText(now - Date.parse(iso
  * The extras of the row's group.
  * @req FR:reactor/board-page/open.rows.extras
  */
-function Extras({ row, group, now, open, error }: { row: QueueRow; group: GroupId; now: number; open: (url: string) => void; error?: string }) {
+function Extras({ row, group, now, open, error }: { row: QueueRow; group: GroupId; now: number; open: Open; error?: string }) {
   const d = row.detail;
   if (!d) return null;
   const xe = group === 'autopilot-approved' || group === 'autopilot';
-  const link = (href: string, label: string, text: string) => <Link href={href} title={label} aria-label={label} onClick={(e) => { e.preventDefault(); open(href); }}>{text}</Link>;
+  const link = (href: string, label: string, text: string) => <Link href={href} title={label} aria-label={label} {...linkOpen(href, open)}>{text}</Link>;
   return (
     <>
       {d.pending && <span className="rx-tag" title={actionWord(d.pending.kind as ActionKind)}>{actionWord(d.pending.kind as ActionKind).split(' ')[0]} {age(now, d.pending.at)}</span>}
@@ -100,7 +114,9 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear }: { draft?: strin
 }
 
 export interface RowProps {
-  row: QueueRow; group: GroupId; now: number; open: (url: string) => void;
+  row: QueueRow; group: GroupId; now: number; open: Open;
+  /** The pane shows this row's PR. */
+  active?: boolean;
   /** Details shown. */
   expanded: boolean; onToggle: () => void;
   /** Why the saved action did not run. @req FR:reactor/board-page/act.run.report */
@@ -122,13 +138,13 @@ export interface RowProps {
  * @req FR:reactor/board-page/details.toggle.inside
  * @req FR:reactor/board-page/act.select.clear
  * @req FR:reactor/board-page/act.open
+ * @req FR:reactor/app/pane.active
  */
-export function BoardRow({ row, group, now, open, expanded, onToggle, select, comment, error }: RowProps) {
+export function BoardRow({ row, group, now, open, active, expanded, onToggle, select, comment, error }: RowProps) {
   const d = row.detail;
   const more = hasDetails(d, group, error);
   const feature = d?.feature ?? '';
   const subject = d?.subject ?? row.title;
-  const go = (url: string) => (e: MouseEvent) => { e.preventDefault(); open(url); };
   const onRow = (e: MouseEvent) => {
     if (!more || (e.target as Element).closest('a, button, select, input, textarea, [data-cell=action], .rx-dt, .rx-cm')) return;
     if (window.getSelection()?.toString()) return;
@@ -142,11 +158,11 @@ export function BoardRow({ row, group, now, open, expanded, onToggle, select, co
     </Select>
   );
   return (
-    <li className="rx-row" data-more={more || undefined} data-open={(more && expanded) || undefined} onClick={onRow}>
+    <li className="rx-row" data-more={more || undefined} data-open={(more && expanded) || undefined} data-active={active || undefined} onClick={onRow}>
       <div className="rx-rl">
-        <span data-cell="agent">{d?.agent && <Link href={d.agent} aria-label={S.agent} title={S.agent} onClick={go(d.agent)}>🤖</Link>}</span>
+        <span data-cell="agent">{d?.agent && <Link href={d.agent} aria-label={S.agent} title={S.agent} {...linkOpen(d.agent, open)}>🤖</Link>}</span>
         <span data-cell="repo" title={row.repo}>{d?.emoji ?? repoEmoji(row.repo)}</span>
-        <span data-cell="number"><Link href={row.url} onClick={go(row.url)}>{row.number}</Link></span>
+        <span data-cell="number"><Link href={row.url} {...linkOpen(row.url, open)}>{row.number}</Link></span>
         <span data-cell="type" title={d?.type ? t(TYPE_WORD[d.type]) : undefined}>{d?.type ? TYPE_EMOJI[d.type] : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
         <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>

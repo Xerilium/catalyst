@@ -1,6 +1,7 @@
 /**
  * What a shell gives the page. No credential is part of it: a host keeps any secret itself.
  */
+import type { OpenOptions, PaneHost } from './pane';
 import type { PageState, QueueList, ReadStep, SavedActions, PrAction } from '@xerilium/catalyst-queue/schema';
 
 /** What the host reports while it reads. */
@@ -22,8 +23,10 @@ export interface QueueHost {
   act(action: QueueAction): Promise<void>;
   /** The read step now, and whether only the owner's own repos are read. */
   status?(): Promise<LoadStatus>;
-  /** Shows a PR url outside the page. */
-  open(url: string): void;
+  /** Loads a PR url in the pane, or in the default browser with `external`. */
+  open(url: string, options?: OpenOptions): void;
+  /** The pane beside the board, when the shell has one. */
+  pane?: PaneHost;
   /** The saved actions and comments. @req FR:reactor/actions/$pr-action */
   actions?(): Promise<SavedActions>;
   /** Saves the action of one PR (`owner/repo#n`), or clears it with null. */

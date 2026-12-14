@@ -181,10 +181,10 @@ describe('pane dock', () => {
     await user.click(within(toolbar()).getByRole('button', { name: 'Close pane' }));
     expect(screen.queryByRole('toolbar', { name: 'PR pane' })).toBeNull();
     expect(r.saved.at(-1)?.pane).toMatchObject({ open: false, url: URL1 });
-    await user.keyboard('{Meta>}\\{/Meta}');
+    fireEvent.keyDown(document.body, { key: '\\', metaKey: true });
     expect(toolbar()).toBeInTheDocument();
     expect(r.saved.at(-1)?.pane).toMatchObject({ open: true, url: URL1 });
-    await user.keyboard('{Meta>}\\{/Meta}');
+    fireEvent.keyDown(document.body, { key: '\\', metaKey: true });
     expect(screen.queryByRole('toolbar', { name: 'PR pane' })).toBeNull();
   });
   // @req FR:reactor/app/pane.layout.keep
@@ -250,9 +250,9 @@ describe('pane dock', () => {
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({}));
-    await user.keyboard('{Meta>}[{/Meta}');
+    fireEvent.keyDown(document.body, { key: '[', metaKey: true });
     expect(r.command).toHaveBeenCalledWith({ type: 'back' });
-    await user.keyboard('{Meta>}]{/Meta}');
+    fireEvent.keyDown(document.body, { key: ']', metaKey: true });
     expect(r.command).toHaveBeenCalledWith({ type: 'forward' });
     await user.keyboard('{F6}');
     expect(r.command).toHaveBeenCalledWith({ type: 'focus' });

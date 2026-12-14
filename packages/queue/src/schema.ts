@@ -22,7 +22,7 @@ export interface PrSavedComment { key: string; text: string; at: string }
 /** The saved actions and comments of every PR. */
 export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[] }
 /** The page state the owner keeps. @req FR:reactor/board-page/keep.save */
-export interface PageState { open?: Record<string, boolean>; details?: Record<string, boolean>; repos?: string[]; milestones?: string[] }
+export interface PageState { open?: Record<string, boolean>; details?: Record<string, boolean>; repos?: string[]; milestones?: string[]; pane?: { open?: boolean; width?: number; url?: string } }
 
 export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean }
 export interface PrComment { author: string; body: string; url?: string; at?: string }
