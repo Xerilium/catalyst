@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { PageState, PrAction, SavedActions } from '@xerilium/catalyst-queue/schema';
-import type { QueueHost } from '@xerilium/catalyst-ui';
+import type { OpenOptions, PaneCommand, PaneEvent, PaneHost, QueueHost } from '@xerilium/catalyst-ui';
 
 /** What the page asks the host to do. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
 export type ReactorAction = { type: 'refresh' } | { type: 'run'; confirm?: string[] };
@@ -27,10 +27,16 @@ async function fail(res: Response): Promise<never> {
 /** `owner/repo#n` as the route path. */
 const route = (kind: 'actions' | 'comments', key: string) => `/api/${kind}/${key.replace('#', '/').split('/').map(encodeURIComponent).join('/')}`;
 
-declare global { interface Window { reactor?: { open(url: string): void } } }
+/** The shell bridge: `window.reactor` in the desktop shell, absent in a browser. */
+interface Bridge { open(url: string, options?: OpenOptions): void; pane?(c: PaneCommand): void; onPane?(fn: (e: PaneEvent) => void): () => void }
+const bridge = () => (globalThis as { reactor?: Bridge }).reactor;
+
+declare global { interface Window { reactor?: Bridge } }
 
 /**
  * @req FR:reactor/app/host.bridge
+ * @req FR:reactor/app/host.bridge.open
+ * @req FR:reactor/app/host.bridge.state
  * @req FR:reactor/app/host.focus
  * @req FR:reactor/board-page/$queue-host
  * @req FR:reactor/actions/set.@http
@@ -41,6 +47,7 @@ declare global { interface Window { reactor?: { open(url: string): void } } }
  */
 export function httpHost(): ReactorHost {
   let focus: string[] = [];
+  let paneOf: { r: Bridge; p: PaneHost } | undefined;
   return {
     focusRepos: () => focus,
     async queue() {
@@ -82,8 +89,18 @@ export function httpHost(): ReactorHost {
       const res = await fetch('/api/state', { method: 'PUT', body: JSON.stringify(state) });
       if (!res.ok) await fail(res);
     },
-    open(url) {
-      (globalThis as { reactor?: { open(u: string): void } }).reactor?.open(url);
+    // Without the shell, a link opens in a new tab, so a click is never dead.
+    open(url, options) {
+      const r = bridge();
+      if (!r) { globalThis.open?.(url, '_blank', 'noopener'); return; }
+      if (options) r.open(url, options); else r.open(url);
+    },
+    get pane() {
+      // One object per bridge, so the page's effects keep their hold.
+      const r = bridge();
+      if (!r?.pane || !r.onPane) return undefined;
+      if (paneOf?.r !== r) paneOf = { r, p: { command: (c) => r.pane!(c), onState: (fn) => r.onPane!(fn) } };
+      return paneOf.p;
     },
   };
 }

@@ -1,5 +1,5 @@
 /**
- * The desktop shell (Reactor): starts the local host, opens one window on it, and opens PR links in the browser.
+ * The desktop shell (Reactor): starts the local host, opens one window on it, and loads PR links in the pane beside the board.
  */
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
@@ -8,17 +8,20 @@ import { startHost } from '../src/host/serve';
 import { hostActions, hostStore } from '../src/host/queue';
 import { stateFile } from '../src/host/actions';
 import { shouldOffer, updateEnabled } from './update';
-import { allowedExternal, allowedNavigation, badgeOf, windowPrefs } from './policy';
+import { allowedAgent, allowedExternal, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
+import { parsePaneCommand } from './pane';
+import { createPane } from './paneview';
 
 /** Origin of the one window; the bridge answers only to pages from it. */
 let trusted = '';
+let pane: ReturnType<typeof createPane> | null = null;
 
 /**
- * Only `https://github.com/` addresses open, in the default browser; the window opens no other.
- * @req FR:reactor/app/host.bridge.allow
+ * The window opens no new window of its own.
+ * @req FR:reactor/app/host.navigate.popup
  */
-function sendLinksToBrowser(win: BrowserWindow) {
-  win.webContents.setWindowOpenHandler(({ url }) => { if (allowedExternal(url)) void shell.openExternal(url); return { action: 'deny' }; });
+function denyNewWindows(win: BrowserWindow) {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 }
 
 /**
@@ -80,15 +83,41 @@ async function open() {
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
   const win = new BrowserWindow({ width: 1200, height: 800, title: 'Reactor', webPreferences: windowPrefs(join(__dirname, 'preload.cjs')) });
-  sendLinksToBrowser(win);
+  denyNewWindows(win);
   pinToOrigin(win, origin);
   badgeFromTitle(win);
+  pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
   await win.loadURL(origin);
   offerUpdates(win);
   app.on('before-quit', () => void host.close());
 }
 
-ipcMain.handle('reactor:open', (e, url: unknown) => { if (trusted && allowedNavigation(e.senderFrame?.url ?? '', trusted) && allowedExternal(url)) return shell.openExternal(url as string); });
+/** True when the call comes from the board page. */
+const fromPage = (e: { senderFrame?: { url: string } | null }) => trustedSender(e.senderFrame?.url ?? '', trusted);
+
+/**
+ * A GitHub address loads in the pane, or opens in the default browser when asked; a `claude://` address opens in its app.
+ * @req FR:reactor/app/host.bridge.open
+ * @req FR:reactor/app/host.bridge.external
+ * @req FR:reactor/app/host.bridge.agent
+ */
+function handleOpen(e: Parameters<typeof fromPage>[0], url: unknown, options: unknown) {
+  if (!fromPage(e)) return;
+  const external = !!options && typeof options === 'object' && (options as { external?: unknown }).external === true;
+  if (allowedExternal(url)) { if (external) return shell.openExternal(url as string); pane?.load(url as string); return; }
+  if (allowedAgent(url)) return shell.openExternal(url as string);
+}
+ipcMain.handle('reactor:open', handleOpen);
+
+/**
+ * Runs a page command on the pane, for the board page only.
+ * @req FR:reactor/app/host.bridge.pane
+ */
+function handlePane(e: Parameters<typeof fromPage>[0], command: unknown) {
+  const c = fromPage(e) ? parsePaneCommand(command) : null;
+  if (c) pane?.run(c);
+}
+ipcMain.handle('reactor:pane', handlePane);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {

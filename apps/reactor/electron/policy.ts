@@ -3,12 +3,28 @@
  */
 
 /**
- * Only `https://github.com/...` leaves the app.
- * @req FR:reactor/app/host.bridge.allow
+ * Only `https://github.com/...` loads in the pane or opens in the default browser.
+ * @req FR:reactor/app/host.bridge.external
+ * @req FR:reactor/app/host.bridge.open
  */
 export function allowedExternal(url: unknown): boolean {
   if (typeof url !== 'string') return false;
   try { const u = new URL(url); return u.protocol === 'https:' && u.hostname === 'github.com' && u.username === '' && u.port === ''; } catch { return false; }
+}
+
+/**
+ * The page may call the bridge only from the window's own origin.
+ * @req FR:reactor/app/pane.bridge
+ */
+export const trustedSender = (senderUrl: string, origin: string): boolean => !!origin && allowedNavigation(senderUrl, origin);
+
+/**
+ * A `claude://` address opens in its handler app.
+ * @req FR:reactor/app/host.bridge.agent
+ */
+export function allowedAgent(url: unknown): boolean {
+  if (typeof url !== 'string') return false;
+  try { return new URL(url).protocol === 'claude:'; } catch { return false; }
 }
 
 /**

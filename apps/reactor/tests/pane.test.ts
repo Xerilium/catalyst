@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedAgent, allowedExternal } from '../electron/policy';
+import { allowedAgent, allowedExternal, trustedSender } from '../electron/policy';
 import { PANE_PARTITION, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, sameAddress, sanitizeBounds } from '../electron/pane';
 
 describe('pane policy', () => {
@@ -84,4 +84,25 @@ describe('pane policy', () => {
     expect(noticeFor('https://github.com/session')).toEqual({ kind: 'signin' });
     expect(noticeFor('https://github.com/acme/app/pull/1')).toBeUndefined();
   });
+  // @req FR:reactor/app/pane.secure.http
+  it('refuses http addresses', () => {
+    expect(paneRequestAllowed('http://github.com/', 'mainFrame')).toBe(false);
+    expect(paneRequestAllowed('http://avatars.githubusercontent.com/u/1', 'image')).toBe(false);
+    expect(paneRequestAllowed('ws://github.com/socket', 'webSocket')).toBe(false);
+  });
+  // @req FR:reactor/app/pane.bridge
+  it('answers the bridge only to the window own origin', () => {
+    expect(trustedSender('http://127.0.0.1:4173/', 'http://127.0.0.1:4173')).toBe(true);
+    expect(trustedSender('https://github.com/acme/app', 'http://127.0.0.1:4173')).toBe(false);
+    expect(trustedSender('http://127.0.0.1:4173/', '')).toBe(false);
+    expect(trustedSender('', 'http://127.0.0.1:4173')).toBe(false);
+  });
+  // @req FR:reactor/app/pane.@view — cannot be automated: the browser view needs a running Electron window
+  it.skip('docks one browser view beside the board', () => undefined);
+  // @req FR:reactor/app/pane.load.history — cannot be automated: history belongs to the Electron web contents
+  it.skip('adds a new address to the pane history', () => undefined);
+  // @req FR:reactor/app/pane.secure.permissions — cannot be automated: the handlers live on an Electron session
+  it.skip('denies every permission request and every download', () => undefined);
+  // @req FR:reactor/app/pane.secure.tools — cannot be automated: packaged builds need Electron
+  it.skip('closes DevTools in a packaged build', () => undefined);
 });
