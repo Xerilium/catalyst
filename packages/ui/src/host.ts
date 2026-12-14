@@ -2,10 +2,17 @@
  * What a shell gives the page. No credential is part of it: a host keeps any secret itself.
  */
 import type { OpenOptions, PaneHost } from './pane';
+import type { Platform } from './platform';
 import type { Banner, PageState, QueueList, ReadStep, SavedActions, PrAction } from '@xerilium/catalyst-queue/schema';
 
 /** What the host reports while it reads. */
 export interface LoadStatus { step?: ReadStep; ownOnly?: boolean }
+
+/** A menu command the shell sends to the page. */
+export type ShellCommand = 'settings' | 'toggle-sidebar' | 'shortcuts' | 'refresh';
+
+/** The repo rules the Settings window reads and saves, as the policy route answers them. */
+export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; project: string; excluded: boolean }[] }
 
 /** What the page asks of the host. Nothing here merges, approves, or closes a PR. */
 export type QueueAction = { type: 'refresh' } | { type: 'run'; /** The `approve` and `autopilot` keys the owner confirmed. */ confirm?: string[] };
@@ -43,4 +50,16 @@ export interface QueueHost {
   releaseRepos?(): string[];
   /** The banners above the list; none when there are none. @req FR:reactor/queue-feed/$banner */
   banners?(): Promise<Banner[]>;
+  /** The platform of the shell, so the page writes the right keys. @req FR:reactor/app/native.keys */
+  platform?: Platform;
+  /** Calls `fn` for a menu command of the shell. Returns the unsubscribe. @req FR:reactor/board-page/keys.settings */
+  onCommand?(fn: (c: ShellCommand) => void): () => void;
+  /** Opens the Settings window, or focuses it. @req FR:reactor/board-page/settings.@page.open */
+  openSettings?(): void;
+  /** Opens the About panel, when the shell has one. */
+  about?(): void;
+  /** Without an argument, reads the repo rules; with one, saves those `queue.*` keys and answers the new rules. @req FR:reactor/board-page/settings.input */
+  policy?(next?: Record<string, string>): Promise<PolicyView>;
+  /** Up to 20 `owner/repo` names on GitHub that match the text. */
+  searchRepos?(q: string): Promise<string[]>;
 }
