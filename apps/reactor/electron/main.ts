@@ -14,6 +14,9 @@ import { createPane } from './paneview';
 import { aboutOptions, menuTemplate, overlayColors, parseCommand, settingsWindowOptions, windowOptions, type ShellCommand } from './chrome';
 import { createPolicy } from '../src/host/policy';
 
+// An unpackaged run names itself Electron; the menu and About panel must read Reactor.
+app.setName('Reactor');
+
 /** Origin of the one window; the bridge answers only to pages from it. */
 let trusted = '';
 let pane: ReturnType<typeof createPane> | null = null;
