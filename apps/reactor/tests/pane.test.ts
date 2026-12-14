@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { allowedAgent, allowedExternal } from '../electron/policy';
+import { PANE_PARTITION, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, sameAddress, sanitizeBounds } from '../electron/pane';
+
+describe('pane policy', () => {
+  // @req FR:reactor/app/pane.session
+  // @req FR:reactor/app/pane.session.keep
+  // @req FR:reactor/app/pane.secure.isolation
+  it('runs in its own persistent partition with no preload and the lock on', () => {
+    expect(PANE_PARTITION).toBe('persist:github');
+    expect(paneWebPrefs).toEqual({ sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'persist:github' });
+    expect(paneWebPrefs).not.toHaveProperty('preload');
+  });
+  // @req FR:reactor/app/pane.secure.allow
+  it('allows navigation only to https github.com', () => {
+    expect(paneNavAllowed('https://github.com/acme/app/pull/1')).toBe(true);
+    expect(paneNavAllowed('https://login.microsoftonline.com/x')).toBe(false);
+    expect(paneNavAllowed('http://github.com/')).toBe(false);
+    expect(paneNavAllowed('https://github.com.evil.example/')).toBe(false);
+    expect(paneNavAllowed('https://user@github.com/')).toBe(false);
+    expect(paneNavAllowed(undefined)).toBe(false);
+  });
+  // @req FR:reactor/app/pane.secure.sub
+  it('loads subresources from asset hosts but never navigates to them', () => {
+    for (const u of ['https://avatars.githubusercontent.com/u/1', 'https://github.githubassets.com/a.js', 'https://camo.githubusercontent.com/x']) {
+      expect(paneRequestAllowed(u, 'image')).toBe(true);
+      expect(paneRequestAllowed(u, 'mainFrame')).toBe(false);
+      expect(paneRequestAllowed(u, 'subFrame')).toBe(false);
+    }
+    expect(paneRequestAllowed('https://github.com/a', 'mainFrame')).toBe(true);
+    expect(paneRequestAllowed('http://github.com/a.png', 'image')).toBe(false);
+    expect(paneRequestAllowed('data:image/png;base64,AA', 'image')).toBe(true);
+    expect(paneRequestAllowed('blob:https://github.com/1', 'script')).toBe(true);
+  });
+  // @req FR:reactor/app/pane.secure.popup
+  // @req FR:reactor/app/host.navigate.popup
+  it('loads a github window request in the pane and denies every other', () => {
+    expect(paneWindowOpen('https://github.com/acme/app/pull/2')).toBe('pane');
+    expect(paneWindowOpen('https://evil.example/')).toBe('deny');
+    expect(paneWindowOpen('javascript:alert(1)')).toBe('deny');
+  });
+  // @req FR:reactor/app/host.bridge.agent
+  it('opens a claude address in its handler app and no other scheme', () => {
+    expect(allowedAgent('claude://session/1')).toBe(true);
+    expect(allowedAgent('https://claude.ai/s/1')).toBe(false);
+    expect(allowedAgent('file:///etc/passwd')).toBe(false);
+    expect(allowedAgent(3)).toBe(false);
+  });
+  // @req FR:reactor/app/host.bridge.external
+  it('still limits the default browser to github.com', () => {
+    expect(allowedExternal('https://github.com/a/b/pull/1')).toBe(true);
+    expect(allowedExternal('https://claude.ai/s/1')).toBe(false);
+  });
+  // @req FR:reactor/app/host.bridge.pane
+  it('accepts exactly the pane commands', () => {
+    for (const t of ['back', 'forward', 'reload', 'stop', 'close', 'clear', 'focus']) expect(parsePaneCommand({ type: t })).toEqual({ type: t });
+    expect(parsePaneCommand({ type: 'zoom', value: 'in' })).toEqual({ type: 'zoom', value: 'in' });
+    expect(parsePaneCommand({ type: 'zoom', value: 'huge' })).toBeNull();
+    expect(parsePaneCommand({ type: 'find', text: 'x', forward: false })).toEqual({ type: 'find', text: 'x', forward: false });
+    expect(parsePaneCommand({ type: 'find', text: 3 })).toBeNull();
+    expect(parsePaneCommand({ type: 'bounds', bounds: { x: 1.4, y: 2, width: 300, height: 400 } })).toEqual({ type: 'bounds', bounds: { x: 1, y: 2, width: 300, height: 400 } });
+    expect(parsePaneCommand({ type: 'bounds', bounds: null })).toEqual({ type: 'bounds', bounds: null });
+    expect(parsePaneCommand({ type: 'bounds', bounds: { x: 0, y: 0, width: -1, height: 5 } })).toBeNull();
+    expect(parsePaneCommand({ type: 'exec' })).toBeNull();
+    expect(parsePaneCommand('back')).toBeNull();
+    expect(parsePaneCommand(null)).toBeNull();
+  });
+  // @req FR:reactor/app/host.bridge.pane
+  it('refuses bounds that are not finite or are huge', () => {
+    expect(sanitizeBounds({ x: NaN, y: 0, width: 1, height: 1 })).toBeNull();
+    expect(sanitizeBounds({ x: 0, y: 0, width: 1e9, height: 1 })).toBeNull();
+    expect(sanitizeBounds({ x: 10, y: 20, width: 0, height: 0 })).toEqual({ x: 10, y: 20, width: 0, height: 0 });
+  });
+  // @req FR:reactor/app/pane.load.same
+  it('treats a hash or trailing slash as the same address', () => {
+    expect(sameAddress('https://github.com/a/b/pull/1', 'https://github.com/a/b/pull/1/')).toBe(true);
+    expect(sameAddress('https://github.com/a/b/pull/1#issuecomment-2', 'https://github.com/a/b/pull/1')).toBe(true);
+    expect(sameAddress('https://github.com/a/b/pull/1', 'https://github.com/a/b/pull/2')).toBe(false);
+    expect(sameAddress('', 'https://github.com/')).toBe(false);
+  });
+  // @req FR:reactor/app/pane.notice
+  it('asks for sign-in on a GitHub login address', () => {
+    expect(noticeFor('https://github.com/login?return_to=x')).toEqual({ kind: 'signin' });
+    expect(noticeFor('https://github.com/session')).toEqual({ kind: 'signin' });
+    expect(noticeFor('https://github.com/acme/app/pull/1')).toBeUndefined();
+  });
+});

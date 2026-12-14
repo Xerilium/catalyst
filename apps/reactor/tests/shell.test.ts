@@ -3,7 +3,7 @@ import { allowedExternal, allowedNavigation, badgeOf, windowPrefs } from '../ele
 
 describe('shell policy', () => {
   // @req FR:reactor/app/host.bridge
-  // @req FR:reactor/app/host.bridge.allow
+  // @req FR:reactor/app/host.bridge.external
   it('opens only github.com https addresses', () => {
     expect(allowedExternal('https://github.com/acme/app/pull/1')).toBe(true);
     expect(allowedExternal('http://github.com/acme/app/pull/1')).toBe(false);

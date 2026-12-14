@@ -44,6 +44,37 @@ describe('httpHost', () => {
     httpHost().open('https://github.com/a/b/pull/1');
     expect(open).toHaveBeenCalledWith('https://github.com/a/b/pull/1');
   });
+  // @req FR:reactor/app/host.bridge.external
+  it('passes the external choice to the shell bridge', () => {
+    const open = vi.fn();
+    vi.stubGlobal('reactor', { open });
+    httpHost().open('https://github.com/a/b/pull/1', { external: true });
+    expect(open).toHaveBeenCalledWith('https://github.com/a/b/pull/1', { external: true });
+  });
+  // @req FR:reactor/app/host.bridge.open
+  it('falls back to a new tab without the shell, so a link is never dead', () => {
+    const w = vi.fn();
+    vi.stubGlobal('reactor', undefined);
+    vi.stubGlobal('open', w);
+    httpHost().open('https://github.com/a/b/pull/1');
+    expect(w).toHaveBeenCalledWith('https://github.com/a/b/pull/1', '_blank', 'noopener');
+  });
+  // @req FR:reactor/app/host.bridge.state
+  // @req FR:reactor/app/host.bridge.pane
+  it('gives the page the pane only when the shell has one', () => {
+    vi.stubGlobal('reactor', undefined);
+    expect(httpHost().pane).toBeUndefined();
+    const pane = vi.fn();
+    const off = vi.fn();
+    const onPane = vi.fn(() => off);
+    vi.stubGlobal('reactor', { open: vi.fn(), pane, onPane });
+    const p = httpHost().pane!;
+    p.command({ type: 'back' });
+    expect(pane).toHaveBeenCalledWith({ type: 'back' });
+    const fn = vi.fn();
+    expect(p.onState(fn)).toBe(off);
+    expect(onPane).toHaveBeenCalledWith(fn);
+  });
   it('subscribes to change events and unsubscribes', () => {
     const closes: string[] = [];
     class ES { listeners: Record<string, () => void> = {}; addEventListener(t: string, f: () => void) { this.listeners[t] = f; } close() { closes.push('x'); } }
