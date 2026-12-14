@@ -1,7 +1,7 @@
 ---
 id: cli-check
 title: CLI Check
-description: CLI command that runs registered document-quality rules and reports findings by configured severity.
+description: CLI command that runs registered document-quality rules, including the PR title, and reports findings by configured severity.
 dependencies:
   - cli-engine
   - config-settings
@@ -115,10 +115,24 @@ Developer or AI Agent needs finished rollout plans caught mechanically so that w
 - **FR:rollout.committed** (P1): Rule `rollout.committed` MUST flag a document with no unchecked task outside the Final Review section
   > - @req FR:feature-context/rollout.ephemeral
 
+### FR:pr-title: Pull Request Title Rule
+
+Developer or AI Agent needs the pull request title checked so that titles stay machine-readable and name a real feature.
+
+- **FR:pr-title.input** (P2): Title of the pull request attached to the current branch, read with `gh pr view`, and the feature IDs under `.xe/features`
+- **FR:pr-title.skip** (P2): Command MUST skip the rule without a finding or error when the branch has no pull request, `gh` is missing or unauthenticated, or the lookup fails
+- **FR:pr-title.filter** (P3): Command MUST leave the pull request title out of scope when a feature filter is given
+- **FR:pr-title.format** (P2): Rule `pr.title` MUST flag a title that is not `type(scope): subject` with `type` one of feat, fix, docs, style, refactor, perf, test, build, ci, chore, or revert
+- **FR:pr-title.subject** (P3): Rule `pr.title` MUST flag a subject that does not start with an uppercase letter
+- **FR:pr-title.clean** (P3): Rule `pr.title` MUST flag a title carrying an emoji or an AI prefix such as `[AI]` or `[Catalyst]`
+- **FR:pr-title.scope** (P2): Rule `pr.title` MUST flag a scope that is not a feature ID
+  - **FR:pr-title.scope.strict** (P3): Rule `pr.title` MUST NOT allow any scope outside the feature IDs, so `ci`, `deps`, and `docs` name a type, never a scope
+- **FR:pr-title.output** (P2): Finding (@req FR:$finding) — one per violation, with `file` `pull-request` and `line` 1
+
 ## Data Model
 
 - **FR:$finding** (P2): **`Finding`** — One rule violation in one document.
-  - `file` (string) — Repo-relative POSIX path
+  - `file` (string) — Repo-relative POSIX path, or `pull-request` for the pull request title
   - `line` (number) — 1-based line number
   - `rule` (string) — Rule ID, `{namespace}.{rule}`
   - `severity` (string) — Resolved severity

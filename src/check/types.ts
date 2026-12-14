@@ -8,13 +8,15 @@
 export type Severity = 'error' | 'warning' | 'disable';
 
 /** Kind of document a rule inspects. */
-export type DocumentKind = 'spec' | 'rollout';
+export type DocumentKind = 'spec' | 'rollout' | 'pull-request';
 
 /** A document a rule inspects. */
 export interface Document {
   /** Repo-relative POSIX path */
   path: string;
   content: string;
+  /** Feature IDs in the repo; set on pull request documents so rules stay pure */
+  features?: string[];
 }
 
 /** A violation as a rule reports it, before severity is applied. */
