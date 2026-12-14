@@ -24,13 +24,11 @@ describe('board logic', () => {
   // @req FR:reactor/board-page/keep.defaults
   // @req FR:reactor/board-page/keep.owner
   it('opens approval, decision, review, and live by default; the saved choice wins', () => {
-    for (const id of ['approval', 'decision', 'review', 'live'] as const) expect(isOpen({}, id, false)).toBe(true);
-    expect(isOpen({}, 'paused', false)).toBe(false);
-    expect(isOpen({ review: false, paused: true }, 'review', false)).toBe(false);
-    expect(isOpen({ paused: true }, 'paused', false)).toBe(true);
+    for (const id of ['approval', 'decision', 'review', 'live'] as const) expect(isOpen({}, id)).toBe(true);
+    expect(isOpen({}, 'paused')).toBe(false);
+    expect(isOpen({ review: false, paused: true }, 'review')).toBe(false);
+    expect(isOpen({ paused: true }, 'paused')).toBe(true);
   });
-  // @req FR:reactor/board-page/filter.milestone.expand
-  it('opens every group while a milestone is selected', () => expect(isOpen({ review: false }, 'review', true)).toBe(true));
 
   // @req FR:reactor/board-page/filter.search
   it('searches number, title, repo, feature, and subject', () => {

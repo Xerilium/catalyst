@@ -198,7 +198,6 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.milestone.sort** (P2): Page MUST sort milestones by earliest due date, undated by count, and `None` last
   - **FR:filter.milestone.latest** (P2): The `Latest` chip MUST select the rows marked `latest`
     > - @req FR:reactor/queue/rows.milestone.latest
-  - **FR:filter.milestone.expand** (P2): Page MUST expand every group when a milestone is selected
   - **FR:filter.milestone.menu** (P2): The menu MUST close on an outside click or `Escape`
     - **FR:filter.milestone.menu.sort** (P2): The menu MUST sort milestones by repo name, then due date with undated last, then milestone name, with `None` last
     - **FR:filter.milestone.menu.item** (P2): Each menu item MUST show the repo emoji, the repo name, the milestone, and its count
@@ -395,6 +394,7 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
   - **FR:keep.defaults.write** (P3): Page MUST write those defaults to the saved state on first load
 - **FR:keep.owner** (P1): Page MUST change an open or closed group only on the owner's own toggle
   - A refresh, a filter, or a PR change never changes it
+  - **FR:keep.filters** (P1): Page MUST keep every group as it was when the Needs me toggle, a repo, a milestone, or the search changes; a group with no row stays hidden, not collapsed
 - **FR:keep.restore** (P1): Page MUST restore the saved state on the next start
 
 ### FR:settings: Choose which repos the board includes

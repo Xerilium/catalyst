@@ -40,12 +40,11 @@ export const needsMeCount = (rows: QueueRow[]): number => rows.filter((r) => isN
 export const DEFAULT_OPEN: readonly GroupId[] = ['approval', 'decision', 'review', 'live'];
 
 /**
- * A group is open when the owner opened it, else by default; a selected milestone opens all without saving.
+ * A group is open when the owner opened it, else by default. A filter never changes it.
  * @req FR:reactor/board-page/keep.defaults
  * @req FR:reactor/board-page/keep.owner
- * @req FR:reactor/board-page/filter.milestone.expand
  */
-export const isOpen = (open: Record<string, boolean>, id: GroupId, expanded: boolean): boolean => expanded || (open[id] ?? DEFAULT_OPEN.includes(id));
+export const isOpen = (open: Record<string, boolean>, id: GroupId): boolean => open[id] ?? DEFAULT_OPEN.includes(id);
 
 const hasRepo = (s: Sel, r: QueueRow) => s.repos.length === 0 || s.repos.includes(r.repo);
 const hasMs = (s: Sel, r: QueueRow) => s.milestones.length === 0 || s.milestones.some((m) => (m === LATEST ? !!r.detail?.latest : m === msKey(r)));

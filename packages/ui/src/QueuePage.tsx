@@ -330,7 +330,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (row) patch({ viewed: { ...ps.viewed, [rowKey(row)]: row.detail?.updatedAt ?? list!.at } });
   };
 
-  const expanded = (ps.milestones ?? []).length > 0;
   const focus = (host.focusRepos?.() ?? []).map((f) => f.toLowerCase());
   const isFocus = (repo: string) => focus.includes(repo.toLowerCase()) || focus.includes(baseName(repo).toLowerCase());
   const release = (host.releaseRepos?.() ?? []).map((f) => f.toLowerCase());
@@ -341,7 +340,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
  * The rows in view: those of open groups, in order.
  * @req FR:reactor/board-page/keys.rows.closed
  */
-  const view = groups.flatMap((g) => (isOpen(ps.open ?? {}, g.id, expanded) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []));
+  const view = groups.flatMap((g) => (isOpen(ps.open ?? {}, g.id) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []));
   const savedFor = (key: string, _row: QueueRow): SavedFor => ({ action: saved.actions[key], comment: saved.comments[key], error: saved.errors[key] });
   const tabKey = view.some((v) => v.key === focusKey) ? focusKey : view[0]?.key ?? null;
 
@@ -460,7 +459,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const g = groups.find((x) => x.id === id);
       if (!g) return;
       stop();
-      if (!isOpen(ps.open ?? {}, id, expanded)) patch({ open: { ...ps.open, [id]: true } });
+      if (!isOpen(ps.open ?? {}, id)) patch({ open: { ...ps.open, [id]: true } });
       owe.current = { key: rowKey(g.rows[0]!) };
       setFocusKey(rowKey(g.rows[0]!));
       return;
@@ -541,8 +540,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
           <div className="rx-groups">
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {groups.map((g) => (
-              <GroupSection key={g.id} id={g.id} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, expanded)}
-                onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, expanded) } })}>
+              <GroupSection key={g.id} id={g.id} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id)}
+                onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id) } })}>
                 {g.rows.map((r) => {
                     const key = rowKey(r);
                     const v = ps.viewed?.[key];

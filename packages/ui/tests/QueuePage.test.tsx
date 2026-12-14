@@ -297,11 +297,10 @@ describe('filters', () => {
   /**
    * @req FR:reactor/board-page/filter.milestone
    * @req FR:reactor/board-page/filter.milestone.multi
-   * @req FR:reactor/board-page/filter.milestone.expand
    * @req FR:reactor/board-page/filter.milestone.menu
    * @req FR:reactor/board-page/filter.milestone.menu.item
    */
-  it('shows a Latest chip and a menu, selects several milestones with OR, and expands every group', async () => {
+  it('shows a Latest chip and a menu, selects several milestones with OR with OR', async () => {
     const user = userEvent.setup();
     await show(host(rows));
     expect(chip(/Latest/)).toHaveTextContent('1');

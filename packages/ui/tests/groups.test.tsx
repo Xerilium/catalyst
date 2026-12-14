@@ -44,6 +44,28 @@ describe('groups with no row after the filters', () => {
   });
 });
 
+describe('group state under filters', () => {
+  /**
+   * @req FR:reactor/board-page/keep.owner
+   * @req FR:reactor/board-page/keep.filters
+   */
+  it('keeps every group as the owner left it when a milestone, repo, or search is applied', async () => {
+    const user = userEvent.setup();
+    const ms = { milestone: { name: 'v1' } };
+    const r = await show(rig([mk(1, 'approval', ms), mk(2, 'review', ms), mk(3, 'paused', ms)], { open: { approval: false, review: true } }));
+    const state = () => screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
+    const before = [['✅ Needs approval1', 'false'], ['👀 Needs review1', 'true'], ['⏸️ Paused1', 'false']];
+    expect(state()).toEqual(before);
+    await user.click(screen.getByRole('button', { name: 'All milestones' }));
+    await user.click((await screen.findAllByRole('menuitemcheckbox'))[0]!);
+    await user.keyboard('{Escape}');
+    expect(state()).toEqual(before);
+    await user.type(screen.getByRole('searchbox'), 'Title');
+    expect(state()).toEqual(before);
+    expect(r.saves.some((x) => x.open && (x.open.paused === true || x.open.approval === true))).toBe(false);
+  });
+});
+
 describe('filtered-none', () => {
   /**
    * @req FR:reactor/board-page/open.none
