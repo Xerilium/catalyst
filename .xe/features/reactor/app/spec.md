@@ -65,6 +65,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.isolation.sandbox** (P1): Window MUST turn the sandbox on
 - **FR:host.navigate** (P1): Window MUST refuse navigation away from the host address
   - **FR:host.navigate.popup** (P1): Window MUST deny every new window
+- **FR:host.fonts** (P2): Renderer MUST bundle Inter and Space Grotesk as `data:` fonts and set them through the Genesis family values, body in Inter and headings in Space Grotesk
 - **FR:host.csp** (P2): Host MUST serve the page with a content policy
   - **FR:host.csp.own** (P2): Policy MUST allow the host's own files
   - **FR:host.csp.fonts** (P2): Policy MUST allow `data:` fonts

@@ -10,7 +10,7 @@ body { margin: 0; background: var(--gen-color-surface-1); }
 /* The content width: @req FR:reactor/board-page/look.width */
 .rx-page { max-width: 1600px; margin: 0 auto; padding: var(--gen-space-l); container: board / inline-size; }
 .rx-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--gen-space-m); flex-wrap: wrap; }
-.rx-head h1 { font-size: var(--gen-type-title2-size); line-height: var(--gen-type-title2-line-height); font-weight: var(--gen-type-title2-weight); margin: 0; }
+.rx-head h1 { font-family: var(--gen-type-title2-family); font-size: var(--gen-type-title2-size); line-height: var(--gen-type-title2-line-height); font-weight: var(--gen-type-title2-weight); margin: 0; }
 .rx-sub { margin: var(--gen-space-xs) 0 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 .rx-actions { display: flex; gap: var(--gen-space-s); }
 .rx-actions .fui-Button { min-height: 32px; }
@@ -48,7 +48,7 @@ body { margin: 0; background: var(--gen-color-surface-1); }
 .rx-mz { color: var(--gen-color-text-secondary); }
 .rx-grp-sec { margin-top: var(--gen-space-l); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); background: var(--gen-color-surface-raised); }
 .rx-gh.fui-Button { width: 100%; justify-content: flex-start; text-align: start; font-weight: var(--gen-type-weight-bold); font-size: var(--gen-type-body1-size); padding: var(--gen-space-m) var(--gen-space-l); }
-.rx-gh .fui-Button__content { font-size: 15px; }
+.rx-gh .fui-Button__content { font-family: var(--gen-type-subtitle2-family); font-size: 15px; }
 .rx-gh .fui-Button__icon { margin-inline-end: var(--gen-space-s); }
 .rx-gc { font-weight: var(--gen-type-weight-regular); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); margin-inline-start: var(--gen-space-s); }
 .rx-gchev, .rx-chev svg { transition: transform .15s; }
