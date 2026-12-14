@@ -7,7 +7,7 @@ import { ArrowClockwise16Regular, Button, Dismiss16Regular, ErrorBoundary, Input
 import type { PolicyView, QueueHost } from './host';
 import { ICONS, findIcons, firstEmoji } from './emojis';
 import { repoEmoji } from './emoji';
-import { addOwner, addRepo, isRead, listRepos, moveProject, ownerOf, parseProjects, removeOwner, removeRepo, restore, setEmoji, setFlag, setIncluded, snapshot, type RepoLine, type Values } from './policy';
+import { addOwner, addRepo, ignoredPrs, isRead, listRepos, moveProject, ownerOf, parseProjects, removeOwner, removeRepo, restore, setEmoji, setFlag, setIncluded, snapshot, unignorePr, type RepoLine, type Values } from './policy';
 import { baseName } from './board';
 import { detectPlatform } from './platform';
 import { S, t } from './strings';
@@ -122,6 +122,7 @@ type Save = (patch: Values, text: string) => Promise<void>;
  * @req FR:reactor/board-page/settings.repos
  * @req FR:reactor/board-page/settings.repos.search
  * @req FR:reactor/board-page/settings.repos.show
+ * @req FR:reactor/board-page/settings.repos.ignore.prs
  * @req FR:reactor/board-page/settings.first
  */
 function Repos({ lines, view, none, adding, setAdding, host, save, goOwners, firstRef }: { lines: RepoLine[]; view: PolicyView; none: boolean; adding: boolean; setAdding: (on: boolean) => void; host: QueueHost; save: Save; goOwners: () => void; firstRef: { current: HTMLButtonElement | null } }) {
@@ -131,6 +132,7 @@ function Repos({ lines, view, none, adding, setAdding, host, save, goOwners, fir
   const word = q.trim().toLowerCase();
   const shown = lines.filter((l) => (!word || l.repo.toLowerCase().includes(word)) && (show === 'all' || (show === 'included' ? l.included : show === 'excluded' ? !l.included : show === 'focus' ? l.focus : l.ignore)));
   const groups = [...new Set(shown.map((l) => l.owner))].map((owner) => ({ owner, rows: shown.filter((l) => l.owner === owner) }));
+  const prs = ignoredPrs(view.values);
   const preview = lines.filter((l) => l.included && !l.ignore);
   return (
     <section aria-labelledby="rx-h-repos">
@@ -164,6 +166,17 @@ function Repos({ lines, view, none, adding, setAdding, host, save, goOwners, fir
           </div>
         ))}
       </div>
+      {prs.length > 0 && (
+        <div role="group" aria-label={S.sIgnoredPrs} className="rx-tbl">
+          <div className="rx-oh">{S.sIgnoredPrs} <span>{prs.length}</span></div>
+          {prs.map((k) => (
+            <div key={k} className="rx-rr">
+              <div className="rx-nm2"><span className="rx-m">{k}</span></div>
+              <Button size="small" appearance="subtle" aria-label={t('sStopIgnoringPr', { pr: k })} onClick={() => void save(unignorePr(view.values, k), t('sToastStopIgnoring', { pr: k }))}>{S.sStopIgnoring}</Button>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

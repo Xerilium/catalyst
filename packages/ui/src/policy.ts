@@ -85,6 +85,17 @@ export const snapshot = (v: Values): Values => Object.fromEntries(KEYS.flatMap((
  */
 export const restore = (before: Values): Values => Object.fromEntries(KEYS.map((k) => [k, before[k] ?? '']));
 
+const isPrKey = (k: string) => k.includes('#');
+
+/**
+ * The PR keys (`owner/repo#n`) in `queue.ignore`; the repos in that list stay repo rows.
+ * @req FR:reactor/board-page/settings.repos.ignore.prs
+ */
+export const ignoredPrs = (v: Values): string[] => csv(v['queue.ignore']).filter(isPrKey);
+
+/** Takes one PR key off `queue.ignore`. */
+export const unignorePr = (v: Values, key: string): Values => setFlag(v, 'queue.ignore', key, false);
+
 /** One line of the repo list. */
 export interface RepoLine { repo: string; /** The owner group, or null for the repos added by hand. */ owner: string | null; included: boolean; focus: boolean; ignore: boolean; emoji?: string; open: number; byHand: boolean }
 
@@ -98,7 +109,7 @@ export function listRepos(view: PolicyView, read: { repo: string; project?: stri
   const owners = csv(v['queue.owners']);
   const byHand = owners.filter((o) => o.includes('/'));
   const seen = new Set<string>();
-  const names = [...view.repos.map((r) => r.repo), ...read.map((r) => r.repo), ...csv(v['queue.focus']), ...csv(v['queue.ignore']), ...csv(v['queue.exclude-repos']), ...byHand].filter((r) => r.includes('/') && !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()));
+  const names = [...view.repos.map((r) => r.repo), ...read.map((r) => r.repo), ...csv(v['queue.focus']), ...csv(v['queue.ignore']).filter((k) => !isPrKey(k)), ...csv(v['queue.exclude-repos']), ...byHand].filter((r) => r.includes('/') && !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()));
   const emoji = parseEmoji(v['queue.emoji']);
   const lines = names.map((repo): RepoLine => {
     const hand = has(byHand, repo) && !has(owners, ownerOf(repo));

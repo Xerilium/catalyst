@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addOwner, addRepo, listRepos, moveProject, ownerOf, parseEmoji, parseProjects, removeOwner, removeRepo, restore, setEmoji, setFlag, setIncluded, snapshot } from '../src/policy';
+import { addOwner, addRepo, ignoredPrs, listRepos, moveProject, ownerOf, parseEmoji, parseProjects, removeOwner, removeRepo, restore, setEmoji, setFlag, setIncluded, snapshot, unignorePr } from '../src/policy';
 
 const view = (values: Record<string, string>, repos: { repo: string; project: string; excluded: boolean }[] = []) => ({ file: '/home/me/.catalyst/reactor.json', values, repos });
 
@@ -83,5 +83,15 @@ describe('repo list', () => {
     expect(l[1]).toMatchObject({ ignore: true, included: true });
     expect(l[2]).toMatchObject({ included: false });
     expect(l[4]).toMatchObject({ byHand: true });
+  });
+});
+
+describe('ignored PRs', () => {
+  /** @req FR:reactor/board-page/settings.repos.ignore.prs */
+  it('keeps PR keys out of the repo list, lists them apart, and removes one key', () => {
+    const v = view({ 'queue.owners': 'acme', 'queue.ignore': 'acme/old, acme/app#918' });
+    expect(listRepos(v).map((r) => r.repo)).toEqual(['acme/old']);
+    expect(ignoredPrs(v.values)).toEqual(['acme/app#918']);
+    expect(unignorePr(v.values, 'ACME/app#918')).toEqual({ 'queue.ignore': 'acme/old' });
   });
 });

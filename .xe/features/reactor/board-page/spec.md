@@ -417,6 +417,8 @@ Project Maintainer needs to include or exclude repos and set their icons from th
     > - @req FR:reactor/queue/mine.excluded
   - **FR:settings.repos.focus** (P2): Page MUST offer a Focus toggle that saves the repo in `queue.focus`
   - **FR:settings.repos.ignore** (P2): Page MUST offer an Ignore toggle that saves the repo in `queue.ignore`
+  - **FR:settings.repos.ignore.prs** (P2): Page MUST list each PR in `queue.ignore` (an `owner/repo#n` key) in its own Ignored PRs list, not as a repo row
+    - Page MUST offer a Stop ignoring button for each PR that removes its key from `queue.ignore`
   - **FR:settings.repos.icon** (P1): Page MUST offer an icon picker for each repo that saves the choice in `queue.emoji`
     - **FR:settings.repos.icon.paste** (P2): Picker MUST accept any pasted emoji
     - **FR:settings.repos.icon.auto** (P2): Picker MUST offer `Use automatic`, which removes the saved icon

@@ -115,6 +115,16 @@ describe('repositories', () => {
     expect(r.puts.at(-1)).toEqual({ 'queue.ignore': 'acme/app' });
     expect(within(rowOf('acme/app')).getByRole('button', { name: 'Focus' })).toHaveAttribute('aria-pressed', 'true');
   });
+  /** @req FR:reactor/board-page/settings.repos.ignore.prs */
+  it('lists an ignored PR apart from the repo rows, and stops ignoring it', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ ...START, 'queue.ignore': 'acme/web#918' }));
+    const box = screen.getByRole('group', { name: 'Ignored PRs' });
+    expect(document.querySelectorAll('.rx-nm2 b').length).toBe(3);
+    expect(within(box).getByText('acme/web#918')).toBeInTheDocument();
+    await user.click(within(box).getByRole('button', { name: 'Stop ignoring acme/web#918' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.ignore': '' });
+  });
   /**
    * @req FR:reactor/board-page/settings.repos.remove
    * @req FR:reactor/board-page/settings.repos.remove.owner
