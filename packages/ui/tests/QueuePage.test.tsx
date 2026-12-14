@@ -52,8 +52,8 @@ const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).close
  */
 describe('board', () => {
   /**
-   * @req FR:reactor/board-page/open.title
-   * @req FR:reactor/board-page/open.title.window
+   * @req FR:reactor/board-page/open.brand
+   * @req FR:reactor/board-page/open.brand.window
    * @req FR:reactor/board-page/state.age
    * @req FR:reactor/board-page/open.groups.snoozed
    * @req FR:reactor/board-page/open.shown
@@ -63,8 +63,8 @@ describe('board', () => {
    */
   it('shows the heading with no count, the Needs me count in the window title, the shown line, and the age', async () => {
     await show();
-    await waitFor(() => expect(document.title).toBe('PR board (6 need you)'));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^PR board$/);
+    await waitFor(() => expect(document.title).toBe('Reactor (6 need you)'));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Reactor$/);
     expect(screen.getByText('8 of 11 open PRs shown · 3 snoozed till Monday.')).toBeInTheDocument();
     expect(screen.getByText(/As of/)).toHaveTextContent(/12 s ago/);
   });
@@ -581,15 +581,15 @@ describe('states', () => {
    * @req FR:reactor/board-page/state.loading.own.states
    */
   it('says only own repos are read and how to add owners, in the loading, error, and empty states', async () => {
-    const own = /Only your own repos are read\. To add owners, create \.xe\/config\/reactor\.json with \{"queue\.owners":"org-a,org-b"\}\./;
-    const base = { subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, status: async () => ({ ownOnly: true }) };
+    const own = (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === 'Only your own repos are read. To add owners, open Settings.';
+    const base = { subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, openSettings: () => undefined, status: async () => ({ ownOnly: true }) };
     const loading = render(<QueuePage host={{ ...base, queue: () => new Promise<QueueList>(() => undefined) }} now={() => NOW} />);
     expect(await screen.findByText(own)).toBeInTheDocument();
     loading.unmount();
     const failed = render(<QueuePage host={{ ...base, queue: async () => { throw new Error('boom'); } }} now={() => NOW} />);
     expect(await screen.findByText(own)).toBeInTheDocument();
     failed.unmount();
-    render(<QueuePage host={{ ...base, queue: async () => ({ ...golden, rows: [], pendingLive: [], stalled: 0, hidden: 0 }) }} now={() => NOW} />);
+    render(<QueuePage host={{ ...base, queue: async () => ({ ...golden, rows: [], repos: [{ repo: 'acme/app', project: 'Core' }], pendingLive: [], stalled: 0, hidden: 0 }) }} now={() => NOW} />);
     expect(await screen.findByText('Nothing waits on you.')).toBeInTheDocument();
     expect(await screen.findByText(own)).toBeInTheDocument();
   });
@@ -607,7 +607,7 @@ describe('states', () => {
     const user = userEvent.setup();
     render(<QueuePage host={hh.h} now={() => NOW} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to GitHub');
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(hh.h.queue).toHaveBeenCalledTimes(2);
   });
   // @req FR:reactor/board-page/state.live
@@ -657,7 +657,7 @@ describe('board rows', () => {
   it('puts the as-of text in the header end, apart from the subtitle', async () => {
     await show(host(rows));
     const asof = screen.getByText(/As of/);
-    expect(asof.closest('.rx-end')).not.toBeNull();
+    expect(asof.closest('.rx-hr')).not.toBeNull();
     expect(asof.closest('.rx-sub')).toBeNull();
   });
 });

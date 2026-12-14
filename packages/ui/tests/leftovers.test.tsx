@@ -41,7 +41,8 @@ const show = async (r = rig()) => {
   return r;
 };
 const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
-beforeEach(() => wide(1440));
+// The chip bar shows while the sidebar is hidden.
+beforeEach(() => { localStorage.setItem('reactor.sidebar', JSON.stringify({ hidden: true, width: 208 })); wide(1440); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('run and the pane', () => {

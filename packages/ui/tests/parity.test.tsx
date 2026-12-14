@@ -41,7 +41,8 @@ const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).close
 const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action for the AI' });
 const ALL = { open: { pending: true, approval: true, decision: true, review: true, live: true, 'autopilot-approved': true, autopilot: true, sweep: true, 'autopilot-review': true, paused: true, changes: true, waiting: true, fit: true } };
 const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
-beforeEach(() => wide(1440));
+// The chip bar shows while the sidebar is hidden.
+beforeEach(() => { localStorage.setItem('reactor.sidebar', JSON.stringify({ hidden: true, width: 208 })); wide(1440); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('rows', () => {
@@ -529,7 +530,7 @@ describe('keys', () => {
    * @req FR:reactor/board-page/look.rows
    * @req FR:reactor/board-page/look.type
    * @req FR:reactor/board-page/look.type.min
-   * @req FR:reactor/board-page/look.width
+   * @req FR:reactor/board-page/look.fill
    * @req FR:reactor/board-page/look.chevron
    * @req FR:reactor/board-page/look.header
    * @req FR:reactor/board-page/details.grid.narrow
@@ -545,8 +546,8 @@ describe('keys', () => {
     const css = readFileSync(`${__dirname}/../src/page.css`, 'utf8');
     expect(css).toMatch(/\.rx-row:focus-visible \{[^}]*outline: 2px solid/);
     expect(css).toMatch(/\.rx-row\[data-active\] \{[^}]*inset 3px 0 0/);
-    expect(css).toMatch(/\.rx-page \{[^}]*max-width: 1600px/);
-    expect(css).toMatch(/\.rx-actions \.fui-Button \{ min-height: 32px/);
+    expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
+    expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
     expect(css).toMatch(/rotate\(90deg\)/);
     expect(css).toMatch(/\.rx-chip\[data-zero\] \{ color: var\(--gen-color-text-secondary\); border-style: dashed; \}/);

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKe
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, ArrowLeft16Regular, ArrowRight16Regular, Button, Dismiss16Regular, Input, LockClosed16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, ProgressBar } from './genesis';
 import type { QueueHost } from './host';
+import type { Platform } from './platform';
 import { addressParts, chipOf, paneKey, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
 import { rowKey } from './board';
 import { S, t } from './strings';
@@ -25,6 +26,10 @@ interface PaneInput {
   rows: QueueRow[];
   /** The first row of the first group. */
   next?: QueueRow;
+  /** The width the sidebar takes beside the board. */
+  reserve?: number;
+  /** The Windows title bar is drawn above the window. */
+  platform?: Platform;
 }
 
 /**
@@ -37,7 +42,7 @@ interface PaneInput {
  * @req FR:reactor/board-page/read.toolbar.bounds
  * @req FR:reactor/board-page/read.click.focus
  */
-export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
+export function usePane({ host, saved, save, ready, rows, next, reserve = 0, platform }: PaneInput) {
   const pane = host.pane;
   const [state, setState] = useState<PaneState>(IDLE);
   const [win, setWin] = useState(() => window.innerWidth);
@@ -51,7 +56,7 @@ export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
 
   const open = !!pane && !!saved.open;
   const url = state.url || saved.url || '';
-  const layout = paneLayout(win, saved.width);
+  const layout = paneLayout(win, saved.width, reserve);
   const visible = open && !dialog && !menu && !!url;
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -143,7 +148,7 @@ export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
     <>
       {layout.mode === 'overlay' && <div className="rx-scrim" data-testid="pane-scrim" onClick={close} />}
       <aside className="rx-dock" data-testid="pane-dock" data-mode={layout.mode} style={{ width: layout.width }}>
-        <Divider win={win} width={layout.width} onWidth={(w) => patch({ width: w })} />
+        <Divider win={win} reserve={reserve} width={layout.width} onWidth={(w) => patch({ width: w })} />
         <Toolbar state={{ ...state, url }} pane={pane.command} onExternal={() => host.open(url, { external: true })} onClose={close} onMenu={setMenu} onFind={() => setFinding(true)} />
         {finding && <Find onFind={(text, forward) => pane.command({ type: 'find', text, forward })} onDone={() => { pane.command({ type: 'find', text: '' }); setFinding(false); }} />}
         {notice && <Notice notice={notice} onAllow={(h) => { pane.command({ type: 'allow', host: h }); if (!(savedRef.current.hosts ?? []).includes(h)) patch({ hosts: [...(savedRef.current.hosts ?? []), h] }); }} onRetry={() => pane.command({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
@@ -154,7 +159,12 @@ export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
     </>
   ) : null;
 
-  const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void) => (pane ? <div className="rx-split" data-mode={layout.mode}><div className="rx-board" ref={ref}>{page}</div>{dock}</div> : <div className="rx-solo">{page}</div>);
+  const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void, side?: ReactNode) => (
+    <div className="rx-shell">
+      {platform === 'win32' && <div className="rx-wtb" aria-hidden>{document.title}</div>}
+      <div className="rx-split" data-mode={pane ? layout.mode : 'solo'}>{side}<div className="rx-board" ref={ref}>{page}</div>{dock}</div>
+    </div>
+  );
   const reload = () => pane?.command({ type: 'reload' });
   return { openUrl, wrap, active, reload };
 }
@@ -163,13 +173,13 @@ export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
  * The divider: drag, arrow keys, and double-click to reset.
  * @req FR:reactor/app/pane.layout.divider
  */
-function Divider({ win, width, onWidth }: { win: number; width: number; onWidth: (w: number | undefined) => void }) {
+function Divider({ win, reserve, width, onWidth }: { win: number; reserve: number; width: number; onWidth: (w: number | undefined) => void }) {
   const drag = useRef(false);
-  const set = (w: number) => onWidth(paneLayout(win, w).width);
-  const key = (e: ReactKey) => { const w = stepWidth(win, width, e.key, e.shiftKey); if (w !== null) { e.preventDefault(); set(w); } };
+  const set = (w: number) => onWidth(paneLayout(win, w, reserve).width);
+  const key = (e: ReactKey) => { const w = stepWidth(win - reserve, width, e.key, e.shiftKey); if (w !== null) { e.preventDefault(); set(w); } };
   const move = (e: PointerEvent) => { if (drag.current) set(win - e.clientX); };
   return (
-    <div className="rx-div" role="separator" aria-orientation="vertical" aria-label={S.paneResize} tabIndex={0} aria-valuenow={Math.round((width / win) * 100)} aria-valuemin={0} aria-valuemax={100}
+    <div className="rx-div" role="separator" aria-orientation="vertical" aria-label={S.paneResize} tabIndex={0} aria-valuenow={Math.round((width / (win - reserve)) * 100)} aria-valuemin={0} aria-valuemax={100}
       onKeyDown={key} onDoubleClick={() => onWidth(undefined)}
       onPointerDown={(e) => { drag.current = true; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); }}
       onPointerMove={move} onPointerUp={() => { drag.current = false; }} />

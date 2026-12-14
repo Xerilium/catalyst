@@ -2,6 +2,7 @@
  * Single-key triage: the key map and the cheat sheet. The map is pure; the page wires it to rows.
  */
 import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle } from './genesis';
+import { shortcut, type Platform } from './platform';
 import { S } from './strings';
 
 /** What a key asks of the board. */
@@ -51,9 +52,9 @@ export function keyAction(k: KeyInput, chord: boolean): KeyAction | null {
 }
 
 /** The keys the cheat sheet lists, each with its words. */
-const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyExternal' | 'keyDetails' | 'keyAction' | 'keyComment' | 'keySearch' | 'keyGroup' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp'][] = [
+const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyExternal' | 'keyDetails' | 'keyAction' | 'keyComment' | 'keySearch' | 'keyGroup' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp' | 'keySettings'][] = [
   [['j', 'k'], 'keyMove'], [['Enter'], 'keyOpen'], [['Space', '→', '←'], 'keyDetails'], [['a'], 'keyAction'], [['c'], 'keyComment'], [['o'], 'keyExternal'],
-  [['/'], 'keySearch'], [['g', '1-6'], 'keyGroup'], [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['F6'], 'keySwitch'], [['?'], 'keyHelp'],
+  [['/'], 'keySearch'], [['g', '1-6'], 'keyGroup'], [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['F6'], 'keySwitch'], [['?'], 'keyHelp'], [['Cmd+,'], 'keySettings'],
 ];
 
 /**
@@ -63,8 +64,11 @@ const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyExternal' | 'keyDetails' | 'k
  * @req FR:reactor/board-page/keys.help.close
  * @req FR:reactor/board-page/keys.help.layer
  * @req FR:reactor/board-page/read.layer
+ * @req FR:reactor/board-page/keys.settings.help
+ * @req FR:reactor/app/native.keys
  */
-export function CheatSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CheatSheet({ open, platform, settings = true, onClose }: { open: boolean; platform: Platform; /** The host can open Settings. */ settings?: boolean; onClose: () => void }) {
+  const keyName = (k: string) => (k.startsWith('Cmd+') ? shortcut(platform, k.slice(4)) : k);
   return (
     <Dialog open={open} onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
       <DialogSurface className="rx-keys" aria-label={S.keysTitle}>
@@ -72,9 +76,9 @@ export function CheatSheet({ open, onClose }: { open: boolean; onClose: () => vo
           <DialogTitle>{S.keysTitle}</DialogTitle>
           <DialogContent>
             <dl>
-              {LIST.map(([keys, word]) => (
+              {LIST.filter(([, word]) => word !== 'keySettings' || settings).map(([keys, word]) => (
                 <div key={word} className="rx-keyrow">
-                  <dt>{keys.map((k, i) => <span key={k}>{i > 0 && ' '}<kbd>{k}</kbd></span>)}</dt>
+                  <dt>{keys.map((k, i) => <span key={k}>{i > 0 && ' '}<kbd>{keyName(k)}</kbd></span>)}</dt>
                   <dd>{S[word]}</dd>
                 </div>
               ))}

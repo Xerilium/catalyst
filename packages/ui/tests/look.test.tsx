@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { Config, getActiveI18n, initI18n } from '../src/genesis';
@@ -89,11 +89,11 @@ describe('words', () => {
   it('reads each word from the active catalog, with English as the base', async () => {
     const before = getActiveI18n();
     await show();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('PR board');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor');
     expect(before).toBeNull();
     await initI18n({ en: { reactor: { ...EN, title: 'Open work' } } });
-    await show();
-    expect(screen.getAllByRole('heading', { level: 1 })[1]).toHaveTextContent('Open work');
+    render(<QueuePage host={host()} />);
+    await waitFor(() => expect(screen.getAllByRole('heading', { level: 1 })[1]).toHaveTextContent('Open work'));
   });
 });
 

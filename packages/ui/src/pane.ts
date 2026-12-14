@@ -49,14 +49,14 @@ export const defaultPaneWidth = (win: number): number => clamp(Math.round(win * 
 const paneMax = (win: number) => Math.max(PANE_MIN, Math.min(win - BOARD_MIN, Math.floor(win * 0.7)));
 
 /**
- * The board and pane split, or the overlay below 1100px.
+ * The board and pane split, or the overlay below 1100px. `reserve` is the width the sidebar takes from the split.
  * @req FR:reactor/app/pane.layout.min
  * @req FR:reactor/app/pane.layout.min.pane
  * @req FR:reactor/app/pane.layout.overlay
  */
-export function paneLayout(win: number, want?: number): { mode: 'split' | 'overlay'; width: number } {
+export function paneLayout(win: number, want?: number, reserve = 0): { mode: 'split' | 'overlay'; width: number } {
   if (win < OVERLAY_BELOW) return { mode: 'overlay', width: Math.min(win, Math.max(PANE_MIN, Math.round(win * 0.85))) };
-  return { mode: 'split', width: clamp(want ?? defaultPaneWidth(win), PANE_MIN, paneMax(win)) };
+  return { mode: 'split', width: clamp(want ?? defaultPaneWidth(win - reserve), PANE_MIN, paneMax(win - reserve)) };
 }
 
 /**

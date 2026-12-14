@@ -2,7 +2,7 @@
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
 import { createContext, useContext, type MouseEvent, type ReactNode } from 'react';
-import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
+import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, isNeedsMe, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Button, ChevronRight16Regular, Link, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { TYPE_EMOJI } from './emoji';
@@ -124,7 +124,7 @@ function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; no
   const proposal = d.proposal ?? (group === 'decision' ? d.ask : undefined);
   const status = statusLines(d, group, now);
   return (
-    <div className="rx-dt" id={detailId(row)}>
+    <div className="rx-dt" id={detailId(row)}><div className="rx-dti">
       {saved.error && <Kv label={S.dFailed}><Text value={saved.error} /></Kv>}
       {action && <Kv label={S.dAction}>{t('dActionText', { text: actionText(action.kind), age: age(now, action.at) })}</Kv>}
       {saved.comment && <Kv label={S.dComment}><span className="rx-pre">{saved.comment.text}</span></Kv>}
@@ -134,7 +134,7 @@ function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; no
       {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : S.dWhy}><Text value={why} /></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
       {status.length > 0 && <Kv label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
-    </div>
+    </div></div>
   );
 }
 
@@ -297,7 +297,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
  */
 export function GroupSection({ id, count, isOpen, onToggle, children }: { id: GroupId; count: number; isOpen: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <section className="rx-grp-sec" aria-label={groupTitle(id)} data-group-id={id}>
+    <section className="rx-grp-sec" aria-label={groupTitle(id)} data-group-id={id} data-needs={isNeedsMe(id) || undefined} data-open={isOpen || undefined}>
       <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
         {groupTitle(id)}<span className="rx-gc">{count}</span>
       </Button>

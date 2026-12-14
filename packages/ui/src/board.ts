@@ -32,7 +32,7 @@ export function groupRows(rows: QueueRow[], needsMe = false): { id: GroupId; row
 
 /**
  * How many rows sit in the Needs me groups, for the window title.
- * @req FR:reactor/board-page/open.title.window
+ * @req FR:reactor/board-page/open.brand.window
  */
 export const needsMeCount = (rows: QueueRow[]): number => rows.filter((r) => isNeedsMe(r.group)).length;
 

@@ -19,9 +19,11 @@ import { S, hiddenText, stalledText, t, unreadText } from './strings';
  * @req FR:reactor/board-page/open.footer.repos.open
  * @req FR:reactor/board-page/open.footer.filtered
  * @req FR:reactor/board-page/read.links
+ * @req FR:reactor/board-page/open.brand.maker
+ * @req FR:reactor/board-page/settings.@page.open
  * @req FR:reactor/app/pane.load.footer
  */
-export function QueueFooter({ list, rows, sel, open }: { list: QueueList; rows: QueueRow[]; sel: Sel; open: Open }) {
+export function QueueFooter({ list, rows, sel, open, onSettings, onAbout }: { list: QueueList; rows: QueueRow[]; sel: Sel; open: Open; onSettings?: () => void; onAbout?: () => void }) {
   const filtered = filteredLinks(rows, sel);
   return (
     <footer className="rx-foot" aria-label={S.footerLabel}>
@@ -53,6 +55,11 @@ export function QueueFooter({ list, rows, sel, open }: { list: QueueList; rows: 
           </section>
         ))}
       </div>
+      <p className="rx-about">
+        <span>{S.title}</span><span aria-hidden>·</span><span>{S.madeByLine}</span>
+        {onSettings && <><span aria-hidden>·</span><Link as="button" onClick={onSettings}>{S.settings}</Link></>}
+        {onAbout && <><span aria-hidden>·</span><Link as="button" onClick={onAbout}>{S.about}</Link></>}
+      </p>
     </footer>
   );
 }

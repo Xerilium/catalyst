@@ -3,13 +3,15 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ACTION_ICON, GROUP_ORDER, type ActionKind, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, MessageBar, MessageBarActions, MessageBarBody, ThemeRegion, useTheme } from './genesis';
+import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, PanelLeft16Regular, ProgressBar, Settings16Regular, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { DEFAULT_OPEN, applyMarks, baseName, groupRows, isOpen, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
 import { FilterBar, NoMatch } from './filters';
 import { QueueFooter } from './footer';
 import { CheatSheet, keyAction } from './keys';
+import { detectPlatform, type Platform } from './platform';
+import { Sidebar, useSidebar } from './sidebar';
 import { BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
 import { S, ageText, actionName, limitText, shownText, stepText, t } from './strings';
@@ -22,16 +24,25 @@ type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phas
 
 
 /**
- * The line shown until the first queue arrives, with the step the host reports.
+ * The loading state: three skeleton groups of three rows, a thin indeterminate bar, and the step the host reports.
  * @req FR:reactor/board-page/state.loading
  * @req FR:reactor/board-page/state.loading.step
+ * @req FR:reactor/board-page/look.states
  */
-function LoadingNote({ status }: { status: LoadStatus }) {
+function LoadingNote({ status, onSettings }: { status: LoadStatus; onSettings?: () => void }) {
   return (
-    <>
-      <p className="rx-note" role="status">{status.step ? stepText(status.step) : S.loading}</p>
-      <OwnNote status={status} />
-    </>
+    <div className="rx-loading">
+      <ProgressBar className="rx-prog" thickness="medium" aria-label={S.loadingGroups} />
+      <p className="rx-step" role="status">{status.step ? stepText(status.step) : S.loading}</p>
+      <OwnNote status={status} onSettings={onSettings} />
+      <div aria-hidden className="rx-skg">
+        {[0, 1, 2].map((g) => (
+          <div key={g} className="rx-skgrp"><div className="rx-skh"><i className="rx-sk" style={{ width: 120 + g * 30 }} /></div>
+            {[0, 1, 2].map((r) => <div key={r} className="rx-skr"><i className="rx-sk" /><i className="rx-sk" /><i className="rx-sk" /><i className="rx-sk" /><i className="rx-sk" /><i className="rx-sk rx-skw" /><i className="rx-sk" /></div>)}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -41,22 +52,24 @@ function LoadingNote({ status }: { status: LoadStatus }) {
  * @req FR:reactor/board-page/state.loading.own.how
  * @req FR:reactor/board-page/state.loading.own.states
  */
-function OwnNote({ status }: { status: LoadStatus }) {
-  return status.ownOnly ? <p className="rx-note">{S.ownOnly}</p> : null;
+function OwnNote({ status, onSettings }: { status: LoadStatus; onSettings?: () => void }) {
+  if (!status.ownOnly) return null;
+  return <p className="rx-own">{S.ownOnly}{' '}{onSettings ? <Link as="button" onClick={onSettings}>{S.ownOnlyLink}</Link> : S.ownOnlyLink}.</p>;
 }
 
 /**
- * The host's error message with a retry button.
+ * The host's error message, with Retry and Open Settings.
  * @req FR:reactor/board-page/state.error
  * @req FR:reactor/board-page/state.error.retry
+ * @req FR:reactor/board-page/look.states.error
  */
-function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
+function ErrorNote({ message, onRetry, onSettings }: { message: string; onRetry: () => void; onSettings?: () => void }) {
   return (
-    <div className="rx-note" role="alert">
-      <MessageBar intent="error">
-        <MessageBarBody>{message}</MessageBarBody>
-        <MessageBarActions><Button size="small" onClick={onRetry}>{S.retry}</Button></MessageBarActions>
-      </MessageBar>
+    <div className="rx-hero rx-err" role="alert">
+      <ErrorCircle24Regular className="rx-big" />
+      <h2>{S.errorTitle}</h2>
+      <p>{message}</p>
+      <div className="rx-acts"><Button appearance="primary" onClick={onRetry}>{S.retryNow}</Button>{onSettings && <Button onClick={onSettings}>{S.settingsOpen}</Button>}</div>
     </div>
   );
 }
@@ -73,10 +86,30 @@ function LimitBanner({ until }: { until: string }) {
 }
 
 /**
- * The line shown when the queue has no rows.
+ * The state shown when the queue has no rows: nothing waits, or (first run) no owner and no repo is set.
  * @req FR:reactor/board-page/open.empty
+ * @req FR:reactor/board-page/look.states.empty
+ * @req FR:reactor/board-page/settings.first
  */
-const EmptyNote = () => <p className="rx-note">{S.empty}</p>;
+function EmptyNote({ first, onRefresh, onSettings }: { first: boolean; onRefresh: () => void; onSettings?: () => void }) {
+  if (first) {
+    return (
+      <div className="rx-hero">
+        <TaskListSquareLtr24Regular className="rx-big" />
+        <h2>{S.firstTitle}</h2>
+        <p>{S.firstHint}</p>
+        {onSettings && <div className="rx-acts"><Button appearance="primary" onClick={onSettings}>{S.sFirstOwner}</Button><Button onClick={onSettings}>{S.sFirstRepo}</Button></div>}
+      </div>
+    );
+  }
+  return (
+    <div className="rx-hero">
+      <TaskListSquareLtr24Regular className="rx-big" />
+      <h2>{S.empty}</h2>
+      <div className="rx-acts"><Button onClick={onRefresh} icon={<ArrowClockwise16Regular />}>{S.emptyRefresh}</Button></div>
+    </div>
+  );
+}
 
 /**
  * The queue page. It takes a host, never a token, and offers no merge, approve, or close.
@@ -106,8 +139,9 @@ function Region({ children }: { children: ReactNode }) {
 
 
 /**
- * The title, the as-of age, and the Refresh and Run buttons.
- * @req FR:reactor/board-page/open.title
+ * The header band: Catalyst over Reactor, the as-of age, Refresh, Run, and Settings. It is a drag region, and its controls are not.
+ * @req FR:reactor/board-page/open.brand
+ * @req FR:reactor/board-page/open.brand.eyebrow
  * @req FR:reactor/board-page/state.age
  * @req FR:reactor/board-page/state.age.place
  * @req FR:reactor/board-page/state.refresh
@@ -115,18 +149,21 @@ function Region({ children }: { children: ReactNode }) {
  * @req FR:reactor/board-page/act.run.count
  * @req FR:reactor/board-page/look.controls
  * @req FR:reactor/board-page/look.header
+ * @req FR:reactor/board-page/settings.@page.open
+ * @req FR:reactor/app/native.titlebar.drag
+ * @req FR:reactor/app/native.titlebar.inset
  */
-function BoardHead({ list, ageMs, saved, onRefresh, onRun }: { list: QueueList; ageMs: number; saved: number; onRefresh: () => void; onRun: () => void }) {
-  const at = new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+function BoardHead({ list, ageMs, saved, sidebar, onSidebar, onRefresh, onRun, onSettings }: { list?: QueueList; ageMs?: number; saved: number; sidebar?: boolean; onSidebar?: () => void; onRefresh?: () => void; onRun?: () => void; onSettings?: () => void }) {
+  const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   return (
     <header className="rx-head">
-      <h1>{S.title}</h1>
-      <div className="rx-end">
-        <p className="rx-asof">{t('asOf', { time: at, age: ageText(ageMs) })}</p>
-        <div className="rx-actions">
-          <Button icon={<ArrowClockwise16Regular />} onClick={onRefresh}>{S.refresh}</Button>
-          <Button title={S.runTip} onClick={onRun}>{saved > 0 ? t('runCount', { n: saved }) : S.run}</Button>
-        </div>
+      {onSidebar && <Button appearance="subtle" className="rx-hb" icon={<PanelLeft16Regular />} aria-label={S.toggleSidebar} aria-pressed={!!sidebar} title={S.toggleSidebar} onClick={onSidebar} />}
+      <div className="rx-brand"><span className="rx-eyebrow">{S.eyebrow}</span>{list ? <h1>{S.title}</h1> : <div className="rx-h1">{S.title}</div>}</div>
+      <div className="rx-hr">
+        {list && <p className="rx-asof">{t('asOf', { time: at, age: ageText(ageMs ?? 0) })}</p>}
+        {onRefresh && <Button className="rx-hb" icon={<ArrowClockwise16Regular />} onClick={onRefresh}>{S.refresh}</Button>}
+        {onRun && <Button className="rx-hb" appearance="primary" title={S.runTip} onClick={onRun}>{saved > 0 ? t('runCount', { n: saved }) : S.run}</Button>}
+        {onSettings && <Button className="rx-hb" appearance="subtle" icon={<Settings16Regular />} aria-label={S.settings} title={S.settings} onClick={onSettings} />}
       </div>
     </header>
   );
@@ -195,12 +232,17 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [commentFocus, setCommentFocus] = useState<string | null>(null);
   const draftTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wroteDefaults = useRef(false);
+  const platform: Platform = host.platform ?? detectPlatform();
+  const sb = useSidebar();
+  // The platform on the root, so the styles pick the band height, the focus ring, and the scrollbars. @req FR:reactor/app/native.titlebar.inset
+  useEffect(() => { document.documentElement.dataset.platform = platform; }, [platform]);
+  const openSettings = host.openSettings ? () => host.openSettings!() : undefined;
 
   const list = state.phase === 'ready' ? state.list : null;
   setRepoNames(list?.names);
   // The rows as the marks put them, before the host answers: @req FR:reactor/board-page/act.mark.group
   const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments), [list, saved.actions, saved.comments]);
-  // The window title counts the rows that need the owner: @req FR:reactor/board-page/open.title.window
+  // The window title counts the rows that need the owner: @req FR:reactor/board-page/open.brand.window
   const needs = list ? needsMeCount(marked.rows) : null;
   useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);
 
@@ -254,12 +296,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [host, psReady, list, patch]);
 
   const needsMe = !!ps.act;
+  const sideOn = sb.shown && !!list && list.rows.length > 0;
   const rowsNow = marked.rows;
   const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search };
   const shown = visible(rowsNow, sel);
   const groups = groupRows(shown, needsMe);
   const nextRow = groups[0]?.rows[0];
-  const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow });
+  const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, reserve: sideOn ? sb.width : 0, platform });
 
   /**
    * Runs every saved action; a 409 with keys opens the gate. The pane reloads when it shows a PR that the run changed.
@@ -369,6 +412,21 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return () => document.removeEventListener('focusin', seen);
   }, []);
 
+  // The menu commands of the shell, and Cmd+, or Ctrl+, for Settings: @req FR:reactor/board-page/keys.settings
+  const cmd = useRef<(c: string) => void>(undefined);
+  cmd.current = (c) => {
+    if (c === 'settings') openSettings?.();
+    else if (c === 'toggle-sidebar') sb.toggle();
+    else if (c === 'shortcuts') setHelpOpen(true);
+    else if (c === 'refresh') void host.act({ type: 'refresh' });
+  };
+  useEffect(() => host.onCommand?.((c) => cmd.current?.(c)), [host]);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ',' && openSettings) { e.preventDefault(); openSettings(); } };
+    document.addEventListener('keydown', down);
+    return () => document.removeEventListener('keydown', down);
+  });
+
   // The single keys: @req FR:reactor/board-page/keys.@keys
 /**
  * @req FR:reactor/board-page/read.active.scroll
@@ -426,8 +484,20 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return () => document.removeEventListener('keydown', down);
   }, []);
 
-  if (state.phase === 'error') return <><ErrorNote message={state.message} onRetry={() => void load()} /><OwnNote status={status} /></>;
-  if (state.phase === 'loading' || !psReady) return <LoadingNote status={status} />;
+  /**
+   * The band, then the body, in one frame with the sidebar and the pane. Every state keeps the band, so the window stays draggable.
+   * @req FR:reactor/board-page/look.native
+   * @req FR:reactor/board-page/look.fill
+   */
+  const frame = (body: ReactNode, head: ReactNode, side?: ReactNode) => pane.wrap(
+    <div className="rx-page" data-platform={platform} data-side={side ? 'on' : 'off'}>
+      <BoardColumn.Provider value={column}>{head}<div className="rx-bd">{body}</div></BoardColumn.Provider>
+    </div>,
+    setColumn, side,
+  );
+  const plainHead = <BoardHead saved={0} onSettings={openSettings} />;
+  if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, plainHead);
+  if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, plainHead);
 
   const all = marked.rows;
   const snoozedAll = (state.list.snoozed ?? 0) + marked.snoozed;
@@ -447,27 +517,33 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
  */
   const failed = Object.keys(saved.errors).length;
 
-  return pane.wrap(
-    <div className="rx-page">
-      <BoardColumn.Provider value={column}>
-        <BoardHead list={state.list} ageMs={now() - Date.parse(state.list.at)} saved={Object.keys(saved.actions).length} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void run()} />
-        {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
-        <Banners banners={banners} open={open} />
+  const side = sideOn ? <Sidebar rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} needsMe={needsMe} width={sb.width}
+    onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onResize={sb.resize} /> : undefined;
+  const head = <BoardHead list={state.list} ageMs={now() - Date.parse(state.list.at)} saved={Object.keys(saved.actions).length} sidebar={sideOn} onSidebar={sb.fits && all.length > 0 ? sb.toggle : undefined} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void run()} onSettings={openSettings} />;
+  const first = !!status.ownOnly && !(state.list.repos ?? []).length;
+  const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); };
+
+  return frame(
+    <>
+      {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
+      <Banners banners={banners} open={open} />
+      <div className="rx-meta">
         <p className="rx-sub">{shownText(shownRows, total, snoozedAll)}</p>
-        <p className="rx-mark" role="status">{mark && <>{mark.text} <Button size="small" appearance="transparent" onClick={undo}>{S.undo}</Button></>}</p>
-        {gate && <RunGate keys={gate} onGo={() => void run(gate)} onCancel={() => setGate(null)} />}
-        {runNote && <div className="rx-note" role="alert">{runNote}</div>}
-        {!gate && !runNote && failed > 0 && <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{t('runFailed', { n: failed })}</MessageBarBody></MessageBar></div>}
-        {all.length === 0 ? <><EmptyNote /><OwnNote status={status} /></> : (
-          <>
-            <FilterBar rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} needsMe={needsMe} searchRef={searchRef}
-              onNeedsMe={(on) => patch({ act: on })} onSearch={setSearch} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} />
-            <div className="rx-groups">
-              {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSearch={setSearch} onClear={() => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); }} />}
-              {groups.map((g) => (
-                <GroupSection key={g.id} id={g.id} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, expanded)}
-                  onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, expanded) } })}>
-                  {g.rows.map((r) => {
+        <p className="rx-mark" role="status">{mark && <span className="rx-markin">{mark.text} <Button size="small" onClick={undo}>{S.undo}</Button></span>}</p>
+      </div>
+      {gate && <RunGate keys={gate} onGo={() => void run(gate)} onCancel={() => setGate(null)} />}
+      {runNote && <div className="rx-note" role="alert">{runNote}</div>}
+      {!gate && !runNote && failed > 0 && <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{t('runFailed', { n: failed })}</MessageBarBody></MessageBar></div>}
+      {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void host.act({ type: 'refresh' })} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
+        <>
+          <FilterBar rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} needsMe={needsMe} searchRef={searchRef} chips={!sideOn}
+            onNeedsMe={(on) => patch({ act: on })} onSearch={setSearch} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} />
+          <div className="rx-groups">
+            {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
+            {groups.map((g) => (
+              <GroupSection key={g.id} id={g.id} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, expanded)}
+                onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, expanded) } })}>
+                {g.rows.map((r) => {
                     const key = rowKey(r);
                     const v = ps.viewed?.[key];
                     const upd = r.detail?.updatedAt;
@@ -480,15 +556,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
                         comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
                     );
                   })}
-                </GroupSection>
-              ))}
-            </div>
-          </>
-        )}
-        <QueueFooter list={state.list} rows={all} sel={sel} open={open} />
-        <CheatSheet open={helpOpen} onClose={() => { setHelpOpen(false); owe.current = tabKey ? { key: tabKey } : null; }} />
-      </BoardColumn.Provider>
-    </div>,
-    setColumn,
+              </GroupSection>
+            ))}
+          </div>
+        </>
+      )}
+      <QueueFooter list={state.list} rows={all} sel={sel} open={open} onSettings={openSettings} onAbout={host.about ? () => host.about!() : undefined} />
+      <CheatSheet open={helpOpen} platform={platform} settings={!!openSettings} onClose={() => { setHelpOpen(false); owe.current = tabKey ? { key: tabKey } : null; }} />
+    </>,
+    head, side,
   );
 }
