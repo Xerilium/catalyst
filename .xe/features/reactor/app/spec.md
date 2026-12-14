@@ -56,17 +56,17 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   > - @req FR:reactor/actions/set.kinds.release
 - **FR:host.state** (P1): Host MUST give the page a way to save its page state, through the same `state` call that reads it
   > - @req FR:reactor/board-page/keep.save
-- **FR:host.badge** (P2): Shell MUST show the number in the window title `PR board (n need you)` as the dock badge
+- **FR:host.badge** (P2): Shell MUST show the number in the window title `Reactor (n need you)` as the dock badge
   - **FR:host.badge.zero** (P2): Shell MUST show no badge for zero
-  > - @req FR:reactor/board-page/open.title.window
+  > - @req FR:reactor/board-page/open.brand.window
 - **FR:host.isolation** (P1): Window MUST run locked down
   - **FR:host.isolation.context** (P1): Window MUST turn context isolation on
   - **FR:host.isolation.node** (P1): Window MUST turn Node integration off
   - **FR:host.isolation.sandbox** (P1): Window MUST turn the sandbox on
 - **FR:host.navigate** (P1): Window MUST refuse navigation away from the host address
   - **FR:host.navigate.popup** (P1): Window MUST deny every new window
-- **FR:host.fonts** (P2): Renderer MUST bundle Inter and Space Grotesk as `data:` fonts
-  - Shell MUST set body text in Inter and headings in Space Grotesk through the Genesis family values
+- ~~**FR:host.fonts**~~: [deprecated: FR:native.font]
+- **FR:host.name** (P2): Shell MUST name the app `Reactor` in the window title, the menu, the installer, and the launcher
 - **FR:host.csp** (P2): Host MUST serve the page with a content policy
   - **FR:host.csp.own** (P2): Policy MUST allow the host's own files
   - **FR:host.csp.fonts** (P2): Policy MUST allow `data:` fonts
@@ -74,6 +74,29 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
     - Fluent UI sets inline styles on its controls.
   - **FR:host.csp.scripts** (P2): Policy MUST NOT allow inline scripts or `eval`
   - **FR:host.csp.other** (P2): Policy MUST NOT allow any other source
+
+### FR:native: Feel like a native app
+
+Project Maintainer needs Reactor to look and act like the other apps on their computer so that it feels at home and they use it all day.
+
+- **FR:native.titlebar** (P1): Shell MUST draw the window with the title bar of its platform
+  - **FR:native.titlebar.mac** (P1): Shell MUST hide the macOS title bar with the traffic lights inset
+  - **FR:native.titlebar.windows** (P1): Shell MUST use the Windows title bar overlay, colored from the theme
+  - **FR:native.titlebar.drag** (P1): Page MUST make the header a drag region, and leave its controls clickable
+  - **FR:native.titlebar.inset** (P2): Page MUST keep the header content clear of the window controls
+- **FR:native.menu** (P1): Shell MUST set a native menu bar with App (macOS only), File, Edit, View, Window, and Help menus
+  - **FR:native.menu.settings** (P1): Shell MUST open Settings from the `Settings…` item, bound to `CommandOrControl+,`
+  - **FR:native.menu.edit** (P1): Edit menu MUST offer the standard cut, copy, paste, select all, undo, and redo roles
+  - **FR:native.menu.view** (P2): View menu MUST offer Reload, Refresh queue, Toggle pane, Zoom in, Zoom out, Actual size, and full screen
+  - **FR:native.menu.tools** (P2): View menu MUST offer DevTools only in unpackaged builds
+  - **FR:native.menu.help** (P3): Help menu MUST offer Keyboard shortcuts, which opens the cheat sheet
+- **FR:native.keys** (P1): Page MUST show `Cmd` on macOS and `Ctrl` on every other platform wherever it writes a shortcut
+- **FR:native.font** (P2): Shell MUST set all text in the platform system font through the Genesis family values
+- **FR:native.about** (P2): Shell MUST show the native About panel from the `About Reactor` item
+  - **FR:native.about.content** (P2): Panel MUST show `Reactor`, the version, `Catalyst`, and `Made by Xerilium.`
+- **FR:native.menu.windows** (P3): Shell MUST show the menu bar on Windows when the owner presses `Alt`
+- **FR:native.theme** (P2): Window MUST follow the system light or dark appearance when `ui.theme` is `auto`
+- **FR:native.paths** (P2): Shell MUST build every path with `node:path`, with no fixed separator and no `~`
 
 ### FR:pane: Read a PR beside the board
 
@@ -88,7 +111,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 - **FR:pane.session** (P1): Pane MUST use its own persistent GitHub partition, apart from the board window
   - **FR:pane.session.keep** (P1): Pane MUST keep the GitHub sign-in across restarts
   - **FR:pane.session.clear** (P2): Pane menu MUST offer sign out, which clears the partition
-- **FR:pane.toolbar** (P1): Page MUST show the pane toolbar above the pane, 40px high, with these controls in tab order:
+- **FR:pane.toolbar** (P1): Page MUST show the pane toolbar above the pane, 52px high, with these controls in tab order:
   - Back
   - Forward
   - Reload, which is Stop while loading

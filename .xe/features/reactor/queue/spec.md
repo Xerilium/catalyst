@@ -149,6 +149,7 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
     - The sweep tracks a PR when a report record names it
 - **FR:mine.focus.milestone** (P2): Queue MUST also keep a focus-repo PR whose milestone the policy `queue.focus-milestones` lists for that repo, whoever wrote it
 - **FR:mine.ignored** (P2): Queue MUST keep a PR in a `queue.ignore` repo and mark it `ignored`
+- **FR:mine.excluded** (P2): Queue MUST place a PR in a `queue.exclude-repos` repo in no scope
 - **FR:mine.others** (P1): Queue MUST drop another person's draft, and another person's PR the owner approved
   - **FR:mine.others.keep** (P1): Queue MUST keep another person's approved PR that sits in a focus milestone
     > - @req FR:groups.others
@@ -257,9 +258,10 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
 - **FR:policy.focus** (P2): Policy MUST take the repos for `FR:mine.focus` from `queue.focus`
 - **FR:policy.focus-milestones** (P2): Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`, as `owner/repo=name` entries
 - **FR:policy.ignore** (P2): Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
+- **FR:policy.exclude-repos** (P2): Policy MUST take the repos for `FR:mine.excluded` from `queue.exclude-repos`
 - **FR:policy.emoji** (P3): Policy MUST take the repo emoji for `FR:rows.emoji` from `queue.emoji`
 - **FR:policy.names** (P3): Policy MUST take the display name of a repo from `queue.names`, as `owner/repo=name` entries, and list them in `names`
-- **FR:policy.repos** (P3): Policy MUST list the known repos from `queue.emoji` and `queue.owners`, less the repos in `queue.ignore`, in `repos` with their project
+- **FR:policy.repos** (P3): Policy MUST list the known repos from `queue.emoji` and `queue.owners`, less the repos in `queue.ignore` and `queue.exclude-repos`, in `repos` with their project
 
 ## Data Model
 

@@ -26,9 +26,13 @@ Project Maintainer needs to open the page and see their PRs by group so that the
 - **FR:open.input** (P1): Host (@req FR:$queue-host) — supplies the queue, actions, comments, saved page state, change events, and link-out
 - ~~**FR:open.count**~~: [deprecated: FR:open.title]
   - ~~**FR:open.count.title**~~: [deprecated: FR:open.title.window]
-- **FR:open.title** (P1): Page MUST show the heading `PR board`, with no count
-  - **FR:open.title.window** (P2): Page MUST set the window title to `PR board (n need you)`, where n counts the rows in the Needs me groups
-    - Page MUST set the title to `PR board` when n is zero
+- ~~**FR:open.title**~~: [deprecated: FR:open.brand]
+  - ~~**FR:open.title.window**~~: [deprecated: FR:open.brand.window]
+- **FR:open.brand** (P1): Page MUST show the heading `Reactor`, with no count
+  - **FR:open.brand.eyebrow** (P2): Page MUST show `Catalyst` above the heading, in muted small text
+  - **FR:open.brand.maker** (P3): Page MUST show `Xerilium` only in the footer line and the About panel, never in the header
+  - **FR:open.brand.window** (P2): Page MUST set the window title to `Reactor (n need you)`, where n counts the rows in the Needs me groups
+    - Page MUST set the title to `Reactor` when n is zero
 - **FR:open.groups** (P1): Page MUST show one section per non-empty group, in group order, with its title and count only
   > - @req FR:reactor/queue/groups.first
   - **FR:open.groups.titles** (P2): Page MUST title the groups, in order:
@@ -47,6 +51,10 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - ❓ Does not fit a group
   - **FR:open.groups.title.style** (P3): Page MUST show the count in muted small text beside the group title
   - **FR:open.groups.none** (P3): Page MUST NOT show a group description
+  - **FR:open.groups.filtered** (P1): Page MUST hide a group that has no row after the filters, with its header and its count
+    - **FR:open.groups.filtered.kinds** (P1): Page MUST apply the rule to the Needs me toggle, repo, milestone, and search filters
+    - **FR:open.groups.filtered.keep** (P1): Page MUST keep the saved open or closed state and the order of a hidden group
+    - **FR:open.groups.filtered.back** (P2): Page MUST show the group again when a row matches again
   - **FR:open.groups.snoozed** (P2): Page MUST leave snoozed PRs out of every group and show their count in the subtitle
 - **FR:open.rows** (P1): Page MUST show one row per PR in the order of its group
   > - @req FR:reactor/queue/list.order
@@ -105,6 +113,9 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.shown.snoozed** (P3): Page MUST end the line with `· k snoozed till Monday` before the period when k is above zero
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
 - **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row
+  - **FR:open.none.chips** (P3): Page MUST show one removable chip for each active filter beside that line
+  - **FR:open.none.clear** (P3): Page MUST offer a `Clear filters` button that drops every filter
+  - **FR:open.none.stay** (P3): Page MUST keep the filter bar and the footer, and keep the focus on the control the owner used
 - **FR:open.footer** (P2): Page MUST end with a footer of summary lines
   - **FR:open.footer.live** (P2): The pending live review line MUST link each PR by number
     > - @req FR:reactor/queue/hidden.live
@@ -198,6 +209,12 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
     - The tip MUST end with `Repos without one: no-milestone PRs`
   - **FR:filter.milestone.menu.zero** (P3): The menu MUST dim an item with a zero count
   - **FR:filter.milestone.menu.stay** (P3): The menu MUST stay open when the owner picks an item
+- **FR:filter.sidebar** (P2): Page MUST show the filters in a sidebar left of the board when the window is 1100px wide or more
+  - **FR:filter.sidebar.items** (P2): Sidebar MUST list Needs me, the milestones, and the repos by project, each with its count
+  - **FR:filter.sidebar.same** (P2): Sidebar MUST apply the same filters and counts as the chips
+  - **FR:filter.sidebar.size** (P3): Sidebar MUST be 208px wide, resizable from 180 to 280px, and collapse from the View menu
+  - **FR:filter.sidebar.zero** (P3): Sidebar MUST show an item with a zero count in muted color
+  - **FR:filter.sidebar.chips** (P2): Page MUST show the chip bar instead while the sidebar is hidden or the window is under 1100px wide
 - **FR:filter.search** (P1): Page MUST filter by number, title, repo, feature, and subject as the owner types
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
 - **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters, the snooze, and the search
@@ -320,6 +337,8 @@ Project Maintainer needs every board action on the keyboard so that they clear t
   - **FR:keys.help.size** (P3): Cheat sheet MUST be a dialog 480px wide
   - **FR:keys.help.close** (P2): `Esc` MUST close the cheat sheet and return the focus to the row
   - **FR:keys.help.layer** (P1): Page MUST hide the pane while the cheat sheet is open
+- **FR:keys.settings** (P2): `Cmd+,` or `Ctrl+,` MUST open Settings
+  - **FR:keys.settings.help** (P3): Cheat sheet MUST list that key
 - **FR:keys.names** (P2): Page MUST write each key beside its action in the menu it opens
 
 ### FR:state: Know when the board is loading, failed, old, or limited
@@ -378,6 +397,46 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
   - A refresh, a filter, or a PR change never changes it
 - **FR:keep.restore** (P1): Page MUST restore the saved state on the next start
 
+### FR:settings: Choose which repos the board includes
+
+Project Maintainer needs to include or exclude repos and set their icons from the app so that the board matches their work and they never edit the policy file by hand.
+
+- **FR:settings.@page** (P1): Interface: a Settings window, apart from the board window
+  - **FR:settings.@page.open** (P1): Page MUST open Settings from the header Settings button, the footer link, or the own-repos line
+  - **FR:settings.@page.keys** (P1): Shell MUST open Settings from the app menu and from `Cmd+,` or `Ctrl+,`
+  - **FR:settings.@page.one** (P2): Shell MUST open at most one Settings window and focus it when it is open
+  - **FR:settings.@page.close** (P2): `Cmd+W` and `Ctrl+W` MUST close the Settings window
+- **FR:settings.input** (P1): Policy (@req FR:$queue-host) — the optional `policy` and `searchRepos` calls of the host
+  > - @req FR:reactor/queue-feed/edit.@http
+- **FR:settings.repos** (P1): Page MUST list every known repo, grouped by owner, then the repos the owner added by hand
+  - **FR:settings.repos.search** (P1): Page MUST filter the list by name as the owner types
+  - **FR:settings.repos.show** (P2): Page MUST offer the views All, Included, Excluded, Focus, and Ignored
+  - **FR:settings.repos.include** (P1): Page MUST offer an Include switch for each repo
+    - Page MUST save a repo that the owner switches off in `queue.exclude-repos`
+    > - @req FR:reactor/queue/mine.excluded
+  - **FR:settings.repos.focus** (P2): Page MUST offer a Focus toggle that saves the repo in `queue.focus`
+  - **FR:settings.repos.ignore** (P2): Page MUST offer an Ignore toggle that saves the repo in `queue.ignore`
+  - **FR:settings.repos.icon** (P1): Page MUST offer an icon picker for each repo that saves the choice in `queue.emoji`
+    - **FR:settings.repos.icon.paste** (P2): Picker MUST accept any pasted emoji
+    - **FR:settings.repos.icon.auto** (P2): Picker MUST offer `Use automatic`, which removes the saved icon
+    - **FR:settings.repos.icon.keys** (P3): Picker MUST move with the arrow keys, pick on `Enter`, and close on `Esc`
+  - **FR:settings.repos.add** (P1): Page MUST add a repo from a search of GitHub or an `owner/repo` entry
+    - Page MUST save the added repo in `queue.owners`
+  - **FR:settings.repos.remove** (P2): Page MUST offer Remove only for a repo the owner added by hand
+    - **FR:settings.repos.remove.owner** (P2): Page MUST offer Exclude, not Remove, for a repo that an owner entry brings in
+- **FR:settings.owners** (P1): Page MUST list the owners with a count of their repos
+  - **FR:settings.owners.add** (P1): Page MUST add an owner from one field
+  - **FR:settings.owners.remove** (P2): Page MUST remove an owner, which takes its repos off the board
+- **FR:settings.projects** (P3): Page MAY order the projects with move up and move down buttons
+  > - @req FR:reactor/queue/policy.projects
+- **FR:settings.live** (P1): Page MUST apply each change to the board with no restart
+  > - @req FR:reactor/queue-feed/edit.live
+  - **FR:settings.live.toast** (P2): Page MUST state the effect of each change in a status line for 8 seconds
+  - **FR:settings.live.undo** (P2): Page MUST restore the whole earlier policy when the owner picks Undo in that line
+- **FR:settings.path** (P3): Page MUST show the path of the policy file it writes
+- **FR:settings.first** (P2): Page MUST offer `Add an owner` and `Add a repo` buttons when the policy names no owner
+- **FR:settings.keys** (P3): `Esc` MUST close the icon picker and the add panel
+
 ### FR:look: See the board in the Genesis look
 
 Project Maintainer needs the page to look like every Genesis app so that it follows their theme and reads the same in light and dark.
@@ -392,7 +451,8 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.palette** (P2): Page MUST map each board role to a Genesis `--gen-` value, in light and dark
   - Roles: page, surface, line, accent, chip, ask, recommend, warning
   - **FR:look.palette.gap** (P3): Page MUST NOT declare a color for a role Genesis lacks; the gap goes to Genesis feedback
-- **FR:look.width** (P2): Page MUST limit the content width to 1600px
+- ~~**FR:look.width**~~: [deprecated: FR:look.fill]
+- **FR:look.fill** (P2): Page MUST fill the width of the window, with no centered column and no page-wide maximum width
 - **FR:look.type** (P2): Page MUST set the type scale from Genesis type values:
   - Body 14px
   - Extras and tags 12px
@@ -406,6 +466,15 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - Names: the repo name, the type name, and `Owner session: {title}`
   - **FR:look.names.chevron** (P2): Chevron MUST set `aria-expanded`, `aria-controls`, and the tooltip `Details`
 - **FR:look.contrast** (P2): Page MUST show every text at a contrast of at least 4.5 to 1
+- **FR:look.native** (P2): Page MUST look like a desktop app, not a web page
+  - **FR:look.native.scroll** (P3): Page MUST use thin overlay scrollbars in the board, Settings, and menus
+  - **FR:look.native.focus** (P2): Page MUST show a 2px accent focus ring on every focusable control
+  - **FR:look.native.links** (P3): Page MUST NOT style chrome controls as underlined links
+- **FR:look.motion** (P3): Page MUST use the Genesis motion values for expand, chevron, toggle, toast, and dialog changes
+  - **FR:look.motion.reduced** (P2): Page MUST turn every transition and animation off under `prefers-reduced-motion: reduce`
+- **FR:look.states** (P3): Page MUST show a skeleton of three groups while it loads
+  - **FR:look.states.empty** (P3): Page MUST show `Nothing waits on you.` with a Refresh button for an empty queue
+  - **FR:look.states.error** (P3): Page MUST offer Retry and Open Settings in the error state
 - **FR:look.header** (P3): Page MUST make the Refresh and Run buttons 32px tall
 
 ## Data Model
@@ -421,6 +490,8 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - `setAction` (function, optional) — Saves or clears the action of one PR
   - `setComment` (function, optional) — Saves or clears the comment of one PR
   - `state` (function, optional) — Reads and saves the page state of `FR:keep.save`
+  - `policy` (function, optional) — Reads and saves the repo rules of `FR:settings.repos` (@req FR:reactor/queue-feed/edit.@http)
+  - `searchRepos` (function, optional) — Takes a text and returns matching `owner/repo` names
   - `status` (function, optional) — Returns the read step and the own-repos flag (@req FR:reactor/queue-feed/fresh.@http.status)
 
 ## Architecture Constraints

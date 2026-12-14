@@ -96,6 +96,140 @@
 - **Rejected**: Porting dead code.
 - **Evidence**: Gap list 1.3, 5.13, 5.14, 9.5, 5.6.
 
+## Design direction
+
+- **Decision**: Reactor is a native desktop app first (macOS, then Windows), not a web page in a window. It is calm and dense: flat sections, hairlines, one accent, motion only to explain change. Mockup: `mockup/index.html` (platform and appearance buttons at the top).
+- **Date**: 2026-12-13
+- **Why**: The owner wants it to feel like a high-quality native app. Parity (every row field, filter, key, and density cue) is fixed; look and structure are open.
+- **Rejected**: A card per group with a border (boxes inside boxes, 16px lost per group); a roomier row (fewer rows per screen); Settings as a page that replaces the board or as a modal (the native pane would hide, and macOS and Windows both use a separate Settings window); a centered max-width column (web-page look; the board fills its column); bundled Inter and Space Grotesk fonts (the system font is the native look); the system accent color for all accents (Genesis brand stays the identity; the system accent is not used).
+- **Evidence**: Parity checklist; `.xe/product.md` Reactor principles (next move first, quiet by default); the mockup render in light and dark.
+
+### Principles
+
+1. **Hierarchy by weight and color, not boxes.** Needs me groups take the full-strength title and an accent count; other groups take a muted title.
+2. **One accent.** Brand purple marks only what is interactive or current: pressed chip, active row, primary button, link, focus ring.
+3. **Density is a feature.** Rows stay 32px minimum with one line each. Whitespace goes between groups, not inside rows.
+4. **Chrome uses line icons; data keeps emoji.** Repo, type, action, severity, and group marks stay emoji (parity). Buttons and controls use one line-icon set.
+5. **Motion explains change.** It never decorates and never delays an action.
+6. **Every change is visible and reversible.** Settings and marks show their effect at once and offer Undo.
+
+### Tokens
+
+All values come from Genesis `--gen-` names. The mockup names are aliases; the app uses the Genesis name or, where Genesis has none, records a Genesis gap (see `FR:look.palette.gap`).
+
+| Token | Value | Use |
+| --- | --- | --- |
+| Type label | 11px, 600, uppercase, +0.06em | Details labels, footer column titles, eyebrow (+0.08em), settings section rows |
+| Type meta | 12px | Extras, tags, chips, subtitle, hints, footer |
+| Type body | 14px | Subject, details values, inputs, buttons |
+| Type group | 15px, 700, heading family | Group titles, count 12px 400 |
+| Type dialog | 18px, 700, heading family | Dialog, settings section, empty-state title |
+| Type chrome | 13px | Sidebar items, menus, window titles |
+| Type page | 20px/24px, 600, system font | `Reactor` heading |
+| Fonts | System UI font for body and headings (San Francisco on macOS, Segoe UI Variable on Windows); code Genesis code family | `font-family: system-ui` first; no bundled fonts |
+| Spacing | 2, 4, 6, 8, 12, 16, 24, 32 | 4-point scale; nearest Genesis `space-xxs` to `space-xxxl` |
+| Radius | 4 tag and select, 6 control, 8 popover and dialog, pill chip | Genesis `radius-s`, `radius-m` |
+| Color roles | page, sunk, surface, line, text, muted, accent, chip, ask, ok | `surface-1`, `surface-2`, `surface-raised`, `surface-stroke`, `text-primary`, `text-secondary`, `brand-50`, `brand-160`, `status-warning-*`, `status-success-fg` |
+| Motion | 120ms hover and press; 200ms expand, chevron, toggle, toast; 280ms dialog; `cubic-bezier(.2,0,0,1)` | Properties: background, border-color, opacity, transform, grid-template-rows |
+| Icons | Fluent System Icons, regular, 16px, 1.5px stroke, `currentColor` | Chevron, search, refresh, settings, plus, trash, close, back, check, up, down, filter |
+| Elevation | Genesis `shadow16` | Menu, popover, dialog, toast |
+
+### What changes versus today
+
+- Fonts: the bundled Inter and Space Grotesk go; the system font replaces them. This supersedes the shell fonts FR and `FR:look.type` sizes only in the page title (20px) and the new chrome size (13px).
+- Width: no centered column. `FR:look.width` (1600px) is superseded; the board fills its column.
+- Header: eyebrow `Catalyst` (11px label, muted) over `Reactor` (20px). It is the fixed, draggable toolbar, not part of the scrolling list. `PR board` is gone from the heading and the window title. `Xerilium` shows only in About and the footer line.
+- Sidebar: new, holds Needs me, milestones, and repos by project with counts (the chips move here). The chip bar returns when the sidebar is hidden.
+- Footer and About: no link-styled chrome. The footer line is plain text; About, Settings, and shortcuts live in menus.
+- Header buttons: Refresh with icon, Run n as the one primary button, Settings icon button. All 32px. The as-of text sits left of them.
+- Subtitle and the Marked line share one row, so a mark never moves the list.
+- Groups: no card. A 36px header with a hairline, a rotating chevron, the title, and the count. Content expands over 200ms.
+- Toolbar: search (320px, `/` hint) and Needs me and Milestone on one line; repo containers on the next. Chips are 26px, with no box around a container; a hairline separates containers.
+- Rows: hover tint, hairline between rows, 3px accent bar for the active row. Fields, widths, and order do not change. Extras follow `FR:open.rows.extras` order.
+- Details: an inset tinted panel under the subject, label column 11px uppercase.
+- Accent: `brand-50` in both themes. Genesis `primary-on-surface` is `#4c2a86` on `#1f1f1f` in dark (about 1.6 to 1), so the mockup used it wrongly before. The page already uses `brand-50`.
+- New: Settings, About, loading skeleton, first-run, error, filtered-none, and queue-empty screens, rate-limit bar, reduced-motion rules.
+
+### Rules a spec author can test
+
+- **Brand**: The heading is an `h1` that reads `Reactor`. A line above it reads `Catalyst`. The window title is `Reactor (n need you)`, or `Reactor` when n is 0. `Xerilium` appears in the footer line and in About only.
+- **Hide empty groups**: After every filter, a group with zero rows is not rendered: no header, no count, no empty box. The rule covers Needs me, repo, milestone, and search. The saved open or closed state of that group does not change (`FR:keep.owner`). Group order does not change. The group returns when a row matches again.
+- **Filtered-none**: When no group remains, the page shows `No PRs match.`, one removable chip for each active filter, and a `Clear filters` button. The filter bar and the footer stay. The subtitle reads `0 of N open PRs shown.`
+- **Focus after a filter change**: Focus stays on the chip or field the owner used, even though the bar re-renders.
+- **Queue empty**: The page shows `Nothing waits on you.` and a Refresh button. First run (no owner and no repo): the page shows an `Add an owner` button and an `Add a repo` button that open Settings.
+- **Loading**: Skeleton groups with three skeleton rows each, a 2px indeterminate bar, and the host's step line in a status region. The own-repos line, with a link that opens Settings, shows in loading, empty, and error states.
+- **Error**: Icon, one-line cause, `Retry`, and `Open Settings`. The message names the host's error text.
+- **Rate limit**: A warning bar under the header reads `Rate limited. Retry at HH:MM.` The list stays below it.
+- **Motion**: Durations and easing are the tokens above. Under `prefers-reduced-motion: reduce`, transitions and animations are off: groups and details open and close at once, the chevron jumps, the loading bar and skeleton are static. Nothing is conveyed by motion alone.
+- **Group collapse**: Collapsed content is not focusable and is hidden from assistive tech.
+- **Targets**: Controls are at least 24px tall; header buttons are 32px; chips are at least 24px.
+- **Keyboard**: Every new control is a tab stop in visual order. `Cmd+,` or `Ctrl+,` opens Settings. `Esc` closes the topmost layer: picker, add panel, dialog, Settings. Focus returns to the control that opened it.
+- **Layering**: Only the cheat sheet and confirm lists sit inside the board window, so only they ask the host to hide the pane (`FR:read.layer`). Settings and About are separate windows.
+
+### Settings
+
+- **Where**: A separate native window (one instance, 880 by 620, resizable, minimum 640 by 480), opened by the header icon, the menu item `Settings…` (`CmdOrCtrl+,`), or the Add owners button. The board stays visible beside it, so each change is seen live, and the pane never needs hiding. Left nav: Repositories, Owners, Projects (optional). Below 720px wide the nav becomes a row. The window uses the OS frame and title `Settings`.
+- **Writes**: Each change writes the policy file the host reads (`FR:reactor/queue-feed/fresh.config`), then re-reads the queue. No restart. The page shows the file path.
+- **Live effect**: A change updates the Board preview chip row in Settings at once and the board on return. A toast (status region, 8s) states the effect (`Excluded Prime. 0 PRs left the board.`) and offers Undo. Undo restores the whole policy as it was before the last change.
+- **Repositories**: Search and a show filter (All, Included, Excluded, Focus, Ignored). Rows group by owner, then `Added individually`. Each row has an icon button, the repo name with `owner/repo` and open count, `Focus` and `Ignore` toggle chips, an Include switch, and Remove.
+  - Include off means Reactor does not read the repo, and the board drops its rows and chip.
+  - Focus keeps Autopilot out of the action select. Ignore tells the sweep to skip the repo and shows the `ignored` mark.
+  - Remove is enabled only for a repo added by hand. A repo that comes from an owner is excluded, not removed.
+  - Add repo: a panel with one field that searches GitHub or takes `owner/repo`. Each result has an Add button; an added repo shows `Added`.
+  - Icon picker: a dialog under the icon with a search field, a Recent row, an All grid, and `Use automatic {emoji}`. The field also takes any pasted emoji. Arrow keys move in the grid; `Enter` picks; `Esc` closes.
+- **Owners**: List with repo counts and Remove; one field and `Add owner`. Removing an owner takes its repos off the board, and Undo restores them.
+- **Projects (optional, P3)**: Ordered list with move up and move down buttons (keyboard-safe, no drag). Order drives chip containers and footer columns.
+
+### About
+
+A small native window (340px wide). macOS: the standard About panel layout: app icon, eyebrow `Catalyst`, `Reactor`, `Version x.y.z (build n)`, the policy path and sign-in host, `Made by Xerilium.`, no buttons (the red button closes it). Windows: the same content plus `Copy version` and `OK` (first focus). `Esc` closes it on both. Opened from the app menu on macOS and from Help on Windows.
+
+### Native chrome
+
+Applies to the app window, not the page code, but the page reads `host.platform` (`darwin`, `win32`, or `linux`) to show the right keys.
+
+- **Titlebar, macOS**: `titleBarStyle: 'hiddenInset'`, traffic lights at x 16, y 16. No separate titlebar: the sidebar top band, the board header, and the pane toolbar form one 52px band, and they are `-webkit-app-region: drag` except their buttons (`no-drag`). With the sidebar hidden, the board header starts 84px in, so it clears the lights. The title is not drawn, but the window title still reads `Reactor (n need you)` for Mission Control and the Window menu. Double-click on the band zooms the window (system behavior).
+- **Titlebar, Windows**: `titleBarStyle: 'hidden'` with `titleBarOverlay` (height 40). One full-width 40px bar holds the app icon, the menu labels, the centered window title, and the system caption buttons on the right (reserve `env(titlebar-area-width)`). The overlay colors follow the theme through `setTitleBarOverlay`. Toolbars below are 48px.
+- **Menu**: One menu template for both platforms; labels and accelerators differ as below. `CmdOrCtrl` is used in every accelerator. On Windows, a frameless window draws no native menu bar, so the page draws the labels and each label pops the native submenu at its position (`menu.popup`). Alt opens the first menu.
+- **Sidebar**: 208px, 180 to 280px wide, drag to resize (8px hit area), double-click the edge resets. Collapses with `Hide Sidebar` and below 1100px window width. On macOS it uses vibrancy (`vibrancy: 'sidebar'`, window background transparent, content columns opaque). On Windows it is a solid `surface-2` (Mica via `backgroundMaterial: 'mica'` is optional, P3). Items are 28px, 13px text, multi-select with a tinted pill; counts on the right.
+- **Split pane**: 1px divider, 8px hit area, `col-resize`, arrow-key resize on the focused divider (`role=separator`). Column minimums: sidebar 180, board 720, pane 420.
+- **Scrollbars**: macOS uses the system overlay scrollbars and the page never styles them. Windows uses thin neutral bars (`scrollbar-width: thin`).
+- **Focus rings**: macOS draws a 3px soft ring at 45% accent, 1px outside the control; Windows draws the Genesis 2px ring. Rows keep the inset 2px ring on both.
+- **Appearance**: follows the system through `nativeTheme` with no in-app override by default (`ui.theme` still wins when set). Window background, vibrancy, and the overlay colors change with it.
+- **Icon and badge**: A rounded-square app icon (macOS: 824px artwork on a 1024px canvas; Windows: an `.ico` with 16 to 256px sizes). The badge shows the Needs me count (`app.dock.setBadge` on macOS; `setOverlayIcon` on Windows). No badge at 0. No tray icon.
+- **No web-page look**: no centered column, no underlined links in chrome, no page-level hover underlines. Links appear only inside content (PR numbers, banner PRs, footer repo links).
+
+| Menu | macOS items and accelerators | Windows items and accelerators |
+| --- | --- | --- |
+| App (macOS) | `About Reactor`; `Settings…` `Cmd+,`; `Hide Reactor` `Cmd+H`; `Hide Others` `Opt+Cmd+H`; `Show All`; `Quit Reactor` `Cmd+Q` | none |
+| File | `Refresh Board` `Cmd+R`; `Run Actions` `Shift+Cmd+R`; `Close Window` `Cmd+W` | `Refresh Board` `Ctrl+R`; `Run Actions` `Ctrl+Shift+R`; `Settings…` `Ctrl+,`; `Close Window` `Ctrl+W`; `Exit` `Alt+F4` |
+| Edit | `Undo Mark` `Cmd+Z`; `Redo` `Shift+Cmd+Z`; Cut, Copy, Paste, Select All; `Find…` `Cmd+F` | same with `Ctrl` |
+| View | `Hide Sidebar` `Ctrl+Cmd+S`; `Hide PR Pane` `Cmd+\`; `Actual Size` `Cmd+0`; `Zoom In` `Cmd++`; `Zoom Out` `Cmd+-`; `Enter Full Screen` `Ctrl+Cmd+F` | `Hide Sidebar` `Ctrl+B`; `Hide PR Pane` `Ctrl+\`; zoom with `Ctrl`; `Full Screen` `F11` |
+| Window | `Minimize` `Cmd+M`; `Zoom`; `Bring All to Front` | `Minimize`; `Maximize` |
+| Help | `Keyboard Shortcuts` `?`; `Release Notes`; `Report an Issue` | the same, plus `About Reactor` |
+
+- **Rules**:
+  - Menu labels that change with state read `Hide Sidebar` or `Show Sidebar`, `Hide PR Pane` or `Show PR Pane`.
+  - Row keys (`j`, `k`, `a`, `c`, `o`, `/`, `g`) are page keys, not menu accelerators, and stay off while a text field has focus.
+  - `Undo Mark` runs the last mark undo when no text field has focus; in a text field it runs the text undo.
+  - Every accelerator in the page (cheat sheet, tooltips, menus) is written for the platform: `⌘,` on macOS, `Ctrl+,` on Windows. The page never writes `Cmd` on Windows.
+  - Code and config never hardcode a path separator: paths show as the OS gives them (`~` form on macOS, `%USERPROFILE%` form on Windows), and the page treats a path as an opaque string.
+
+### Electron constraints to confirm
+
+- **Vibrancy**: only on macOS. It needs a transparent `BrowserWindow` background, and the sidebar element a translucent background; opaque columns must stay opaque or text contrast drops. A native `WebContentsView` for the pane is not translucent, which is why the pane column is opaque.
+- **titleBarOverlay**: Windows and Linux only; `symbolColor` and `color` are set at creation and updated with `setTitleBarOverlay`. The overlay sits above page content, so the rightmost toolbar must keep `titlebar-area` padding; here a full-width bar holds it. `app-region: drag` regions swallow clicks, so every button inside needs `no-drag`.
+- **Menu**: a frameless Windows window shows no menu bar, so the labels are page HTML that pop native submenus; accelerators still work through the application menu. `toggleSidebar` is not an Electron role, so `Hide Sidebar` is a custom item. Standard roles to use: `about`, `hide`, `hideOthers`, `unhide`, `quit`, `close`, `minimize`, `zoom`, `front`, `cut`, `copy`, `paste`, `selectAll`, `resetZoom`, `zoomIn`, `zoomOut`, `togglefullscreen`, `help`. `undo` and `redo` roles act on text only, so `Undo Mark` is a custom item that falls back to the `undo` role in a text field. Role names are case-insensitive.
+- **Zoom roles** act on the focused web contents, so the board and the pane zoom apart.
+- **hiddenInset** traffic lights: position with `trafficLightPosition`; fullscreen hides them, so the header padding must drop when the window is in fullscreen.
+- **Windows badge**: `setOverlayIcon` needs a rendered image per count; draw it to a canvas in the main process.
+
+### Genesis gaps to send to Genesis feedback
+
+- Dark `primary-on-surface` fails contrast on `surface-1` (from the values copied into the mockup).
+- Motion duration and easing values, and the `space-*` values: not checked against `values.css` (not readable from this session). The spec author must confirm each; where Genesis has none, record the gap and keep the tokens above.
+- The mockup was not run in a browser here: no render check of light, dark, or narrow was done.
+
 ## Execution engine is its own feature
 
 - **Decision**: The sweep cycle, workers, coverage check, executor for Refresh, Assist, and comments, live server start, and Needs me badge are not part of this page. They move to a later feature.
