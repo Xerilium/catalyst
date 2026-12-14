@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { Banner, PageState, PrAction, SavedActions } from '@xerilium/catalyst-queue/schema';
-import type { OpenOptions, PaneCommand, PaneEvent, PaneHost, QueueHost } from '@xerilium/catalyst-ui';
+import { detectPlatform, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 
 /** What the page asks the host to do. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
 export type ReactorAction = { type: 'refresh' } | { type: 'run'; confirm?: string[] };
@@ -28,7 +28,10 @@ async function fail(res: Response): Promise<never> {
 const route = (kind: 'actions' | 'comments', key: string) => `/api/${kind}/${key.replace('#', '/').split('/').map(encodeURIComponent).join('/')}`;
 
 /** The shell bridge: `window.reactor` in the desktop shell, absent in a browser. */
-interface Bridge { open(url: string, options?: OpenOptions): void; pane?(c: PaneCommand): void; onPane?(fn: (e: PaneEvent) => void): () => void }
+interface Bridge {
+  open(url: string, options?: OpenOptions): void; pane?(c: PaneCommand): void; onPane?(fn: (e: PaneEvent) => void): () => void;
+  platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; openSettings?(): unknown; about?(): unknown;
+}
 const bridge = () => (globalThis as { reactor?: Bridge }).reactor;
 
 declare global { interface Window { reactor?: Bridge } }
@@ -54,6 +57,22 @@ export function httpHost(): ReactorHost {
   const names = (url: string) => fetch(url).then((r) => r.json()).then((x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : [])).catch(() => [] as string[]);
   let paneOf: { r: Bridge; p: PaneHost } | undefined;
   return {
+    get platform() { return bridge()?.platform ?? detectPlatform(); },
+    // A browser has no menu, so there is nothing to hear.
+    onCommand: (fn) => bridge()?.onCommand?.(fn) ?? (() => undefined),
+    // Without the shell, Settings opens as a window of the same page at its own address.
+    openSettings() {
+      const r = bridge();
+      if (r?.openSettings) void r.openSettings();
+      else globalThis.open?.('#/settings', 'reactor-settings', 'popup,width=880,height=620');
+    },
+    get about() { const r = bridge(); return r?.about ? () => { void r.about!(); } : undefined; },
+    async policy(next) {
+      const res = await fetch('/api/policy', next ? { method: 'PUT', body: JSON.stringify(next) } : undefined);
+      if (!res.ok) await fail(res);
+      return (await res.json()) as PolicyView;
+    },
+    searchRepos: (q) => names(`/api/policy/search?q=${encodeURIComponent(q)}`),
     focusRepos: () => focus,
     releaseRepos: () => release,
     /** @req FR:reactor/board-page/banner.input */
