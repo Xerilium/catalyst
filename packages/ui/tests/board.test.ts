@@ -138,11 +138,11 @@ describe('board parity logic', () => {
     expect(needsMeCount(rows)).toBe(2);
   });
   // @req FR:reactor/board-page/filter.repo.ties
-  it('breaks equal repo counts by the first repos of the policy, then by name', () => {
+  it('breaks equal repo counts by the first repos of the policy, an unlisted repo first, then by name', () => {
     const rows = [row(1, { repo: 'o/alpha' }), row(2, { repo: 'o/beta' }), row(3, { repo: 'o/gamma' })];
     const names = (first: string[]) => repoChips(rows, none, [], first)[0]!.chips.map((c) => c.repo);
     expect(names([])).toEqual(['o/alpha', 'o/beta', 'o/gamma']);
-    expect(names(['gamma', 'beta'])).toEqual(['o/gamma', 'o/beta', 'o/alpha']);
+    expect(names(['gamma', 'beta'])).toEqual(['o/alpha', 'o/gamma', 'o/beta']);
   });
   /**
    * @req FR:reactor/board-page/open.footer.repos

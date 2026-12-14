@@ -139,7 +139,7 @@ describe('rows and details', () => {
   // @req FR:reactor/board-page/act.comment.box.clear
   it('offers Clear in the comment box only for a saved comment', async () => {
     const user = userEvent.setup();
-    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { approval: true }, drafts: { 'acme/app#1': 'new text', 'acme/app#2': 'edit' } }, saved: { actions: [], comments: [{ key: 'acme/app#2', text: 'old', at: 'x' }] } }));
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { approval: true, pending: true }, drafts: { 'acme/app#1': 'new text', 'acme/app#2': 'edit' } }, saved: { actions: [], comments: [{ key: 'acme/app#2', text: 'old', at: 'x' }] } }));
     await waitFor(() => expect(within(rowOf(2)).getByRole('button', { name: 'Clear' })).toBeInTheDocument());
     expect(within(rowOf(1)).queryByRole('button', { name: 'Clear' })).toBeNull();
     expect(user).toBeTruthy();

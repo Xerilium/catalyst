@@ -1,11 +1,11 @@
 /**
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ACTION_ICON, GROUP_ORDER, type ActionKind, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, MessageBar, MessageBarActions, MessageBarBody, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import { DEFAULT_OPEN, groupRows, isOpen, needsMeCount, repoName, rowKey, visible, type Sel } from './board';
+import { DEFAULT_OPEN, applyMarks, baseName, groupRows, isOpen, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
 import { FilterBar } from './filters';
 import { QueueFooter } from './footer';
@@ -197,8 +197,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const wroteDefaults = useRef(false);
 
   const list = state.phase === 'ready' ? state.list : null;
+  setRepoNames(list?.names);
+  // The rows as the marks put them, before the host answers: @req FR:reactor/board-page/act.mark.group
+  const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments), [list, saved.actions, saved.comments]);
   // The window title counts the rows that need the owner: @req FR:reactor/board-page/open.title.window
-  const needs = list ? needsMeCount(list.rows) : null;
+  const needs = list ? needsMeCount(marked.rows) : null;
   useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);
 
   const load = useCallback(async (): Promise<QueueList | undefined> => {
@@ -251,7 +254,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [host, psReady, list, patch]);
 
   const needsMe = !!ps.act;
-  const rowsNow = list ? list.rows : [];
+  const rowsNow = marked.rows;
   const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search };
   const shown = visible(rowsNow, sel);
   const groups = groupRows(shown, needsMe);
@@ -286,7 +289,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const expanded = (ps.milestones ?? []).length > 0;
   const focus = (host.focusRepos?.() ?? []).map((f) => f.toLowerCase());
-  const isFocus = (repo: string) => focus.includes(repo.toLowerCase()) || focus.includes(repoName(repo).toLowerCase());
+  const isFocus = (repo: string) => focus.includes(repo.toLowerCase()) || focus.includes(baseName(repo).toLowerCase());
   const release = (host.releaseRepos?.() ?? []).map((f) => f.toLowerCase());
   const isRelease = (repo: string) => release.includes(repo.toLowerCase());
   const drafts = ps.drafts ?? {};
@@ -426,12 +429,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   if (state.phase === 'error') return <><ErrorNote message={state.message} onRetry={() => void load()} /><OwnNote status={status} /></>;
   if (state.phase === 'loading' || !psReady) return <LoadingNote status={status} />;
 
-  const all = state.list.rows;
+  const all = marked.rows;
+  const snoozedAll = (state.list.snoozed ?? 0) + marked.snoozed;
 /**
  * @req FR:reactor/board-page/open.groups.snoozed
  * @req FR:reactor/board-page/open.shown.total
  */
-  const total = all.length + (state.list.snoozed ?? 0);
+  const total = all.length + snoozedAll;
 /**
  * @req FR:reactor/board-page/open.shown.count
  * @req FR:reactor/board-page/open.none
@@ -449,7 +453,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         <BoardHead list={state.list} ageMs={now() - Date.parse(state.list.at)} saved={Object.keys(saved.actions).length} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void run()} />
         {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
         <Banners banners={banners} open={open} />
-        <p className="rx-sub">{shownText(shownRows, total, state.list.snoozed)}</p>
+        <p className="rx-sub">{shownText(shownRows, total, snoozedAll)}</p>
         <p className="rx-mark" role="status">{mark && <>{mark.text} <Button size="small" appearance="transparent" onClick={undo}>{S.undo}</Button></>}</p>
         {gate && <RunGate keys={gate} onGo={() => void run(gate)} onCancel={() => setGate(null)} />}
         {runNote && <div className="rx-note" role="alert">{runNote}</div>}

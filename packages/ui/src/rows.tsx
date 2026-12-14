@@ -86,8 +86,8 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
   const comment = saved.comment ?? (d.pending?.kind === 'comment' ? { text: '', at: d.pending.at } : undefined);
   return (
     <>
-      {xe ? <span title={S.xeTip}>{d.xeLines === undefined ? '.xe ?' : t('xe', { n: d.xeLines })}</span> : (d.lines !== undefined && <span title={S.linesTip}>{t('ln', { n: d.lines })}</span>)}
       {group === 'live' && (d.server ? <Link href={d.server} title={S.server} aria-label={S.server} {...outside(d.server, open)}>💻</Link> : <span title={S.noServer} aria-label={S.noServer}>—</span>)}
+      {xe ? <span title={S.xeTip}>{d.xeLines === undefined ? '.xe ?' : t('xe', { n: d.xeLines })}</span> : (d.lines !== undefined && <span title={S.linesTip}>{t('ln', { n: d.lines })}</span>)}
       {(group === 'sweep' || group === 'autopilot-review') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
       {(group === 'review' || group === 'pending') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
       {group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}

@@ -46,7 +46,7 @@ export function QueueFooter({ list, rows, sel, open }: { list: QueueList; rows: 
         </section>
       )}
       <div className="rx-fcols">
-        {footerColumns(rows, list.projects).map((c) => (
+        {footerColumns(rows, list.projects, list.repos).map((c) => (
           <section key={c.name} className="rx-fcol" data-wide={c.wide || undefined} aria-label={c.name}>
             <h2>{c.name}</h2>
             <div className="rx-fu">{c.repos.map((r) => <Link key={r.repo} href={r.url} title={t('repoPulls', { repo: r.name })} {...linkOpen(r.url, open)}>{r.name}</Link>)}</div>

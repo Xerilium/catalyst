@@ -22,7 +22,7 @@ function rig(o: Rig = {}) {
     subscribe: vi.fn(() => () => undefined),
     act: vi.fn(async () => undefined),
     open: vi.fn(),
-    state: vi.fn(async (next?: PageState) => { if (next) { saves.push(structuredClone(next)); return next; } return o.state ?? {}; }),
+    state: vi.fn(async (next?: PageState) => { if (next) { saves.push(structuredClone(next)); return next; } return o.state ?? { open: { pending: true } }; }),
     actions: vi.fn(async () => o.saved ?? { actions: [], comments: [] }),
     setAction: vi.fn(async () => undefined),
     setComment: vi.fn(async () => undefined),
@@ -111,10 +111,10 @@ describe('rows', () => {
     expect(within(rowOf(1)).getByText('ignored')).toHaveAttribute('title', 'Ignored by the sweep');
     expect(rowOf(2)).toHaveTextContent('ETA Dec 14 09:05');
     expect(rowOf(3)).not.toHaveTextContent('ETA');
-    expect(ex(4).textContent).toBe('9 ln💻');
+    expect(ex(4).textContent).toBe('💻9 ln');
     await user.click(within(rowOf(4)).getByRole('link', { name: 'Running server' }));
     expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { external: true });
-    expect(ex(5).textContent).toBe('9 ln—');
+    expect(ex(5).textContent).toBe('—9 ln');
     expect(rowOf(6)).toHaveTextContent('.xe ?');
   });
   // @req FR:reactor/board-page/open.rows.extras.age
@@ -427,7 +427,7 @@ describe('drafts', () => {
   // @req FR:reactor/board-page/act.comment.draft.drop
   it('discards the draft on Save, Cancel, and Clear', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ rows, state: { drafts: { 'acme/app#1': 'one', 'acme/app#2': 'two' } }, saved: { actions: [], comments: [{ key: 'acme/app#2', text: 'saved', at: hoursAgo(1) }] } }));
+    const r = await show(rig({ rows, state: { open: { pending: true, approval: true }, drafts: { 'acme/app#1': 'one', 'acme/app#2': 'two' } }, saved: { actions: [], comments: [{ key: 'acme/app#2', text: 'saved', at: hoursAgo(1) }] } }));
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Save' }));
     expect(r.saves.at(-1)!.drafts).toEqual({ 'acme/app#2': 'two' });
     await user.click(within(rowOf(2)).getByRole('button', { name: 'Cancel' }));
@@ -436,7 +436,7 @@ describe('drafts', () => {
   // @req FR:reactor/board-page/act.comment.draft.drop
   it('discards the draft on Clear', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ rows, state: { drafts: { 'acme/app#2': 'two' } }, saved: { actions: [], comments: [{ key: 'acme/app#2', text: 'saved', at: hoursAgo(1) }] } }));
+    const r = await show(rig({ rows, state: { open: { pending: true, approval: true }, drafts: { 'acme/app#2': 'two' } }, saved: { actions: [], comments: [{ key: 'acme/app#2', text: 'saved', at: hoursAgo(1) }] } }));
     await user.click(within(rowOf(2)).getByRole('button', { name: 'Clear' }));
     expect(r.saves.at(-1)!.drafts).toEqual({});
     expect(r.h.setComment).toHaveBeenCalledWith('acme/app#2', null);
@@ -444,7 +444,7 @@ describe('drafts', () => {
   // @req FR:reactor/board-page/keep.defaults.write
   // @req FR:reactor/board-page/keep.save
   it('writes the open and closed groups to the saved state on first load', async () => {
-    const r = await show(rig({ rows: [mk(1, 'approval'), mk(2, 'paused')] }));
+    const r = await show(rig({ rows: [mk(1, 'approval'), mk(2, 'paused')], state: {} }));
     await waitFor(() => expect(r.saves.length).toBeGreaterThan(0));
     const open = r.saves[0]!.open!;
     expect(open.approval).toBe(true);
@@ -482,7 +482,7 @@ describe('footer', () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, pane: true }));
     const foot = screen.getByRole('contentinfo', { name: 'Repository links' });
-    expect(within(foot).getByRole('region', { name: 'Core' })).toBeInTheDocument();
+    expect(within(foot).getByRole('region', { name: 'Core & other' })).toBeInTheDocument();
     await user.click(within(foot).getByRole('link', { name: 'zed' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/acme/zed/pulls');
   });
@@ -670,5 +670,90 @@ describe('keys', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(r.h.open).not.toHaveBeenCalled();
+  });
+});
+
+describe('board order and names', () => {
+  const two = (a: Partial<QueueRow>, b: Partial<QueueRow>) => [mk(1, 'approval', {}, { repo: 'acme/listed', url: 'https://github.com/acme/listed/pull/1', ...a }), mk(2, 'approval', {}, { repo: 'acme/other', url: 'https://github.com/acme/other/pull/2', ...b })];
+  // @req FR:reactor/board-page/filter.repo.ties
+  it('breaks equal counts by the first repos, a repo that no first repo names first', async () => {
+    await show(rig({ rows: two({}, {}), over: { firstRepos: ['listed'] } }));
+    const chips = screen.getAllByRole('button').filter((b) => /^(listed|other) \d/.test(b.getAttribute('aria-label') ?? ''));
+    expect(chips.map((b) => b.getAttribute('aria-label'))).toEqual(['other 1', 'listed 1']);
+  });
+  /**
+   * @req FR:reactor/board-page/filter.repo.tip
+   * @req FR:reactor/board-page/filter.milestone.latest.tip
+   */
+  it('shows the display name of a repo on the chip and in the Latest tip', async () => {
+    await show(rig({ rows: [mk(1, 'approval', { latest: true, milestone: { name: 'v1', dueOn: '2026-12-20' } })], over: { names: { 'acme/app': 'The App' } } }));
+    expect(screen.getByRole('button', { name: /^The App 1/ })).toHaveAttribute('title', 'The App');
+    expect(screen.getByRole('button', { name: /Latest/ }).getAttribute('title')).toContain('The App v1 (2026-12-20)');
+  });
+  /**
+   * @req FR:reactor/board-page/open.footer.repos.known
+   * @req FR:reactor/board-page/open.footer.repos.other
+   */
+  it('lists the known repos with no PR, and puts the Other project under the one before it', async () => {
+    const rows = [mk(1, 'approval', {}, { project: 'Core' }), mk(2, 'approval', {}, { repo: 'acme/zed', project: 'Other' })];
+    await show(rig({ rows, over: { projects: ['Core', 'Other'], repos: [{ repo: 'acme/quiet', project: 'Core' }, { repo: 'acme/app', project: 'Core' }] } }));
+    const foot = screen.getByRole('contentinfo', { name: 'Repository links' });
+    expect(within(foot).queryByRole('region', { name: 'Other' })).toBeNull();
+    const col = within(foot).getByRole('region', { name: 'Core & other' });
+    expect(within(col).getAllByRole('link').map((a) => a.textContent)).toEqual(['app', 'quiet', 'zed']);
+  });
+  /** @req FR:reactor/board-page/open.footer.repos.sort */
+  it('sorts footer links by repo name and not display name', async () => {
+    await show(rig({ rows: [mk(1, 'approval', {}, { repo: 'acme/b-repo' }), mk(2, 'approval', {}, { repo: 'acme/a-repo' })], over: { names: { 'acme/b-repo': 'A first' } } }));
+    const foot = screen.getByRole('contentinfo', { name: 'Repository links' });
+    expect(within(foot).getAllByRole('link').map((a) => a.textContent)).toEqual(['a-repo', 'b-repo']);
+  });
+});
+
+describe('marks move the row', () => {
+  const pick = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp) => { await user.click(trigger(n)); await user.click(screen.getByRole('menuitem', { name })); };
+  /** @req FR:reactor/board-page/act.mark.group */
+  it('moves a marked row to Pending AI action at once, and a comment too', async () => {
+    const user = userEvent.setup();
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'decision')], state: ALL }));
+    expect(within(screen.getByRole('region', { name: /Needs approval/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
+    await pick(user, 1, /^✅ Done/);
+    expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
+    await pick(user, 2, /^💬 Comment/);
+    await user.type(screen.getByPlaceholderText('Comment for AI on this PR'), 'hi');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/act.mark.group */
+  it('keeps a live test mark in Pending AI action until a server runs', async () => {
+    const user = userEvent.setup();
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval', { server: 'http://127.0.0.1:3000' })], state: ALL }));
+    await pick(user, 1, /^🔬 Live test/);
+    await pick(user, 2, /^🔬 Live test/);
+    expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: /Needs live test/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/act.mark.group */
+  it('hides a snoozed row and counts it in the subtitle', async () => {
+    const user = userEvent.setup();
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')] }));
+    await pick(user, 1, /^💤 Snooze/);
+    expect(screen.queryByRole('link', { name: '1' })).toBeNull();
+    expect(screen.getByText('1 of 2 open PRs shown · 1 snoozed till Monday.')).toBeInTheDocument();
+  });
+});
+
+describe('action menu order', () => {
+  // @req FR:reactor/board-page/act.select.release
+  it('puts the release options between Refresh and Assist', async () => {
+    const user = userEvent.setup();
+    await show(rig({ rows: [mk(1, 'approval')], host: { releaseRepos: () => ['acme/app'] } }));
+    await user.click(trigger(1));
+    const names = screen.getAllByRole('menuitem').map((m) => (m.textContent ?? '').split(/(?<=[a-z…])(?=[A-Z])/)[0]);
+    const text = screen.getAllByRole('menuitem').map((m) => m.textContent ?? '');
+    const at = (re: RegExp) => text.findIndex((t) => re.test(t));
+    expect(at(/Refresh/)).toBeLessThan(at(/Release: Blocker/));
+    expect(at(/Release: Stretch/)).toBeLessThan(at(/Assist/));
+    expect(names.length).toBeGreaterThan(10);
   });
 });
