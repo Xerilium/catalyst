@@ -419,7 +419,7 @@ describe("pr command (reconcile)", () => {
       ["the author asked for a decision", { threads: [{ resolved: false, comments: [{ login: "rev", body: "?" }, { login: "me", body: "🧭 pick one" }] }] }],
       ["a check failed", { checks: ["SUCCESS", "FAILURE"] }],
     ])("needs attention when %s", async (_, over) => {
-      const pr = await reconcile({ labels: [REVIEW], ...over } as Partial<Fake>);
+      const pr = await reconcile({ labels: [REVIEW], ...over });
       expect(pr.labels).toEqual([ATTENTION]);
       expect(pr.assignees).toEqual(["me"]);
     });
@@ -731,14 +731,14 @@ describe("pr command (reconcile)", () => {
 
       // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.bot
       it("merges a PR the workflow labeled for the author's #autopilot", async () => {
-        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "github-actions[bot]" }, comments: [["me", "#autopilot"]] });
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "github-actions[bot]" }, comments: [["me", "#autopilot"]] as Fake["comments"] });
         expect(merged()).toHaveLength(1);
       });
 
       // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.bot
       it.each([
-        ["no #autopilot from the author", { comments: [["rev", "#autopilot"]] }],
-        ["an #autopilot from before the label was last removed", { comments: [["me", "#autopilot", "2026-01-02T00:00:00Z"]], autopilotRemoved: "2026-01-03T00:00:00Z" }],
+        ["no #autopilot from the author", { comments: [["rev", "#autopilot"]] as Fake["comments"] }],
+        ["an #autopilot from before the label was last removed", { comments: [["me", "#autopilot", "2026-01-02T00:00:00Z"]] as Fake["comments"], autopilotRemoved: "2026-01-03T00:00:00Z" }],
       ])("holds a PR a workflow labeled with %s", async (_why, over) => {
         await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "github-actions[bot]" }, ...over } as Partial<Fake>);
         expect(merged()).toEqual([]);
