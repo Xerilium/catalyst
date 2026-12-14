@@ -22,7 +22,8 @@
       "code": [
         "src/",
         "scripts/",
-        ".github/"
+        ".github/",
+        "pnpm-workspace.yaml"
       ],
       "test": [
         "tests/",
