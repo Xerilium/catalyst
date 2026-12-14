@@ -23,5 +23,5 @@ export function rig(rows: QueueRow[], state: PageState = {}, over: Partial<Queue
   } satisfies QueueHost;
   return { h, saves };
 }
-export const show = async (r: ReturnType<typeof rig>) => { render(<QueuePage host={r.h} now={() => NOW} />); await screen.findByRole('heading', { level: 1 }); return r; };
+export const show = async <T extends ReturnType<typeof rig>>(r: T) => { render(<QueuePage host={r.h} now={() => NOW} />); await screen.findByRole('heading', { level: 1 }); return r; };
 export const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };

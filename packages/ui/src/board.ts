@@ -43,6 +43,7 @@ export const DEFAULT_OPEN: readonly GroupId[] = ['approval', 'decision', 'review
  * A group is open when the owner opened it, else by default. A filter never changes it.
  * @req FR:reactor/board-page/keep.defaults
  * @req FR:reactor/board-page/keep.owner
+ * @req FR:reactor/board-page/keep.filters
  */
 export const isOpen = (open: Record<string, boolean>, id: GroupId): boolean => open[id] ?? DEFAULT_OPEN.includes(id);
 
