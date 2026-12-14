@@ -446,3 +446,22 @@ describe("validated artifact", () => {
     }
   });
 });
+
+describe("release node setup", () => {
+  const release = load("release.yml");
+
+  /** @req FR:devops-release/release.version */
+  /** @req FR:devops-release/release.rehearsal-gate */
+  it("sets up node before any step that runs node", () => {
+    for (const [name, job] of Object.entries(release.jobs ?? {})) {
+      const steps = job.steps ?? [];
+      const firstNode = steps.findIndex((s) => /(^|[\s$(])node\s/.test(s.run ?? ""));
+      if (firstNode === -1) continue;
+      const setup = steps.findIndex((s) => s.uses?.startsWith("actions/setup-node"));
+      expect({ job: name, setupBeforeNode: setup !== -1 && setup < firstNode }).toEqual({
+        job: name,
+        setupBeforeNode: true,
+      });
+    }
+  });
+});
