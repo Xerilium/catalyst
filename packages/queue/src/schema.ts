@@ -41,6 +41,20 @@ export const RELEASE_KINDS: readonly ActionKind[] = ['blocker', 'priority', 'str
 export const ACTION_ICON: Record<ActionKind, string> = {
   done: '✅', review: '🔍', snooze: '💤', approve: '👍', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
 };
+/** The label the AI adds for each release kind. @req FR:reactor/actions/set.kinds.release.label */
+export const RELEASE_LABEL: Partial<Record<ActionKind, string>> = { blocker: 'Release: Blocker ⛔', priority: 'Release: Priority ⭐', stretch: 'Release: Stretch 🍒' };
+
+/**
+ * The milestone a release kind moves a PR to: the open version milestone due soonest, then the lowest version.
+ * @req FR:reactor/actions/set.kinds.release.milestone
+ */
+export function releaseMilestone(milestones: { name: string; dueOn?: string }[]): string | undefined {
+  const ver = (n: string) => /^v?(\d+(?:\.\d+)*)$/.exec(n.trim())?.[1]?.split('.').map(Number);
+  const cmp = (a: number[], b: number[]) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d) return d; } return 0; };
+  const due = (m: { dueOn?: string }) => Date.parse(m.dueOn ?? '') || Number.POSITIVE_INFINITY;
+  return milestones.filter((m) => ver(m.name)).sort((a, b) => (due(a) === due(b) ? 0 : due(a) < due(b) ? -1 : 1) || cmp(ver(a.name)!, ver(b.name)!))[0]?.name;
+}
+
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_TEXT: Record<ActionKind, string> = {
   done: 'Done: I did it, refresh the row',

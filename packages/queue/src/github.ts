@@ -357,6 +357,7 @@ export interface ReadScope {
 /**
  * Every search of a read, each with the owner it lists. A focus repo is never listed whole.
  * @req FR:reactor/github-connection/read.light.focus
+ * @req FR:reactor/queue/policy.owners.new
  */
 function searchPlan(user: string, owners: string[], scope: ReadScope = {}): { q: string; who: string }[] {
   const focus = (scope.focus ?? []).map((f) => f.toLowerCase());

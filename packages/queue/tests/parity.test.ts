@@ -4,7 +4,7 @@ import { groupKey } from '../src/board';
 import { policyFromConfig } from '../src/policy';
 import { buildQueue } from '../src/queue';
 import { parseReports, parseTags } from '../src/reports';
-import { ACTION_ICON, ACTION_KINDS, ACTION_TEXT, GROUP_ORDER, ROW_TYPES, TYPE_EMOJI, TYPE_NAME, isNeedsMe, type RowDetail, type SavedActions } from '../src/schema';
+import { RELEASE_LABEL, releaseMilestone, ACTION_ICON, ACTION_KINDS, ACTION_TEXT, GROUP_ORDER, ROW_TYPES, TYPE_EMOJI, TYPE_NAME, isNeedsMe, type RowDetail, type SavedActions } from '../src/schema';
 import { HEAD, ctx, pr } from './helpers';
 
 const none: SavedActions = { actions: [], comments: [] };
@@ -218,6 +218,16 @@ describe('release and action text', () => {
     for (const k of ACTION_KINDS) { expect(ACTION_TEXT[k]).toBeTruthy(); expect(ACTION_ICON[k]).toBeTruthy(); }
     expect(ACTION_TEXT.done).toBe('Done: I did it, refresh the row');
     expect(ACTION_KINDS).toEqual(expect.arrayContaining(['blocker', 'priority', 'stretch']));
+  });
+  // @req FR:reactor/actions/set.kinds.release.label
+  it('names the label of each release kind', () => {
+    expect(RELEASE_LABEL).toEqual({ blocker: 'Release: Blocker ⛔', priority: 'Release: Priority ⭐', stretch: 'Release: Stretch 🍒' });
+  });
+  // @req FR:reactor/actions/set.kinds.release.milestone
+  it('picks the nearest open version milestone', () => {
+    expect(releaseMilestone([{ name: 'Backlog' }, { name: '0.13', dueOn: '2027-02-01T00:00:00Z' }, { name: '0.12', dueOn: '2027-01-01T00:00:00Z' }])).toBe('0.12');
+    expect(releaseMilestone([{ name: 'v0.10' }, { name: 'v0.9' }])).toBe('v0.9');
+    expect(releaseMilestone([{ name: 'Backlog' }])).toBeUndefined();
   });
   // @req FR:reactor/actions/set.kinds
   it('holds a release mark in Pending AI action', () => {

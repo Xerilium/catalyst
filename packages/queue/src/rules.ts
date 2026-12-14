@@ -177,7 +177,10 @@ export function firstIndex(p: PrPolicy, repo: string): number {
   return i < 0 ? p.firstRepos.length : i;
 }
 
-/** The project of a repo: the first policy project whose entries match, else the owner. */
+/**
+ * The project of a repo: the first policy project whose entries match, else the owner.
+ * @req FR:reactor/queue/policy.projects.default
+ */
 export function projectOf(repo: string, policy: PrPolicy): string {
   const owner = repo.split('/')[0] ?? '';
   return policy.projects.find((pj) => pj.match.some((m) => same(m, repo) || same(m, owner)))?.name ?? owner;
