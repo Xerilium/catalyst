@@ -46,16 +46,16 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.bridge.open** (P1): `open(url)` MUST load a `https://github.com/` address in the PR pane
   - **FR:host.bridge.external** (P1): `open(url, { external: true })` MUST open a `https://github.com/` address in the default browser
   - **FR:host.bridge.agent** (P2): `open(url)` MUST open a `claude://` address in its handler app
-  - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `zoom`, `find`, and `clear`
+  - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `focus`, `zoom`, `find`, and `clear`
   - **FR:host.bridge.state** (P1): `onPane(listener)` MUST send the pane's address, title, loading flag, history flags, and notice
 - **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos, where Autopilot is left out
   - **FR:host.focus.@http** (P2): Interface: `GET /api/focus` returns the repos as a JSON list
   > - @req FR:reactor/board-page/act.select.focus
 - **FR:host.state** (P1): Host MUST give the page a way to save its page state, through the same `state` call that reads it
   > - @req FR:reactor/board-page/keep.save
-- **FR:host.badge** (P2): Shell MUST show the number in the window title `Reactor (n)` as the dock badge
+- **FR:host.badge** (P2): Shell MUST show the number in the window title `PR board (n need you)` as the dock badge
   - **FR:host.badge.zero** (P2): Shell MUST show no badge for zero
-  > - @req FR:reactor/board-page/open.count.title
+  > - @req FR:reactor/board-page/open.title.window
 - **FR:host.isolation** (P1): Window MUST run locked down
   - **FR:host.isolation.context** (P1): Window MUST turn context isolation on
   - **FR:host.isolation.node** (P1): Window MUST turn Node integration off
