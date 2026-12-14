@@ -47,3 +47,59 @@
 - **Why**: Genesis owns the look of every app. Own tokens and fonts drift from it, and Fluent UI is its control base.
 - **Rejected**: Own tokens, Inter fonts, and plain stand-ins for every control. They looked different from Genesis and doubled the work to keep both.
 - **Evidence**: Genesis `packages/ui` README and `design-runtime` spec.
+
+## The board palette maps to Genesis roles
+
+- **Decision**: The page takes each board color role (page, surface, line, accent, chip, ask, recommend, warning) from a Genesis value. It keeps the Genesis font family and sets the type scale to 14, 12, and 11px from Genesis type values.
+- **Date**: 2026-12-13
+- **Why**: Parity means the same roles and the same sizes, not the same hex codes. This keeps `FR:look.values.none` and the Genesis decision above.
+- **Rejected**: Bundling Inter and Space Grotesk, and copying the board hex values. Both fork the Genesis look.
+- **Evidence**: Gap list 1.6 and 1.7 allow mapping to Genesis. Open: Genesis has no ask, recommend, or warning role; see feedback.
+
+## A click loads the pane, and the toolbar lives in the board window
+
+- **Decision**: A PR number click calls `host.open` with `pane`. `Cmd`-click, `Ctrl`-click, middle-click, and `o` call it with `external`. The pane toolbar is board HTML driven by `host.pane`.
+- **Date**: 2026-12-13
+- **Why**: A native pane view sits outside the page tab order. A toolbar in the page keeps tab order and focus rules.
+- **Rejected**: A toolbar inside the pane view; a new window per PR.
+- **Evidence**: Creative director direction for the pane; the hard requirement for an attached in-app browser.
+
+## Row keys match the board's group numbers
+
+- **Decision**: `g` then 1 to 6 jumps to the board's group numbers 1 to 6 (the Needs me groups). `Esc` clears search first, then closes a menu.
+- **Date**: 2026-12-13
+- **Why**: The owner already knows these numbers, and Needs me hides every other group.
+- **Rejected**: Numbering by screen position, which shifts as groups empty.
+- **Evidence**: Board group order; creative director keyboard spec.
+
+## An action and a comment can share one PR
+
+- **Decision**: Picking an action keeps the comment, and saving a comment keeps the action.
+- **Date**: 2026-12-13
+- **Why**: The board does this, and a comment is an instruction that often goes with an action.
+- **Rejected**: The earlier rule that one choice deletes the other. It lost owner text.
+- **Evidence**: Gap list 6.10.
+
+## Waiting on others holds only approved focus-milestone PRs
+
+- **Decision**: Another person's PR that the owner approved shows in Waiting on others only when it sits in a focus milestone. Every other approved PR stays hidden.
+- **Date**: 2026-12-13
+- **Why**: The board keeps the FinOps toolkit release scope visible and nothing else.
+- **Rejected**: Showing every approved PR. It adds rows the owner cannot act on.
+- **Evidence**: Gap list 4.2.
+
+## Not ported from the board, or kept as Reactor extras
+
+- **Decision**: The board's session toast, its unused WIP age field, and its unrendered comment button are dead code and are not ported. Refresh and Run stay as header buttons. The ETA stays in Pending AI action. The ask tag comes from the report `tag` first; the tags file is a fallback. The types CI, build, style, and revert, which the board data lacks, take ⚙️, 📦, 🎨, and ⏪.
+- **Date**: 2026-12-13
+- **Why**: Reactor pulls data on demand, so the owner needs Refresh and Run. One tag source is simpler than two.
+- **Rejected**: Porting dead code.
+- **Evidence**: Gap list 1.3, 5.13, 5.14, 9.5, 5.6.
+
+## Execution engine is its own feature
+
+- **Decision**: The sweep cycle, workers, coverage check, executor for Refresh, Assist, and comments, live server start, and Needs me badge are not part of this page. They move to a later feature.
+- **Date**: 2026-12-13
+- **Why**: The page shows and saves marks. Running them is a separate job with its own risks.
+- **Rejected**: Folding the engine into the page spec.
+- **Evidence**: Gap list section 13; creative director build order, phase 4.
