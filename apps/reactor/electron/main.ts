@@ -2,7 +2,7 @@
  * The desktop shell (Reactor): starts the local host, opens one window on it, and loads PR links in the pane beside the board.
  */
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { startHost } from '../src/host/serve';
 import { hostActions, hostStore } from '../src/host/queue';
@@ -11,10 +11,16 @@ import { shouldOffer, updateEnabled } from './update';
 import { allowedAgent, allowedExternal, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
 import { parsePaneCommand } from './pane';
 import { createPane } from './paneview';
+import { aboutOptions, menuTemplate, overlayColors, parseCommand, settingsWindowOptions, windowOptions, type ShellCommand } from './chrome';
+import { createPolicy } from '../src/host/policy';
 
 /** Origin of the one window; the bridge answers only to pages from it. */
 let trusted = '';
 let pane: ReturnType<typeof createPane> | null = null;
+let board: BrowserWindow | null = null;
+let settings: BrowserWindow | null = null;
+/** @req FR:reactor/app/native.paths */
+const preload = () => join(__dirname, 'preload.cjs');
 
 /**
  * The window opens no new window of its own.
@@ -48,8 +54,8 @@ function badgeFromTitle(win: BrowserWindow) {
  * @req FR:reactor/app/host.config
  */
 function focusExistingWindow() {
-  const [w] = BrowserWindow.getAllWindows();
-  if (w) { if (w.isMinimized()) w.restore(); w.focus(); }
+  const w = board;
+  if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.focus(); }
 }
 
 /**
@@ -78,18 +84,73 @@ function offerUpdates(win: BrowserWindow) {
  */
 async function open() {
   const actions = hostActions(__dirname);
-  const host = await startHost({ store: hostStore(__dirname, process.env, actions), extras: { actions, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
+  const store = hostStore(__dirname, process.env, actions);
+  const policy = createPolicy({ appDir: __dirname, env: process.env, store });
+  const host = await startHost({ store, extras: { actions, policy, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
-  const win = new BrowserWindow({ width: 1200, height: 800, title: 'Reactor', webPreferences: windowPrefs(join(__dirname, 'preload.cjs')) });
+  app.setAboutPanelOptions(aboutOptions(app.getVersion()));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ platform: process.platform, packaged: app.isPackaged, run: runCommand }) as Electron.MenuItemConstructorOptions[]));
+  const win = new BrowserWindow({ ...windowOptions(process.platform, nativeTheme.shouldUseDarkColors), webPreferences: windowPrefs(preload()) });
+  board = win;
   denyNewWindows(win);
   pinToOrigin(win, origin);
   badgeFromTitle(win);
+  followTheme();
+  win.on('closed', () => { board = null; settings?.close(); });
   pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
   await win.loadURL(origin);
   offerUpdates(win);
   app.on('before-quit', () => void host.close());
+}
+
+/**
+ * The title bar overlay of each window follows the system light or dark appearance.
+ * @req FR:reactor/app/native.theme
+ * @req FR:reactor/app/native.titlebar.windows
+ */
+function followTheme() {
+  nativeTheme.on('updated', () => {
+    if (process.platform !== 'win32') return;
+    const overlay = { ...overlayColors(nativeTheme.shouldUseDarkColors), height: 40 };
+    for (const w of [board, settings]) if (w && !w.isDestroyed()) w.setTitleBarOverlay(overlay);
+  });
+}
+
+/**
+ * Opens Settings in its own window, or focuses it when it is open.
+ * @req FR:reactor/board-page/settings.@page.one
+ * @req FR:reactor/board-page/settings.@page.keys
+ * @req FR:reactor/board-page/settings.@page.close
+ */
+function openSettings() {
+  if (!trusted) return;
+  if (settings && !settings.isDestroyed()) { if (settings.isMinimized()) settings.restore(); settings.focus(); return; }
+  const win = new BrowserWindow({ ...settingsWindowOptions(process.platform, nativeTheme.shouldUseDarkColors), webPreferences: windowPrefs(preload()) });
+  settings = win;
+  denyNewWindows(win);
+  pinToOrigin(win, trusted);
+  win.on('closed', () => { if (settings === win) settings = null; });
+  void win.loadURL(`${trusted}/#/settings`);
+}
+
+/**
+ * A menu item runs here. The shell handles `settings`, `about`, and `toggle-pane`; the page hears the rest.
+ * @req FR:reactor/app/native.menu
+ */
+function runCommand(command: ShellCommand) {
+  if (command === 'settings') return openSettings();
+  if (command === 'about') return app.showAboutPanel();
+  if (!board || board.isDestroyed()) return;
+  if (command === 'toggle-pane') {
+    // The page owns Cmd/Ctrl+\, so the menu replays that key to it.
+    const modifiers: ('meta' | 'control')[] = [process.platform === 'darwin' ? 'meta' : 'control'];
+    for (const type of ['keyDown', 'keyUp'] as const) board.webContents.sendInputEvent({ type, keyCode: '\\', modifiers });
+    return;
+  }
+  const c = parseCommand(command);
+  if (c) board.webContents.send('reactor:command', c);
 }
 
 /** True when the call comes from the board page. */
@@ -118,6 +179,12 @@ function handlePane(e: Parameters<typeof fromPage>[0], command: unknown) {
   if (c) pane?.run(c);
 }
 ipcMain.handle('reactor:pane', handlePane);
+
+/**
+ * The board page asks for the Settings window.
+ * @req FR:reactor/board-page/settings.@page.open
+ */
+ipcMain.handle('reactor:settings', (e) => { if (fromPage(e)) openSettings(); });
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {

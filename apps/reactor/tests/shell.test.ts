@@ -21,14 +21,16 @@ describe('shell policy', () => {
     expect(allowedNavigation('http://127.0.0.1:9999/', 'http://127.0.0.1:4173')).toBe(false);
     expect(allowedNavigation('https://github.com/', 'http://127.0.0.1:4173')).toBe(false);
   });
-  // @req FR:reactor/app/host.badge
-  // @req FR:reactor/app/host.badge.zero
+  /**
+   * @req FR:reactor/app/host.badge
+   * @req FR:reactor/app/host.badge.zero
+   */
   it('takes the dock badge from the page title', () => {
-    expect(badgeOf('PR board (4 need you)')).toBe(4);
-    expect(badgeOf('PR board (12 need you)')).toBe(12);
-    expect(badgeOf('PR board (0 need you)')).toBe(0);
-    expect(badgeOf('PR board')).toBe(0);
-    expect(badgeOf('Reactor (4)')).toBe(4);
+    expect(badgeOf('Reactor (4 need you)')).toBe(4);
+    expect(badgeOf('Reactor (12 need you)')).toBe(12);
+    expect(badgeOf('Reactor (0 need you)')).toBe(0);
+    expect(badgeOf('Reactor')).toBe(0);
+    expect(badgeOf('PR board (4 need you)')).toBe(0);
   });
   /**
    * @req FR:reactor/app/host.isolation

@@ -1,13 +1,22 @@
 /**
- * The bridge: three calls. The page can open a link or command the pane, and hear the pane; the main process decides.
+ * The bridge. The page can open a link, command the pane, hear the pane, hear the menu, and ask for Settings; the main process decides.
  */
 import { contextBridge, ipcRenderer } from 'electron';
 
 /**
- * What the page sees as `window.reactor`: `open(url)`, `pane(command)`, and `onPane(listener)`.
+ * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, and `openSettings()`.
  * @req FR:reactor/app/host.bridge
+ * @req FR:reactor/app/native.keys
+ * @req FR:reactor/board-page/settings.@page.open
  */
 const bridge = {
+  platform: process.platform,
+  openSettings: () => ipcRenderer.invoke('reactor:settings'),
+  onCommand: (listener: (command: 'settings' | 'toggle-sidebar' | 'shortcuts' | 'refresh') => void) => {
+    const on = (_e: unknown, command: 'settings' | 'toggle-sidebar' | 'shortcuts' | 'refresh') => listener(command);
+    ipcRenderer.on('reactor:command', on);
+    return () => { ipcRenderer.removeListener('reactor:command', on); };
+  },
   open: (url: string, options?: { external?: boolean }) => ipcRenderer.invoke('reactor:open', url, options),
   pane: (command: unknown) => ipcRenderer.invoke('reactor:pane', command),
   onPane: (listener: (event: unknown) => void) => {
