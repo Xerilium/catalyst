@@ -356,7 +356,8 @@ describe("config object definition", () => {
       ),
       "utf-8",
     );
-    expect(workflow).toContain("secrets.CATALYST_TOKEN");
+    // The workflow merges with GITHUB_TOKEN; the secret only overrides it
+    expect(workflow).toContain("secrets.CATALYST_TOKEN || github.token");
     expect(workflow).toContain(`vars.CATALYST_RUNS_ON || '"ubuntu-latest"'`);
     expect(Object.keys(defaults.env)).not.toContain("CATALYST_TOKEN");
     expect(Object.keys(defaults.env)).not.toContain("CATALYST_RUNS_ON");

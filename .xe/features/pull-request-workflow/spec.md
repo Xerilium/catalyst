@@ -478,9 +478,9 @@ PR participants need each PR's labels and assignees to show its state and who ac
   > - @req FR:autopilot.@playbook
   - **FR:reconcile.autopilot.finalized** (P1): Playbook MUST remove Finalized from a PR without the Autopilot label
     > - @req FR:repo-labels/catalog.finalized
-- **FR:reconcile.install** (P2): `catalyst init` MUST copy the reconcile workflow into `.github/workflows` in a project that has a Node lockfile (npm, pnpm, Yarn, or Bun) and `@xerilium/catalyst` as a dependency, and MUST tell the user to set the `CATALYST_TOKEN` secret
-  > - @req FR:reconcile.@gh-action
-  - **FR:reconcile.install.keep** (P2): `catalyst init` MUST leave an existing reconcile workflow file as it is
+- **FR:reconcile.merge-permission** (P1): Workflow MUST grant `contents: write` and `pull-requests: write`
+  - Rationale: Autopilot merges with `GITHUB_TOKEN`, and a merge needs both.
+  > - @req FR:autopilot.merge.identity.workflow
 - **FR:reconcile.own-checks** (P1): Playbook MUST NOT count the reconcile workflow's own checks when it decides whether checks passed or are still running
   > - @req FR:reconcile.@gh-action
   > - @req FR:playbook-actions-git/github-pr-get.checks-passed
@@ -571,8 +571,6 @@ PR author needs a stacked PR moved onto the base of the PR it was stacked on whe
 - **FR:retarget.long-lived** (P2): Playbook MUST retarget only for a PR whose head branch isn't long-lived
   - A long-lived branch is the default branch or one listed in `pull-requests.long-lived-branches`
   > - @req FR:playbook-actions-git/github-pr-get.head-long-lived
-- **FR:retarget.install** (P2): `catalyst init` MUST copy the retarget workflow beside the reconcile workflow and leave an existing one as it is
-  > - @req FR:reconcile.install
 
 ### FR:autopilot: Merge Autopilot pull requests
 
@@ -637,9 +635,11 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     - **FR:autopilot.gates.policy.catalyst-check** (P1): Playbook MUST refuse a PR when `npx catalyst check` returns an error
       > - @req FR:playbook-actions-git/github-pr-gates.catalyst-check
       - **FR:autopilot.gates.policy.catalyst-check.strict** (P2): Playbook MUST also refuse the PR on a warning when `pull-requests.merge.strict-check` is `true`
-    - **FR:autopilot.gates.policy.verified** (P1): Playbook MUST run the tests only for an Autopilot PR the signed-in user authored that meets every other gate, code-owner approval or its waiver included
+    - **FR:autopilot.gates.policy.tests** (P1): Playbook MUST run the tests only for an Autopilot PR from its merge identity that meets every other gate
+      - Code-owner approval or its waiver is one of the other gates
       > - @req FR:playbook-actions-git/github-pr-gates.verified
       > - @req FR:playbook-actions-git/github-pr-gates.tests.after-code-owners
+      > - @req FR:autopilot.merge.identity
   - **FR:autopilot.gates.custom** (P2): [deferred] Playbook MUST refuse a PR that misses an extra gate the repository adds; none are added by default
 - **FR:autopilot.skip-checks** (P2): Playbook MUST ignore the checks named in Skip-Checks, in its own read and in the merge
   > - @req FR:merge.skip-checks
@@ -654,11 +654,26 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
   - **FR:autopilot.finalized.unverified** (P1): Playbook MUST keep Finalized as is when only the tests hold a PR by another user
 - **FR:autopilot.merge** (P1): Playbook MUST merge a PR that meets its merge gates, using the merge playbook
   > - @req FR:merge.@playbook
-  - **FR:autopilot.merge.author** (P1): Playbook MUST merge only a PR the signed-in GitHub user authored
+  - **FR:autopilot.merge.identity** (P1): Playbook MUST merge only a PR its merge identity authored
+    - The merge identity is the signed-in GitHub user, or, in a GitHub Actions run whose token has no user (`GITHUB_TOKEN`), the workflow acting for the PR author
     > - @req FR:playbook-actions-git/$pull-request
+    - **FR:autopilot.merge.identity.workflow** (P1): Playbook MUST let a token with no user merge only a PR from the same repository
+      - Rationale: With no signed-in user there is no author match. The author's consent is the Autopilot label, so the label counts only when the author, or the workflow acting on the author's `#autopilot` comment, applied it last; a label from anyone else does not.
+      - Trade-off: A merge by `GITHUB_TOKEN` starts no further workflow runs, so a `push` workflow on the base branch (CI, release, deploy) does not run for it. A repository that needs those runs sets the optional `CATALYST_TOKEN` secret, which merges as that user.
+      - Trade-off: The workflow needs `contents: write` and `pull-requests: write`.
+      - Branch protection and required reviews bind every Autopilot merge. Catalyst never merges with `--admin`, so neither `GITHUB_TOKEN` nor `CATALYST_TOKEN` bypasses them.
+      - Trade-off: A fork PR never merges this way; its head branch is not in the repository.
+      > - @req FR:playbook-actions-git/github-pr-get.workflow-token
+      > - @req FR:playbook-actions-git/github-pr-get.same-repository
+      - **FR:autopilot.merge.identity.workflow.label** (P1): Playbook MUST let it merge only when the author or the workflow applied the Autopilot label last
+        > - @req FR:playbook-actions-git/github-pr-get.labeled-by
+        - **FR:autopilot.merge.identity.workflow.bot** (P1): Playbook MUST count a label from the workflow only when the author wrote `#autopilot` after the label was last removed
+          - Rationale: Each workflow on `GITHUB_TOKEN` labels as `github-actions[bot]`, so the bot login alone is not the author's consent.
+          > - @req FR:playbook-actions-git/github-pr-get.hash-commands
+          > - @req FR:playbook-actions-git/github-pr-get.labels-removed
   - **FR:autopilot.merge.head-sha** (P1): Playbook MUST merge only the head commit it read
     > - @req FR:merge.input
-  - **FR:autopilot.merge.hold** (P2): Playbook MUST display and return why a PR doesn't merge: its first refused gate, or another user opened it
+  - **FR:autopilot.merge.hold** (P2): Playbook MUST display and return why a PR doesn't merge: its first refused gate, or a different author
   - **FR:autopilot.merge.waiver** (P1): Playbook MUST tell the merge to skip the code-owner rule when the approval waiver applied
     > - @req FR:merge.input
 - **FR:autopilot.result** (P2): Playbook MUST return a code and message that say whether it merged the PR and, if not, why
@@ -679,7 +694,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     - `PullRequestHasUnresolvedThreads`
     - `PullRequestNeedsAttention`
     - Each policy gate's own code, after those
-  - `NotPullRequestAuthor` when another user opened the PR; otherwise the merge playbook's code
+  - `NotPullRequestAuthor` when the merge identity did not open the PR; otherwise the merge playbook's code
 
 ### FR:merge: Merge a pull request
 

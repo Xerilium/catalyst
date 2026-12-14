@@ -48,8 +48,9 @@ Developer needs every Catalyst setting in one typed object so that features read
 
 Project Maintainer needs the GitHub settings that the Catalyst PR workflows read listed so that they can set up Autopilot without reading workflow files.
 
-- **FR:github.token** (P4): PR workflows MUST merge with secret `CATALYST_TOKEN` when set, else the workflow token
-- **FR:github.runs-on** (P4): PR workflows MUST run on variable `CATALYST_RUNS_ON` (JSON runner label or array) when set, else `"ubuntu-latest"`
+- **FR:github.token** (P4): PR workflows MUST merge with the workflow token (`GITHUB_TOKEN`), or with the optional secret `CATALYST_TOKEN` when set
+- **FR:github.runs-on** (P4): PR workflows MUST run on variable `CATALYST_RUNS_ON` when set, else on the default runner in the workflow file
+  - The variable holds a JSON runner label or array
 
 ### Non-functional Requirements
 

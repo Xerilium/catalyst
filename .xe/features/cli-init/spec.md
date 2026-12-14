@@ -4,6 +4,7 @@ title: CLI Init
 description: CLI command that initializes Catalyst in a project and hands off to AI-driven product setup.
 dependencies:
   - cli-engine
+  - config-settings
   - init-agents
   - init-workflow
   - playbook-actions-controls
@@ -11,6 +12,7 @@ dependencies:
   - playbook-actions-io
   - playbook-actions-scripts
   - playbook-yaml
+  - pull-request-workflow
   - repo-labels
 ---
 
@@ -62,6 +64,8 @@ Developer needs a single command to initialize Catalyst in their project so that
     - **FR:init.platform.setup.copilot** (P1): Command MUST add the plugin to `chat.pluginLocations` in `.vscode/settings.json`, keeping existing settings
       - **FR:init.platform.setup.copilot.unparseable** (P1): Command MUST leave a settings file it cannot parse unchanged
   - **FR:init.platform.steps** (P2): Command MUST print the exact setup steps for each chosen platform it doesn't set up
+- **FR:init.workflows** (P2): Command MUST offer the Catalyst GitHub workflows
+  > - @req FR:workflows.@playbook
 - **FR:init.agent-rules** (P1): Command MUST install agent rules
   > - @req FR:init-agents/sync.@playbook
 - **FR:init.labels** (P2): Command MUST sync the repository's standard labels
@@ -70,6 +74,39 @@ Developer needs a single command to initialize Catalyst in their project so that
   > - @req FR:init-workflow/workflow.@ai-skill
   - **FR:init.handoff.once** (P2): Command MUST omit the `/catalyst:init` instruction when `.xe/product.md` already exists
 - **FR:init.idempotent** (P2): Command MUST be safe to run repeatedly without corrupting prior installs
+
+### FR:workflows: GitHub workflow setup
+
+Developer needs to choose which Catalyst GitHub workflows to add so that the repository's CI changes only when they ask for it.
+
+- **FR:workflows.@playbook** (P2): Interface: `src/resources/playbooks/setup-github-workflows.yaml`
+  > - @req FR:playbook-yaml/structure
+- **FR:workflows.catalog** (P2): Playbook MUST offer each Catalyst GitHub workflow by its key
+  - `pr`: `.github/workflows/catalyst-pr.yml`
+  - `pr-retarget`: `.github/workflows/catalyst-pr-retarget.yml`
+  > - @req FR:pull-request-workflow/reconcile.@gh-action
+  > - @req FR:pull-request-workflow/retarget.@gh-action
+- **FR:workflows.parameter** (P2): Command MUST accept a `workflows` parameter that skips the questions: `all`, `none`, or a comma-separated list of workflow keys
+  - **FR:workflows.parameter.unknown** (P2): Command MUST fail on an unknown workflow key and name the valid keys
+- **FR:workflows.prompt** (P2): Playbook MUST ask whether to add all workflows, choose them, or add none, defaulting to none
+  - Rationale: A workflow changes the repository's CI, and the repository may already manage its PRs.
+  - **FR:workflows.prompt.choose** (P2): Playbook MUST list each workflow, all selected, when the user chooses them
+  - **FR:workflows.prompt.existing** (P2): Playbook MUST name each existing workflow that appears to manage PRs in the question
+    - A workflow appears to manage PRs when it runs on pull request events and merges, labels, or retargets PRs, or its file name says so
+  - **FR:workflows.prompt.missing** (P3): Playbook MUST offer only the workflows the repository doesn't have, and ask nothing when it has all of them
+- **FR:workflows.node** (P2): Playbook MUST add workflows only to a Node project that depends on `@xerilium/catalyst`
+  - A Node project has `package.json` and an npm, pnpm, Yarn, or Bun lockfile
+  - Rationale: Each Catalyst workflow installs from the lockfile and runs the project's Catalyst.
+  - **FR:workflows.node.silent** (P3): Playbook MUST ask nothing in a project that can't use the workflows
+  - **FR:workflows.node.reason** (P3): Playbook MUST say why it skipped only when the `workflows` parameter asks for workflows
+- **FR:workflows.keep** (P2): Playbook MUST leave an existing workflow file as it is
+- **FR:workflows.runner** (P2): Playbook MUST set the default runner of each added workflow to the runner the repository uses most
+  - With no runner used most, the default is `ubuntu-latest`. A tie counts as no runner used most.
+  > - @req FR:config-settings/github.runs-on
+  - **FR:workflows.runner.literal** (P3): Playbook MUST ignore a runner given by an expression, such as a matrix value
+  - **FR:workflows.runner.own** (P3): Playbook MUST ignore the runner of a Catalyst workflow
+- **FR:workflows.no-secret** (P2): Playbook MUST NOT ask the user to create a secret
+  > - @req FR:config-settings/github.token
 
 ### Non-functional Requirements
 

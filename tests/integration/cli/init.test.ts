@@ -190,21 +190,41 @@ conditionalDescribe("catalyst init", () => {
 
   describe("PR workflow", () => {
     const WF = ".github/workflows/catalyst-pr.yml";
+    const RT = ".github/workflows/catalyst-pr-retarget.yml";
     const npmProject = (root: string) => {
       write(root, "package.json", JSON.stringify({ devDependencies: { "@xerilium/catalyst": "^0.4.0" } }));
       write(root, "package-lock.json", "{}");
     };
 
-    /** @req FR:pull-request-workflow/reconcile.install */
-    it("adds the Catalyst PR workflow and explains the CATALYST_TOKEN secret", () => {
+    /** @req FR:cli-init/workflows.prompt */
+    it("adds no workflow when it can't ask", () => {
       npmProject(tmpDir);
       const result = runInit(tmpDir);
       expect(result.exitCode).toBe(0);
-      expect(fs.readFileSync(path.join(tmpDir, WF), "utf-8")).toContain("name: Catalyst PR");
-      expect(result.stdout).toContain("CATALYST_TOKEN");
+      expect(fs.existsSync(path.join(tmpDir, WF))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, RT))).toBe(false);
     });
 
-    /** @req FR:pull-request-workflow/reconcile.install */
+    /** @req FR:cli-init/workflows.parameter */
+    it("adds nothing for --workflows none", () => {
+      npmProject(tmpDir);
+      expect(runInit(tmpDir, "--workflows none").exitCode).toBe(0);
+      expect(fs.existsSync(path.join(tmpDir, WF))).toBe(false);
+    });
+
+    /** @req FR:cli-init/init.workflows */
+    /** @req FR:cli-init/workflows.parameter */
+    /** @req FR:cli-init/workflows.no-secret */
+    it("adds the Catalyst PR workflow for --workflows pr, with no secret to create", () => {
+      npmProject(tmpDir);
+      const result = runInit(tmpDir, "--workflows pr");
+      expect(result.exitCode).toBe(0);
+      expect(fs.readFileSync(path.join(tmpDir, WF), "utf-8")).toContain("name: Catalyst PR");
+      expect(result.stdout).toContain("No secret is necessary");
+      expect(fs.existsSync(path.join(tmpDir, RT))).toBe(false);
+    });
+
+    /** @req FR:cli-init/workflows.node */
     it.each([
       ["pnpm-lock.yaml"],
       ["yarn.lock"],
@@ -212,38 +232,38 @@ conditionalDescribe("catalyst init", () => {
     ])("adds the workflow to a project with %s", (lockfile) => {
       write(tmpDir, "package.json", JSON.stringify({ devDependencies: { "@xerilium/catalyst": "^0.4.0" } }));
       write(tmpDir, lockfile, "");
-      expect(runInit(tmpDir).exitCode).toBe(0);
+      expect(runInit(tmpDir, "--workflows all").exitCode).toBe(0);
       expect(fs.existsSync(path.join(tmpDir, WF))).toBe(true);
     });
 
-    /** @req FR:pull-request-workflow/reconcile.install */
+    /** @req FR:cli-init/workflows.node.silent */
     it.each([
       ["has no package.json", () => undefined],
       ["has no lockfile", (root: string) => write(root, "package.json", JSON.stringify({ dependencies: { "@xerilium/catalyst": "^0.4.0" } }))],
       ["does not depend on @xerilium/catalyst", (root: string) => { write(root, "package.json", "{}"); write(root, "package-lock.json", "{}"); }],
     ])("skips the workflow in a project that %s", (_name, seed) => {
       seed(tmpDir);
-      const result = runInit(tmpDir);
-      expect(result.stdout).toContain("Workflow: skipped");
+      const result = runInit(tmpDir, "--workflows all");
+      expect(result.stdout).toContain("Workflows: Skipped");
       expect(fs.existsSync(path.join(tmpDir, WF))).toBe(false);
     });
 
-    /** @req FR:pull-request-workflow/retarget.install */
+    /** @req FR:cli-init/workflows.catalog */
+    /** @req FR:cli-init/workflows.keep */
     it("adds the retarget workflow beside the reconcile workflow, and keeps one that exists", () => {
-      const RT = ".github/workflows/catalyst-pr-retarget.yml";
       npmProject(tmpDir);
-      expect(runInit(tmpDir).exitCode).toBe(0);
+      expect(runInit(tmpDir, "--workflows all").exitCode).toBe(0);
       expect(fs.readFileSync(path.join(tmpDir, RT), "utf-8")).toContain("name: Catalyst PR Retarget");
       write(tmpDir, RT, "name: Mine\n");
-      expect(runInit(tmpDir).exitCode).toBe(0);
+      expect(runInit(tmpDir, "--workflows all").exitCode).toBe(0);
       expect(fs.readFileSync(path.join(tmpDir, RT), "utf-8")).toBe("name: Mine\n");
     });
 
-    /** @req FR:pull-request-workflow/reconcile.install.keep */
+    /** @req FR:cli-init/workflows.keep */
     it("keeps a workflow file that exists", () => {
       npmProject(tmpDir);
       write(tmpDir, WF, "name: Mine\n");
-      expect(runInit(tmpDir).exitCode).toBe(0);
+      expect(runInit(tmpDir, "--workflows all").exitCode).toBe(0);
       expect(fs.readFileSync(path.join(tmpDir, WF), "utf-8")).toBe("name: Mine\n");
     });
   });

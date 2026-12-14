@@ -396,6 +396,10 @@ export interface PRSnapshot {
   viewer: string;
   /** The signed-in user authored the PR, ignoring case */
   authoredByViewer: boolean;
+  /** The run is in GitHub Actions and the token has no signed-in user */
+  workflowToken: boolean;
+  /** Login of whoever applied each label last, by label name */
+  labeledBy: Record<string, string>;
   /** Each user's latest top-level comment or review holding each hash command, by lowercase hashtag then login */
   hashCommands: Record<string, Record<string, { url: string; at: string }>>;
   /** The latest top-level comment or review from anyone holding each hash command, by lowercase hashtag */

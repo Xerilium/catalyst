@@ -1,0 +1,244 @@
+# @req FR:cli-init/workflows.@playbook
+name: setup-github-workflows
+description: Add the Catalyst GitHub workflows you choose to .github/workflows, so pull requests reconcile and Autopilot PRs merge without anyone running Catalyst.
+owner: Engineer
+
+# @req FR:cli-init/workflows.parameter
+inputs:
+  - string: workflows
+    description: Workflows to add without asking; all, none, or a comma-separated list of keys (pr, pr-retarget). Default asks, and adds none when it can't ask
+    required: false
+
+steps:
+  # @req FR:cli-init/workflows.catalog
+  - var: catalog
+    value:
+      - key: pr
+        file: catalyst-pr.yml
+        label: "Catalyst PR"
+        description: Keeps PR labels and assignees current, and merges Autopilot PRs that meet every gate
+      - key: pr-retarget
+        file: catalyst-pr-retarget.yml
+        label: "Catalyst PR Retarget"
+        description: Moves the PRs stacked on a PR that closes without merging onto its base branch
+
+  # @req FR:cli-init/workflows.parameter
+  # @req FR:cli-init/workflows.parameter.unknown
+  - name: requested
+    script: |
+      const raw = String(get('workflows') || '').trim();
+      const keys = get('catalog').map((w) => w.key);
+      if (!raw) { return { given: false, keys: [], unknown: '' }; }
+      if (raw === 'all') { return { given: true, keys, unknown: '' }; }
+      if (raw === 'none') { return { given: true, keys: [], unknown: '' }; }
+      const picked = [...new Set(raw.split(',').map((k) => k.trim()).filter(Boolean))];
+      return { given: true, keys: picked, unknown: picked.filter((k) => !keys.includes(k)).join(', ') };
+  - if: ${{ !!get('requested').unknown }}
+    then:
+      - throw:
+          code: UnknownWorkflow
+          message: "Unknown workflow: {{requested.unknown}}. Use all, none, pr, or pr-retarget."
+  - if: ${{ get('requested').given && get('requested').keys.length === 0 }}
+    then:
+      - return: GitHubWorkflowsDeclined
+
+  # Each workflow installs from the lockfile and runs the project's own Catalyst.
+  # A project that can't use them hears nothing unless the user asked for them.
+  # @req FR:cli-init/workflows.node
+  # @req FR:cli-init/workflows.node.silent
+  # @req FR:cli-init/workflows.node.reason
+  - name: manifest-exists
+    file-exists: package.json
+  - name: npm-lock
+    file-exists: package-lock.json
+  - name: pnpm-lock
+    file-exists: pnpm-lock.yaml
+  - name: yarn-lock
+    file-exists: yarn.lock
+  - name: bun-lock
+    file-exists: bun.lock
+  - name: bun-lockb
+    file-exists: bun.lockb
+  - var: manifest
+    value: ""
+  - if: ${{ get('manifest-exists') }}
+    then:
+      - name: manifest-text
+        file-read: package.json
+      - var: manifest
+        value: "{{manifest-text}}"
+  - name: usable
+    script: |
+      if (!(get('npm-lock') || get('pnpm-lock') || get('yarn-lock') || get('bun-lock') || get('bun-lockb'))) { return false; }
+      let pkg = {};
+      try { pkg = JSON.parse(get('manifest') || '{}'); } catch { /* unreadable manifest: not usable */ }
+      return Boolean({ ...pkg.dependencies, ...pkg.devDependencies }['@xerilium/catalyst']);
+  - if: ${{ !get('usable') }}
+    then:
+      - if: ${{ get('requested').given }}
+        then:
+          - display: "\n⚠️  Workflows: Skipped. Catalyst workflows need a Node project (package.json and an npm, pnpm, Yarn, or Bun lockfile) with @xerilium/catalyst as a dependency."
+      - return: GitHubWorkflowsSkipped
+
+  # Read the repository's own workflows: the files that exist, the runner they use most, and any
+  # workflow that already manages PRs.
+  # @req FR:cli-init/workflows.keep
+  # @req FR:cli-init/workflows.prompt.missing
+  # @req FR:cli-init/workflows.prompt.existing
+  # @req FR:cli-init/workflows.runner
+  # @req FR:cli-init/workflows.runner.literal
+  # @req FR:cli-init/workflows.runner.own
+  - name: workflow-files
+    file-list:
+      path: .github/workflows
+      pattern: ["*.yml", "*.yaml"]
+      relativeTo: cwd
+      ignoreMissing: true
+  - name: scan
+    script: |
+      const base = (f) => f.split('/').pop();
+      const ownFiles = get('catalog').map((w) => w.file);
+      const files = get('workflow-files');
+      const onPr = /\bpull_request(_target)?\b/;
+      const acts = /gh pr (merge|edit|close|ready)|pulls\/\S*\/merge|enable_?auto_?merge|enablePullRequestAutoMerge|actions\/labeler|addLabels|add-labels|auto-?merge/i;
+      const named = /lifecycle|reconcil|auto-?merge|pr-?manager|retarget/i;
+      const unquote = (v) => v.trim().replace(/^['"]|['"]$/g, '');
+      const counts = new Map();
+      const managers = [];
+      for (const file of files.filter((f) => !ownFiles.includes(base(f)))) {
+        let text = '';
+        try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+        if (onPr.test(text) && (acts.test(text) || named.test(base(file)))) { managers.push(base(file)); }
+        const lines = text.split(/\r?\n/);
+        lines.forEach((line, i) => {
+          const m = line.match(/^\s*runs-on:\s*(.*?)\s*(#.*)?$/);
+          if (!m) { return; }
+          let labels = [];
+          if (m[1].startsWith('[')) {
+            labels = m[1].replace(/^\[|\]$/g, '').split(',').map(unquote).filter(Boolean);
+          } else if (m[1]) {
+            labels = [unquote(m[1])];
+          } else {
+            for (const next of lines.slice(i + 1)) {
+              const item = next.match(/^\s*-\s*(.+?)\s*(#.*)?$/);
+              if (!item) { break; }
+              labels.push(unquote(item[1]));
+            }
+          }
+          // An expression (a matrix value) says nothing about this repository's runner
+          if (labels.length && labels.every((l) => l && !/\$\{\{|["'{}]/.test(l))) {
+            const runner = JSON.stringify(labels.length === 1 ? labels[0] : labels);
+            counts.set(runner, (counts.get(runner) || 0) + 1);
+          }
+        });
+      }
+      // The most used runner; a tie means there is no common runner
+      const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      const runner = ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1]) ? ranked[0][0] : '"ubuntu-latest"';
+      const present = files.map(base);
+      const missing = get('catalog').filter((w) => !present.includes(w.file));
+      return {
+        runner,
+        present,
+        managers: [...new Set(managers)],
+        missing,
+        missingKeys: missing.map((w) => w.key),
+        missingDefault: missing.map((w) => w.key).join(','),
+        missingOptions: missing.map((w) => ({ key: w.key, label: w.label, description: w.description })),
+        summary: missing.map((w) => '- ' + w.label + ': ' + w.description + '.').join('\n'),
+      };
+
+  - var: selected
+    value: "${{ get('requested').keys }}"
+
+  # Ask unless the workflows parameter said. Default none, which is also the answer with no terminal.
+  # @req FR:cli-init/workflows.prompt
+  # @req FR:cli-init/workflows.prompt.missing
+  - if: ${{ !get('requested').given }}
+    then:
+      - if: ${{ get('scan').missing.length === 0 }}
+        then:
+          - return: GitHubWorkflowsInstalled
+      - var: notice
+        value: >-
+          ${{ get('scan').managers.length
+          ? 'This repository already has ' + (get('scan').managers.length === 1 ? 'a workflow that appears' : 'workflows that appear') + ' to manage PRs: ' + get('scan').managers.join(', ') + '. Catalyst workflows may duplicate or conflict with ' + (get('scan').managers.length === 1 ? 'it' : 'them') + '.\n\n'
+          : '' }}
+      # @req FR:cli-init/workflows.prompt.existing
+      - name: ask
+        checkpoint:
+          header: "Catalyst GitHub workflows"
+          message: "Add Catalyst GitHub workflows to .github/workflows?"
+          context: |
+            {{notice}}{{scan.summary}}
+
+            The workflows run on the repository's GITHUB_TOKEN. No secret is necessary.
+          options:
+            - key: all
+              label: "&Yes, add all workflows"
+              description: Copy each workflow into .github/workflows
+            - key: choose
+              label: "&Let me choose…"
+              description: Select the workflows to add
+            - key: none
+              label: "&No, don't add any"
+              description: "Add nothing. To add them later, run catalyst init --workflows all"
+          default: none
+      - if: ${{ get('ask').selected === 'all' }}
+        then:
+          - var: selected
+            value: "${{ get('scan').missingKeys }}"
+      # @req FR:cli-init/workflows.prompt.choose
+      - if: ${{ get('ask').selected === 'choose' }}
+        then:
+          - name: pick
+            checkpoint:
+              header: "Catalyst GitHub workflows"
+              message: "Which workflows do you want to add?"
+              multiSelect: true
+              options: "${{ get('scan').missingOptions }}"
+              default: "{{scan.missingDefault}}"
+          - name: picked
+            script: |
+              const raw = get('pick').selected;
+              return (Array.isArray(raw) ? raw : String(raw || '').split(',')).map((k) => String(k).trim()).filter(Boolean);
+          - var: selected
+            value: "{{picked}}"
+      - if: ${{ get('selected').length === 0 }}
+        then:
+          - display: "\n○ Workflows: None added. To add them, run `catalyst init --workflows all`."
+          - return: GitHubWorkflowsDeclined
+
+  # Copy with read and write until Arc adds file-copy: https://github.com/Xerilium/arc/issues/2
+  # The default runner is the runner the repository uses most. The CATALYST_RUNS_ON variable overrides it.
+  # @req FR:cli-init/workflows.keep
+  # @req FR:cli-init/workflows.runner
+  - name: to-add
+    script: return get('catalog').filter((w) => get('selected').includes(w.key));
+  - name: adds-any
+    script: return get('to-add').some((w) => !get('scan').present.includes(w.file));
+  - for-each: workflow
+    in: "${{ get('to-add') }}"
+    steps:
+      - name: target
+        file-exists: ".github/workflows/{{workflow.file}}"
+      - if: ${{ get('target') }}
+        then:
+          - display: "✓ Workflow: .github/workflows/{{workflow.file}} already exists. Catalyst did not change it."
+        else:
+          - name: template
+            file-read: "catalyst://templates/workflows/{{workflow.file}}"
+          - name: rendered
+            script: return get('template').split('"ubuntu-latest"').join(get('scan').runner);
+          - file-write: ".github/workflows/{{workflow.file}}"
+            content: "${{ get('rendered') }}"
+          - display: "✓ Workflow: Added .github/workflows/{{workflow.file}}."
+
+  # @req FR:cli-init/workflows.no-secret
+  - if: ${{ get('adds-any') }}
+    then:
+      - display: |
+          Commit the workflows to the default branch to turn them on. They run on the repository's
+          GITHUB_TOKEN. No secret is necessary. A merge by GITHUB_TOKEN does not start other workflow
+          runs, so a push workflow on your base branch does not run for an Autopilot merge. To merge
+          as a user instead, set an optional CATALYST_TOKEN secret: A token for the user who opens your PRs.
