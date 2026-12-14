@@ -105,12 +105,18 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - It is not in live test
   - Its holder is the owner
   - **FR:groups.sweep.sort** (P2): Queue MUST sort this group by time since update, oldest first
-- **FR:groups.autopilot-review** (P1): Autopilot needs review: Queue MUST place the owner's other Autopilot PR here when all of these hold:
+- **FR:groups.autopilot-review** (P1): Autopilot in progress: Queue MUST place the owner's other Autopilot PR here when all of these hold:
   - It is not paused
   - It is not in live test
   - **FR:groups.autopilot-review.sort** (P2): Queue MUST sort this group by time since update, oldest first
+  - **FR:groups.autopilot-review.title** (P2): Queue MUST NOT word the title of this group as needs review
 - **FR:groups.paused** (P1): Paused: Queue MUST place a PR with the label `Status: Paused` here
 - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
+- **FR:groups.others** (P1): Waiting on others: Queue MUST place another person's approved PR here
+  - It sits in a focus milestone
+  - **FR:groups.others.never** (P2): Queue MUST NOT place a PR here in an Autopilot group
+  - **FR:groups.others.sort** (P2): Queue MUST sort this group by changed lines, fewest first
+  - Queue MUST list this group after Pending changes and before Does not fit
 - **FR:groups.fit** (P2): Does not fit: Queue MUST place a PR here when no group matches, with the reason it fits nowhere
   - **FR:groups.fit.focus** (P2): Queue MUST place the owner's PR in a focus repo here
     - The reason says that staff merge it and Autopilot is off
@@ -144,6 +150,8 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
 - **FR:mine.focus.milestone** (P2): Queue MUST also keep a focus-repo PR whose milestone the policy `queue.focus-milestones` lists for that repo, whoever wrote it
 - **FR:mine.ignored** (P2): Queue MUST keep a PR in a `queue.ignore` repo and mark it `ignored`
 - **FR:mine.others** (P1): Queue MUST drop another person's draft, and another person's PR the owner approved
+  - **FR:mine.others.keep** (P1): Queue MUST keep another person's approved PR that sits in a focus milestone
+    > - @req FR:groups.others
 - **FR:mine.state** (P1): Queue MUST name the holder of each PR as `me`, `reviewer`, `ci`, `runner`, or `none`
   - **FR:mine.state.me** (P1): Queue MUST name `me` as the holder when any of these holds:
     - An agent asked the owner a question
@@ -170,20 +178,28 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 - **FR:rows.fields** (P1): Row MUST carry repo, number, link, subject, group, author, and changed lines
   - **FR:rows.fields.xe** (P2): Row MUST carry the changed lines under `.xe/`
   - **FR:rows.fields.age** (P2): Row MUST carry the time of the last update and the age of the WIP label
-- **FR:rows.type** (P2): Row MUST carry a type read from the title prefix: feature, fix, song, album, or AI
+- **FR:rows.type** (P2): Row MUST carry a type read from the title prefix
+  - Types: feature, fix, song, album, AI, FR, docs, chore, CI, refactor, spec, perf, test, build, style, revert
+  - **FR:rows.type.other** (P2): Row MUST carry the type `other` when the title has no known prefix
   - **FR:rows.type.focus** (P3): Row MUST read `FR #123: x` and `AI #123: x` titles as type FR or AI and feature `#123`
+- **FR:rows.draft** (P2): Row MUST carry a draft flag for the owner's own draft PR
 - **FR:rows.feature** (P2): Row MUST carry the feature named in the title scope
 - **FR:rows.milestone** (P2): Row MUST carry the milestone name and due date
   - **FR:rows.milestone.latest** (P2): Queue MUST mark a row `latest` when its milestone is the latest of its repo
-  - Latest: the earliest-due milestone not yet past that has open PRs; a PR with no milestone is latest when its repo has no such milestone
+  - Latest: the earliest-due milestone not more than 14 days past due that has open PRs; a PR with no milestone is latest when its repo has no such milestone
+  - **FR:rows.milestone.latest.grace** (P2): Queue MUST treat a milestone up to 14 days past its due date as not yet past
 - **FR:rows.agent** (P3): Row MUST carry the link of the session that owns the PR
   - Prefer an open session over an archived one
-  - Limit: the link comes from the report record only, never from a live list of sessions
-  - **FR:rows.agent.source** (P3): Queue MUST take the sessions of a PR from the `sessions` list of its report record, each `{url, archived?}`
+  - **FR:rows.agent.source** (P3): Queue MUST take the sessions of a PR from the `sessions` list of its report record, each `{url, title?, archived?}`
+  - **FR:rows.agent.title** (P3): Row MUST carry the title of the session that owns the PR
+  - **FR:rows.agent.found** (P3): Queue MAY take more sessions of a PR from the host, which matches each by PR number and checkout folder
   - **FR:rows.agent.source.head** (P3): Queue MUST carry the link even when the report names another head
 - **FR:rows.emoji** (P3): Row MUST carry the emoji that policy `queue.emoji` sets for its repo
   - `queue.emoji` is `owner/repo=emoji;owner=emoji`; the repo entry wins over the owner entry
   - A row with no entry carries none; the page picks a fixed emoji from the repo name
+- **FR:rows.tag** (P2): Row MUST carry an ask tag of one to three words
+  - **FR:rows.tag.source** (P2): Queue MUST take the tag from the report, else from the tags file, else use `Decide`
+  - **FR:rows.tag.file** (P3): Queue MUST read the tags file as `owner/repo#n` keys with tag values, from the policy `queue.tags-file`
 - **FR:rows.ignored** (P2): Row MUST carry the `ignored` mark from `FR:mine.ignored`
 
 ### FR:overlay: Read what the AI found
@@ -199,8 +215,13 @@ Project Maintainer needs each PR's AI review to reach the board so that the boar
   - Items, context, problem, proposal, and ask
   - Test steps and server
   - Holder and ETA
+  - The tag of the ask
   - **FR:overlay.fields.words** (P2): Queue MUST cap each field at the word limit of the group that shows it
 - **FR:overlay.group** (P2): Queue MUST honor a group the report forces
+  - **FR:overlay.group.any** (P2): Queue MUST honor every group, Pending AI action, the sweep, Autopilot, and Waiting on others included
+- **FR:overlay.ask** (P2): Queue MUST move an ask that exceeds the tag into the proposal when the row has no proposal
+  - **FR:overlay.ask.self** (P3): Queue MUST drop an ask that holds only a link or a pointer to a thread
+- **FR:overlay.eta** (P3): Queue MUST format every ETA as `Mmm d hh:mm`
 - **FR:overlay.answered** (P2): Queue MUST drop the decision ask from a row whose report marks it answered
 
 ### FR:hidden: See why a PR is hidden
@@ -227,6 +248,12 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - **FR:policy.minutes.lines** (P1): Policy MUST count the added and deleted lines of files under `.xe/`, files named `spec.md`, and markdown files under `docs/`
 - **FR:policy.projects** (P2): Policy MUST group repos into named, ordered projects
   - **FR:policy.projects.order** (P2): Queue MUST list the project names in policy order in `projects`, then the owners that no project names
+  - **FR:policy.projects.default** (P2): Policy MUST use the repo owner as the project of a repo that no project names
+- **FR:policy.order** (P3): Policy MUST sort ties by the repos in `queue.first-repos`, in that order
+  - **FR:policy.first-repos** (P3): Policy MUST take the first repos from `queue.first-repos`
+- **FR:policy.owners** (P2): Policy MUST read every repo that is not archived, for each owner in `queue.owners`
+  - **FR:policy.owners.new** (P3): Policy MUST include a repo created after the last read
+- **FR:policy.release** (P2): Policy MUST take the repos that offer release actions from `queue.release-repos`
 - **FR:policy.focus** (P2): Policy MUST take the repos for `FR:mine.focus` from `queue.focus`
 - **FR:policy.focus-milestones** (P2): Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`, as `owner/repo=name` entries
 - **FR:policy.ignore** (P2): Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
