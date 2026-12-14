@@ -7,7 +7,7 @@ import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, Dia
 import type { LoadStatus, QueueHost } from './host';
 import { DEFAULT_OPEN, applyMarks, baseName, groupRows, isOpen, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
-import { FilterBar } from './filters';
+import { FilterBar, NoMatch } from './filters';
 import { QueueFooter } from './footer';
 import { CheatSheet, keyAction } from './keys';
 import { BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
@@ -463,7 +463,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
             <FilterBar rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} needsMe={needsMe} searchRef={searchRef}
               onNeedsMe={(on) => patch({ act: on })} onSearch={setSearch} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} />
             <div className="rx-groups">
-              {groups.length === 0 && <p className="rx-note">{S.noMatch}</p>}
+              {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSearch={setSearch} onClear={() => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); }} />}
               {groups.map((g) => (
                 <GroupSection key={g.id} id={g.id} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, expanded)}
                   onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, expanded) } })}>

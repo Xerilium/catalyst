@@ -7,5 +7,5 @@ import '@xerilium/genesis-ui/values.css';
 
 export { AppError, Config, ErrorBoundary, getActiveI18n, initI18n, querystring, resolveString } from '@xerilium/genesis-core';
 export { ThemeRegion, useTheme } from '@xerilium/genesis-ui';
-export { Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Link, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, ProgressBar, MessageBar, MessageBarActions, MessageBarBody, Select, Textarea, ToggleButton } from '@fluentui/react-components';
+export { Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Link, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, ProgressBar, MessageBar, MessageBarActions, MessageBarBody, Select, Switch, Textarea, ToggleButton } from '@fluentui/react-components';
 export { ArrowClockwise16Regular, ArrowLeft16Regular, ArrowRight16Regular, ChevronDown16Regular, ChevronRight16Regular, Dismiss16Regular, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular } from '@fluentui/react-icons';
