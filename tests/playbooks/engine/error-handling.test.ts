@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import { ErrorHandler } from '@playbooks/engine/error-handler';
 import { CatalystError, ErrorAction, type ErrorPolicy } from '@core/errors';
 
@@ -95,8 +95,28 @@ describe('ErrorHandler', () => {
   });
 
   describe('retryWithBackoff', () => {
+    // Fake timers: the real backoff is 1s + 4s, which made these tests slow
+    // and flaky under load. Delays are asserted, never waited for.
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /** Runs the retry to completion, advancing fake time past every backoff. */
+    async function settle<T>(promise: Promise<T>): Promise<PromiseSettledResult<T>> {
+      const outcome = promise.then(
+        (value): PromiseSettledResult<T> => ({ status: 'fulfilled', value }),
+        (reason): PromiseSettledResult<T> => ({ status: 'rejected', reason })
+      );
+      await jest.runAllTimersAsync();
+      return outcome;
+    }
+
     it('should succeed on first attempt', async () => {
-      const operation = jest.fn().mockResolvedValue('success');
+      const operation = jest.fn<() => Promise<string>>().mockResolvedValue('success');
 
       const result = await handler.retryWithBackoff(operation, 3);
 
@@ -105,38 +125,40 @@ describe('ErrorHandler', () => {
     });
 
     it('should retry on failure and succeed', async () => {
-      const operation = jest.fn()
+      const operation = jest.fn<() => Promise<string>>()
         .mockRejectedValueOnce(new Error('Attempt 1 failed'))
         .mockResolvedValueOnce('success');
 
-      const result = await handler.retryWithBackoff(operation, 3);
+      const outcome = await settle(handler.retryWithBackoff(operation, 3));
 
-      expect(result).toBe('success');
+      expect(outcome).toEqual({ status: 'fulfilled', value: 'success' });
       expect(operation).toHaveBeenCalledTimes(2);
     });
 
     it('should throw error after all retries exhausted', async () => {
-      const operation = jest.fn().mockRejectedValue(new Error('Always fails'));
+      const operation = jest.fn<() => Promise<string>>().mockRejectedValue(new Error('Always fails'));
 
-      await expect(handler.retryWithBackoff(operation, 2)).rejects.toThrow('Always fails');
+      const outcome = await settle(handler.retryWithBackoff(operation, 2));
+
+      expect(outcome.status).toBe('rejected');
+      expect((outcome as PromiseRejectedResult).reason).toEqual(new Error('Always fails'));
       expect(operation).toHaveBeenCalledTimes(3); // Initial + 2 retries
-    }, 10000);
+    });
 
     it('should apply exponential backoff', async () => {
-      const delays: number[] = [];
-      const operation = jest.fn()
+      const setTimeoutSpy = jest.spyOn(globalThis, 'setTimeout');
+      const operation = jest.fn<() => Promise<string>>()
         .mockRejectedValueOnce(new Error('Fail 1'))
         .mockRejectedValueOnce(new Error('Fail 2'))
         .mockResolvedValueOnce('success');
 
-      const startTime = Date.now();
-      const result = await handler.retryWithBackoff(operation, 2);
-      const duration = Date.now() - startTime;
+      const outcome = await settle(handler.retryWithBackoff(operation, 2));
 
-      expect(result).toBe('success');
-      // Should take at least 1s (1^2 * 1000) + 4s (2^2 * 1000) = 5s
-      // Allow some margin for execution time
-      expect(duration).toBeGreaterThanOrEqual(4500);
-    }, 10000);
+      expect(outcome).toEqual({ status: 'fulfilled', value: 'success' });
+      // 1^2 * 1000 = 1s, then 2^2 * 1000 = 4s
+      const delays = setTimeoutSpy.mock.calls.map(([, ms]) => ms);
+      expect(delays).toEqual([1000, 4000]);
+      setTimeoutSpy.mockRestore();
+    });
   });
 });
