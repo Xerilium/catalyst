@@ -15,6 +15,7 @@ export const EN = {
   empty: 'Nothing waits on you.',
   noMatch: 'No PRs match.',
   settings: 'Settings',
+  menu: 'Menu',
   settingsOpen: 'Open Settings',
   settingsTitle: 'Settings',
   sNavLabel: 'Settings sections',

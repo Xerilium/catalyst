@@ -95,6 +95,7 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
 - **FR:native.about** (P2): Shell MUST show the native About panel from the `About Reactor` item
   - **FR:native.about.content** (P2): Panel MUST show `Reactor`, the version, `Catalyst`, and `Made by Xerilium.`
 - **FR:native.menu.windows** (P3): Shell MUST show the menu bar on Windows when the owner presses `Alt`
+  - **FR:native.menu.windows.button** (P3): Page MUST offer a Menu button in the header on Windows, which opens the same menu under the button
 - **FR:native.theme** (P2): Window MUST follow the system light or dark appearance when `ui.theme` is `auto`
 - **FR:native.paths** (P2): Shell MUST build every path with `node:path`, with no fixed separator and no `~`
 

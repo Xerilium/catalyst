@@ -3,7 +3,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ACTION_ICON, GROUP_ORDER, type ActionKind, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, PanelLeft16Regular, ProgressBar, Settings16Regular, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
+import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, Navigation16Regular, PanelLeft16Regular, ProgressBar, Settings16Regular, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { DEFAULT_OPEN, applyMarks, baseName, groupRows, isOpen, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
@@ -153,10 +153,11 @@ function Region({ children }: { children: ReactNode }) {
  * @req FR:reactor/app/native.titlebar.drag
  * @req FR:reactor/app/native.titlebar.inset
  */
-function BoardHead({ list, ageMs, saved, sidebar, onSidebar, onRefresh, onRun, onSettings }: { list?: QueueList; ageMs?: number; saved: number; sidebar?: boolean; onSidebar?: () => void; onRefresh?: () => void; onRun?: () => void; onSettings?: () => void }) {
+function BoardHead({ list, ageMs, saved, sidebar, onSidebar, onRefresh, onRun, onSettings, onMenu }: { list?: QueueList; ageMs?: number; saved: number; sidebar?: boolean; onSidebar?: () => void; onRefresh?: () => void; onRun?: () => void; onSettings?: () => void; onMenu?: () => void }) {
   const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   return (
     <header className="rx-head">
+      {onMenu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation16Regular />} aria-label={S.menu} title={S.menu} onClick={onMenu} />}
       {onSidebar && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelLeft16Regular />} aria-label={S.toggleSidebar} aria-pressed={!!sidebar} title={S.toggleSidebar} onClick={onSidebar} />}
       <div className="rx-brand"><span className="rx-eyebrow">{S.eyebrow}</span>{list ? <h1>{S.title}</h1> : <div className="rx-h1">{S.title}</div>}</div>
       <div className="rx-hr">
@@ -236,6 +237,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const sb = useSidebar();
   // The platform on the root, so the styles pick the band height, the focus ring, and the scrollbars. @req FR:reactor/app/native.titlebar.inset
   useEffect(() => { document.documentElement.dataset.platform = platform; }, [platform]);
+  const openMenu = host.menu && platform === 'win32' ? () => host.menu!() : undefined;
   const openSettings = host.openSettings ? () => host.openSettings!() : undefined;
 
   const list = state.phase === 'ready' ? state.list : null;
@@ -498,7 +500,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     </div>,
     setColumn, side,
   );
-  const plainHead = <BoardHead saved={0} onSettings={openSettings} />;
+  const plainHead = <BoardHead saved={0} onSettings={openSettings} onMenu={openMenu} />;
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, plainHead);
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, plainHead);
 
@@ -522,7 +524,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const side = sideOn ? <Sidebar rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} needsMe={needsMe} width={sb.width}
     onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onResize={sb.resize} /> : undefined;
-  const head = <BoardHead list={state.list} ageMs={now() - Date.parse(state.list.at)} saved={Object.keys(saved.actions).length} sidebar={sideOn} onSidebar={sb.fits && all.length > 0 ? sb.toggle : undefined} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void run()} onSettings={openSettings} />;
+  const head = <BoardHead list={state.list} ageMs={now() - Date.parse(state.list.at)} saved={Object.keys(saved.actions).length} sidebar={sideOn} onSidebar={sb.fits && all.length > 0 ? sb.toggle : undefined} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void run()} onSettings={openSettings} onMenu={openMenu} />;
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
   const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); };
 

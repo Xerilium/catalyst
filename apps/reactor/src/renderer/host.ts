@@ -30,7 +30,7 @@ const route = (kind: 'actions' | 'comments', key: string) => `/api/${kind}/${key
 /** The shell bridge: `window.reactor` in the desktop shell, absent in a browser. */
 interface Bridge {
   open(url: string, options?: OpenOptions): void; pane?(c: PaneCommand): void; onPane?(fn: (e: PaneEvent) => void): () => void;
-  platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; openSettings?(): unknown; about?(): unknown;
+  platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; openSettings?(): unknown; about?(): unknown; menu?(): unknown;
 }
 const bridge = () => (globalThis as { reactor?: Bridge }).reactor;
 
@@ -66,6 +66,7 @@ export function httpHost(): ReactorHost {
       if (r?.openSettings) void r.openSettings();
       else globalThis.open?.('#/settings', 'reactor-settings', 'popup,width=880,height=620');
     },
+    get menu() { const r = bridge(); return r?.menu ? () => { void r.menu!(); } : undefined; },
     get about() { const r = bridge(); return r?.about ? () => { void r.about!(); } : undefined; },
     async policy(next) {
       const res = await fetch('/api/policy', next ? { method: 'PUT', body: JSON.stringify(next) } : undefined);

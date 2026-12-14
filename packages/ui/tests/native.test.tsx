@@ -158,6 +158,21 @@ describe('platform keys', () => {
   });
 });
 
+describe('windows menu', () => {
+  /** @req FR:reactor/app/native.menu.windows.button */
+  it('offers a Menu button on Windows only, which opens the shell menu', async () => {
+    const user = userEvent.setup();
+    const win = shell({ platform: 'win32', menu: vi.fn() });
+    await show(win);
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Menu' }));
+    expect(win.h.menu).toHaveBeenCalledTimes(1);
+  });
+  it('leaves the Menu button off macOS', async () => {
+    await show(shell({ platform: 'darwin', menu: vi.fn() }));
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Menu' })).toBeNull();
+  });
+});
+
 describe('states', () => {
   const never = () => new Promise<QueueList>(() => undefined);
   /**

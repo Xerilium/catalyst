@@ -56,6 +56,8 @@ export interface QueueHost {
   onCommand?(fn: (c: ShellCommand) => void): () => void;
   /** Opens the Settings window, or focuses it. @req FR:reactor/board-page/settings.@page.open */
   openSettings?(): void;
+  /** Opens the shell's menu under the header button, on a platform whose menu bar hides. @req FR:reactor/app/native.menu.windows.button */
+  menu?(): void;
   /** Opens the About panel, when the shell has one. */
   about?(): void;
   /** Without an argument, reads the repo rules; with one, saves those `queue.*` keys and answers the new rules. @req FR:reactor/board-page/settings.input */
