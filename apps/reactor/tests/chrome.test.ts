@@ -61,6 +61,13 @@ describe('menu', () => {
     expect(top('darwin').find((m) => m.label === 'File')?.submenu?.some((i) => i.label === 'Settings…')).toBe(false);
     expect(top('win32').find((m) => m.label === 'File')?.submenu?.some((i) => i.label === 'Settings…')).toBe(true);
   });
+  /** @req FR:reactor/board-page/settings.@page.close */
+  it('closes the focused window with CmdOrCtrl+W on every platform', () => {
+    for (const p of ['darwin', 'win32', 'linux'] as const) {
+      const close = top(p).find((m) => m.label === 'File')?.submenu?.find((i) => i.role === 'close');
+      expect(close?.accelerator).toBe('CmdOrCtrl+W');
+    }
+  });
   /** @req FR:reactor/app/native.about */
   it('offers About Reactor in the App menu', () => {
     expect(find(top('darwin'), 'About Reactor')).toBeDefined();

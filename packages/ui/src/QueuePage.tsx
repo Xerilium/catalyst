@@ -300,6 +300,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const rowsNow = marked.rows;
   const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search };
   const shown = visible(rowsNow, sel);
+  // A group with no row after the filters drops out of this list. Its saved open state and order stay in the page state, so it returns as it was:
+  // @req FR:reactor/board-page/open.groups.filtered.kinds
+  // @req FR:reactor/board-page/open.groups.filtered.keep
+  // @req FR:reactor/board-page/open.groups.filtered.back
   const groups = groupRows(shown, needsMe);
   const nextRow = groups[0]?.rows[0];
   const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, reserve: sideOn ? sb.width : 0, platform });

@@ -86,6 +86,7 @@ export function FilterBar({ rows, sel, projects, firstRepos, needsMe, searchRef,
  * @req FR:reactor/board-page/open.none
  * @req FR:reactor/board-page/open.none.chips
  * @req FR:reactor/board-page/open.none.clear
+ * @req FR:reactor/board-page/open.none.stay
  */
 export function NoMatch({ sel, needsMe, onNeedsMe, onRepos, onMilestones, onSearch, onClear }: { sel: Sel; needsMe: boolean; onNeedsMe: (on: boolean) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSearch: (s: string) => void; onClear: () => void }) {
   const chips: { key: string; label: string; drop: () => void }[] = [

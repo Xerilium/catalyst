@@ -15,6 +15,7 @@ html[data-platform=win32] { --rx-hh: 48px; --rx-tb: 40px; }
 html[data-platform=darwin] :where(:focus-visible) { outline: 3px solid color-mix(in srgb, var(--gen-color-brand-50) 45%, transparent); outline-offset: 1px; }
 /* Scrollbars: macOS keeps the system overlay bars; the others get thin neutral bars. @req FR:reactor/board-page/look.native.scroll */
 html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gen-color-text-secondary) 55%, transparent) transparent; }
+/* Links: chrome controls take no underline rule here; only the PR number link underlines on hover. @req FR:reactor/board-page/look.native.links */
 /* The page fills the window; no centered column. @req FR:reactor/board-page/look.fill */
 .rx-page { container: board / inline-size; min-height: 100%; }
 .rx-bd { padding: 0 var(--gen-space-l) var(--gen-space-xxxl); }

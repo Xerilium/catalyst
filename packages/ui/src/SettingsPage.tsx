@@ -42,6 +42,7 @@ interface Toast { text: string; undo?: () => void }
 /**
  * The state of the window: the policy, the open PR counts, the section, and the one status line.
  * @req FR:reactor/board-page/settings.live
+ * @req FR:reactor/board-page/settings.path
  * @req FR:reactor/board-page/settings.live.toast
  * @req FR:reactor/board-page/settings.live.undo
  */
