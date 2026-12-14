@@ -122,7 +122,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
     - The reason says that staff merge it and Autopilot is off
   - **FR:groups.fit.reason** (P2): Row MUST carry in its details the reason it fits nowhere
     - Source: the report `why`, else the rule that placed it
-- **FR:groups.sort.repo** (P2): Queue MUST sort Needs decision, Paused, and Does not fit by project order, first repos, repo, and PR number
+- **FR:groups.sort.repo** (P2): Queue MUST sort Needs decision, Paused, and Does not fit by first repos, a repo that no first repo names first, then repo and PR number
   - Queue MUST sort Pending changes by changed lines, fewest first
 - **FR:groups.approved** (P1): Queue MUST treat the owner's own PR as approved when another person approved it or GitHub reports it approved
 - **FR:groups.author** (P2): Row MUST carry the author of every PR the owner did not write
@@ -258,6 +258,8 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
 - **FR:policy.focus-milestones** (P2): Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`, as `owner/repo=name` entries
 - **FR:policy.ignore** (P2): Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
 - **FR:policy.emoji** (P3): Policy MUST take the repo emoji for `FR:rows.emoji` from `queue.emoji`
+- **FR:policy.names** (P3): Policy MUST take the display name of a repo from `queue.names`, as `owner/repo=name` entries, and list them in `names`
+- **FR:policy.repos** (P3): Policy MUST list the known repos from `queue.emoji` and `queue.owners`, less the repos in `queue.ignore`, in `repos` with their project
 
 ## Data Model
 
@@ -267,6 +269,8 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `user` (string) — Owner login
   - `rows` (@req FR:$queue-row) — Ordered rows
   - `projects` (string[], optional) — Project names in policy order
+  - `names` (object, optional) — Display name by `owner/repo`; omitted when none
+  - `repos` (object[], optional) — Known repos as `{ repo, project }`, rows or not; omitted when none
   - `pendingLive` (string[]) — PR urls that need live validation
   - `stalled` (number) — PRs that wait on an agent and have none
   - `hidden` (number) — PRs read and not shown, stalled PRs included

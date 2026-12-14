@@ -41,6 +41,15 @@ describe('shipped reactor.json', () => {
   it('ignores the prime repo and one finops-hubs PR', () => expect(policy.ignore).toEqual(expect.arrayContaining(['Xerilium/prime', 'allytehq/finops-hubs#918'])));
   // @req FR:reactor/queue/policy.release
   it('offers the release actions in finops-hubs only', () => expect(policy.releaseRepos).toEqual(['allytehq/finops-hubs']));
+  // @req FR:reactor/queue/policy.names
+  // @req FR:reactor/queue/policy.repos
+  it('names the board repos and lists the known repos, prime left out', () => {
+    expect(policy.names['allytehq/finops-hubs']).toBe('FinOps hubs');
+    const list = buildQueue([pr({ author: 'owner' })], ctx({ policy }), { actions: [], comments: [] });
+    const repos = (list.repos ?? []).map((r) => r.repo);
+    expect(repos).toEqual(expect.arrayContaining(['TheFlantastic4/Korr', 'FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec']));
+    expect(repos).not.toContain('Xerilium/prime');
+  });
   // @req FR:reactor/queue/policy.focus-milestones
   it('keeps every PR of the toolkit v16 milestone', () => expect(policy.focusMilestones).toContainEqual({ repo: 'microsoft/finops-toolkit', name: 'v16' }));
 });

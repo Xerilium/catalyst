@@ -78,8 +78,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.widths** (P3): Row MUST give the feature column 9 characters and the subject the rest of the width
   - **FR:open.rows.cap** (P2): Row MUST cut the feature and subject to fit and show the full text on hover
   - **FR:open.rows.extras** (P2): Row MUST show the extras of its group, in this order:
-    - Lines changed, or `.xe/` lines in the Autopilot approval groups
     - A server link in Needs live test, or a dash when no server runs
+    - Lines changed, or `.xe/` lines in the Autopilot approval groups
     - `.xe ?` when the `.xe/` lines are unknown
     - Time since update in the Autopilot sweep and progress groups
     - The ETA in Needs review and in Pending AI action
@@ -120,6 +120,9 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - **FR:open.footer.repos.link** (P2): Each repo name MUST link to the open PR list of the repo, never the repo home
     - **FR:open.footer.repos.open** (P2): Page MUST open each repo link through the host, in the pane
     - **FR:open.footer.repos.wide** (P3): Page MUST give a project with more than 8 repos two columns of names
+    - **FR:open.footer.repos.known** (P3): Page MUST list every known repo of the queue, a repo with no open PR included
+      > - @req FR:reactor/queue/policy.repos
+    - **FR:open.footer.repos.other** (P3): Page MUST list the repos of the `Other` project under the project before it, as `{project} & other`
   - **FR:open.footer.filtered** (P2): Page MUST show a `Filtered` row of links above the repo links while a repo or milestone filter is on
     - Each link names the repo, and the milestone when one is selected
     - Each link opens the open PR list of the repo, narrowed to the milestone, or to no milestone
@@ -169,9 +172,10 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
 - **FR:filter.repo** (P1): Page MUST show one chip per repo
   - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
   - **FR:filter.repo.sort** (P2): Page MUST sort each container by count, highest first
-  - **FR:filter.repo.tip** (P3): Chip MUST show the repo name without the owner on hover
+  - **FR:filter.repo.tip** (P3): Chip MUST show the display name of the repo on hover, else the repo name without the owner
+    > - @req FR:reactor/queue/policy.names
   - **FR:filter.repo.label** (P3): Chip MUST show the emoji and the count, and cut the name at 14 characters
-  - **FR:filter.repo.ties** (P3): Page MUST break equal counts by the first repos of the policy, then by name
+  - **FR:filter.repo.ties** (P3): Page MUST break equal counts by the first repos of the policy, a repo that no first repo names first, then by name
     > - @req FR:reactor/queue/policy.first-repos
   - **FR:filter.repo.order** (P2): Page MUST order the containers as the queue lists the projects
   - **FR:filter.repo.emoji** (P2): Chip MUST show the repo emoji its rows carry, else a fixed emoji from the repo name
@@ -218,7 +222,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - 🔄 Refresh
     - 🪄 Assist
     - 💬 Comment
-  - **FR:act.select.release** (P2): Select MUST offer the release options for a PR in a release repo only
+  - **FR:act.select.release** (P2): Select MUST offer the release options for a PR in a release repo only, between Refresh and Assist
     - Options: ⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch
     > - @req FR:reactor/actions/set.kinds.release
   - **FR:act.select.shape** (P2): Select MUST show only an emoji, in a column 2rem wide
@@ -250,6 +254,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - Line for Snooze MUST add `until Monday`
   - **FR:act.mark.undo** (P2): Page MUST restore the earlier action and comment of the PR on Undo
   - **FR:act.mark.live** (P2): Line MUST be a status region that screen readers announce
+  - **FR:act.mark.group** (P2): Page MUST move a row to Pending AI action, or hide it for a snooze, as soon as the owner sets an action or a comment
 - **FR:act.nomerge** (P1): Page MUST NOT merge, approve, or close a PR itself in any host
   - Approve and Autopilot are saved as actions and run by the repo's own tools
 - **FR:act.run** (P2): Page MUST offer one Run actions button that asks the host to run every saved action

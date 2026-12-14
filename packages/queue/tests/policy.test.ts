@@ -2,7 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Config } from '../src/genesis';
-import { DEFAULT_POLICY, parseProjects, policyFromConfig } from '../src/policy';
+import { DEFAULT_POLICY, knownRepos, parseProjects, policyFromConfig } from '../src/policy';
+import { buildQueue } from '../src/queue';
+import { ctx, pr } from './helpers';
 
 afterEach(() => Config.load([]));
 
@@ -59,10 +61,33 @@ describe('emoji policy', () => {
   });
 });
 
+describe('names and known repos', () => {
+  // @req FR:reactor/queue/policy.names
+  it('parses queue.names as owner/repo=name pairs, names with spaces kept', () => {
+    Config.load([{ 'queue.names': 'a/b=Big App; c/d=Other' }]);
+    expect(policyFromConfig().names).toEqual({ 'a/b': 'Big App', 'c/d': 'Other' });
+  });
+  // @req FR:reactor/queue/policy.names
+  // @req FR:reactor/queue/policy.repos
+  it('lists the names and the known repos, less the ignored ones, with their project', () => {
+    const c = ctx({ policy: { names: { 'a/b': 'Big App' }, known: ['a/b', 'a/skip', 'x/y'], ignore: ['a/skip'], projects: [{ name: 'P', match: ['a'] }] } });
+    const list = buildQueue([pr({ repo: 'a/b', url: 'https://github.com/a/b/pull/1', number: 1 })], c, { actions: [], comments: [] });
+    expect(list.names).toEqual({ 'a/b': 'Big App' });
+    expect(list.repos).toEqual([{ repo: 'a/b', project: 'P' }, { repo: 'x/y', project: 'x' }]);
+  });
+});
+
 describe('defaults name no owner', () => {
   it('source never names an org, product, or person from the policy values', () => {
     const dir = join(__dirname, '..', 'src');
     const banned = new RegExp(['ally' + 'te', 'ft' + 'k', 'mich' + 'ael', 'flan' + 'akin'].join('|'), 'i');
     for (const f of readdirSync(dir)) expect(readFileSync(join(dir, f), 'utf8'), f).not.toMatch(banned);
+  });
+});
+
+describe('known repos from config', () => {
+  // @req FR:reactor/queue/policy.repos
+  it('takes the owner/repo keys of queue.emoji and owners once, with their case', () => {
+    expect(knownRepos('Acme/App=🧊;acme=🔥;Acme/Zed=1', ['acme/app', 'x/Y', 'solo'])).toEqual(['Acme/App', 'Acme/Zed', 'x/Y']);
   });
 });

@@ -28,6 +28,10 @@ export interface PrPolicy {
   emoji: Record<string, string>;
   /** Order is the project order; the first match names the project. */
   projects: Project[];
+  /** Display name by `owner/repo`, in lower case. @req FR:reactor/queue/policy.names */
+  names: Record<string, string>;
+  /** Repos (`owner/repo`) the policy names in `queue.emoji` or `queue.owners`, with the case the owner wrote. @req FR:reactor/queue/policy.repos */
+  known: string[];
   /** Repos (`name` only) that sort first within their project. */
   firstRepos: string[];
   /** Agent report records file; empty means none. */
@@ -56,6 +60,8 @@ export const DEFAULT_POLICY: PrPolicy = {
   focusMilestones: [],
   ignore: [],
   emoji: {},
+  names: {},
+  known: [],
   projects: [],
   firstRepos: [],
   reportsFile: '',
@@ -94,6 +100,24 @@ export function parseEmoji(s: string): Record<string, string> {
 }
 
 /**
+ * `owner/repo=Display name;owner/repo=Name`.
+ * @req FR:reactor/queue/policy.names
+ */
+export function parseNames(s: string): Record<string, string> {
+  return Object.fromEntries(s.split(';').flatMap((e) => { const i = e.indexOf('='); const k = e.slice(0, i).trim().toLowerCase(); const v = e.slice(i + 1).trim(); return i > 0 && k && v ? [[k, v]] : []; }));
+}
+
+/**
+ * The `owner/repo` keys of `queue.emoji` and the `owner/repo` owners, each once.
+ * @req FR:reactor/queue/policy.repos
+ */
+export function knownRepos(emoji: string, owners: string[]): string[] {
+  const keys = emoji.split(/[;,]/).map((e) => e.split('=')[0]!.trim());
+  const seen = new Set<string>();
+  return [...keys, ...owners].filter((r) => r.includes('/') && !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()));
+}
+
+/**
  * Policy from the loaded Genesis config (`queue.*` keys) over the defaults. Unset keys keep the default.
  * @req FR:reactor/queue/policy.@config
  * @req FR:reactor/queue/policy.defaults.minutes
@@ -105,6 +129,8 @@ export function parseEmoji(s: string): Record<string, string> {
  * @req FR:reactor/queue/policy.ignore
  * @req FR:reactor/queue/policy.release
  * @req FR:reactor/queue/policy.first-repos
+ * @req FR:reactor/queue/policy.names
+ * @req FR:reactor/queue/policy.repos
  */
 export function policyFromConfig(): PrPolicy {
   const d = DEFAULT_POLICY;
@@ -124,6 +150,8 @@ export function policyFromConfig(): PrPolicy {
     focusMilestones: parseFocusMilestones(Config.get('queue.focus-milestones') || ''),
     ignore: csv('queue.ignore', d.ignore),
     emoji: Config.get('queue.emoji') ? parseEmoji(Config.get('queue.emoji')) : d.emoji,
+    names: Config.get('queue.names') ? parseNames(Config.get('queue.names')) : d.names,
+    known: knownRepos(Config.get('queue.emoji'), csv('queue.owners', d.owners)),
     projects: Config.get('queue.projects') ? parseProjects(Config.get('queue.projects')) : d.projects,
     firstRepos: csv('queue.first-repos', d.firstRepos),
     reportsFile: str('queue.reports-file', d.reportsFile),

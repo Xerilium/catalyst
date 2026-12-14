@@ -33,7 +33,7 @@ export const TYPE_NAME: Record<RowType, string> = {
 };
 
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'assist', 'blocker', 'priority', 'stretch'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The release kinds: offered only in `queue.release-repos`. @req FR:reactor/actions/set.kinds.release */
 export const RELEASE_KINDS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
@@ -66,9 +66,9 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   live: 'Needs live test: move to group 4',
   refresh: 'Refresh: this row is stale, re-verify it live',
   assist: 'Assist: do whatever my action needs, or have a subagent do it',
-  blocker: 'Release blocker: label it and move it to the latest release',
-  priority: 'Release priority: label it and move it to the latest release',
-  stretch: 'Release stretch: label it and move it to the latest release',
+  blocker: 'Release blocker: add the label and move to the latest release',
+  priority: 'Release priority: add the label and move to the latest release',
+  stretch: 'Release stretch: add the label and move to the latest release',
 };
 /** @req FR:reactor/actions/$pr-action */
 export interface PrAction { key: string; kind: ActionKind; at: string; until?: string; error?: string }
@@ -197,6 +197,10 @@ export interface QueueList {
   v: 1; at: string; user: string; rows: QueueRow[];
   /** Project names in policy order. @req FR:reactor/queue/policy.projects.order */
   projects?: string[];
+  /** Display name by `owner/repo`; omitted when none. @req FR:reactor/queue/policy.names */
+  names?: Record<string, string>;
+  /** Known repos, rows or not; omitted when none. @req FR:reactor/queue/policy.repos */
+  repos?: { repo: string; project: string }[];
   /** Repo names (no owner) that sort first within a project, in policy order; omitted when none. @req FR:reactor/queue/policy.first-repos */
   firstRepos?: string[];
   /** PR urls that need live validation, shown as one line. */

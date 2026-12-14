@@ -217,13 +217,15 @@ describe('group keys', () => {
     expect(groupKey('autopilot', p, d({ xeLines: 2, lines: 5 }), s0)).toEqual([2, 5]);
   });
   // @req FR:reactor/queue/groups.sort.repo
-  it('sorts decision, paused, and fit by project, first repos, repo, then number', () => {
-    const c = ctx({ policy: { projects: [{ name: 'A', match: ['zed'] }, { name: 'B', match: ['acme'] }] } });
-    const a = pr({ repo: 'zed/x', number: 9, url: 'https://github.com/zed/x/pull/9' }), b = pr({ repo: 'acme/app', number: 2 }), c2 = pr({ repo: 'acme/app', number: 3 });
+  it('sorts decision, paused, and fit by first repos, an unlisted repo first, then repo and number', () => {
+    const c = ctx({ policy: { firstRepos: ['app', 'zed'], projects: [{ name: 'A', match: ['zed'] }, { name: 'B', match: ['acme'] }] } });
+    const z = pr({ repo: 'zed/zed', number: 9, url: 'https://github.com/zed/zed/pull/9' }), app = pr({ repo: 'acme/app', number: 2 }), app3 = pr({ repo: 'acme/app', number: 3 }), nope = pr({ repo: 'acme/nope', number: 7, url: 'https://github.com/acme/nope/pull/7' });
     for (const g of ['decision', 'paused', 'fit'] as const) {
-      expect(groupKey(g, a, d({}), s0, c)[0]).toBeLessThan(Number(groupKey(g, b, d({}), s0, c)[0]));
-      expect(groupKey(g, b, d({}), s0, c).slice(2)).toEqual(['acme/app', 2]);
-      expect(groupKey(g, c2, d({}), s0, c)[3]).toBe(3);
+      const k = (p: ReturnType<typeof pr>) => groupKey(g, p, d({}), s0, c);
+      expect(k(nope)[0]).toBeLessThan(Number(k(app)[0]));
+      expect(k(app)[0]).toBeLessThan(Number(k(z)[0]));
+      expect(k(app).slice(1)).toEqual(['acme/app', 2]);
+      expect(k(app3)[2]).toBe(3);
     }
   });
   // @req FR:reactor/queue/groups.sort.repo

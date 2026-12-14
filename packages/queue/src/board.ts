@@ -299,9 +299,9 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
     case 'sweep': case 'autopilot-review': return [t(pr.updatedAt)];
     case 'decision': case 'paused': case 'fit': {
       const p = ctx?.policy;
-      const project = p ? p.projects.findIndex((x) => x.name === projectOf(pr.repo, p)) : -1;
-      const first = p ? firstIndex(p, pr.repo) : 0;
-      return [project < 0 ? Number.MAX_SAFE_INTEGER : project, first, pr.repo.toLowerCase(), pr.number];
+      // A repo that no first repo names comes first. @req FR:reactor/queue/groups.sort.repo
+      const first = p ? (firstIndex(p, pr.repo) === p.firstRepos.length ? -1 : firstIndex(p, pr.repo)) : 0;
+      return [first, pr.repo.toLowerCase(), pr.number];
     }
     default: return [t(pr.createdAt)];
   }

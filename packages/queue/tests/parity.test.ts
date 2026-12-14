@@ -182,9 +182,9 @@ describe('policy', () => {
   // @req FR:reactor/queue/policy.first-repos
   it('sorts ties by the order of the first repos', () => {
     const c = ctx({ policy: { firstRepos: ['b', 'a'] } });
-    const k = (repo: string) => groupKey('decision', pr({ repo: `o/${repo}` }), {} as RowDetail, { snoozed: false }, c).slice(1, 2)[0] as number;
+    const k = (repo: string) => groupKey('decision', pr({ repo: `o/${repo}` }), {} as RowDetail, { snoozed: false }, c)[0] as number;
     expect(k('b')).toBeLessThan(k('a'));
-    expect(k('a')).toBeLessThan(k('zzz'));
+    expect(k('zzz')).toBeLessThan(k('b'));
     expect(buildQueue([pr()], c, none).firstRepos).toEqual(['b', 'a']);
     Config.load([{ 'queue.first-repos': 'x, y' }]);
     expect(policyFromConfig().firstRepos).toEqual(['x', 'y']);

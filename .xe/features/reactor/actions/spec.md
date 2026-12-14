@@ -39,6 +39,7 @@ Project Maintainer needs to mark what should happen to a PR so that the board sh
   - `refresh`: the row is stale; AI re-verifies the PR live, fixes its group and data, and clears the action
   - `assist`: AI does whatever the row needs from the owner, or hands it to a subagent, and clears the action
   - `blocker`, `priority`, `stretch`: AI adds the release label and moves the PR to the latest release milestone; the PR waits in Pending AI action until done
+  - The kinds sit in this order: the owner kinds, `live`, `refresh`, the release kinds, then `assist`
   - **FR:set.kinds.focus** (P2): Host MUST refuse `autopilot` for a PR in a `queue.focus` repo
   - **FR:set.kinds.release** (P2): Host MUST refuse `blocker`, `priority`, and `stretch` for a PR outside a `queue.release-repos` repo
     > - @req FR:reactor/queue/policy.release

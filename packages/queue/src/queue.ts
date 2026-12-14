@@ -73,11 +73,13 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
       },
     });
   }
+  const known = ctx.policy.known.filter((r) => !ctx.policy.ignore.some((i) => i.toLowerCase() === r.toLowerCase())).map((repo) => ({ repo, project: projectOf(repo, ctx.policy) }));
   const rank = (g?: string) => GROUP_ORDER.indexOf(g as GroupId);
   const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, project: x.row.project, createdAt: x.createdAt, url: x.row.url });
   built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));
   return {
     v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row), ...(built.length ? { projects: projectsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
+    ...(Object.keys(ctx.policy.names).length ? { names: ctx.policy.names } : {}), ...(known.length ? { repos: known } : {}),
     pendingLive, stalled, hidden: total - built.length - pendingLive.length - snoozed, ...(unread ? { unread } : {}), ...(snoozed ? { snoozed } : {}),
   };
 }
