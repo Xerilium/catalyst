@@ -579,7 +579,7 @@ describe('spec.md template validation', () => {
     const lineWith = (text: string) => action.split('\n').find((l: string) => l.includes(text));
 
     // @req FR:feature-context/spec.examples.review-only
-    it.each(['Purpose stays put', "Code comments link, don't restate"])('shows a ✗ and ✓ example for %s', (title: string) => {
+    it.each(['Purpose stays put', "Code comments link, don't restate", 'Actor owns the behavior'])('shows a ✗ and ✓ example for %s', (title: string) => {
       const line = lineWith(title);
       expect(line).toBeDefined();
       expect(line).toContain('✗');
@@ -589,6 +589,18 @@ describe('spec.md template validation', () => {
     // @req FR:feature-context/spec.examples.plain-language
     it('points authors to the Plain Language principle', () => {
       expect(lineWith('Plain Language principle')).toContain('.xe/engineering.md');
+    });
+  });
+
+  describe('FR:spec.scenarios.structure.output: output is a leaf and last', () => {
+    // @req FR:feature-context/spec.scenarios.structure.output.leaf
+    it('directs that output has no nested behavioral FRs', () => {
+      expect(content).toMatch(/what flows out[^\n]*nests no behavioral FRs/);
+    });
+
+    // @req FR:feature-context/spec.scenarios.structure.output.last
+    it('directs that no FR follows output', () => {
+      expect(content).toMatch(/what flows out\. No FR follows it/);
     });
   });
 

@@ -43,7 +43,7 @@ Create or update feature specifications.
    - **Purpose**: confirm 1-3 sentences, vision-stable (valid as scenarios evolve), no scenario/FR restatement
    - **Scenario opening**: confirm actor/need/value sentence only — no FR preview
    - **Actor**: confirm each actor is a recognized persona OR the product by name; never "System" or a generic undefined role
-   - **Interface ordering**: confirm interface FRs appear FIRST under each scenario, before `input`, then behaviors, and `output` is last
+   - **Interface ordering**: confirm interface FRs appear FIRST under each scenario, before `input`, then behaviors, `schema`, and `output` LAST — no FR follows `output`
    - **Interface layering**: confirm layered external interfaces (A calls B) are root-sibling FRs, not nested; same-kind interfaces MAY group under one `@kind` FR
    - **Interface scope**: confirm interface/input/output FRs exist only for surfaces being locked against drift (external, cross-feature `@req`, etc.); no `@function` FR for internal functions/types; silently-breakable internal surfaces (persisted files, wire formats) keep their interface FR
    - **Interface order**: confirm interface FRs sit at the top of the scenario, outermost surface first
@@ -53,6 +53,7 @@ Create or update feature specifications.
    - **Direct deps only**: confirm frontmatter `dependencies` and External Dependencies list only what this feature itself calls or reads
    - **Behavior verbs**: confirm behavior FRs use `{actor} MUST/SHOULD/MAY {behavior}` form; `{actor}` is the owner that IMPLEMENTS the behavior (not the element acted upon) and should stay consistent within a scenario
    - **Interface/input/output/schema verbs**: confirm these FRs do NOT use MUST/SHOULD/MAY — they declare addresses or data only
+   - **Output is a leaf**: confirm `output` has no nested behavioral FRs; behavior that shapes the output is a sibling behavior FR before `output`
    - Prefix interface, input, and output with those terms when the ID does not use them (e.g., `Interface:`)
    - Confirm every FR states WHAT, not WHY (justification belongs in the scenario) or HOW (mechanics belong in the action/code), with **exactly one MUST/SHOULD/MAY per FR/NFR**; multiple normative statements MUST split into sibling or nested FRs
    - **Detail placement**: confirm requirement-bearing detail is a nested (dot-namespaced, indented) FR — traceable — not a plain sub-bullet; sub-bullets carry only non-normative clarification
@@ -69,8 +70,11 @@ Create or update feature specifications.
      - `spec.sections` — ✗ drop `## External Dependencies` when empty · ✓ keep all five H2s and write "None" where empty
      - `spec.deps-sorted` — ✗ `dependencies: [logging, error-handling]` · ✓ `dependencies: [error-handling, logging]` (`--fix` sorts it)
      - `spec.ste-sentence` — ✗ `Command MUST read the file, parse it, and print every finding for the developer to review in order` · ✓ `Command MUST print each finding` + nested FRs for the rest
+     - `spec.output-nested` — ✗ `FR:build.output` with nested `FR:build.output.sorted`: `Command MUST sort rows` · ✓ sibling `FR:build.sort`: `Command MUST sort rows` placed before `FR:build.output`
+     - `spec.output-last` — ✗ `FR:build.output` followed by `FR:build.report` · ✓ `FR:build.report` placed before `FR:build.output`
      - `spec.ste-rationale` — ✗ `Command MUST cache the result because reads are slow` · ✓ `Command MUST cache the result` + nested `Rationale: Reads are slow.`
    - **Review-only examples** (`catalyst check` can't judge these; reviewers do):
+     - Actor owns the behavior — ✗ `Report MUST list each finding` (the thing acted upon) · ✓ `Command MUST list each finding` (the owner that implements it)
      - Purpose stays put — ✗ `Shows Hierarchy, Charge breakdown, and Providers tabs with KPIs and a Sankey.` · ✓ `Help practitioners attribute cost to the account that owns it. Ends at account structure; allocation rules live elsewhere.`
      - Code comments link, don't restate — ✗ `// Resource-group views also count resources, so the KPI row shows how many sit inside.` · ✓ `// @req FR:services/general/accounts.kpis.resource-count`
    - **Plain Language**: write Purpose, scenarios, and FRs to the Plain Language principle in `.xe/engineering.md` — no legalese, stacked qualifiers, or undefined coined terms

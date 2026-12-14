@@ -42,13 +42,13 @@ dependencies:
 >
 > **Relied-on only**: FRs define what users and dependent systems can rely on (behaviors, constraints, contracts, quality rules), not how it is achieved. Omit detail that can change without changing that (internal types, algorithm steps). Pin implementation detail only when externally observable or exact for the outcome to hold (literal string, format, threshold), as a nested FR.
 >
-> **Structure**: FRs (`- **FR:{scenario-id}.{sub-id}** (P1-P5): ...`) go outside-in: interfaces FIRST (at the top of the scenario, outermost surface first), then `input`, behaviors, `output`.
+> **Structure**: FRs (`- **FR:{scenario-id}.{sub-id}** (P1-P5): ...`) go outside-in: interfaces FIRST (at the top of the scenario, outermost surface first), then `input`, behaviors, `schema`, `output` LAST.
 >
 > - `FR:{scenario-id}.@{interface-kind}` — public interfaces (`@cli`, `@function`, `@json`); body is the literal address. Layered surfaces (A calls B) become root-sibling FRs. Same-kind interfaces MAY group under one `@kind` FR.
 > - `FR:{scenario-id}.input` — what flows in
-> - `FR:{scenario-id}.{behavior-name}` — 1+ behaviors named for the domain: `{actor} MUST/SHOULD/MAY {behavior}`; `{actor}` IMPLEMENTS it
-> - `FR:{scenario-id}.output` — what flows out
+> - `FR:{scenario-id}.{behavior-name}` — 1+ behaviors named for the domain: `{actor} MUST/SHOULD/MAY {behavior}`; `{actor}` is the owner that IMPLEMENTS it, not the element acted upon
 > - `FR:{scenario-id}.schema` (optional) — `@req FR:$entity` link to the Data Model entity this scenario maps to; fields and rules live in Data Model
+> - `FR:{scenario-id}.output` — what flows out. No FR follows it, and it nests no behavioral FRs
 >
 > Only behaviors use MUST/SHOULD/MAY, exactly ONE per FR; split multiples into siblings or nested FRs.
 >

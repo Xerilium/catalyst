@@ -83,6 +83,10 @@ Developer or AI Agent needs spec template mistakes caught mechanically so that r
   - **FR:spec.refs.entity-type** (P3): Rule `spec.refs` MUST allow the entity type note `(@req FR:$entity)` in slot content
 - **FR:spec.slots** (P2): Rule `spec.slots` MUST flag `MUST`, `SHOULD`, or `MAY` on an interface, input, output, or schema requirement
   > - @req FR:feature-context/spec.scenarios.structure.data-model
+- **FR:spec.output-nested** (P2): Rule `spec.output-nested` MUST flag a requirement with `MUST`, `SHOULD`, or `MAY` nested under an `output` requirement
+  > - @req FR:feature-context/spec.scenarios.structure.output.leaf
+- **FR:spec.output-last** (P2): Rule `spec.output-last` MUST flag a requirement that follows the `output` requirement within a scenario
+  > - @req FR:feature-context/spec.scenarios.structure.output.last
 - **FR:spec.description** (P2): Rule `spec.description` MUST flag a spec whose frontmatter description is missing or longer than 120 characters
   > - @req FR:feature-context/spec.frontmatter
 - **FR:spec.instructions** (P2): Rule `spec.instructions` MUST flag a leftover `[INSTRUCTIONS]` template block outside code spans
