@@ -43,5 +43,10 @@
   },
   "labels": {
     "style": "key-value"
+  },
+  "pull-requests": {
+    "merge": {
+      "loop": true
+    }
   }
 }
