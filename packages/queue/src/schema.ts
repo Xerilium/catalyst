@@ -9,12 +9,53 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  * Board groups, in attention order.
  * @req FR:reactor/queue/groups.first
  */
-export const GROUP_ORDER = ['pending', 'approval', 'decision', 'review', 'live', 'autopilot-approved', 'autopilot', 'sweep', 'autopilot-review', 'paused', 'changes', 'fit'] as const;
+export const GROUP_ORDER = ['pending', 'approval', 'decision', 'review', 'live', 'autopilot-approved', 'autopilot', 'sweep', 'autopilot-review', 'paused', 'changes', 'waiting', 'fit'] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
+/**
+ * The groups where the next move is the owner's: approve, decide, review, live test, Autopilot.
+ * @req FR:reactor/board-page/filter.needs.groups
+ */
+export const NEEDS_ME_GROUPS: readonly GroupId[] = ['approval', 'decision', 'review', 'live', 'autopilot-approved', 'autopilot'];
+/** True when the group is a Needs me group. */
+export const isNeedsMe = (g: GroupId | undefined): boolean => !!g && NEEDS_ME_GROUPS.includes(g);
+
+/** Title types a row carries. @req FR:reactor/queue/rows.type */
+export const ROW_TYPES = ['feat', 'fix', 'song', 'album', 'AI', 'FR', 'docs', 'chore', 'CI', 'refactor', 'spec', 'perf', 'test', 'build', 'style', 'revert', 'other'] as const;
+export type RowType = (typeof ROW_TYPES)[number];
+/** The emoji of each type. @req FR:reactor/queue/rows.type */
+export const TYPE_EMOJI: Record<RowType, string> = {
+  feat: '💎', fix: '🛠️', song: '🎵', album: '💿', AI: '📋', FR: '💎', docs: '📖', chore: '🧹', CI: '⚙️', refactor: '♻️', spec: '📐', perf: '⚡', test: '🧪', build: '📦', style: '🎨', revert: '⏪', other: '🔹',
+};
+/** The tooltip name of each type. @req FR:reactor/queue/rows.type */
+export const TYPE_NAME: Record<RowType, string> = {
+  feat: 'Feature', fix: 'Fix', song: 'Song', album: 'Album', AI: 'Action item', FR: 'Feature request', docs: 'Docs', chore: 'Chore', CI: 'CI', refactor: 'Refactor', spec: 'Spec', perf: 'Performance', test: 'Test', build: 'Build', style: 'Style', revert: 'Revert', other: 'Other',
+};
+
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'assist'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'assist', 'blocker', 'priority', 'stretch'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
+/** The release kinds: offered only in `queue.release-repos`. @req FR:reactor/actions/set.kinds.release */
+export const RELEASE_KINDS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
+/** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
+export const ACTION_ICON: Record<ActionKind, string> = {
+  done: '✅', review: '🔍', snooze: '💤', approve: '👍', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
+};
+/** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
+export const ACTION_TEXT: Record<ActionKind, string> = {
+  done: 'Done: I did it, refresh the row',
+  review: 'Review: I wait for your AI review',
+  snooze: 'Snooze: hide until Monday',
+  approve: 'Approve: you approve for me',
+  autopilot: 'Autopilot: label it, then sweep',
+  sweep: 'Sweep: run pr-sweep',
+  live: 'Needs live test: move to group 4',
+  refresh: 'Refresh: this row is stale, re-verify it live',
+  assist: 'Assist: do whatever my action needs, or have a subagent do it',
+  blocker: 'Release blocker: label it and move it to the latest release',
+  priority: 'Release priority: label it and move it to the latest release',
+  stretch: 'Release stretch: label it and move it to the latest release',
+};
 /** @req FR:reactor/actions/$pr-action */
 export interface PrAction { key: string; kind: ActionKind; at: string; until?: string; error?: string }
 /** @req FR:reactor/actions/$pr-comment */
@@ -22,7 +63,14 @@ export interface PrSavedComment { key: string; text: string; at: string }
 /** The saved actions and comments of every PR. */
 export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[] }
 /** The page state the owner keeps. @req FR:reactor/board-page/keep.save */
-export interface PageState { open?: Record<string, boolean>; details?: Record<string, boolean>; repos?: string[]; milestones?: string[]; pane?: { open?: boolean; width?: number; url?: string } }
+export interface PageState { open?: Record<string, boolean>; details?: Record<string, boolean>; repos?: string[]; milestones?: string[];
+  /** The Needs me toggle. @req FR:reactor/board-page/filter.needs.keep */
+  act?: boolean;
+  /** Comment drafts by `owner/repo#n`. @req FR:reactor/board-page/keep.save */
+  drafts?: Record<string, string>;
+  /** Update time (ISO 8601) of each PR when the page loaded it, by `owner/repo#n`. @req FR:reactor/board-page/read.viewed.keep */
+  viewed?: Record<string, string>;
+  pane?: { open?: boolean; width?: number; url?: string } }
 
 export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean }
 export interface PrComment { author: string; body: string; url?: string; at?: string }
@@ -59,8 +107,16 @@ export interface PrReport {
   /** The owner answered the ask. @req FR:reactor/queue/overlay.answered */
   answered?: boolean;
   /** The agent sessions of the PR. @req FR:reactor/queue/rows.agent.source */
-  sessions?: { url: string; archived?: boolean }[];
+  sessions?: { url: string; title?: string; archived?: boolean }[];
+  /** The ask tag, one to three words. @req FR:reactor/queue/rows.tag.source */
+  tag?: string;
 }
+
+/**
+ * One problem that touches many PRs; `GET /api/banners` answers a list of these.
+ * @req FR:reactor/queue-feed/$banner
+ */
+export interface Banner { sev: 'critical' | 'warning' | 'info'; title: string; detail?: string[]; prs?: string[] }
 
 export interface PrState { owner: Owner; login?: string; blocker: string; link: string; stalled: boolean; source: 'report' | 'rule'; /** The attention label with no written ask. */ noAsk?: boolean }
 
@@ -94,7 +150,15 @@ export interface QueueRow {
 export interface RowDetail {
   /** Title after its type and scope. */
   subject: string;
-  type?: 'feat' | 'fix' | 'song' | 'album' | 'AI';
+  type?: RowType;
+  /** The owner's own draft PR. @req FR:reactor/queue/rows.draft */
+  draft?: boolean;
+  /** One to three words that name the ask. @req FR:reactor/queue/rows.tag */
+  tag?: string;
+  /** Title of the session that owns the PR. @req FR:reactor/queue/rows.agent.title */
+  agentTitle?: string;
+  /** True in a Needs me group. @req FR:reactor/board-page/filter.needs.groups */
+  needsMe?: boolean;
   feature?: string;
   /** Set when the owner did not write the PR. */
   author?: string;

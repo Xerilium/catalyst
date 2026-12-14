@@ -118,7 +118,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
 
 const GROUP_ACTION: Record<GroupId, Action> = {
   pending: 'wait', approval: 'approve', decision: 'decide', review: 'review', live: 'validate', 'autopilot-approved': 'autopilot', autopilot: 'autopilot',
-  sweep: 'sweep', 'autopilot-review': 'review', paused: 'wait', changes: 'wait', fit: 'wait',
+  sweep: 'sweep', 'autopilot-review': 'review', paused: 'wait', changes: 'wait', waiting: 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
 
