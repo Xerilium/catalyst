@@ -1,7 +1,7 @@
 /**
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
-import type { PageState, PrAction, SavedActions } from '@xerilium/catalyst-queue/schema';
+import type { Banner, PageState, PrAction, SavedActions } from '@xerilium/catalyst-queue/schema';
 import type { OpenOptions, PaneCommand, PaneEvent, PaneHost, QueueHost } from '@xerilium/catalyst-ui';
 
 /** What the page asks the host to do. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
@@ -47,12 +47,21 @@ declare global { interface Window { reactor?: Bridge } }
  */
 export function httpHost(): ReactorHost {
   let focus: string[] = [];
+  let release: string[] = [];
+  /** A route that answers a list of strings, or an empty list when the host has none. */
+  const names = (url: string) => fetch(url).then((r) => r.json()).then((x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : [])).catch(() => [] as string[]);
   let paneOf: { r: Bridge; p: PaneHost } | undefined;
   return {
     focusRepos: () => focus,
+    releaseRepos: () => release,
+    /** @req FR:reactor/board-page/banner.input */
+    async banners() {
+      const x: unknown = await fetch('/api/banners').then((r) => r.json()).catch(() => []);
+      return Array.isArray(x) ? (x as Banner[]) : [];
+    },
     async queue() {
       // The page gets the focus repos before its first rows.
-      focus = await fetch('/api/focus').then((r) => r.json()).then((x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : [])).catch(() => []);
+      [focus, release] = await Promise.all([names('/api/focus'), names('/api/release')]);
       const res = await fetch('/api/queue');
       const body = await res.json();
       if (!res.ok) throw new Error((body as { message?: string }).message ?? 'Read failed.');

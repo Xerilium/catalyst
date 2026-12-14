@@ -353,7 +353,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const target = e.target as Element;
     const here = target.closest('li.rx-row[data-key]') as HTMLElement | null;
     const onRowOrBody = target === document.body || target === here || target === document.documentElement;
-    const cur = view.find((v) => v.key === (here?.dataset.key ?? tabKey));
+    const cur = view.find((v) => v.key === (here ? here.dataset.key : (focusKey ?? undefined)));
     const stop = () => e.preventDefault();
     if (k.type === 'help') { stop(); setHelpOpen(true); return; }
     if (k.type === 'search') { stop(); searchRef.current?.focus(); return; }
@@ -417,7 +417,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         {!gate && !runNote && failed > 0 && <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{t('runFailed', { n: failed })}</MessageBarBody></MessageBar></div>}
         {all.length === 0 ? <><EmptyNote /><OwnNote status={status} /></> : (
           <>
-            <FilterBar rows={all} sel={sel} projects={state.list.projects} firstRepos={host.firstRepos?.()} needsMe={needsMe} searchRef={searchRef}
+            <FilterBar rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} needsMe={needsMe} searchRef={searchRef}
               onNeedsMe={(on) => patch({ act: on })} onSearch={setSearch} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} />
             <div className="rx-groups">
               {groups.length === 0 && <p className="rx-note">{S.noMatch}</p>}

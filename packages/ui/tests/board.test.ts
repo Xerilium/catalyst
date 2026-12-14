@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { LATEST, NONE, groupRows, isOpen, latestTip, milestoneChips, milestoneMenu, repoChips, rowKey, visible } from '../src/board';
+import { LATEST, NONE, PULLS, filteredLinks, footerColumns, groupRows, isOpen, latestTip, milestoneChips, milestoneMenu, needsMeCount, repoChips, rowKey, visible } from '../src/board';
 
 const row = (n: number, over: Partial<QueueRow> & { ms?: { name: string; dueOn?: string }; latest?: boolean } = {}): QueueRow => {
   const { ms, latest, ...rest } = over;
@@ -124,5 +124,44 @@ describe('board logic', () => {
     const c = repoChips(rows, none, ['Q', 'P']);
     expect(c.map((x) => x.name)).toEqual(['Q', 'P']);
     expect(c[0]!.chips[0]!.emoji).toBe('🧊');
+  });
+});
+
+describe('board parity logic', () => {
+  // @req FR:reactor/board-page/filter.needs.groups
+  it('keeps only the six Needs me groups while the toggle is on, and counts their rows', () => {
+    const rows = [row(1, { group: 'approval' }), row(2, { group: 'paused' }), row(3, { group: 'autopilot' }), row(4, { group: 'sweep' }), row(5, { group: 'waiting' }), row(6, { group: 'pending' })];
+    expect(groupRows(rows, true).map((g) => g.id)).toEqual(['approval', 'autopilot']);
+    expect(groupRows(rows).map((g) => g.id)).toEqual(['pending', 'approval', 'autopilot', 'sweep', 'paused', 'waiting']);
+    expect(needsMeCount(rows)).toBe(2);
+  });
+  // @req FR:reactor/board-page/filter.repo.ties
+  it('breaks equal repo counts by the first repos of the policy, then by name', () => {
+    const rows = [row(1, { repo: 'o/alpha' }), row(2, { repo: 'o/beta' }), row(3, { repo: 'o/gamma' })];
+    const names = (first: string[]) => repoChips(rows, none, [], first)[0]!.chips.map((c) => c.repo);
+    expect(names([])).toEqual(['o/alpha', 'o/beta', 'o/gamma']);
+    expect(names(['gamma', 'beta'])).toEqual(['o/gamma', 'o/beta', 'o/alpha']);
+  });
+  // @req FR:reactor/board-page/open.footer.repos
+  // @req FR:reactor/board-page/open.footer.repos.sort
+  // @req FR:reactor/board-page/open.footer.repos.link
+  // @req FR:reactor/board-page/open.footer.repos.wide
+  it('lists repo names by project, alphabetical, linked to the open PR list, wide above 8 repos', () => {
+    const rows = [row(1, { repo: 'o/zed', project: 'B' }), row(2, { repo: 'o/Alpha', project: 'A' }), row(3, { repo: 'o/beta', project: 'A' }), ...Array.from({ length: 9 }, (_, i) => row(10 + i, { repo: `o/many${i}`, project: 'W' }))];
+    const cols = footerColumns(rows, ['A', 'B', 'W']);
+    expect(cols.map((c) => c.name)).toEqual(['A', 'B', 'W']);
+    expect(cols[0]!.repos.map((r) => r.name)).toEqual(['Alpha', 'beta']);
+    expect(cols[0]!.repos[0]!.url).toBe('https://github.com/o/Alpha/pulls');
+    expect(cols.map((c) => c.wide)).toEqual([false, false, true]);
+  });
+  // @req FR:reactor/board-page/open.footer.filtered
+  it('links each filtered repo, narrowed to the selected milestone or to none', () => {
+    const rows = [row(1, { ms: { name: 'v1' } }), row(2, { repo: 'x/y' }), row(3, { repo: 'x/y', ms: { name: 'v1' } })];
+    expect(filteredLinks(rows, none)).toEqual([]);
+    expect(filteredLinks(rows, { ...none, repos: ['a/r'] }).map((l) => [l.name, l.ms, l.url])).toEqual([['r', undefined, 'https://github.com/a/r/pulls']]);
+    const ms = filteredLinks(rows, { ...none, milestones: ['v1', NONE] });
+    expect(ms.map((l) => [l.name, l.ms])).toEqual([['r', 'v1'], ['y', 'none'], ['y', 'v1']]);
+    expect(PULLS('a/r', 'v1')).toBe('https://github.com/a/r/pulls?q=' + encodeURIComponent('is:pr is:open milestone:"v1"'));
+    expect(PULLS('a/r', NONE)).toBe('https://github.com/a/r/pulls?q=' + encodeURIComponent('is:pr is:open no:milestone'));
   });
 });

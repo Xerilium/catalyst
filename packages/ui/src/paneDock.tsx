@@ -151,7 +151,7 @@ export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
     </>
   ) : null;
 
-  const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void) => (pane ? <div className="rx-split" data-mode={layout.mode}><div className="rx-board" ref={ref}>{page}</div>{dock}</div> : <div className="rx-solo" ref={ref}>{page}</div>);
+  const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void) => (pane ? <div className="rx-split" data-mode={layout.mode}><div className="rx-board" ref={ref}>{page}</div>{dock}</div> : <div className="rx-solo">{page}</div>);
   return { openUrl, wrap, active };
 }
 

@@ -39,8 +39,6 @@ export interface QueueHost {
   focusRepos?(): string[];
   /** Repos (`owner/repo`) that offer the release actions. @req FR:reactor/board-page/act.select.release */
   releaseRepos?(): string[];
-  /** The first repos of the policy: they break equal chip counts. @req FR:reactor/board-page/filter.repo.ties */
-  firstRepos?(): string[];
   /** The banners above the list; none when there are none. @req FR:reactor/queue-feed/$banner */
   banners?(): Promise<Banner[]>;
 }
