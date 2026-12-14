@@ -14,6 +14,7 @@
       "reason": "Your decision is due.",
       "minutes": 0,
       "detail": {
+        "type": "other",
         "subject": "Review comments ready",
         "author": "dev",
         "updatedAt": "2026-11-11T11:00:00Z",
@@ -31,6 +32,7 @@
       "reason": "Your decision is due.",
       "minutes": 0,
       "detail": {
+        "type": "other",
         "subject": "Fix login redirect loop",
         "author": "dev",
         "updatedAt": "2026-11-11T11:00:00Z",
@@ -48,9 +50,13 @@
       "reason": "Which license do we ship?",
       "minutes": 5,
       "detail": {
+        "type": "other",
         "subject": "License question",
+        "draft": true,
+        "needsMe": true,
+        "tag": "Decide",
         "updatedAt": "2026-11-11T11:00:00Z",
-        "ask": "Which license do we ship?",
+        "proposal": "Which license do we ship?",
         "latest": true
       }
     },
@@ -65,11 +71,14 @@
       "reason": "Sign-off: sign-off until I ack the new limits",
       "minutes": 9,
       "detail": {
+        "type": "other",
         "subject": "Rework the retry policy",
+        "needsMe": true,
+        "tag": "Decide",
         "lines": 80,
         "xeLines": 80,
         "updatedAt": "2026-11-11T11:00:00Z",
-        "ask": "Sign-off: Hold until I ack the new limits",
+        "proposal": "Sign-off: Hold until I ack the new limits",
         "latest": true
       }
     },
@@ -84,7 +93,9 @@
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
+        "type": "other",
         "subject": "Add export command",
+        "needsMe": true,
         "lines": 10,
         "xeLines": 10,
         "updatedAt": "2026-11-11T11:00:00Z",
@@ -102,7 +113,9 @@
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
+        "type": "other",
         "subject": "Unreviewed work",
+        "needsMe": true,
         "updatedAt": "2026-11-11T11:00:00Z",
         "latest": true
       }
@@ -118,7 +131,9 @@
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
+        "type": "other",
         "subject": "Waits on a teammate",
+        "needsMe": true,
         "updatedAt": "2026-11-11T11:00:00Z",
         "latest": true
       }
@@ -134,7 +149,10 @@
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
+        "type": "other",
         "subject": "Needs a call",
+        "draft": true,
+        "needsMe": true,
         "updatedAt": "2026-11-11T11:00:00Z",
         "latest": true
       }
@@ -150,7 +168,10 @@
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
+        "type": "other",
         "subject": "Draft with broken CI",
+        "draft": true,
+        "needsMe": true,
         "updatedAt": "2026-11-11T11:00:00Z",
         "latest": true
       }
@@ -166,6 +187,7 @@
       "reason": "Your decision is due.",
       "minutes": 3,
       "detail": {
+        "type": "other",
         "subject": "Release automation",
         "updatedAt": "2026-11-11T11:00:00Z",
         "latest": true

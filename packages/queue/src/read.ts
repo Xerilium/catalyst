@@ -6,7 +6,7 @@ import { GitHub, getToken, readFactsLight, type EtagCache, type Fetch } from './
 import { buildQueue } from './queue';
 import { inScope } from './board';
 import { policyFromConfig } from './policy';
-import { parseReports } from './reports';
+import { parseReports, parseTags } from './reports';
 import type { QueueList, ReadStep, SavedActions } from './schema';
 import type { PrPolicy } from './policy';
 
@@ -25,7 +25,10 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
   const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs);
   const user = policy.user || (await gh.login());
   const reports = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
-  const ctx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports };
+  let tags: Map<string, string> | undefined;
+  // A missing or bad tags file only costs the tags: the fallback is Decide.
+  try { tags = policy.tagsFile ? parseTags(JSON.parse(io.readFile(policy.tagsFile))) : undefined; } catch { tags = undefined; }
+  const ctx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports, tags };
   const tracked = [...(reports?.keys() ?? [])];
   const facts = await readFactsLight(gh, user, policy.owners, (f) => inScope(f, ctx), onStep, { focus: policy.focus, milestones: policy.focusMilestones, tracked });
   return { list: buildQueue(facts, ctx, saved), policy };

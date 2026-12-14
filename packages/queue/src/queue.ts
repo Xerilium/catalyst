@@ -2,7 +2,7 @@
  * The queue: which PRs wait on the owner, in one order, one action each.
  */
 import { GROUP_ORDER, type GroupId, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
-import { actionOfGroup, boardGroupOf, detailOf, groupKey, inScope, latestMilestones, savedFor } from './board';
+import { actionOfGroup, boardGroupOf, detailOf, groupKey, inScope, latestMilestones, rawAskOf, savedFor } from './board';
 import { awaitsLive, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, projectOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 
@@ -67,7 +67,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
       key: groupKey(group, pr, d, s, ctx), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
       row: {
         url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, project: projectOf(pr.repo, ctx.policy),
-        reason: reasonOf(action, d.ask ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
+        reason: reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
         minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(isLatest ? { latest: true } : {}) },
       },
     });

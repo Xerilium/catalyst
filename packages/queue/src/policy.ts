@@ -32,6 +32,10 @@ export interface PrPolicy {
   firstRepos: string[];
   /** Agent report records file; empty means none. */
   reportsFile: string;
+  /** Repos (`owner/repo`) that offer the release actions. @req FR:reactor/queue/policy.release */
+  releaseRepos: string[];
+  /** Ask tags file by `owner/repo#n`; empty means none. @req FR:reactor/queue/rows.tag.file */
+  tagsFile: string;
 }
 
 /**
@@ -55,6 +59,8 @@ export const DEFAULT_POLICY: PrPolicy = {
   projects: [],
   firstRepos: [],
   reportsFile: '',
+  releaseRepos: [],
+  tagsFile: '',
 };
 
 const list = (s: string): string[] => s.split(',').map((x) => x.trim()).filter(Boolean);
@@ -97,6 +103,8 @@ export function parseEmoji(s: string): Record<string, string> {
  * @req FR:reactor/queue/policy.focus
  * @req FR:reactor/queue/policy.focus-milestones
  * @req FR:reactor/queue/policy.ignore
+ * @req FR:reactor/queue/policy.release
+ * @req FR:reactor/queue/policy.first-repos
  */
 export function policyFromConfig(): PrPolicy {
   const d = DEFAULT_POLICY;
@@ -119,5 +127,7 @@ export function policyFromConfig(): PrPolicy {
     projects: Config.get('queue.projects') ? parseProjects(Config.get('queue.projects')) : d.projects,
     firstRepos: csv('queue.first-repos', d.firstRepos),
     reportsFile: str('queue.reports-file', d.reportsFile),
+    releaseRepos: csv('queue.release-repos', d.releaseRepos),
+    tagsFile: str('queue.tags-file', d.tagsFile),
   };
 }

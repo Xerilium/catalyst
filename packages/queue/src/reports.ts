@@ -9,6 +9,19 @@ const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.is
 const line = (v: unknown, n = 300): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, n) : undefined);
 const GH = /^https:\/\/github\.com\//;
 
+const KEY = /^[^/\s#]+\/[^/\s#]+#\d+$/;
+const firstWords = (t: string, n: number) => t.trim().split(/\s+/).slice(0, n).join(' ');
+
+/**
+ * Ask tags: `{"owner/repo#n": "tag"}`, each cut to three words, keyed in lowercase.
+ * @req FR:reactor/queue/rows.tag.file
+ */
+export function parseTags(file: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [k, v] of Object.entries(obj(file) ?? {})) if (KEY.test(k) && typeof v === 'string' && v.trim()) out.set(k.toLowerCase(), firstWords(v, 3));
+  return out;
+}
+
 function parseRecord(v: unknown): PrReport | undefined {
   const o = obj(v);
   if (!o || typeof o.state !== 'string') return undefined;
@@ -22,11 +35,11 @@ function parseRecord(v: unknown): PrReport | undefined {
   const lists = (k: string) => { const v = strs(o[k]); return v?.length ? { [k]: v } : {}; };
   const srv = typeof o.server === 'string' && GH.test(o.server) || typeof o.server === 'string' && /^https?:\/\//.test(o.server) ? { server: o.server } : {};
   const sessions = Array.isArray(o.sessions)
-    ? o.sessions.flatMap((x): { url: string; archived?: boolean }[] => { const e = obj(x); return typeof e?.url === 'string' && /^https:\/\//.test(e.url) ? [{ url: e.url, ...(e.archived === true ? { archived: true } : {}) }] : []; })
+    ? o.sessions.flatMap((x): { url: string; title?: string; archived?: boolean }[] => { const e = obj(x); const title = line(e?.title, 120); return typeof e?.url === 'string' && /^https:\/\//.test(e.url) ? [{ url: e.url, ...(title ? { title } : {}), ...(e.archived === true ? { archived: true } : {}) }] : []; })
     : [];
   return {
     ...(sessions.length ? { sessions } : {}),
-    ...text('verdict', 40), ...text('why'), ...text('context'), ...text('problem'), ...text('proposal'), ...text('ask'), ...text('eta', 40), ...text('holder', 60), ...text('group', 30),
+    ...text('verdict', 40), ...text('why'), ...text('context'), ...text('problem'), ...text('proposal'), ...text('ask'), ...text('eta', 40), ...text('holder', 60), ...(typeof o.group === 'number' ? { group: String(o.group) } : text('group', 30)), ...text('tag', 60),
     ...lists('items'), ...lists('steps'), ...srv, ...(o.answered === true ? { answered: true } : {}),
     state: o.state, owner: typeof o.owner === 'string' ? o.owner : 'none',
     ...(blocker ? { blocker } : {}), ...(nextAction ? { nextAction } : {}),

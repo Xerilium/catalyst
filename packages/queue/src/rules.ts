@@ -15,6 +15,8 @@ export interface RuleCtx {
   agentPrs: Set<string>;
   /** Reports by lowercase PR url. */
   reports?: Map<string, PrReport>;
+  /** Ask tags by lowercase `owner/repo#n`. @req FR:reactor/queue/rows.tag.file */
+  tags?: Map<string, string>;
 }
 
 const HOUR = 3_600_000;
@@ -166,6 +168,15 @@ export function groupOf(pr: QueueFacts, ctx: RuleCtx): PrGroup | null {
   return null;
 }
 
+/**
+ * Position of a repo in `queue.first-repos`; repos not listed come after.
+ * @req FR:reactor/queue/policy.order
+ */
+export function firstIndex(p: PrPolicy, repo: string): number {
+  const i = p.firstRepos.findIndex((f) => same(f, repo.split('/')[1] ?? ''));
+  return i < 0 ? p.firstRepos.length : i;
+}
+
 /** The project of a repo: the first policy project whose entries match, else the owner. */
 export function projectOf(repo: string, policy: PrPolicy): string {
   const owner = repo.split('/')[0] ?? '';
@@ -237,7 +248,7 @@ export function compareRank(a: Rankable, b: Rankable, p: PrPolicy): number {
   const at = (x: string) => { const i = p.projects.findIndex((pj) => pj.name === x); return i < 0 ? p.projects.length : i; };
   const d = at(a.project) - at(b.project);
   if (d) return d;
-  const first = (r: string) => Number(!p.firstRepos.some((f) => same(f, r.split('/')[1] ?? '')));
+  const first = (r: string) => firstIndex(p, r);
   const f = first(a.repo) - first(b.repo);
   if (f) return f;
   return (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || a.score - b.score || a.url.localeCompare(b.url);
