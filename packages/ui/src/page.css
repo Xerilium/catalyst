@@ -29,7 +29,7 @@ html[data-platform=darwin] .rx-page[data-side=off] .rx-head { padding-inline-sta
 .rx-head .rx-brand { margin-inline-end: auto; }
 .rx-hr { display: flex; align-items: center; gap: var(--gen-space-s); margin-inline-start: auto; }
 .rx-hb.fui-Button { height: 32px; min-height: 32px; }
-.rx-hb.fui-Button:not(:has(.fui-Button__content)) { width: 32px; min-width: 32px; padding: 0; }
+.rx-hi.fui-Button { width: 32px; min-width: 32px; padding: 0; }
 .rx-asof { margin: 0 var(--gen-space-xs) 0 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); text-align: end; white-space: nowrap; }
 .rx-wtb { flex: none; display: flex; align-items: center; justify-content: center; height: var(--rx-tb); box-sizing: border-box; padding-inline-end: calc(100vw - env(titlebar-area-width, 100vw)); background: var(--gen-color-surface-raised); border-bottom: 1px solid var(--gen-color-surface-stroke); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); -webkit-app-region: drag; user-select: none; }
 /* The subtitle and the mark line share one row, so a mark never moves the list. @req FR:reactor/board-page/act.mark */

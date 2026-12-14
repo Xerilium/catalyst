@@ -157,13 +157,13 @@ function BoardHead({ list, ageMs, saved, sidebar, onSidebar, onRefresh, onRun, o
   const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   return (
     <header className="rx-head">
-      {onSidebar && <Button appearance="subtle" className="rx-hb" icon={<PanelLeft16Regular />} aria-label={S.toggleSidebar} aria-pressed={!!sidebar} title={S.toggleSidebar} onClick={onSidebar} />}
+      {onSidebar && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelLeft16Regular />} aria-label={S.toggleSidebar} aria-pressed={!!sidebar} title={S.toggleSidebar} onClick={onSidebar} />}
       <div className="rx-brand"><span className="rx-eyebrow">{S.eyebrow}</span>{list ? <h1>{S.title}</h1> : <div className="rx-h1">{S.title}</div>}</div>
       <div className="rx-hr">
         {list && <p className="rx-asof">{t('asOf', { time: at, age: ageText(ageMs ?? 0) })}</p>}
         {onRefresh && <Button className="rx-hb" icon={<ArrowClockwise16Regular />} onClick={onRefresh}>{S.refresh}</Button>}
         {onRun && <Button className="rx-hb" appearance="primary" title={S.runTip} onClick={onRun}>{saved > 0 ? t('runCount', { n: saved }) : S.run}</Button>}
-        {onSettings && <Button className="rx-hb" appearance="subtle" icon={<Settings16Regular />} aria-label={S.settings} title={S.settings} onClick={onSettings} />}
+        {onSettings && <Button className="rx-hb rx-hi" appearance="subtle" icon={<Settings16Regular />} aria-label={S.settings} title={S.settings} onClick={onSettings} />}
       </div>
     </header>
   );
