@@ -23,6 +23,10 @@ env:
   # Fixing publish.yml is separate work.
   NODE_VERSION: '22'
 
+# No `cache: pnpm` on setup-node: these jobs run on self-hosted runners whose
+# pnpm store lives outside the path `pnpm store path` reports, so the cache
+# post-step fails with "Path Validation Error" and turns the job red. The
+# runner keeps its own pnpm store between runs, so a cache adds nothing.
 jobs:
   # Green on main today, so this blocks the merge.
   #
@@ -42,7 +46,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -70,7 +73,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -122,7 +124,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
