@@ -44,6 +44,10 @@ const REMOTE = JSON.stringify({ "pull-requests": { merge: { checks: "remote" } }
 interface Fake {
   author: string;
   viewer: string;
+  /** The token can't read a signed-in user, as with GITHUB_TOKEN */
+  noViewer?: boolean;
+  /** Who applied each label last, by label name */
+  labeledBy?: Record<string, string>;
   isDraft: boolean;
   state?: string;
   labels: string[];
@@ -186,7 +190,10 @@ const answer = (args: string[], file = "gh"): string => {
     if (fake.config === null) { throw new Error("HTTP 404"); }
     return fake.config;
   }
-  if (a === "api user --jq .login") { return `${fake.viewer}\n`; }
+  if (a === "api user --jq .login") {
+    if (fake.noViewer) { throw new Error("HTTP 403: Resource not accessible by integration"); }
+    return `${fake.viewer}\n`;
+  }
   if (a.includes("actions/workflows")) { return Array.from({ length: fake.workflows ?? 0 }, (_, i) => `.github/workflows/w${i}.yml`).join("\n"); }
   if (a.includes("contents/.github/workflows/")) { return "on: [pull_request]\n"; }
   if (a.startsWith("pr view") && a.includes("--json labels,assignees")) {
@@ -249,8 +256,9 @@ const answer = (args: string[], file = "gh"): string => {
     const removed = [[AUTOPILOT, fake.autopilotRemoved], [ATTENTION, fake.attentionRemoved], ...Object.entries(fake.removed ?? {})]
       .filter(([, at]) => at)
       .map(([name, at]) => ({ event: "unlabeled", label: { name }, created_at: at }));
+    const labeled = Object.entries(fake.labeledBy ?? {}).map(([name, login]) => ({ event: "labeled", label: { name }, actor: { login }, created_at: "2026-01-01T00:00:00Z" }));
     const ready = fake.readyAt ? [{ event: "ready_for_review", created_at: fake.readyAt }] : [];
-    return JSON.stringify([[...removed, ...ready]]);
+    return JSON.stringify([[...labeled, ...removed, ...ready]]);
   }
   return "";
 };
@@ -604,7 +612,7 @@ describe("pr command (reconcile)", () => {
 
     // @req FR:pull-request-workflow/autopilot.gates
     // @req FR:pull-request-workflow/autopilot.gates.blocked
-    // @req FR:pull-request-workflow/autopilot.merge.author
+    // @req FR:pull-request-workflow/autopilot.merge.identity
     it.each([
       ["has an unresolved thread", { threads: [unresolved("rev", "me")] }],
       ["has a failing check", { checks: ["FAILURE"] }],
@@ -705,10 +713,53 @@ describe("pr command (reconcile)", () => {
       expect(merged()).toHaveLength(code === "PullRequestMerged" ? 1 : 0);
     });
 
-    // @req FR:pull-request-workflow/autopilot.merge.author
+    // @req FR:pull-request-workflow/autopilot.merge.identity
     it("merges when the signed-in user authored it, ignoring case", async () => {
       await reconcile({ ...ready, viewer: "Me" });
       expect(merged()).toHaveLength(1);
+    });
+
+    describe("with a workflow token", () => {
+      const asWorkflow = { ...ready, noViewer: true, labeledBy: { [AUTOPILOT]: "me" } };
+      beforeEach(() => { process.env.GITHUB_ACTIONS = "true"; });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      it.each([["the author", "Me"], ["the workflow", "github-actions[bot]"]])("merges a PR whose Autopilot label %s applied", async (_who, login) => {
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: login } });
+        expect(merged()).toHaveLength(1);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      it("holds a PR whose Autopilot label someone else applied", async () => {
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "triager" } });
+        expect(merged()).toEqual([]);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      it("holds a PR with no record of who applied the Autopilot label", async () => {
+        await reconcile({ ...asWorkflow, labeledBy: {} });
+        expect(merged()).toEqual([]);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      it("holds a fork PR", async () => {
+        await reconcile({ ...asWorkflow, crossRepository: true });
+        expect(merged()).toEqual([]);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      it("holds a PR whose author is not the one who labeled it, outside GitHub Actions", async () => {
+        delete process.env.GITHUB_ACTIONS;
+        await reconcile(asWorkflow);
+        expect(merged()).toEqual([]);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      it("names the reason in the hold", async () => {
+        github({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "triager" } });
+        const result = await run(AUTOPILOT_PLAYBOOK);
+        expect(result.outputs).toMatchObject({ code: "NotPullRequestAuthor", message: expect.stringContaining("workflow token") });
+      });
     });
   });
 
@@ -1154,7 +1205,7 @@ describe("pr command (reconcile)", () => {
         expect(merged()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("runs no tests when the repo has none", async () => {
         await reconcile({ ...ready, tree: ["package.json"], packageJson: "{}" });
         expect(commands()).toEqual([]);
@@ -1184,7 +1235,7 @@ describe("pr command (reconcile)", () => {
         expect(merged()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("runs no tests for a PR the signed-in user did not author, and never merges it", async () => {
         await reconcile({ ...e2e, author: "other" });
         expect(commands()).toEqual([]);
@@ -1197,13 +1248,13 @@ describe("pr command (reconcile)", () => {
         expect((await reconcile({ ...e2e, author: "other", labels: [AUTOPILOT, FINALIZED] })).labels).toContain(FINALIZED);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("runs no tests for a PR that has not met the other gates", async () => {
         await reconcile({ ...e2e, threads: [unresolved("rev", "me")] });
         expect(commands()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       // @req FR:playbook-actions-git/github-pr-gates.tests.after-code-owners
       it("runs no tests until a code owner approves", async () => {
         const { said } = await hold({ ...e2e, reviews: [], codeowners: "* @owner" });
@@ -1212,7 +1263,7 @@ describe("pr command (reconcile)", () => {
         expect(said).toContain("code owner");
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       // @req FR:playbook-actions-git/github-pr-gates.tests.after-code-owners
       it("runs the tests once the approval waiver applies", async () => {
         await reconcile({
@@ -1226,13 +1277,13 @@ describe("pr command (reconcile)", () => {
         expect(merged()).toHaveLength(1);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("runs no tests for a PR without the Autopilot label", async () => {
         await reconcile({ ...e2e, labels: [] });
         expect(commands()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.gates.policy.verified
+      // @req FR:pull-request-workflow/autopilot.gates.policy.tests
       it("does not run a fork's code", async () => {
         const { said } = await hold({ ...e2e, crossRepository: true });
         expect(commands()).toEqual([]);

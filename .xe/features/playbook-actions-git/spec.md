@@ -217,6 +217,8 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.code-owners.read-error** (P1): Action MUST fail when `CODEOWNERS` can't be read for any reason other than not being found
   - **FR:github-pr-get.viewer** (P2): Action MUST report an empty signed-in user, not fail, when the token can't read it
     - App and `GITHUB_TOKEN` tokens can't read the user
+  - **FR:github-pr-get.workflow-token** (P1): Action MUST report a workflow token only when it runs in GitHub Actions and the token has no signed-in user
+  - **FR:github-pr-get.labeled-by** (P1): Action MUST report the login of whoever applied each label last, by label name
   - **FR:github-pr-get.hash-commands** (P2): Action MUST report each user's latest comment for each hash command
     - A comment is a top-level comment, a submitted review, or an inline review comment
     - Inline review comments include file-level comments and thread replies
@@ -526,6 +528,8 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `threadsAwaitingAuthor` (int) — Per FR:github-pr-get.awaiting-author
   - `viewer` (string) — Signed-in GitHub user login; empty per FR:github-pr-get.viewer
   - `authoredByViewer` (bool) — The signed-in user authored the PR, ignoring case
+  - `workflowToken` (bool) — The run is in GitHub Actions and the token has no signed-in user; per FR:github-pr-get.workflow-token
+  - `labeledBy` (Record<string, string>) — Login of whoever applied each label last, by label name; per FR:github-pr-get.labeled-by
   - `hashCommands` (Record<string, Record<string, { `url` (string), `at` (string) }>>) — Per FR:github-pr-get.hash-commands; lowercase hashtag without `#`, then user login, to the latest comment that holds it
   - `latestHashCommands` (Record<string, { `user` (string), `url` (string), `at` (string) }>) — Per FR:github-pr-get.hash-commands.latest; lowercase hashtag without `#` to the latest comment from anyone that holds it
   - `authorCommentedAt` (string) — Per FR:github-pr-get.author-commented; empty when the author hasn't commented

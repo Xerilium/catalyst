@@ -32,6 +32,18 @@ steps:
     github-pr-get: "{{pr-number}}"
     skipChecks: ${{ get('skip-checks') || [] }}
 
+  # Does the merge identity own this PR? The signed-in user must have opened it. A
+  # token with no user (GITHUB_TOKEN in a workflow) merges only a same-repository PR whose
+  # Autopilot label the author, or the workflow acting on the author's #autopilot comment,
+  # applied last.
+  # @req FR:pull-request-workflow/autopilot.merge.identity
+  # @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+  - var: merge-identity
+    value: >-
+      ${{ get('pr').authoredByViewer
+      || (get('pr').workflowToken && get('pr').sameRepository
+      && [get('pr').author.toLowerCase(), 'github-actions[bot]'].includes((get('pr').labeledBy[get('labels').autopilot] || '').toLowerCase())) }}
+
   # The labels the gates read: on a dry run, the ones the caller would leave
   # @req FR:pull-request-workflow/autopilot.dry-run.labels
   - var: pr-labels
@@ -74,11 +86,11 @@ steps:
   # @req FR:pull-request-workflow/autopilot.gates.policy.playwright
   # @req FR:pull-request-workflow/autopilot.gates.policy.catalyst-check
   # @req FR:pull-request-workflow/autopilot.gates.policy.catalyst-check.strict
-  # @req FR:pull-request-workflow/autopilot.gates.policy.verified
+  # @req FR:pull-request-workflow/autopilot.gates.policy.tests
   - name: policy
     github-pr-gates: "{{pr-number}}"
     snapshot: ${{ get('pr') }}
-    tests: ${{ get('facts') && get('pr').authoredByViewer }}
+    tests: ${{ get('facts') && get('merge-identity') }}
 
   # Check the merge gates in order, from the PR's facts at its head commit. A
   # gate with a `label` refuses a PR that has that label; any other gate
@@ -152,7 +164,7 @@ steps:
           # Policy gates go last. On someone else's PR the tests never run, so skip
           # "tests not run": the author check below gives the real reason.
           # @req FR:pull-request-workflow/autopilot.gates.policy
-          - refused: ${{ !get('policy').pass && (get('policy').code !== 'NotVerified' || get('pr').authoredByViewer) }}
+          - refused: ${{ !get('policy').pass && (get('policy').code !== 'NotVerified' || get('merge-identity')) }}
             code: ${{ get('policy').code || '' }}
             message: ${{ get('policy').message || '' }}
         steps:
@@ -189,12 +201,12 @@ steps:
       - return:
           outputs: "${{ get('gates') }}"
 
-  # @req FR:pull-request-workflow/autopilot.merge.author
+  # @req FR:pull-request-workflow/autopilot.merge.identity
   # @req FR:pull-request-workflow/autopilot.merge.hold
-  - if: ${{ !get('pr').authoredByViewer }}
+  - if: ${{ !get('merge-identity') }}
     then:
       - var: hold
-        value: '${{ ''Autopilot merges only PRs you opened. '' + get(''pr'').author + " opened this one; you''re signed in as " + (get(''pr'').viewer || ''an unknown user'') + ''.'' }}'
+        value: '${{ get(''pr'').workflowToken ? ''Autopilot merges with the workflow token only a PR from this repository whose author applied the Autopilot label.'' : ''Autopilot merges only PRs you opened. '' + get(''pr'').author + " opened this one; you''re signed in as " + (get(''pr'').viewer || ''an unknown user'') + ''.'' }}'
       - display: "PR {{pr-number}} isn't merging. {{hold}}"
       - return:
           outputs:

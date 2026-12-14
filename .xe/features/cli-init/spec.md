@@ -62,6 +62,7 @@ Developer needs a single command to initialize Catalyst in their project so that
     - **FR:init.platform.setup.copilot** (P1): Command MUST add the plugin to `chat.pluginLocations` in `.vscode/settings.json`, keeping existing settings
       - **FR:init.platform.setup.copilot.unparseable** (P1): Command MUST leave a settings file it cannot parse unchanged
   - **FR:init.platform.steps** (P2): Command MUST print the exact setup steps for each chosen platform it doesn't set up
+- **FR:init.workflow** (P2): Command MUST accept a workflow parameter (`yes`/`no`) that answers the question of whether to add the repository's PR workflows
 - **FR:init.agent-rules** (P1): Command MUST install agent rules
   > - @req FR:init-agents/sync.@playbook
 - **FR:init.labels** (P2): Command MUST sync the repository's standard labels

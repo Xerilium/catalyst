@@ -482,11 +482,18 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
 
   // @req FR:playbook-actions-git/github-pr-get.labels-removed
   const labelsRemovedAt: Record<string, string> = {};
+  // @req FR:playbook-actions-git/github-pr-get.labeled-by
+  const labeledBy: Record<string, string> = {};
+  const labeledAt: Record<string, string> = {};
   let readyAt = '';
-  for (const e of list<{ event: string; label?: { name: string }; created_at: string }>(
+  for (const e of list<{ event: string; label?: { name: string }; actor?: { login: string } | null; created_at: string }>(
     gh,
     `repos/${repository}/issues/${pr}/events`,
   )) {
+    if (e.event === 'labeled' && e.label && !(labeledAt[e.label.name] > e.created_at)) {
+      labeledAt[e.label.name] = e.created_at;
+      labeledBy[e.label.name] = e.actor?.login ?? '';
+    }
     if (e.event === 'unlabeled' && e.label && !(labelsRemovedAt[e.label.name] > e.created_at)) {
       labelsRemovedAt[e.label.name] = e.created_at;
     }
@@ -623,6 +630,9 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
     }).length,
     viewer,
     authoredByViewer: isAuthor(viewer),
+    // @req FR:playbook-actions-git/github-pr-get.workflow-token
+    workflowToken: !viewer && process.env.GITHUB_ACTIONS === 'true',
+    labeledBy,
     hashCommands: commands,
     latestHashCommands: latestCommands,
     authorCommentedAt,

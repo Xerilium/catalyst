@@ -355,6 +355,17 @@ describe('GitHubPRGetAction', () => {
       expect(pr.labelsRemovedAt).toEqual({ A: '2026-01-03T00:00:00Z' });
     });
 
+    // @req FR:playbook-actions-git/github-pr-get.labeled-by
+    it('reports who applied each label last', async () => {
+      github({ said: { events: [
+        { event: 'labeled', label: { name: 'A' }, actor: { login: 'old' }, created_at: '2026-01-01T00:00:00Z' },
+        { event: 'labeled', label: { name: 'A' }, actor: { login: 'new' }, created_at: '2026-01-03T00:00:00Z' },
+        { event: 'labeled', label: { name: 'B' }, actor: null, created_at: '2026-01-04T00:00:00Z' },
+      ] } });
+      const pr = (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
+      expect(pr.labeledBy).toEqual({ A: 'new', B: '' });
+    });
+
     // @req FR:playbook-actions-git/github-pr-get.ready-at
     it('reports when the PR was last marked ready for review', async () => {
       github({ said: { events: [
@@ -459,6 +470,31 @@ describe('GitHubPRGetAction', () => {
     const result = await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' });
     expect(result.code).toBe('Success');
     expect(result.value).toMatchObject({ viewer: '', authoredByViewer: false });
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.workflow-token
+  it.each([
+    ['in GitHub Actions with no signed-in user', 'true', true, true],
+    ['outside GitHub Actions', undefined, true, false],
+    ['with a signed-in user', 'true', false, false],
+  ])('reports a workflow token only %s', async (_name, actions, noUser, expected) => {
+    github();
+    const answer = gh.getMockImplementation() as (file: string, args: string[]) => string;
+    gh.mockImplementation(((file: string, args: string[]) => {
+      if (args.join(' ').startsWith('api user')) {
+        if (noUser) { throw new Error('HTTP 403'); }
+        return 'me\n';
+      }
+      return answer(file, args);
+    }) as any);
+    const saved = process.env.GITHUB_ACTIONS;
+    if (actions === undefined) { delete process.env.GITHUB_ACTIONS; } else { process.env.GITHUB_ACTIONS = actions; }
+    try {
+      const pr = (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
+      expect(pr.workflowToken).toBe(expected);
+    } finally {
+      if (saved === undefined) { delete process.env.GITHUB_ACTIONS; } else { process.env.GITHUB_ACTIONS = saved; }
+    }
   });
 
   // @req FR:playbook-actions-git/github-pr-get.checks-passed.cancelled
@@ -778,7 +814,7 @@ describe('mergeRefusal', () => {
     labels: [], assignees: [], reviews: [], checks: [{ name: 'ci', state: 'pass' }], threads: [],
     changedFiles: ['a.ts'], codeOwners: [], codeOwned: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',
     reviewDecision: '', approved: false, reviewRequired: false, pendingCodeOwners: [], checksFailed: false, checksBlocking: [], checksPassed: true, threadsUnresolved: 0, threadsAwaitingAuthor: 0,
-    viewer: 'me', authoredByViewer: true, codeOwnerApproved: true, codeOwnersConfigured: false, codeOwnedByOthers: false, changesRequested: false, hashCommands: {}, latestHashCommands: {}, authorCommentedAt: '', labelsRemovedAt: {}, readyAt: '', baseGone: false, headLongLived: false, sameRepository: true, skippedChecks: [],
+    viewer: 'me', authoredByViewer: true, workflowToken: false, labeledBy: {}, codeOwnerApproved: true, codeOwnersConfigured: false, codeOwnedByOthers: false, changesRequested: false, hashCommands: {}, latestHashCommands: {}, authorCommentedAt: '', labelsRemovedAt: {}, readyAt: '', baseGone: false, headLongLived: false, sameRepository: true, skippedChecks: [],
     checkSource: 'remote', localCiUrl: '',
     ...over,
   });

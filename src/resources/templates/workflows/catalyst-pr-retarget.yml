@@ -5,7 +5,9 @@
 # is deleted, so merged PRs are skipped.
 #
 # Requires a Node project (npm, pnpm, Yarn, or Bun lockfile) with @xerilium/catalyst as a
-# dependency. `catalyst init` copies this file to .github/workflows and never overwrites it.
+# dependency. `catalyst init` copies this file to .github/workflows only when you opt in, and never overwrites it.
+# It runs on GITHUB_TOKEN; no secret is needed. `catalyst init` sets the runner below to the one your
+# existing workflows use, else ubuntu-latest; the repository variable CATALYST_RUNS_ON overrides it.
 # @req FR:pull-request-workflow/retarget.@gh-action
 # @req FR:config-settings/github.token
 # @req FR:config-settings/github.runs-on

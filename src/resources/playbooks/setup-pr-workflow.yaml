@@ -1,7 +1,14 @@
-# @req FR:pull-request-workflow/reconcile.install
-id: setup-pr-workflow
-description: Add the Catalyst PR workflow to .github/workflows, so pull requests reconcile and Autopilot PRs merge without anyone running Catalyst.
+# @req FR:pull-request-workflow/reconcile.setup
+name: setup-pr-workflow
+description: Add the Catalyst PR workflows to .github/workflows when you opt in, so pull requests reconcile and Autopilot PRs merge without anyone running Catalyst.
 owner: Engineer
+
+# @req FR:pull-request-workflow/reconcile.setup.optin
+inputs:
+  - string: install
+    description: yes adds the workflows, no skips them, skipping the question; Default asks, and no when it can't ask
+    required: false
+    allowed: ["yes", "no"]
 
 steps:
   - name: exists
@@ -23,11 +30,21 @@ steps:
   - var: skipped
     value: "\n⚠️  Workflow: skipped. The Catalyst PR workflow needs a Node project (package.json and an npm, pnpm, Yarn, or Bun lockfile) with @xerilium/catalyst as a dependency."
 
-  # The workflow installs from the lockfile and runs Catalyst from the project's dependencies
-  # @req FR:pull-request-workflow/reconcile.install
+  # No opt-in, no workflow
+  # @req FR:pull-request-workflow/reconcile.setup.optin
+  - if: ${{ get('install') === 'no' }}
+    then:
+      - return: PullRequestWorkflowDeclined
+
+  # The workflow installs from the lockfile and runs Catalyst from the project's dependencies.
+  # A project that can't use it hears nothing unless the user asked for it.
+  # @req FR:pull-request-workflow/reconcile.setup.node
+  # @req FR:pull-request-workflow/reconcile.setup.optin.silent
   - if: ${{ !get('manifest-exists') || !(get('npm-lock') || get('pnpm-lock') || get('yarn-lock') || get('bun-lock') || get('bun-lockb')) }}
     then:
-      - display: "${{ get('skipped') }}"
+      - if: ${{ get('install') === 'yes' }}
+        then:
+          - display: "${{ get('skipped') }}"
       - return: PullRequestWorkflowSkipped
   - name: manifest
     file-read: package.json
@@ -38,33 +55,139 @@ steps:
       return Boolean({ ...pkg.dependencies, ...pkg.devDependencies }['@xerilium/catalyst']);
   - if: ${{ !get('ready') }}
     then:
-      - display: "${{ get('skipped') }}"
+      - if: ${{ get('install') === 'yes' }}
+        then:
+          - display: "${{ get('skipped') }}"
       - return: PullRequestWorkflowSkipped
 
-  # @req FR:pull-request-workflow/reconcile.install.keep
+  # Nothing left to add
+  - if: ${{ !get('install') && get('exists') && get('retarget-exists') }}
+    then:
+      - return: PullRequestWorkflowInstalled
+
+  - name: workflow-files
+    file-list:
+      path: .github/workflows
+      pattern: ["*.yml", "*.yaml"]
+      relativeTo: cwd
+      ignoreMissing: true
+
+  # Read the repository's own workflows for two things: the runner it already uses, and any
+  # workflow that already reconciles PRs.
+  # @req FR:pull-request-workflow/reconcile.setup.runner
+  # @req FR:pull-request-workflow/reconcile.setup.runner.self-hosted
+  # @req FR:pull-request-workflow/reconcile.setup.runner.literal
+  # @req FR:pull-request-workflow/reconcile.setup.optin.existing
+  - name: scan
+    script: |
+      const own = /(^|\/)catalyst-pr(-retarget)?\.ya?ml$/;
+      const hosted = /^(ubuntu|windows|macos)-[\w.-]+$/;
+      const onPr = /\bpull_request(_target)?\b/;
+      const acts = /gh pr (merge|edit|close|ready)|pulls\/\S*\/merge|enable_?auto_?merge|enablePullRequestAutoMerge|actions\/labeler|addLabels|add-labels|auto-?merge/i;
+      const named = /lifecycle|reconcil|auto-?merge|pr-?manager|retarget/i;
+      const unquote = (v) => v.trim().replace(/^['"]|['"]$/g, '');
+      const runners = [];
+      const reconcilers = [];
+      for (const file of get('workflow-files').filter((f) => !own.test(f))) {
+        let text = '';
+        try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
+        if (onPr.test(text) && (acts.test(text) || named.test(file.split('/').pop()))) {
+          reconcilers.push(file.split('/').pop());
+        }
+        const lines = text.split(/\r?\n/);
+        lines.forEach((line, i) => {
+          const m = line.match(/^\s*runs-on:\s*(.*?)\s*(#.*)?$/);
+          if (!m) { return; }
+          let labels = [];
+          if (m[1].startsWith('[')) {
+            labels = m[1].replace(/^\[|\]$/g, '').split(',').map(unquote).filter(Boolean);
+          } else if (m[1]) {
+            labels = [unquote(m[1])];
+          } else {
+            for (const next of lines.slice(i + 1)) {
+              const item = next.match(/^\s*-\s*(.+?)\s*(#.*)?$/);
+              if (!item) { break; }
+              labels.push(unquote(item[1]));
+            }
+          }
+          // An expression (a matrix value) says nothing about this repository's runner
+          if (labels.length && labels.every((l) => l && !/\$\{\{|["'{}]/.test(l))) { runners.push(labels); }
+        });
+      }
+      const custom = runners.find((l) => l.some((x) => !hosted.test(x)));
+      const pick = custom || runners[0] || ['ubuntu-latest'];
+      return {
+        runner: JSON.stringify(pick.length === 1 ? pick[0] : pick),
+        reconcilers: [...new Set(reconcilers)],
+      };
+  - var: notice
+    value: >-
+      ${{ get('scan').reconcilers.length
+      ? 'This repository already has ' + (get('scan').reconcilers.length === 1 ? 'a workflow that appears' : 'workflows that appear') + ' to reconcile PRs: ' + get('scan').reconcilers.join(', ') + '. Adding these may duplicate or conflict with ' + (get('scan').reconcilers.length === 1 ? 'it' : 'them') + '.\n\n'
+      : '' }}
+
+  # Opt in. Default no, which is also the answer when there is no terminal to ask.
+  # @req FR:pull-request-workflow/reconcile.setup.optin
+  # @req FR:pull-request-workflow/reconcile.setup.optin.unattended
+  - var: choice
+    value: "{{install}}"
+  - if: ${{ !get('install') }}
+    then:
+      - name: ask
+        checkpoint:
+          header: "Catalyst PR workflows"
+          message: "Add the Catalyst PR workflows to .github/workflows?"
+          context: |
+            {{notice}}The reconcile workflow keeps PR labels and assignees current and merges Autopilot
+            PRs that meet every gate. The retarget workflow moves PRs stacked on a closed PR. They run on
+            the repository's GITHUB_TOKEN; no secret is needed.
+          options:
+            - key: "no"
+              label: "&No, skip"
+              description: Add nothing; run catalyst init --workflow yes later to add them
+            - key: "yes"
+              label: "&Yes, add them"
+              description: Copy both workflows into .github/workflows
+          default: "no"
+      - var: choice
+        value: "{{ask.selected}}"
+  - if: ${{ get('choice') !== 'yes' }}
+    then:
+      - display: "\n○ Workflow: not added. Run `catalyst init --workflow yes` to add the Catalyst PR workflows."
+      - return: PullRequestWorkflowDeclined
+
+  # Copy with read and write until Arc adds file-copy: https://github.com/Xerilium/arc/issues/2
+  # The default runner is the repository's own runner; the CATALYST_RUNS_ON variable still overrides it.
+  # @req FR:pull-request-workflow/reconcile.setup.keep
   - if: ${{ get('exists') }}
     then:
       - display: "\n✓ Workflow: .github/workflows/catalyst-pr.yml already exists; left as is."
     else:
-      # Copy with read and write until Arc adds file-copy: https://github.com/Xerilium/arc/issues/2
       - name: template
         file-read: catalyst://templates/workflows/catalyst-pr.yml
+      - name: rendered
+        script: return get('template').split('"ubuntu-latest"').join(get('scan').runner);
       - file-write: .github/workflows/catalyst-pr.yml
-        content: "${{ get('template') }}"
+        content: "${{ get('rendered') }}"
       - display: "\n✓ Workflow: added .github/workflows/catalyst-pr.yml. Commit it to the default branch to turn it on."
 
-  # @req FR:pull-request-workflow/retarget.install
+  # @req FR:pull-request-workflow/retarget.setup
+  # @req FR:pull-request-workflow/retarget.setup.keep
   - if: ${{ get('retarget-exists') }}
     then:
       - display: "✓ Workflow: .github/workflows/catalyst-pr-retarget.yml already exists; left as is."
     else:
       - name: retarget-template
         file-read: catalyst://templates/workflows/catalyst-pr-retarget.yml
+      - name: retarget-rendered
+        script: return get('retarget-template').split('"ubuntu-latest"').join(get('scan').runner);
       - file-write: .github/workflows/catalyst-pr-retarget.yml
-        content: "${{ get('retarget-template') }}"
+        content: "${{ get('retarget-rendered') }}"
       - display: "✓ Workflow: added .github/workflows/catalyst-pr-retarget.yml."
 
+  # @req FR:pull-request-workflow/reconcile.setup.no-secret
   - display: |
-      Autopilot merges only with a CATALYST_TOKEN secret (a token for the user who opens
-      your PRs). Without it, the workflow updates labels and assignees and never merges.
-      Add it under Settings > Secrets and variables > Actions.
+      The workflows run on the repository's GITHUB_TOKEN; no secret is needed. A merge by
+      GITHUB_TOKEN starts no other workflow runs, so a push workflow on your base branch won't
+      run for an Autopilot merge. Optional: set a CATALYST_TOKEN secret (a
+      token for the user who opens your PRs) to merge as that user instead.
