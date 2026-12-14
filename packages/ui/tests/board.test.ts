@@ -35,7 +35,12 @@ describe('board logic', () => {
     const rows = [row(12, { title: 'Fix login' }), row(34, { repo: 'x/y', title: 'Other' })];
     expect(visible(rows, { ...none, search: '#12' })).toHaveLength(1);
     expect(visible(rows, { ...none, search: 'LOGIN' })).toHaveLength(1);
-    expect(visible(rows, { ...none, search: 'x/y' }).map((r) => r.number)).toEqual([34]);
+    expect(visible(rows, { ...none, search: 'y' }).map((r) => r.number)).toEqual([34]);
+    // The type prefix of a title is not searchable, and nor is the owner of a repo.
+    const t = [row(7, { title: 'docs(core): Tidy' })];
+    expect(visible(t, { ...none, search: 'docs' })).toHaveLength(0);
+    expect(visible(t, { ...none, search: 'tidy' })).toHaveLength(1);
+    expect(visible(rows, { ...none, search: 'x/' })).toHaveLength(0);
     const f = [row(5, { title: 'x' })];
     f[0]!.detail = { subject: 'Wire shell', feature: 'reactor/app' };
     expect(visible(f, { ...none, search: 'reactor/app' })).toHaveLength(1);

@@ -214,7 +214,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.sidebar.size** (P3): Sidebar MUST be 208px wide, resizable from 180 to 280px, and collapse from the View menu
   - **FR:filter.sidebar.zero** (P3): Sidebar MUST show an item with a zero count in muted color
   - **FR:filter.sidebar.chips** (P2): Page MUST show the chip bar instead while the sidebar is hidden or the window is under 1100px wide
-- **FR:filter.search** (P1): Page MUST filter by number, title, repo, feature, and subject as the owner types
+- **FR:filter.search** (P1): Page MUST filter by number, title, repo name, feature, and subject as the owner types, and MUST NOT match the type prefix of a title or the owner of a repo
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
 - **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters, the snooze, and the search
   - **FR:filter.counts.order** (P2): Chip order MUST use the unfiltered counts

@@ -48,9 +48,10 @@ export const isOpen = (open: Record<string, boolean>, id: GroupId): boolean => o
 
 const hasRepo = (s: Sel, r: QueueRow) => s.repos.length === 0 || s.repos.includes(r.repo);
 const hasMs = (s: Sel, r: QueueRow) => s.milestones.length === 0 || s.milestones.some((m) => (m === LATEST ? !!r.detail?.latest : m === msKey(r)));
+/** The type prefix of a title and the owner of a repo are not searchable, as on the PR board. */
 const hasText = (s: Sel, r: QueueRow) => {
   const q = s.search.trim().toLowerCase().replace(/^#/, '');
-  return !q || String(r.number).includes(q) || [r.title, r.repo, r.detail?.feature ?? '', r.detail?.subject ?? ''].some((x) => x.toLowerCase().includes(q));
+  return !q || String(r.number).includes(q) || [r.title.replace(/^\w+(\([^)]*\))?!?:\s*/, ''), r.detail?.subject ?? '', repoName(r.repo), baseName(r.repo), r.detail?.feature ?? ''].some((x) => x.toLowerCase().includes(q));
 };
 
 /**
