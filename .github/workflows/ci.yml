@@ -23,6 +23,14 @@ env:
   # Fixing publish.yml is separate work.
   NODE_VERSION: '22'
 
+# No `cache: pnpm` on setup-node: these jobs run on self-hosted runners whose
+# pnpm store lives outside the path `pnpm store path` reports, so the cache
+# post-step fails with "Path Validation Error" and turns the job red. The
+# runner keeps its own pnpm store between runs, so a cache adds nothing.
+#
+# pnpm/action-setup gets a per-job `dest`: its default (~/setup-pnpm) is shared
+# by jobs running at once on the same host, which then fail with ENOTEMPTY or
+# a vanished cwd while one job installs and another cleans up.
 jobs:
   # Green on main today, so this blocks the merge.
   #
@@ -39,10 +47,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -67,10 +76,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -119,10 +129,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
