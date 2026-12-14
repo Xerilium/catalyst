@@ -1,0 +1,4 @@
+# Let `pnpm install --frozen-lockfile` run without a TTY (agents, CI, the plugin
+# bootstrap). Without this, pnpm aborts with ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY
+# whenever node_modules was made by an older checkout or config and needs a purge.
+confirmModulesPurge: false
