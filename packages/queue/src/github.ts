@@ -242,6 +242,12 @@ export class GitHub {
     return out;
   }
 
+  /** Up to 20 `owner/repo` names that match `q`. One read. */
+  async searchRepos(q: string): Promise<string[]> {
+    const r = (await this.call(`https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&per_page=20`)) as { items?: { full_name?: unknown }[] };
+    return (r.items ?? []).flatMap((i) => (typeof i.full_name === 'string' ? [i.full_name] : [])).slice(0, 20);
+  }
+
   /**
    * One search through REST, 100 a page, one request at a time. Basic facts only.
    * @req FR:reactor/github-connection/read.light
