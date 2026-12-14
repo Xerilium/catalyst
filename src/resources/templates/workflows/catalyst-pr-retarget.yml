@@ -1,13 +1,17 @@
-# Catalyst PR Retarget: when a PR closes without merging, moves the open PRs stacked on it
-# onto its base branch, with one comment on each. Never touches PRs stacked on a long-lived
-# branch (the default branch, or one listed in `pull-requests.long-lived-branches` in
-# .xe/config/catalyst.json). GitHub already retargets stacked PRs when a merged PR's branch
-# is deleted, so merged PRs are skipped.
+# Catalyst PR Retarget: When a PR closes without a merge, this workflow moves the open PRs stacked
+# on it onto its base branch, and comments once on each. It never moves a PR stacked on a
+# long-lived branch: the default branch, or a branch in `pull-requests.long-lived-branches` in
+# .xe/config/catalyst.json. When a merged PR's branch is deleted, GitHub moves the stacked PRs, so
+# this workflow skips merged PRs.
 #
-# Requires a Node project (npm, pnpm, Yarn, or Bun lockfile) with @xerilium/catalyst as a
-# dependency. `catalyst init` copies this file to .github/workflows only when you opt in, and never overwrites it.
-# It runs on GITHUB_TOKEN; no secret is needed. `catalyst init` sets the runner below to the one your
-# existing workflows use, else ubuntu-latest; the repository variable CATALYST_RUNS_ON overrides it.
+# Requirements: A Node project (npm, pnpm, Yarn, or Bun lockfile) with @xerilium/catalyst as a
+# dependency. `catalyst init` copies this file to .github/workflows only when you choose it, and
+# never overwrites it.
+#
+# Token: The workflow runs on GITHUB_TOKEN. No secret is necessary.
+#
+# Runner: `catalyst init` sets the runner below to the runner your workflows use most, else
+# ubuntu-latest. The repository variable CATALYST_RUNS_ON overrides it.
 # @req FR:pull-request-workflow/retarget.@gh-action
 # @req FR:config-settings/github.token
 # @req FR:config-settings/github.runs-on

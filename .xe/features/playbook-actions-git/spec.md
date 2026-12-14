@@ -528,8 +528,8 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `threadsAwaitingAuthor` (int) — Per FR:github-pr-get.awaiting-author
   - `viewer` (string) — Signed-in GitHub user login; empty per FR:github-pr-get.viewer
   - `authoredByViewer` (bool) — The signed-in user authored the PR, ignoring case
-  - `workflowToken` (bool) — The run is in GitHub Actions and the token has no signed-in user; per FR:github-pr-get.workflow-token
-  - `labeledBy` (Record<string, string>) — Login of whoever applied each label last, by label name; per FR:github-pr-get.labeled-by
+  - `workflowToken` (bool) — Per FR:github-pr-get.workflow-token
+  - `labeledBy` (Record<string, string>) — Per FR:github-pr-get.labeled-by; label name to login
   - `hashCommands` (Record<string, Record<string, { `url` (string), `at` (string) }>>) — Per FR:github-pr-get.hash-commands; lowercase hashtag without `#`, then user login, to the latest comment that holds it
   - `latestHashCommands` (Record<string, { `user` (string), `url` (string), `at` (string) }>) — Per FR:github-pr-get.hash-commands.latest; lowercase hashtag without `#` to the latest comment from anyone that holds it
   - `authorCommentedAt` (string) — Per FR:github-pr-get.author-commented; empty when the author hasn't commented

@@ -723,19 +723,19 @@ describe("pr command (reconcile)", () => {
       const asWorkflow = { ...ready, noViewer: true, labeledBy: { [AUTOPILOT]: "me" } };
       beforeEach(() => { process.env.GITHUB_ACTIONS = "true"; });
 
-      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
       it.each([["the author", "Me"], ["the workflow", "github-actions[bot]"]])("merges a PR whose Autopilot label %s applied", async (_who, login) => {
         await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: login } });
         expect(merged()).toHaveLength(1);
       });
 
-      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
       it("holds a PR whose Autopilot label someone else applied", async () => {
         await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "triager" } });
         expect(merged()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
       it("holds a PR with no record of who applied the Autopilot label", async () => {
         await reconcile({ ...asWorkflow, labeledBy: {} });
         expect(merged()).toEqual([]);
@@ -754,7 +754,7 @@ describe("pr command (reconcile)", () => {
         expect(merged()).toEqual([]);
       });
 
-      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
       it("names the reason in the hold", async () => {
         github({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "triager" } });
         const result = await run(AUTOPILOT_PLAYBOOK);

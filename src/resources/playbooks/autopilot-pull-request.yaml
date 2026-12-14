@@ -38,6 +38,7 @@ steps:
   # applied last.
   # @req FR:pull-request-workflow/autopilot.merge.identity
   # @req FR:pull-request-workflow/autopilot.merge.identity.workflow
+  # @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
   - var: merge-identity
     value: >-
       ${{ get('pr').authoredByViewer

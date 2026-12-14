@@ -1,5 +1,5 @@
 /**
- * The PR workflow install: opt in only, on the repository's own runner, with no secret to create.
+ * The Catalyst GitHub workflow setup: opt in only, on the repository's own runner, with no secret to create.
  * Runs the real playbook with a prompter that records each question.
  */
 
@@ -13,16 +13,21 @@ import { StatePersistence } from "../../../src/playbooks/persistence/state-persi
 import type { CheckpointPrompter, CheckpointPromptConfig, CheckpointResponse } from "../../../src/playbooks/engine/checkpoint-prompter";
 
 const ROOT = path.resolve(__dirname, "../../..");
-const SETUP = path.join(ROOT, "src/resources/playbooks/setup-pr-workflow.yaml");
+const SETUP = path.join(ROOT, "src/resources/playbooks/setup-github-workflows.yaml");
 const WF = ".github/workflows/catalyst-pr.yml";
 const RT = ".github/workflows/catalyst-pr-retarget.yml";
 
 class Prompter implements CheckpointPrompter {
   asked: CheckpointPromptConfig[] = [];
-  constructor(private answer?: string) {}
+  constructor(private answers: (string | string[])[] = []) {}
   async prompt(config: CheckpointPromptConfig): Promise<CheckpointResponse> {
     this.asked.push(config);
-    const key = this.answer ?? config.defaultKey ?? config.options[0].key;
+    const answer = this.answers[this.asked.length - 1];
+    if (config.multiSelect) {
+      const keys = answer ?? (config.defaultKey ?? "").split(",").filter(Boolean);
+      return { selected: keys, value: keys, hasTextInput: false };
+    }
+    const key = (answer as string | undefined) ?? config.defaultKey ?? config.options[0].key;
     return { selected: key, value: key, hasTextInput: false };
   }
 }
@@ -43,7 +48,7 @@ const npmProject = () => {
 
 beforeEach(() => {
   PlaybookProvider.resetInstance();
-  dir = mkdtempSync(path.join(tmpdir(), "setup-pr-workflow-"));
+  dir = mkdtempSync(path.join(tmpdir(), "setup-github-workflows-"));
   fs.mkdirSync(path.join(dir, "node_modules/@xerilium/catalyst"), { recursive: true });
   for (const name of ["playbooks", "templates"]) {
     fs.symlinkSync(path.join(ROOT, "src/resources", name), path.join(dir, "node_modules/@xerilium/catalyst", name));
@@ -57,54 +62,79 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function setup(inputs: Record<string, unknown> = {}, answer?: string) {
-  const prompter = new Prompter(answer);
+async function setup(inputs: Record<string, unknown> = {}, answers: (string | string[])[] = []) {
+  const prompter = new Prompter(answers);
   const log = jest.spyOn(console, "log").mockImplementation(() => {});
   try {
     const playbook = await PlaybookProvider.getInstance().loadPlaybook(SETUP);
     const result = await new Engine(undefined, new StatePersistence(path.join(dir, ".xe/runs")), undefined, undefined, prompter).run(playbook, inputs);
-    if (result.status !== "completed") { throw new Error(JSON.stringify(result.error ?? result)); }
-    return { asked: prompter.asked, said: log.mock.calls.map((c) => String(c[0])).join("\n") };
+    return { asked: prompter.asked, said: log.mock.calls.map((c) => String(c[0])).join("\n"), result };
   } finally {
     log.mockRestore();
   }
 }
 
-describe("setup-pr-workflow", () => {
-  // @req FR:pull-request-workflow/reconcile.setup.optin
-  // @req FR:pull-request-workflow/reconcile.setup.optin.unattended
+describe("setup-github-workflows", () => {
+  // @req FR:cli-init/workflows.prompt
   it("asks, and adds nothing when the answer is the default", async () => {
     npmProject();
     const { asked, said } = await setup();
     expect(asked).toHaveLength(1);
-    expect(asked[0].defaultKey).toBe("no");
+    expect(asked[0].defaultKey).toBe("none");
+    expect(asked[0].options.map((o) => o.key)).toEqual(["all", "choose", "none"]);
     expect(exists(WF)).toBe(false);
     expect(exists(RT)).toBe(false);
-    expect(said).toContain("catalyst init --workflow yes");
+    expect(said).toContain("catalyst init --workflows all");
   });
 
-  // @req FR:pull-request-workflow/reconcile.setup
-  // @req FR:pull-request-workflow/retarget.setup
-  it("adds both workflows when the user says yes", async () => {
+  // @req FR:cli-init/workflows.prompt
+  // @req FR:cli-init/workflows.catalog
+  it("adds every workflow when the user picks all", async () => {
     npmProject();
-    const { asked } = await setup({}, "yes");
+    const { asked } = await setup({}, ["all"]);
     expect(asked).toHaveLength(1);
     expect(read(WF)).toContain("name: Catalyst PR");
     expect(read(RT)).toContain("name: Catalyst PR Retarget");
   });
 
-  // @req FR:pull-request-workflow/reconcile.setup.optin
-  it("adds the workflows without asking for workflow=yes, and nothing at all for workflow=no", async () => {
+  // @req FR:cli-init/workflows.prompt.choose
+  it("lists each workflow, all selected, and adds only the ones the user keeps", async () => {
     npmProject();
-    expect((await setup({ install: "no" })).asked).toHaveLength(0);
+    const { asked } = await setup({}, ["choose", ["pr-retarget"]]);
+    expect(asked).toHaveLength(2);
+    expect(asked[1].multiSelect).toBe(true);
+    expect(asked[1].options.map((o) => o.key)).toEqual(["pr", "pr-retarget"]);
+    expect(asked[1].defaultKey).toBe("pr,pr-retarget");
     expect(exists(WF)).toBe(false);
-    expect((await setup({ install: "yes" })).asked).toHaveLength(0);
-    expect(exists(WF)).toBe(true);
     expect(exists(RT)).toBe(true);
   });
 
-  // @req FR:pull-request-workflow/reconcile.setup.optin.existing
-  it("names an existing PR-reconciling workflow in the question", async () => {
+  // @req FR:cli-init/workflows.parameter
+  it.each([
+    ["none", false, false],
+    ["all", true, true],
+    ["pr", true, false],
+    ["pr-retarget", false, true],
+    ["pr, pr-retarget", true, true],
+  ])("adds the workflows for workflows=%s without asking", async (workflows, pr, retarget) => {
+    npmProject();
+    expect((await setup({ workflows })).asked).toHaveLength(0);
+    expect(exists(WF)).toBe(pr);
+    expect(exists(RT)).toBe(retarget);
+  });
+
+  // @req FR:cli-init/workflows.parameter.unknown
+  it("fails on an unknown workflow key and names the valid keys", async () => {
+    npmProject();
+    const { result } = await setup({ workflows: "pr,deploy" });
+    expect(result.status).toBe("failed");
+    expect(JSON.stringify(result.error)).toContain("Unknown workflow: deploy");
+    expect(JSON.stringify(result.error)).toContain("pr-retarget");
+    expect(exists(WF)).toBe(false);
+  });
+
+  // @req FR:cli-init/workflows.prompt.existing
+  it("names an existing PR-managing workflow in the question", async () => {
     npmProject();
     write(".github/workflows/pr-lifecycle.yml", "name: PR Lifecycle\non:\n  pull_request_target:\n");
     write(".github/workflows/ci.yml", "name: CI\non:\n  pull_request:\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n");
@@ -113,15 +143,15 @@ describe("setup-pr-workflow", () => {
     expect(asked[0].context).not.toContain("ci.yml");
   });
 
-  // @req FR:pull-request-workflow/reconcile.setup.optin.existing
-  it("names no workflow when none reconciles PRs", async () => {
+  // @req FR:cli-init/workflows.prompt.existing
+  it("names no workflow when none manages PRs", async () => {
     npmProject();
     write(".github/workflows/ci.yml", "name: CI\non:\n  pull_request:\njobs:\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n");
     expect((await setup()).asked[0].context).not.toContain("already has");
   });
 
-  // @req FR:pull-request-workflow/reconcile.setup.optin.silent
-  // @req FR:pull-request-workflow/reconcile.setup.node
+  // @req FR:cli-init/workflows.node
+  // @req FR:cli-init/workflows.node.silent
   it.each([
     ["has no package.json", () => undefined],
     ["has no lockfile", () => write("package.json", JSON.stringify({ dependencies: { "@xerilium/catalyst": "^0.4.0" } }))],
@@ -134,88 +164,93 @@ describe("setup-pr-workflow", () => {
     expect(exists(WF)).toBe(false);
   });
 
-  // @req FR:pull-request-workflow/reconcile.setup.node
-  it("says why it skipped when the user asked for the workflows in a project that can't use them", async () => {
-    expect((await setup({ install: "yes" })).said).toContain("Workflow: skipped");
+  // @req FR:cli-init/workflows.node.reason
+  it("says why it skipped when the user asked for workflows in a project that can't use them", async () => {
+    expect((await setup({ workflows: "all" })).said).toContain("Workflows: skipped");
     expect(exists(WF)).toBe(false);
   });
 
-  // @req FR:pull-request-workflow/reconcile.setup.keep
-  // @req FR:pull-request-workflow/retarget.setup.keep
-  it("keeps workflow files that exist, and asks nothing when both do", async () => {
+  // @req FR:cli-init/workflows.keep
+  // @req FR:cli-init/workflows.prompt.missing
+  it("keeps workflow files that exist, offers only the missing ones, and asks nothing when all exist", async () => {
     npmProject();
     write(WF, "name: Mine\n");
+    const { asked } = await setup({}, ["choose"]);
+    expect(asked[1].options.map((o) => o.key)).toEqual(["pr-retarget"]);
     write(RT, "name: Mine too\n");
     expect((await setup()).asked).toHaveLength(0);
-    await setup({ install: "yes" });
+    await setup({ workflows: "all" });
     expect(read(WF)).toBe("name: Mine\n");
     expect(read(RT)).toBe("name: Mine too\n");
   });
 
   describe("runner", () => {
     const runsOn = (file: string) => /runs-on: \$\{\{ fromJSON\(vars\.CATALYST_RUNS_ON \|\| '(.*)'\) \}\}/.exec(read(file))![1];
-    const ci = (runner: string) => write(".github/workflows/ci.yml", `name: CI\non: push\njobs:\n  b:\n    ${runner}\n    steps:\n      - run: x\n`);
+    const ci = (runner: string, name = "ci") => write(`.github/workflows/${name}.yml`, `name: CI\non: push\njobs:\n  b:\n    ${runner}\n    steps:\n      - run: x\n`);
 
-    // @req FR:pull-request-workflow/reconcile.setup.runner
+    // @req FR:cli-init/workflows.runner
     it("defaults to ubuntu-latest when no workflow names a runner", async () => {
       npmProject();
-      await setup({ install: "yes" });
+      await setup({ workflows: "all" });
       expect(runsOn(WF)).toBe('"ubuntu-latest"');
       expect(runsOn(RT)).toBe('"ubuntu-latest"');
     });
 
-    // @req FR:pull-request-workflow/reconcile.setup.runner.self-hosted
+    // @req FR:cli-init/workflows.runner
     it.each([
       ["a flow list", "runs-on: [self-hosted, linux]", '["self-hosted","linux"]'],
       ["a block list", "runs-on:\n      - self-hosted\n      - x64", '["self-hosted","x64"]'],
       ["a custom label", "runs-on: 'my-runners'  # ours", '"my-runners"'],
-    ])("uses a self-hosted runner from %s", async (_name, line, expected) => {
+      ["a GitHub-hosted label", "runs-on: windows-latest", '"windows-latest"'],
+    ])("uses the runner every workflow uses, from %s", async (_name, line, expected) => {
       npmProject();
       ci(line);
-      await setup({ install: "yes" });
+      await setup({ workflows: "all" });
       expect(runsOn(WF)).toBe(expected);
       expect(runsOn(RT)).toBe(expected);
     });
 
-    // @req FR:pull-request-workflow/reconcile.setup.runner
-    it("uses another GitHub-hosted runner an existing workflow uses", async () => {
+    // @req FR:cli-init/workflows.runner
+    it("uses the runner the workflows use most", async () => {
       npmProject();
-      ci("runs-on: windows-latest");
-      await setup({ install: "yes" });
+      ci("runs-on: [self-hosted]", "a");
+      ci("runs-on: windows-latest", "b");
+      ci("runs-on: windows-latest", "c");
+      await setup({ workflows: "all" });
       expect(runsOn(WF)).toBe('"windows-latest"');
     });
 
-    // @req FR:pull-request-workflow/reconcile.setup.runner.self-hosted
-    it("prefers a self-hosted runner over a GitHub-hosted one", async () => {
+    // @req FR:cli-init/workflows.runner
+    it("uses ubuntu-latest when no runner is used most", async () => {
       npmProject();
-      write(".github/workflows/a.yml", "on: push\njobs:\n  b:\n    runs-on: ubuntu-latest\n");
-      write(".github/workflows/b.yml", "on: push\njobs:\n  b:\n    runs-on: [self-hosted]\n");
-      await setup({ install: "yes" });
-      expect(runsOn(WF)).toBe('"self-hosted"');
-    });
-
-    // @req FR:pull-request-workflow/reconcile.setup.runner.literal
-    it("ignores a runner given by an expression", async () => {
-      npmProject();
-      ci("runs-on: ${{ matrix.os }}");
-      await setup({ install: "yes" });
+      ci("runs-on: [self-hosted]", "a");
+      ci("runs-on: windows-latest", "b");
+      await setup({ workflows: "all" });
       expect(runsOn(WF)).toBe('"ubuntu-latest"');
     });
 
-    // @req FR:pull-request-workflow/reconcile.setup.runner
+    // @req FR:cli-init/workflows.runner.literal
+    it("ignores a runner given by an expression", async () => {
+      npmProject();
+      ci("runs-on: ${{ matrix.os }}");
+      await setup({ workflows: "all" });
+      expect(runsOn(WF)).toBe('"ubuntu-latest"');
+    });
+
+    // @req FR:cli-init/workflows.runner.own
     it("ignores the Catalyst workflows' own runner", async () => {
       npmProject();
       write(WF, "on: push\njobs:\n  b:\n    runs-on: [self-hosted]\n");
-      await setup({ install: "yes" });
+      await setup({ workflows: "all" });
       expect(runsOn(RT)).toBe('"ubuntu-latest"');
     });
   });
 
-  // @req FR:pull-request-workflow/reconcile.setup.no-secret
-  it("tells the user no secret is needed", async () => {
+  // @req FR:cli-init/workflows.no-secret
+  it("tells the user no secret is necessary", async () => {
     npmProject();
-    const { said } = await setup({ install: "yes" });
-    expect(said).toContain("no secret is needed");
+    const { said } = await setup({ workflows: "all" });
+    expect(said).toContain("No secret is necessary");
     expect(said).not.toMatch(/Add it under/);
   });
 });
