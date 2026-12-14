@@ -39,8 +39,8 @@ describe('pr.title', () => {
   );
 
   // @req FR:cli-check/pr-title.scope
-  it('flags a scope that is not a feature ID (PR 396 and PR 394 cases)', () => {
-    expect(texts('fix(e2e-gate): Do not crash planning')).toEqual(['scope "e2e-gate" is not a feature ID']);
+  it('flags a scope that is not a feature ID (PR 394 case)', () => {
+    expect(texts('fix(unknown-area): Do not crash planning')).toEqual(['scope "unknown-area" is not a feature ID']);
     expect(texts('fix(devops-build): Drop the pnpm cache')).toEqual(['scope "devops-build" is not a feature ID']);
   });
 
@@ -124,13 +124,13 @@ describe('runChecks with a pull request', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-pr-run-'));
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const pr: Document = { path: 'pull-request', content: 'fix(e2e-gate): Do not crash', features: ['cli-check'] };
+  const pr: Document = { path: 'pull-request', content: 'fix(unknown-area): Do not crash', features: ['cli-check'] };
 
   // @req FR:cli-check/pr-title.output
   it('reports the finding against pull-request at line 1 with the default warning severity', async () => {
     const { findings } = await runChecks({ root: dir, patterns: ['pr.*'], loadPullRequest: () => pr });
     expect(findings).toEqual([
-      { file: 'pull-request', line: 1, rule: 'pr.title', severity: 'warning', text: 'scope "e2e-gate" is not a feature ID' },
+      { file: 'pull-request', line: 1, rule: 'pr.title', severity: 'warning', text: 'scope "unknown-area" is not a feature ID' },
     ]);
   });
 
