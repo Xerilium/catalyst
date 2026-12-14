@@ -38,7 +38,13 @@ Project Maintainer needs to mark what should happen to a PR so that the board sh
   - `live`: move the PR to Needs live test until cleared; the PR waits in Pending AI action until a server runs
   - `refresh`: the row is stale; AI re-verifies the PR live, fixes its group and data, and clears the action
   - `assist`: AI does whatever the row needs from the owner, or hands it to a subagent, and clears the action
+  - `blocker`, `priority`, `stretch`: AI adds the release label and moves the PR to the latest release milestone; the PR waits in Pending AI action until done
   - **FR:set.kinds.focus** (P2): Host MUST refuse `autopilot` for a PR in a `queue.focus` repo
+  - **FR:set.kinds.release** (P2): Host MUST refuse `blocker`, `priority`, and `stretch` for a PR outside a `queue.release-repos` repo
+    > - @req FR:reactor/queue/policy.release
+  - **FR:set.kinds.release.label** (P2): AI MUST add the label `Release: Blocker ⛔`, `Release: Priority ⭐`, or `Release: Stretch 🍒` for the set action
+  - **FR:set.kinds.release.milestone** (P2): AI MUST set the PR milestone to the nearest open version milestone of the repo
+  - **FR:set.kinds.text** (P3): Host MUST give each kind a one-line description, such as `Done: I did it, refresh the row`
   - **FR:set.kinds.snooze** (P1): Host MUST expire a snooze at its `until` time, with no owner step
 - **FR:set.store** (P1): Host MUST save every action to a file in the user's Catalyst folder
   - **FR:set.store.atomic** (P2): Host MUST write the file atomically
@@ -50,6 +56,7 @@ Project Maintainer needs to leave a note on a PR so that AI acts on it as an ins
 
 - **FR:comment.@http** (P1): Interface: `PUT` and `DELETE` on `/api/comments/{owner}/{repo}/{number}`
 - **FR:comment.input** (P1): Comment (@req FR:$pr-comment) — one per PR
+- **FR:comment.coexist** (P2): Host MUST keep a comment and an action on one PR together
 - **FR:comment.pending** (P1): Host MUST report a PR with a comment as having an action pending
 - **FR:comment.edit** (P2): Host MUST replace the comment on a second `PUT` and remove it on `DELETE`
 - **FR:comment.instruction** (P1): AI MUST treat the comment text as an instruction and clear it when done
@@ -65,6 +72,8 @@ Project Maintainer needs to say "run actions" once so that AI does every saved a
 - **FR:run.execute** (P1): Host MUST run each action with the Catalyst CLI in that PR's own repo checkout
   > - @req FR:cli-pr-actions/run.@cli
 - **FR:run.checkout** (P2): Host MUST find a PR's checkout at `queue.checkouts/{repo name}`, default `~/dev`, and fail that action when the folder is missing
+- **FR:run.auto** (P2): Host MUST run a saved action as soon as the owner sets it, except `approve` and `autopilot`
+  - `approve` and `autopilot` wait for the go of `FR:run.list`
 - **FR:run.manual** (P2): Host MUST keep `refresh` and `assist` actions, and comments, for the AI to process, and report their keys as skipped
 - **FR:run.clear** (P1): Host MUST clear an action only after its command succeeds
 - **FR:run.report** (P2): Host MUST keep a failed action and show the failure beside it
