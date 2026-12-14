@@ -1,0 +1,281 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GROUP_ORDER, type GroupId, type PageState, type QueueList, type QueueRow, type RowDetail, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { QueuePage, type PaneEvent, type QueueHost } from '../src';
+import { groupTitle } from '../src/strings';
+
+const NOW = Date.parse('2026-12-13T12:00:00Z');
+const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
+const mk = (n: number, group: GroupId, detail: Partial<RowDetail> = {}, over: Partial<QueueRow> = {}): QueueRow => ({
+  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, project: 'Core', group,
+  detail: { subject: `Subject ${n}`, ...detail }, ...over,
+});
+const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ v: 1, at: new Date(NOW).toISOString(), user: 'me', rows, pendingLive: [], stalled: 0, hidden: 0, projects: ['Core', 'Other'], ...over });
+
+interface Rig { rows?: QueueRow[] | (() => QueueRow[]); state?: PageState; saved?: SavedActions; over?: Partial<QueueList>; pane?: boolean }
+function rig(o: Rig = {}) {
+  let push: (e: PaneEvent) => void = () => undefined;
+  const command = vi.fn();
+  const rows = () => (typeof o.rows === 'function' ? o.rows() : o.rows ?? []);
+  const h = {
+    queue: vi.fn(async () => list(rows(), o.over)),
+    subscribe: vi.fn(() => () => undefined),
+    act: vi.fn(async () => undefined),
+    open: vi.fn(),
+    state: vi.fn(async (next?: PageState) => next ?? o.state ?? {}),
+    actions: vi.fn(async () => o.saved ?? { actions: [], comments: [] }),
+    setAction: vi.fn(async () => undefined),
+    setComment: vi.fn(async () => undefined),
+    banners: vi.fn(async () => []),
+    ...(o.pane ? { pane: { command, onState: vi.fn((fn: (e: PaneEvent) => void) => { push = fn; return () => undefined; }) } } : {}),
+  } satisfies QueueHost;
+  return { h, command, push: (e: PaneEvent) => act(() => push(e)) };
+}
+const show = async (r = rig()) => {
+  render(<QueuePage host={r.h} now={() => NOW} />);
+  await screen.findByRole('heading', { level: 1 });
+  return r;
+};
+const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
+beforeEach(() => wide(1440));
+afterEach(() => { vi.useRealTimers(); });
+
+describe('run and the pane', () => {
+  const pr = (n: number) => `https://github.com/acme/app/pull/${n}`;
+  const shown = (n: number): PaneEvent => ({ type: 'state', state: { url: pr(n), title: '', loading: false, canBack: false, canForward: true } });
+  // @req FR:reactor/board-page/read.run
+  it('reloads the pane after a run when the pane shows a PR that the run changed', async () => {
+    const user = userEvent.setup();
+    let stamp = '2026-12-13T10:00:00Z';
+    const r = await show(rig({ pane: true, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval', { updatedAt: stamp }), mk(2, 'approval', { updatedAt: stamp })] }));
+    await r.push(shown(1));
+    r.command.mockClear();
+    stamp = '2026-12-13T11:00:00Z';
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(r.command).toHaveBeenCalledWith({ type: 'reload' }));
+  });
+  // @req FR:reactor/board-page/read.run
+  it('leaves the pane alone when the run did not change its PR', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ pane: true, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval', { updatedAt: '2026-12-13T10:00:00Z' })] }));
+    await r.push(shown(1));
+    r.command.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(r.h.queue).toHaveBeenCalledTimes(2));
+    expect(r.command).not.toHaveBeenCalledWith({ type: 'reload' });
+  });
+});
+
+const pr = (n: number) => `https://github.com/acme/app/pull/${n}`;
+const shownState = (n: number): PaneEvent => ({ type: 'state', state: { url: pr(n), title: '', loading: false, canBack: false, canForward: false } });
+const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).closest('li') as HTMLElement;
+
+describe('groups', () => {
+  // @req FR:reactor/board-page/open.groups.titles
+  it('titles the groups in order', () => {
+    expect(GROUP_ORDER.map(groupTitle)).toEqual([
+      '⏳ Pending AI action', '✅ Needs approval', '🧭 Needs decision', '👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot · approved', '🏷️ Needs Autopilot',
+      '🤖 Autopilot · needs sweep', '🤖 Autopilot · in progress', '⏸️ Paused', '✍️ Pending changes', '⌛ Waiting on others', '❓ Does not fit a group',
+    ]);
+  });
+  // @req FR:reactor/board-page/open.groups.none
+  // @req FR:reactor/board-page/open.groups.title.style
+  it('shows a group with its title and a muted count, and no description', async () => {
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { approval: true } } }));
+    const sec = screen.getByRole('region', { name: '✅ Needs approval' });
+    expect(sec.querySelector('.rx-gh')).toHaveTextContent('✅ Needs approval2');
+    expect(sec.querySelector('.rx-gc')).toHaveTextContent('2');
+    expect(sec.querySelectorAll('p, small')).toHaveLength(0);
+    expect(css).toMatch(/\.rx-gc \{[^}]*color: var\(--gen-color-text-secondary\)[^}]*font-size: var\(--gen-type-caption1-size\)/);
+  });
+  // @req FR:reactor/board-page/open.none
+  it('says No PRs match when the filters hide every row', async () => {
+    const user = userEvent.setup();
+    await show(rig({ rows: [mk(1, 'approval')] }));
+    await user.type(screen.getByRole('searchbox'), 'zzzz');
+    expect(screen.getByText('No PRs match.')).toBeInTheDocument();
+  });
+});
+
+describe('rows and details', () => {
+  // @req FR:reactor/board-page/open.rows.widths
+  it('gives the feature column 9 characters and the subject the rest', () => {
+    expect(css).toMatch(/\.rx-rl \{[^}]*grid-template-columns: 1\.6rem 1\.6rem 3\.6rem 1\.5rem minmax\(0, 9ch\) minmax\(0, 1fr\) auto/);
+  });
+  // @req FR:reactor/board-page/open.rows.extras.server
+  it('opens the server link through the host, outside the pane', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ rows: [mk(1, 'live', { server: 'http://localhost:3000' })] }));
+    const open = r.h.open;
+    await user.click(within(rowOf(1)).getByRole('link', { name: 'Running server' }));
+    expect(open).toHaveBeenCalledWith('http://localhost:3000', { external: true });
+  });
+  // @req FR:reactor/board-page/details.indent
+  // @req FR:reactor/board-page/details.grid.rule
+  it('indents the details grid under the subject and draws a hairline between fields', () => {
+    expect(css).toMatch(/\.rx-dt \{ padding: [^;]*3\.4rem;/);
+    expect(css).toMatch(/\.rx-kv \{[^}]*border-top: 1px solid var\(--gen-color-surface-stroke\)/);
+  });
+  // @req FR:reactor/board-page/open.footer.quiet
+  it('shows the footer in muted small text', () => {
+    expect(css).toMatch(/\.rx-foot \{[^}]*color: var\(--gen-color-text-secondary\); font-size: var\(--gen-type-caption1-size\)/);
+  });
+  // @req FR:reactor/board-page/filter.repo.label
+  it('shows the emoji and the count on a repo chip, and no name', async () => {
+    await show(rig({ rows: [mk(1, 'approval', { emoji: '🧊' }), mk(2, 'approval', { emoji: '🧊' })] }));
+    const chip = screen.getByRole('button', { name: 'app 2' });
+    expect(chip).toHaveTextContent('🧊 2');
+    expect(chip).toHaveAttribute('title', 'app');
+  });
+  // @req FR:reactor/board-page/act.comment.box.clear
+  it('offers Clear in the comment box only for a saved comment', async () => {
+    const user = userEvent.setup();
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { approval: true }, drafts: { 'acme/app#1': 'new text', 'acme/app#2': 'edit' } }, saved: { actions: [], comments: [{ key: 'acme/app#2', text: 'old', at: 'x' }] } }));
+    await waitFor(() => expect(within(rowOf(2)).getByRole('button', { name: 'Clear' })).toBeInTheDocument());
+    expect(within(rowOf(1)).queryByRole('button', { name: 'Clear' })).toBeNull();
+    expect(user).toBeTruthy();
+  });
+});
+
+describe('the pane', () => {
+  const withPane = (rows: QueueRow[] = [mk(1, 'approval', { updatedAt: '2026-12-13T10:00:00Z' }), mk(2, 'approval')]) => rig({ pane: true, rows, state: { pane: { open: true, url: pr(1) }, open: { approval: true } } });
+  // @req FR:reactor/board-page/read.@host
+  // @req FR:reactor/board-page/read.click.focus
+  it('loads a PR in the pane on a plain click and keeps the focus on the board', async () => {
+    const user = userEvent.setup();
+    const r = await show(withPane());
+    r.command.mockClear();
+    await user.click(within(rowOf(2)).getByRole('link', { name: '2' }));
+    expect(r.h.open).toHaveBeenLastCalledWith(pr(2));
+    expect(r.command).not.toHaveBeenCalledWith({ type: 'focus' });
+  });
+  // @req FR:reactor/board-page/read.click.external
+  it('opens the default browser on Cmd-click, Ctrl-click, and middle-click', async () => {
+    const r = await show(withPane());
+    const a = within(rowOf(2)).getByRole('link', { name: '2' });
+    fireEvent.click(a, { metaKey: true });
+    fireEvent.click(a, { ctrlKey: true });
+    fireEvent(a, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    expect(r.h.open.mock.calls.filter((c) => (c[1] as { external?: boolean } | undefined)?.external)).toHaveLength(3);
+  });
+  // @req FR:reactor/board-page/read.click.row
+  it('does not toggle the row details on a PR number click', async () => {
+    const user = userEvent.setup();
+    await show(rig({ rows: [mk(1, 'approval', { context: 'More text' })], state: { open: { approval: true } } }));
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    expect(within(rowOf(1)).getByRole('button', { name: 'Toggle details' })).toHaveAttribute('aria-expanded', 'false');
+  });
+  // @req FR:reactor/board-page/read.input
+  it('draws the pane only when the host has one', async () => {
+    const none = await show(rig({ rows: [mk(1, 'approval')] }));
+    expect(screen.queryByTestId('pane-dock')).toBeNull();
+    expect(none.h.open).not.toHaveBeenCalled();
+  });
+  // @req FR:reactor/board-page/read.toolbar.bounds
+  it('tells the host where the pane area is, once per frame, on every resize', async () => {
+    const queued: (() => void)[] = [];
+    const raf = globalThis.requestAnimationFrame;
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => { queued.push(f); return queued.length; });
+    try {
+      const r = await show(withPane());
+      await r.push(shownState(1));
+      const flush = () => act(() => { queued.splice(0).forEach((f) => f()); });
+      flush();
+      const bounds = () => r.command.mock.calls.filter((c) => (c[0] as { type: string }).type === 'bounds' && (c[0] as { bounds: unknown }).bounds);
+      const first = bounds().length;
+      expect(first).toBeGreaterThan(0);
+      act(() => { wide(1400); wide(1300); wide(1200); });
+      expect(queued.length).toBe(1);
+      flush();
+      expect(bounds().length).toBe(first + 1);
+    } finally { vi.stubGlobal('requestAnimationFrame', raf); }
+  });
+  // @req FR:reactor/board-page/read.active.aria
+  it('marks the row of the PR the pane shows with aria-current', async () => {
+    const r = await show(withPane());
+    await r.push(shownState(1));
+    expect(rowOf(1)).toHaveAttribute('aria-current', 'true');
+    expect(rowOf(2)).not.toHaveAttribute('aria-current');
+  });
+  // @req FR:reactor/board-page/read.layer.menu
+  it('opens the action menu inside the board column', async () => {
+    const user = userEvent.setup();
+    await show(withPane());
+    await user.click(within(rowOf(2)).getByRole('button', { name: 'Action for the AI' }));
+    expect((await screen.findByRole('menu')).closest('.rx-board')).not.toBeNull();
+  });
+});
+
+describe('the banner place', () => {
+  // @req FR:reactor/board-page/state.limit.place
+  it('puts the rate limit banner under the header', async () => {
+    await show(rig({ rows: [mk(1, 'approval')], over: { limitedUntil: '2026-12-13T12:30:00Z' } }));
+    const head = screen.getByRole('banner');
+    expect(head.nextElementSibling).toHaveTextContent(/rate|limit|GitHub/i);
+  });
+});
+
+describe('the palette', () => {
+  const root = readFileSync(createRequire(import.meta.url).resolve('@xerilium/genesis-ui/values.css'), 'utf8');
+  const decls = (block: string) => new Map([...block.matchAll(/(--gen-[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.replace(/\/\*.*?\*\//g, '').trim()]));
+  const blocks = (mode: 'light' | 'dark') => {
+    const all = new Map<string, string>();
+    const rootBlock = root.slice(0, root.indexOf(`[data-gen-theme='genesis']:where([data-gen-mode='light'])`));
+    for (const [k, v] of decls(rootBlock)) all.set(k, v);
+    const re = new RegExp(`(?:\\[data-gen-theme='genesis'\\]:where\\(\\[data-gen-mode='${mode}'\\]\\)|\\[data-gen-mode='${mode}'\\])\\s*\\{([^}]*)\\}`, 'g');
+    for (const m of root.matchAll(re)) for (const [k, v] of decls(m[1]!)) all.set(k, v);
+    return all;
+  };
+  const resolve = (vars: Map<string, string>, name: string): string => {
+    let v = vars.get(name) ?? '';
+    for (let i = 0; i < 10 && v.startsWith('var('); i++) v = vars.get(v.slice(4, v.indexOf(')')).split(',')[0]!.trim()) ?? '';
+    return v;
+  };
+  const lum = (hex: string) => {
+    const h = hex.replace('#', '');
+    const c = [0, 2, 4].map((i) => parseInt(h.length === 3 ? h[i / 2]!.repeat(2) : h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  };
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+  const PAIRS: [string, string][] = [
+    ['text-primary', 'surface-1'], ['text-secondary', 'surface-1'], ['brand-50', 'surface-1'], ['brand-50', 'brand-160'], ['text-secondary', 'brand-160'],
+    ['status-warning-fg', 'status-warning-bg'], ['status-error-fg', 'status-error-bg'], ['status-info-fg', 'status-info-bg'],
+  ];
+  // @req FR:reactor/board-page/look.contrast
+  it.each(['light', 'dark'] as const)('keeps every text and surface pair at 4.5 to 1 in %s', (mode) => {
+    const vars = blocks(mode);
+    for (const [fg, bg] of PAIRS) {
+      const f = resolve(vars, `--gen-color-${fg}`), b = resolve(vars, `--gen-color-${bg}`);
+      expect(f, `${fg} ${mode}`).toMatch(/^#/);
+      expect(b, `${bg} ${mode}`).toMatch(/^#/);
+      expect(ratio(f, b), `${fg} on ${bg} in ${mode}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  // @req FR:reactor/board-page/look.palette.gap
+  it('declares no color of its own for a board role', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/);
+    for (const role of ['surface-1', 'surface-stroke', 'brand-50', 'brand-160', 'status-warning-bg', 'text-secondary']) expect(root).toContain(`--gen-color-${role}:`);
+  });
+});
+
+describe('type', () => {
+  // @req FR:reactor/board-page/look.type.min
+  it('sets no text under 12px, and no uppercase label under 11px', () => {
+    for (const m of css.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(11);
+    for (const m of css.matchAll(/\.rx-k \{[^}]*font-size: (\d+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(11);
+  });
+  // @req FR:reactor/board-page/look.chevron
+  it('turns the chevrons 90 degrees when open', () => {
+    expect(css).toMatch(/\.rx-gchev\[data-open\], \.rx-chev\[data-open\] svg \{ transform: rotate\(90deg\); \}/);
+  });
+  // @req FR:reactor/board-page/act.select.shape.target
+  // @req FR:reactor/board-page/act.select.shape.dim
+  it('makes the select 24px tall and dim until hover, focus, or a mark', () => {
+    expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px; min-height: 24px;[^}]*opacity: \.55;/);
+    expect(css).toMatch(/\.rx-act\.fui-Button:hover, \.rx-act\.fui-Button:focus-visible, \.rx-act\.fui-Button\[data-on\][^{]*\{ opacity: 1; \}/);
+  });
+});

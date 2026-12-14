@@ -51,6 +51,7 @@ describe('httpHost', () => {
     httpHost().open('https://github.com/a/b/pull/1', { external: true });
     expect(open).toHaveBeenCalledWith('https://github.com/a/b/pull/1', { external: true });
   });
+  // @req FR:reactor/board-page/read.web
   // @req FR:reactor/app/host.bridge.open
   it('falls back to a new tab without the shell, so a link is never dead', () => {
     const w = vi.fn();

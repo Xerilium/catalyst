@@ -17,3 +17,7 @@
   - **Why**: The string table uses `prOne` and `prMany` keys chosen in code.
 - Genesis feedback: no static `values.css` link for HTML mockups
   - **Why**: The mockup copies the token values and a test checks them. After release, link the published `values.css` and drop the copy.
+- Genesis feedback: `--gen-color-primary-on-surface` is unreadable in dark mode
+  - **Why**: It resolves to `brand-120` (`#4c2a86`) on `surface-1` (`#1f1f1f`), a ratio of 1.5 to 1. The page uses `--gen-color-brand-50`, which reads in both modes, until Genesis fixes the role.
+- Genesis feedback: no 13px body size
+  - **Why**: The board banner text is 13.6px. The page uses body1 minus 1px.

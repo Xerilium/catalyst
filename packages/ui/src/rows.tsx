@@ -114,6 +114,8 @@ const Kv = ({ label, children }: { label: string; children: ReactNode }) => <div
  * @req FR:reactor/board-page/details.label
  * @req FR:reactor/board-page/details.action
  * @req FR:reactor/board-page/details.status
+ * @req FR:reactor/board-page/details.grid.rule
+ * @req FR:reactor/board-page/details.indent
  */
 function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; now: number; saved: SavedFor }) {
   const d = row.detail ?? { subject: row.title };
@@ -143,6 +145,9 @@ function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; no
  * @req FR:reactor/board-page/act.comment.box
  * @req FR:reactor/board-page/act.comment.box.text
  * @req FR:reactor/board-page/act.comment.box.clear
+ * @req FR:reactor/board-page/act.comment.keep
+ * @req FR:reactor/board-page/act.comment.draft.restore
+ * @req FR:reactor/board-page/act.comment.draft.drop
  */
 function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFocus }: { draft?: string; saved?: string; onDraft: (text: string) => void; onSave: (text: string) => void; onClear: () => void; onCancel: () => void; autoFocus?: boolean }) {
   if (draft !== undefined) {
@@ -181,6 +186,8 @@ export interface SelectProps { kind?: ActionKind; focus: boolean; release: boole
  * @req FR:reactor/board-page/act.comment.label
  * @req FR:reactor/board-page/keys.names
  * @req FR:reactor/board-page/read.layer.menu
+ * @req FR:reactor/board-page/act.select.shape.target
+ * @req FR:reactor/board-page/act.select.shape.dim
  */
 function ActionMenu({ kind, focus, release, hasComment, open, onOpen, onPick }: SelectProps) {
   const column = useContext(BoardColumn);
@@ -244,6 +251,9 @@ export interface RowProps {
  * @req FR:reactor/board-page/read.viewed
  * @req FR:reactor/board-page/read.viewed.dot
  * @req FR:reactor/app/pane.active
+ * @req FR:reactor/board-page/read.click.row
+ * @req FR:reactor/board-page/open.rows.widths
+ * @req FR:reactor/board-page/look.chevron
  */
 export function BoardRow({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved }: RowProps) {
   const d = row.detail;
@@ -283,6 +293,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
  * @req FR:reactor/board-page/open.groups
  * @req FR:reactor/board-page/open.groups.title.style
  * @req FR:reactor/board-page/open.rows
+ * @req FR:reactor/board-page/look.chevron
  */
 export function GroupSection({ id, count, isOpen, onToggle, children }: { id: GroupId; count: number; isOpen: boolean; onToggle: () => void; children: ReactNode }) {
   return (

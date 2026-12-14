@@ -45,6 +45,7 @@ declare global { interface Window { reactor?: Bridge } }
  * @req FR:reactor/actions/run.@http
  * @req FR:reactor/queue-feed/fresh.@http.state
  * @req FR:reactor/app/host.state
+ * @req FR:reactor/board-page/read.web
  */
 export function httpHost(): ReactorHost {
   let focus: string[] = [];

@@ -242,7 +242,10 @@ export const stalledText = (n: number) => t('stalled', { prs: prs(n) });
 export const hiddenText = (n: number) => t('hidden', { prs: prs(n) });
 export const unreadText = (n: number) => t('unread', { prs: prs(n) });
 
-/** The title of a group, with its emoji. @req FR:reactor/board-page/open.groups */
+/**
+ * The title of a group, with its emoji. @req FR:reactor/board-page/open.groups
+ * @req FR:reactor/board-page/open.groups.titles
+ */
 export const groupTitle = (id: GroupId): string => t(`group_${id}`);
 /** The name of one action kind, without its icon. @req FR:reactor/board-page/act.select.words */
 export const actionName = (kind: ActionKind): string => t(`act_${kind}`);

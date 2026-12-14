@@ -34,6 +34,8 @@ interface PaneInput {
  * @req FR:reactor/app/pane.layout.collapse
  * @req FR:reactor/app/pane.layout.collapse.reopen
  * @req FR:reactor/app/pane.layout.keep
+ * @req FR:reactor/board-page/read.toolbar.bounds
+ * @req FR:reactor/board-page/read.click.focus
  */
 export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
   const pane = host.pane;
@@ -111,17 +113,17 @@ export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
   }, [pane]);
 
   // The shell gets the slot's place in the window, once a frame. @req FR:reactor/app/host.bridge.pane
+  const queued = useRef(false);
   useEffect(() => {
     if (!pane) return;
     if (!visible || !slot.current) { pane.command({ type: 'bounds', bounds: null }); return; }
     const el = slot.current;
-    let queued = false;
     const send = () => {
-      queued = false;
+      queued.current = false;
       const r = el.getBoundingClientRect();
       pane.command({ type: 'bounds', bounds: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } });
     };
-    const ask = () => { if (!queued) { queued = true; frame(send); } };
+    const ask = () => { if (!queued.current) { queued.current = true; frame(send); } };
     ask();
     const ro = new ResizeObserver(ask);
     ro.observe(el);
@@ -152,7 +154,8 @@ export function usePane({ host, saved, save, ready, rows, next }: PaneInput) {
   ) : null;
 
   const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void) => (pane ? <div className="rx-split" data-mode={layout.mode}><div className="rx-board" ref={ref}>{page}</div>{dock}</div> : <div className="rx-solo">{page}</div>);
-  return { openUrl, wrap, active };
+  const reload = () => pane?.command({ type: 'reload' });
+  return { openUrl, wrap, active, reload };
 }
 
 /**

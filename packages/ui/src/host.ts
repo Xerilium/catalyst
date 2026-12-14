@@ -14,6 +14,8 @@ export type QueueAction = { type: 'refresh' } | { type: 'run'; /** The `approve`
  * @req FR:reactor/board-page/open.input
  * @req FR:reactor/board-page/$queue-host
  * @req FR:reactor/board-page/keep.save
+ * @req FR:reactor/board-page/read.@host
+ * @req FR:reactor/board-page/read.input
  */
 export interface QueueHost {
   /** The queue. Rejects with a readable message when the read fails. */

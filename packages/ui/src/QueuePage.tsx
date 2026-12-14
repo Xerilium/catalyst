@@ -66,6 +66,7 @@ function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void 
  * @req FR:reactor/board-page/state.limit
  * @req FR:reactor/board-page/state.limit.text
  * @req FR:reactor/board-page/state.limit.queue
+ * @req FR:reactor/board-page/state.limit.place
  */
 function LimitBanner({ until }: { until: string }) {
   return <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{limitText(until)}</MessageBarBody></MessageBar></div>;
@@ -95,6 +96,9 @@ export function QueuePage(props: { host: QueueHost; now?: () => number }) {
  * The Genesis theme region, set from the `ui.theme` setting.
  * @req FR:reactor/board-page/look.region
  * @req FR:reactor/board-page/look.region.theme
+ * @req FR:reactor/board-page/look.palette.gap
+ * @req FR:reactor/board-page/look.type.min
+ * @req FR:reactor/board-page/look.contrast
  */
 function Region({ children }: { children: ReactNode }) {
   return <ThemeRegion themeId={useTheme()} className="rx-region">{children}</ThemeRegion>;
@@ -197,23 +201,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const needs = list ? needsMeCount(list.rows) : null;
   useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);
 
-  const load = useCallback(async () => {
-    try { setState({ phase: 'ready', list: await host.queue() }); }
-    catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); return; }
+  const load = useCallback(async (): Promise<QueueList | undefined> => {
+    let next: QueueList;
+    try { next = await host.queue(); setState({ phase: 'ready', list: next }); }
+    catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); return undefined; }
     host.actions?.().then((a) => setSaved({ actions: Object.fromEntries(a.actions.map((x) => [x.key, { kind: x.kind, at: x.at }])), comments: Object.fromEntries(a.comments.map((x) => [x.key, { text: x.text, at: x.at }])), errors: Object.fromEntries(a.actions.flatMap((x) => (x.error ? [[x.key, x.error]] : []))) })).catch(() => undefined);
     host.banners?.().then((b) => setBanners(Array.isArray(b) ? b : [])).catch(() => setBanners([]));
+    return next;
   }, [host]);
-
-  /** Runs every saved action; a 409 with keys opens the gate. @req FR:reactor/board-page/act.run.confirm */
-  const run = async (confirm?: string[]) => {
-    setRunNote('');
-    try { await host.act(confirm ? { type: 'run', confirm } : { type: 'run' }); setGate(null); }
-    catch (e) {
-      const pending = (e as { pending?: unknown }).pending;
-      if (Array.isArray(pending) && pending.length) setGate(pending.map(String)); else setRunNote(e instanceof Error ? e.message : String(e));
-    }
-    void load();
-  };
 
   // The saved page state is read once: @req FR:reactor/board-page/keep.restore
   useEffect(() => {
@@ -263,6 +258,25 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const nextRow = groups[0]?.rows[0];
   const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow });
 
+  /**
+   * Runs every saved action; a 409 with keys opens the gate. The pane reloads when it shows a PR that the run changed.
+   * @req FR:reactor/board-page/act.run.confirm
+   * @req FR:reactor/board-page/read.run
+   */
+  const run = async (confirm?: string[]) => {
+    setRunNote('');
+    const shownKey = pane.active;
+    const before = rowsNow.find((r) => rowKey(r) === shownKey)?.detail?.updatedAt;
+    try { await host.act(confirm ? { type: 'run', confirm } : { type: 'run' }); setGate(null); }
+    catch (e) {
+      const pending = (e as { pending?: unknown }).pending;
+      if (Array.isArray(pending) && pending.length) setGate(pending.map(String)); else setRunNote(e instanceof Error ? e.message : String(e));
+    }
+    const next = await load();
+    const after = next?.rows.find((r) => rowKey(r) === shownKey)?.detail?.updatedAt;
+    if (shownKey && after !== before) pane.reload();
+  };
+
   /** A plain click loads the PR; the page keeps the number so a later update shows. @req FR:reactor/board-page/read.viewed.keep */
   const open: Open = (url, o) => {
     pane.openUrl(url, o);
@@ -277,12 +291,22 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const isRelease = (repo: string) => release.includes(repo.toLowerCase());
   const drafts = ps.drafts ?? {};
 
-  /** The rows in view: those of open groups, in order. */
+  /**
+ * The rows in view: those of open groups, in order.
+ * @req FR:reactor/board-page/keys.rows.closed
+ */
   const view = groups.flatMap((g) => (isOpen(ps.open ?? {}, g.id, expanded) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []));
   const savedFor = (key: string, _row: QueueRow): SavedFor => ({ action: saved.actions[key], comment: saved.comments[key], error: saved.errors[key] });
   const tabKey = view.some((v) => v.key === focusKey) ? focusKey : view[0]?.key ?? null;
 
+/**
+ * @req FR:reactor/board-page/act.mark.text
+ * @req FR:reactor/board-page/act.mark.live
+ */
   const flash = (m: Mark) => { clearTimeout(markTimer.current); setMark(m); markTimer.current = setTimeout(() => setMark(null), 5000); };
+/**
+ * @req FR:reactor/board-page/act.comment.draft.drop
+ */
   const setDraft = (key: string, text: string | undefined, keep = false) => {
     const { [key]: _gone, ...rest } = drafts;
     const next = text === undefined ? rest : { ...rest, [key]: text };
@@ -343,6 +367,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, []);
 
   // The single keys: @req FR:reactor/board-page/keys.@keys
+/**
+ * @req FR:reactor/board-page/read.active.scroll
+ */
   const chord = useRef(0);
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
@@ -400,8 +427,20 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   if (state.phase === 'loading' || !psReady) return <LoadingNote status={status} />;
 
   const all = state.list.rows;
+/**
+ * @req FR:reactor/board-page/open.groups.snoozed
+ * @req FR:reactor/board-page/open.shown.total
+ */
   const total = all.length + (state.list.snoozed ?? 0);
+/**
+ * @req FR:reactor/board-page/open.shown.count
+ * @req FR:reactor/board-page/open.none
+ * @req FR:reactor/board-page/open.groups.none
+ */
   const shownRows = groups.reduce((n, g) => n + g.rows.length, 0);
+/**
+ * @req FR:reactor/board-page/act.run.report
+ */
   const failed = Object.keys(saved.errors).length;
 
   return pane.wrap(
