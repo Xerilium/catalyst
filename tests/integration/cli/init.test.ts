@@ -244,7 +244,7 @@ conditionalDescribe("catalyst init", () => {
     ])("skips the workflow in a project that %s", (_name, seed) => {
       seed(tmpDir);
       const result = runInit(tmpDir, "--workflows all");
-      expect(result.stdout).toContain("Workflows: skipped");
+      expect(result.stdout).toContain("Workflows: Skipped");
       expect(fs.existsSync(path.join(tmpDir, WF))).toBe(false);
     });
 

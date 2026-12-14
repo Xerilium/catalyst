@@ -77,7 +77,7 @@ steps:
     then:
       - if: ${{ get('requested').given }}
         then:
-          - display: "\n⚠️  Workflows: skipped. Catalyst workflows need a Node project (package.json and an npm, pnpm, Yarn, or Bun lockfile) with @xerilium/catalyst as a dependency."
+          - display: "\n⚠️  Workflows: Skipped. Catalyst workflows need a Node project (package.json and an npm, pnpm, Yarn, or Bun lockfile) with @xerilium/catalyst as a dependency."
       - return: GitHubWorkflowsSkipped
 
   # Read the repository's own workflows: the files that exist, the runner they use most, and any
@@ -139,6 +139,7 @@ steps:
       const missing = get('catalog').filter((w) => !present.includes(w.file));
       return {
         runner,
+        present,
         managers: [...new Set(managers)],
         missing,
         missingKeys: missing.map((w) => w.key),
@@ -205,7 +206,7 @@ steps:
             value: "{{picked}}"
       - if: ${{ get('selected').length === 0 }}
         then:
-          - display: "\n○ Workflows: none added. To add them, run `catalyst init --workflows all`."
+          - display: "\n○ Workflows: None added. To add them, run `catalyst init --workflows all`."
           - return: GitHubWorkflowsDeclined
 
   # Copy with read and write until Arc adds file-copy: https://github.com/Xerilium/arc/issues/2
@@ -214,6 +215,8 @@ steps:
   # @req FR:cli-init/workflows.runner
   - name: to-add
     script: return get('catalog').filter((w) => get('selected').includes(w.key));
+  - name: adds-any
+    script: return get('to-add').some((w) => !get('scan').present.includes(w.file));
   - for-each: workflow
     in: "${{ get('to-add') }}"
     steps:
@@ -229,11 +232,13 @@ steps:
             script: return get('template').split('"ubuntu-latest"').join(get('scan').runner);
           - file-write: ".github/workflows/{{workflow.file}}"
             content: "${{ get('rendered') }}"
-          - display: "✓ Workflow: added .github/workflows/{{workflow.file}}."
+          - display: "✓ Workflow: Added .github/workflows/{{workflow.file}}."
 
   # @req FR:cli-init/workflows.no-secret
-  - display: |
-      Commit the workflows to the default branch to turn them on. They run on the repository's
-      GITHUB_TOKEN. No secret is necessary. A merge by GITHUB_TOKEN does not start other workflow
-      runs, so a push workflow on your base branch does not run for an Autopilot merge. To merge
-      as a user instead, set an optional CATALYST_TOKEN secret: a token for the user who opens your PRs.
+  - if: ${{ get('adds-any') }}
+    then:
+      - display: |
+          Commit the workflows to the default branch to turn them on. They run on the repository's
+          GITHUB_TOKEN. No secret is necessary. A merge by GITHUB_TOKEN does not start other workflow
+          runs, so a push workflow on your base branch does not run for an Autopilot merge. To merge
+          as a user instead, set an optional CATALYST_TOKEN secret: A token for the user who opens your PRs.

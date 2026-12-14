@@ -724,9 +724,24 @@ describe("pr command (reconcile)", () => {
       beforeEach(() => { process.env.GITHUB_ACTIONS = "true"; });
 
       // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label
-      it.each([["the author", "Me"], ["the workflow", "github-actions[bot]"]])("merges a PR whose Autopilot label %s applied", async (_who, login) => {
-        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: login } });
+      it("merges a PR whose Autopilot label the author applied", async () => {
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "Me" } });
         expect(merged()).toHaveLength(1);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.bot
+      it("merges a PR the workflow labeled for the author's #autopilot", async () => {
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "github-actions[bot]" }, comments: [["me", "#autopilot"]] });
+        expect(merged()).toHaveLength(1);
+      });
+
+      // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.bot
+      it.each([
+        ["no #autopilot from the author", { comments: [["rev", "#autopilot"]] }],
+        ["an #autopilot from before the label was last removed", { comments: [["me", "#autopilot", "2026-01-02T00:00:00Z"]], autopilotRemoved: "2026-01-03T00:00:00Z" }],
+      ])("holds a PR a workflow labeled with %s", async (_why, over) => {
+        await reconcile({ ...asWorkflow, labeledBy: { [AUTOPILOT]: "github-actions[bot]" }, ...over } as Partial<Fake>);
+        expect(merged()).toEqual([]);
       });
 
       // @req FR:pull-request-workflow/autopilot.merge.identity.workflow.label

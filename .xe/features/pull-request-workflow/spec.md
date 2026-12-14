@@ -667,9 +667,13 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
       > - @req FR:playbook-actions-git/github-pr-get.same-repository
       - **FR:autopilot.merge.identity.workflow.label** (P1): Playbook MUST let it merge only when the author or the workflow applied the Autopilot label last
         > - @req FR:playbook-actions-git/github-pr-get.labeled-by
+        - **FR:autopilot.merge.identity.workflow.bot** (P1): Playbook MUST count a label from the workflow only when the author wrote `#autopilot` after the label was last removed
+          - Rationale: Each workflow on `GITHUB_TOKEN` labels as `github-actions[bot]`, so the bot login alone is not the author's consent.
+          > - @req FR:playbook-actions-git/github-pr-get.hash-commands
+          > - @req FR:playbook-actions-git/github-pr-get.labels-removed
   - **FR:autopilot.merge.head-sha** (P1): Playbook MUST merge only the head commit it read
     > - @req FR:merge.input
-  - **FR:autopilot.merge.hold** (P2): Playbook MUST display and return why a PR doesn't merge: its first refused gate, or another user opened it
+  - **FR:autopilot.merge.hold** (P2): Playbook MUST display and return why a PR doesn't merge: its first refused gate, or a different author
   - **FR:autopilot.merge.waiver** (P1): Playbook MUST tell the merge to skip the code-owner rule when the approval waiver applied
     > - @req FR:merge.input
 - **FR:autopilot.result** (P2): Playbook MUST return a code and message that say whether it merged the PR and, if not, why

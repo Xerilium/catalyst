@@ -166,7 +166,7 @@ describe("setup-github-workflows", () => {
 
   // @req FR:cli-init/workflows.node.reason
   it("says why it skipped when the user asked for workflows in a project that can't use them", async () => {
-    expect((await setup({ workflows: "all" })).said).toContain("Workflows: skipped");
+    expect((await setup({ workflows: "all" })).said).toContain("Workflows: Skipped");
     expect(exists(WF)).toBe(false);
   });
 
@@ -179,7 +179,7 @@ describe("setup-github-workflows", () => {
     expect(asked[1].options.map((o) => o.key)).toEqual(["pr-retarget"]);
     write(RT, "name: Mine too\n");
     expect((await setup()).asked).toHaveLength(0);
-    await setup({ workflows: "all" });
+    expect((await setup({ workflows: "all" })).said).not.toContain("Commit the workflows");
     expect(read(WF)).toBe("name: Mine\n");
     expect(read(RT)).toBe("name: Mine too\n");
   });
