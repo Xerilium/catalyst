@@ -42,8 +42,12 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - **FR:host.genesis** (P1): Window MUST load the Genesis values, config, and i18n before it mounts the page
   - **FR:host.genesis.theme** (P1): Window MUST read the `ui.theme` setting from the address query, then the app default
 - **FR:host.single** (P2): Shell MUST open at most one window per user session
-- **FR:host.bridge** (P1): Shell MUST give the page a bridge with one call, `open(url)`
-  - **FR:host.bridge.allow** (P1): Bridge MUST open only `https://github.com/` addresses, in the default browser
+- **FR:host.bridge** (P1): Shell MUST give the page a bridge with these calls: `open(url)`, `pane`, and `onPane`
+  - **FR:host.bridge.open** (P1): `open(url)` MUST load a `https://github.com/` address in the PR pane
+  - **FR:host.bridge.external** (P1): `open(url, { external: true })` MUST open a `https://github.com/` address in the default browser
+  - **FR:host.bridge.agent** (P2): `open(url)` MUST open a `claude://` address in its handler app
+  - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `zoom`, `find`, and `clear`
+  - **FR:host.bridge.state** (P1): `onPane(listener)` MUST send the pane's address, title, loading flag, history flags, and notice
 - **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos, where Autopilot is left out
   - **FR:host.focus.@http** (P2): Interface: `GET /api/focus` returns the repos as a JSON list
   > - @req FR:reactor/board-page/act.select.focus
@@ -57,6 +61,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.isolation.node** (P1): Window MUST turn Node integration off
   - **FR:host.isolation.sandbox** (P1): Window MUST turn the sandbox on
 - **FR:host.navigate** (P1): Window MUST refuse navigation away from the host address
+  - **FR:host.navigate.popup** (P1): Window MUST deny every new window
 - **FR:host.csp** (P2): Host MUST serve the page with a content policy
   - **FR:host.csp.own** (P2): Policy MUST allow the host's own files
   - **FR:host.csp.fonts** (P2): Policy MUST allow `data:` fonts
@@ -64,6 +69,65 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
     - Fluent UI sets inline styles on its controls.
   - **FR:host.csp.scripts** (P2): Policy MUST NOT allow inline scripts or `eval`
   - **FR:host.csp.other** (P2): Policy MUST NOT allow any other source
+
+### FR:pane: Read a PR beside the board
+
+Project Maintainer needs the PR to open beside the list, signed in to GitHub once, so that they read and decide without switching windows or losing their place.
+
+- **FR:pane.@view** (P1): Interface: one browser pane docked to the right of the board, inside the same window
+- **FR:pane.load** (P1): Shell MUST load a clicked PR address in the pane and open the pane when it is closed
+  - **FR:pane.load.same** (P2): Shell MUST keep the history when the pane already shows the address
+  - **FR:pane.load.history** (P1): Shell MUST add a new address to the pane history
+  - **FR:pane.load.footer** (P2): Shell MUST load footer and Latest links the same way
+- **FR:pane.external** (P1): Shell MUST open the address in the default browser on `Cmd`-click, `Ctrl`-click, middle-click, or the toolbar button
+- **FR:pane.session** (P1): Pane MUST use its own persistent GitHub partition, apart from the board window
+  - **FR:pane.session.keep** (P1): Pane MUST keep the GitHub sign-in across restarts
+  - **FR:pane.session.clear** (P2): Pane menu MUST offer sign out, which clears the partition
+- **FR:pane.toolbar** (P1): Page MUST show the pane toolbar above the pane, 40px high, with these controls in tab order:
+  - Back
+  - Forward
+  - Reload, which is Stop while loading
+  - Open in default browser
+  - Menu
+  - Close
+  - **FR:pane.toolbar.history** (P1): Back and Forward MUST be disabled when the history has no entry that way
+  - **FR:pane.toolbar.address** (P1): Toolbar MUST show the address read-only, with the host in full strength and the path muted
+  - **FR:pane.toolbar.chip** (P2): Toolbar MUST show `repo #n` before the address for a PR
+  - **FR:pane.toolbar.loading** (P2): Toolbar MUST show a loading bar under it while the pane loads
+  - **FR:pane.toolbar.menu** (P2): Menu MUST offer Copy link, Zoom in, Zoom out, Reset zoom, Find in page, and Sign out
+- **FR:pane.layout** (P1): Page MUST split the content area between the board and the pane
+  - **FR:pane.layout.default** (P1): Pane MUST open at 48% of the window, between 480 and 760px
+  - **FR:pane.layout.min** (P1): Board MUST keep at least 640px
+  - **FR:pane.layout.min.pane** (P1): Pane MUST keep at least 420px
+  - **FR:pane.layout.divider** (P1): Page MUST give the owner a divider to drag, with the arrow keys, and reset on double-click
+  - **FR:pane.layout.overlay** (P2): Window below 1100px wide MUST show the pane over the board, closed by `Esc` or a click outside
+  - **FR:pane.layout.collapse** (P1): Close and `Cmd+\` MUST collapse the pane to leave the board full width
+  - **FR:pane.layout.collapse.reopen** (P1): Reopen MUST restore the pane width and history
+  - **FR:pane.layout.keep** (P2): Page MUST save pane open, width, and address in the page state and restore them on launch
+- **FR:pane.active** (P1): Page MUST mark the row whose PR the pane shows
+- **FR:pane.empty** (P2): Page MUST show an empty state in an open pane with no PR
+  - **FR:pane.empty.next** (P2): Empty state MUST offer a button that loads the first PR of the first group
+- **FR:pane.keys** (P2): Page MUST give these keys:
+  - `Cmd+\` toggles the pane
+  - `Cmd+[` goes back
+  - `Cmd+]` goes forward
+  - `F6` moves focus between board and pane
+  - `Esc` in the pane returns focus to the active row
+- **FR:pane.layer** (P1): Page MUST hide the pane while a board dialog is open
+- **FR:pane.notice** (P1): Page MUST show a one-line notice above the pane for sign-in needed, blocked address, load failure, and a stale PR
+  - **FR:pane.notice.error** (P1): Notice for a load failure MUST offer Retry and Open in browser
+  - **FR:pane.notice.blocked** (P1): Notice for a blocked address MUST name the host and offer Open in browser
+- **FR:pane.secure** (P1): Pane MUST run locked down
+  - **FR:pane.secure.isolation** (P1): Pane MUST run with no preload, no Node integration, context isolation on, and the sandbox on
+  - **FR:pane.secure.allow** (P1): Pane MUST allow navigation, redirect, and frame navigation only to `https://github.com/` addresses
+  - **FR:pane.secure.sub** (P1): Pane MUST load subresources from GitHub asset hosts without allowing them as navigation
+  - **FR:pane.secure.popup** (P1): Pane MUST load a `https://github.com/` window request in the pane and deny every other
+  - **FR:pane.secure.permissions** (P1): Pane MUST deny every permission request and every download
+  - **FR:pane.secure.tools** (P2): Pane MUST turn DevTools off in packaged builds
+  - **FR:pane.secure.http** (P1): Pane MUST refuse `http:` addresses and never bypass a certificate error
+  - **FR:pane.secure.auth** (P2): Shell MAY allow an extra sign-in host after the owner confirms it in the notice
+  - **FR:pane.secure.auth.keep** (P2): Shell MUST keep each confirmed host in the page state
+- **FR:pane.bridge** (P1): Shell MUST answer the pane calls only for the window's own origin
 
 ## Data Model
 
