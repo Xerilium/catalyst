@@ -237,3 +237,12 @@ Applies to the app window, not the page code, but the page reads `host.platform`
 - **Why**: The page shows and saves marks. Running them is a separate job with its own risks.
 - **Rejected**: Folding the engine into the page spec.
 - **Evidence**: Gap list section 13; creative director build order, phase 4.
+
+## One top bar, a scope picker, and an in-window Settings view
+
+- **Decision**: One full-width top bar holds title, Scope button, centered search, as-of text, Refresh, Run, and Settings. A Scope popover replaces the sidebar and the chip bar. Settings is one scrolling view inside the main window, organized as projects, sources, repos.
+- **Date**: 2026-12-15
+- **Why**: The sidebar took board and pane width, and its collapsed rail was cryptic. A popover costs no width, scales to 100+ repos, and the active filters show as removable chips only when on. A second Settings window felt wrong with a maximized main window. Three pages repeated repos and owners; the policy model is projects holding sources, so the page shows that tree once.
+- **Rejected**: A segmented switcher (cannot hold repos), a slim rail (no room for 100+ items), a Settings sheet (hides the pane and still needs a page), an Account section (Reactor has no account setting).
+- **Evidence**: Owner feedback of 2026-12-15 and the creative director consult of the same day.
+- **Refresh and Run**: Refresh is an icon beside the as-of text (read GitHub again). Run is the one labeled action, `Run n actions`, disabled when none is saved.

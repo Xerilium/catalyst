@@ -39,3 +39,11 @@
 - **Why**: The build inlines small fonts as `data:` URLs, and `default-src 'self'` alone blocked them with a console error.
 - **Rejected**: Serving every font as a separate file. It changes the build for no gain, and a `data:` font cannot run code.
 - **Evidence**: [MDN `font-src`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/font-src).
+
+## The pane menu is native, and a 404 means sign in
+
+- **Decision**: The pane's three-dot menu opens as a native menu from the shell, so the pane view stays visible. The shell converts page pixels with the page zoom, and the page re-sends bounds each frame while the pane shows. A PR address that answers 404 with no GitHub sign-in cookie shows a sign-in state in place of the view.
+- **Date**: 2026-12-15
+- **Why**: A native view paints above page HTML, so a page menu had to hide the view. Zoom scaled the page's pixel rectangle, so the view floated off its slot.
+- **Rejected**: Hiding the view for each page menu, and a one-line notice over a bare GitHub 404 page.
+- **Evidence**: Owner feedback of 2026-12-15.

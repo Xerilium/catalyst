@@ -46,7 +46,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.bridge.open** (P1): `open(url)` MUST load a `https://github.com/` address in the PR pane
   - **FR:host.bridge.external** (P1): `open(url, { external: true })` MUST open a `https://github.com/` address in the default browser
   - **FR:host.bridge.agent** (P2): `open(url)` MUST open a `claude://` address in its handler app
-  - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `focus`, `zoom`, `find`, `allow`, and `clear`
+  - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `focus`, `zoom`, `find`, `allow`, `clear`, `signin`, and `menu`
   - **FR:host.bridge.state** (P1): `onPane(listener)` MUST send the pane's address, title, loading flag, history flags, and notice
 - **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos, where Autopilot is left out
   - **FR:host.focus.@http** (P2): Interface: `GET /api/focus` returns the repos as a JSON list
@@ -82,12 +82,14 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
 - **FR:native.titlebar** (P1): Shell MUST draw the window with the title bar of its platform
   - **FR:native.titlebar.mac** (P1): Shell MUST hide the macOS title bar with the traffic lights inset
   - **FR:native.titlebar.windows** (P1): Shell MUST use the Windows title bar overlay, colored from the theme
-  - **FR:native.titlebar.drag** (P1): Page MUST make the header a drag region, and leave its controls clickable
-  - **FR:native.titlebar.inset** (P2): Page MUST keep the header content clear of the window controls
+  - **FR:native.titlebar.drag** (P1): Page MUST make the top bar a drag region, and leave its controls clickable
+  - **FR:native.titlebar.inset** (P2): Page MUST keep the top bar content clear of the window controls
+  - **FR:native.titlebar.full** (P1): Shell MUST give the window one top bar across its full width, with the traffic lights or the Windows overlay inside it
+    > - @req FR:reactor/board-page/look.titlebar
 - **FR:native.menu** (P1): Shell MUST set a native menu bar with App (macOS only), File, Edit, View, Window, and Help menus
-  - **FR:native.menu.settings** (P1): Shell MUST open Settings from the `Settings…` item, bound to `CommandOrControl+,`
+  - **FR:native.menu.settings** (P1): Shell MUST open Settings in the main window from the `Settings…` item, bound to `CommandOrControl+,`, and open no second window
   - **FR:native.menu.edit** (P1): Edit menu MUST offer the standard cut, copy, paste, select all, undo, and redo roles
-  - **FR:native.menu.view** (P2): View menu MUST offer Reload, Refresh queue, Toggle pane, Zoom in, Zoom out, Actual size, and full screen
+  - **FR:native.menu.view** (P2): View menu MUST offer Reload, Refresh queue, Toggle pane, Filter by scope, Zoom in, Zoom out, Actual size, and full screen
   - **FR:native.menu.tools** (P2): View menu MUST offer DevTools only in unpackaged builds
   - **FR:native.menu.help** (P3): Help menu MUST offer Keyboard shortcuts, which opens the cheat sheet
 - **FR:native.keys** (P1): Page MUST show `Cmd` on macOS and `Ctrl` on every other platform wherever it writes a shortcut
@@ -95,7 +97,7 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
 - **FR:native.about** (P2): Shell MUST show the native About panel from the `About Reactor` item
   - **FR:native.about.content** (P2): Panel MUST show `Reactor`, the version, `Catalyst`, and `Made by Xerilium.`
 - **FR:native.menu.windows** (P3): Shell MUST show the menu bar on Windows when the owner presses `Alt`
-  - **FR:native.menu.windows.button** (P3): Page MUST offer a Menu button in the header on Windows, which opens the same menu under the button
+  - **FR:native.menu.windows.button** (P3): Page MUST offer a Menu button in the top bar on Windows, which opens the same menu under the button
 - **FR:native.theme** (P2): Window MUST follow the system light or dark appearance when `ui.theme` is `auto`
 - **FR:native.paths** (P2): Shell MUST build every path with `node:path`, with no fixed separator and no `~`
 
@@ -124,6 +126,10 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - **FR:pane.toolbar.chip** (P2): Toolbar MUST show `repo #n` before the address for a PR
   - **FR:pane.toolbar.loading** (P2): Toolbar MUST show a loading bar under it while the pane loads
   - **FR:pane.toolbar.menu** (P2): Menu MUST offer Copy link, Zoom in, Zoom out, Reset zoom, Find in page, and Sign out
+  - **FR:pane.toolbar.menu.native** (P1): Menu MUST open as a native menu under its button, and the pane MUST stay visible while it is open
+- **FR:pane.bounds** (P1): Shell MUST fill the pane area of the page exactly with the pane view, and follow every change of that area
+  - **FR:pane.bounds.track** (P1): Pane view MUST follow a window resize, a divider drag, a layout change, and a page zoom, with no gap and no overlap
+  - **FR:pane.bounds.scale** (P1): Shell MUST convert the page's CSS pixels to window pixels with the page zoom
 - **FR:pane.layout** (P1): Page MUST split the content area between the board and the pane
   - **FR:pane.layout.default** (P1): Pane MUST open at 48% of the window, between 480 and 760px
   - **FR:pane.layout.min** (P1): Board MUST keep at least 640px
@@ -142,8 +148,12 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - `Cmd+]` goes forward
   - `F6` moves focus between board and pane
   - `Esc` in the pane returns focus to the active row
-- **FR:pane.layer** (P1): Page MUST hide the pane while a board dialog is open
+- **FR:pane.layer** (P1): Page MUST hide the pane while a board dialog is open, or Settings shows
 - **FR:pane.notice** (P1): Page MUST show a one-line notice above the pane for sign-in needed, blocked address, load failure, and a stale PR
+  - **FR:pane.notice.signin** (P1): Page MUST show a sign-in state in place of the pane, with a Sign in button, when a PR address answers 404 and the owner is not signed in to GitHub
+    - Button MUST load the GitHub sign-in page in the pane, and return to the PR after sign-in
+    - Page MUST also offer Open in browser
+  - **FR:pane.notice.hidden** (P2): Page MUST say the PR is not visible to the signed-in account when a PR address answers 404 and the owner is signed in
   - **FR:pane.notice.error** (P1): Notice for a load failure MUST offer Retry and Open in browser
   - **FR:pane.notice.blocked** (P1): Notice for a blocked address MUST name the host and offer Open in browser
 - **FR:pane.secure** (P1): Pane MUST run locked down
