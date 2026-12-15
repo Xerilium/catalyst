@@ -75,7 +75,7 @@ Project Maintainer needs to change which repos the board includes, and how they 
   - **FR:edit.@http.get** (P1): `GET /api/policy`, answers `{ file, values, repos }`, where `values` holds the `queue.*` strings and `repos` lists `{ repo, project, excluded }`
   - **FR:edit.@http.put** (P1): `PUT /api/policy`, takes an object of `queue.*` strings and answers the same shape
   - **FR:edit.@http.search** (P2): `GET /api/policy/search?q=`, answers up to 20 `owner/repo` names from GitHub that match q
-- **FR:edit.keys** (P1): Host MUST accept only these keys: `queue.owners`, `queue.focus`, `queue.ignore`, `queue.exclude-repos`, `queue.emoji`, `queue.names`, `queue.projects`, `queue.first-repos`
+- **FR:edit.keys** (P1): Host MUST accept only these keys: `queue.owners`, `queue.focus`, `queue.ignore`, `queue.exclude-repos`, `queue.emoji`, `queue.names`, `queue.projects`, `queue.project-icons`, `queue.first-repos`
   - **FR:edit.keys.reject** (P1): Host MUST answer status 400 for an unknown key or a value that is not a string
 - **FR:edit.store** (P1): Host MUST write the keys to the policy file of `FR:fresh.config`, and keep every other key in it
   - **FR:edit.store.new** (P2): Host MUST create `reactor.json` in the user's Catalyst folder when no policy file exists

@@ -9,7 +9,7 @@ import type { Banner, PageState, QueueList, ReadStep, SavedActions, PrAction } f
 export interface LoadStatus { step?: ReadStep; ownOnly?: boolean }
 
 /** A menu command the shell sends to the page. */
-export type ShellCommand = 'settings' | 'toggle-sidebar' | 'shortcuts' | 'refresh';
+export type ShellCommand = 'settings' | 'scope' | 'shortcuts' | 'refresh';
 
 /** The repo rules the Settings window reads and saves, as the policy route answers them. */
 export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; project: string; excluded: boolean }[] }
@@ -54,8 +54,10 @@ export interface QueueHost {
   platform?: Platform;
   /** Calls `fn` for a menu command of the shell. Returns the unsubscribe. @req FR:reactor/board-page/keys.settings */
   onCommand?(fn: (c: ShellCommand) => void): () => void;
-  /** Opens the Settings window, or focuses it. @req FR:reactor/board-page/settings.@page.open */
-  openSettings?(): void;
+  /** Asks the owner in a native sheet; the page uses its own dialog without one. @req FR:reactor/app/host.bridge.confirm */
+  confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>;
+  /** Sets the system theme of the window: system, light, or dark. */
+  setTheme?(mode: 'system' | 'light' | 'dark'): void;
   /** Opens the shell's menu under the header button, on a platform whose menu bar hides. @req FR:reactor/app/native.menu.windows.button */
   menu?(): void;
   /** Opens the About panel, when the shell has one. */

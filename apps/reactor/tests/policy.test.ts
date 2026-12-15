@@ -71,7 +71,7 @@ describe('PUT /api/policy', () => {
   // @req FR:reactor/queue-feed/edit.keys
   it('accepts each whitelisted key', async () => {
     const { base } = await boot({});
-    const keys = ['queue.owners', 'queue.focus', 'queue.ignore', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.projects', 'queue.first-repos'];
+    const keys = ['queue.owners', 'queue.focus', 'queue.ignore', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.projects', 'queue.project-icons', 'queue.first-repos'];
     expect((await put(base, Object.fromEntries(keys.map((k) => [k, 'v'])))).status).toBe(200);
   });
   // @req FR:reactor/queue-feed/edit.store.new

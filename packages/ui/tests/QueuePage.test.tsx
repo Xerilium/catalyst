@@ -64,9 +64,8 @@ describe('board', () => {
   it('shows the heading with no count, the Needs me count in the window title, the shown line, and the age', async () => {
     await show();
     await waitFor(() => expect(document.title).toBe('Reactor (6 need you)'));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Reactor$/);
-    expect(screen.getByText('8 of 11 open PRs shown · 3 snoozed till Monday.')).toBeInTheDocument();
-    expect(screen.getByText(/As of/)).toHaveTextContent(/12 s ago/);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^All PRs$/);
+    expect(screen.getByText('8 of 11 open · 3 snoozed till Monday')).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/open.groups
   // @req FR:reactor/board-page/keep.defaults
@@ -100,12 +99,12 @@ describe('board', () => {
     await show();
     const r = rowOf(1);
     const cells = [...r.querySelectorAll('[data-cell]')].map((c) => c.getAttribute('data-cell'));
-    expect(cells).toEqual(['agent', 'repo', 'number', 'type', 'feature', 'subject', 'extras', 'action', 'chevron']);
+    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'extras', 'agent', 'action']);
     expect(within(r).getByRole('link', { name: 'Owner session' })).toHaveAttribute('href', 'https://claude.ai/s/1');
     expect(within(r).getByRole('link', { name: '1' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/1');
     expect(r).toHaveTextContent('cli');
     expect(r).toHaveTextContent('Subject 1');
-    expect(rowOf(2).querySelector('[data-cell=agent]')).toBeEmptyDOMElement();
+    expect(rowOf(2).querySelector('[data-cell=agent]')).toBeNull();
   });
   // @req FR:reactor/board-page/open.rows.emoji
   it('shows the emoji the row carries in the repo cell', async () => {
@@ -252,7 +251,8 @@ describe('filters', () => {
     mk(3, 'review', { repo: 'acme/core', title: 'Tune cache', project: 'Other' }),
     mk(4, 'review', { repo: 'acme/zed', title: 'Zed thing', project: 'Other' }),
   ]);
-  const chip = (name: RegExp) => screen.getByRole('button', { name });
+  const tile = (name: RegExp | string) => screen.getByRole('button', { name });
+  const flyout = async (user: ReturnType<typeof userEvent.setup>, project: string) => { await user.pointer({ keys: '[MouseRight]', target: tile(new RegExp(`^${project} \\d`)) }); return screen.findByRole('group', { name: project }); };
   /**
    * @req FR:reactor/board-page/filter.repo
    * @req FR:reactor/board-page/filter.repo.group
@@ -263,18 +263,18 @@ describe('filters', () => {
   it('shows repo chips in project containers and filters on a click, with counts under the other filters', async () => {
     const user = userEvent.setup();
     await show(host(rows));
-    const core = screen.getByRole('group', { name: 'Core' });
-    expect(within(core).getAllByRole('button')).toHaveLength(1);
-    expect(within(core).getByRole('button')).toHaveAttribute('title', 'app');
-    expect(within(core).getByRole('button')).toHaveTextContent('2');
-    expect(screen.getByRole('group', { name: 'Other' })).toBeInTheDocument();
-    await user.click(within(core).getByRole('button'));
-    expect(within(core).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+    expect(tile(/^Core 2/)).toBeInTheDocument();
+    expect(tile(/^Other 2/)).toBeInTheDocument();
+    const core = await flyout(user, 'Core');
+    expect(within(core).getByRole('checkbox', { name: 'app 2' })).toHaveAttribute('title', 'acme/app');
+    await user.click(within(core).getByRole('checkbox', { name: 'app 2' }));
+    expect(within(core).getByRole('checkbox', { name: 'app 2' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.queryByRole('link', { name: '3' })).toBeNull();
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     await user.type(screen.getByRole('searchbox'), 'zed');
-    const chips = within(screen.getByRole('group', { name: 'Other' })).getAllByRole('button');
-    expect(chips.map((c) => c.textContent?.replace(/\D/g, ''))).toEqual(['0', '1']);
+    const other = await flyout(user, 'Other');
+    expect(within(other).getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['core 0', 'zed 1']);
   });
   // @req FR:reactor/board-page/filter.search
   // @req FR:reactor/board-page/filter.combine
@@ -290,9 +290,9 @@ describe('filters', () => {
     const user = userEvent.setup();
     await show(host(rows));
     await user.type(screen.getByRole('searchbox'), 'cache');
-    const zero = screen.getByRole('group', { name: 'Core' }).querySelector('button')!;
-    expect(zero).toHaveTextContent('0');
-    expect(zero).toHaveAttribute('data-zero', 'true');
+    expect(tile(/^Core 0/)).toHaveAttribute('data-zero', 'true');
+    const core = await flyout(user, 'Core');
+    expect(within(core).getByRole('checkbox', { name: 'app 0' }).closest('.rx-fr')).toHaveAttribute('data-zero', 'true');
   });
   /**
    * @req FR:reactor/board-page/filter.milestone
@@ -303,18 +303,19 @@ describe('filters', () => {
   it('shows a Latest chip and a menu, selects several milestones with OR with OR', async () => {
     const user = userEvent.setup();
     await show(host(rows));
-    expect(chip(/Latest/)).toHaveTextContent('1');
-    await user.click(screen.getByRole('button', { name: 'All milestones' }));
-    const items = await screen.findAllByRole('menuitemcheckbox');
-    expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining('v1'), expect.stringContaining('v2'), expect.stringContaining('None')]);
+    await user.click(tile('All milestones'));
+    const menu = await screen.findByRole('group', { name: 'Milestone' });
+    const items = within(menu).getAllByRole('checkbox');
+    expect(items[0]).toHaveAccessibleName(/Latest 1$/);
+    expect(items.slice(1).map((i) => i.textContent)).toEqual([expect.stringContaining('v1'), expect.stringContaining('v2'), expect.stringContaining('None')]);
     // Each item reads repo emoji, repo name, milestone, then its count.
-    expect(items[0]).toHaveTextContent(/^\S+ app · v1\d+$/);
-    await user.click(items[0]!);
+    expect(items[1]).toHaveTextContent(/^\S+ app · v1\d+$/);
     await user.click(items[1]!);
+    await user.click(items[2]!);
+    expect(items[1]).toHaveAttribute('aria-checked', 'true');
+    expect(items[2]).toHaveAttribute('aria-checked', 'true');
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
-    expect(screen.getByRole('button', { name: /v1/, pressed: true })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /v2/, pressed: true })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Milestone' })).toBeNull();
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '2' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '3' })).toBeNull();
@@ -323,7 +324,8 @@ describe('filters', () => {
   it('selects the rows marked latest on the Latest chip', async () => {
     const user = userEvent.setup();
     await show(host(rows));
-    await user.click(chip(/Latest/));
+    await user.click(tile('All milestones'));
+    await user.click(within(await screen.findByRole('group', { name: 'Milestone' })).getByRole('checkbox', { name: /Latest/ }));
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '2' })).toBeNull();
   });
@@ -421,19 +423,19 @@ describe('actions', () => {
     expect(rowOf(1)).not.toHaveTextContent('Saved note');
   });
   // @req FR:reactor/board-page/act.run
-  it('asks the host to run every saved action', async () => {
+  it('asks the host to run every saved action, with the Run button only when one is saved', async () => {
     const user = userEvent.setup();
-    const hh = await show(withActions());
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    const hh = await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })));
+    await user.click(screen.getByRole('button', { name: /^Run 1/ }));
     expect(hh.h.act).toHaveBeenCalledWith({ type: 'run' });
   });
   // @req FR:reactor/board-page/act.run.confirm
   it('lists the actions that need a go, and runs them only after the owner confirms', async () => {
     const user = userEvent.setup();
-    const hh = host(rows, { actions: vi.fn(async () => saved()), setAction: vi.fn(), setComment: vi.fn() });
+    const hh = host(rows, { actions: vi.fn(async () => saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })), setAction: vi.fn(), setComment: vi.fn() });
     vi.mocked(hh.h.act).mockRejectedValueOnce(Object.assign(new Error('Confirm these before they run.'), { pending: ['acme/app#1', 'acme/app#2'] }));
     await show(hh);
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: /^Run 1/ }));
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(/acme\/app#1, acme\/app#2/);
     expect(hh.h.act).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'Run them' }));
@@ -501,7 +503,7 @@ describe('keep', () => {
     await show(hh);
     await user.click(screen.getByRole('button', { name: /Paused/ }));
     await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
-    await user.click(screen.getByRole('group', { name: 'Core' }).querySelector('button')!);
+    await user.click(screen.getByRole('button', { name: /^Core \d/ }));
     const last = hh.saves.at(-1)!;
     expect(last.open?.paused).toBe(true);
     expect(last.details).toEqual({ 'acme/app#1': true });
@@ -653,10 +655,8 @@ describe('board rows', () => {
     expect(rowOf(4)).toHaveTextContent('WIP label added 5d ago');
   });
   // @req FR:reactor/board-page/state.age.place
-  it('puts the as-of text in the header end, apart from the subtitle', async () => {
+  it('keeps the age out of the top bar until the list is stale, then puts it by Refresh', async () => {
     await show(host(rows));
-    const asof = screen.getByText(/As of/);
-    expect(asof.closest('.rx-hr')).not.toBeNull();
-    expect(asof.closest('.rx-sub')).toBeNull();
+    expect(screen.queryByText(/Updated/)).toBeNull();
   });
 });

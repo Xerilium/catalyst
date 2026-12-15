@@ -227,7 +227,7 @@ export interface RowProps {
 }
 
 /**
- * One row: agent, repo, number, type, feature, subject, extras, action, chevron. A click anywhere else toggles details.
+ * One row: chevron, repo, number, type, feature, subject, extras (with the agent link), action. A click anywhere else toggles details.
  * @req FR:reactor/board-page/open.rows.fields
  * @req FR:reactor/board-page/open.rows.link
  * @req FR:reactor/board-page/open.rows.agent
@@ -254,6 +254,8 @@ export interface RowProps {
  * @req FR:reactor/board-page/read.click.row
  * @req FR:reactor/board-page/open.rows.widths
  * @req FR:reactor/board-page/look.chevron
+ * @req FR:reactor/board-page/look.chevron.place
+ * @req FR:reactor/board-page/look.rows.select
  */
 export function BoardRow({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved }: RowProps) {
   const d = row.detail;
@@ -272,15 +274,14 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
     <li className="rx-row" data-key={`${row.repo}#${row.number}`} tabIndex={tabbable ? 0 : -1} data-more={more || undefined} data-open={(more && expanded) || undefined} data-active={active || undefined} data-draft={d?.draft || undefined}
       aria-current={active ? 'true' : undefined} data-viewed={viewed} onClick={onRow}>
       <div className="rx-rl">
-        <span data-cell="agent">{d?.agent && <Link href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}</span>
+        <span data-cell="chevron">{more && <Button size="small" appearance="transparent" className="rx-chev" data-open={expanded || undefined} aria-label={S.toggle} title={S.details} aria-expanded={expanded} aria-controls={detailId(row)} icon={<ChevronRight16Regular />} onClick={onToggle} />}</span>
         <span data-cell="repo" role="img" aria-label={repo} title={repo}>{emojiOf(row)}</span>
         <span data-cell="number"><Link href={row.url} data-viewed={viewed} {...linkOpen(row.url, open)}>{row.number}</Link></span>
         <span data-cell="type" role={type ? 'img' : undefined} aria-label={type ? typeName(type) : undefined} title={type ? typeName(type) : undefined}>{type ? TYPE_EMOJI[type] : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
         <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
-        <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
+        <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} />{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}</span>
         <span data-cell="action">{select && <ActionMenu {...select} />}</span>
-        <span data-cell="chevron">{more && <Button size="small" appearance="transparent" className="rx-chev" data-open={expanded || undefined} aria-label={S.toggle} title={S.details} aria-expanded={expanded} aria-controls={detailId(row)} icon={<ChevronRight16Regular />} onClick={onToggle} />}</span>
       </div>
       {comment && <CommentArea {...comment} autoFocus={comment.focus} />}
       {more && expanded && <Details row={row} group={group} now={now} saved={saved} />}

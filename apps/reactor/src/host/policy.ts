@@ -11,7 +11,7 @@ import { policyFile } from './queue';
 import type { Store } from './store';
 
 /** The keys a save accepts. @req FR:reactor/queue-feed/edit.keys */
-export const POLICY_KEYS = ['queue.owners', 'queue.focus', 'queue.ignore', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.projects', 'queue.first-repos'] as const;
+export const POLICY_KEYS = ['queue.owners', 'queue.focus', 'queue.ignore', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.projects', 'queue.project-icons', 'queue.first-repos'] as const;
 
 export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; project: string; excluded: boolean }[] }
 export interface PolicyApi {

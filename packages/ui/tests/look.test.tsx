@@ -89,9 +89,9 @@ describe('words', () => {
   it('reads each word from the active catalog, with English as the base', async () => {
     const before = getActiveI18n();
     await show();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor');
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('All PRs'));
     expect(before).toBeNull();
-    await initI18n({ en: { reactor: { ...EN, title: 'Open work' } } });
+    await initI18n({ en: { reactor: { ...EN, railAll: 'Open work' } } });
     render(<QueuePage host={host()} />);
     await waitFor(() => expect(screen.getAllByRole('heading', { level: 1 })[1]).toHaveTextContent('Open work'));
   });

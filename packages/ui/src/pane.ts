@@ -6,7 +6,7 @@
 export interface PaneBounds { x: number; y: number; width: number; height: number }
 
 /** One line above the pane. */
-export type PaneNotice = { kind: 'signin' } | { kind: 'blocked'; host: string } | { kind: 'error' };
+export type PaneNotice = { kind: 'signin'; /** The PR address answered 404 and no GitHub sign-in exists. */ missing?: boolean } | { kind: 'hidden' } | { kind: 'blocked'; host: string } | { kind: 'error' };
 
 /** What the shell reports of the pane. @req FR:reactor/app/host.bridge.state */
 export interface PaneState { url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; notice?: PaneNotice }
@@ -15,6 +15,9 @@ export interface PaneState { url: string; title: string; loading: boolean; canBa
 export type PaneCommand =
   | { type: 'back' | 'forward' | 'reload' | 'stop' | 'close' | 'clear' | 'focus' }
   | { type: 'allow'; host: string }
+  | { type: 'signin' }
+  /** Opens the native pane menu at a point of the page, in CSS pixels. @req FR:reactor/app/pane.toolbar.menu.native */
+  | { type: 'menu'; x: number; y: number }
   | { type: 'zoom'; value: 'in' | 'out' | 'reset' }
   | { type: 'find'; text: string; forward?: boolean }
   | { type: 'bounds'; bounds: PaneBounds | null };
@@ -22,7 +25,13 @@ export type PaneCommand =
 /** A key pressed while the pane has focus, sent back so the page keeps one key map. */
 export interface PaneKeyEvent { type: 'key'; key: string; meta: boolean; ctrl: boolean; shift: boolean }
 
-export type PaneEvent = { type: 'state'; state: PaneState } | PaneKeyEvent;
+/** The owner picked Find in page in the native menu. */
+export interface PaneFindEvent { type: 'find' }
+
+/** The owner picked Allowed sign-in sites in the native menu. */
+export interface PaneSitesEvent { type: 'sites' }
+
+export type PaneEvent = { type: 'state'; state: PaneState } | PaneKeyEvent | PaneFindEvent | PaneSitesEvent;
 
 /** What a shell with a pane gives the page. */
 export interface PaneHost {

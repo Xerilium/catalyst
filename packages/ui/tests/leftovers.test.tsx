@@ -41,9 +41,12 @@ const show = async (r = rig()) => {
   return r;
 };
 const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
-// The chip bar shows while the sidebar is hidden.
-beforeEach(() => { localStorage.setItem('reactor.sidebar', JSON.stringify({ hidden: true, width: 208 })); wide(1440); });
+// The scope rail is hidden, so the pane keeps the whole window.
+beforeEach(() => { localStorage.setItem('reactor.rail', JSON.stringify({ hidden: true })); wide(1440); });
 afterEach(() => { vi.useRealTimers(); });
+
+/** One saved action, so Run shows. */
+const SAVED = { actions: [{ key: 'acme/app#1', kind: 'approve', at: '2026-12-13T11:00:00Z' }], comments: [] } as never;
 
 describe('run and the pane', () => {
   const pr = (n: number) => `https://github.com/acme/app/pull/${n}`;
@@ -52,20 +55,20 @@ describe('run and the pane', () => {
   it('reloads the pane after a run when the pane shows a PR that the run changed', async () => {
     const user = userEvent.setup();
     let stamp = '2026-12-13T10:00:00Z';
-    const r = await show(rig({ pane: true, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval', { updatedAt: stamp }), mk(2, 'approval', { updatedAt: stamp })] }));
+    const r = await show(rig({ pane: true, saved: SAVED, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval', { updatedAt: stamp }), mk(2, 'approval', { updatedAt: stamp })] }));
     await r.push(shown(1));
     r.command.mockClear();
     stamp = '2026-12-13T11:00:00Z';
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(await screen.findByRole('button', { name: 'Run 1' }));
     await waitFor(() => expect(r.command).toHaveBeenCalledWith({ type: 'reload' }));
   });
   // @req FR:reactor/board-page/read.run
   it('leaves the pane alone when the run did not change its PR', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ pane: true, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval', { updatedAt: '2026-12-13T10:00:00Z' })] }));
+    const r = await show(rig({ pane: true, saved: SAVED, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval', { updatedAt: '2026-12-13T10:00:00Z' })] }));
     await r.push(shown(1));
     r.command.mockClear();
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(await screen.findByRole('button', { name: 'Run 1' }));
     await waitFor(() => expect(r.h.queue).toHaveBeenCalledTimes(2));
     expect(r.command).not.toHaveBeenCalledWith({ type: 'reload' });
   });
@@ -131,11 +134,14 @@ describe('rows and details', () => {
     expect(css).toMatch(/\.rx-foot \{[^}]*color: var\(--gen-color-text-secondary\); font-size: var\(--gen-type-caption1-size\)/);
   });
   // @req FR:reactor/board-page/filter.repo.label
-  it('shows the emoji and the count on a repo chip, and no name', async () => {
+  it('shows the emoji, the name, and the count on a repo row of the project flyout', async () => {
+    localStorage.removeItem('reactor.rail');
     await show(rig({ rows: [mk(1, 'approval', { emoji: '🧊' }), mk(2, 'approval', { emoji: '🧊' })] }));
-    const chip = screen.getByRole('button', { name: 'app 2' });
-    expect(chip).toHaveTextContent('🧊 2');
-    expect(chip).toHaveAttribute('title', 'app');
+    fireEvent.contextMenu(screen.getByRole('navigation', { name: 'Scope' }).querySelector('[data-tile][aria-label^="Core"]')!);
+    const row = screen.getByRole('checkbox', { name: 'app 2' });
+    expect(row).toHaveTextContent('🧊');
+    expect(row).toHaveTextContent('2');
+    expect(row).toHaveAttribute('title', 'acme/app');
   });
   // @req FR:reactor/board-page/act.comment.box.clear
   it('offers Clear in the comment box only for a saved comment', async () => {
@@ -181,24 +187,26 @@ describe('the pane', () => {
     expect(screen.queryByTestId('pane-dock')).toBeNull();
     expect(none.h.open).not.toHaveBeenCalled();
   });
-  // @req FR:reactor/board-page/read.toolbar.bounds
-  it('tells the host where the pane area is, once per frame, on every resize', async () => {
-    const queued: (() => void)[] = [];
-    const raf = globalThis.requestAnimationFrame;
-    vi.stubGlobal('requestAnimationFrame', (f: () => void) => { queued.push(f); return queued.length; });
+  /**
+   * @req FR:reactor/board-page/read.toolbar.bounds
+   * @req FR:reactor/app/pane.bounds.track
+   */
+  it('tells the host where the pane area is, only when it changed, on every resize', async () => {
+    let w = 700;
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ x: 700, y: 88, left: 700, top: 88, width: w, height: 600, right: 700 + w, bottom: 688, toJSON: () => ({}) }));
     try {
       const r = await show(withPane());
       await r.push(shownState(1));
-      const flush = () => act(() => { queued.splice(0).forEach((f) => f()); });
-      flush();
       const bounds = () => r.command.mock.calls.filter((c) => (c[0] as { type: string }).type === 'bounds' && (c[0] as { bounds: unknown }).bounds);
+      await waitFor(() => expect(bounds().length).toBeGreaterThan(0));
       const first = bounds().length;
-      expect(first).toBeGreaterThan(0);
-      act(() => { wide(1400); wide(1300); wide(1200); });
-      expect(queued.length).toBe(1);
-      flush();
+      act(() => { wide(1400); wide(1300); });
+      expect(bounds().length).toBe(first);
+      w = 500;
+      act(() => { wide(1200); });
       expect(bounds().length).toBe(first + 1);
-    } finally { vi.stubGlobal('requestAnimationFrame', raf); }
+      expect(bounds().at(-1)![0]).toEqual({ type: 'bounds', bounds: { x: 700, y: 88, width: 500, height: 600 } });
+    } finally { rect.mockRestore(); }
   });
   // @req FR:reactor/board-page/read.active.aria
   it('marks the row of the PR the pane shows with aria-current', async () => {
@@ -281,7 +289,7 @@ describe('type', () => {
   // @req FR:reactor/board-page/act.select.shape.target
   // @req FR:reactor/board-page/act.select.shape.dim
   it('makes the select 24px tall and dim until hover, focus, or a mark', () => {
-    expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px; min-height: 24px;[^}]*opacity: \.55;/);
-    expect(css).toMatch(/\.rx-act\.fui-Button:hover, \.rx-act\.fui-Button:focus-visible, \.rx-act\.fui-Button\[data-on\][^{]*\{ opacity: 1; \}/);
+    expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px; min-height: 24px;[^}]*color: var\(--gen-color-text-secondary\)/);
+    expect(css).toMatch(/\.rx-act\.fui-Button:hover, \.rx-act\.fui-Button\[data-on\][^{]*\{ color: var\(--gen-color-text-primary\)/);
   });
 });

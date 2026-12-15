@@ -41,8 +41,12 @@ const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).close
 const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action for the AI' });
 const ALL = { open: { pending: true, approval: true, decision: true, review: true, live: true, 'autopilot-approved': true, autopilot: true, sweep: true, 'autopilot-review': true, paused: true, changes: true, waiting: true, fit: true } };
 const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
-// The chip bar shows while the sidebar is hidden.
-beforeEach(() => { localStorage.setItem('reactor.sidebar', JSON.stringify({ hidden: true, width: 208 })); wide(1440); });
+// The rail shows, narrow, at a wide window.
+beforeEach(() => { localStorage.setItem('reactor.rail', JSON.stringify({ hidden: false, wide: false })); wide(1440); });
+const tile = (name: RegExp | string) => screen.getByRole('button', { name });
+/** Opens the repo flyout of a project tile with the context menu. */
+const flyout = async (project = 'Core') => { fireEvent.contextMenu(tile(new RegExp(`^${project} \\d`))); return screen.findByRole('group', { name: project }); };
+const subtitle = (re: RegExp) => expect(document.querySelector('.rx-ttl [role=status]')).toHaveTextContent(re);
 afterEach(() => { vi.useRealTimers(); });
 
 describe('rows', () => {
@@ -217,9 +221,9 @@ describe('filters', () => {
   it('shows a Needs me toggle first, filters to the Needs me groups, toggles off, and saves', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, state: { open: { approval: true, paused: true, autopilot: true, sweep: true, waiting: true } } }));
-    const chip = screen.getByRole('button', { name: '🎯 Needs me' });
+    const chip = tile(/^Needs me/);
     expect(chip).toHaveAttribute('title', 'Only groups where the next move is yours: approve, decide, review, live test, Autopilot');
-    expect(chip.closest('.rx-bar')!.querySelector('button')).toBe(chip);
+    expect(document.querySelector('.rx-rail [data-tile]')).toBe(chip);
     expect(chip).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getAllByRole('link', { name: /^\d$/ })).toHaveLength(5);
     await user.click(chip);
@@ -233,13 +237,13 @@ describe('filters', () => {
   // @req FR:reactor/board-page/filter.needs.keep
   it('restores the Needs me toggle from the saved state', async () => {
     await show(rig({ rows, state: { act: true } }));
-    expect(screen.getByRole('button', { name: '🎯 Needs me' })).toHaveAttribute('aria-pressed', 'true');
+    expect(tile(/^Needs me/)).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('link', { name: '2' })).toBeNull();
   });
   // @req FR:reactor/board-page/open.shown.count
   it('counts only the rows of the groups the page shows in the subtitle', async () => {
     await show(rig({ rows, state: { act: true }, over: { snoozed: 1 } }));
-    expect(screen.getByText('2 of 6 open PRs shown · 1 snoozed till Monday.')).toBeInTheDocument();
+    subtitle(/^2 of 6 open · 1 snoozed/);
   });
   // @req FR:reactor/board-page/open.none
   it('says No PRs match. when the filters hide every row', async () => {
@@ -256,14 +260,15 @@ describe('filters', () => {
   it('dims a zero-count milestone in the menu, keeps the menu open on a pick, and ends the Latest tip with the no-milestone line', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval', { milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }), mk(2, 'approval', { milestone: { name: 'v2' } }, { repo: 'acme/other' })] }));
-    expect(screen.getByRole('button', { name: /Latest/ }).getAttribute('title')!.split('\n').at(-1)).toBe('Repos without one: no-milestone PRs');
     await user.type(screen.getByRole('searchbox'), '1');
-    await user.click(screen.getByRole('button', { name: 'All milestones' }));
-    const item = (n: string) => screen.getAllByRole('menuitemcheckbox').find((m) => m.textContent!.includes(n))!;
-    expect(item('v2')).toHaveClass('rx-mz');
-    expect(item('v1')).not.toHaveClass('rx-mz');
+    await user.click(tile('All milestones'));
+    const pop = (await screen.findByRole('checkbox', { name: /Latest/ })).closest('.rx-msp') as HTMLElement;
+    expect(within(pop).getByRole('checkbox', { name: /Latest/ }).getAttribute('title')!.split('\n').at(-1)).toBe('Repos without one: no-milestone PRs');
+    const item = (n: string) => within(pop).getAllByRole('checkbox').find((m) => m.textContent!.includes(n))!;
+    expect(item('v2').closest('.rx-fr')).toHaveAttribute('data-zero');
+    expect(item('v1').closest('.rx-fr')).not.toHaveAttribute('data-zero');
     await user.click(item('v1'));
-    expect(screen.getAllByRole('menuitemcheckbox').length).toBeGreaterThan(0);
+    expect(within(pop).getAllByRole('checkbox').length).toBeGreaterThan(0);
   });
   // @req FR:reactor/board-page/keys.escape
   it('clears the search on Esc first', async () => {
@@ -293,13 +298,13 @@ describe('banner', () => {
    * @req FR:reactor/board-page/banner.severity
    * @req FR:reactor/board-page/banner.severity.color
    */
-  it('shows one status line with the first title and the rest as a count, between the header and the subtitle', async () => {
+  it('shows one status line with the first title and the rest as a count, under the top bar', async () => {
     const { container } = render(<QueuePage host={rig({ rows: [mk(1, 'approval')], banners }).h} now={() => NOW} />);
     const bn = await screen.findByRole('status', { name: 'Banners' });
     expect(bn).toHaveTextContent('🛑Actions queue is backed up+1 more · details');
     expect(bn).toHaveAttribute('data-sev', 'critical');
-    const order = [...container.querySelectorAll('.rx-head, .rx-bn, .rx-sub, .rx-top')].map((e) => e.className.split(' ')[0]);
-    expect(order).toEqual(['rx-head', 'rx-bn', 'rx-sub', 'rx-top']);
+    const order = [...container.querySelectorAll('.rx-head, .rx-bn')].map((e) => e.className.split(' ')[0]);
+    expect(order).toEqual(['rx-head', 'rx-bn']);
   });
   /**
    * @req FR:reactor/board-page/banner.toggle
@@ -338,7 +343,7 @@ describe('marks', () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
     await pickAction(user, 1, /^👍 Approve/);
-    const line = screen.getAllByRole('status').find((s) => s.classList.contains('rx-mark'))!;
+    const line = screen.getAllByRole('status').find((s) => s.classList.contains('rx-toast2'))!;
     expect(line).toHaveTextContent('Marked 👍 Approve on app #1.');
     expect(within(line).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
     await pickAction(user, 1, /^💤 Snooze/);
@@ -350,7 +355,7 @@ describe('marks', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await show(rig({ rows }));
     await pickAction(user, 1, /^✅ Done/);
-    const line = () => document.querySelector('.rx-mark')!;
+    const line = () => document.querySelector('.rx-toast2')!;
     expect(line()).toHaveTextContent('Marked');
     await act(async () => { vi.advanceTimersByTime(4900); });
     expect(line()).toHaveTextContent('Marked');
@@ -393,10 +398,10 @@ describe('marks', () => {
   // @req FR:reactor/board-page/read.layer
   it('lists the actions that need a go in a dialog, which hides the pane', async () => {
     const user = userEvent.setup();
-    const r = rig({ rows: [mk(1, 'approval')], pane: true });
+    const r = rig({ rows: [mk(1, 'approval')], pane: true, saved: { actions: [{ key: 'acme/app#1', kind: 'approve', at: hoursAgo(1) }], comments: [] } });
     vi.mocked(r.h.act).mockRejectedValueOnce(Object.assign(new Error('Confirm.'), { pending: ['acme/app#1'] }));
     await show(r);
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(await screen.findByRole('button', { name: 'Run 1' }));
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('acme/app#1');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
@@ -472,29 +477,30 @@ describe('viewed', () => {
   });
 });
 
-describe('footer', () => {
+describe('rail flyout', () => {
   const rows = [mk(1, 'approval', { milestone: { name: 'v1' } }), mk(2, 'approval', {}, { repo: 'acme/zed', project: 'Other' })];
   /**
-   * @req FR:reactor/board-page/open.footer.repos
-   * @req FR:reactor/board-page/open.footer.repos.open
-   * @req FR:reactor/board-page/read.links
+   * @req FR:reactor/board-page/filter.scope.flyout
+   * @req FR:reactor/board-page/filter.scope.project
    */
-  it('shows the repo links by project and opens each in the pane', async () => {
-    const user = userEvent.setup();
-    const r = await show(rig({ rows, pane: true }));
-    const foot = screen.getByRole('contentinfo', { name: 'Repository links' });
-    expect(within(foot).getByRole('region', { name: 'Core & other' })).toBeInTheDocument();
-    await user.click(within(foot).getByRole('link', { name: 'zed' }));
-    expect(r.h.open).toHaveBeenCalledWith('https://github.com/acme/zed/pulls');
-  });
-  // @req FR:reactor/board-page/open.footer.filtered
-  it('adds a Filtered row above the repo links while a repo or milestone filter is on', async () => {
+  it('filters to a repo picked in the flyout of its project', async () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
-    expect(screen.queryByRole('region', { name: 'Filtered' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /^app/ }));
-    const filtered = screen.getByRole('region', { name: 'Filtered' });
-    expect(within(filtered).getAllByRole('link').map((a) => a.textContent)).toEqual(['app']);
+    const fly = await flyout('Core');
+    await user.click(within(fly).getByRole('checkbox', { name: 'app 1' }));
+    expect(screen.queryByRole('link', { name: '2' })).toBeNull();
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+  });
+  /**
+   * @req FR:reactor/board-page/filter.scope.flyout
+   * @req FR:reactor/board-page/read.links
+   */
+  it('opens the pull requests of a repo in the pane from the flyout', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ rows, pane: true }));
+    const fly = await flyout('Other');
+    await user.click(within(fly).getByRole('button', { name: 'zed · open pull requests' }));
+    expect(r.h.open).toHaveBeenCalledWith('https://github.com/acme/zed/pulls');
   });
 });
 
@@ -545,18 +551,18 @@ describe('keys', () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync(`${__dirname}/../src/page.css`, 'utf8');
     expect(css).toMatch(/\.rx-row:focus-visible \{[^}]*outline: 2px solid/);
-    expect(css).toMatch(/\.rx-row\[data-active\] \{[^}]*inset 3px 0 0/);
+    expect(css).toMatch(/\.rx-row\[data-active\] \{[^}]*background: var\(--rx-sel\)/);
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
     expect(css).toMatch(/rotate\(90deg\)/);
-    expect(css).toMatch(/\.rx-chip\[data-zero\] \{ color: var\(--gen-color-text-secondary\); border-style: dashed; \}/);
-    expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px[^}]*opacity: \.55/);
+    expect(css).toMatch(/\.rx-tile\[data-zero\] \{ color: var\(--gen-color-text-secondary\)/);
+    expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px/);
     expect(css).toMatch(/\.rx-kv \{[^}]*border-top: 1px solid/);
     expect(css).toMatch(/@container board \(max-width: 719px\)/);
     expect(css).toMatch(/\.rx-k \{ font-size: 11px;/);
     for (const m of css.matchAll(/font-size: (\d+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(11);
-    expect(css).not.toMatch(/\.rx-chip\[data-zero\][^}]*opacity/);
+    expect(css).not.toMatch(/\.rx-tile\[data-zero\][^}]*opacity/);
   });
   /**
    * @req FR:reactor/board-page/keys.open
@@ -679,35 +685,21 @@ describe('board order and names', () => {
   // @req FR:reactor/board-page/filter.repo.ties
   it('breaks equal counts by the first repos, a repo that no first repo names first', async () => {
     await show(rig({ rows: two({}, {}), over: { firstRepos: ['listed'] } }));
-    const chips = screen.getAllByRole('button').filter((b) => /^(listed|other) \d/.test(b.getAttribute('aria-label') ?? ''));
-    expect(chips.map((b) => b.getAttribute('aria-label'))).toEqual(['other 1', 'listed 1']);
+    const fly = await flyout();
+    expect(within(fly).getAllByRole('checkbox').map((b) => b.getAttribute('aria-label'))).toEqual(['other 1', 'listed 1']);
   });
   /**
    * @req FR:reactor/board-page/filter.repo.tip
    * @req FR:reactor/board-page/filter.milestone.latest.tip
    */
-  it('shows the display name of a repo on the chip and in the Latest tip', async () => {
+  it('shows the display name of a repo in the flyout and in the Latest tip', async () => {
+    const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval', { latest: true, milestone: { name: 'v1', dueOn: '2026-12-20' } })], over: { names: { 'acme/app': 'The App' } } }));
-    expect(screen.getByRole('button', { name: /^The App 1/ })).toHaveAttribute('title', 'The App');
-    expect(screen.getByRole('button', { name: /Latest/ }).getAttribute('title')).toContain('The App v1 (2026-12-20)');
-  });
-  /**
-   * @req FR:reactor/board-page/open.footer.repos.known
-   * @req FR:reactor/board-page/open.footer.repos.other
-   */
-  it('lists the known repos with no PR, and puts the Other project under the one before it', async () => {
-    const rows = [mk(1, 'approval', {}, { project: 'Core' }), mk(2, 'approval', {}, { repo: 'acme/zed', project: 'Other' })];
-    await show(rig({ rows, over: { projects: ['Core', 'Other'], repos: [{ repo: 'acme/quiet', project: 'Core' }, { repo: 'acme/app', project: 'Core' }] } }));
-    const foot = screen.getByRole('contentinfo', { name: 'Repository links' });
-    expect(within(foot).queryByRole('region', { name: 'Other' })).toBeNull();
-    const col = within(foot).getByRole('region', { name: 'Core & other' });
-    expect(within(col).getAllByRole('link').map((a) => a.textContent)).toEqual(['app', 'quiet', 'zed']);
-  });
-  /** @req FR:reactor/board-page/open.footer.repos.sort */
-  it('sorts footer links by repo name and not display name', async () => {
-    await show(rig({ rows: [mk(1, 'approval', {}, { repo: 'acme/b-repo' }), mk(2, 'approval', {}, { repo: 'acme/a-repo' })], over: { names: { 'acme/b-repo': 'A first' } } }));
-    const foot = screen.getByRole('contentinfo', { name: 'Repository links' });
-    expect(within(foot).getAllByRole('link').map((a) => a.textContent)).toEqual(['a-repo', 'b-repo']);
+    const fly = await flyout();
+    expect(within(fly).getByRole('checkbox', { name: 'The App 1' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(tile('All milestones'));
+    expect(screen.getByRole('checkbox', { name: /Latest/ }).getAttribute('title')).toContain('The App v1 (2026-12-20)');
   });
 });
 
@@ -740,7 +732,7 @@ describe('marks move the row', () => {
     await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')] }));
     await pick(user, 1, /^💤 Snooze/);
     expect(screen.queryByRole('link', { name: '1' })).toBeNull();
-    expect(screen.getByText('1 of 2 open PRs shown · 1 snoozed till Monday.')).toBeInTheDocument();
+    subtitle(/^1 of 2 open · 1 snoozed/);
   });
 });
 

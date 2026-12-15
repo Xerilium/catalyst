@@ -20,8 +20,8 @@ describe('start command', () => {
     const main = read('electron/main.ts');
     expect(main).toContain('startHost');
     expect(main).toContain('new BrowserWindow');
-    // The board window and the one Settings window.
-    expect(main.match(/new BrowserWindow/g)).toHaveLength(2);
+    // One window: Settings is a view in it. @req FR:reactor/app/native.menu.settings
+    expect(main.match(/new BrowserWindow/g)).toHaveLength(1);
   });
   /** @req FR:reactor/app/native.paths */
   it('builds every shell path with node:path, with no fixed separator and no home shortcut', () => {

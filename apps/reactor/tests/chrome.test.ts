@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutOptions, COMMANDS, menuTemplate, overlayColors, parseCommand, settingsWindowOptions, windowOptions, type MenuItem } from '../electron/chrome';
+import { aboutOptions, COMMANDS, menuTemplate, overlayColors, parseCommand, windowOptions, type MenuItem } from '../electron/chrome';
 
 const labels = (items: MenuItem[]) => items.map((i) => i.label ?? i.role ?? i.type);
 const top = (platform: NodeJS.Platform, packaged = true) => menuTemplate({ platform, packaged, run: () => {} });
@@ -8,7 +8,7 @@ const find = (items: MenuItem[], label: string): MenuItem | undefined => items.f
 describe('window options', () => {
   /** @req FR:reactor/app/native.titlebar.mac */
   it('insets the traffic lights on macOS', () => {
-    expect(windowOptions('darwin', false)).toMatchObject({ titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 16 }, title: 'Reactor' });
+    expect(windowOptions('darwin', false)).toMatchObject({ titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 }, vibrancy: 'sidebar', title: 'Reactor' });
   });
   /**
    * @req FR:reactor/app/native.titlebar.windows
@@ -19,8 +19,8 @@ describe('window options', () => {
     const light = windowOptions('win32', false);
     const dark = windowOptions('win32', true);
     expect(light).toMatchObject({ titleBarStyle: 'hidden', autoHideMenuBar: true });
-    expect(light.titleBarOverlay).toEqual({ ...overlayColors(false), height: 40 });
-    expect(dark.titleBarOverlay).toEqual({ ...overlayColors(true), height: 40 });
+    expect(light.titleBarOverlay).toEqual({ ...overlayColors(false), height: 48 });
+    expect(dark.titleBarOverlay).toEqual({ ...overlayColors(true), height: 48 });
     expect(overlayColors(true)).not.toEqual(overlayColors(false));
   });
   /** @req FR:reactor/app/native.titlebar */
@@ -33,14 +33,14 @@ describe('window options', () => {
   it('names the window Reactor', () => {
     for (const p of ['darwin', 'win32', 'linux'] as const) expect(windowOptions(p, false).title).toBe('Reactor');
   });
-  /**
-   * @req FR:reactor/board-page/settings.@page.one
-   * @req FR:reactor/board-page/settings.@page.keys
-   */
-  it('makes the Settings window narrow-bound with the same chrome', () => {
-    const o = settingsWindowOptions('darwin', false);
-    expect(o).toMatchObject({ minWidth: 760, title: 'Settings', titleBarStyle: 'hiddenInset' });
-    expect(settingsWindowOptions('win32', true).titleBarOverlay).toEqual(windowOptions('win32', true).titleBarOverlay);
+  /** @req FR:reactor/app/native.titlebar.full */
+  it('lets the macOS frame show through, and gives Windows Mica over an opaque fallback', () => {
+    expect(windowOptions('darwin', false)).toMatchObject({ vibrancy: 'sidebar', backgroundColor: '#00000000' });
+    expect(windowOptions('win32', true)).toMatchObject({ backgroundMaterial: 'mica', backgroundColor: overlayColors(true).color });
+  });
+  /** @req FR:reactor/app/native.window */
+  it('opens at 1280x820 and never below 800x520', () => {
+    for (const p of ['darwin', 'win32', 'linux'] as const) expect(windowOptions(p, false)).toMatchObject({ width: 1280, height: 820, minWidth: 800, minHeight: 520 });
   });
 });
 
@@ -61,7 +61,7 @@ describe('menu', () => {
     expect(top('darwin').find((m) => m.label === 'File')?.submenu?.some((i) => i.label === 'Settings…')).toBe(false);
     expect(top('win32').find((m) => m.label === 'File')?.submenu?.some((i) => i.label === 'Settings…')).toBe(true);
   });
-  /** @req FR:reactor/board-page/settings.@page.close */
+  /** @req FR:reactor/board-page/settings.@view.done */
   it('closes the focused window with CmdOrCtrl+W on every platform', () => {
     for (const p of ['darwin', 'win32', 'linux'] as const) {
       const close = top(p).find((m) => m.label === 'File')?.submenu?.find((i) => i.role === 'close');
@@ -80,7 +80,7 @@ describe('menu', () => {
   /** @req FR:reactor/app/native.menu.view */
   it('offers the View items', () => {
     const view = top('linux').find((m) => m.label === 'View')!.submenu!;
-    expect(view.map((i) => i.label ?? i.role)).toEqual(expect.arrayContaining(['reload', 'Refresh queue', 'Toggle pane', 'Hide Sidebar', 'zoomIn', 'zoomOut', 'resetZoom', 'togglefullscreen']));
+    expect(view.map((i) => i.label ?? i.role)).toEqual(expect.arrayContaining(['reload', 'Refresh queue', 'Toggle pane', 'Filter by Scope…', 'zoomIn', 'zoomOut', 'resetZoom', 'togglefullscreen']));
     expect(find(top('linux'), 'Toggle pane')?.accelerator).toBe('CmdOrCtrl+\\');
   });
   /** @req FR:reactor/app/native.menu.tools */
@@ -97,8 +97,8 @@ describe('menu', () => {
   it('sends each custom item as a command through run', () => {
     const sent: string[] = [];
     const t = menuTemplate({ platform: 'darwin', packaged: true, run: (c) => sent.push(c) });
-    for (const l of ['About Reactor', 'Settings…', 'Refresh queue', 'Toggle pane', 'Hide Sidebar', 'Keyboard shortcuts']) find(t, l)!.click!();
-    expect(sent).toEqual(['about', 'settings', 'refresh', 'toggle-pane', 'toggle-sidebar', 'shortcuts']);
+    for (const l of ['About Reactor', 'Settings…', 'Refresh queue', 'Toggle pane', 'Filter by Scope…', 'Keyboard shortcuts']) find(t, l)!.click!();
+    expect(sent).toEqual(['about', 'settings', 'refresh', 'toggle-pane', 'scope', 'shortcuts']);
   });
   /** @req FR:reactor/app/native.keys */
   it('uses CmdOrCtrl in every accelerator', () => {
@@ -110,7 +110,7 @@ describe('menu', () => {
 describe('commands and about', () => {
   /** @req FR:reactor/app/host.bridge */
   it('passes only the known page commands', () => {
-    expect([...COMMANDS]).toEqual(['settings', 'toggle-sidebar', 'shortcuts', 'refresh']);
+    expect([...COMMANDS]).toEqual(['settings', 'scope', 'shortcuts', 'refresh']);
     expect(parseCommand('settings')).toBe('settings');
     expect(parseCommand('about')).toBeNull();
     expect(parseCommand({})).toBeNull();

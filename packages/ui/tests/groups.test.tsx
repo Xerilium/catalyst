@@ -19,10 +19,12 @@ describe('groups with no row after the filters', () => {
     const user = userEvent.setup();
     await show(rig([...rows, mk(5, 'approval', { milestone: { name: 'v1' } }, { repo: 'acme/core' })], { open: { paused: true, waiting: true } }));
     expect(heads()).toEqual(['✅ Needs approval2', '👀 Needs review1', '⏸️ Paused1', '⌛ Waiting on others1']);
-    await user.click(screen.getByRole('button', { name: '🎯 Needs me' }));
+    await user.click(screen.getByRole('button', { name: /^Needs me/ }));
     expect(heads()).toEqual(['✅ Needs approval2', '👀 Needs review1']);
-    await user.click(screen.getByRole('button', { name: '🎯 Needs me' }));
-    await user.click(screen.getByRole('button', { name: /^core \d/ }));
+    await user.click(screen.getByRole('button', { name: /^Needs me/ }));
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name: /^Core \d/ }) });
+    await user.click(within(await screen.findByRole('group', { name: 'Core' })).getByRole('checkbox', { name: /^core \d/ }));
+    await user.keyboard('{Escape}');
     expect(heads()).toEqual(['✅ Needs approval1', '👀 Needs review1', '⏸️ Paused1']);
     expect(screen.queryByRole('region', { name: /Waiting on others/ })).toBeNull();
     await user.type(screen.getByRole('searchbox'), 'Title 3');
@@ -57,7 +59,7 @@ describe('group state under filters', () => {
     const before = [['✅ Needs approval1', 'false'], ['👀 Needs review1', 'true'], ['⏸️ Paused1', 'false']];
     expect(state()).toEqual(before);
     await user.click(screen.getByRole('button', { name: 'All milestones' }));
-    await user.click((await screen.findAllByRole('menuitemcheckbox'))[0]!);
+    await user.click((await screen.findAllByRole('checkbox'))[1]!);
     await user.keyboard('{Escape}');
     expect(state()).toEqual(before);
     await user.type(screen.getByRole('searchbox'), 'Title');
@@ -73,14 +75,16 @@ describe('filtered-none', () => {
    * @req FR:reactor/board-page/open.none.clear
    * @req FR:reactor/board-page/open.none.stay
    */
-  it('shows No PRs match, a removable chip per filter, and Clear filters, with the filter bar and footer kept', async () => {
+  it('shows No PRs match, a removable chip per filter, and Clear filters, with the rail and footer kept', async () => {
     const user = userEvent.setup();
     await show(rig(rows));
-    await user.click(screen.getByRole('button', { name: /^app \d/ }));
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name: /^Core \d/ }) });
+    await user.click(within(await screen.findByRole('group', { name: 'Core' })).getByRole('checkbox', { name: /^app \d/ }));
+    await user.keyboard('{Escape}');
     await user.type(screen.getByRole('searchbox'), 'Title 3');
     expect(screen.getByText('No PRs match.')).toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toHaveFocus();
-    expect(screen.getByText('0 of 4 open PRs shown.')).toBeInTheDocument();
+    expect(screen.getByText('0 of 4 open')).toBeInTheDocument();
     const none = screen.getByRole('region', { name: 'Active filters' });
     expect(within(none).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Remove filter: app', 'Remove filter: “Title 3”', 'Clear filters']);
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
@@ -88,9 +92,9 @@ describe('filtered-none', () => {
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(screen.queryByText('No PRs match.')).toBeNull();
     await user.type(screen.getByRole('searchbox'), 'zzz');
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await user.click(within(screen.getByRole('region', { name: 'Active filters' })).getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('searchbox')).toHaveValue('');
-    expect(screen.getByRole('button', { name: /^app \d/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /^Core \d/ })).toHaveAttribute('aria-pressed', 'false');
     expect(heads().length).toBeGreaterThan(0);
   });
 });

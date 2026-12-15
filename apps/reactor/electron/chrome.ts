@@ -2,9 +2,10 @@
  * Window options, menu template, and About text of the shell. Pure, so a test can hold them without Electron.
  */
 import type { BrowserWindowConstructorOptions, MenuItemConstructorOptions } from 'electron';
+import { DEFAULT_SIZE, MIN_SIZE } from './windowstate';
 
-/** The commands the page hears through `window.reactor.onCommand`. */
-export const COMMANDS = ['settings', 'toggle-sidebar', 'shortcuts', 'refresh'] as const;
+/** The commands the page hears through `window.reactor.onCommand`. `settings` opens the Settings view in the board window. */
+export const COMMANDS = ['settings', 'scope', 'shortcuts', 'refresh'] as const;
 export type BoardCommand = (typeof COMMANDS)[number];
 /** The commands a menu item sends: the page commands, plus two the shell handles itself. */
 export type ShellCommand = BoardCommand | 'about' | 'toggle-pane';
@@ -15,7 +16,8 @@ export const parseCommand = (c: unknown): BoardCommand | null => ((COMMANDS as r
 /** The menu item shape the template uses; `click` is set on items that send a command. */
 export type MenuItem = Omit<MenuItemConstructorOptions, 'submenu' | 'click'> & { submenu?: MenuItem[]; click?: () => void };
 
-const OVERLAY_HEIGHT = 40;
+/** The Windows overlay and the top bar share this height. */
+export const OVERLAY_HEIGHT = 48;
 
 /**
  * The title bar overlay colors for the theme, from the Genesis surface and text values.
@@ -30,24 +32,20 @@ export const overlayColors = (dark: boolean) => (dark ? { color: '#1f1f1f', symb
  * @req FR:reactor/app/native.titlebar.mac
  * @req FR:reactor/app/native.titlebar.windows
  * @req FR:reactor/app/native.menu.windows
+ * @req FR:reactor/app/native.titlebar.full
  */
 export function titleBar(platform: NodeJS.Platform, dark: boolean): BrowserWindowConstructorOptions {
-  if (platform === 'darwin') return { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 16 }, vibrancy: 'sidebar', backgroundColor: '#00000000' };
-  if (platform === 'win32') return { titleBarStyle: 'hidden', titleBarOverlay: { ...overlayColors(dark), height: OVERLAY_HEIGHT }, autoHideMenuBar: true, backgroundColor: overlayColors(dark).color };
+  if (platform === 'darwin') return { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 }, vibrancy: 'sidebar', backgroundColor: '#00000000' };
+  if (platform === 'win32') return { titleBarStyle: 'hidden', titleBarOverlay: { ...overlayColors(dark), height: OVERLAY_HEIGHT }, autoHideMenuBar: true, backgroundMaterial: 'mica', backgroundColor: overlayColors(dark).color };
   return {};
 }
 
 /**
  * The board window.
  * @req FR:reactor/app/host.name
+ * @req FR:reactor/app/native.window
  */
-export const windowOptions = (platform: NodeJS.Platform, dark: boolean): BrowserWindowConstructorOptions => ({ width: 1200, height: 800, title: 'Reactor', ...titleBar(platform, dark) });
-
-/**
- * The Settings window: same chrome as the board.
- * @req FR:reactor/board-page/settings.@page
- */
-export const settingsWindowOptions = (platform: NodeJS.Platform, dark: boolean): BrowserWindowConstructorOptions => ({ width: 880, height: 620, minWidth: 760, minHeight: 480, title: 'Settings', ...titleBar(platform, dark) });
+export const windowOptions = (platform: NodeJS.Platform, dark: boolean): BrowserWindowConstructorOptions => ({ ...DEFAULT_SIZE, minWidth: MIN_SIZE.width, minHeight: MIN_SIZE.height, title: 'Reactor', ...titleBar(platform, dark) });
 
 /**
  * The native About panel.
@@ -59,13 +57,13 @@ export const aboutOptions = (version: string) => ({ applicationName: 'Reactor', 
  * One menu template for every platform.
  * @req FR:reactor/app/native.menu
  * @req FR:reactor/app/native.menu.settings
+ * @req FR:reactor/app/native.menu.view
  * @req FR:reactor/app/native.menu.edit
  * @req FR:reactor/app/native.menu.view
  * @req FR:reactor/app/native.menu.tools
  * @req FR:reactor/app/native.menu.help
  * @req FR:reactor/app/native.about
  * @req FR:reactor/board-page/settings.@page.keys
- * @req FR:reactor/board-page/settings.@page.close
  */
 export function menuTemplate({ platform, packaged, run }: { platform: NodeJS.Platform; packaged: boolean; run: (c: ShellCommand) => void }): MenuItem[] {
   const mac = platform === 'darwin';
@@ -83,7 +81,7 @@ export function menuTemplate({ platform, packaged, run }: { platform: NodeJS.Pla
         { type: 'separator' },
         // The page owns this key, so the menu shows it without taking it.
         send('Toggle pane', 'toggle-pane', { accelerator: 'CmdOrCtrl+\\', registerAccelerator: false }),
-        send('Hide Sidebar', 'toggle-sidebar', { accelerator: 'CmdOrCtrl+Alt+S' }),
+        send('Filter by Scope…', 'scope', { accelerator: 'CmdOrCtrl+Alt+S' }),
         { type: 'separator' },
         { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' },
         { type: 'separator' },

@@ -3,15 +3,17 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ACTION_ICON, GROUP_ORDER, type ActionKind, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, Navigation16Regular, PanelLeft16Regular, ProgressBar, Settings16Regular, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
+import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import { DEFAULT_OPEN, applyMarks, baseName, groupRows, isOpen, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
+import { DEFAULT_OPEN, PULLS, applyMarks, baseName, groupRows, isOpen, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
-import { FilterBar, NoMatch } from './filters';
+import { NoMatch } from './filters';
 import { QueueFooter } from './footer';
 import { CheatSheet, keyAction } from './keys';
 import { detectPlatform, type Platform } from './platform';
-import { Sidebar, useSidebar } from './sidebar';
+import { Rail, scopeName, projectTiles, useRail } from './rail';
+import { SettingsView } from './SettingsPage';
+import { STALE_MS, TopBar } from './topbar';
 import { BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
 import { S, ageText, actionName, limitText, shownText, stepText, t } from './strings';
@@ -138,38 +140,6 @@ function Region({ children }: { children: ReactNode }) {
 }
 
 
-/**
- * The header band: Catalyst over Reactor, the as-of age, Refresh, Run, and Settings. It is a drag region, and its controls are not.
- * @req FR:reactor/board-page/open.brand
- * @req FR:reactor/board-page/open.brand.eyebrow
- * @req FR:reactor/board-page/state.age
- * @req FR:reactor/board-page/state.age.place
- * @req FR:reactor/board-page/state.refresh
- * @req FR:reactor/board-page/act.run
- * @req FR:reactor/board-page/act.run.count
- * @req FR:reactor/board-page/look.controls
- * @req FR:reactor/board-page/look.header
- * @req FR:reactor/board-page/settings.@page.open
- * @req FR:reactor/app/native.titlebar.drag
- * @req FR:reactor/app/native.titlebar.inset
- */
-function BoardHead({ list, ageMs, saved, sidebar, onSidebar, onRefresh, onRun, onSettings, onMenu }: { list?: QueueList; ageMs?: number; saved: number; sidebar?: boolean; onSidebar?: () => void; onRefresh?: () => void; onRun?: () => void; onSettings?: () => void; onMenu?: () => void }) {
-  const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  return (
-    <header className="rx-head">
-      {onMenu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation16Regular />} aria-label={S.menu} title={S.menu} onClick={onMenu} />}
-      {onSidebar && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelLeft16Regular />} aria-label={S.toggleSidebar} aria-pressed={!!sidebar} title={S.toggleSidebar} onClick={onSidebar} />}
-      <div className="rx-brand"><span className="rx-eyebrow">{S.eyebrow}</span>{list ? <h1>{S.title}</h1> : <div className="rx-h1">{S.title}</div>}</div>
-      <div className="rx-hr">
-        {list && <p className="rx-asof">{t('asOf', { time: at, age: ageText(ageMs ?? 0) })}</p>}
-        {onRefresh && <Button className="rx-hb" icon={<ArrowClockwise16Regular />} onClick={onRefresh}>{S.refresh}</Button>}
-        {onRun && <Button className="rx-hb" appearance="primary" title={S.runTip} onClick={onRun}>{saved > 0 ? t('runCount', { n: saved }) : S.run}</Button>}
-        {onSettings && <Button className="rx-hb rx-hi" appearance="subtle" icon={<Settings16Regular />} aria-label={S.settings} title={S.settings} onClick={onSettings} />}
-      </div>
-    </header>
-  );
-}
-
 const EMPTY: PageState = { open: {}, details: {}, repos: [], milestones: [], pane: {}, drafts: {}, viewed: {} };
 interface Saved { actions: Record<string, { kind: ActionKind; at: string }>; comments: Record<string, { text: string; at: string }>; errors: Record<string, string> }
 /** What the last mark changed, so Undo restores it. */
@@ -234,11 +204,20 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const draftTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wroteDefaults = useRef(false);
   const platform: Platform = host.platform ?? detectPlatform();
-  const sb = useSidebar();
+  const rail = useRail();
+  const [settingsOpen, setSettingsOpen] = useState(() => location.hash.replace(/^#\/?/, '').startsWith('settings'));
+  const [settingsSearch, setSettingsSearch] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [icons, setIcons] = useState<Record<string, string>>({});
   // The platform on the root, so the styles pick the band height, the focus ring, and the scrollbars. @req FR:reactor/app/native.titlebar.inset
-  useEffect(() => { document.documentElement.dataset.platform = platform; }, [platform]);
+  useEffect(() => { document.documentElement.dataset.platform = platform; document.documentElement.dataset.shell = host.pane ? 'native' : 'web'; }, [platform, host]);
   const openMenu = host.menu && platform === 'win32' ? () => host.menu!() : undefined;
-  const openSettings = host.openSettings ? () => host.openSettings!() : undefined;
+  // Settings is a view in this window, in place of the board and the pane: @req FR:reactor/board-page/settings.@view
+  // @req FR:reactor/board-page/settings.@page.open
+  // @req FR:reactor/board-page/keys.scope
+  const openSettings = host.policy ? () => { setSettingsOpen(true); try { history.replaceState(null, '', '#/settings'); } catch { /* no history */ } } : undefined;
+  const closeSettings = () => { setSettingsOpen(false); setSettingsSearch(''); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
   const list = state.phase === 'ready' ? state.list : null;
   setRepoNames(list?.names);
@@ -255,6 +234,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     host.actions?.().then((a) => setSaved({ actions: Object.fromEntries(a.actions.map((x) => [x.key, { kind: x.kind, at: x.at }])), comments: Object.fromEntries(a.comments.map((x) => [x.key, { text: x.text, at: x.at }])), errors: Object.fromEntries(a.actions.flatMap((x) => (x.error ? [[x.key, x.error]] : []))) })).catch(() => undefined);
     host.banners?.().then((b) => setBanners(Array.isArray(b) ? b : [])).catch(() => setBanners([]));
     return next;
+  }, [host]);
+
+  // The project icons of the policy, for the rail tiles: @req FR:reactor/board-page/settings.structure.icon
+  useEffect(() => {
+    if (!host.policy) return;
+    const read = () => host.policy!().then((v) => setIcons(Object.fromEntries((v.values['queue.project-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
+    void read();
+    return host.subscribe(() => void read());
   }, [host]);
 
   // The saved page state is read once: @req FR:reactor/board-page/keep.restore
@@ -298,7 +285,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [host, psReady, list, patch]);
 
   const needsMe = !!ps.act;
-  const sideOn = sb.shown && !!list && list.rows.length > 0;
+  const railOn = (rail.shown || rail.over) && !!list && list.rows.length > 0;
   const rowsNow = marked.rows;
   const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search };
   const shown = visible(rowsNow, sel);
@@ -308,7 +295,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/board-page/open.groups.filtered.back
   const groups = groupRows(shown, needsMe);
   const nextRow = groups[0]?.rows[0];
-  const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, reserve: sideOn ? sb.width : 0, platform });
+  const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings });
 
   /**
    * Runs every saved action; a 409 with keys opens the gate. The pane reloads when it shows a PR that the run changed.
@@ -319,11 +306,18 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setRunNote('');
     const shownKey = pane.active;
     const before = rowsNow.find((r) => rowKey(r) === shownKey)?.detail?.updatedAt;
+    setRunning(true);
     try { await host.act(confirm ? { type: 'run', confirm } : { type: 'run' }); setGate(null); }
     catch (e) {
       const pending = (e as { pending?: unknown }).pending;
-      if (Array.isArray(pending) && pending.length) setGate(pending.map(String)); else setRunNote(e instanceof Error ? e.message : String(e));
+      if (Array.isArray(pending) && pending.length) {
+        const keys = pending.map(String);
+        // A native sheet keeps the pane in view; without one the page shows its own dialog.
+        if (host.confirm) { setRunning(false); if (await host.confirm({ message: S.runDialog, detail: t('runConfirm', { keys: keys.join(', ') }), confirm: S.runGo, cancel: S.runCancel })) await run(keys); return; }
+        setGate(keys);
+      } else setRunNote(e instanceof Error ? e.message : String(e));
     }
+    setRunning(false);
     const next = await load();
     const after = next?.rows.find((r) => rowKey(r) === shownKey)?.detail?.updatedAt;
     if (shownKey && after !== before) pane.reload();
@@ -420,14 +414,15 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The menu commands of the shell, and Cmd+, or Ctrl+, for Settings: @req FR:reactor/board-page/keys.settings
   const cmd = useRef<(c: string) => void>(undefined);
   cmd.current = (c) => {
-    if (c === 'settings') openSettings?.();
-    else if (c === 'toggle-sidebar') sb.toggle();
+    if (c === 'settings') { if (settingsOpen) closeSettings(); else openSettings?.(); }
+    else if (c === 'scope') document.querySelector<HTMLElement>('.rx-rail [data-tile]')?.focus();
     else if (c === 'shortcuts') setHelpOpen(true);
     else if (c === 'refresh') void host.act({ type: 'refresh' });
   };
   useEffect(() => host.onCommand?.((c) => cmd.current?.(c)), [host]);
   useEffect(() => {
-    const down = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ',' && openSettings) { e.preventDefault(); openSettings(); } };
+    const down = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); return; }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ',' && openSettings) { e.preventDefault(); if (settingsOpen) closeSettings(); else openSettings(); } };
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
   });
@@ -450,6 +445,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const stop = () => e.preventDefault();
     if (k.type === 'help') { stop(); setHelpOpen(true); return; }
     if (k.type === 'search') { stop(); searchRef.current?.focus(); return; }
+    if (k.type === 'scope') { stop(); document.querySelector<HTMLElement>('.rx-rail [data-tile]')?.focus(); return; }
     if (k.type === 'chord') { chord.current = Date.now(); return; }
     if (k.type === 'move') {
       if (!view.length) return;
@@ -489,60 +485,70 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return () => document.removeEventListener('keydown', down);
   }, []);
 
+  const all = marked.rows;
+  const snoozedAll = (list?.snoozed ?? 0) + marked.snoozed;
   /**
-   * The band, then the body, in one frame with the sidebar and the pane. Every state keeps the band, so the window stays draggable.
+   * @req FR:reactor/board-page/open.groups.snoozed
+   * @req FR:reactor/board-page/open.shown.total
+   */
+  const total = all.length + snoozedAll;
+  /**
+   * @req FR:reactor/board-page/open.shown.count
+   * @req FR:reactor/board-page/open.none
+   * @req FR:reactor/board-page/open.groups.none
+   */
+  const shownCount = groups.reduce((n, g) => n + g.rows.length, 0);
+  const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); };
+  const refresh = async () => { setRefreshing(true); try { await host.act({ type: 'refresh' }); } finally { setRefreshing(false); } };
+  const ageMs = list ? now() - Date.parse(list.at) : 0;
+  const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const tiles = list ? projectTiles(rowsNow, sel, list.projects, list.firstRepos, icons) : [];
+  const filtered = needsMe || sel.repos.length > 0 || sel.milestones.length > 0;
+
+  /**
+   * The top bar, then the rail and the body, in one frame with the pane. Every state keeps the bar, so the window stays draggable.
    * @req FR:reactor/board-page/look.native
    * @req FR:reactor/board-page/look.fill
    */
-  const frame = (body: ReactNode, head: ReactNode, side?: ReactNode) => pane.wrap(
-    <div className="rx-page" data-platform={platform} data-side={side ? 'on' : 'off'}>
-      <BoardColumn.Provider value={column}>{head}<div className="rx-bd">{body}</div></BoardColumn.Provider>
+  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => pane.wrap(
+    <div className="rx-page" data-platform={platform}>
+      <BoardColumn.Provider value={column}><div className="rx-bd">{body}</div></BoardColumn.Provider>
     </div>,
-    setColumn, side,
+    setColumn, top, settingsOpen ? <SettingsView host={host} search={settingsSearch} onDone={closeSettings} /> : undefined, side,
   );
-  const plainHead = <BoardHead saved={0} onSettings={openSettings} onMenu={openMenu} />;
-  if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, plainHead);
-  if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, plainHead);
+  const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
+    <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total, snoozedAll)) : undefined}
+      filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : setSearch} searchRef={searchRef}
+      searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
+      menu={openMenu} back={settingsOpen ? closeSettings : undefined}
+      rail={list && list.rows.length > 0 ? { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits } : undefined}
+      refresh={list ? { onClick: () => void refresh(), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined } : undefined}
+      run={list ? { count: Object.keys(saved.actions).length, running, onClick: () => void run() } : undefined}
+      pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} {...extra} />
+  );
+  if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar());
+  if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar());
 
-  const all = marked.rows;
-  const snoozedAll = (state.list.snoozed ?? 0) + marked.snoozed;
-/**
- * @req FR:reactor/board-page/open.groups.snoozed
- * @req FR:reactor/board-page/open.shown.total
- */
-  const total = all.length + snoozedAll;
-/**
- * @req FR:reactor/board-page/open.shown.count
- * @req FR:reactor/board-page/open.none
- * @req FR:reactor/board-page/open.groups.none
- */
-  const shownRows = groups.reduce((n, g) => n + g.rows.length, 0);
 /**
  * @req FR:reactor/board-page/act.run.report
  */
   const failed = Object.keys(saved.errors).length;
 
-  const side = sideOn ? <Sidebar rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} needsMe={needsMe} width={sb.width}
-    onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onResize={sb.resize} /> : undefined;
-  const head = <BoardHead list={state.list} ageMs={now() - Date.parse(state.list.at)} saved={Object.keys(saved.actions).length} sidebar={sideOn} onSidebar={sb.fits && all.length > 0 ? sb.toggle : undefined} onRefresh={() => void host.act({ type: 'refresh' })} onRun={() => void run()} onSettings={openSettings} onMenu={openMenu} />;
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
-  const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); };
+
+  const side = railOn ? <Rail rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} icons={icons} needsMe={needsMe} wide={rail.wide} over={rail.over}
+    onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   return frame(
     <>
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <Banners banners={banners} open={open} />
-      <div className="rx-meta">
-        <p className="rx-sub">{shownText(shownRows, total, snoozedAll)}</p>
-        <p className="rx-mark" role="status">{mark && <span className="rx-markin">{mark.text} <Button size="small" onClick={undo}>{S.undo}</Button></span>}</p>
-      </div>
+      <div className="rx-toast2" role="status">{mark && <span className="rx-markin">{mark.text} <Button size="small" appearance="transparent" onClick={undo}>{S.undo}</Button></span>}</div>
       {gate && <RunGate keys={gate} onGo={() => void run(gate)} onCancel={() => setGate(null)} />}
       {runNote && <div className="rx-note" role="alert">{runNote}</div>}
       {!gate && !runNote && failed > 0 && <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{t('runFailed', { n: failed })}</MessageBarBody></MessageBar></div>}
       {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void host.act({ type: 'refresh' })} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
-          <FilterBar rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} needsMe={needsMe} searchRef={searchRef} chips={!sideOn}
-            onNeedsMe={(on) => patch({ act: on })} onSearch={setSearch} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} />
           <div className="rx-groups">
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {groups.map((g) => (
@@ -566,9 +572,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
           </div>
         </>
       )}
-      <QueueFooter list={state.list} rows={all} sel={sel} open={open} onSettings={openSettings} onAbout={host.about ? () => host.about!() : undefined} />
+      <QueueFooter list={state.list} open={open} />
       <CheatSheet open={helpOpen} platform={platform} settings={!!openSettings} onClose={() => { setHelpOpen(false); owe.current = tabKey ? { key: tabKey } : null; }} />
     </>,
-    head, side,
+    bar(), side,
   );
 }

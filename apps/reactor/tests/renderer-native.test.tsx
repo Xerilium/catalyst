@@ -58,18 +58,6 @@ describe('shell bridge', () => {
     vi.stubGlobal('reactor', undefined);
     expect(() => httpHost().onCommand!(fn)()).not.toThrow();
   });
-  /** @req FR:reactor/board-page/settings.@page.open */
-  it('opens Settings through the bridge, or in a window of the same page without one', () => {
-    const openSettings = vi.fn();
-    vi.stubGlobal('reactor', { openSettings });
-    httpHost().openSettings!();
-    expect(openSettings).toHaveBeenCalledOnce();
-    const w = vi.fn();
-    vi.stubGlobal('reactor', undefined);
-    vi.stubGlobal('open', w);
-    httpHost().openSettings!();
-    expect(w).toHaveBeenCalledWith('#/settings', 'reactor-settings', expect.stringContaining('width=880'));
-  });
   /** @req FR:reactor/app/native.about */
   it('offers About only when the bridge has it', () => {
     vi.stubGlobal('reactor', {});
@@ -83,11 +71,14 @@ describe('shell bridge', () => {
 
 describe('routes', () => {
   const host = { queue: async () => ({ v: 1, at: new Date().toISOString(), rows: [], pendingLive: [], stalled: 0, hidden: 0 }) as never, subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, policy: async () => ({ file: '/p/reactor.json', values: {}, repos: [] }) };
-  /** @req FR:reactor/board-page/settings.@page */
-  it('mounts the Settings page for #/settings in the same bundle, and the board otherwise', async () => {
+  /** @req FR:reactor/board-page/settings.@view */
+  it('mounts one page, which shows Settings in its own window on #/settings, with no separate Settings route', async () => {
     history.replaceState(null, '', '/#/settings');
     await boot(mount(), host);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Settings');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
+    history.replaceState(null, '', '/');
+    expect(httpHost()).not.toHaveProperty('openSettings');
   });
 });
 

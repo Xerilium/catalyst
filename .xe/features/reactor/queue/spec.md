@@ -250,6 +250,7 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
 - **FR:policy.projects** (P2): Policy MUST group repos into named, ordered projects
   - **FR:policy.projects.order** (P2): Queue MUST list the project names in policy order in `projects`, then the owners that no project names
   - **FR:policy.projects.default** (P2): Policy MUST use the repo owner as the project of a repo that no project names
+  - **FR:policy.projects.specific** (P2): Policy MUST prefer a project that names the repo itself over an earlier project that names only its owner
 - **FR:policy.order** (P3): Policy MUST sort ties by the repos in `queue.first-repos`, in that order
   - **FR:policy.first-repos** (P3): Policy MUST take the first repos from `queue.first-repos`
 - **FR:policy.owners** (P2): Policy MUST read every repo that is not archived, for each owner in `queue.owners`

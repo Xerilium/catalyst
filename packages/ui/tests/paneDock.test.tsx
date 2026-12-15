@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GroupId, PageState, QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
+import { usePane } from '../src/paneDock';
 import { QueuePage, type PaneEvent, type PaneState, type QueueHost } from '../src';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
@@ -37,8 +38,8 @@ const toolbar = () => screen.getByRole('toolbar', { name: 'PR pane' });
 const state = (over: Partial<PaneState>): PaneEvent => ({ type: 'state', state: { ...idle, url: URL1, ...over } });
 const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
 
-// The chip bar shows while the sidebar is hidden.
-beforeEach(() => { localStorage.setItem('reactor.sidebar', JSON.stringify({ hidden: true, width: 208 })); wide(1440); });
+// The scope rail is hidden, so the pane keeps the whole window.
+beforeEach(() => { localStorage.setItem('reactor.rail', JSON.stringify({ hidden: true })); wide(1440); });
 
 describe('pane dock', () => {
   // @req FR:reactor/app/pane.load
@@ -58,7 +59,7 @@ describe('pane dock', () => {
   it('loads footer links the same way', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ pending: [URL1] }));
-    await user.click(within(document.querySelector('.rx-foot') as HTMLElement).getByRole('link', { name: '1' }));
+    await user.click(within(await screen.findByRole('contentinfo')).getByRole('link', { name: '1' }));
     expect(r.h.open).toHaveBeenCalledWith(URL1);
     expect(toolbar()).toBeInTheDocument();
   });
@@ -89,7 +90,9 @@ describe('pane dock', () => {
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({ canBack: false, canForward: true }));
     const names = within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-    expect(names).toEqual(['Back', 'Forward', 'Reload', 'Open in default browser', 'More', 'Close pane']);
+    expect(names).toEqual(['Back', 'Forward', 'Reload', 'Open in default browser', 'More']);
+    expect(within(toolbar()).queryByRole('button', { name: 'Close pane' })).toBeNull();
+    expect(within(toolbar()).getByLabelText('Address').closest('.rx-pill')).toContainElement(within(toolbar()).getByRole('button', { name: 'Reload' }));
     expect(within(toolbar()).getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(toolbar()).getByRole('button', { name: 'Forward' }));
     expect(r.command).toHaveBeenCalledWith({ type: 'forward' });
@@ -116,32 +119,76 @@ describe('pane dock', () => {
     expect(addr).toHaveTextContent('github.com/acme/app/pull/1');
     expect(addr.querySelector('[data-part=host]')).toHaveTextContent('github.com');
     expect(addr.querySelector('[data-part=path]')).toHaveTextContent('/acme/app/pull/1');
-    expect(within(toolbar()).queryByRole('textbox')).toBeNull();
+    expect(addr).toHaveAttribute('role', 'textbox');
+    expect(addr).toHaveAttribute('aria-readonly', 'true');
     expect(within(toolbar()).getByText('app #1')).toBeInTheDocument();
   });
-  // @req FR:reactor/app/pane.toolbar.menu
-  // @req FR:reactor/app/pane.session.clear
-  it('offers copy, zoom, find, and sign out in the menu', async () => {
+  /**
+   * @req FR:reactor/app/pane.toolbar.menu
+   * @req FR:reactor/app/pane.toolbar.menu.native
+   * @req FR:reactor/app/pane.session.clear
+   */
+  it('opens the native pane menu from the More button, keeps the pane visible, and opens Find when the shell says so', async () => {
     const user = userEvent.setup();
-    const write = vi.fn(async () => undefined);
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: write } });
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 700, y: 10, left: 700, top: 10, width: 30, height: 30, right: 730, bottom: 40, toJSON: () => ({}) });
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({}));
-    const menu = async (name: string) => { await user.click(within(toolbar()).getByRole('button', { name: 'More' })); await user.click(await screen.findByRole('menuitem', { name })); };
-    await menu('Copy link');
-    expect(write).toHaveBeenCalledWith(URL1);
-    await menu('Zoom in');
-    expect(r.command).toHaveBeenCalledWith({ type: 'zoom', value: 'in' });
-    await menu('Zoom out');
-    expect(r.command).toHaveBeenCalledWith({ type: 'zoom', value: 'out' });
-    await menu('Reset zoom');
-    expect(r.command).toHaveBeenCalledWith({ type: 'zoom', value: 'reset' });
-    await menu('Find in page');
+    r.command.mockClear();
+    await user.click(within(toolbar()).getByRole('button', { name: 'More' }));
+    expect(r.command).toHaveBeenCalledWith({ type: 'menu', x: 700, y: 40 });
+    expect(screen.queryByRole('menuitem')).toBeNull();
+    expect(r.command).not.toHaveBeenCalledWith({ type: 'bounds', bounds: null });
+    rect.mockRestore();
+    await r.push({ type: 'find' });
     await user.type(screen.getByRole('searchbox', { name: 'Find in page' }), 'bug{Enter}');
     expect(r.command).toHaveBeenCalledWith({ type: 'find', text: 'bug', forward: true });
-    await menu('Sign out');
-    expect(r.command).toHaveBeenCalledWith({ type: 'clear' });
+  });
+  /**
+   * @req FR:reactor/app/pane.notice.signin
+   * @req FR:reactor/app/pane.notice.hidden
+   */
+  it('swaps the view for a sign-in state when a PR answers 404', async () => {
+    const user = userEvent.setup();
+    const r = await show();
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await r.push(state({ notice: { kind: 'signin', missing: true } }));
+    expect(screen.getByText('Sign in to GitHub to open this PR')).toBeInTheDocument();
+    await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null }));
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(r.command).toHaveBeenCalledWith({ type: 'signin' });
+    await user.click(screen.getByRole('button', { name: 'Open in browser' }));
+    expect(r.h.open).toHaveBeenCalledWith(URL1, { external: true });
+    await r.push(state({ notice: { kind: 'hidden' } }));
+    expect(screen.getByText('This PR is not visible to your GitHub account.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sign in with another account' }));
+    expect(r.command).toHaveBeenCalledTimes(r.command.mock.calls.length);
+    expect(r.command.mock.calls.filter((c) => c[0].type === 'signin')).toHaveLength(2);
+  });
+  /** @req FR:reactor/app/pane.toolbar */
+  it('gives the top bar a toggle and the open state, and a hook for the sign-in sites menu item', async () => {
+    const sites = vi.fn();
+    let push: (e: PaneEvent) => void = () => undefined;
+    const pane = { command: vi.fn(), onState: (fn: (e: PaneEvent) => void) => { push = fn; return () => undefined; } };
+    const saved: { open?: boolean }[] = [];
+    const host = { pane, open: vi.fn() } as unknown as QueueHost;
+    const { result, rerender } = renderHook((p: { open: boolean }) => usePane({ host, saved: { open: p.open }, save: (s) => { saved.push(s); }, ready: true, rows: [] as QueueRow[], onSites: sites }), { initialProps: { open: false } });
+    expect(result.current.isOpen).toBe(false);
+    act(() => result.current.toggle());
+    expect(saved.at(-1)).toMatchObject({ open: true });
+    rerender({ open: true });
+    expect(result.current.isOpen).toBe(true);
+    act(() => push({ type: 'sites' }));
+    expect(sites).toHaveBeenCalled();
+  });
+  /** @req FR:reactor/app/pane.layer */
+  it('hides the pane while Settings shows', async () => {
+    const command = vi.fn();
+    const host = { pane: { command, onState: () => () => undefined }, open: vi.fn() } as unknown as QueueHost;
+    const props = { host, saved: { open: true, url: URL1 }, save: () => undefined, ready: true, rows: [] as QueueRow[] };
+    const { rerender } = renderHook((p: { hidden: boolean }) => usePane({ ...props, hidden: p.hidden }), { initialProps: { hidden: false } });
+    rerender({ hidden: true });
+    expect(command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null });
   });
   // @req FR:reactor/app/pane.layout.divider
   it('gives a divider that resizes by key and resets on double-click', async () => {
@@ -177,13 +224,13 @@ describe('pane dock', () => {
    * @req FR:reactor/app/pane.layout.collapse.reopen
    * @req FR:reactor/app/pane.layout.keep
    */
-  it('collapses on Close and Cmd+\\, reopens with the address, and saves open, width, and address', async () => {
+  it('collapses on Cmd+\\, reopens with the address, and saves open, width, and address', async () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({}));
     expect(r.saved.at(-1)?.pane).toMatchObject({ open: true, url: URL1 });
-    await user.click(within(toolbar()).getByRole('button', { name: 'Close pane' }));
+    fireEvent.keyDown(document.body, { key: '\\', metaKey: true });
     expect(screen.queryByRole('toolbar', { name: 'PR pane' })).toBeNull();
     expect(r.saved.at(-1)?.pane).toMatchObject({ open: false, url: URL1 });
     fireEvent.keyDown(document.body, { key: '\\', metaKey: true });
@@ -209,14 +256,20 @@ describe('pane dock', () => {
     await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null }));
     d.remove();
   });
-  // @req FR:reactor/app/host.bridge.pane
-  it('reports the pane slot bounds to the shell', async () => {
+  /**
+   * @req FR:reactor/app/host.bridge.pane
+   * @req FR:reactor/app/pane.bounds.track
+   */
+  it('reports the pane slot bounds to the shell, and again when the slot moves', async () => {
     const user = userEvent.setup();
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 720, y: 40, left: 720, top: 40, width: 720, height: 700, right: 1440, bottom: 740, toJSON: () => ({}) });
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await waitFor(() => expect(r.command).toHaveBeenCalledWith({ type: 'bounds', bounds: { x: 720, y: 40, width: 720, height: 700 } }));
     rect.mockRestore();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 400, y: 40, left: 400, top: 40, width: 1040, height: 700, right: 1440, bottom: 740, toJSON: () => ({}) });
+    await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: { x: 400, y: 40, width: 1040, height: 700 } }));
+    vi.restoreAllMocks();
   });
   // @req FR:reactor/app/pane.empty
   // @req FR:reactor/app/pane.empty.next

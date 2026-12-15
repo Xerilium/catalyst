@@ -40,9 +40,9 @@ describe('words', () => {
   });
   // @req FR:reactor/board-page/open.shown
   // @req FR:reactor/board-page/open.shown.snoozed
-  it('ends the shown line with a period, after the snoozed count when there is one', () => {
-    expect(shownText(3, 9)).toBe('3 of 9 open PRs shown.');
-    expect(shownText(3, 9, 2)).toBe('3 of 9 open PRs shown · 2 snoozed till Monday.');
+  it('reads the shown line without a period, with the snoozed count when there is one', () => {
+    expect(shownText(3, 9)).toBe('3 of 9 open');
+    expect(shownText(3, 9, 2)).toBe('3 of 9 open · 2 snoozed till Monday');
   });
 });
 

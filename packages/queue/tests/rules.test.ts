@@ -157,6 +157,12 @@ describe('order', () => {
     expect(projectOf('other/special', q)).toBe('Alpha');
     expect(projectOf('zed/app', q)).toBe('zed');
   });
+  // @req FR:reactor/queue/policy.projects.specific
+  it('projectOf lets an entry that names the repo beat an owner entry of an earlier project', () => {
+    const q = policy({ projects: [{ name: 'Alpha', match: ['acme'] }, { name: 'Beta', match: ['acme/app'] }] });
+    expect(projectOf('acme/app', q)).toBe('Beta');
+    expect(projectOf('acme/web', q)).toBe('Alpha');
+  });
 });
 
 describe('ciOf', () => {

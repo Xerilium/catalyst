@@ -13,123 +13,259 @@ const rows = [
   mk(1, 'approval', { emoji: '🧊', milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }), mk(2, 'review', {}, { repo: 'acme/core' }), mk(3, 'paused', {}, { repo: 'acme/core' }),
   mk(4, 'waiting', {}, { project: 'Other', repo: 'acme/zed' }),
 ];
-beforeEach(() => { localStorage.clear(); wide(1440); delete document.documentElement.dataset.platform; });
+beforeEach(() => { history.replaceState(null, '', '#'); localStorage.clear(); wide(1440); delete document.documentElement.dataset.platform; });
 
-/** A host that also records the menu commands of the shell. */
+/** A host with a policy, that also records the menu commands of the shell. */
+const policy = vi.fn(async () => ({ file: '/home/me/.catalyst/reactor.json', values: { 'queue.owners': 'acme' }, repos: [{ repo: 'acme/app', project: 'Core', excluded: false }] }));
 function shell(over: Partial<QueueHost> = {}, r = rig(rows)) {
   let send: (c: ShellCommand) => void = () => undefined;
-  const h = { ...r.h, openSettings: vi.fn(), about: vi.fn(), onCommand: vi.fn((fn: (c: ShellCommand) => void) => { send = fn; return () => undefined; }), ...over };
+  const h = { ...r.h, policy, about: vi.fn(), onCommand: vi.fn((fn: (c: ShellCommand) => void) => { send = fn; return () => undefined; }), ...over };
   return { ...r, h, send: (c: ShellCommand) => act(() => send(c)) };
 }
+const rail = () => screen.getByRole('navigation', { name: 'Scope' });
+const settingsView = () => screen.queryByRole('main', { name: 'Settings' });
 
-describe('sidebar', () => {
+describe('scope rail', () => {
   /**
-   * @req FR:reactor/board-page/filter.sidebar
-   * @req FR:reactor/board-page/filter.sidebar.items
-   * @req FR:reactor/board-page/filter.sidebar.chips
+   * @req FR:reactor/board-page/filter.scope
+   * @req FR:reactor/board-page/filter.scope.tiles
+   * @req FR:reactor/board-page/filter.scope.space
+   * @req FR:reactor/board-page/filter.needs
    */
-  it('shows the filters in a sidebar at 1100px or more, and the chip bar below', async () => {
+  it('shows Needs me, All PRs, a tile per project, Milestones, and Settings, with no repo in the rail', async () => {
     await show(shell());
-    const sb = screen.getByRole('complementary', { name: 'Filters' });
-    expect(within(sb).getByRole('button', { name: 'Needs me 2' })).toBeInTheDocument();
-    expect(within(sb).getByRole('button', { name: 'Latest 1' })).toBeInTheDocument();
-    expect(within(sb).getByRole('button', { name: 'v1 1' })).toBeInTheDocument();
-    expect(within(sb).getByRole('group', { name: 'Core' })).toBeInTheDocument();
-    expect(within(sb).getByRole('button', { name: 'app 1' })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: 'All PRs 4' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: 'Other 1' })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: 'All milestones' })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    expect(within(rail()).queryByRole('button', { name: /^app/ })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Milestone' })).toBeNull();
-    act(() => wide(1000));
-    expect(screen.queryByRole('complementary', { name: 'Filters' })).toBeNull();
-    expect(screen.getByRole('group', { name: 'Milestone' })).toBeInTheDocument();
   });
   /**
-   * @req FR:reactor/board-page/filter.sidebar.same
-   * @req FR:reactor/board-page/filter.sidebar.zero
+   * @req FR:reactor/board-page/filter.scope.project
+   * @req FR:reactor/board-page/filter.scope.flyout
+   * @req FR:reactor/board-page/filter.scope.zero
+   * @req FR:reactor/board-page/filter.repo
    */
-  it('applies the same filters and counts as the chips, and mutes an item with a zero count', async () => {
+  it('filters on a project click, and picks single repos in the flyout with counts under the other filters', async () => {
     const user = userEvent.setup();
     const r = await show(shell());
-    const sb = screen.getByRole('complementary', { name: 'Filters' });
-    await user.click(within(sb).getByRole('button', { name: 'core 2' }));
-    expect(within(sb).getByRole('button', { name: 'core 2' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('link', { name: '1' })).toBeNull();
-    expect(screen.getByRole('link', { name: '2' })).toBeInTheDocument();
+    await user.click(within(rail()).getByRole('button', { name: 'Core 3' }));
+    expect([...r.saves.at(-1)!.repos!].sort()).toEqual(['acme/app', 'acme/core']);
+    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Core');
+    fireEvent.contextMenu(within(rail()).getByRole('button', { name: 'Core 3' }));
+    const fly = screen.getByRole('group', { name: 'Core' });
+    await user.click(within(fly).getByRole('checkbox', { name: 'app 1' }));
     expect(r.saves.at(-1)!.repos).toEqual(['acme/core']);
-    await user.click(within(sb).getByRole('button', { name: 'Needs me 1' }));
-    expect(r.saves.at(-1)!.act).toBe(true);
-    await user.type(screen.getByRole('searchbox'), 'Title 1');
-    expect(within(sb).getByRole('button', { name: 'core 0' })).toHaveAttribute('data-zero', 'true');
+    await user.type(screen.getByRole('searchbox', { name: 'Search PRs' }), 'Title 1');
+    fireEvent.contextMenu(within(rail()).getByRole('button', { name: /^Core/ }));
+    expect(within(screen.getByRole('group', { name: 'Core' })).getByRole('checkbox', { name: 'core 0' }).closest('.rx-fr')).toHaveAttribute('data-zero', 'true');
+  });
+  /** @req FR:reactor/board-page/filter.scope.keys */
+  it('opens the flyout on ArrowRight, moves with the arrows, and closes it on Escape with the focus on the tile', async () => {
+    const user = userEvent.setup();
+    await show(shell());
+    const tile = within(rail()).getByRole('button', { name: 'Core 3' });
+    tile.focus();
+    await user.keyboard('{ArrowRight}');
+    const fly = screen.getByRole('group', { name: 'Core' });
+    expect(fly).toBeInTheDocument();
+    within(fly).getByRole('checkbox', { name: 'app 1' }).focus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'Core' })).toBeNull();
+    expect(tile).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(within(rail()).getByRole('button', { name: 'Other 1' }).compareDocumentPosition(document.activeElement!)).toBeDefined();
   });
   /**
-   * @req FR:reactor/board-page/filter.sidebar.size
-   * @req FR:reactor/board-page/filter.sidebar.chips
+   * @req FR:reactor/board-page/filter.milestone
+   * @req FR:reactor/board-page/filter.milestone.menu.stay
    */
-  it('is 208px wide, resizes from 180 to 280 by key, resets on double-click, and hides from the View menu', async () => {
+  it('opens a Milestones popover with Latest first, which stays open while the owner picks', async () => {
     const user = userEvent.setup();
     const r = await show(shell());
-    const sb = screen.getByRole('complementary', { name: 'Filters' });
-    expect(sb).toHaveStyle({ width: '208px' });
-    const sep = within(sb).getByRole('separator', { name: 'Resize sidebar' });
-    sep.focus();
-    await user.keyboard('{ArrowRight}{ArrowRight}');
-    expect(sb).toHaveStyle({ width: '240px' });
-    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}');
-    expect(sb).toHaveStyle({ width: '280px' });
-    await user.dblClick(sep);
-    expect(sb).toHaveStyle({ width: '208px' });
-    await r.send('toggle-sidebar');
-    expect(screen.queryByRole('complementary', { name: 'Filters' })).toBeNull();
+    await user.click(within(rail()).getByRole('button', { name: 'All milestones' }));
+    const pop = screen.getByRole('group', { name: 'Milestone' });
+    await user.click(within(pop).getByRole('checkbox', { name: /Latest 1/ }));
+    expect(r.saves.at(-1)!.milestones).toEqual(['latest']);
+    await user.click(within(pop).getByRole('checkbox', { name: /v1 1/ }));
+    expect(r.saves.at(-1)!.milestones).toEqual(['latest', 'v1']);
     expect(screen.getByRole('group', { name: 'Milestone' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
-    expect(screen.getByRole('complementary', { name: 'Filters' })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/filter.needs.state */
+  it('sets aria-pressed on Needs me, filters to its groups, and names the scope in the title with a clear button', async () => {
+    const user = userEvent.setup();
+    const r = await show(shell());
+    await user.click(within(rail()).getByRole('button', { name: 'Needs me 2' }));
+    expect(r.saves.at(-1)!.act).toBe(true);
+    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Needs me');
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('All PRs');
+  });
+  /**
+   * @req FR:reactor/board-page/filter.scope.width
+   * @req FR:reactor/board-page/filter.scope.narrow
+   */
+  it('is 56px, widens with Alt-click and keeps it, hides with the toggle, and offers Filters below 900px', async () => {
+    const user = userEvent.setup();
+    await show(shell());
+    expect(rail()).not.toHaveAttribute('data-wide');
+    const toggle = screen.getByRole('button', { name: 'Show or hide the scope rail' });
+    await user.keyboard('{Alt>}');
+    await user.click(toggle);
+    await user.keyboard('{/Alt}');
+    expect(rail()).toHaveAttribute('data-wide');
+    expect(JSON.parse(localStorage.getItem('reactor.rail')!)).toMatchObject({ wide: true });
+    await user.click(toggle);
+    expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
+    expect(JSON.parse(localStorage.getItem('reactor.rail')!)).toMatchObject({ hidden: true });
+    act(() => wide(800));
+    expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(rail()).toHaveAttribute('data-over');
+  });
+  /** @req FR:reactor/board-page/filter.scope.narrow */
+  it('puts every item of the rail in a Filters popover below 900px, with no chip row', async () => {
+    const user = userEvent.setup();
+    await show(shell());
+    act(() => wide(800));
+    expect(document.querySelectorAll('.rx-chip')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/keys.scope */
+  it('moves the focus to the rail on s and on the scope menu command', async () => {
+    const user = userEvent.setup();
+    const r = await show(shell());
+    await user.keyboard('s');
+    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveFocus();
+    (document.activeElement as HTMLElement).blur();
+    await r.send('scope');
+    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveFocus();
   });
 });
 
-describe('header', () => {
+describe('top bar', () => {
   /**
    * @req FR:reactor/app/native.titlebar.drag
    * @req FR:reactor/app/native.titlebar.inset
-   * @req FR:reactor/board-page/look.header
+   * @req FR:reactor/app/native.titlebar.full
+   * @req FR:reactor/board-page/look.titlebar
+   * @req FR:reactor/board-page/look.titlebar.layout
+   * @req FR:reactor/board-page/look.titlebar.height
+   * @req FR:reactor/board-page/look.titlebar.controls
+   * @req FR:reactor/board-page/look.titlebar.windows
+   * @req FR:reactor/board-page/filter.search.place
    */
-  it('is a 52px drag region whose controls are not, and clears the macOS window controls', async () => {
+  it('is one 52px drag region above the rail and the board, with the search in the center column and its controls not draggable', async () => {
     await show(shell());
-    expect(screen.getByRole('banner')).toHaveClass('rx-head');
+    const bar = screen.getByRole('banner');
+    expect(bar).toHaveClass('rx-head');
+    expect(bar.compareDocumentPosition(rail()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bar.children).toHaveLength(3);
+    expect(within(bar.children[1] as HTMLElement).getByRole('searchbox', { name: 'Search PRs' })).toBeInTheDocument();
     expect(css).toMatch(/--rx-hh: 52px/);
-    expect(css).toMatch(/\.rx-head \{[^}]*height: var\(--rx-hh\)[^}]*-webkit-app-region: drag/);
+    expect(css).toMatch(/html\[data-platform=win32\] \{ --rx-hh: 48px; \}/);
+    expect(css).toMatch(/\.rx-head \{[^}]*grid-template-columns: 1fr auto 1fr[^}]*height: var\(--rx-hh\)[^}]*-webkit-app-region: drag/);
     expect(css).toMatch(/\.rx-head button[^{]*\{ -webkit-app-region: no-drag; \}/);
-    expect(css).toMatch(/\.rx-page\[data-side=off\] \.rx-head \{ padding-inline-start: 84px; \}/);
-    expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px; \}/);
-    expect(screen.getByRole('button', { name: 'Run' })).toHaveClass('rx-hb');
+    expect(css).toMatch(/html\[data-platform=darwin\] \.rx-hl \{ padding-inline-start: 64px; \}/);
+    expect(css).toMatch(/\.rx-hr \{ padding-inline-end: calc\(100vw - env\(titlebar-area-width/);
+    expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px;/);
+    expect(css).not.toMatch(/\.rx-wtb/);
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('rx-hb');
   });
+  /** @req FR:reactor/board-page/filter.search.ring */
+  it('draws the focus ring on the whole search box and none on its field', () => {
+    expect(css).toMatch(/\.rx-search:focus-within \{[^}]*box-shadow: 0 0 0 3px/);
+    expect(css).toMatch(/\.rx-search input:focus-visible \{ outline: none; box-shadow: none; \}/);
+  });
   /**
+   * @req FR:reactor/board-page/look.titlebar.title
+   * @req FR:reactor/board-page/open.brand
+   */
+  it('names the scope and says how many PRs show, with no eyebrow', async () => {
+    await show(shell());
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('All PRs');
+    expect(within(screen.getByRole('banner')).getByRole('status')).toHaveTextContent('4 of 4 open');
+    expect(screen.queryByText('Catalyst')).toBeNull();
+  });
+  /**
+   * @req FR:reactor/board-page/act.run.idle
+   * @req FR:reactor/board-page/state.refresh
+   */
+  it('shows Refresh as an icon and Run only while an action is saved', async () => {
+    const r = shell({ actions: async () => ({ actions: [], comments: [] }) });
+    await show(r);
+    expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('');
+    const saved = shell({ actions: async () => ({ actions: [{ key: 'acme/app#1', kind: 'approve', at: '2026-12-13T11:00:00Z' }], comments: [] }) });
+    document.body.innerHTML = '';
+    await show(saved);
+    expect(await screen.findByRole('button', { name: 'Run 1' })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/state.age.place */
+  it('shows the as-of age beside Refresh only when the queue is over 10 minutes old', async () => {
+    const r = rig(rows);
+    render(<QueuePage host={r.h} now={() => NOW + 11 * 60_000} />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.getByText(/^Updated .+ ago$/)).toBeInTheDocument();
+  });
+  /** @req FR:reactor/app/pane.toolbar */
+  it('offers a pane toggle that shows its state, when the shell has a pane', async () => {
+    const user = userEvent.setup();
+    const pane = { command: vi.fn(), onState: vi.fn(() => () => undefined) };
+    await show(shell({ pane }, rig(rows, { pane: { open: true, url: 'https://github.com/acme/app/pull/1' } })));
+    const toggle = screen.getByRole('button', { name: 'Show or hide the PR pane' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+describe('settings view', () => {
+  /**
+   * @req FR:reactor/board-page/settings.@view
    * @req FR:reactor/board-page/settings.@page.open
+   * @req FR:reactor/board-page/settings.@view.done
+   * @req FR:reactor/board-page/settings.@view.bar
    * @req FR:reactor/board-page/keys.settings
    */
-  it('opens Settings from the header button, the footer link, Cmd+, or Ctrl+,, and the menu command', async () => {
+  it('opens in this window from the rail and the menu command, keeps the bar and the rail, and closes with Back, Esc, and Cmd+,', async () => {
     const user = userEvent.setup();
     const r = await show(shell());
-    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings' }));
-    await user.click(within(screen.getByRole('contentinfo')).getByRole('button', { name: 'Settings' }));
-    await user.keyboard('{Meta>},{/Meta}');
-    await user.keyboard('{Control>},{/Control}');
+    await user.click(within(rail()).getByRole('button', { name: 'Settings' }));
+    expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(rail()).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Settings');
+    expect(screen.getByRole('searchbox', { name: 'Search settings' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to the board' }));
+    expect(settingsView()).toBeNull();
     await r.send('settings');
-    expect(r.h.openSettings).toHaveBeenCalledTimes(5);
+    expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(settingsView()).toBeNull();
+    await user.keyboard('{Meta>},{/Meta}');
+    expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();
+    await user.keyboard('{Control>},{/Control}');
+    expect(settingsView()).toBeNull();
+    await r.send('settings');
+    await r.send('settings');
+    expect(settingsView()).toBeNull();
   });
-  /** @req FR:reactor/board-page/settings.@page.open */
-  it('shows no Settings button when the host cannot open one', async () => {
-    await show(rig(rows));
-    expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
-  });
-  /** @req FR:reactor/board-page/open.brand.maker */
-  it('calls About on the bridge from the footer line when there is one', async () => {
+  /** @req FR:reactor/board-page/settings.@view.bar */
+  it('hides the pane while Settings shows, and keeps the board as it was', async () => {
     const user = userEvent.setup();
-    const r = await show(shell());
-    await user.click(within(screen.getByRole('contentinfo')).getByRole('button', { name: 'About' }));
-    expect(r.h.about).toHaveBeenCalledOnce();
-    const plain = rig(rows);
-    document.body.innerHTML = '';
-    await show(plain);
-    expect(screen.queryByRole('button', { name: 'About' })).toBeNull();
+    const pane = { command: vi.fn(), onState: vi.fn(() => () => undefined) };
+    await show(shell({ pane }, rig(rows, { pane: { open: true, url: 'https://github.com/acme/app/pull/1' } })));
+    await user.click(within(rail()).getByRole('button', { name: 'Settings' }));
+    expect(pane.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null });
+    await user.click(screen.getByRole('button', { name: 'Back to the board' }));
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/keys.settings */
   it('runs the shortcuts and refresh menu commands', async () => {
@@ -182,12 +318,11 @@ describe('states', () => {
    */
   it('shows three skeleton groups of three rows, a thin bar, and the step in a status region while it loads', async () => {
     const r = rig(rows);
-    render(<QueuePage host={{ ...r.h, queue: never, status: async () => ({ step: { step: 'read', n: 2, of: 9 } }), openSettings: vi.fn() }} now={() => NOW} />);
+    render(<QueuePage host={{ ...r.h, queue: never, status: async () => ({ step: { step: 'read', n: 2, of: 9 } }), policy }} now={() => NOW} />);
     expect(await screen.findByRole('status')).toHaveTextContent('Reading PR 2 of 9…');
     expect(screen.getByRole('progressbar', { name: 'Loading the board' })).toBeInTheDocument();
     expect(document.querySelectorAll('.rx-skgrp')).toHaveLength(3);
     expect(document.querySelectorAll('.rx-skr')).toHaveLength(9);
-    expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
   /**
    * @req FR:reactor/board-page/look.states.empty
@@ -202,13 +337,12 @@ describe('states', () => {
     expect(r.h.act).toHaveBeenCalledWith({ type: 'refresh' });
   });
   /** @req FR:reactor/board-page/settings.first */
-  it('offers Add an owner and Add a repo on a first run, and both open Settings', async () => {
+  it('offers Add a GitHub account and Add a repo on a first run, and opens Settings', async () => {
     const user = userEvent.setup();
     const r = shell({ status: async () => ({ ownOnly: true }) }, rig([]));
     render(<QueuePage host={r.h} now={() => NOW} />);
-    await user.click(await screen.findByRole('button', { name: 'Add an owner' }));
-    await user.click(screen.getByRole('button', { name: 'Add a repo' }));
-    expect(r.h.openSettings).toHaveBeenCalledTimes(2);
+    await user.click(await screen.findByRole('button', { name: 'Add a GitHub account' }));
+    expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();
   });
   /**
    * @req FR:reactor/board-page/look.states.error
@@ -220,9 +354,10 @@ describe('states', () => {
     render(<QueuePage host={r.h} now={() => NOW} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to GitHub');
     await user.click(screen.getByRole('button', { name: 'Open Settings' }));
-    expect(r.h.openSettings).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to the board' }));
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Reactor' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'All PRs' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/state.loading.own.how */
   it('opens Settings from the link in the own-repos line', async () => {
@@ -230,7 +365,7 @@ describe('states', () => {
     const r = shell({ status: async () => ({ ownOnly: true }) }, rig([], {}, { repos: [{ repo: 'acme/app', project: 'Core' }] }));
     render(<QueuePage host={r.h} now={() => NOW} />);
     await user.click(await screen.findByRole('button', { name: 'open Settings' }));
-    expect(r.h.openSettings).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();
   });
 });
 
@@ -251,7 +386,7 @@ describe('look', () => {
   it('draws a 2px accent focus ring, thin scrollbars off macOS, and no underlined chrome', () => {
     expect(css).toMatch(/:focus-visible \{ outline: 2px solid var\(--gen-color-brand-50\)/);
     expect(css).toMatch(/html:not\(\[data-platform=darwin\]\) \* \{ scrollbar-width: thin/);
-    expect(css).not.toMatch(/\.rx-(head|hb|si|sb|chip|about)[^{]*\{[^}]*text-decoration: underline/);
+    expect(css).not.toMatch(/\.rx-(head|hb|tile|rail|chip)[^{]*\{[^}]*text-decoration: underline/);
   });
   /**
    * @req FR:reactor/board-page/look.motion

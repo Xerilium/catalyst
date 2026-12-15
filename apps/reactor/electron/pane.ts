@@ -72,6 +72,38 @@ export function noticeFor(url: string): PaneNotice | undefined {
   return undefined;
 }
 
+/** The path of a PR address: `/owner/repo/pull/n`. */
+const PR_PATH = /^\/[^/]+\/[^/]+\/pull\/\d+(?:\/|$)/;
+
+/**
+ * A PR address that answers 404 needs a sign-in when no GitHub sign-in cookie exists; with one, the account cannot see the PR.
+ * @req FR:reactor/app/pane.notice.signin
+ * @req FR:reactor/app/pane.notice.hidden
+ */
+export function missingNotice(url: string, status: number, signedIn: boolean): PaneNotice | undefined {
+  if (status !== 404) return undefined;
+  try { const u = new URL(url); if (u.hostname !== 'github.com' || !PR_PATH.test(u.pathname)) return undefined; } catch { return undefined; }
+  return signedIn ? { kind: 'hidden' } : { kind: 'signin', missing: true };
+}
+
+/**
+ * The GitHub sign-in address that returns to a PR.
+ * @req FR:reactor/app/pane.notice.signin
+ */
+export function signinUrl(returnTo: string): string {
+  try { const u = new URL(returnTo); if (u.hostname === 'github.com' && u.protocol === 'https:') return `https://github.com/login?return_to=${encodeURIComponent(u.pathname)}`; } catch { /* not an address */ }
+  return 'https://github.com/login';
+}
+
+/**
+ * The page's CSS-pixel rectangle in window pixels: the page zoom scales it.
+ * @req FR:reactor/app/pane.bounds.scale
+ */
+export function scaleBounds(b: { x: number; y: number; width: number; height: number }, zoom: number): { x: number; y: number; width: number; height: number } {
+  const f = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  return { x: Math.round(b.x * f), y: Math.round(b.y * f), width: Math.round(b.width * f), height: Math.round(b.height * f) };
+}
+
 const MAX = 20_000;
 /** Whole, finite, non-negative bounds; anything else is refused. */
 export function sanitizeBounds(b: unknown): { x: number; y: number; width: number; height: number } | null {
@@ -92,6 +124,11 @@ export function parsePaneCommand(c: unknown): PaneCommand | null {
   const o = c as Record<string, unknown>;
   switch (o.type) {
     case 'back': case 'forward': case 'reload': case 'stop': case 'close': case 'clear': case 'focus': return { type: o.type };
+    case 'signin': return { type: 'signin' };
+    case 'menu': {
+      const x = o.x; const y = o.y;
+      return typeof x === 'number' && typeof y === 'number' && [x, y].every((v) => Number.isFinite(v) && v >= 0 && v <= MAX) ? { type: 'menu', x: Math.round(x), y: Math.round(y) } : null;
+    }
     case 'allow': return validHost(o.host) ? { type: 'allow', host: o.host.toLowerCase() } : null;
     case 'zoom': return o.value === 'in' || o.value === 'out' || o.value === 'reset' ? { type: 'zoom', value: o.value } : null;
     case 'find': return typeof o.text === 'string' ? { type: 'find', text: o.text.slice(0, 200), ...(typeof o.forward === 'boolean' ? { forward: o.forward } : {}) } : null;

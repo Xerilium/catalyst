@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allowedAgent, allowedExternal, trustedSender } from '../electron/policy';
-import { PANE_PARTITION, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, sameAddress, sanitizeBounds, validHost } from '../electron/pane';
+import { PANE_PARTITION, missingNotice, noticeFor, scaleBounds, signinUrl, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, sameAddress, sanitizeBounds, validHost } from '../electron/pane';
 
 describe('pane policy', () => {
   /**
@@ -118,6 +118,45 @@ describe('pane policy', () => {
     for (const host of ['github.com', 'https://x.example', 'x.example/path', '127.0.0.1', 'localhost', 'a b.example', '', 3, undefined]) expect(parsePaneCommand({ type: 'allow', host })).toBeNull();
     expect(validHost('sso.example.org')).toBe(true);
     expect(validHost('x'.repeat(300) + '.example')).toBe(false);
+  });
+  /** @req FR:reactor/app/pane.bounds.scale */
+  it('scales the page rectangle by the page zoom', () => {
+    expect(scaleBounds({ x: 10, y: 20, width: 300, height: 400 }, 1)).toEqual({ x: 10, y: 20, width: 300, height: 400 });
+    expect(scaleBounds({ x: 10, y: 20, width: 300, height: 400 }, 1.2)).toEqual({ x: 12, y: 24, width: 360, height: 480 });
+    expect(scaleBounds({ x: 10, y: 20, width: 300, height: 400 }, 0.5)).toEqual({ x: 5, y: 10, width: 150, height: 200 });
+    expect(scaleBounds({ x: 1, y: 1, width: 1, height: 1 }, 0)).toEqual({ x: 1, y: 1, width: 1, height: 1 });
+  });
+  // @req FR:reactor/app/host.bridge.pane
+  it('accepts the menu and signin commands', () => {
+    expect(parsePaneCommand({ type: 'menu', x: 10.4, y: 20 })).toEqual({ type: 'menu', x: 10, y: 20 });
+    expect(parsePaneCommand({ type: 'menu', x: -1, y: 20 })).toBeNull();
+    expect(parsePaneCommand({ type: 'menu', x: NaN, y: 20 })).toBeNull();
+    expect(parsePaneCommand({ type: 'menu' })).toBeNull();
+    expect(parsePaneCommand({ type: 'signin' })).toEqual({ type: 'signin' });
+  });
+  /**
+   * @req FR:reactor/app/pane.notice.signin
+   * @req FR:reactor/app/pane.notice.hidden
+   */
+  it('reads a 404 on a PR address as sign-in needed, or as a PR the account cannot see', () => {
+    const pr = 'https://github.com/allytehq/finops-hubs/pull/773';
+    expect(missingNotice(pr, 404, false)).toEqual({ kind: 'signin', missing: true });
+    expect(missingNotice(pr, 404, true)).toEqual({ kind: 'hidden' });
+    expect(missingNotice(pr, 200, false)).toBeUndefined();
+    expect(missingNotice('https://github.com/allytehq/finops-hubs/issues/1', 404, false)).toBeUndefined();
+    expect(missingNotice('https://example.com/a/b/pull/1', 404, false)).toBeUndefined();
+  });
+  /** @req FR:reactor/app/pane.notice.signin */
+  it('builds a sign-in address that returns to the PR', () => {
+    expect(signinUrl('https://github.com/a/b/pull/1')).toBe('https://github.com/login?return_to=%2Fa%2Fb%2Fpull%2F1');
+    expect(paneNavAllowed(signinUrl('https://github.com/a/b/pull/1'))).toBe(true);
+    expect(signinUrl('https://evil.example/a/b/pull/1')).toBe('https://github.com/login');
+  });
+  /** @req FR:reactor/app/pane.secure.auth */
+  it('shows an Allow notice for a single sign-on host, then lets it through', () => {
+    const sso = 'https://login.microsoftonline.com/x';
+    expect(paneNavAllowed(sso)).toBe(false);
+    expect(paneNavAllowed(sso, new Set(['login.microsoftonline.com']))).toBe(true);
   });
   // @req FR:reactor/app/pane.@view — cannot be automated: the browser view needs a running Electron window
   it.skip('docks one browser view beside the board', () => undefined);

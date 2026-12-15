@@ -30,7 +30,8 @@ const route = (kind: 'actions' | 'comments', key: string) => `/api/${kind}/${key
 /** The shell bridge: `window.reactor` in the desktop shell, absent in a browser. */
 interface Bridge {
   open(url: string, options?: OpenOptions): void; pane?(c: PaneCommand): void; onPane?(fn: (e: PaneEvent) => void): () => void;
-  platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; openSettings?(): unknown; about?(): unknown; menu?(): unknown;
+  platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; about?(): unknown; menu?(): unknown;
+  confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>; setTheme?(mode: 'system' | 'light' | 'dark'): unknown;
 }
 const bridge = () => (globalThis as { reactor?: Bridge }).reactor;
 
@@ -60,13 +61,9 @@ export function httpHost(): ReactorHost {
     get platform() { return bridge()?.platform ?? detectPlatform(); },
     // A browser has no menu, so there is nothing to hear.
     onCommand: (fn) => bridge()?.onCommand?.(fn) ?? (() => undefined),
-    // Without the shell, Settings opens as a window of the same page at its own address.
-    openSettings() {
-      const r = bridge();
-      if (r?.openSettings) void r.openSettings();
-      else globalThis.open?.('#/settings', 'reactor-settings', 'popup,width=880,height=620');
-    },
     get menu() { const r = bridge(); return r?.menu ? () => { void r.menu!(); } : undefined; },
+    get confirm() { const r = bridge(); return r?.confirm ? (o: { message: string; detail?: string; confirm: string; cancel: string }) => r.confirm!(o) : undefined; },
+    get setTheme() { const r = bridge(); return r?.setTheme ? (m: 'system' | 'light' | 'dark') => { void r.setTheme!(m); } : undefined; },
     get about() { const r = bridge(); return r?.about ? () => { void r.about!(); } : undefined; },
     async policy(next) {
       const res = await fetch('/api/policy', next ? { method: 'PUT', body: JSON.stringify(next) } : undefined);

@@ -1,5 +1,5 @@
 export { QueuePage } from './QueuePage';
-export { SettingsPage } from './SettingsPage';
+export { SettingsView } from './SettingsPage';
 export { detectPlatform } from './platform';
 export type { Platform } from './platform';
 export { setupGenesis } from './setup';

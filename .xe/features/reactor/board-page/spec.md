@@ -30,7 +30,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - ~~**FR:open.title.window**~~: [deprecated: FR:open.brand.window]
 - **FR:open.brand** (P1): Page MUST show the heading `Reactor`, with no count, at the left of the top bar
   - ~~**FR:open.brand.eyebrow**~~: [deprecated: FR:look.titlebar.title] Page MUST show `Catalyst` above the heading, in muted small text
-  - **FR:open.brand.maker** (P3): Page MUST show `Xerilium` only in the footer line and the About panel, never in the header
+  - ~~**FR:open.brand.maker**~~: [deprecated: FR:reactor/app/native.about.content] Page MUST show `Xerilium` only in the footer line and the About panel, never in the header
   - **FR:open.brand.window** (P2): Page MUST set the window title to `Reactor (n need you)`, where n counts the rows in the Needs me groups
     - Page MUST set the title to `Reactor` when n is zero
 - **FR:open.groups** (P1): Page MUST show one section per non-empty group, in group order, with its title and count only
@@ -126,15 +126,15 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.footer.unread** (P2): The could-not-read line MUST show the count in `unread` when it is set
     > - @req FR:reactor/queue/hidden.unread
   - **FR:open.footer.quiet** (P3): Page MUST show the summary lines in muted small text
-  - **FR:open.footer.repos** (P2): Page MUST show the repo links below the summary lines, one column per project
-    - **FR:open.footer.repos.sort** (P3): Page MUST sort repo names alphabetically, with no counts or icons
-    - **FR:open.footer.repos.link** (P2): Each repo name MUST link to the open PR list of the repo, never the repo home
-    - **FR:open.footer.repos.open** (P2): Page MUST open each repo link through the host, in the pane
-    - **FR:open.footer.repos.wide** (P3): Page MUST give a project with more than 8 repos two columns of names
-    - **FR:open.footer.repos.known** (P3): Page MUST list every known repo of the queue, a repo with no open PR included
+  - ~~**FR:open.footer.repos**~~: [deprecated: FR:filter.scope.flyout] Page MUST show the repo links below the summary lines, one column per project
+    - ~~**FR:open.footer.repos.sort**~~: [deprecated: FR:filter.scope.flyout] Page MUST sort repo names alphabetically, with no counts or icons
+    - ~~**FR:open.footer.repos.link**~~: [deprecated: FR:filter.scope.flyout] Each repo name MUST link to the open PR list of the repo, never the repo home
+    - ~~**FR:open.footer.repos.open**~~: [deprecated: FR:filter.scope.flyout] Page MUST open each repo link through the host, in the pane
+    - ~~**FR:open.footer.repos.wide**~~: [deprecated: FR:filter.scope.flyout] Page MUST give a project with more than 8 repos two columns of names
+    - ~~**FR:open.footer.repos.known**~~: [deprecated: FR:filter.scope.flyout] Page MUST list every known repo of the queue, a repo with no open PR included
       > - @req FR:reactor/queue/policy.repos
-    - **FR:open.footer.repos.other** (P3): Page MUST list the repos of the `Other` project under the project before it, as `{project} & other`
-  - **FR:open.footer.filtered** (P2): Page MUST show a `Filtered` row of links above the repo links while a repo or milestone filter is on
+    - ~~**FR:open.footer.repos.other**~~: [deprecated: FR:filter.scope.flyout] Page MUST list the repos of the `Other` project under the project before it, as `{project} & other`
+  - ~~**FR:open.footer.filtered**~~: [deprecated: FR:filter.scope.flyout] Page MUST show a `Filtered` row of links above the repo links while a repo or milestone filter is on
     - Each link names the repo, and the milestone when one is selected
     - Each link opens the open PR list of the repo, narrowed to the milestone, or to no milestone
 
@@ -185,7 +185,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.repo.sort** (P2): Page MUST sort each container by count, highest first
   - **FR:filter.repo.tip** (P3): Chip MUST show the display name of the repo on hover, else the repo name without the owner
     > - @req FR:reactor/queue/policy.names
-  - **FR:filter.repo.label** (P3): Chip MUST show the emoji and the count, and cut the name at 14 characters
+  - ~~**FR:filter.repo.label**~~: [deprecated: FR:filter.scope.flyout] Chip MUST show the emoji and the count, and cut the name at 14 characters
   - **FR:filter.repo.ties** (P3): Page MUST break equal counts by the first repos of the policy, a repo that no first repo names first, then by name
     > - @req FR:reactor/queue/policy.first-repos
   - **FR:filter.repo.order** (P2): Page MUST order the containers as the queue lists the projects
@@ -471,6 +471,7 @@ Project Maintainer needs to set up and change every project, owner, repo, name, 
   - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
   - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the projects with move up and move down buttons
+- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of System, Light, and Dark, which sets the system theme of the window
 - **FR:settings.live** (P1): Page MUST apply each change to the board with no restart
   > - @req FR:reactor/queue-feed/edit.live
   - **FR:settings.live.toast** (P2): Page MUST state the effect of each change in a status line for 8 seconds

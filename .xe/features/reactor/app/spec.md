@@ -48,6 +48,8 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.bridge.agent** (P2): `open(url)` MUST open a `claude://` address in its handler app
   - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `focus`, `zoom`, `find`, `allow`, `clear`, `signin`, and `menu`
   - **FR:host.bridge.state** (P1): `onPane(listener)` MUST send the pane's address, title, loading flag, history flags, and notice
+  - **FR:host.bridge.confirm** (P2): `confirm(options)` MUST ask the owner in a native sheet on the window, and resolve true only when the owner confirms
+  - **FR:host.bridge.theme** (P3): `setTheme(mode)` MUST set the system theme of the window to `system`, `light`, or `dark`
 - **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos, where Autopilot is left out
   - **FR:host.focus.@http** (P2): Interface: `GET /api/focus` returns the repos as a JSON list
   > - @req FR:reactor/board-page/act.select.focus
