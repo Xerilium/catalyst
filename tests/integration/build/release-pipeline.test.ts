@@ -145,6 +145,17 @@ describe("release rehearsal", () => {
     expect(JSON.stringify((creator as Job & { env?: unknown }).env)).toMatch(/rehearsal.*--dry-run/);
   });
 
+  /** @req FR:devops-release/release.rehearsal.sync */
+  it("rebases a rehearsal onto main before any push, and leaves a real release on its validated commit", () => {
+    const creator = release.jobs?.[CREATE_JOB] as Job;
+    const steps = creator.steps ?? [];
+    const sync = steps.findIndex((s) => /git rebase origin\/main/.test(s.run ?? ""));
+    const firstPush = steps.findIndex((s) => /git push/.test(s.run ?? ""));
+    expect(sync).toBeGreaterThan(-1);
+    expect(sync).toBeLessThan(firstPush);
+    expect((steps[sync] as Step & { if?: string }).if).toMatch(/inputs\.rehearsal/);
+  });
+
   /** @req FR:devops-release/release.rehearsal */
   it("skips publish, smoke, and marketplace in a rehearsal", () => {
     for (const [name, job] of Object.entries(release.jobs ?? {})) {
