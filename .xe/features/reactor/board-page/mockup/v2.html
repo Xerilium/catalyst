@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en" data-gen-theme="genesis" data-gen-mode="light" data-os="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reactor design v2 mockup</title>
+<style>
+/* Genesis values copied from index.html (same names, same values). v2 adds only color-mix() roles built from them. */
+:root{--gen-type-family:'Segoe UI Variable','Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;--gen-type-weight-semibold:600;--gen-radius-s:6px;--gen-radius-m:8px;--gen-elevation-shadow16:0 0 2px rgba(0,0,0,.12),0 8px 16px rgba(0,0,0,.14)}
+[data-gen-mode=light]{--gen-color-brand-50:#4c2a86;--gen-color-neutral-10:#fff;--gen-color-neutral-20:#fafafa;--gen-color-neutral-30:#f5f5f5;--gen-color-neutral-50:#e0e0e0;--gen-color-neutral-150:#1f1f1f;--gen-color-text-secondary:#616161;--gen-color-status-warning-bg:#fff4ce;--gen-color-status-warning-fg:#835b00;--gen-color-status-success-fg:#107c10;--wall:linear-gradient(135deg,#c9d4e8,#e6d8ee 60%,#f2e2d4);--sel-pct:14%}
+[data-gen-mode=dark]{--gen-color-brand-50:#b5a5da;--gen-color-neutral-10:#1f1f1f;--gen-color-neutral-20:#292929;--gen-color-neutral-30:#2e2e2e;--gen-color-neutral-50:#424242;--gen-color-neutral-150:#fafafa;--gen-color-text-secondary:#b8b8b8;--gen-color-status-warning-bg:#3a2a05;--gen-color-status-warning-fg:#fce100;--gen-color-status-success-fg:#6ccb5f;--wall:linear-gradient(135deg,#27303f,#2d2638 60%,#3a2f2b);--sel-pct:22%}
+html{--page:var(--gen-color-neutral-10);--sunk:var(--gen-color-neutral-30);--raised:var(--gen-color-neutral-20);--line:var(--gen-color-neutral-50);--text:var(--gen-color-neutral-150);--muted:var(--gen-color-text-secondary);--acc:var(--gen-color-brand-50);
+--hov:color-mix(in srgb,var(--text) 6%,transparent);--press:color-mix(in srgb,var(--text) 10%,transparent);--sel:color-mix(in srgb,var(--acc) var(--sel-pct),transparent);--hair:color-mix(in srgb,var(--line) 60%,transparent);
+--chrome:color-mix(in srgb,var(--sunk) 78%,transparent);--bh:52px;--ease:cubic-bezier(.2,0,0,1);--quick:120ms;--norm:200ms}
+html[data-os=win]{--bh:48px;--chrome:color-mix(in srgb,var(--sunk) 92%,transparent)}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:#8a8f98;font:14px/20px var(--gen-type-family);color:var(--text);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:default}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 25%,transparent)}
+.aid{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;font-size:12px;color:#fff;align-items:center}
+.aid b{margin-right:2px}.aid button{border:0;border-radius:999px;padding:3px 12px;background:#ffffffcc;color:#222;cursor:pointer;font-size:12px}
+.aid button[aria-pressed=true]{background:#fff;font-weight:600;outline:2px solid var(--acc)}
+.stage{transform-origin:0 0}
+.win{position:relative;width:1440px;height:820px;display:flex;flex-direction:column;background:var(--wall);border-radius:10px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35);color:var(--text)}
+html[data-os=win] .win{border-radius:8px}
+/* top bar: one band across the whole window, translucent chrome */
+.bar{height:var(--bh);flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:0 12px;background:var(--chrome);backdrop-filter:blur(24px) saturate(1.5);border-bottom:1px solid var(--hair);position:relative;z-index:5}
+.bl,.br{display:flex;align-items:center;gap:8px;min-width:0}.br{justify-content:flex-end}
+html[data-os=mac] .bl{padding-left:64px}
+.lights{position:absolute;left:18px;top:calc(var(--bh)/2 - 6px);display:none;gap:8px}html[data-os=mac] .lights{display:flex}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i+i{background:#febc2e}.lights i+i+i{background:#28c840}
+.wc{position:absolute;right:0;top:0;height:var(--bh);display:none}html[data-os=win] .wc{display:flex}.wc i{width:46px;display:grid;place-items:center;font-style:normal;font-size:11px}
+html[data-os=win] .br{padding-right:138px}
+.wapp{display:none;align-items:center;gap:8px}html[data-os=win] .wapp{display:flex}.wapp u{width:18px;height:18px;border-radius:4px;background:var(--acc)}
+.ib{width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:var(--gen-radius-s);background:none;position:relative}
+.ib:hover{background:var(--hov)}.ib:active{background:var(--press)}.ib[aria-pressed=true]{color:var(--acc)}
+.ttl{display:grid;line-height:16px;min-width:0}.ttl b{font-weight:600;font-size:14px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ttl span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search{display:flex;align-items:center;gap:8px;height:32px;width:clamp(260px,30vw,440px);padding:0 10px;border-radius:var(--gen-radius-m);background:var(--hov);border:1px solid transparent;color:var(--muted);transition:background var(--quick) var(--ease),box-shadow var(--quick) var(--ease)}
+.search input{all:unset;flex:1;min-width:0;color:var(--text)}.search input::placeholder{color:var(--muted)}
+.search:focus-within{background:var(--page);border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 30%,transparent)}
+kbd{font:11px/14px ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--muted)}
+.search:focus-within kbd{display:none}
+.run{height:32px;padding:0 14px;border:0;border-radius:var(--gen-radius-s);background:var(--acc);color:var(--page);font-weight:600;animation:rise var(--norm) var(--ease)}
+.run:hover{background:color-mix(in srgb,var(--acc) 88%,var(--page))}
+.win[data-marks="0"] .br .run{display:none}
+.badge{position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--acc);color:var(--page);font:600 11px/16px var(--gen-type-family);text-align:center}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* body */
+.body{flex:1;display:flex;min-height:0;position:relative}
+.rail{flex:none;width:56px;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:8px 8px;background:var(--chrome);backdrop-filter:blur(24px) saturate(1.5);border-right:1px solid var(--hair);transition:width var(--norm) var(--ease)}
+.win[data-rail=wide] .rail{width:184px}.win[data-rail=off] .rail{display:none}
+.tile{height:40px;display:flex;align-items:center;gap:10px;padding:0 11px;border:0;border-radius:10px;background:none;position:relative;text-align:left;font-size:14px}
+.tile:hover{background:var(--hov)}.tile[aria-pressed=true]{background:var(--sel);color:var(--acc);font-weight:600}
+.tile .g{width:18px;display:grid;place-items:center;flex:none;font-weight:600;font-size:13px}
+.tile .l,.tile .c{display:none}.win[data-rail=wide] .tile .l{display:block;flex:1}.win[data-rail=wide] .tile .c{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.tile .badge{top:3px;right:3px}.win[data-rail=wide] .tile .badge{display:none}
+.sep{height:1px;background:var(--hair);margin:6px 8px}.sp{flex:1}
+.fly{display:none;position:absolute;left:62px;top:150px;width:280px;padding:6px;background:var(--raised);border:1px solid var(--line);border-radius:10px;box-shadow:var(--gen-elevation-shadow16);z-index:30;font-size:13px}
+.win[data-fly=on] .fly{display:block;animation:rise var(--quick) var(--ease)}
+.fly h4{margin:4px 8px 6px;font-size:12px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between}.fly div{display:flex;gap:8px;align-items:center;height:28px;padding:0 8px;border-radius:6px}.fly div:hover{background:var(--hov)}.fly em{margin-left:auto;font-style:normal;color:var(--muted);font-size:12px}
+.ck{width:14px;height:14px;border:1px solid var(--muted);border-radius:3px;flex:none}.ck.on{background:var(--acc);border-color:var(--acc)}
+/* board */
+.board{flex:1 1 0;min-width:0;background:var(--page);overflow:auto;padding:8px 6px 24px;position:relative}
+.grp{margin-top:12px}.grp:first-child{margin-top:0}
+.gh{position:sticky;top:-8px;z-index:3;display:flex;align-items:center;gap:2px;width:100%;height:32px;padding:0 8px 0 2px;border:0;background:color-mix(in srgb,var(--page) 92%,transparent);backdrop-filter:blur(12px);font-weight:600;color:var(--muted);text-align:left}
+.grp[data-n] .gh{color:var(--text)}
+.chv{width:24px;height:24px;display:grid;place-items:center;border:0;background:none;color:var(--muted);border-radius:6px;flex:none}.chv .i{width:12px;height:12px;stroke-width:1.8;transition:transform var(--norm) var(--ease)}
+[data-open]>.gh .chv .i,.row[data-open]>.rl .chv .i{transform:rotate(90deg)}
+.gc{font-weight:400;font-size:12px;color:var(--muted);margin-left:6px;font-variant-numeric:tabular-nums}.grp[data-n] .gc{color:var(--acc);font-weight:600}
+.gb{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--norm) var(--ease)}[data-open]>.gb{grid-template-rows:1fr}.gb>ul{overflow:hidden;min-height:0;list-style:none;margin:0;padding:0}
+.row{border-radius:var(--gen-radius-m);position:relative}
+.row+.row::before{content:"";position:absolute;left:34px;right:8px;top:0;border-top:1px solid var(--hair)}
+.row:hover{background:var(--hov)}.row:hover::before,.row:hover+.row::before,.row[data-active]::before,.row[data-active]+.row::before{border-color:transparent}
+.row[data-active]{background:var(--sel)}
+.rl{display:grid;grid-template-columns:24px 24px 44px 22px 11ch minmax(0,1fr) auto 28px;gap:4px 6px;align-items:center;min-height:32px;padding:2px 4px 2px 2px}
+.rl>*{min-width:0}.num{font-weight:600;font-variant-numeric:tabular-nums;color:var(--acc)}.num.v{color:var(--muted)}
+.feat{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ex{display:flex;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.tag{padding:0 6px;border-radius:var(--gen-radius-s);background:var(--sel);color:var(--acc);line-height:18px}.tag.ask{background:var(--gen-color-status-warning-bg);color:var(--gen-color-status-warning-fg);font-weight:600}
+.act{width:28px;height:24px;border:0;border-radius:6px;background:none;color:var(--muted);display:grid;place-items:center}.act:hover{background:var(--press);color:var(--text)}
+.dt{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--norm) var(--ease)}.row[data-open] .dt{grid-template-rows:1fr}.dt>div{overflow:hidden;min-height:0}
+.dti{margin:2px 8px 8px 58px;padding:4px 12px;background:var(--sunk);border-radius:var(--gen-radius-m);font-size:13px}.kv{display:grid;grid-template-columns:76px 1fr;gap:12px;padding:6px 0;border-top:1px solid var(--hair)}.kv:first-child{border:0}.kv span{font-size:12px;font-weight:600;color:var(--muted);padding-top:1px}
+.toast{position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:var(--gen-radius-m);background:var(--text);color:var(--page);font-size:12px;box-shadow:var(--gen-elevation-shadow16)}.toast button{border:0;background:none;color:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+/* pane */
+.dv{width:1px;background:var(--line);flex:none;position:relative}.dv::before{content:"";position:absolute;inset:0 -4px;cursor:col-resize}.dv:hover{width:2px;background:var(--acc)}
+.pane{flex:0 0 744px;display:flex;flex-direction:column;background:var(--page);min-width:0}.win[data-pane=off] :is(.pane,.dv){display:none}.win[data-pane=off] .board{flex:1}
+.win[data-pane=on] .board{flex:1 1 0}
+.ptb{height:36px;flex:none;display:flex;align-items:center;gap:2px;padding:0 6px;border-bottom:1px solid var(--hair);background:var(--page)}
+.ptb .ib{width:28px;height:28px}.ptb .ib[aria-disabled=true]{opacity:.4}
+.addr{flex:1;min-width:0;height:26px;margin:0 4px;display:flex;align-items:center;gap:6px;padding:0 4px 0 10px;border-radius:var(--gen-radius-m);background:var(--hov);font-size:12px;white-space:nowrap;overflow:hidden}
+.addr b{font-weight:600}.addr .h{width:1px;height:14px;background:var(--line)}.addr .m{color:var(--muted);overflow:hidden;text-overflow:ellipsis}.addr .ib{width:22px;height:22px;margin-left:auto}
+.lb{height:2px;background:var(--acc);width:38%;margin-bottom:-2px;position:relative;z-index:2}
+.web{flex:1;padding:24px 32px;overflow:hidden}.web h3{margin:0 0 4px;font-size:20px;line-height:28px}.sk{height:10px;border-radius:5px;background:var(--sunk);margin:12px 0}.tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);padding-bottom:8px;margin:14px 0 8px;font-size:13px;color:var(--muted)}.tabs b{color:var(--text);border-bottom:2px solid #e8590c;margin-bottom:-9px;padding-bottom:7px}
+.nat{margin-top:20px;border:1px dashed var(--line);border-radius:6px;padding:6px 10px;font-size:11px;color:var(--muted)}
+.pmenu{position:absolute;right:10px;top:calc(var(--bh) + 38px);width:250px;padding:5px;background:color-mix(in srgb,var(--raised) 94%,transparent);backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:10px;box-shadow:var(--gen-elevation-shadow16);font-size:13px;z-index:30;display:none}
+.win[data-menu=on] .pmenu{display:block}.pmenu div{display:flex;height:26px;align-items:center;padding:0 10px;border-radius:5px}.pmenu div:hover{background:var(--acc);color:var(--page)}.pmenu span{margin-left:auto;color:var(--muted)}.pmenu div:hover span{color:inherit}.pmenu hr{border:0;border-top:1px solid var(--hair);margin:4px 6px}.pmenu .d{color:#c42b1c}
+/* settings: replaces board + pane */
+.set{display:none;flex:1;min-width:0;background:var(--sunk);overflow:auto}
+.win[data-view=settings] .set{display:block;animation:rise var(--norm) var(--ease)}.win[data-view=settings] :is(.board,.dv,.pane){display:none}
+.win[data-view=settings] .br :is(.run,.rf,.pt){display:none}.win:not([data-view=settings]) .sback{display:none}
+.col{max-width:680px;margin:0 auto;padding:24px 24px 64px}.col h1{margin:0 0 4px;font-size:20px;line-height:28px}.col>p{margin:0 0 20px;color:var(--muted);font-size:12px}
+.sh{display:flex;align-items:center;justify-content:space-between;margin:24px 4px 6px}.sh h2{margin:0;font-size:12px;font-weight:600;color:var(--muted)}
+.card{background:var(--page);border:1px solid var(--line);border-radius:var(--gen-radius-m);overflow:hidden}
+.card>.r{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 12px;position:relative}.card>.r+.r::before{content:"";position:absolute;left:50px;right:0;top:0;border-top:1px solid var(--hair)}
+.card .r.p{min-height:48px}.card .r.rp{padding-left:36px}.card .r.off .nm{color:var(--muted)}
+.em{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;background:var(--hov);font-size:16px;flex:none}.em.mono{background:var(--sel);color:var(--acc);font-weight:600;font-size:13px}
+.nm{font-weight:500;border-radius:4px;padding:0 4px;margin-left:-4px}.nm:hover{background:var(--hov)}.sm{font-size:12px;color:var(--muted)}.grow{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}.prev{letter-spacing:2px;font-size:13px}
+.sw{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none}.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform var(--quick) var(--ease)}.sw.on{background:var(--acc)}.sw.on::after{transform:translateX(14px)}.sw.mix::after{transform:translateX(7px)}.sw.mix{background:var(--acc)}
+.pill{font-size:12px;padding:0 6px;border-radius:6px;background:var(--sel);color:var(--acc);line-height:18px}
+.seg{display:inline-flex;background:var(--hov);border-radius:8px;padding:2px}.seg button{border:0;background:none;height:24px;padding:0 12px;border-radius:6px;font-size:12px}.seg button[aria-pressed=true]{background:var(--page);box-shadow:0 1px 2px rgba(0,0,0,.18);font-weight:600}
+.add{display:flex;gap:8px;padding:8px 12px}.add input{flex:1;height:32px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--page);color:var(--text);font:inherit}
+.win:not([data-view=settings]) .stitle{display:none}.win[data-view=settings] .btitle{display:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="chev" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></symbol><symbol id="back" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></symbol>
+<symbol id="ref" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5V5h-2.5"/></symbol><symbol id="srch" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></symbol>
+<symbol id="sbl" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></symbol><symbol id="sbr" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/></symbol>
+<symbol id="lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7"/></symbol>
+<symbol id="open" viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2.5"/></symbol>
+<symbol id="more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/></symbol>
+<symbol id="gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"/></symbol>
+<symbol id="flag" viewBox="0 0 16 16"><path d="M4 14V2.5M4 3h8l-1.5 3L12 9H4"/></symbol><symbol id="tgt" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.5"/></symbol>
+<symbol id="list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></symbol><symbol id="flash" viewBox="0 0 16 16"><path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z"/></symbol>
+</defs></svg>
+
+<div class="aid" id="aid"></div>
+<div class="stage" id="stage">
+<div class="win" id="win" data-view="board" data-pane="on" data-rail="compact" data-fly="off" data-menu="off" data-marks="3">
+  <header class="bar">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="bl">
+      <span class="wapp"><u></u></span>
+      <button class="ib sback" aria-label="Back to board" onclick="view('board')"><svg class="i"><use href="#back"/></svg></button>
+      <button class="ib" aria-label="Toggle sidebar" aria-pressed="true" onclick="cycleRail()"><svg class="i"><use href="#sbl"/></svg></button>
+      <div class="ttl btitle"><b>Needs me</b><span>5 of 38 open · 3 snoozed</span></div>
+      <div class="ttl stitle"><b>Settings</b><span>Saved</span></div>
+    </div>
+    <label class="search"><svg class="i"><use href="#srch"/></svg><input id="q" placeholder="Search PRs" aria-label="Search"><kbd>/</kbd></label>
+    <div class="br">
+      <button class="ib rf" aria-label="Refresh (updated 2 min ago)" title="Refresh  ⌘R · Updated 2 min ago"><svg class="i"><use href="#ref"/></svg></button>
+      <button class="run" title="Run 3 marked actions  ⌘⇧R">Run 3</button>
+      <button class="ib pt" aria-label="Toggle PR pane" aria-pressed="true" id="pt" onclick="toggle('pane','on','off')"><svg class="i"><use href="#sbr"/></svg></button>
+    </div>
+    <div class="wc"><i>—</i><i>▢</i><i>✕</i></div>
+  </header>
+  <div class="body">
+    <nav class="rail" aria-label="Scope">
+      <button class="tile" aria-pressed="true"><span class="g"><svg class="i"><use href="#tgt"/></svg></span><span class="l">Needs me</span><span class="badge">5</span></button>
+      <button class="tile"><span class="g"><svg class="i"><use href="#list"/></svg></span><span class="l">All PRs</span><span class="c">38</span></button>
+      <div class="sep"></div>
+      <button class="tile" title="Allyte · 3 need you · 14 open"><span class="g">A</span><span class="l">Allyte</span><span class="c">14</span><span class="badge">3</span></button>
+      <button class="tile" title="Xerilium"><span class="g">X</span><span class="l">Xerilium</span><span class="c">17</span><span class="badge">2</span></button>
+      <button class="tile"><span class="g">F4</span><span class="l">F4</span><span class="c">5</span></button>
+      <button class="tile"><span class="g">·</span><span class="l">Other</span><span class="c">2</span></button>
+      <div class="sep"></div>
+      <button class="tile"><span class="g"><svg class="i"><use href="#flag"/></svg></span><span class="l">Milestones</span></button>
+      <div class="sp"></div>
+      <button class="tile" onclick="view('settings')" aria-label="Settings"><span class="g"><svg class="i"><use href="#gear"/></svg></span><span class="l">Settings</span></button>
+    </nav>
+    <div class="fly"><h4><span>Allyte</span><span>Select all</span></h4>
+      <div><i class="ck on"></i>🪐 allyte-web<em>9</em></div><div><i class="ck on"></i>🧭 allyte-api<em>4</em></div><div><i class="ck"></i>📚 allyte-docs<em>1</em></div></div>
+    <main class="board" id="board" aria-label="Pull requests"></main>
+    <div class="dv" role="separator" aria-orientation="vertical"></div>
+    <aside class="pane" aria-label="PR pane">
+      <div class="ptb" role="toolbar">
+        <button class="ib" aria-label="Back"><svg class="i"><use href="#back"/></svg></button>
+        <button class="ib" aria-label="Forward" aria-disabled="true"><svg class="i" style="transform:scaleX(-1)"><use href="#back"/></svg></button>
+        <div class="addr"><svg class="i" style="width:12px;height:12px"><use href="#lock"/></svg><b>catalyst #918</b><i class="h"></i><span class="m">github.com/Xerilium/catalyst/pull/918</span><button class="ib" aria-label="Reload"><svg class="i" style="width:14px;height:14px"><use href="#ref"/></svg></button></div>
+        <button class="ib" aria-label="Open in browser"><svg class="i"><use href="#open"/></svg></button>
+        <button class="ib" aria-label="More" onclick="toggle('menu','on','off')"><svg class="i"><use href="#more"/></svg></button>
+      </div>
+      <div class="lb"></div>
+      <div class="web"><h3>Reactor: settings in the main window <span style="color:var(--muted);font-weight:400">#918</span></h3>
+        <div style="display:flex;gap:8px;font-size:12px;color:var(--muted)"><span style="background:#238636;color:#fff;border-radius:99px;padding:0 10px">Open</span><span>flanakin wants to merge 4 commits into main</span></div>
+        <div class="tabs"><b>Conversation 7</b><span>Commits 4</span><span>Checks 6</span><span>Files changed 12</span></div>
+        <div class="sk" style="width:92%"></div><div class="sk" style="width:78%"></div><div class="sk" style="width:64%"></div><div class="sk" style="width:86%"></div>
+        <div class="nat">Native web view (github.com only). The page above is a placeholder.</div></div>
+    </aside>
+    <div class="pmenu"><div>Copy link<span>⌘⇧C</span></div><div>Open in browser<span>⌘⇧O</span></div><hr><div>Find in page…<span>⌘F</span></div><div>Zoom in<span>⌘+</span></div><div>Zoom out<span>⌘−</span></div><div>Actual size<span>⌘0</span></div><hr><div>Allowed sign-in sites…</div><div class="d">Sign out of GitHub…</div></div>
+    <section class="set" aria-label="Settings"><div class="col">
+      <h1>Settings</h1><p>Every change saves at once. Undo is one click away.</p>
+      <div class="sh"><h2>Projects</h2><span class="sm">Search and rename here. Drag to reorder.</span></div>
+      <div class="card">
+        <div class="r p"><svg class="i" style="width:12px;height:12px;transform:rotate(90deg);color:var(--muted)"><use href="#chev"/></svg><span class="em mono">A</span><div class="grow"><span class="nm">Allyte</span><span class="sm">3 repos</span></div><span class="prev">🪐🧭📚</span><i class="sw mix"></i><svg class="i" style="color:var(--muted)"><use href="#more"/></svg></div>
+        <div class="r rp"><span class="em">🪐</span><div class="grow"><span class="nm">allyte-web</span><span class="sm">Allyte/allyte-web · 9 open</span></div><span class="pill">Focus</span><i class="sw on"></i><svg class="i" style="color:var(--muted)"><use href="#more"/></svg></div>
+        <div class="r rp"><span class="em">🧭</span><div class="grow"><span class="nm">allyte-api</span><span class="sm">Allyte/allyte-api · 4 open</span></div><i class="sw on"></i><svg class="i" style="color:var(--muted)"><use href="#more"/></svg></div>
+        <div class="r rp off"><span class="em">📚</span><div class="grow"><span class="nm">allyte-docs</span><span class="sm">Allyte/allyte-docs · hidden from board</span></div><i class="sw"></i><svg class="i" style="color:var(--muted)"><use href="#more"/></svg></div>
+        <div class="r p"><svg class="i" style="width:12px;height:12px;color:var(--muted)"><use href="#chev"/></svg><span class="em mono">X</span><div class="grow"><span class="nm">Xerilium</span><span class="sm">11 repos</span></div><span class="prev">🛠️💸🧪</span><i class="sw on"></i><svg class="i" style="color:var(--muted)"><use href="#more"/></svg></div>
+        <div class="r p"><svg class="i" style="width:12px;height:12px;color:var(--muted)"><use href="#chev"/></svg><span class="em mono">F4</span><div class="grow"><span class="nm">F4</span><span class="sm">4 repos</span></div><span class="prev">🏦🔭</span><i class="sw on"></i><svg class="i" style="color:var(--muted)"><use href="#more"/></svg></div>
+        <div class="r p"><svg class="i" style="width:12px;height:12px;color:var(--muted)"><use href="#chev"/></svg><span class="em mono">·</span><div class="grow"><span class="nm">Other</span><span class="sm">2 repos not in a project</span></div><i class="sw on"></i><svg class="i" style="color:var(--muted)"><use href="#more"/></svg></div>
+      </div>
+      <div class="sh"><h2>GitHub sources</h2><span class="sm">Where repos come from</span></div>
+      <div class="card"><div class="add"><input placeholder="Add a GitHub account, org, or repo"><button class="run" style="display:block">Add</button></div>
+        <div class="r"><span class="em">🐙</span><div class="grow"><span class="nm">Xerilium</span><span class="sm">org · 11 repos</span></div><svg class="i" style="color:var(--muted)"><use href="#more"/></svg></div>
+        <div class="r"><span class="em">🐙</span><div class="grow"><span class="nm">Allyte</span><span class="sm">org · 3 repos</span></div><svg class="i" style="color:var(--muted)"><use href="#more"/></svg></div></div>
+      <div class="sh"><h2>Appearance</h2></div>
+      <div class="card"><div class="r"><div class="grow"><span>Theme</span></div><div class="seg"><button>System</button><button aria-pressed="true">Light</button><button>Dark</button></div></div></div>
+    </div></section>
+    <div class="toast" id="toast">🛠️ catalyst 918 marked Approve <button onclick="this.parentNode.remove()">Undo</button></div>
+  </div>
+</div>
+</div>
+<script>
+const $=s=>document.querySelector(s),win=$('#win'),H=document.documentElement;
+const G=[['Waiting for my approval',1,[['🛠️',918,'✨','reactor','Reactor: settings in the main window','<span class="tag">+412 −96</span>',1,1],['💸',1204,'🐛','hubs','Fix cost export when scope is a billing account','<span class="tag ask">Merge?</span>'],['🪐',77,'📝','docs','Document retention windows','']]],
+['Needs a decision',1,[['🛠️',905,'♻️','queue','Split queue feed from page state','<span class="tag ask">Which API?</span>']]],['Review',1,[['🧭',311,'✨','api','Paginate the audit endpoint','<span class="tag">⏱ 2h</span>']]],['Pending AI action',0,[['🛠️',899,'🐛','pane','Reload the pane after Run','']]]];
+const chev='<svg class="i"><use href="#chev"/></svg>';
+$('#board').innerHTML=G.map((g,i)=>`<section class="grp" ${g[1]?'data-n':''} ${i<2?'data-open':''}><button class="gh" onclick="this.parentNode.toggleAttribute('data-open')" aria-expanded="${i<2}"><span class="chv">${chev}</span>${g[0]}<span class="gc">${g[2].length}</span></button><div class="gb"><ul>${g[2].map(r=>`<li class="row" ${r[6]?'data-active':''} ${r[7]?'data-open':''}><div class="rl"><button class="chv" aria-label="Details" onclick="this.closest('.row').toggleAttribute('data-open')">${chev}</button><span title="repo">${r[0]}</span><a class="num ${r[6]?'':'v'}">${r[1]}</a><span>${r[2]}</span><span class="feat">${r[3]}</span><span class="sub">${r[4]}</span><span class="ex">${r[5]}</span><button class="act" aria-label="Mark action"><svg class="i"><use href="#flash"/></svg></button></div><div class="dt"><div><div class="dti"><div class="kv"><span>Context</span><div>Settings moves into the main window as one page.</div></div><div class="kv"><span>Proposal</span><div>Approve. <b style="color:var(--gen-color-status-success-fg)">Recommend: merge after CI.</b></div></div></div></div></div></li>`).join('')}</ul></div></section>`).join('');
+const aid=$('#aid');
+const A=[['OS',[['mac','mac'],['win','Windows']],v=>{H.dataset.os=v;fit()}],['Mode',[['light','Light'],['dark','Dark']],v=>H.dataset.genMode=v],['View',[['board','Board'],['settings','Settings']],v=>view(v)],['Rail',[['compact','Compact'],['wide','Labels'],['off','Hidden']],v=>win.dataset.rail=v],['Pane',[['on','Open'],['off','Closed']],v=>win.dataset.pane=v],['Popovers',[['off','None'],['fly','Repo flyout'],['menu','Pane menu']],v=>{win.dataset.fly=v=='fly'?'on':'off';win.dataset.menu=v=='menu'?'on':'off'}],['Marks',[['3','3 marks'],['0','None']],v=>win.dataset.marks=v]];
+A.forEach(([n,o,f])=>{const d=document.createElement('div');d.innerHTML=`<b>${n}</b>`;o.forEach(([v,l],i)=>{const b=document.createElement('button');b.textContent=l;b.setAttribute('aria-pressed',i==0&&n!='Mode'&&n!='View'&&n!='OS'?'true':String((n=='OS'&&v=='mac')||(n=='Mode'&&v=='light')||(n=='View'&&v=='board')||(i==0&&!['OS','Mode','View'].includes(n))));b.onclick=()=>{d.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');f(v)};d.append(b)});aid.append(d)});
+function view(v){win.dataset.view=v}
+function toggle(k,a,b){win.dataset[k]=win.dataset[k]==a?b:a;if(k=='pane')$('#pt').setAttribute('aria-pressed',win.dataset.pane=='on')}
+function cycleRail(){win.dataset.rail=win.dataset.rail=='off'?'compact':'off'}
+document.addEventListener('keydown',e=>{if(e.key=='/'&&document.activeElement.tagName!='INPUT'){e.preventDefault();$('#q').focus()}if(e.key=='Escape'){view('board');win.dataset.fly='off';win.dataset.menu='off'}});
+function fit(){const s=Math.min(1,(innerWidth-24)/1440),st=$('#stage');st.style.transform=`scale(${s})`;st.style.height=(820*s)+'px'}
+addEventListener('resize',fit);fit();
+</script>
+</body>
+</html>

@@ -174,13 +174,13 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
 
 Project Maintainer needs to narrow the board to one repo, one milestone, or one search so that they work through one slice at a time.
 
-- **FR:filter.needs** (P1): Page MUST show a `🎯 Needs me` toggle as the first item of the scope picker
+- **FR:filter.needs** (P1): Page MUST show a `🎯 Needs me` toggle as the first tile of the scope rail
   - **FR:filter.needs.groups** (P1): Page MUST show only the Needs me groups while it is on
     - Groups: Needs approval, Needs decision, Needs review, Needs live test, and the two Needs Autopilot groups
   - **FR:filter.needs.tip** (P3): Toggle MUST show `Only groups where the next move is yours: approve, decide, review, live test, Autopilot` on hover
   - **FR:filter.needs.state** (P2): Toggle MUST set `aria-pressed` and clear on a second click
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
-- **FR:filter.repo** (P1): Page MUST show one item per repo in the scope picker
+- **FR:filter.repo** (P1): Page MUST show one row per repo in the project flyout of the scope rail
   - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
   - **FR:filter.repo.sort** (P2): Page MUST sort each container by count, highest first
   - **FR:filter.repo.tip** (P3): Chip MUST show the display name of the repo on hover, else the repo name without the owner
@@ -190,7 +190,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
     > - @req FR:reactor/queue/policy.first-repos
   - **FR:filter.repo.order** (P2): Page MUST order the containers as the queue lists the projects
   - **FR:filter.repo.emoji** (P2): Chip MUST show the repo emoji its rows carry, else a fixed emoji from the repo name
-- **FR:filter.milestone** (P1): Page MUST show a Milestones section in the scope picker with:
+- **FR:filter.milestone** (P1): Page MUST show a Milestones tile in the scope rail, which opens a popover with:
   - A `Latest` item
   - An item for each milestone
   - **FR:filter.milestone.multi** (P1): Page MUST combine selected milestones with OR
@@ -214,17 +214,19 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - ~~**FR:filter.sidebar.size**~~: [deprecated: FR:filter.scope] Sidebar MUST be 208px wide, resizable from 180 to 280px, and collapse from the View menu
   - ~~**FR:filter.sidebar.zero**~~: [deprecated: FR:filter.scope] Sidebar MUST show an item with a zero count in muted color
   - ~~**FR:filter.sidebar.chips**~~: [deprecated: FR:filter.scope] Page MUST show the chip bar instead while the sidebar is hidden or the window is under 1100px wide
-- **FR:filter.scope** (P1): Page MUST show one Scope button in the top bar, left of the search box, that opens a picker of Needs me, the milestones, and the repos by project, each with its count
-  - Where this scenario says chip, it means a picker item or an active-filter chip.
-  - **FR:filter.scope.label** (P1): Button MUST name the scope in force, such as `All PRs` or `Needs me · 7`, with its count
-  - **FR:filter.scope.picker** (P1): Picker MUST be a popover 360px wide, with a field that filters its items as the owner types
-  - **FR:filter.scope.multi** (P1): Picker MUST stay open while the owner picks, and combine picks within a kind with OR
-  - **FR:filter.scope.keys** (P2): Picker MUST open on `s`, move with the arrow keys, pick on `Enter` or `Space`, and close on `Esc` with the focus back on the button
-  - **FR:filter.scope.zero** (P3): Picker MUST dim an item with a zero count and keep it listed
-  - **FR:filter.scope.active** (P1): Page MUST show one removable chip for each active filter under the top bar, and MUST show no row for it while no filter is on
-  - **FR:filter.scope.space** (P1): Page MUST NOT take board or pane width for the filters: no sidebar and no chip bar
+- **FR:filter.scope** (P1): Page MUST show a scope rail at the left of the window, under the top bar, in place of the sidebar and the chip bars
+  - Where this scenario says chip, it means a rail tile, a flyout row, or an active-filter token.
+  - **FR:filter.scope.tiles** (P1): Rail MUST list Needs me, All PRs, one tile per project, and a Milestones tile, each with a count badge, and Settings at its foot
+  - **FR:filter.scope.width** (P2): Rail MUST be 56px wide, widen to 184px with labels and counts when the owner drags its edge or Alt-clicks the toggle, and keep the width
+  - **FR:filter.scope.project** (P1): A project tile MUST toggle all its repos on a click, add to the selection on a modified click, and open a 280px flyout of its repos on a right-click or the Right key
+    - **FR:filter.scope.flyout** (P1): Flyout MUST list each repo with a checkbox, its emoji, its name, and its count, plus Select all and Select none
+  - **FR:filter.scope.keys** (P2): Rail MUST be one tab stop with roving arrow keys, toggle on `Space`, open the flyout on `Right`, and close it on `Esc` with the focus back on the tile
+  - **FR:filter.scope.zero** (P3): Rail MUST dim a tile or row with a zero count and keep it listed
+  - **FR:filter.scope.narrow** (P2): Window under 900px wide or with the rail hidden MUST offer one Filters button in the top bar that opens the same items in a popover
+  - **FR:filter.scope.active** (P1): Page MUST name the scope in force in the top bar title with a clear button while a filter is on, and MUST show no chip row
+  - **FR:filter.scope.space** (P1): Page MUST NOT list repos in the rail itself, and MUST NOT take board width for chip rows
 - **FR:filter.search** (P1): Page MUST filter by number, title, repo name, feature, and subject as the owner types, and MUST NOT match the type prefix of a title or the owner of a repo
-  - **FR:filter.search.place** (P1): Page MUST center the search box in the top bar
+  - **FR:filter.search.place** (P1): Page MUST center the search box in the window, in the top bar
   - **FR:filter.search.ring** (P1): Search box MUST draw its focus ring around the whole box, border included, and no ring on its inner field
   - **FR:filter.search.keys** (P2): `/` and `Cmd+F` or `Ctrl+F` MUST focus the search box, and `Esc` MUST clear it, then leave it
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
@@ -287,8 +289,8 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - Approve and Autopilot are saved as actions and run by the repo's own tools
 - **FR:act.run** (P2): Page MUST offer one Run button, in the top bar, that asks the host to run every saved action
   > - @req FR:reactor/actions/run.@http
-  - **FR:act.run.count** (P3): Button MUST read `Run n actions` for n saved actions, and `Run` while none is saved
-  - **FR:act.run.idle** (P2): Button MUST be disabled with the tip `Mark actions on PRs, then run them here` while none is saved, and primary while one or more is saved
+  - **FR:act.run.count** (P3): Button MUST read `Run n` for n saved actions
+  - **FR:act.run.idle** (P2): Button MUST show only while one or more actions are saved, as the primary button, with the tip `Run n marked actions`, and show `Running…` and be disabled while it runs
   - **FR:act.run.confirm** (P1): Page MUST list the `approve` and `autopilot` actions when the host asks for a go
     - Page MUST run them only after the owner confirms the list
     > - @req FR:reactor/actions/run.list
@@ -341,7 +343,7 @@ Project Maintainer needs every board action on the keyboard so that they clear t
 - **FR:keys.action** (P1): `a` MUST open the action select of the focused row
 - **FR:keys.comment** (P1): `c` MUST open the comment box of the focused row
 - **FR:keys.search** (P1): `/` MUST focus the search field
-- **FR:keys.scope** (P2): `s` MUST open the scope picker
+- **FR:keys.scope** (P2): `s` MUST focus the scope rail
 - **FR:keys.group** (P2): `g` then a digit from 1 to 6 MUST move the focus to the first row of that group
   - Groups 1 to 6 are Needs approval, Needs decision, Needs review, Needs live test, and the two Needs Autopilot groups
   - **FR:keys.group.open** (P2): Page MUST open a closed group it jumps to
@@ -372,10 +374,10 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
 - **FR:state.error** (P2): Page MUST show the host's error message when the read fails
   - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
-- **FR:state.refresh** (P2): Page MUST offer a Refresh icon button in the top bar that asks the host to read GitHub again
+- **FR:state.refresh** (P2): Page MUST offer a Refresh icon button in the top bar that asks the host to read GitHub again; its label never says Run
   - **FR:state.refresh.tip** (P3): Button MUST show `Refresh from GitHub · updated {age} ago` on hover, and turn while the host reads
 - **FR:state.age** (P2): Page MUST show when the queue was last read, with its relative age
-  - **FR:state.age.place** (P2): Page MUST put the as-of text in the top bar, left of the Refresh button
+  - **FR:state.age.place** (P2): Page MUST show the as-of text in the Refresh tooltip, and in the top bar, left of the Refresh button, only when the queue is more than 10 minutes old
 - **FR:state.crash** (P2): Page MUST show the Genesis error screen when it throws while it renders
 
 ### FR:banner: See what needs attention before the list
@@ -421,27 +423,31 @@ Project Maintainer needs to set up and change every project, owner, repo, name, 
   - **FR:settings.@page.keys** (P1): Shell MUST open Settings from the app menu and from `Cmd+,` or `Ctrl+,`
   - **FR:settings.@view.done** (P1): Page MUST close Settings with a Done button, `Esc`, or `Cmd+,` or `Ctrl+,`, and show the board and the pane as they were
   - **FR:settings.@view.single** (P1): Page MUST show every setting on one scrolling page, with no tabs, no pages, and no setting outside the app
-  - **FR:settings.@view.bar** (P2): Page MUST keep the top bar while Settings shows
+  - **FR:settings.@view.bar** (P2): Page MUST keep the top bar and the rail while Settings shows, with a Back button and the title `Settings` in the top bar, and the search box filtering the repos and projects
 - ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
 - ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
 - ~~**FR:settings.@page.close**~~: [deprecated: FR:settings.@view.done] `Cmd+W` and `Ctrl+W` MUST close the Settings window
 - **FR:settings.input** (P1): Policy (@req FR:$queue-host) — the optional `policy` and `searchRepos` calls of the host
   > - @req FR:reactor/queue-feed/edit.@http
 - **FR:settings.edit** (P1): Page MUST let the owner edit every value it shows: project names, sources, repo names, icons, flags, and the order of the projects
-- **FR:settings.structure** (P1): Page MUST show the board's structure once, as projects: each project holds its sources, and each source brings its repos
-  - Hierarchy: project, then source (owner or `owner/repo`), then repo
-  - **FR:settings.structure.name** (P1): Page MUST let the owner rename a project in place: click the name, `Enter` saves, `Esc` cancels
+- **FR:settings.structure** (P1): Page MUST show the board's structure as projects holding repos, with the GitHub sources in their own list below
+  - Hierarchy: project, then repo; sources (accounts, orgs, and `owner/repo` entries) feed repos in
+  - **FR:settings.structure.name** (P1): Page MUST let the owner rename a project in place: click the name, `Enter` saves, `Esc` cancels, empty reverts
     - A project that the policy does not name shows under its owner's name; renaming it saves a named project
     > - @req FR:reactor/queue/policy.projects.default
-  - **FR:settings.structure.order** (P3): Page MAY order the projects with move up and move down buttons
+  - **FR:settings.structure.collapse** (P2): Page MUST show every project collapsed with the emoji of its repos, expand a match of the search, and keep the open state
+  - **FR:settings.structure.icon** (P2): Page MUST let the owner set a project icon, kept in `queue.project-icons`
+  - **FR:settings.structure.show** (P2): Page MUST show a Show on board switch on each project that sets all its repos, with a mixed state
+  - **FR:settings.structure.order** (P3): Page MAY order the projects with move up and move down
     > - @req FR:reactor/queue/policy.projects
   - **FR:settings.structure.new** (P2): Page MUST offer New project, which adds a named project with no source
-  - **FR:settings.structure.remove** (P2): Page MUST offer Remove project, which returns each of its sources to the project of its owner
-  - **FR:settings.structure.source** (P1): Page MUST show each source as a removable chip in its project, and add a source from one field that takes an owner, an `owner/repo`, or a search of GitHub
-    - Page MUST save a source in `queue.owners` and in the project that holds it
-  - **FR:settings.structure.move** (P2): Page MUST let the owner move a source to another project
+  - **FR:settings.structure.remove** (P2): Page MUST offer Delete project, which returns its sources to the project of their owner, with Undo
+  - **FR:settings.structure.move** (P2): Page MUST offer Move to project on each repo
+  - **FR:settings.structure.rules** (P3): Page MUST offer Edit match rules on each project, as removable owner and `owner/repo` tokens
+  - **FR:settings.structure.source** (P1): Page MUST list the GitHub sources in one card with one field that takes an account, an org, an `owner/repo`, or a search of GitHub, and a Remove for each source
+    - Page MUST save a source in `queue.owners`
   - **FR:settings.structure.once** (P1): Page MUST list an owner, a repo, and a project once
-- **FR:settings.repos** (P1): Page MUST list each repo under its project, with its display name, its icon, and its controls
+- **FR:settings.repos** (P1): Page MUST list each repo under its project, with its icon, its display name, a tag for each flag that is on, an Include switch, and a menu
   - **FR:settings.repos.name** (P1): Page MUST let the owner edit the display name of each repo, saved in `queue.names`, and restore the repo name when the field is empty
     > - @req FR:reactor/queue/policy.names
   - **FR:settings.repos.search** (P1): Page MUST filter the list by name as the owner types
@@ -497,8 +503,9 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.type.min** (P2): Page MUST NOT set text under 12px, or uppercase labels under 11px
 - **FR:look.rows** (P3): Row MUST be at least 32px tall, with 6px and 4px padding, an 8px gap, and baseline alignment
   - **FR:look.rows.narrow** (P3): Row MUST move the feature and extras to a second line when the board column is under 720px wide
-- **FR:look.chevron** (P3): Chevron MUST turn 90° when open
-  - **FR:look.chevron.place** (P2): Row chevron MUST sit in the first column, left of the agent link, and line up under the group chevron
+- **FR:look.chevron** (P3): Chevron MUST turn 90° when open, and be a 24px target
+  - **FR:look.chevron.place** (P2): Row chevron MUST sit in the first column, and line up under the group chevron
+  - **FR:look.rows.select** (P2): Row of the PR in the pane MUST show an inset rounded fill of the accent, not a bar, and a draft row MUST show secondary text and a Draft tag, not reduced opacity
 - **FR:look.names** (P2): Page MUST give each emoji cell an accessible name and a tooltip
   - Names: the repo name, the type name, and `Owner session: {title}`
   - **FR:look.names.chevron** (P2): Chevron MUST set `aria-expanded`, `aria-controls`, and the tooltip `Details`
@@ -515,11 +522,11 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.states.error** (P3): Page MUST offer Retry and Open Settings in the error state
 - ~~**FR:look.header**~~: [deprecated: FR:look.titlebar.controls] Page MUST make the Refresh and Run buttons 32px tall
 - **FR:look.titlebar** (P1): Page MUST draw one top bar across the full width of the window, above the scope picker, the board, and the pane
-  - **FR:look.titlebar.title** (P2): Top bar MUST show the title `Reactor` at its left, after the window controls on macOS, with no eyebrow
-  - **FR:look.titlebar.layout** (P1): Top bar MUST hold the Scope button and title at the left, the search box in the center, and the as-of text, Refresh, Run, and Settings at the right
-  - **FR:look.titlebar.height** (P2): Top bar MUST be 44px tall on macOS and 40px tall on Windows, and a drag region whose controls are not
+  - **FR:look.titlebar.title** (P2): Top bar MUST show the scope in force as its title, such as `Needs me`, and under it `n of N open · s snoozed`, with no eyebrow and no count row on the board
+  - **FR:look.titlebar.layout** (P1): Top bar MUST hold the rail toggle and title at the left, the search box in the center, and Refresh, Run, and the pane toggle at the right
+  - **FR:look.titlebar.height** (P2): Top bar MUST be 52px tall on macOS and 48px tall on Windows, and a drag region whose controls are not
   - **FR:look.titlebar.controls** (P3): Controls in the top bar MUST be 32px tall
-  - **FR:look.titlebar.windows** (P2): Top bar MUST end clear of the Windows window controls, and show no second title strip
+  - **FR:look.titlebar.windows** (P2): Top bar MUST end clear of the Windows window controls, and show no second title strip, with the traffic lights centered in it
 
 ## Data Model
 

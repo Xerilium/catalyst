@@ -86,6 +86,7 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
   - **FR:native.titlebar.inset** (P2): Page MUST keep the top bar content clear of the window controls
   - **FR:native.titlebar.full** (P1): Shell MUST give the window one top bar across its full width, with the traffic lights or the Windows overlay inside it
     > - @req FR:reactor/board-page/look.titlebar
+- **FR:native.window** (P1): Shell MUST open the window at 1280x820 or larger, never below 800x520, and restore the last bounds and maximized state
 - **FR:native.menu** (P1): Shell MUST set a native menu bar with App (macOS only), File, Edit, View, Window, and Help menus
   - **FR:native.menu.settings** (P1): Shell MUST open Settings in the main window from the `Settings…` item, bound to `CommandOrControl+,`, and open no second window
   - **FR:native.menu.edit** (P1): Edit menu MUST offer the standard cut, copy, paste, select all, undo, and redo roles
@@ -113,19 +114,19 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 - **FR:pane.external** (P1): Shell MUST open the address in the default browser on `Cmd`-click, `Ctrl`-click, middle-click, or the toolbar button
 - **FR:pane.session** (P1): Pane MUST use its own persistent GitHub partition, apart from the board window
   - **FR:pane.session.keep** (P1): Pane MUST keep the GitHub sign-in across restarts
-  - **FR:pane.session.clear** (P2): Pane menu MUST offer sign out, which clears the partition
-- **FR:pane.toolbar** (P1): Page MUST show the pane toolbar above the pane, 52px high, with these controls in tab order:
+  - **FR:pane.session.clear** (P2): Pane menu MUST offer sign out, which clears the partition after a native confirmation
+- **FR:pane.toolbar** (P1): Page MUST show the pane toolbar above the pane, 36px high, with these controls in tab order:
   - Back
   - Forward
-  - Reload, which is Stop while loading
+  - The address, with Reload (Stop while loading) at its right end
   - Open in default browser
   - Menu
-  - Close
+  - The top bar pane toggle opens and closes the pane, so the toolbar has no Close
   - **FR:pane.toolbar.history** (P1): Back and Forward MUST be disabled when the history has no entry that way
   - **FR:pane.toolbar.address** (P1): Toolbar MUST show the address read-only, with the host in full strength and the path muted
-  - **FR:pane.toolbar.chip** (P2): Toolbar MUST show `repo #n` before the address for a PR
+  - **FR:pane.toolbar.chip** (P2): Toolbar MUST show `repo #n` as a token at the start of the address for a PR, then a divider
   - **FR:pane.toolbar.loading** (P2): Toolbar MUST show a loading bar under it while the pane loads
-  - **FR:pane.toolbar.menu** (P2): Menu MUST offer Copy link, Zoom in, Zoom out, Reset zoom, Find in page, and Sign out
+  - **FR:pane.toolbar.menu** (P2): Menu MUST offer Copy link, Open in browser, Find in page, Zoom in, Zoom out, Actual size, Allowed sign-in sites, and Sign out, with the shortcuts
   - **FR:pane.toolbar.menu.native** (P1): Menu MUST open as a native menu under its button, and the pane MUST stay visible while it is open
 - **FR:pane.bounds** (P1): Shell MUST fill the pane area of the page exactly with the pane view, and follow every change of that area
   - **FR:pane.bounds.track** (P1): Pane view MUST follow a window resize, a divider drag, a layout change, and a page zoom, with no gap and no overlap
