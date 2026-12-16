@@ -83,12 +83,13 @@ describe('shell bridge', () => {
 });
 
 describe('version', () => {
-  /** @req FR:reactor/app/host.bridge.version */
-  it('gives the app version of the bridge, and none in a browser', () => {
+  /** @req FR:reactor/app/host.version */
+  it('gives the Catalyst version of the repo root, in a browser and in the shell', () => {
+    const root = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '../../../package.json'), 'utf8')) as { version: string };
     vi.stubGlobal('reactor', undefined);
-    expect(httpHost().version).toBeUndefined();
-    vi.stubGlobal('reactor', { version: '1.2.3' });
-    expect(httpHost().version).toBe('1.2.3');
+    expect(httpHost().version).toBe(root.version);
+    vi.stubGlobal('reactor', { version: '9.9.9' });
+    expect(httpHost().version).toBe(root.version);
   });
 });
 

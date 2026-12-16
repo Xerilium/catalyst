@@ -10,24 +10,22 @@ import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { ReactorMark } from './mark';
+import glowTop from './assets/about-wave-top.png';
+import glowBottom from './assets/about-wave-bottom.png';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { S, t } from './strings';
+import { readTheme, saveTheme, type Theme } from './theme';
 import './settings.css';
 import './about.css';
 
 type Show = 'all' | 'included' | 'excluded' | 'focus';
 const SHOWS: [Show, 'sShowAll' | 'sShowIncluded' | 'sShowExcluded' | 'sShowFocus'][] = [['all', 'sShowAll'], ['included', 'sShowIncluded'], ['excluded', 'sShowExcluded'], ['focus', 'sShowFocus']];
-type Theme = 'system' | 'light' | 'dark';
 const TOAST_MS = 8000;
 const OPEN = 'reactor.settings.open';
-const THEME = 'reactor.theme';
 const baseName = (repo: string) => repo.split('/')[1] ?? repo;
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-/** The pages the About card links to, opened outside the app. @req FR:reactor/board-page/settings.about */
-const LINKS = [['sLinkGitHub', 'https://github.com/Xerilium/catalyst'], ['sLinkDocs', 'https://github.com/Xerilium/catalyst/tree/main/apps/reactor'], ['sLinkIssue', 'https://github.com/Xerilium/catalyst/issues']] as const;
 
 const readOpen = (): string[] => { try { const x: unknown = JSON.parse(localStorage.getItem(OPEN) ?? '[]'); return Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : []; } catch { return []; } };
-const readTheme = (): Theme => { try { const x = localStorage.getItem(THEME); return x === 'light' || x === 'dark' ? x : 'system'; } catch { return 'system'; } };
 
 interface Toast { text: string; undo?: () => void }
 type Save = (patch: Values, text: string) => Promise<void>;
@@ -95,7 +93,7 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
     } catch (e) { setError(t('sSaveFailed', { message: e instanceof Error ? e.message : String(e) })); }
   };
   /** @req FR:reactor/board-page/settings.appearance */
-  const pickTheme = (mode: Theme) => { setTheme(mode); try { localStorage.setItem(THEME, mode); } catch { /* no storage */ } host.setTheme?.(mode); };
+  const pickTheme = (mode: Theme) => { setTheme(mode); saveTheme(mode); host.setTheme?.(mode); };
 
   if (!host.policy) return <main className="rx-set" aria-label={S.settingsTitle}><p className="rx-note">{S.sUnavailable}</p></main>;
   const blocks = view ? buildCollections(view, read, open) : [];
@@ -172,39 +170,35 @@ function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => vo
 }
 
 /**
- * The About block: a dark card with the lockup, an accent bar, the headline, the line, the copyright, and the links, all on one left edge. It has no section label and names no file.
+ * The About block: a dark hero card with the lockup, an accent bar, the headline, the line, and the copyright, all on one left edge. It has no section label, no links, and names no file.
  * @req FR:reactor/board-page/settings.about
- * @req FR:reactor/board-page/settings.about.mark
+ * @req FR:reactor/board-page/settings.about.logo
+ * @req FR:reactor/board-page/settings.about.glow
+ * @req FR:reactor/board-page/settings.about.version
+ * @req FR:reactor/board-page/settings.about.scale
  * @req FR:reactor/board-page/settings.about.align
- * @req FR:reactor/board-page/settings.about.theme
+ * @req FR:reactor/board-page/settings.about.themed
  */
 function About({ host }: { host: SettingsHost }) {
   return (
     <section className="rx-about" aria-label={S.sAboutTitle}>
-      <div className="rx-aglow" aria-hidden>
-        <svg viewBox="0 0 600 300" preserveAspectRatio="none" fill="none">
-          <defs>
-            <linearGradient id="rx-gw" x1="0" x2="1"><stop offset="0" className="rx-ga" stopOpacity="0" /><stop offset=".5" className="rx-gb" /><stop offset="1" className="rx-gc" /></linearGradient>
-            <filter id="rx-gb" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="3" /></filter>
-          </defs>
-          <path d="M120 300 C240 230 330 215 400 250 C470 285 540 240 600 170" stroke="url(#rx-gw)" strokeWidth="5" filter="url(#rx-gb)" />
-          <path d="M120 300 C240 230 330 215 400 250 C470 285 540 240 600 170" stroke="url(#rx-gw)" strokeWidth="1.2" />
-          <path d="M330 55 C400 20 470 30 520 50 C560 65 580 45 600 5" stroke="url(#rx-gw)" strokeWidth="1.2" opacity=".7" />
-        </svg>
-      </div>
-      <div className="rx-lockup">
-        <ReactorMark className="rx-mark" />
-        <div className="rx-lt">
-          <p className="rx-asuite">{S.sAboutSuiteName}</p>
-          <p className="rx-aname">{S.title}</p>
-          {host.version && <p className="rx-aver">{t('sAboutVersion', { version: host.version })}</p>}
+      <div className="rx-acard">
+        <img className="rx-aglow rx-aglow-top" src={glowTop} alt="" aria-hidden draggable={false} />
+        <img className="rx-aglow rx-aglow-bottom" src={glowBottom} alt="" aria-hidden draggable={false} />
+        <div className="rx-lockup">
+          <ReactorMark className="rx-mark" />
+          <div className="rx-lt">
+            <p className="rx-asuite">{S.sAboutSuiteName}</p>
+            <div className="rx-arow">
+              <p className="rx-aname">{S.title}</p>
+              {host.version && <p className="rx-aver">{t('sAboutVersion', { version: host.version })}</p>}
+            </div>
+          </div>
         </div>
+        <p className="rx-ahead">{S.sAboutHeadline}</p>
+        <p className="rx-atag">{S.sAboutTagline}</p>
+        <p className="rx-acopy">{t('sAboutCopyright', { year: String(new Date().getFullYear()) })}</p>
       </div>
-      <i className="rx-abar" aria-hidden />
-      <p className="rx-ahead">{S.sAboutHeadline}</p>
-      <p className="rx-atag">{S.sAboutTagline}</p>
-      <p className="rx-acopy">{t('sAboutCopyright', { year: String(new Date().getFullYear()) })}</p>
-      <div className="rx-alinks">{LINKS.map(([k, url]) => <Button key={k} size="small" appearance="subtle" onClick={() => host.open(url, { external: true })}>{S[k]}</Button>)}</div>
     </section>
   );
 }

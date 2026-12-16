@@ -3,6 +3,7 @@
  */
 import type { Banner, PageState, PrAction, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { detectPlatform, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { CATALYST_VERSION } from '../version';
 
 /** What the page asks the host to do. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
 export type ReactorAction = { type: 'refresh' } | { type: 'run'; confirm?: string[] };
@@ -66,7 +67,7 @@ export function httpHost(): ReactorHost {
     get menu() { const r = bridge(); return r?.menu ? () => { void r.menu!(); } : undefined; },
     get confirm() { const r = bridge(); return r?.confirm ? (o: { message: string; detail?: string; confirm: string; cancel: string }) => r.confirm!(o) : undefined; },
     get setTheme() { const r = bridge(); return r?.setTheme ? (m: 'system' | 'light' | 'dark') => { void r.setTheme!(m); } : undefined; },
-    get version() { return bridge()?.version; },
+    get version() { return CATALYST_VERSION; },
     get about() { const r = bridge(); return r?.about ? () => { void r.about!(); } : undefined; },
     async policy(next) {
       const res = await fetch('/api/policy', next ? { method: 'PUT', body: JSON.stringify(next) } : undefined);

@@ -1,13 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { Config, getActiveI18n, initI18n } from '../src/genesis';
 import { QueuePage, type QueueHost } from '../src';
 import { EN } from '../src/strings';
 import { media } from './setup';
+import { saveTheme } from '../src/theme';
 
 const root = join(__dirname, '..');
 const golden: QueueList = JSON.parse(readFileSync(join(root, '..', 'queue', 'tests', 'fixtures', 'boards', 'mixed.queue.json'), 'utf8'));
@@ -35,6 +36,20 @@ describe('theme region', () => {
     media.dark = true;
     const { container } = await show();
     expect(container.querySelector('[data-gen-theme]')).toHaveAttribute('data-gen-mode', 'dark');
+  });
+  // @req FR:reactor/board-page/settings.appearance.web
+  it('follows the saved Theme choice in a browser, with no shell to set the system theme, and System follows the OS', async () => {
+    const { container } = await show();
+    const mode = () => container.querySelector('[data-gen-theme]')!.getAttribute('data-gen-mode');
+    act(() => saveTheme('dark'));
+    await waitFor(() => expect(mode()).toBe('dark'));
+    expect(document.documentElement).toHaveAttribute('data-gen-mode', 'dark');
+    act(() => saveTheme('light'));
+    await waitFor(() => expect(mode()).toBe('light'));
+    media.dark = true;
+    act(() => saveTheme('system'));
+    await waitFor(() => expect(mode()).toBe('dark'));
+    act(() => saveTheme('system'));
   });
   // @req FR:reactor/board-page/look.region.theme
   it('follows a pinned ui.theme', async () => {

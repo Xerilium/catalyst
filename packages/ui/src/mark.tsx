@@ -1,23 +1,22 @@
 /**
- * The Reactor mark: braces around an atom with an orbit ring, filled with a cyan-to-violet gradient.
- * @req FR:reactor/board-page/settings.about.mark
+ * The Reactor logo: bold braces around an atom, filled with a cyan-to-violet gradient. It has no orbit ring.
+ * @req FR:reactor/board-page/settings.about.logo
  */
 export function ReactorMark({ className }: { className?: string }) {
-  const brace = 'M14 6 Q8 6 8 12 V19 Q8 24 3.5 24 Q8 24 8 29 V36 Q8 42 14 42';
+  const brace = 'M38 6 Q22 6 22 22 V38 Q22 50 9 50 Q22 50 22 62 V78 Q22 94 38 94';
   return (
-    <svg className={className} viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="url(#rx-mg)" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Reactor" data-mark>
+    <svg className={className} viewBox="0 0 120 100" fill="none" stroke="url(#rx-mg)" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Reactor" data-mark>
       <defs>
-        <linearGradient id="rx-mg" x1="3" y1="24" x2="45" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0" className="rx-ga" /><stop offset="1" className="rx-gc" /></linearGradient>
+        <linearGradient id="rx-mg" x1="9" y1="0" x2="111" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" className="rx-ga" /><stop offset="1" className="rx-gc" /></linearGradient>
       </defs>
-      <path d={brace} strokeWidth="2.5" />
-      <path d={brace} strokeWidth="2.5" transform="translate(48 0) scale(-1 1)" />
-      <g strokeWidth="1.5">
-        <ellipse cx="24" cy="24" rx="9" ry="3.6" />
-        <ellipse cx="24" cy="24" rx="9" ry="3.6" transform="rotate(60 24 24)" />
-        <ellipse cx="24" cy="24" rx="9" ry="3.6" transform="rotate(120 24 24)" />
+      <path d={brace} strokeWidth="8" />
+      <path d={brace} strokeWidth="8" transform="translate(120 0) scale(-1 1)" />
+      <g strokeWidth="2.8">
+        <ellipse cx="60" cy="50" rx="23" ry="9" />
+        <ellipse cx="60" cy="50" rx="23" ry="9" transform="rotate(60 60 50)" />
+        <ellipse cx="60" cy="50" rx="23" ry="9" transform="rotate(120 60 50)" />
       </g>
-      <ellipse cx="24" cy="26" rx="19" ry="5.5" transform="rotate(-12 24 26)" strokeWidth="1.2" opacity=".85" />
-      <circle cx="24" cy="24" r="3" fill="url(#rx-mg)" stroke="none" />
+      <circle cx="60" cy="50" r="5.5" fill="url(#rx-mg)" stroke="none" />
     </svg>
   );
 }

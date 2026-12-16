@@ -1,12 +1,13 @@
 /**
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ACTION_ICON, GROUP_ORDER, type ActionKind, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { DEFAULT_OPEN, PULLS, applyMarks, baseName, groupRows, isOpen, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
+import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
 import { QueueFooter } from './footer';
 import { CheatSheet, keyAction } from './keys';
@@ -121,7 +122,7 @@ function EmptyNote({ first, onRefresh, onSettings }: { first: boolean; onRefresh
  */
 export function QueuePage(props: { host: QueueHost; now?: () => number }) {
   return (
-    <Region>
+    <Region native={!!(props.host as { setTheme?: unknown }).setTheme}>
       <ErrorBoundary><Board {...props} /></ErrorBoundary>
     </Region>
   );
@@ -131,11 +132,14 @@ export function QueuePage(props: { host: QueueHost; now?: () => number }) {
  * The Genesis theme region, set from the `ui.theme` setting.
  * @req FR:reactor/board-page/look.region
  * @req FR:reactor/board-page/look.region.theme
+ * @req FR:reactor/board-page/settings.appearance.web
  * @req FR:reactor/board-page/look.palette.gap
  * @req FR:reactor/board-page/look.type.min
  * @req FR:reactor/board-page/look.contrast
  */
-function Region({ children }: { children: ReactNode }) {
+function Region({ children, native }: { children: ReactNode; native: boolean }) {
+  const mode = useSyncExternalStore(subscribeTheme, themeSnapshot);
+  if (!native) pinTheme(mode);
   return <ThemeRegion themeId={useTheme()} className="rx-region">{children}</ThemeRegion>;
 }
 

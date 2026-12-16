@@ -591,53 +591,92 @@ describe('layout of the Settings rows', () => {
   });
 });
 
-describe('about', () => {
-  /**
-   * @req FR:reactor/board-page/settings.about
-   * @req FR:reactor/board-page/settings.about.mark
-   */
-  it('has no section label, and shows a gradient SVG mark beside CATALYST over Reactor and the version', async () => {
-    await show(rig(START, { version: '1.4.0' }));
-    const block = screen.getByRole('region', { name: 'About Reactor' });
-    expect(screen.queryByRole('heading', { name: 'About' })).toBeNull();
-    const lockup = block.querySelector('.rx-lockup')!;
-    expect(lockup.firstElementChild!.tagName.toLowerCase()).toBe('svg');
-    expect(lockup.querySelector('svg ellipse')).not.toBeNull();
-    expect(lockup.querySelector('svg linearGradient')).not.toBeNull();
-    expect([...lockup.querySelectorAll('.rx-lt p')].map((e) => e.textContent)).toEqual(['Catalyst', 'Reactor', 'v1.4.0']);
-    expect(block).not.toHaveTextContent('⚛');
+describe('section headings', () => {
+  /** @req FR:reactor/board-page/settings.structure */
+  it('draws Collections and Appearance with the one heading style', async () => {
+    await show();
+    const heads = ['Collections', 'Appearance'].map((n) => screen.getByRole('heading', { level: 3, name: n }));
+    for (const h of heads) expect(h.parentElement).toHaveClass('rx-lab');
+    expect(heads[0]!.tagName).toBe(heads[1]!.tagName);
+    expect(heads[0]!.className).toBe(heads[1]!.className);
   });
   /** @req FR:reactor/board-page/settings.about */
-  it('shows the headline, the line, the year and owner, the version, and the links, and no file', async () => {
-    const user = userEvent.setup();
-    const r = await show(rig(START, { version: '1.2.3' }));
-    const card = screen.getByRole('region', { name: 'About Reactor' });
-    expect(within(card).getByText('Development in perpetual motion.')).toBeInTheDocument();
-    expect(within(card).getByText('Autonomous engineering orchestration across your entire repository ecosystem.')).toBeInTheDocument();
-    expect(within(card).getByText(`© ${new Date().getFullYear()} Xerilium LLC`)).toBeInTheDocument();
-    expect(within(card).getByText('v1.2.3')).toBeInTheDocument();
-    expect(card).not.toHaveTextContent(/json|policy/i);
-    await user.click(within(card).getByRole('button', { name: 'Report an issue' }));
-    expect(r.h.open).toHaveBeenCalledWith('https://github.com/Xerilium/catalyst/issues', { external: true });
+  it('sets the About well apart from Appearance, by a Genesis token', () => {
+    const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/about.css'), 'utf8') as string;
+    expect(css).toMatch(/\.rx-about \{[^}]*margin: *calc\(var\(--gen-space-xxxl\) \* 2\) auto/);
   });
+});
+
+describe('about', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/about.css'), 'utf8') as string;
+  const rules = (sel: string) => css.split('}').filter((b) => b.replace(/\/\*[^]*?\*\//g, '').trim().startsWith(sel + ' {')).map((b) => b.slice(b.indexOf('{') + 1)).join(' ');
+  const card = () => screen.getByRole('region', { name: 'About Reactor' });
+  /**
+   * @req FR:reactor/board-page/settings.about
+   * @req FR:reactor/board-page/settings.about.logo
+   * @req FR:reactor/board-page/settings.about.glow
+   */
+  it('has no section label, and shows the SVG logo, with no orbit ring, beside CATALYST over Reactor, with glow layers', async () => {
+    await show(rig(START, { version: '1.4.0' }));
+    expect(screen.queryByRole('heading', { name: 'About' })).toBeNull();
+    const lockup = card().querySelector('.rx-lockup')!;
+    expect(lockup.firstElementChild!.tagName.toLowerCase()).toBe('svg');
+    expect(lockup.querySelectorAll('svg ellipse')).toHaveLength(3);
+    expect(lockup.querySelector('svg linearGradient')).not.toBeNull();
+    expect([...lockup.querySelectorAll('.rx-asuite, .rx-aname')].map((e) => e.textContent)).toEqual(['Catalyst', 'Reactor']);
+    expect(card().querySelectorAll('img.rx-aglow')).toHaveLength(2);
+    expect(card()).not.toHaveTextContent('⚛');
+  });
+  /**
+   * @req FR:reactor/board-page/settings.about
+   * @req FR:reactor/board-page/settings.about.version
+   */
+  it('shows the headline, the line, the year and owner, and the version in monospace beside Reactor, and no links or file in the card', async () => {
+    await show(rig(START, { version: '1.2.3' }));
+    const c = card();
+    expect(within(c).getByText('Development in perpetual motion.')).toBeInTheDocument();
+    expect(within(c).getByText('Autonomous engineering orchestration across your entire repository ecosystem.')).toBeInTheDocument();
+    expect(within(c).getByText(`© ${new Date().getFullYear()} Xerilium LLC`)).toBeInTheDocument();
+    const ver = within(c).getByText('v1.2.3');
+    expect(ver.previousElementSibling).toHaveTextContent('Reactor');
+    expect(rules('.rx-aver')).toMatch(/monospace/);
+    expect(rules('.rx-arow')).toMatch(/align-items: *baseline/);
+    expect(c.querySelector('.rx-acard')).not.toHaveTextContent(/json|policy/i);
+      });
   it('shows no version when the shell has none', async () => {
     await show();
     expect(screen.queryByText(/^v\d/)).toBeNull();
   });
+  /** @req FR:reactor/board-page/settings.about */
+  it('holds no links, which live in the Help menu', async () => {
+    await show();
+    expect(within(card()).queryByRole('button')).toBeNull();
+    expect(within(card()).queryByRole('link')).toBeNull();
+  });
+  /** @req FR:reactor/board-page/settings.about.scale */
+  it('fills the width at the mockup aspect and sizes everything in container units', () => {
+    expect(rules('.rx-about')).toMatch(/container-type: *inline-size/);
+    expect(rules('.rx-acard')).toMatch(/aspect-ratio: *1776 *\/ *732/);
+    for (const c of ['.rx-aname', '.rx-ahead', '.rx-atag', '.rx-acopy', '.rx-asuite', '.rx-aver', '.rx-mark']) expect(rules(c), c).toMatch(/\dcqw/);
+    expect(rules('.rx-aname')).not.toMatch(/\dpx/);
+  });
   /**
    * @req FR:reactor/board-page/settings.about.align
-   * @req FR:reactor/board-page/settings.about.theme
+   * @req FR:reactor/board-page/settings.about.themed
    */
-  it('left-aligns every About text on one edge and keeps the card dark in both themes', async () => {
+  it('left-aligns every About text on one edge and follows the theme with a dark and a light surface', async () => {
     await show(rig(START, { version: '1.4.0' }));
-    const card = screen.getByRole('region', { name: 'About Reactor' });
-    const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/about.css'), 'utf8') as string;
-    const rules = (sel: string) => css.split('}').filter((b) => b.replace(/\/\*[^]*?\*\//g, '').trim().startsWith(sel + ' {')).map((b) => b.slice(b.indexOf('{') + 1)).join(' ');
-    expect(rules('.rx-about')).toMatch(/align-items: *flex-start/);
+    expect(rules('.rx-acard')).toMatch(/align-items: *flex-start/);
+    for (const c of ['.rx-ahead', '.rx-atag', '.rx-acopy']) expect(rules(c), c).toMatch(/margin:[^;]*var\(--rx-tx\)/);
+    expect(rules('.rx-acard')).toMatch(/--rx-tx: *calc\(var\(--rx-lw\) \+ var\(--rx-gap\)\)/);
+    expect(rules('.rx-lockup')).toMatch(/grid-template-columns: *var\(--rx-lw\) auto; *column-gap: *var\(--rx-gap\)/);
+    expect(card().querySelector('.rx-abar')).toBeNull();
+    expect(rules('.rx-arow')).toMatch(/white-space: *nowrap/);
     expect(rules('.rx-about')).toMatch(/text-align: *start/);
-    for (const c of ['.rx-about', '.rx-lt', '.rx-abar', '.rx-ahead', '.rx-atag', '.rx-acopy', '.rx-alinks']) expect(rules(c)).not.toMatch(/text-align: *(center|right|end)|justify-content: *(center|flex-end)|margin-inline: *auto/);
-    for (const c of ['.rx-ahead', '.rx-atag', '.rx-acopy', '.rx-abar', '.rx-alinks']) expect(card.querySelector(c)).not.toBeNull();
-    expect(rules('.rx-about')).toMatch(/color-scheme: *dark/);
-    expect(rules('.rx-about')).toMatch(/background:/);
+    for (const c of ['.rx-about', '.rx-acard', '.rx-lt', '.rx-ahead', '.rx-atag', '.rx-acopy']) expect(rules(c), c).not.toMatch(/text-align: *(center|right|end)|justify-content: *(center|flex-end)|align-items: *(center|flex-end)|margin-inline: *auto/);
+    for (const c of ['.rx-ahead', '.rx-atag', '.rx-acopy']) expect(card().querySelector(c)).not.toBeNull();
+    expect(css).toMatch(/\[data-gen-mode=dark\]\) \.rx-about \{[^}]*color-scheme: *dark/);
+    expect(rules('.rx-about')).toMatch(/--rx-surface: *linear-gradient\(135deg, *#fb/);
+    expect(rules('.rx-acard')).toMatch(/background:/);
   });
 });

@@ -12,6 +12,7 @@ import { shouldOffer, updateEnabled } from './update';
 import { allowedAgent, allowedExternal, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
 import { parsePaneCommand } from './pane';
 import { createPane } from './paneview';
+import { CATALYST_VERSION } from '../src/version';
 import { aboutOptions, HELP_LINKS, menuTemplate, OVERLAY_HEIGHT, overlayColors, parseCommand, windowOptions, type ShellCommand } from './chrome';
 import { confirmOptions, parseTheme } from './bridge';
 import { parseWindowState, placeWindow, type WindowState } from './windowstate';
@@ -115,7 +116,7 @@ async function open() {
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
-  app.setAboutPanelOptions(aboutOptions(app.getVersion()));
+  app.setAboutPanelOptions(aboutOptions(CATALYST_VERSION));
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ platform: process.platform, packaged: app.isPackaged, run: runCommand }) as Electron.MenuItemConstructorOptions[]));
   const saved = placeWindow(readState(), screen.getAllDisplays().map((d) => d.workArea));
   const win = new BrowserWindow({ ...windowOptions(process.platform, nativeTheme.shouldUseDarkColors), width: saved.width, height: saved.height, ...(saved.x !== undefined && saved.y !== undefined ? { x: saved.x, y: saved.y } : {}), webPreferences: windowPrefs(preload()) });

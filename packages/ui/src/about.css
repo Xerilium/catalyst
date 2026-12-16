@@ -1,21 +1,20 @@
-/* About (@req FR:reactor/board-page/settings.about.theme): the one place with brand colors of its own, so it reads the same in both themes. About: a dark brand card in both themes; every text sits on one shared left edge, the left edge of the mark. */
-.rx-about { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-m); margin: var(--gen-space-xxl) auto var(--gen-space-xl); max-width: 640px; padding: var(--gen-space-xxl); text-align: start; color-scheme: dark; color: #f1f5ff; border: 1px solid transparent; border-radius: 24px; background: linear-gradient(#070b18, #0a1022) padding-box, linear-gradient(100deg, #22d3ee, #6366f1 55%, #a855f7) border-box; box-shadow: 0 0 32px rgba(99, 102, 241, .25); }
-.rx-aglow { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.rx-aglow svg { width: 100%; height: 100%; }
-.rx-lockup { display: flex; align-items: center; gap: var(--gen-space-l); margin-bottom: var(--gen-space-s); }
-.rx-mark { flex: none; width: 64px; height: 64px; filter: drop-shadow(0 0 8px rgba(34, 211, 238, .4)); }
-.rx-lt { display: grid; justify-items: start; text-align: start; }
-.rx-about p { margin: 0; }
-.rx-asuite { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); letter-spacing: .4em; text-transform: uppercase; font-weight: var(--gen-type-weight-semibold); color: #9db4ff; }
-.rx-aname { font-size: 40px; line-height: 44px; font-weight: 400; color: #fff; }
-.rx-aver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--gen-type-caption1-size); color: #93a8f4; }
-.rx-abar { display: block; width: 48px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #22d3ee, #a855f7); }
-.rx-ahead { font-size: 22px; line-height: 30px; color: #fff; }
-.rx-atag { color: #a9b8ee; }
-.rx-acopy { margin-top: var(--gen-space-m); font-size: var(--gen-type-caption1-size); color: #a9b8ee; }
-.rx-alinks { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--gen-space-xs); margin-inline-start: calc(var(--gen-space-s) * -1); }
-.rx-alinks button { color: #9db4ff; }
-.rx-alinks button:hover { color: #fff; background: rgba(255, 255, 255, .08); }
-.rx-ga { stop-color: #22d3ee; }
-.rx-gb { stop-color: #3b82f6; }
-.rx-gc { stop-color: #a855f7; }
+/* About: the one place with brand colors and images of its own. It follows the theme: a light navy-tinted surface by default, the dark navy of the brand mockup in dark mode. Every size is in cqw of the block, so it matches the mockup at any width. */
+.rx-about { container-type: inline-size; margin: calc(var(--gen-space-xxxl) * 2) auto var(--gen-space-xxl); max-width: 1100px; text-align: start; --rx-surface: linear-gradient(135deg, #fbfcff, #eef2ff 60%, #f1ecff); --rx-ink: #0b1330; --rx-eyebrow: #4558b8; --rx-ver: #4558b8; --rx-sub: #4b5aa0; --rx-fine: #5a67a6; --rx-bar-glow: rgba(79, 140, 255, .22); --rx-art: invert(1) hue-rotate(180deg) saturate(1.4); --rx-blend: multiply; --rx-c1: #0891b2; --rx-c2: #7c3aed; --rx-logo-glow: none; }
+:is([data-gen-mode=dark]) .rx-about { color-scheme: dark; --rx-surface: linear-gradient(135deg, #040813, #070c1c 60%, #0a0d24); --rx-ink: #fff; --rx-eyebrow: #9fb2ff; --rx-ver: #8fa4ee; --rx-sub: #93a7f0; --rx-fine: #aab8ee; --rx-bar-glow: rgba(79, 140, 255, .28); --rx-art: none; --rx-blend: screen; --rx-c1: #22d3ee; --rx-c2: #a855f7; --rx-logo-glow: drop-shadow(0 0 .7cqw rgba(79, 140, 255, .55)); }
+:where(.rx-about) p { margin: 0; }
+.rx-acard { --rx-lw: 11.6cqw; --rx-gap: 2cqw; --rx-tx: calc(var(--rx-lw) + var(--rx-gap)); position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; align-items: flex-start; aspect-ratio: 1776 / 732; padding: 5.2cqw 4.1cqw 3.4cqw; border: 2px solid transparent; border-radius: 1.6cqw; color: var(--rx-ink); background: var(--rx-surface) padding-box, linear-gradient(100deg, #22d3ee 0%, #4f8cff 45%, #a855f7 100%) border-box; box-shadow: 0 0 2cqw var(--rx-bar-glow), 0 0 6cqw rgba(139, 92, 246, .12); }
+.rx-aglow { position: absolute; z-index: -1; max-width: none; height: auto; mix-blend-mode: var(--rx-blend); filter: contrast(1.5) brightness(.85) var(--rx-art); -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent); mask-image: radial-gradient(closest-side, #000 55%, transparent); pointer-events: none; user-select: none; }
+.rx-aglow-top { top: 2.3%; left: 62.4%; width: 36%; }
+.rx-aglow-bottom { top: 73.4%; left: 26.5%; width: 74%; }
+.rx-lockup { display: grid; grid-template-columns: var(--rx-lw) auto; column-gap: var(--rx-gap); align-items: start; }
+.rx-mark { display: block; width: 11.6cqw; height: 9.7cqw; margin-top: .4cqw; overflow: visible; filter: var(--rx-logo-glow); }
+.rx-lt { display: grid; justify-items: start; }
+.rx-asuite { font-size: 2.5cqw; line-height: 1.2; letter-spacing: .34em; text-transform: uppercase; font-weight: 600; color: var(--rx-eyebrow); }
+.rx-arow { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 2.4cqw; white-space: nowrap; }
+.rx-aname { font-size: 8.2cqw; line-height: 1.05; font-weight: 300; letter-spacing: -.01em; color: var(--rx-ink); }
+.rx-aver { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 2.5cqw; color: var(--rx-ver); }
+.rx-ahead { margin: 4.4cqw 0 0 var(--rx-tx); font-size: 3.3cqw; line-height: 1.2; font-weight: 400; color: var(--rx-ink); }
+.rx-atag { margin: 1.1cqw 0 0 var(--rx-tx); font-size: 2.15cqw; line-height: 1.3; color: var(--rx-sub); }
+.rx-acopy { margin: auto 0 0 var(--rx-tx); font-size: 1.85cqw; color: var(--rx-fine); }
+.rx-ga { stop-color: var(--rx-c1); }
+.rx-gc { stop-color: var(--rx-c2); }
