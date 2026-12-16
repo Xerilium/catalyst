@@ -88,13 +88,16 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
   - **FR:native.titlebar.windows** (P1): Shell MUST use the Windows title bar overlay, colored from the theme
   - **FR:native.titlebar.drag** (P1): Page MUST make the top bar a drag region, and leave its controls clickable
   - **FR:native.titlebar.inset** (P2): Page MUST keep the top bar content clear of the window controls
+  - **FR:native.titlebar.lights** (P1): Shell MUST tell the page whether the traffic lights show
+    > - @req FR:reactor/board-page/look.titlebar.toggle
   - **FR:native.titlebar.full** (P1): Shell MUST give the window one top bar across its full width, with the traffic lights or the Windows overlay inside it
     > - @req FR:reactor/board-page/look.titlebar
 - **FR:native.window** (P1): Shell MUST open the window at 1280x820 or larger, never below 800x520, and restore the last bounds and maximized state
 - **FR:native.menu** (P1): Shell MUST set a native menu bar with App (macOS only), File, Edit, View, Window, and Help menus
   - **FR:native.menu.settings** (P1): Shell MUST open Settings in the main window from the `Settings…` item, bound to `CommandOrControl+,`, and open no second window
   - **FR:native.menu.edit** (P1): Edit menu MUST offer the standard cut, copy, paste, select all, undo, and redo roles
-  - **FR:native.menu.view** (P2): View menu MUST offer Reload, Toggle developer tools, Refresh queue, Toggle pane, Filter by scope, Zoom in, Zoom out, Actual size, and full screen
+  - **FR:native.menu.view** (P2): View menu MUST offer Reload, Toggle developer tools, Refresh queue, Toggle pane, Toggle navigation, Expand or collapse navigation, Filter by scope, Zoom in, Zoom out, Actual size, and full screen
+    > - @req FR:reactor/board-page/filter.scope.state.menu
   - ~~**FR:native.menu.tools**~~: [deprecated: FR:native.menu.devtools] View menu MUST offer DevTools only in unpackaged builds
   - **FR:native.menu.devtools** (P2): View menu MUST offer `Toggle developer tools` in every build
   - **FR:native.menu.help** (P3): Help menu MUST offer Keyboard shortcuts, which opens the cheat sheet

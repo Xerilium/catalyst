@@ -32,10 +32,12 @@ describe('scope rail', () => {
    * @req FR:reactor/board-page/filter.scope.space
    * @req FR:reactor/board-page/filter.needs
    */
-  it('shows Needs me, All PRs, a tile per collection, Milestones, and Settings, with no repo in the rail', async () => {
+  it('shows a tile per collection, Milestones, and Settings, with no repo, Needs me, or All PRs in the rail', async () => {
     await show(shell());
-    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toBeInTheDocument();
-    expect(within(rail()).getByRole('button', { name: 'All PRs 4' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(rail()).queryByRole('button', { name: /^Needs me/ })).toBeNull();
+    expect(within(rail()).queryByRole('button', { name: /^All PRs/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Needs me 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All PRs' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(rail()).getByRole('button', { name: 'Core 3' })).toBeInTheDocument();
     expect(within(rail()).getByRole('button', { name: 'Other 1' })).toBeInTheDocument();
     expect(within(rail()).getByRole('button', { name: 'All milestones' })).toBeInTheDocument();
@@ -99,22 +101,23 @@ describe('scope rail', () => {
   it('sets aria-pressed on Needs me, filters to its groups, and names the scope in the title with a clear button', async () => {
     const user = userEvent.setup();
     const r = await show(shell());
-    await user.click(within(rail()).getByRole('button', { name: 'Needs me 2' }));
+    await user.click(screen.getByRole('button', { name: 'Needs me 2' }));
     expect(r.saves.at(-1)!.act).toBe(true);
-    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Needs me 2' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Needs me');
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('All PRs');
   });
   /**
-   * @req FR:reactor/board-page/filter.scope.width
+   * @req FR:reactor/board-page/filter.scope.state
+   * @req FR:reactor/board-page/filter.scope.state.toggle
    * @req FR:reactor/board-page/filter.scope.narrow
    */
-  it('is 56px, widens with Alt-click and keeps it, hides with the toggle, and offers Filters below 900px', async () => {
+  it('is collapsed, expands with Alt-click and keeps it, hides with the toggle, and offers Filters below 900px', async () => {
     const user = userEvent.setup();
     await show(shell());
     expect(rail()).not.toHaveAttribute('data-wide');
-    const toggle = screen.getByRole('button', { name: 'Show or hide the scope rail' });
+    const toggle = screen.getByRole('button', { name: 'Show or hide navigation' });
     await user.keyboard('{Alt>}');
     await user.click(toggle);
     await user.keyboard('{/Alt}');
@@ -142,10 +145,10 @@ describe('scope rail', () => {
     const user = userEvent.setup();
     const r = await show(shell());
     await user.keyboard('s');
-    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveFocus();
+    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveFocus();
     (document.activeElement as HTMLElement).blur();
     await r.send('scope');
-    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveFocus();
+    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveFocus();
   });
 });
 
@@ -172,7 +175,8 @@ describe('top bar', () => {
     expect(css).toMatch(/html\[data-platform=win32\] \{ --rx-hh: 48px; \}/);
     expect(css).toMatch(/\.rx-head \{[^}]*grid-template-columns: 1fr auto 1fr[^}]*height: var\(--rx-hh\)[^}]*-webkit-app-region: drag/);
     expect(css).toMatch(/\.rx-head button[^{]*\{ -webkit-app-region: no-drag; \}/);
-    expect(css).toMatch(/html\[data-platform=darwin\] \.rx-hl \{ padding-inline-start: 64px; \}/);
+    expect(css).toMatch(/html\[data-lights=on\] \.rx-hl \{ padding-inline-start: 66px; \}/);
+    expect(css).not.toMatch(/display-mode: fullscreen/);
     expect(css).toMatch(/\.rx-hr \{ padding-inline-end: calc\(100vw - env\(titlebar-area-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px;/);
     expect(css).not.toMatch(/\.rx-wtb/);
@@ -414,6 +418,7 @@ describe('look', () => {
   it('keeps the rows of a closed group until the fade out ends, and removes them at once under reduced motion', () => {
     const match = vi.fn((q: string) => ({ matches: q.includes('reduce') && reduce, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     let reduce = false;
+    const before = window.matchMedia;
     vi.stubGlobal('matchMedia', match);
     const ui = (isOpen: boolean) => <GroupSection id="review" count={1} isOpen={isOpen} onToggle={() => undefined}><li>row</li></GroupSection>;
     const { rerender, container } = render(ui(true));
@@ -426,12 +431,107 @@ describe('look', () => {
     reduce = true;
     rerender(ui(false));
     expect(container.querySelector('ul')).toBeNull();
-    vi.unstubAllGlobals();
+    vi.stubGlobal('matchMedia', before);
   });
   /** @req FR:reactor/board-page/open.groups.title.style */
   it('gives a Needs me group a full-strength title and an accent count, and other groups a muted title', () => {
     expect(css).toMatch(/\.rx-gh\.fui-Button \{[^}]*color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-grp-sec\[data-needs\] \.rx-gh\.fui-Button \{ color: var\(--gen-color-text-primary\)/);
     expect(css).toMatch(/\.rx-grp-sec\[data-needs\] \.rx-gc \{ color: var\(--gen-color-brand-50\)/);
+  });
+});
+
+describe('navigation states', () => {
+  /** @req FR:reactor/board-page/filter.scope.state.toggle */
+  it('hides and shows with Cmd+B, and switches collapsed and expanded with Alt+Cmd+B, keeping the choice', async () => {
+    await show(shell());
+    expect(rail()).not.toHaveAttribute('data-wide');
+    fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', metaKey: true });
+    expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
+    expect(JSON.parse(localStorage.getItem('reactor.rail')!)).toMatchObject({ hidden: true });
+    fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', ctrlKey: true });
+    expect(rail()).not.toHaveAttribute('data-wide');
+    fireEvent.keyDown(document.body, { key: '∫', code: 'KeyB', metaKey: true, altKey: true });
+    expect(rail()).toHaveAttribute('data-wide');
+    fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', metaKey: true });
+    fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', metaKey: true });
+    expect(rail()).toHaveAttribute('data-wide');
+  });
+  /** @req FR:reactor/board-page/filter.scope.state.menu */
+  it('answers the View menu commands nav and nav-size', async () => {
+    const r = await show(shell());
+    await r.send('nav');
+    expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
+    await r.send('nav');
+    await r.send('nav-size');
+    expect(rail()).toHaveAttribute('data-wide');
+  });
+  /** @req FR:reactor/board-page/filter.scope.state */
+  it('draws the collapsed rail at 64px and the expanded one at 232px', () => {
+    expect(css).toMatch(/\.rx-rail \{[^}]*width: 64px/);
+    expect(css).toMatch(/\.rx-rail\[data-wide\] \{ width: 232px; \}/);
+  });
+});
+
+describe('rail tiles', () => {
+  /**
+   * @req FR:reactor/board-page/filter.scope.tile
+   * @req FR:reactor/board-page/filter.scope.tip
+   */
+  it('puts the count below the icon, never over it, with a tip and a name on every tile', async () => {
+    await show(shell());
+    const tiles = [...rail().querySelectorAll<HTMLElement>('[data-tile]')];
+    expect(tiles.length).toBeGreaterThanOrEqual(4);
+    for (const t of tiles) { expect(t).toHaveAccessibleName(); expect(t.title).not.toBe(''); }
+    expect(rail().querySelector('.rx-tb2')).toBeNull();
+    const core = within(rail()).getByRole('button', { name: 'Core 3' });
+    expect([...core.children].map((c) => c.className)).toEqual(['rx-tg', 'rx-tl', 'rx-tc']);
+    expect(core.title).toBe('Core · 2 need you · 3 open');
+    expect(core.querySelector('.rx-tg svg')).not.toBeNull();
+    expect(core.querySelector('.rx-tc')).toHaveAttribute('data-needs');
+    expect(css).toMatch(/\.rx-tile \{[^}]*flex-direction: column/);
+    expect(css).not.toMatch(/\.rx-tb2/);
+  });
+  /** @req FR:reactor/board-page/filter.scope.milestones.label */
+  it('labels Milestones with a flag tile under a hairline, and a label when expanded', async () => {
+    await show(shell());
+    const ms = within(rail()).getByRole('button', { name: 'All milestones' });
+    expect(ms.querySelector('svg')).not.toBeNull();
+    expect(rail().querySelector('.rx-rs + .rx-rsh')).toHaveTextContent('Milestones');
+    expect(css).toMatch(/\.rx-rail\[data-wide\] \.rx-rsh/);
+  });
+  /** @req FR:reactor/board-page/settings.structure.icon */
+  it('draws a collection icon saved as a Fluent icon, an emoji saved before, and the folder by default', async () => {
+    const r = shell({ policy: vi.fn(async () => ({ file: '', values: { 'queue.collection-icons': 'Core=fluent:Rocket;Other=🧊' }, repos: [] })) });
+    await show(r);
+    const core = within(rail()).getByRole('button', { name: 'Core 3' });
+    expect(core.querySelector('.rx-tg svg')).not.toBeNull();
+    expect(within(rail()).getByRole('button', { name: 'Other 1' }).querySelector('.rx-tg')).toHaveTextContent('🧊');
+  });
+});
+
+describe('needs lens', () => {
+  /** @req FR:reactor/board-page/filter.needs */
+  it('puts Needs me and All in the top bar, with the Needs me count, even with the rail hidden', async () => {
+    localStorage.setItem('reactor.rail', JSON.stringify({ hidden: true }));
+    const user = userEvent.setup();
+    await show(shell());
+    const lens = screen.getByRole('group', { name: 'Show' });
+    expect(lens.closest('.rx-head')).not.toBeNull();
+    expect(within(lens).getByRole('button', { name: 'All PRs' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(lens).getByRole('button', { name: 'Needs me 2' }));
+    expect(within(lens).getByRole('button', { name: 'All PRs' })).toHaveAttribute('aria-pressed', 'false');
+    await user.click(within(lens).getByRole('button', { name: 'All PRs' }));
+    expect(within(lens).getByRole('button', { name: 'Needs me 2' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+describe('toggle place', () => {
+  /** @req FR:reactor/board-page/look.titlebar.toggle */
+  it('puts the toggle before the Menu button on Windows, as the first control of the bar', async () => {
+    await show(shell({ platform: 'win32', menu: vi.fn() }));
+    const hl = document.querySelector('.rx-hl')!;
+    expect(hl.children[0]).toHaveAccessibleName('Show or hide navigation');
+    expect(hl.children[1]).toHaveAccessibleName('Menu');
   });
 });

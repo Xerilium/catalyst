@@ -58,6 +58,19 @@ describe('shell bridge', () => {
     vi.stubGlobal('reactor', undefined);
     expect(() => httpHost().onCommand!(fn)()).not.toThrow();
   });
+  /** @req FR:reactor/app/native.titlebar.lights */
+  it('passes the full screen state of the window from the bridge, and offers none in a browser', async () => {
+    vi.stubGlobal('reactor', undefined);
+    expect(httpHost().fullscreen).toBeUndefined();
+    expect(httpHost().onFullscreen).toBeUndefined();
+    const off = vi.fn();
+    const onFullscreen = vi.fn(() => off);
+    vi.stubGlobal('reactor', { fullscreen: vi.fn(async () => true), onFullscreen });
+    await expect(httpHost().fullscreen!()).resolves.toBe(true);
+    const fn = vi.fn();
+    expect(httpHost().onFullscreen!(fn)).toBe(off);
+    expect(onFullscreen).toHaveBeenCalledWith(fn);
+  });
   /** @req FR:reactor/app/native.about */
   it('offers About only when the bridge has it', () => {
     vi.stubGlobal('reactor', {});

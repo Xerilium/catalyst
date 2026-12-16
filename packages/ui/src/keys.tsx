@@ -53,9 +53,9 @@ export function keyAction(k: KeyInput, chord: boolean): KeyAction | null {
 }
 
 /** The keys the cheat sheet lists, each with its words. */
-const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyExternal' | 'keyDetails' | 'keyAction' | 'keyComment' | 'keySearch' | 'keyScope' | 'keyGroup' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp' | 'keySettings'][] = [
+const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyExternal' | 'keyDetails' | 'keyAction' | 'keyComment' | 'keySearch' | 'keyScope' | 'keyGroup' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp' | 'keySettings' | 'keyNav'][] = [
   [['j', 'k'], 'keyMove'], [['Enter'], 'keyOpen'], [['Space', '→', '←'], 'keyDetails'], [['a'], 'keyAction'], [['c'], 'keyComment'], [['o'], 'keyExternal'],
-  [['/'], 'keySearch'], [['s'], 'keyScope'], [['g', '1-6'], 'keyGroup'], [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['F6'], 'keySwitch'], [['?'], 'keyHelp'], [['Cmd+,'], 'keySettings'],
+  [['/'], 'keySearch'], [['s'], 'keyScope'], [['g', '1-6'], 'keyGroup'], [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['Cmd+B'], 'keyNav'], [['F6'], 'keySwitch'], [['?'], 'keyHelp'], [['Cmd+,'], 'keySettings'],
 ];
 
 /**

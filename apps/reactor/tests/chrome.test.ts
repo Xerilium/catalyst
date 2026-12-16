@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { nameBundle } from '../electron/devname';
 import { aboutOptions, COMMANDS, HELP_LINKS, menuTemplate, overlayColors, parseCommand, windowOptions, type MenuItem } from '../electron/chrome';
@@ -108,6 +110,21 @@ describe('menu', () => {
     expect(Object.keys(HELP_LINKS)).toEqual(['help-github', 'help-docs', 'help-issues']);
     for (const u of Object.values(HELP_LINKS)) expect(u).toMatch(/^https:\/\/github\.com\/Xerilium\/catalyst/);
   });
+  /**
+   * @req FR:reactor/board-page/filter.scope.state.menu
+   * @req FR:reactor/app/native.menu.view
+   */
+  it('offers the navigation items in View, with their keys, as page commands', () => {
+    const sent: string[] = [];
+    const t = menuTemplate({ platform: 'darwin', packaged: true, run: (c) => sent.push(c) });
+    expect(find(t, 'Toggle Navigation')?.accelerator).toBe('CmdOrCtrl+B');
+    expect(find(t, 'Expand or Collapse Navigation')?.accelerator).toBe('CmdOrCtrl+Alt+B');
+    find(t, 'Toggle Navigation')!.click!();
+    find(t, 'Expand or Collapse Navigation')!.click!();
+    expect(sent).toEqual(['nav', 'nav-size']);
+    expect(parseCommand('nav')).toBe('nav');
+    expect(parseCommand('nav-size')).toBe('nav-size');
+  });
   /** @req FR:reactor/app/native.menu */
   it('sends each custom item as a command through run', () => {
     const sent: string[] = [];
@@ -125,7 +142,7 @@ describe('menu', () => {
 describe('commands and about', () => {
   /** @req FR:reactor/app/host.bridge */
   it('passes only the known page commands', () => {
-    expect([...COMMANDS]).toEqual(['settings', 'scope', 'shortcuts', 'refresh']);
+    expect([...COMMANDS]).toEqual(['settings', 'scope', 'shortcuts', 'refresh', 'nav', 'nav-size']);
     expect(parseCommand('settings')).toBe('settings');
     expect(parseCommand('about')).toBeNull();
     expect(parseCommand({})).toBeNull();
@@ -148,5 +165,17 @@ describe('dev bundle name', () => {
   /** @req FR:reactor/app/host.name.dev */
   it('adds the display name when the plist has none', () => {
     expect(nameBundle('<dict><key>CFBundleName</key><string>Electron</string></dict>')).toContain('<key>CFBundleDisplayName</key><string>Reactor</string>');
+  });
+});
+
+describe('full screen bridge', () => {
+  const read = (f: string) => readFileSync(join(__dirname, '..', 'electron', f), 'utf8');
+  /** @req FR:reactor/app/native.titlebar.lights */
+  it('sends the full screen state to the page and answers its question', () => {
+    expect(read('main.ts')).toMatch(/win\.on\('enter-full-screen'/);
+    expect(read('main.ts')).toMatch(/win\.on\('leave-full-screen'/);
+    expect(read('main.ts')).toMatch(/ipcMain\.handle\('reactor:fullscreen'/);
+    expect(read('preload.ts')).toMatch(/fullscreen: \(\): Promise<boolean> => ipcRenderer\.invoke\('reactor:fullscreen'\)/);
+    expect(read('preload.ts')).toMatch(/onFullscreen:/);
   });
 });

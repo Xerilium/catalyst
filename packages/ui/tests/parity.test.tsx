@@ -217,12 +217,12 @@ describe('filters', () => {
    * @req FR:reactor/board-page/filter.needs.state
    * @req FR:reactor/board-page/filter.needs.keep
    */
-  it('shows a Needs me toggle first, filters to the Needs me groups, toggles off, and saves', async () => {
+  it('shows a Needs me toggle in the top bar, filters to the Needs me groups, toggles off, and saves', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, state: { open: { approval: true, paused: true, autopilot: true, sweep: true, waiting: true } } }));
     const chip = tile(/^Needs me/);
+    expect(chip.closest('.rx-head')).not.toBeNull();
     expect(chip).toHaveAttribute('title', 'Only groups where the next move is yours: approve, decide, review, live test, Autopilot');
-    expect(document.querySelector('.rx-rail [data-tile]')).toBe(chip);
     expect(chip).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getAllByRole('link', { name: /^\d$/ })).toHaveLength(5);
     await user.click(chip);
@@ -747,5 +747,33 @@ describe('action menu order', () => {
     expect(at(/Refresh/)).toBeLessThan(at(/Release: Blocker/));
     expect(at(/Release: Stretch/)).toBeLessThan(at(/Assist/));
     expect(names.length).toBeGreaterThan(10);
+  });
+});
+
+describe('traffic lights', () => {
+  afterEach(() => { delete document.documentElement.dataset.lights; });
+  /**
+   * @req FR:reactor/board-page/look.titlebar.toggle
+   * @req FR:reactor/app/native.titlebar.lights
+   */
+  it('moves the toggle beside the traffic lights on a Mac window, and to the left edge in full screen and on other platforms', async () => {
+    let send: (on: boolean) => void = () => undefined;
+    const mac = rig({ rows: [mk(1, 'approval')], pane: true, host: { platform: 'darwin', fullscreen: vi.fn(async () => false), onFullscreen: vi.fn((fn: (on: boolean) => void) => { send = fn; return () => undefined; }) } });
+    const { unmount } = render(<QueuePage host={mac.h} now={() => NOW} />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(document.documentElement.dataset.lights).toBe('on');
+    act(() => send(true));
+    expect(document.documentElement.dataset.lights).toBeUndefined();
+    act(() => send(false));
+    expect(document.documentElement.dataset.lights).toBe('on');
+    unmount();
+    const full = rig({ rows: [mk(1, 'approval')], pane: true, host: { platform: 'darwin', fullscreen: vi.fn(async () => true) } });
+    render(<QueuePage host={full.h} now={() => NOW} />);
+    await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(document.documentElement.dataset.lights).toBeUndefined());
+  });
+  it('keeps the lights off on Windows', async () => {
+    await show(rig({ rows: [mk(1, 'approval')], pane: true, host: { platform: 'win32' } }));
+    expect(document.documentElement.dataset.lights).toBeUndefined();
   });
 });

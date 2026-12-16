@@ -38,6 +38,8 @@ interface Props {
   searchRef?: RefObject<HTMLInputElement | null>;
   searchLabel: string;
   searchPlaceholder: string;
+  /** The Needs me and All segments: how many rows need the owner, and whether the lens is on. */
+  needs?: { on: boolean; count: number; onChange: (on: boolean) => void; disabled?: boolean };
   /** The rail toggle, with whether the rail shows. */
   rail?: { on: boolean; toggle: (e: { altKey?: boolean }) => void; /** The window is too narrow for the rail beside the board. */ narrow: boolean };
   /** Settings shows: a Back button replaces the rail toggle. */
@@ -56,6 +58,10 @@ interface Props {
  * @req FR:reactor/board-page/look.titlebar.height
  * @req FR:reactor/board-page/look.titlebar.controls
  * @req FR:reactor/board-page/look.titlebar.windows
+ * @req FR:reactor/board-page/look.titlebar.toggle
+ * @req FR:reactor/board-page/filter.needs
+ * @req FR:reactor/board-page/filter.needs.tip
+ * @req FR:reactor/board-page/filter.needs.state
  * @req FR:reactor/board-page/open.brand
  * @req FR:reactor/board-page/look.controls
  * @req FR:reactor/board-page/state.refresh
@@ -76,15 +82,21 @@ export function TopBar(p: Props) {
   return (
     <header className="rx-head">
       <div className="rx-hl">
-        {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation16Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
         {p.back
-          ? <Button appearance="subtle" className="rx-hb rx-hi" icon={<ArrowLeft16Regular />} aria-label={S.settingsBack} title={S.settingsBack} onClick={p.back} />
-          : p.rail && <Button appearance="subtle" className="rx-hb rx-hi" icon={p.rail.narrow ? <Filter16Regular /> : <PanelLeft16Regular />} aria-label={p.rail.narrow ? S.filters : S.toggleRail} aria-pressed={p.rail.on} title={p.rail.narrow ? S.filters : S.toggleRail} onClick={(e) => p.rail!.toggle(e)} />}
+          ? <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={<ArrowLeft16Regular />} aria-label={S.settingsBack} title={S.settingsBack} onClick={p.back} />
+          : p.rail && <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={p.rail.narrow ? <Filter16Regular /> : <PanelLeft16Regular />} aria-label={p.rail.narrow ? S.filters : S.toggleRail} aria-pressed={p.rail.on} title={p.rail.narrow ? S.filters : S.toggleRail} onClick={(e) => p.rail!.toggle(e)} />}
+        {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation16Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
         <div className="rx-ttl">
           {p.back ? <h1>{S.settingsTitle}</h1> : <h1>{p.title}</h1>}
           {!p.back && p.subtitle && <span role="status">{p.subtitle}</span>}
         </div>
         {p.filtered && !p.back && <Button appearance="subtle" size="small" className="rx-hi rx-xs" icon={<Dismiss16Regular />} aria-label={S.clearFilters} title={S.clearFilters} onClick={p.onClear} />}
+        {p.needs && !p.back && (
+          <div className="rx-lens" role="group" aria-label={S.needsLens}>
+            <button type="button" aria-pressed={p.needs.on} aria-label={`${S.railNeeds} ${p.needs.count}`} title={S.needsMeTip} disabled={p.needs.disabled} onClick={() => p.needs!.onChange(!p.needs!.on)}>{S.railNeeds}<b data-zero={p.needs.count === 0 || undefined}>{p.needs.count}</b></button>
+            <button type="button" aria-pressed={!p.needs.on} aria-label={S.railAll} title={S.railAll} disabled={p.needs.disabled} onClick={() => p.needs!.onChange(false)}>{S.railAllShort}</button>
+          </div>
+        )}
       </div>
       <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />
       <div className="rx-hr">

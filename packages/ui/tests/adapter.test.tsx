@@ -8,8 +8,8 @@ const read = (f: string) => readFileSync(join(src, f), 'utf8');
 
 describe('package rules', () => {
   const files = readdirSync(src).filter((f) => /\.tsx?$/.test(f));
-  it('only the adapter imports Genesis or Fluent UI', () => {
-    for (const f of files.filter((x) => x !== 'genesis.tsx')) expect(read(f), f).not.toMatch(/@xerilium\/genesis-|@fluentui\//);
+  it('only the adapter and its icon table import Genesis or Fluent UI', () => {
+    for (const f of files.filter((x) => !/^genesis(-icons)?\.tsx$/.test(x))) expect(read(f), f).not.toMatch(/@xerilium\/genesis-|@fluentui\//);
   });
   it('the adapter exports the Genesis and Fluent pieces the page uses', () => {
     for (const name of ['ThemeRegion', 'useTheme', 'ErrorBoundary', 'Config', 'initI18n', 'resolveString', 'Button', 'Link', 'MessageBar', 'Select', 'Textarea', 'Input', 'ToggleButton', 'Menu', 'MenuItemCheckbox']) {

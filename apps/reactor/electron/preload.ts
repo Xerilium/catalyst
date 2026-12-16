@@ -4,7 +4,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 /**
- * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, `version`, `about()`, `menu()`, `confirm(options)`, and `setTheme(theme)`.
+ * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, `fullscreen()`, `onFullscreen(listener)`, `version`, `about()`, `menu()`, `confirm(options)`, and `setTheme(theme)`.
  * @req FR:reactor/app/host.bridge
  * @req FR:reactor/app/native.keys
  */
@@ -15,8 +15,14 @@ const bridge = {
   confirm: (options: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean> => ipcRenderer.invoke('reactor:confirm', options),
   setTheme: (theme: 'system' | 'light' | 'dark') => ipcRenderer.invoke('reactor:theme', theme),
   menu: () => ipcRenderer.invoke('reactor:menu'),
-  onCommand: (listener: (command: 'settings' | 'scope' | 'shortcuts' | 'refresh') => void) => {
-    const on = (_e: unknown, command: 'settings' | 'scope' | 'shortcuts' | 'refresh') => listener(command);
+  fullscreen: (): Promise<boolean> => ipcRenderer.invoke('reactor:fullscreen'),
+  onFullscreen: (listener: (on: boolean) => void) => {
+    const on = (_e: unknown, value: boolean) => listener(value);
+    ipcRenderer.on('reactor:fullscreen', on);
+    return () => { ipcRenderer.removeListener('reactor:fullscreen', on); };
+  },
+  onCommand: (listener: (command: 'settings' | 'scope' | 'shortcuts' | 'refresh' | 'nav' | 'nav-size') => void) => {
+    const on = (_e: unknown, command: 'settings' | 'scope' | 'shortcuts' | 'refresh' | 'nav' | 'nav-size') => listener(command);
     ipcRenderer.on('reactor:command', on);
     return () => { ipcRenderer.removeListener('reactor:command', on); };
   },

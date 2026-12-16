@@ -11,7 +11,7 @@ import { NoMatch } from './filters';
 import { QueueFooter } from './footer';
 import { CheatSheet, keyAction } from './keys';
 import { detectPlatform, type Platform } from './platform';
-import { Rail, scopeName, collectionTiles, useRail } from './rail';
+import { Rail, needsCount, scopeName, collectionTiles, useRail } from './rail';
 import { SettingsView } from './SettingsPage';
 import { STALE_MS, TopBar } from './topbar';
 import { BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
@@ -212,6 +212,15 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [icons, setIcons] = useState<Record<string, string>>({});
   // The platform on the root, so the styles pick the band height, the focus ring, and the scrollbars. @req FR:reactor/app/native.titlebar.inset
   useEffect(() => { document.documentElement.dataset.platform = platform; document.documentElement.dataset.shell = host.pane ? 'native' : 'web'; }, [platform, host]);
+  // The traffic lights show on a Mac window, until it goes full screen: the toggle sits beside them, or at the left edge. @req FR:reactor/board-page/look.titlebar.toggle @req FR:reactor/app/native.titlebar.lights
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    host.fullscreen?.().then((on) => { if (live) setFullscreen(on); }).catch(() => undefined);
+    const off = host.onFullscreen?.((on) => setFullscreen(on));
+    return () => { live = false; off?.(); };
+  }, [host]);
+  useEffect(() => { if (platform === 'darwin' && host.pane && !fullscreen) document.documentElement.dataset.lights = 'on'; else delete document.documentElement.dataset.lights; }, [platform, host, fullscreen]);
   const openMenu = host.menu && platform === 'win32' ? () => host.menu!() : undefined;
   // Settings is a view in this window, in place of the board and the pane: @req FR:reactor/board-page/settings.@view
   // @req FR:reactor/board-page/settings.@page.open
@@ -418,10 +427,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     else if (c === 'scope') document.querySelector<HTMLElement>('.rx-rail [data-tile]')?.focus();
     else if (c === 'shortcuts') setHelpOpen(true);
     else if (c === 'refresh') void host.act({ type: 'refresh' });
+    else if (c === 'nav') rail.toggle();
+    else if (c === 'nav-size') rail.resize();
   };
   useEffect(() => host.onCommand?.((c) => cmd.current?.(c)), [host]);
   useEffect(() => {
     const down = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); return; }
+      if ((e.metaKey || e.ctrlKey) && e.code === 'KeyB' && !e.shiftKey) { e.preventDefault(); if (e.altKey) rail.resize(); else rail.toggle(); return; }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ',' && openSettings) { e.preventDefault(); if (settingsOpen) closeSettings(); else openSettings(); } };
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
@@ -522,6 +534,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : undefined}
       rail={list && list.rows.length > 0 ? { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits } : undefined}
+      needs={list && list.rows.length > 0 ? { on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) } : undefined}
       refresh={list ? { onClick: () => void refresh(), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined } : undefined}
       run={list ? { count: Object.keys(saved.actions).length, running, onClick: () => void run() } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} {...extra} />
@@ -536,8 +549,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
-  const side = railOn ? <Rail disabled={settingsOpen} rows={all} sel={sel} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} needsMe={needsMe} wide={rail.wide} over={rail.over}
-    onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
+  const side = railOn ? <Rail disabled={settingsOpen} rows={all} sel={sel} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+    onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   return frame(
     <>

@@ -126,6 +126,10 @@ async function open() {
   pinToOrigin(win, origin);
   badgeFromTitle(win);
   followTheme();
+  // The page moves its toggle when the traffic lights go: @req FR:reactor/app/native.titlebar.lights
+  const tell = (on: boolean) => { if (!win.isDestroyed()) win.webContents.send('reactor:fullscreen', on); };
+  win.on('enter-full-screen', () => tell(true));
+  win.on('leave-full-screen', () => tell(false));
   win.on('closed', () => { board = null; });
   pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
   await win.loadURL(origin);
@@ -210,6 +214,8 @@ ipcMain.handle('reactor:confirm', async (e, options: unknown) => {
  * @req FR:reactor/app/native.theme
  */
 ipcMain.handle('reactor:theme', (e, value: unknown) => { const v = parseTheme(value); if (fromPage(e) && v) nativeTheme.themeSource = v; });
+/** @req FR:reactor/app/native.titlebar.lights */
+ipcMain.handle('reactor:fullscreen', (e) => (fromPage(e) ? !!BrowserWindow.fromWebContents(e.sender)?.isFullScreen() : false));
 /** @req FR:reactor/app/host.bridge.version */
 ipcMain.on('reactor:version', (e) => { e.returnValue = app.getVersion(); });
 ipcMain.handle('reactor:about', (e) => { if (fromPage(e)) app.showAboutPanel(); });

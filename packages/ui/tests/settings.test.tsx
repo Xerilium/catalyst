@@ -56,7 +56,7 @@ describe('the page', () => {
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
     expect(screen.queryByText(FILE)).toBeNull();
     expect(document.body).not.toHaveTextContent(/policy file|reactor\.json/i);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Collections', 'Appearance', 'About']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Collections', 'Appearance']);
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /**
@@ -115,6 +115,7 @@ describe('repos', () => {
    * @req FR:reactor/board-page/settings.live.toast
    * @req FR:reactor/board-page/settings.live.undo
    */
+  // @req FR:reactor/board-page/settings.repos.count
   it('saves a repo that is switched off in queue.exclude-repos, says what changed, and Undo restores the whole policy', async () => {
     const user = userEvent.setup();
     const r = await show();
@@ -122,7 +123,8 @@ describe('repos', () => {
     await user.click(within(rowOf('acme/app')).getByRole('switch', { name: 'Include acme/app' }));
     expect(r.puts.at(-1)).toEqual({ 'queue.exclude-repos': 'acme/web,acme/app' });
     expect(await screen.findByText('Excluded app. 2 PRs left the board.')).toBeInTheDocument();
-    expect(within(rowOf('acme/app')).getByText('hidden from board')).toBeInTheDocument();
+    expect(within(rowOf('acme/app')).getByText('2 open')).toBeInTheDocument();
+    expect(screen.queryByText('hidden from board')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(r.puts.at(-1)).toMatchObject({ 'queue.owners': 'acme,beta/lib', 'queue.exclude-repos': 'acme/web' });
     expect(await screen.findByText('Undone.')).toBeInTheDocument();
@@ -164,11 +166,12 @@ describe('repos', () => {
     expect([...within(screen.getByRole('region', { name: 'acme' })).getAllByText(/^acme\//, { selector: '.rx-c2' })].map((e) => e.textContent)).toEqual(['acme/app', 'acme/web']);
   });
   /** @req FR:reactor/board-page/settings.repos.order */
-  it('does not move a repo while its name is edited, and sorts again when the collection closes and opens', async () => {
+  it('lists shown repos before hidden ones, then by open count, then by name, and sorts again only when the collection opens', async () => {
     const user = userEvent.setup();
     await show();
     const order = () => [...document.querySelectorAll('[data-collection=acme] .rx-c2')].map((e) => e.textContent);
     expect(order()).toEqual(['acme/app', 'acme/web']);
+    await user.click(within(rowOf('acme/app')).getByRole('switch', { name: 'Include acme/app' }));
     await user.click(within(rowOf('acme/app')).getByRole('button', { name: 'Rename acme/app' }));
     await user.keyboard('zzz{Enter}');
     expect(order()).toEqual(['acme/app', 'acme/web']);
@@ -230,6 +233,8 @@ describe('icons', () => {
     const user = userEvent.setup();
     const r = await show();
     const dlg = await open(user);
+    expect(within(dlg).getByRole('tab', { name: 'Icons' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(within(dlg).getByRole('tab', { name: 'Emoji' }));
     const sections = [...dlg.querySelectorAll('[data-section]')].map((x) => x.getAttribute('data-section'));
     expect(sections).toEqual(['Smileys', 'People', 'Animals', 'Food', 'Travel', 'Activities', 'Objects', 'Symbols', 'Flags']);
     expect(within(dlg).getByRole('group', { name: 'Icon categories' }).querySelectorAll('button').length).toBe(9);
@@ -296,8 +301,8 @@ describe('icons', () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(screen.getByRole('button', { name: 'Icon for acme' }));
-    await user.click(within(await screen.findByRole('dialog', { name: 'Choose an icon' })).getByRole('button', { name: '🚀' }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.collection-icons': 'acme=🚀' });
+    await user.click(within(await screen.findByRole('dialog', { name: 'Choose an icon' })).getByRole('button', { name: 'Rocket' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.collection-icons': 'acme=fluent:Rocket' });
     await menu(user, 'beta', 'Change icon…');
     expect(await screen.findByRole('dialog', { name: 'Choose an icon' })).toBeInTheDocument();
   });
@@ -516,7 +521,92 @@ describe('appearance', () => {
   });
 });
 
+describe('icon library', () => {
+  const open = async (user: User, repo = 'acme/web') => { await user.click(within(rowOf(repo)).getByRole('button', { name: /^Icon for/ })); return screen.findByRole('dialog', { name: 'Choose an icon' }); };
+  /**
+   * @req FR:reactor/board-page/settings.repos.icon.set
+   * @req FR:reactor/board-page/settings.repos.icon.emoji
+   */
+  it('offers Fluent icons first in categories, saves one as fluent:Name, and keeps emoji on a second tab', async () => {
+    const user = userEvent.setup();
+    const r = await show();
+    const dlg = await open(user);
+    expect([...dlg.querySelectorAll('[data-section]')].map((x) => x.getAttribute('data-section'))).toEqual(['Work', 'Code', 'Product', 'Cloud and security', 'Data and money', 'People', 'Devices and media', 'Places and things', 'Shapes']);
+    expect(dlg.querySelector('[data-cell] svg')).not.toBeNull();
+    await user.type(within(dlg).getByRole('searchbox', { name: 'Search icons' }), 'launch');
+    await user.click(within(dlg).getByRole('button', { name: 'Rocket' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.emoji': 'acme/app=🧊;acme/web=fluent:Rocket' });
+    const again = await open(user);
+    expect(within(again).getByRole('button', { name: 'Rocket' }).getAttribute('aria-pressed')).toBe('true');
+  });
+  it('opens an emoji saved before on the Emoji tab, and shows it as an emoji', async () => {
+    const user = userEvent.setup();
+    await show();
+    expect(within(rowOf('acme/app')).getByRole('button', { name: /^Icon for/ })).toHaveTextContent('🧊');
+    const dlg = await open(user, 'acme/app');
+    expect(within(dlg).getByRole('tab', { name: 'Emoji' })).toHaveAttribute('aria-selected', 'true');
+  });
+  it('shows a default Fluent icon, not an emoji, for a repo with none saved', async () => {
+    await show();
+    const btn = within(rowOf('acme/web')).getByRole('button', { name: /^Icon for/ });
+    expect(btn.querySelector('svg')).not.toBeNull();
+  });
+  /** @req FR:reactor/board-page/settings.repos.icon.keys */
+  it('moves through the icon grid with the arrow keys and picks on Enter', async () => {
+    const user = userEvent.setup();
+    const r = await show();
+    const dlg = await open(user);
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(dlg.querySelector('[data-cell]'));
+    await user.keyboard('{ArrowRight}{Enter}');
+    expect(r.puts.at(-1)!['queue.emoji']).toMatch(/acme\/web=fluent:\w+/);
+  });
+  /** @req FR:reactor/board-page/settings.repos.icon.set */
+  it('draws every icon of the catalog', async () => {
+    const { ICON_NAMES } = await import('../src/iconData');
+    const { FLUENT_ICONS } = await import('../src/genesis-icons');
+    expect(ICON_NAMES.filter((n) => !FLUENT_ICONS[n])).toEqual([]);
+  });
+});
+
+describe('layout of the Settings rows', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/settings.css'), 'utf8') as string;
+  /** @req FR:reactor/board-page/settings.structure.strip */
+  it('right-aligns the repo icons of a collection on its name line, spaced by a token', async () => {
+    await show();
+    const strip = screen.getByRole('region', { name: 'acme' }).querySelector('.rx-ph .rx-strip')!;
+    expect(strip.querySelectorAll('svg, span').length).toBeGreaterThan(1);
+    expect(css).toMatch(/\.rx-strip \{[^}]*justify-content: flex-end[^}]*gap: var\(--gen-space-s\)/);
+  });
+  /** @req FR:reactor/board-page/settings.align */
+  it('gives the switch and the menu of collection rows and repo rows the same right-hand columns', () => {
+    expect(css).toMatch(/\.rx-rr \{[^}]*40px 32px;/);
+    expect(css).toMatch(/\.rx-mb\.fui-Button \{[^}]*width: 32px/);
+    expect(css).toMatch(/\.rx-tri \{[^}]*width: 40px/);
+  });
+  /** @req FR:reactor/board-page/settings.appearance */
+  it('spaces the theme buttons with a token and draws no container around them', () => {
+    expect(css).toMatch(/\.rx-seg \{ display: inline-flex; gap: var\(--gen-space-s\); \}/);
+    expect(css).not.toMatch(/\.rx-seg \{[^}]*(border|background)/);
+  });
+});
+
 describe('about', () => {
+  /**
+   * @req FR:reactor/board-page/settings.about
+   * @req FR:reactor/board-page/settings.about.mark
+   */
+  it('has no label and no card, and shows an SVG mark beside Catalyst over Reactor', async () => {
+    await show();
+    const block = screen.getByRole('region', { name: 'About Reactor' });
+    expect(screen.queryByRole('heading', { name: 'About' })).toBeNull();
+    expect(block).not.toHaveClass('rx-card');
+    const lockup = block.querySelector('.rx-lockup')!;
+    expect(lockup.firstElementChild!.tagName.toLowerCase()).toBe('svg');
+    expect(lockup.querySelector('svg ellipse')).not.toBeNull();
+    expect([...lockup.querySelectorAll('.rx-lt p')].map((e) => e.textContent)).toEqual(['Catalyst', 'Reactor']);
+    expect(block).not.toHaveTextContent('⚛');
+  });
   /** @req FR:reactor/board-page/settings.about */
   it('names the product, the suite, the author, the version, and the links, and no file', async () => {
     const user = userEvent.setup();

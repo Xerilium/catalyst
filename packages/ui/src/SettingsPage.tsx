@@ -7,7 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Desktop16Regular, Dismiss16Regular, ErrorCircle16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, ToggleButton, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { PolicyView, QueueHost } from './host';
 import { IconPicker } from './IconPicker';
-import { repoEmoji } from './emoji';
+import { repoIcon } from './emoji';
+import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
+import { ReactorMark } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { S, t } from './strings';
 import './settings.css';
@@ -156,7 +158,7 @@ function Label({ children, aside }: { children: string; aside?: React.ReactNode 
 }
 
 /**
- * The Theme choice: three icon buttons, each with a name and a tip.
+ * The Theme choice: three icon buttons, each with a name and a tip, with no container around them.
  * @req FR:reactor/board-page/settings.appearance
  */
 function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => void }) {
@@ -169,16 +171,18 @@ function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => vo
 }
 
 /**
- * The About card: the product, who makes it, the suite it belongs to, the version, and the links. It names no file.
+ * The About block: the mark and the name, who makes it, the suite it belongs to, the version, and the links. It has no label and names no file.
  * @req FR:reactor/board-page/settings.about
+ * @req FR:reactor/board-page/settings.about.mark
  */
 function About({ host }: { host: SettingsHost }) {
   return (
     <>
-      <Label>{S.sAbout}</Label>
-      <section className="rx-card rx-about" aria-label={S.sAboutTitle}>
-        <div className="rx-mark" aria-hidden>⚛️</div>
-        <p className="rx-aname">{S.title}</p>
+      <section className="rx-about" aria-label={S.sAboutTitle}>
+        <div className="rx-lockup">
+          <ReactorMark className="rx-mark" />
+          <div className="rx-lt"><p className="rx-asuite">{S.sAboutSuiteName}</p><p className="rx-aname">{S.title}</p></div>
+        </div>
         <p className="rx-atag">{S.sAboutTagline}</p>
         <p className="rx-m rx-abrand"><span>{S.sAboutSuite}</span><span aria-hidden>·</span><span>{S.sAboutBy}</span></p>
         {host.version && <p className="rx-m">{t('sAboutVersion', { version: host.version })}</p>}
@@ -220,7 +224,7 @@ const displayName = (repo: string, names: Record<string, string>) => names[repo.
 
 /**
  * One collection: a header of chevron, icon, name, count, repo emoji, Show on board, and a menu; and its repos when it is open.
- * A click anywhere on the header opens or closes it. The repos sort by name when the collection opens or the view changes, never while a name is edited.
+ * A click anywhere on the header opens or closes it. The repos sort when the collection opens or the view changes (shown first, then open count, then name), never while it is open.
  * @req FR:reactor/board-page/settings.structure
  * @req FR:reactor/board-page/settings.structure.name
  * @req FR:reactor/board-page/settings.structure.collapse
@@ -229,6 +233,8 @@ const displayName = (repo: string, names: Record<string, string>) => names[repo.
  * @req FR:reactor/board-page/settings.structure.icon
  * @req FR:reactor/board-page/settings.structure.show
  * @req FR:reactor/board-page/settings.structure.order
+ * @req FR:reactor/board-page/settings.structure.strip
+ * @req FR:reactor/board-page/settings.align
  * @req FR:reactor/board-page/settings.structure.remove
  * @req FR:reactor/board-page/settings.repos.order
  * @req FR:reactor/board-page/settings.edit
@@ -242,13 +248,15 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
   const filtered = block.repos.filter((l) => (show === 'all' || (show === 'included' ? l.included : show === 'excluded' ? !l.included : l.focus)) && (!word || nameHit || l.repo.toLowerCase().includes(word) || (names[l.repo.toLowerCase()] ?? '').toLowerCase().includes(word)));
   const expanded = open || (word !== '' && filtered.length > 0);
 
-  // The order is taken when the collection opens, the view changes, or a repo comes or goes; a rename moves nothing until then.
+  // The order is taken when the collection opens, the view changes, a repo comes or goes, or the counts first arrive; a switch or a rename moves nothing until then.
   const namesRef = useRef(names);
   namesRef.current = names;
-  const sort = () => [...block.repos].sort((a, b) => displayName(a.repo, namesRef.current).toLowerCase().localeCompare(displayName(b.repo, namesRef.current).toLowerCase())).map((l) => l.repo);
+  const sort = () => [...block.repos].sort((a, b) => Number(b.included) - Number(a.included) || b.open - a.open
+    || displayName(a.repo, namesRef.current).toLowerCase().localeCompare(displayName(b.repo, namesRef.current).toLowerCase())).map((l) => l.repo);
   const [order, setOrder] = useState<string[]>(sort);
   const sig = block.repos.map((l) => l.repo).join('|');
-  useEffect(() => { setOrder(sort()); }, [expanded, show, word, sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const counted = block.repos.some((l) => l.open > 0);
+  useEffect(() => { setOrder(sort()); }, [expanded, show, word, sig, counted]); // eslint-disable-line react-hooks/exhaustive-deps
   // Closing a collection closes its Includes. @req FR:reactor/board-page/settings.structure.row
   useEffect(() => { if (!expanded) setRules(false); }, [expanded]);
 
@@ -260,21 +268,21 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
   const at = named.findIndex((b) => b.name === block.name);
   const icon = collectionIcons(v)[block.name];
   const state = boardState(block);
-  const strip = block.repos.slice(0, 6).map((l) => l.emoji ?? repoEmoji(l.repo));
+  const strip = [...block.repos].sort((a, b) => rank(a.repo) - rank(b.repo)).slice(0, 6).map((l) => ({ repo: l.repo, icon: l.emoji ?? repoIcon(l.repo), off: !l.included }));
   const others = blocks.filter((b) => b.name !== block.name);
   const edit = () => { if (!expanded) onOpen(); setRules(true); };
   return (
     <section className="rx-proj" aria-label={block.name} data-collection={block.name} data-open={expanded || undefined}>
       <div className="rx-row rx-ph" onClick={(e) => { if (!(e.target as HTMLElement).closest('button:not(.rx-chev2), input, [role=switch], [role=menuitem]')) onOpen(); }}>
         <button type="button" className="rx-chev2" aria-expanded={expanded} aria-label={t(expanded ? 'sCollapse' : 'sExpand', { name: block.name })}><ChevronRight16Regular /></button>
-        <IconPicker repo={block.name} emoji={icon} auto={block.name.charAt(0).toUpperCase()} openKey={iconKey} onPick={(e) => save(setCollectionIcon(v, block.name, e), t('sToastIcon', { repo: block.name }))} />
+        <IconPicker repo={block.name} value={icon} auto={DEFAULT_COLLECTION_ICON} openKey={iconKey} onPick={(e) => save(setCollectionIcon(v, block.name, e), t('sToastIcon', { repo: block.name }))} />
         <Editable className="rx-pn" value={block.name} label={t('sCollectionName', { name: block.name })} buttonLabel={t('sCollectionRename', { name: block.name })} startKey={nameKey + editing}
           onCommit={(to) => { onEdited(); void save(renameCollection(v, block.name, to), t('sToastRenameCollection', { name: block.name, to })); }} />
         <span className="rx-m">{t('sRepoCount', { n: block.repos.length })}</span>
-        <span className="rx-grow rx-strip" aria-hidden>{strip.map((e, i) => <span key={i}>{e}</span>)}</span>
+        <span className="rx-grow rx-strip" aria-hidden>{strip.map((x) => <RepoIcon key={x.repo} value={x.icon} className={x.off ? 'rx-off' : undefined} />)}</span>
         <Tri state={state} label={t('sShowOnBoard', { name: block.name })} onClick={() => void save(setIncludedMany(v, block.repos.map((l) => l.repo), state !== 'on'), t(state === 'on' ? 'sToastHidden' : 'sToastShown', { name: block.name }))} />
         <Menu>
-          <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: block.name })} /></MenuTrigger>
+          <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: block.name })} /></MenuTrigger>
           <MenuPopover>
             <MenuList>
               <MenuItem onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>
@@ -345,6 +353,7 @@ function Includes({ block, values, save, host, onClose }: { block: CollectionBlo
  * @req FR:reactor/board-page/settings.repos.name
  * @req FR:reactor/board-page/settings.repos.include
  * @req FR:reactor/board-page/settings.repos.focus
+ * @req FR:reactor/board-page/settings.repos.count
  * @req FR:reactor/board-page/settings.repos.remove
  * @req FR:reactor/board-page/settings.repos.remove.owner
  * @req FR:reactor/board-page/settings.structure.move
@@ -353,22 +362,22 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
   const [nameKey, setNameKey] = useState(0);
   const [iconKey, setIconKey] = useState(0);
   const name = displayName(l.repo, names);
-  const auto = repoEmoji(l.repo);
+  const auto = repoIcon(l.repo);
   const flags = l.focus ? ['focus'] : [];
   return (
     <div className="rx-row rx-rr" data-off={!l.included || undefined}>
-      <IconPicker repo={l.repo} emoji={l.emoji} auto={auto} openKey={iconKey} onPick={(e) => save(setEmoji(values, l.repo, e), e ? t('sToastIcon', { repo: name }) : t('sToastIconDefault', { repo: name }))} />
+      <IconPicker repo={l.repo} value={l.emoji} auto={auto} openKey={iconKey} onPick={(e) => save(setEmoji(values, l.repo, e), e ? t('sToastIcon', { repo: name }) : t('sToastIconDefault', { repo: name }))} />
       <div className="rx-c1">
         <Editable value={name} allowEmpty label={t('sRepoName', { repo: l.repo })} buttonLabel={t('sRepoRename', { repo: l.repo })} startKey={nameKey}
           onCommit={(to) => void save(setName(values, l.repo, to || null), to ? t('sToastName', { repo: baseName(l.repo), name: to }) : t('sToastNameAuto', { repo: baseName(l.repo) }))} />
         {l.focus && <span className="rx-tag">{S.sFocus}</span>}
       </div>
       <span className="rx-m rx-c2" title={l.repo}>{l.repo}</span>
-      <span className="rx-m rx-c3">{l.included ? (l.open > 0 ? t('sOpenCount', { n: l.open }) : '') : S.sHiddenFromBoard}</span>
+      <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}</span>
       <Switch checked={l.included} aria-label={`${S.sInclude} ${l.repo}`} className="rx-sw"
         onChange={(_, d) => void save(setIncluded(values, l.repo, d.checked), d.checked ? t('sToastIncluded', { repo: name }) : t('sToastExcluded', { repo: name, n: l.open }))} />
       <Menu checkedValues={{ flags }} onCheckedValueChange={(_, d) => { if (d.checkedItems.includes('focus') !== l.focus) void save(setFlag(values, 'queue.focus', l.repo, !l.focus), t(!l.focus ? 'sToastFlagOn' : 'sToastFlagOff', { flag: S.sFocus, repo: name })); }}>
-        <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: l.repo })} /></MenuTrigger>
+        <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: l.repo })} /></MenuTrigger>
         <MenuPopover>
           <MenuList>
             <MenuItem onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>

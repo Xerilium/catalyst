@@ -9,7 +9,7 @@ import type { Banner, PageState, QueueList, ReadStep, SavedActions, PrAction } f
 export interface LoadStatus { step?: ReadStep; ownOnly?: boolean }
 
 /** A menu command the shell sends to the page. */
-export type ShellCommand = 'settings' | 'scope' | 'shortcuts' | 'refresh';
+export type ShellCommand = 'settings' | 'scope' | 'shortcuts' | 'refresh' | 'nav' | 'nav-size';
 
 /** The repo rules the Settings window reads and saves, as the policy route answers them. */
 export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; collection: string; excluded: boolean }[] }
@@ -58,6 +58,10 @@ export interface QueueHost {
   confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>;
   /** Sets the system theme of the window: system, light, or dark. */
   setTheme?(mode: 'system' | 'light' | 'dark'): void;
+  /** Whether the window is full screen, so the traffic lights are gone. @req FR:reactor/app/native.titlebar.lights */
+  fullscreen?(): Promise<boolean>;
+  /** Calls `fn` when the window enters or leaves full screen. Returns the unsubscribe. */
+  onFullscreen?(fn: (on: boolean) => void): () => void;
   /** Opens the shell's menu under the header button, on a platform whose menu bar hides. @req FR:reactor/app/native.menu.windows.button */
   menu?(): void;
   /** The app version, when the shell has one. @req FR:reactor/app/host.bridge.version */

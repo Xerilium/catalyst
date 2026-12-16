@@ -173,11 +173,11 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
 
 Project Maintainer needs to narrow the board to one repo, one milestone, or one search so that they work through one slice at a time.
 
-- **FR:filter.needs** (P1): Page MUST show a `🎯 Needs me` toggle as the first tile of the scope rail
+- **FR:filter.needs** (P1): Page MUST show a `Needs me` and `All` segmented control in the top bar, right of the title, with the Needs me count in the accent color; Needs me is a lens across every collection, not a collection
   - **FR:filter.needs.groups** (P1): Page MUST show only the Needs me groups while it is on
     - Groups: Needs approval, Needs decision, Needs review, Needs live test, and the two Needs Autopilot groups
-  - **FR:filter.needs.tip** (P3): Toggle MUST show `Only groups where the next move is yours: approve, decide, review, live test, Autopilot` on hover
-  - **FR:filter.needs.state** (P2): Toggle MUST set `aria-pressed` and clear on a second click
+  - **FR:filter.needs.tip** (P3): Control MUST show `Only groups where the next move is yours: approve, decide, review, live test, Autopilot` on hover
+  - **FR:filter.needs.state** (P2): Each segment MUST set `aria-pressed`; `All` clears Needs me and a second click on Needs me clears it too
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
 - **FR:filter.repo** (P1): Page MUST show one row per repo in the collection flyout of the scope rail
   - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
@@ -215,10 +215,16 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - ~~**FR:filter.sidebar.chips**~~: [deprecated: FR:filter.scope] Page MUST show the chip bar instead while the sidebar is hidden or the window is under 1100px wide
 - **FR:filter.scope** (P1): Page MUST show a scope rail at the left of the window, under the top bar, in place of the sidebar and the chip bars
   - Where this scenario says chip, it means a rail tile, a flyout row, or an active-filter token.
-  - **FR:filter.scope.tiles** (P1): Rail MUST list Needs me, All PRs, one tile per collection, and a Milestones tile, each with a count badge, and Settings at its foot
-  - **FR:filter.scope.width** (P2): Rail MUST be 56px wide, widen to 184px with labels and counts when the owner drags its edge or Alt-clicks the toggle, and keep the width
+  - **FR:filter.scope.tiles** (P1): Rail MUST list one tile per collection and a Milestones tile, each with its count, and Settings at its foot, and MUST NOT list Needs me or All PRs
+    - **FR:filter.scope.tile** (P1): Collapsed tile MUST show a 24px icon with its count below it in 11px type, so a count never covers an icon; the count MUST show in the accent color while the collection has rows that need the owner
+    - **FR:filter.scope.tip** (P2): Every rail item MUST show a tip of its name and counts, as `Name · N need you · M open`, and its name in `aria-label`
+    - **FR:filter.scope.milestones.label** (P2): Milestones tile MUST show a flag icon under a hairline, with the label `Milestones` when the rail is expanded, and the flyout MUST title itself with the same flag
+  - ~~**FR:filter.scope.width**~~: [deprecated: FR:filter.scope.state] Rail MUST be 56px wide, widen to 184px with labels and counts when the owner drags its edge or Alt-clicks the toggle, and keep the width
+  - **FR:filter.scope.state** (P1): Navigation MUST have three states, hidden, collapsed (a 64px icon rail), and expanded (a 232px labeled list), and keep the state
+    - **FR:filter.scope.state.toggle** (P1): The top bar toggle and `Cmd+B` or `Ctrl+B` MUST switch between hidden and the last shown state; `Alt+Cmd+B` or `Alt+Ctrl+B` and an Alt-click on the toggle MUST switch between collapsed and expanded
+    - **FR:filter.scope.state.menu** (P2): View menu MUST offer `Toggle Navigation` with `Cmd+B` or `Ctrl+B`, and `Expand or Collapse Navigation` with `Alt+Cmd+B` or `Alt+Ctrl+B`
   - **FR:filter.scope.project** (P1): A collection tile MUST toggle all its repos on a click, add to the selection on a modified click, and open a 280px flyout of its repos on a right-click or the Right key
-    - **FR:filter.scope.flyout** (P1): Flyout MUST list each repo with a checkbox, its emoji, its name, and its count, plus Select all and Select none
+    - **FR:filter.scope.flyout** (P1): Flyout MUST list each repo with a checkbox, its icon, its name, and its count, plus Select all and Select none
   - **FR:filter.scope.keys** (P2): Rail MUST be one tab stop with roving arrow keys, toggle on `Space`, open the flyout on `Right`, and close it on `Esc` with the focus back on the tile
   - **FR:filter.scope.zero** (P3): Rail MUST dim a tile or row with a zero count and keep it listed
   - **FR:filter.scope.narrow** (P2): Window under 900px wide or with the rail hidden MUST offer one Filters button in the top bar that opens the same items in a popover
@@ -436,7 +442,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     > - @req FR:reactor/queue/policy.projects.default
   - **FR:settings.structure.collapse** (P2): Page MUST show every collection collapsed with the emoji of its repos, expand a match of the search, and keep the open state
     - **FR:settings.structure.row** (P2): Page MUST open or close a collection on a click anywhere in its header row, and close its Includes editor when the collection closes
-    - **FR:settings.structure.strip** (P3): Page MUST space the emoji of the header strip with `--gen-space-xs`
+    - **FR:settings.structure.strip** (P3): Page MUST right-align the repo icons of the header strip on the collection name line, spaced with `--gen-space-s`
   - **FR:settings.structure.icon** (P2): Page MUST let the owner set a collection icon, kept in `queue.collection-icons`
   - **FR:settings.structure.show** (P2): Page MUST show a Show on board switch on each collection that sets all its repos, with a mixed state
   - **FR:settings.structure.order** (P3): Page MAY order the collections with move up and move down
@@ -459,7 +465,9 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.includes.remove** (P2): Page MUST remove an entry with its own button, with Undo
 - **FR:settings.repos** (P1): Page MUST list each repo under its collection, with its icon, its display name, its `owner/repo`, its open count, an Include switch, and a menu
   - **FR:settings.repos.columns** (P2): Page MUST align the name, the `owner/repo`, and the open count in columns that line up across the rows of a collection
-  - **FR:settings.repos.order** (P2): Page MUST list repos by display name, and MUST NOT move a repo while the owner edits its name; the list sorts again when the collection closes or the view changes
+  - **FR:settings.repos.order** (P2): Page MUST list shown repos before hidden repos, then by open count, highest first, then by display name, and MUST NOT move a repo while the collection is open; the list sorts again when the collection opens or the view changes
+  - **FR:settings.repos.count** (P2): Page MUST keep the open count visible on a repo that is hidden from the board
+  - **FR:settings.align** (P2): Page MUST right-align the switch and the menu of every collection row and repo row in the same columns
   - **FR:settings.repos.name** (P1): Page MUST let the owner edit the display name of each repo, saved in `queue.names`, and restore the repo name when the field is empty
     > - @req FR:reactor/queue/policy.names
   - **FR:settings.repos.search** (P1): Page MUST filter the list by name as the owner types
@@ -474,7 +482,9 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - ~~**FR:settings.repos.icon.paste**~~: [deprecated: FR:settings.repos.icon.all] Picker MUST accept any pasted emoji
     - ~~**FR:settings.repos.icon.auto**~~: [deprecated: FR:settings.repos.icon.default] Picker MUST offer `Use automatic`, which removes the saved icon
     - **FR:settings.repos.icon.default** (P2): Picker MUST offer `Use default`, which removes the saved icon
-    - **FR:settings.repos.icon.all** (P2): Picker MUST offer the whole emoji set in categories with a tab for each, and a search, with no Recent list and no paste field
+    - ~~**FR:settings.repos.icon.all**~~: [deprecated: FR:settings.repos.icon.set] Picker MUST offer the whole emoji set in categories with a tab for each, and a search, with no Recent list and no paste field
+    - **FR:settings.repos.icon.set** (P1): Picker MUST offer the Fluent icons first, in categories with a search, and the whole emoji set on a second tab; an icon MUST save as `fluent:Name` and an emoji as itself, so an emoji saved before still shows
+    - **FR:settings.repos.icon.emoji** (P2): Picker MUST offer the emoji tab in categories with a tab for each and a search, with no Recent list and no paste field
     - **FR:settings.repos.icon.keys** (P3): Picker MUST enter the grid on `ArrowDown` from the search field, move with the arrow keys, pick on `Enter`, and close on `Esc`
     - **FR:settings.repos.icon.focus** (P3): Picker MUST show the focus ring of a cell whole, with no clipping
   - **FR:settings.repos.add** (P1): Page MUST add a repo from a search of GitHub or an `owner/repo` entry, into the collection the owner picks
@@ -485,13 +495,14 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
   - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
-- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of System, Light, and Dark as three icon buttons with a label and a tip each, spaced with `--gen-space-xxs`, which set the system theme of the window
+- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of System, Light, and Dark as three icon buttons with a label and a tip each, spaced with `--gen-space-s` and drawn with no container around them, which set the system theme of the window
 - **FR:settings.live** (P1): Page MUST apply each change to the board with no restart
   > - @req FR:reactor/queue-feed/edit.live
   - **FR:settings.live.toast** (P2): Page MUST state the effect of each change in a status line for 8 seconds
   - **FR:settings.live.undo** (P2): Page MUST restore the whole earlier policy when the owner picks Undo in that line
 - ~~**FR:settings.path**~~: [deprecated: FR:settings.about] Page MUST show the path of the policy file it writes
-- **FR:settings.about** (P2): Page MUST end with an About card: the name Reactor, one line of purpose, the version, `Made by Xerilium`, `Part of Catalyst`, and links to GitHub, the docs, and Report an issue; the card names no file
+- **FR:settings.about** (P2): Page MUST end with an About block with no label and no card: the Reactor mark at the left of `Catalyst` over `Reactor`, then one line of purpose, the version, `Made by Xerilium`, `Part of Catalyst`, and links to GitHub, the docs, and Report an issue; the block names no file
+  - **FR:settings.about.mark** (P2): Page MUST draw the mark as an SVG of braces around an atom in `currentColor`, not as an emoji
 - **FR:settings.busy** (P2): Page MUST disable Refresh, Run, the pane toggle, and the rail while Settings shows, and keep the search box, which filters Settings
 - **FR:settings.first** (P2): Page MUST offer `Add an owner` and `Add a repo` buttons when the policy names no owner
 - **FR:settings.keys** (P3): `Esc` MUST close the icon picker and the add panel, and close Settings when neither is open
@@ -543,6 +554,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.titlebar.layout** (P1): Top bar MUST hold the rail toggle and title at the left, the search box in the center, and Refresh, Run, and the pane toggle at the right
   - **FR:look.titlebar.height** (P2): Top bar MUST be 52px tall on macOS and 48px tall on Windows, and a drag region whose controls are not
   - **FR:look.titlebar.controls** (P3): Controls in the top bar MUST be 32px tall
+  - **FR:look.titlebar.toggle** (P1): Top bar MUST place the navigation toggle beside the traffic lights while they show, and at the left edge of the bar when they do not (full screen on macOS, and Windows), and on Windows MUST put it before the Menu button
   - **FR:look.titlebar.windows** (P2): Top bar MUST end clear of the Windows window controls, and show no second title strip, with the traffic lights centered in it
 
 ## Data Model

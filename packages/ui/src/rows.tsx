@@ -8,6 +8,7 @@ import type { OpenOptions } from './pane';
 import { TYPE_EMOJI } from './emoji';
 import { codeParts, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
+import { RepoIcon } from './icons';
 import { S, actionName, actionText, actionWord, etaText, groupTitle, sinceText, t, typeName } from './strings';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
@@ -273,7 +274,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
       aria-current={active ? 'true' : undefined} data-viewed={viewed} onClick={onRow}>
       <div className="rx-rl">
         <span data-cell="chevron">{more && <Button size="small" appearance="transparent" className="rx-chev" data-open={expanded || undefined} aria-label={S.toggle} title={S.details} aria-expanded={expanded} aria-controls={detailId(row)} icon={<ChevronRight16Regular />} onClick={onToggle} />}</span>
-        <span data-cell="repo" role="img" aria-label={repo} title={repo}>{emojiOf(row)}</span>
+        <span data-cell="repo" role="img" aria-label={repo} title={repo}><RepoIcon value={emojiOf(row)} /></span>
         <span data-cell="number"><Link href={row.url} data-viewed={viewed} {...linkOpen(row.url, open)}>{row.number}</Link></span>
         <span data-cell="type" role={type ? 'img' : undefined} aria-label={type ? typeName(type) : undefined} title={type ? typeName(type) : undefined}>{type ? TYPE_EMOJI[type] : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>

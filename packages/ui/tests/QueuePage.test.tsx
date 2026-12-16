@@ -308,7 +308,7 @@ describe('filters', () => {
     expect(items[0]).toHaveAccessibleName(/Latest 1$/);
     expect(items.slice(1).map((i) => i.textContent)).toEqual([expect.stringContaining('v1'), expect.stringContaining('v2'), expect.stringContaining('None')]);
     // Each item reads repo emoji, repo name, milestone, then its count.
-    expect(items[1]).toHaveTextContent(/^\S+ app · v1\d+$/);
+    expect(items[1]).toHaveTextContent(/^app · v1\d+$/);
     await user.click(items[1]!);
     await user.click(items[2]!);
     expect(items[1]).toHaveAttribute('aria-checked', 'true');

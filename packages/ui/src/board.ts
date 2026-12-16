@@ -2,7 +2,7 @@
  * Board logic with no React: grouping, filters, chips, and counts.
  */
 import { GROUP_ORDER, NEEDS_ME_GROUPS, isNeedsMe, type ActionKind, type GroupId, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { repoEmoji } from './emoji';
+import { repoIcon } from './emoji';
 
 /** The selection of the `Latest` chip and of rows with no milestone. */
 export const LATEST = 'latest';
@@ -19,8 +19,8 @@ export const rowKey = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.n
 /** The milestone key of a row: its name, shared by every repo, or `none`. */
 export const msKey = (r: QueueRow): string => r.detail?.milestone?.name ?? NONE;
 
-/** The emoji a row carries for its repo, else a fixed one. @req FR:reactor/board-page/filter.repo.emoji */
-export const emojiOf = (r: Pick<QueueRow, 'repo' | 'detail'>): string => r.detail?.emoji ?? repoEmoji(r.repo);
+/** The icon (an emoji or a Fluent icon) a row carries for its repo, else a fixed one. @req FR:reactor/board-page/filter.repo.emoji */
+export const emojiOf = (r: Pick<QueueRow, 'repo' | 'detail'>): string => r.detail?.emoji ?? repoIcon(r.repo);
 
 /**
  * One section per non-empty group, in group order.

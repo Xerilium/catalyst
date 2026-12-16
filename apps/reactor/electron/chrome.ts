@@ -5,7 +5,7 @@ import type { BrowserWindowConstructorOptions, MenuItemConstructorOptions } from
 import { DEFAULT_SIZE, MIN_SIZE } from './windowstate';
 
 /** The commands the page hears through `window.reactor.onCommand`. `settings` opens the Settings view in the board window. */
-export const COMMANDS = ['settings', 'scope', 'shortcuts', 'refresh'] as const;
+export const COMMANDS = ['settings', 'scope', 'shortcuts', 'refresh', 'nav', 'nav-size'] as const;
 export type BoardCommand = (typeof COMMANDS)[number];
 /** The commands a menu item sends: the page commands, plus two the shell handles itself. */
 export type ShellCommand = BoardCommand | 'about' | 'toggle-pane' | HelpCommand;
@@ -41,6 +41,7 @@ export const overlayColors = (dark: boolean) => (dark ? { color: '#1f1f1f', symb
  * @req FR:reactor/app/native.titlebar.windows
  * @req FR:reactor/app/native.menu.windows
  * @req FR:reactor/app/native.titlebar.full
+ * @req FR:reactor/app/native.titlebar.lights
  */
 export function titleBar(platform: NodeJS.Platform, dark: boolean): BrowserWindowConstructorOptions {
   if (platform === 'darwin') return { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 }, vibrancy: 'sidebar', backgroundColor: '#00000000' };
@@ -66,6 +67,7 @@ export const aboutOptions = (version: string) => ({ applicationName: 'Reactor', 
  * @req FR:reactor/app/native.menu
  * @req FR:reactor/app/native.menu.settings
  * @req FR:reactor/app/native.menu.view
+ * @req FR:reactor/board-page/filter.scope.state.menu
  * @req FR:reactor/app/native.menu.edit
  * @req FR:reactor/app/native.menu.view
  * @req FR:reactor/app/native.menu.devtools
@@ -91,6 +93,8 @@ export function menuTemplate({ platform, packaged, run }: { platform: NodeJS.Pla
         { type: 'separator' },
         // The page owns this key, so the menu shows it without taking it.
         send('Toggle pane', 'toggle-pane', { accelerator: 'CmdOrCtrl+\\', registerAccelerator: false }),
+        send('Toggle Navigation', 'nav', { accelerator: 'CmdOrCtrl+B' }),
+        send('Expand or Collapse Navigation', 'nav-size', { accelerator: 'CmdOrCtrl+Alt+B' }),
         send('Filter by Scope…', 'scope', { accelerator: 'CmdOrCtrl+Alt+S' }),
         { type: 'separator' },
         { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' },

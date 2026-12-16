@@ -30,7 +30,7 @@ const route = (kind: 'actions' | 'comments', key: string) => `/api/${kind}/${key
 /** The shell bridge: `window.reactor` in the desktop shell, absent in a browser. */
 interface Bridge {
   open(url: string, options?: OpenOptions): void; pane?(c: PaneCommand): void; onPane?(fn: (e: PaneEvent) => void): () => void;
-  platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; about?(): unknown; menu?(): unknown;
+  platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; fullscreen?(): Promise<boolean>; onFullscreen?(fn: (on: boolean) => void): () => void; about?(): unknown; menu?(): unknown;
   confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>; setTheme?(mode: 'system' | 'light' | 'dark'): unknown; version?: string;
 }
 const bridge = () => (globalThis as { reactor?: Bridge }).reactor;
@@ -61,6 +61,8 @@ export function httpHost(): ReactorHost {
     get platform() { return bridge()?.platform ?? detectPlatform(); },
     // A browser has no menu, so there is nothing to hear.
     onCommand: (fn) => bridge()?.onCommand?.(fn) ?? (() => undefined),
+    get fullscreen() { const r = bridge(); return r?.fullscreen ? () => r.fullscreen!() : undefined; },
+    get onFullscreen() { const r = bridge(); return r?.onFullscreen ? (fn: (on: boolean) => void) => r.onFullscreen!(fn) : undefined; },
     get menu() { const r = bridge(); return r?.menu ? () => { void r.menu!(); } : undefined; },
     get confirm() { const r = bridge(); return r?.confirm ? (o: { message: string; detail?: string; confirm: string; cancel: string }) => r.confirm!(o) : undefined; },
     get setTheme() { const r = bridge(); return r?.setTheme ? (m: 'system' | 'light' | 'dark') => { void r.setTheme!(m); } : undefined; },

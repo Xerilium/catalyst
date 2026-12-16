@@ -1,20 +1,20 @@
 /**
- * The emoji of a repo and of a PR type.
+ * The default icon of a repo, and the emoji of a PR type.
  */
 
 import { TYPE_EMOJI as QUEUE_TYPE_EMOJI, type RowType } from '@xerilium/catalyst-queue/schema';
+import { FLUENT_PREFIX } from './icons';
 
-/** No digits: a keycap would read as a count in a chip. */
-const REPO_EMOJI = ['⚛️', '💎', '🌈', '📚', '🧬', '🏁', '🔌', '🌊', '🏥', '📈', '🎯', '💰', '📝', '🚀', '🧪', '🔭', '🛰️', '🧭', '🔧', '🌿'];
+const REPO_ICONS = ['Cube', 'Box', 'Code', 'Database', 'Server', 'Cloud', 'Rocket', 'Beaker', 'PuzzlePiece', 'Flash', 'Layer', 'Apps', 'Bug', 'Flow', 'Globe', 'BranchFork'];
 
 /**
- * A fixed emoji for each repo: the same repo always gets the same one.
+ * A fixed Fluent icon for each repo: the same repo always gets the same one.
  * @req FR:reactor/board-page/open.rows.fields
  */
-export function repoEmoji(repo: string): string {
+export function repoIcon(repo: string): string {
   let h = 0;
   for (const c of repo) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return REPO_EMOJI[h % REPO_EMOJI.length]!;
+  return `${FLUENT_PREFIX}${REPO_ICONS[h % REPO_ICONS.length]!}`;
 }
 
 /**
