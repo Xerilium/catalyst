@@ -21,7 +21,7 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
  * @req FR:reactor/app/host.csp.styles
  * @req FR:reactor/app/host.csp.other
  */
-export const CSP = "default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'";
+export const CSP = "default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com";
 
 /**
  * @req FR:reactor/queue-feed/private.loopback

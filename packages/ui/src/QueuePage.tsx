@@ -538,7 +538,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : undefined}
       rail={list && list.rows.length > 0 ? { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits } : undefined}
-      needs={list && list.rows.length > 0 ? { on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) } : undefined}
       refresh={list ? { onClick: () => void refresh(), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined } : undefined}
       run={list ? { count: Object.keys(saved.actions).length, running, onClick: () => void run() } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} {...extra} />
@@ -553,8 +552,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
-  const side = railOn ? <Rail disabled={settingsOpen} rows={all} sel={sel} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
-    onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
+  const side = railOn ? <Rail disabled={settingsOpen} settingsOn={settingsOpen} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+    onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   return frame(
     <>

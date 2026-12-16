@@ -129,7 +129,7 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
               </select>
             )}>{S.sCollections}</Label>
             <div className="rx-card">
-              {blocks.length === 0 && <p className="rx-note rx-row">{S.sNoCollections}</p>}
+              {blocks.length === 0 && <p className="rx-note rx-srow">{S.sNoCollections}</p>}
               {blocks.map((b) => (
                 <Collection key={b.name} block={b} blocks={blocks} view={view} host={host} save={save} word={word} show={show} filtering={filtering} names={names}
                   open={opened.includes(b.name)} onOpen={() => toggleOpen(b.name)} editing={rename === b.name ? 1 : 0} onEdited={() => setRename(null)} />
@@ -138,7 +138,7 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
             <div className="rx-newp"><Button appearance="subtle" onClick={() => { const name = newCollectionName(view.values); setRename(name); if (!opened.includes(name)) toggleOpen(name); void save(addCollection(view.values, name), t('sToastNewCollection', { name })); }}>+ {S.sNewCollection}</Button></div>
             <Label>{S.sAppearance}</Label>
             <div className="rx-card">
-              <div className="rx-row"><span className="rx-grow">{S.sTheme}</span><ThemePicker theme={theme} onPick={pickTheme} /></div>
+              <div className="rx-srow"><span className="rx-grow">{S.sTheme}</span><ThemePicker theme={theme} onPick={pickTheme} /></div>
             </div>
             <About host={host} />
           </>
@@ -284,7 +284,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
   const edit = () => { if (!expanded) onOpen(); setRules(true); };
   return (
     <section className="rx-proj" aria-label={block.name} data-collection={block.name} data-open={expanded || undefined}>
-      <div className="rx-row rx-ph" onClick={(e) => { if (!(e.target as HTMLElement).closest('button:not(.rx-chev2), input, [role=switch], [role=menuitem]')) onOpen(); }}>
+      <div className="rx-srow rx-ph" onClick={(e) => { if (!(e.target as HTMLElement).closest('button:not(.rx-chev2), input, [role=switch], [role=menuitem]')) onOpen(); }}>
         <button type="button" className="rx-chev2" aria-expanded={expanded} aria-label={t(expanded ? 'sCollapse' : 'sExpand', { name: block.name })}><ChevronRight16Regular /></button>
         <IconPicker repo={block.name} value={icon} auto={DEFAULT_COLLECTION_ICON} openKey={iconKey} onPick={(e) => save(setCollectionIcon(v, block.name, e), t('sToastIcon', { repo: block.name }))} />
         <Editable className="rx-pn" value={block.name} label={t('sCollectionName', { name: block.name })} buttonLabel={t('sCollectionRename', { name: block.name })} startKey={nameKey + editing}
@@ -313,7 +313,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
       {expanded && (
         <div className="rx-kids">
           {shown.map((l) => <RepoRow key={l.repo} line={l} values={v} names={names} save={save} host={host} from={block.name} others={others} />)}
-          {shown.length === 0 && <p className="rx-hint rx-row">{block.sources.length ? S.sNoRepos : S.sNoRules}</p>}
+          {shown.length === 0 && <p className="rx-hint rx-srow">{block.sources.length ? S.sNoRepos : S.sNoRules}</p>}
         </div>
       )}
     </section>
@@ -376,12 +376,12 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
   const auto = repoIcon(l.repo);
   const flags = l.focus ? ['focus'] : [];
   return (
-    <div className="rx-row rx-rr" data-off={!l.included || undefined}>
+    <div className="rx-srow rx-rr" data-off={!l.included || undefined}>
       <IconPicker repo={l.repo} value={l.emoji} auto={auto} openKey={iconKey} onPick={(e) => save(setEmoji(values, l.repo, e), e ? t('sToastIcon', { repo: name }) : t('sToastIconDefault', { repo: name }))} />
       <div className="rx-c1">
         <Editable value={name} allowEmpty label={t('sRepoName', { repo: l.repo })} buttonLabel={t('sRepoRename', { repo: l.repo })} startKey={nameKey}
           onCommit={(to) => void save(setName(values, l.repo, to || null), to ? t('sToastName', { repo: baseName(l.repo), name: to }) : t('sToastNameAuto', { repo: baseName(l.repo) }))} />
-        {l.focus && <span className="rx-tag">{S.sFocus}</span>}
+        {l.focus && <span className="rx-stag">{S.sFocus}</span>}
       </div>
       <span className="rx-m rx-c2" title={l.repo}>{l.repo}</span>
       <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}</span>

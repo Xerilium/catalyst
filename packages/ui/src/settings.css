@@ -19,8 +19,8 @@
 .rx-first h3 { margin: 0; font-size: var(--gen-type-body1-size); }
 .rx-fa { display: flex; gap: var(--gen-space-s); margin-top: var(--gen-space-m); }
 /* A row is 44px, with an inset hairline between rows. */
-.rx-row { position: relative; display: flex; align-items: center; gap: var(--gen-space-s); min-height: 44px; box-sizing: border-box; padding: var(--gen-space-xs) var(--gen-space-m); }
-.rx-row + .rx-row::before, .rx-proj + .rx-proj::before, .rx-kids > .rx-row::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
+.rx-srow { position: relative; display: flex; align-items: center; gap: var(--gen-space-s); min-height: 44px; box-sizing: border-box; padding: var(--gen-space-xs) var(--gen-space-m); }
+.rx-srow + .rx-srow::before, .rx-proj + .rx-proj::before, .rx-kids > .rx-srow::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
 .rx-proj { position: relative; }
 .rx-proj + .rx-proj::before { inset-inline: 0; }
 .rx-grow { flex: 1; min-width: 0; }
@@ -34,8 +34,7 @@
 .rx-ed:hover { background: var(--gen-color-surface-2); }
 .rx-pn { font-size: var(--gen-type-body1-size); }
 .rx-edi { min-width: 160px; }
-.rx-tag { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); padding: 0 6px; border-radius: 4px; background: var(--gen-color-brand-160); color: var(--gen-color-brand-50); }
-.rx-tile { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); font-size: 16px; }
+.rx-stag { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); padding: 0 6px; border-radius: 4px; background: var(--gen-color-brand-160); color: var(--gen-color-brand-50); }
 /* The tri-state switch of a collection. */
 .rx-tri { position: relative; flex: none; width: 40px; height: 20px; padding: 0; border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; background: var(--gen-color-surface-2); cursor: pointer; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-tri i { position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--gen-color-text-secondary); transition: inset-inline-start var(--gen-duration-quick) var(--gen-ease-deliberate), background var(--gen-duration-quick) var(--gen-ease-deliberate); }
@@ -67,11 +66,8 @@
 /* The header strip: each emoji in its own cell, spaced by a token. */
 .rx-strip { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-s); margin-inline-end: var(--gen-space-m); white-space: nowrap; overflow: hidden; color: var(--gen-color-text-secondary); }
 .rx-strip .rx-off { opacity: .5; }
-/* A Fluent icon draws 20px, at the size of the text it sits in. */
-.rx-fi { display: inline-flex; align-items: center; justify-content: center; }
-.rx-fi svg { width: 1.25em; height: 1.25em; }
 /* A repo row has columns that line up across the rows of a collection: icon, name, owner/repo, open count, switch, menu. */
-.rx-kids > .rx-row { padding-inline-start: calc(var(--gen-space-m) + var(--gen-space-xxl) + var(--gen-space-s)); }
+.rx-kids > .rx-srow { padding-inline-start: calc(var(--gen-space-m) + var(--gen-space-xxl) + var(--gen-space-s)); }
 .rx-rr { display: grid; grid-template-columns: 28px minmax(120px, 1.2fr) minmax(0, 1.5fr) 72px 40px 32px; column-gap: var(--gen-space-s); align-items: center; }
 .rx-c1 { display: flex; align-items: center; gap: var(--gen-space-s); min-width: 0; }
 .rx-c2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -117,7 +113,7 @@
 @container set (max-width: 560px) {
   .rx-set { padding-inline: var(--gen-space-m); }
   .rx-strip { display: none; }
-  .rx-kids > .rx-row { padding-inline-start: var(--gen-space-m); }
+  .rx-kids > .rx-srow { padding-inline-start: var(--gen-space-m); }
   .rx-rr { grid-template-columns: 28px minmax(0, 1fr) 72px 40px 32px; }
   .rx-c2 { display: none; }
 }

@@ -100,7 +100,7 @@ describe('host', () => {
      * @req FR:reactor/app/host.csp.styles
      * @req FR:reactor/app/host.csp.other
      */
-    expect(CSP).toBe("default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'");
+    expect(CSP).toBe("default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com");
     // @req FR:reactor/app/host.csp.scripts
     expect(CSP).not.toMatch(/script-src|unsafe-eval/);
     expect(policy).toContain("default-src 'self'");
@@ -192,5 +192,19 @@ describe('host hardening', () => {
     expect(await get('/%')).toBe(400);
     expect(await get('/package.json', { Host: 'evil.example' })).toBe(403);
     expect(await get('/package.json')).toBe(200);
+  });
+});
+
+describe('account route', () => {
+  // @req FR:reactor/github-connection/auth.account
+  // @req FR:reactor/github-connection/auth.account.source
+  it('serves the source and takes a pick', async () => {
+    const view = { source: 'gh', picked: 'auto', order: ['GITHUB_TOKEN', 'gh'], sources: [] };
+    const pick = vi.fn(async () => ({ ...view, picked: 'gh' }));
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { account: { get: async () => view as never, pick: pick as never } } });
+    expect(await (await fetch(url(host, '/api/account'))).json()).toEqual(view);
+    const put = await fetch(url(host, '/api/account'), { method: 'PUT', body: JSON.stringify({ source: 'gh' }) });
+    expect(put.status).toBe(200);
+    expect(pick).toHaveBeenCalledWith('gh');
   });
 });

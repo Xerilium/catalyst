@@ -4,11 +4,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ActionError, isAuto, readState, writeAtomic, type Actions } from './actions';
 import { bannersFile, readBanners } from './banners';
+import type { AccountApi } from './account';
 import type { PolicyApi } from './policy';
 import type { Store } from './store';
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.catalyst/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi }
+export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.catalyst/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi }
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -117,6 +118,17 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   if (path === '/api/banners') {
     if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
     json(res, 200, readBanners(extras.bannersFile ?? bannersFile()));
+    return true;
+  }
+  if (path === '/api/account' && extras.account) {
+    try {
+      if (method === 'GET') json(res, 200, await extras.account.get());
+      else if (method === 'PUT') json(res, 200, await extras.account.pick((await readBody(req) as { source?: unknown } | undefined)?.source));
+      else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
     return true;
   }
   const { policy } = extras;

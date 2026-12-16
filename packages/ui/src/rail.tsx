@@ -1,24 +1,24 @@
 /**
- * The scope rail: one tile per collection, Milestones, and Settings. Repos live in a flyout, never in the rail. Needs me lives in the top bar.
+ * The navigation: the Needs me lens, one tile per collection, Milestones, and Settings. Repos live in a flyout, never in the rail.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { isNeedsMe, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { Flag16Regular, Settings16Regular } from './genesis';
+import { Flag20Regular, PersonAlert20Regular, Settings20Regular, Tooltip } from './genesis';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { LATEST, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, visible, type Container, type MilestoneChip, type Sel } from './board';
 import { S, t } from './strings';
 
 /** The window width from which the rail shows beside the board. @req FR:reactor/board-page/filter.scope.narrow */
 export const RAIL_MIN_WINDOW = 900;
-export const RAIL_WIDTH = { compact: 64, wide: 232 } as const;
-const KEY = 'reactor.rail';
+export const RAIL_WIDTH = { compact: 52, wide: 232 } as const;
+const KEY = 'reactor.nav';
 
 const read = (): { hidden: boolean; wide: boolean } => {
-  try { const x = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { hidden?: unknown; wide?: unknown }; return { hidden: x.hidden === true, wide: x.wide === true }; } catch { return { hidden: false, wide: false }; }
+  try { const x = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { hidden?: unknown; wide?: unknown }; return { hidden: x.hidden === true, wide: x.wide !== false }; } catch { return { hidden: false, wide: true }; }
 };
 
 /**
- * Whether the rail shows, and whether it shows labels: hidden, collapsed, or expanded. The toggle switches hidden and shown; Alt-click, or `resize`, switches collapsed and expanded; the choice stays in the window's storage.
+ * Whether the rail shows, and whether it shows labels: expanded (the default), collapsed, or hidden. The toggle cycles the three; Alt-click, or `resize`, switches collapsed and expanded; the choice stays in the window's storage.
  * @req FR:reactor/board-page/filter.scope.state
  * @req FR:reactor/board-page/filter.scope.state.toggle
  * @req FR:reactor/board-page/filter.scope.narrow
@@ -42,7 +42,12 @@ export function useRail() {
     mode: (s.hidden ? 'hidden' : s.wide ? 'expanded' : 'collapsed') as 'hidden' | 'collapsed' | 'expanded',
     /** Switches collapsed and expanded, and shows a hidden rail. */
     resize: () => save({ hidden: false, wide: !s.wide }),
-    toggle: (e?: { altKey?: boolean }) => { if (e?.altKey) { save({ hidden: false, wide: !s.wide }); return; } if (fits) save({ ...s, hidden: !s.hidden }); else setOver(!over); },
+    /** Cycles expanded, collapsed, hidden, and expanded again. */
+    toggle: (e?: { altKey?: boolean }) => {
+      if (e?.altKey) { save({ hidden: false, wide: !s.wide }); return; }
+      if (!fits) { setOver(!over); return; }
+      save(s.hidden ? { hidden: false, wide: true } : s.wide ? { hidden: false, wide: false } : { hidden: true, wide: false });
+    },
     close: () => setOver(false),
   };
 }
@@ -65,7 +70,7 @@ export function collectionTiles(rows: QueueRow[], sel: Sel, collections: string[
   }));
 }
 
-/** The scope in force, named for the top bar title: `All PRs`, `Needs me`, a collection, or a count of repos. @req FR:reactor/board-page/filter.scope.active */
+/** The scope in force, named for the top bar title: `Reactor` when none, `Needs me`, a collection, or a count of repos. @req FR:reactor/board-page/filter.scope.active */
 export function scopeName(tiles: CollectionTile[], sel: Sel, needsMe: boolean, milestones: MilestoneChip[]): string {
   const parts: string[] = [];
   if (needsMe) parts.push(S.railNeeds);
@@ -75,10 +80,13 @@ export function scopeName(tiles: CollectionTile[], sel: Sel, needsMe: boolean, m
     parts.push([...whole.map((p) => p.name), ...(rest.length ? [rest.length === 1 ? repoName(rest[0]!) : t('railRepos', { n: rest.length })] : [])].join(' + '));
   }
   if (sel.milestones.length) parts.push(sel.milestones.map((k) => (k === LATEST ? S.latest : milestones.find((m) => m.key === k)?.name || S.noMilestone)).join(', '));
-  return parts.join(' · ') || S.railAll;
+  return parts.join(' · ') || S.title;
 }
 
-interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip?: string; onClick: (e: MouseEvent) => void; onMore?: () => void; flyout?: boolean }
+interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; flyout?: boolean; gear?: boolean }
+
+/** The count pill of a collapsed tile: `99+` above 99. @req FR:reactor/board-page/filter.scope.tile */
+export const countText = (n: number): string => (n > 99 ? '99+' : String(n));
 
 /** A popover with an Escape and outside-click close. */
 function Pop({ label, className, onClose, anchor, children }: { label: string; className: string; onClose: () => void; anchor: HTMLElement | null; children: ReactNode }) {
@@ -114,7 +122,7 @@ function Pop({ label, className, onClose, anchor, children }: { label: string; c
  * @req FR:reactor/board-page/filter.milestone.menu.zero
  * @req FR:reactor/board-page/filter.milestone.menu.stay
  */
-export function Rail({ disabled, rows, sel, collections, firstRepos, icons, wide, over, navRef, onRepos, onMilestones, onSettings, onOpenRepo }: { /** Settings shows: the rail does nothing. @req FR:reactor/board-page/settings.busy */ disabled?: boolean; rows: QueueRow[]; sel: Sel; collections?: string[]; firstRepos?: string[]; icons?: Record<string, string>; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
+export function Rail({ disabled, settingsOn, lens, rows, sel, collections, firstRepos, icons, wide, over, navRef, onRepos, onMilestones, onSettings, onOpenRepo }: { /** Settings shows: the rail does nothing but its Settings button. @req FR:reactor/board-page/settings.busy */ disabled?: boolean; /** Settings shows, so its button is pressed. @req FR:reactor/board-page/settings.gear */ settingsOn?: boolean; /** The Needs me lens. @req FR:reactor/board-page/filter.needs */ lens?: { on: boolean; count: number; onChange: (on: boolean) => void }; rows: QueueRow[]; sel: Sel; collections?: string[]; firstRepos?: string[]; icons?: Record<string, string>; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
   const [fly, setFly] = useState<string | null>(null);
   const [ms, setMs] = useState(false);
   const anchors = useRef(new Map<string, HTMLButtonElement | null>());
@@ -136,31 +144,44 @@ export function Rail({ disabled, rows, sel, collections, firstRepos, icons, wide
       tip: t('railCollectionTip', { name: p.name, needs: p.needs, open: p.count }), onClick: (e) => collection(p, e), onMore: () => setFly(fly === p.name ? null : p.name), flyout: true,
     };
   });
-  const all = collectionItems;
+  const lensItem: Item[] = lens ? [{ key: 'lens', label: S.railNeeds, count: lens.count, needs: lens.count, glyph: <PersonAlert20Regular />, on: lens.on, zero: lens.count === 0, tip: `${S.needsMeTip}\n${t('navTipNeeds', { n: lens.count })}`, onClick: () => lens.onChange(!lens.on) }] : [];
+  const all = [...lensItem, ...collectionItems];
   const focusAt = (i: number) => { const el = document.querySelectorAll<HTMLButtonElement>('.rx-rail [data-tile]')[Math.max(0, i)]; el?.focus(); };
   const tileKey = (e: KeyboardEvent, i: number, it: Item) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = document.querySelectorAll('.rx-rail [data-tile]').length; focusAt(Math.min(n - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))); }
     else if (e.key === 'ArrowRight' && it.onMore) { e.preventDefault(); it.onMore(); }
   };
+  /** One nav item in a Fluent tooltip to its right, with its name and count. @req FR:reactor/board-page/filter.scope.tip */
   const tile = (it: Item, i: number) => (
-    <button key={it.key} type="button" data-tile ref={(el) => { anchors.current.set(it.key, el); }} className="rx-tile" aria-pressed={it.on} data-partial={it.partial || undefined} data-zero={it.zero || undefined} title={it.tip}
-      aria-label={`${it.label}${it.count !== undefined ? ` ${it.count}` : ''}`} tabIndex={i === 0 ? 0 : -1}
-      onClick={(e) => it.onClick(e)} onContextMenu={(e) => { if (it.onMore) { e.preventDefault(); it.onMore(); } }} onKeyDown={(e) => tileKey(e, i, it)}>
-      <span className="rx-tg">{it.glyph}</span><span className="rx-tl">{it.label}</span>{it.count !== undefined && <span className="rx-tc" data-needs={(it.needs ?? 0) > 0 || undefined} data-empty={it.count === 0 || undefined} aria-hidden>{it.count}</span>}
-    </button>
+    <Tooltip key={it.key} relationship="description" positioning="after" withArrow content={it.tip}>
+      <button type="button" data-tile data-gear={it.gear || undefined} ref={(el) => { anchors.current.set(it.key, el); }} className="rx-tile" aria-pressed={it.on} data-partial={it.partial || undefined} data-zero={it.zero || undefined}
+        aria-label={`${it.label}${it.count !== undefined ? ` ${it.count}` : ''}`} tabIndex={i === 0 ? 0 : -1} inert={(disabled && !it.gear) || undefined}
+        onClick={(e) => it.onClick(e)} onContextMenu={(e) => { if (it.onMore) { e.preventDefault(); it.onMore(); } }} onKeyDown={(e) => tileKey(e, i, it)}>
+        <span className="rx-tg">{it.glyph}</span><span className="rx-tl">{it.label}</span>
+        {it.count !== undefined && <span className="rx-tc" data-needs={(it.needs ?? 0) > 0 || undefined} data-empty={it.count === 0 || undefined} aria-hidden>{countText(it.count)}</span>}
+      </button>
+    </Tooltip>
   );
   const flyTile = fly ? tiles.find((p) => p.name === fly) : undefined;
   const picked = (repo: string) => sel.repos.includes(repo);
   return (
-    <nav ref={navRef as { current: HTMLElement | null }} className="rx-rail" inert={disabled || undefined} data-disabled={disabled || undefined} data-wide={wide || undefined} data-over={over || undefined} aria-label={S.railLabel}>
-      {all.map((it, i) => tile(it, i))}
+    <nav ref={navRef as { current: HTMLElement | null }} className="rx-rail" data-disabled={disabled || undefined} data-wide={wide || undefined} data-over={over || undefined} aria-label={S.railLabel}>
+      {lensItem.map((it, i) => tile(it, i))}
+      {lensItem.length > 0 && <div className="rx-rs" role="separator" />}
+      {collectionItems.map((it, i) => tile(it, i + lensItem.length))}
       <div className="rx-rs" role="separator" />
       <div className="rx-rsh" aria-hidden>{S.railMilestones}</div>
-      <button type="button" className="rx-tile" data-tile tabIndex={all.length === 0 ? 0 : -1} ref={(el) => { anchors.current.set('ms', el); }} aria-expanded={ms} aria-pressed={sel.milestones.length > 0} aria-label={S.milestoneMenu} title={sel.milestones.length ? t('railMilestonesTip', { n: sel.milestones.length }) : S.milestoneMenu} onClick={() => { setMs(!ms); setFly(null); }}>
-        <span className="rx-tg"><Flag16Regular /></span><span className="rx-tl">{S.milestones}</span>{sel.milestones.length > 0 && <span className="rx-tc" aria-hidden>{sel.milestones.length}</span>}
-      </button>
+      <Tooltip relationship="description" positioning="after" withArrow content={sel.milestones.length ? t('railMilestonesTip', { n: sel.milestones.length }) : S.milestoneMenu}>
+        <button type="button" className="rx-tile" data-tile tabIndex={all.length === 0 ? 0 : -1} inert={disabled || undefined} ref={(el) => { anchors.current.set('ms', el); }} aria-expanded={ms} aria-pressed={sel.milestones.length > 0} aria-label={S.milestoneMenu} onClick={() => { setMs(!ms); setFly(null); }}>
+          <span className="rx-tg"><Flag20Regular /></span><span className="rx-tl">{S.milestones}</span>{sel.milestones.length > 0 && <span className="rx-tc" aria-hidden>{countText(sel.milestones.length)}</span>}
+        </button>
+      </Tooltip>
       <div className="rx-rsp" />
-      {onSettings && <button type="button" className="rx-tile" data-tile tabIndex={-1} aria-label={S.settings} title={S.settings} onClick={onSettings}><span className="rx-tg"><Settings16Regular /></span><span className="rx-tl">{S.settings}</span></button>}
+      {onSettings && (
+        <Tooltip relationship="description" positioning="after" withArrow content={S.settings}>
+          <button type="button" className="rx-tile" data-tile data-gear tabIndex={-1} aria-label={S.settings} aria-pressed={settingsOn || false} onClick={onSettings}><span className="rx-tg"><Settings20Regular /></span><span className="rx-tl">{S.settings}</span></button>
+        </Tooltip>
+      )}
       {flyTile && (
         <Pop label={flyTile.name} className="rx-fly" anchor={anchors.current.get(`p:${flyTile.name}`) ?? null} onClose={() => setFly(null)}>
           <h4><span>{flyTile.name}</span>
@@ -181,7 +202,7 @@ export function Rail({ disabled, rows, sel, collections, firstRepos, icons, wide
       )}
       {ms && (
         <Pop label={S.milestones} className="rx-fly rx-msp" anchor={anchors.current.get('ms') ?? null} onClose={() => setMs(false)}>
-          <h4><span className="rx-fh"><Flag16Regular aria-hidden />{S.milestones}</span></h4>
+          <h4><span className="rx-fh"><Flag20Regular aria-hidden />{S.milestones}</span></h4>
           <MilestoneRow on={sel.milestones.includes(LATEST)} label={`⭐ ${S.latest}`} title={[S.latestTip, ...latestTip(rows), S.latestNone].join('\n')} count={latestCount(rows, sel)} onClick={() => onMilestones(toggle(sel.milestones, LATEST))} />
           {milestoneMenu(chips).map((m) => (
             <MilestoneRow key={m.key} on={sel.milestones.includes(m.key)} zero={m.count === 0 && !sel.milestones.includes(m.key)} count={m.count}

@@ -32,7 +32,7 @@ const show = async (r = rig(), o: { open?: boolean; search?: string } = {}) => {
   await screen.findAllByRole('region');
   return { ...r, ui };
 };
-const rowOf = (repo: string) => screen.getByText(repo, { selector: '.rx-m' }).closest('.rx-row') as HTMLElement;
+const rowOf = (repo: string) => screen.getByText(repo, { selector: '.rx-m' }).closest('.rx-srow') as HTMLElement;
 const menu = async (user: User, name: string, item: string | RegExp, role = 'menuitem') => { await user.click(screen.getAllByRole('button', { name: `More for ${name}` })[0]!); await user.click(await screen.findByRole(role, { name: item })); };
 
 beforeEach(() => { localStorage.clear(); done.mockClear(); });
@@ -149,7 +149,7 @@ describe('repos', () => {
     await menu(user, 'acme/app', 'Focus', 'menuitemcheckbox');
     await user.keyboard('{Escape}');
     expect(r.puts.at(-1)).toEqual({ 'queue.focus': 'acme/app' });
-    expect(within(rowOf('acme/app')).getByText('Focus', { selector: '.rx-tag' })).toBeInTheDocument();
+    expect(within(rowOf('acme/app')).getByText('Focus', { selector: '.rx-stag' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: /Ignore/ })).toBeNull();
   });

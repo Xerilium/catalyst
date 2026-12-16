@@ -5,10 +5,9 @@ import { createContext, useContext, useEffect, useState, type MouseEvent, type R
 import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, isNeedsMe, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Button, ChevronRight16Regular, Link, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
-import { TYPE_EMOJI } from './emoji';
 import { codeParts, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
-import { RepoIcon } from './icons';
+import { RepoIcon, TypeIcon } from './icons';
 import { S, actionName, actionText, actionWord, etaText, groupTitle, sinceText, t, typeName } from './strings';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
@@ -107,7 +106,8 @@ function Text({ value }: { value: string }) {
 const Kv = ({ label, children }: { label: string; children: ReactNode }) => <div className="rx-kv"><span className="rx-k">{label}</span><div className="rx-v">{children}</div></div>;
 
 /**
- * The text behind a row: a grid of label and value, in the order of the spec.
+ * The text behind a row: sub-rows of label and value, nested under the row, in the order of the spec.
+ * @req FR:reactor/board-page/details.groups
  * @req FR:reactor/board-page/details.content
  * @req FR:reactor/board-page/details.grid
  * @req FR:reactor/board-page/details.label
@@ -133,6 +133,9 @@ function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; no
       {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : S.dWhy}><Text value={why} /></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
       {status.length > 0 && <Kv label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
+      {d.milestone && <Kv label={S.dMilestone}>{d.milestone.name}{d.milestone.dueOn ? ` · ${t('dDue', { date: d.milestone.dueOn.slice(0, 10) })}` : ''}</Kv>}
+      {(d.lines !== undefined || d.xeLines !== undefined) && <Kv label={S.dSize}>{[d.lines !== undefined && t('ln', { n: d.lines }), d.xeLines !== undefined && t('xe', { n: d.xeLines })].filter(Boolean).join(' · ')}</Kv>}
+      {d.updatedAt && <Kv label={S.dUpdated}>{t('dAgo', { age: age(now, d.updatedAt) })}</Kv>}
     </div></div>
   );
 }
@@ -276,11 +279,11 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
         <span data-cell="chevron">{more && <Button size="small" appearance="transparent" className="rx-chev" data-open={expanded || undefined} aria-label={S.toggle} title={S.details} aria-expanded={expanded} aria-controls={detailId(row)} icon={<ChevronRight16Regular />} onClick={onToggle} />}</span>
         <span data-cell="repo" role="img" aria-label={repo} title={repo}><RepoIcon value={emojiOf(row)} /></span>
         <span data-cell="number"><Link href={row.url} data-viewed={viewed} {...linkOpen(row.url, open)}>{row.number}</Link></span>
-        <span data-cell="type" role={type ? 'img' : undefined} aria-label={type ? typeName(type) : undefined} title={type ? typeName(type) : undefined}>{type ? TYPE_EMOJI[type] : ''}</span>
+        <span data-cell="type" role={type ? 'img' : undefined} aria-label={type ? typeName(type) : undefined} title={type ? typeName(type) : undefined}>{type ? <TypeIcon type={type} /> : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
         <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
-        <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} />{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}</span>
-        <span data-cell="action">{select && <ActionMenu {...select} />}</span>
+        <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} />}</span>
       </div>
       {comment && <CommentArea {...comment} autoFocus={comment.focus} />}
       {more && expanded && <Details row={row} group={group} now={now} saved={saved} />}

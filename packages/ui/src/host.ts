@@ -14,6 +14,9 @@ export type ShellCommand = 'settings' | 'scope' | 'shortcuts' | 'refresh' | 'nav
 /** The repo rules the Settings window reads and saves, as the policy route answers them. */
 export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; collection: string; excluded: boolean }[] }
 
+/** Where the sign-in token comes from, as the account route answers it. The token is never part of it. @req FR:reactor/github-connection/auth.account */
+export interface AccountView { source: 'GITHUB_TOKEN' | 'gh' | null; picked: 'auto' | 'GITHUB_TOKEN' | 'gh'; order: ('GITHUB_TOKEN' | 'gh')[]; sources: { id: 'GITHUB_TOKEN' | 'gh'; label: string; has: boolean }[] }
+
 /** What the page asks of the host. Nothing here merges, approves, or closes a PR. */
 export type QueueAction = { type: 'refresh' } | { type: 'run'; /** The `approve` and `autopilot` keys the owner confirmed. */ confirm?: string[] };
 
@@ -70,6 +73,8 @@ export interface QueueHost {
   about?(): void;
   /** Without an argument, reads the repo rules; with one, saves those `queue.*` keys and answers the new rules. @req FR:reactor/board-page/settings.input */
   policy?(next?: Record<string, string>): Promise<PolicyView>;
+  /** Without an argument, reads where the sign-in comes from; with a source, reads from it and answers the new view. @req FR:reactor/board-page/settings.account */
+  account?(pick?: AccountView['picked']): Promise<AccountView>;
   /** Up to 20 `owner/repo` names on GitHub that match the text. */
   searchRepos?(q: string): Promise<string[]>;
 }

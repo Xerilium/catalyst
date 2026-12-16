@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { Banner, PageState, PrAction, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 
 /** What the page asks the host to do. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
@@ -73,6 +73,11 @@ export function httpHost(): ReactorHost {
       const res = await fetch('/api/policy', next ? { method: 'PUT', body: JSON.stringify(next) } : undefined);
       if (!res.ok) await fail(res);
       return (await res.json()) as PolicyView;
+    },
+    async account(pick) {
+      const res = await fetch('/api/account', pick ? { method: 'PUT', body: JSON.stringify({ source: pick }) } : undefined);
+      if (!res.ok) await fail(res);
+      return (await res.json()) as AccountView;
     },
     searchRepos: (q) => names(`/api/policy/search?q=${encodeURIComponent(q)}`),
     focusRepos: () => focus,

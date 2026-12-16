@@ -16,6 +16,7 @@ import { CATALYST_VERSION } from '../src/version';
 import { aboutOptions, HELP_LINKS, menuTemplate, OVERLAY_HEIGHT, overlayColors, parseCommand, windowOptions, type ShellCommand } from './chrome';
 import { confirmOptions, parseTheme } from './bridge';
 import { parseWindowState, placeWindow, type WindowState } from './windowstate';
+import { createAccount } from '../src/host/account';
 import { createPolicy } from '../src/host/policy';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
@@ -112,7 +113,7 @@ async function open() {
   const actions = hostActions(__dirname);
   const store = hostStore(__dirname, process.env, actions);
   const policy = createPolicy({ appDir: __dirname, env: process.env, store });
-  const host = await startHost({ store, extras: { actions, policy, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
+  const host = await startHost({ store, extras: { actions, policy, account: createAccount({ env: process.env, store }), stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
