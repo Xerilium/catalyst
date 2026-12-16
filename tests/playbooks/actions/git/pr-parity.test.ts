@@ -203,7 +203,7 @@ describe('github-pr-get: skip checks', () => {
 
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.config
   // @req FR:playbook-actions-git/github-pr-get.@json
-  it('leaves out a check named in pull-requests.reconcile.skip-checks on the base branch', async () => {
+  it('leaves out a check named in pullRequests.reconcile.skipChecks on the base branch', async () => {
     github({ views: [failing], config: JSON.stringify({ 'pull-requests': { reconcile: { 'skip-checks': ['flaky'] }, merge: { checks: 'remote' } } }) });
     expect((await read()).checksFailed).toBe(false);
     expect(calls().some((c) => c.includes('contents/.xe/config/catalyst.json?ref=main'))).toBe(true);

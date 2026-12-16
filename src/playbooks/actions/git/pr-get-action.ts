@@ -103,7 +103,7 @@ export const OWN_CHECK_RUNS = ['Threads resolved', 'Codeowner approved'];
 /** The one check a PR has in local CI mode */
 export const LOCAL_CI_CHECK = 'Local CI';
 
-/** Settings under `pull-requests` in the Catalyst config that reading a PR needs */
+/** Settings under `pullRequests` in the Catalyst config that reading a PR needs */
 interface ReconcileSettings {
   longLived: string[];
   skipChecks: string[];
@@ -123,9 +123,9 @@ export function reconcileSettings(text: string | undefined): ReconcileSettings {
   try {
     const config = createConfig(text);
     return {
-      longLived: strings(config['pull-requests']['long-lived-branches']),
-      skipChecks: strings(config['pull-requests'].reconcile['skip-checks']),
-      checks: checkSource(config['pull-requests'].merge.checks),
+      longLived: strings(config.pullRequests.longLivedBranches),
+      skipChecks: strings(config.pullRequests.reconcile.skipChecks),
+      checks: checkSource(config.pullRequests.merge.checks),
     };
   } catch {
     return { longLived: [], skipChecks: [], checks: checkSource(undefined) };
