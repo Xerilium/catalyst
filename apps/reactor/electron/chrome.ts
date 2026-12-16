@@ -8,7 +8,15 @@ import { DEFAULT_SIZE, MIN_SIZE } from './windowstate';
 export const COMMANDS = ['settings', 'scope', 'shortcuts', 'refresh'] as const;
 export type BoardCommand = (typeof COMMANDS)[number];
 /** The commands a menu item sends: the page commands, plus two the shell handles itself. */
-export type ShellCommand = BoardCommand | 'about' | 'toggle-pane';
+export type ShellCommand = BoardCommand | 'about' | 'toggle-pane' | HelpCommand;
+export type HelpCommand = keyof typeof HELP_LINKS;
+
+/** The Help menu links; the shell opens each in the default browser. @req FR:reactor/app/native.menu.help.links */
+export const HELP_LINKS = {
+  'help-github': 'https://github.com/Xerilium/catalyst',
+  'help-docs': 'https://github.com/Xerilium/catalyst/tree/main/apps/reactor',
+  'help-issues': 'https://github.com/Xerilium/catalyst/issues',
+} as const;
 
 /** A page command, or null for anything else. */
 export const parseCommand = (c: unknown): BoardCommand | null => ((COMMANDS as readonly unknown[]).includes(c) ? (c as BoardCommand) : null);
@@ -60,7 +68,9 @@ export const aboutOptions = (version: string) => ({ applicationName: 'Reactor', 
  * @req FR:reactor/app/native.menu.view
  * @req FR:reactor/app/native.menu.edit
  * @req FR:reactor/app/native.menu.view
- * @req FR:reactor/app/native.menu.tools
+ * @req FR:reactor/app/native.menu.devtools
+ * @req FR:reactor/app/native.menu.help.role
+ * @req FR:reactor/app/native.menu.help.links
  * @req FR:reactor/app/native.menu.help
  * @req FR:reactor/app/native.about
  * @req FR:reactor/board-page/settings.@page.keys
@@ -76,7 +86,7 @@ export function menuTemplate({ platform, packaged, run }: { platform: NodeJS.Pla
     {
       label: 'View',
       submenu: [
-        { role: 'reload' },
+        { role: 'reload', label: 'Reload' },
         send('Refresh queue', 'refresh', { accelerator: 'CmdOrCtrl+Shift+R' }),
         { type: 'separator' },
         // The page owns this key, so the menu shows it without taking it.
@@ -86,10 +96,11 @@ export function menuTemplate({ platform, packaged, run }: { platform: NodeJS.Pla
         { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' },
         { type: 'separator' },
         { role: 'togglefullscreen' },
-        ...(packaged ? [] : [{ type: 'separator' } as MenuItem, { role: 'toggleDevTools' } as MenuItem]),
+        { type: 'separator' },
+        { role: 'toggleDevTools', label: 'Toggle developer tools' },
       ],
     },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(mac ? [{ type: 'separator' } as MenuItem, { role: 'front' } as MenuItem] : [])] },
-    { label: 'Help', submenu: [send('Keyboard shortcuts', 'shortcuts')] },
+    { label: 'Help', role: 'help', submenu: [send('Keyboard shortcuts', 'shortcuts'), { type: 'separator' }, send('Reactor on GitHub', 'help-github'), send('Documentation', 'help-docs'), send('Report an issue', 'help-issues')] },
   ];
 }

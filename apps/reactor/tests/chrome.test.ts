@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { aboutOptions, COMMANDS, menuTemplate, overlayColors, parseCommand, windowOptions, type MenuItem } from '../electron/chrome';
+import { nameBundle } from '../electron/devname';
+import { aboutOptions, COMMANDS, HELP_LINKS, menuTemplate, overlayColors, parseCommand, windowOptions, type MenuItem } from '../electron/chrome';
 
 const labels = (items: MenuItem[]) => items.map((i) => i.label ?? i.role ?? i.type);
 const top = (platform: NodeJS.Platform, packaged = true) => menuTemplate({ platform, packaged, run: () => {} });
@@ -80,18 +81,32 @@ describe('menu', () => {
   /** @req FR:reactor/app/native.menu.view */
   it('offers the View items', () => {
     const view = top('linux').find((m) => m.label === 'View')!.submenu!;
-    expect(view.map((i) => i.label ?? i.role)).toEqual(expect.arrayContaining(['reload', 'Refresh queue', 'Toggle pane', 'Filter by Scope…', 'zoomIn', 'zoomOut', 'resetZoom', 'togglefullscreen']));
+    expect(view.map((i) => i.label ?? i.role)).toEqual(expect.arrayContaining(['Reload', 'Toggle developer tools', 'Refresh queue', 'Toggle pane', 'Filter by Scope…', 'zoomIn', 'zoomOut', 'resetZoom', 'togglefullscreen']));
     expect(find(top('linux'), 'Toggle pane')?.accelerator).toBe('CmdOrCtrl+\\');
   });
-  /** @req FR:reactor/app/native.menu.tools */
-  it('offers DevTools only when unpackaged', () => {
-    const has = (packaged: boolean) => top('linux', packaged).find((m) => m.label === 'View')!.submenu!.some((i) => i.role === 'toggleDevTools');
-    expect(has(false)).toBe(true);
-    expect(has(true)).toBe(false);
+  /** @req FR:reactor/app/native.menu.devtools */
+  it('offers Toggle developer tools in every build', () => {
+    for (const packaged of [false, true]) {
+      const item = top('linux', packaged).find((m) => m.label === 'View')!.submenu!.find((i) => i.role === 'toggleDevTools');
+      expect(item?.label).toBe('Toggle developer tools');
+    }
   });
   /** @req FR:reactor/app/native.menu.help */
   it('offers Keyboard shortcuts in Help', () => {
     expect(find(top('win32'), 'Keyboard shortcuts')).toBeDefined();
+  });
+  /** @req FR:reactor/app/native.menu.help.role */
+  it('uses the help role so macOS adds its search field', () => {
+    expect(top('darwin').find((m) => m.label === 'Help')?.role).toBe('help');
+  });
+  /** @req FR:reactor/app/native.menu.help.links */
+  it('offers the three help links as commands', () => {
+    const sent: string[] = [];
+    const t = menuTemplate({ platform: 'win32', packaged: true, run: (c) => sent.push(c) });
+    for (const l of ['Reactor on GitHub', 'Documentation', 'Report an issue']) find(t, l)!.click!();
+    expect(sent).toEqual(['help-github', 'help-docs', 'help-issues']);
+    expect(Object.keys(HELP_LINKS)).toEqual(['help-github', 'help-docs', 'help-issues']);
+    for (const u of Object.values(HELP_LINKS)) expect(u).toMatch(/^https:\/\/github\.com\/Xerilium\/catalyst/);
   });
   /** @req FR:reactor/app/native.menu */
   it('sends each custom item as a command through run', () => {
@@ -118,5 +133,20 @@ describe('commands and about', () => {
   /** @req FR:reactor/app/native.about.content */
   it('fills the About panel', () => {
     expect(aboutOptions('1.2.3')).toMatchObject({ applicationName: 'Reactor', applicationVersion: '1.2.3', credits: 'Catalyst', copyright: 'Made by Xerilium.' });
+  });
+});
+
+describe('dev bundle name', () => {
+  /** @req FR:reactor/app/host.name.dev */
+  it('sets the bundle name and display name to Reactor', () => {
+    const plist = '<dict><key>CFBundleName</key><string>Electron</string><key>CFBundleDisplayName</key><string>Electron</string></dict>';
+    const out = nameBundle(plist);
+    expect(out).toContain('<key>CFBundleName</key><string>Reactor</string>');
+    expect(out).toContain('<key>CFBundleDisplayName</key><string>Reactor</string>');
+    expect(nameBundle(out)).toBe(out);
+  });
+  /** @req FR:reactor/app/host.name.dev */
+  it('adds the display name when the plist has none', () => {
+    expect(nameBundle('<dict><key>CFBundleName</key><string>Electron</string></dict>')).toContain('<key>CFBundleDisplayName</key><string>Reactor</string>');
   });
 });

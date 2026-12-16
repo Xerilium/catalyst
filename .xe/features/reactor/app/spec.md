@@ -69,6 +69,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.navigate.popup** (P1): Window MUST deny every new window
 - ~~**FR:host.fonts**~~: [deprecated: FR:native.font]
 - **FR:host.name** (P2): Shell MUST name the app `Reactor` in the window title, the menu, the installer, and the launcher
+  - **FR:host.name.dev** (P2): Shell MUST name the app `Reactor` before it builds the menu, and the dev launcher MUST set the macOS bundle name, so the menu title reads `Reactor` and not `Electron`
 - **FR:host.csp** (P2): Host MUST serve the page with a content policy
   - **FR:host.csp.own** (P2): Policy MUST allow the host's own files
   - **FR:host.csp.fonts** (P2): Policy MUST allow `data:` fonts
@@ -92,9 +93,12 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
 - **FR:native.menu** (P1): Shell MUST set a native menu bar with App (macOS only), File, Edit, View, Window, and Help menus
   - **FR:native.menu.settings** (P1): Shell MUST open Settings in the main window from the `Settings…` item, bound to `CommandOrControl+,`, and open no second window
   - **FR:native.menu.edit** (P1): Edit menu MUST offer the standard cut, copy, paste, select all, undo, and redo roles
-  - **FR:native.menu.view** (P2): View menu MUST offer Reload, Refresh queue, Toggle pane, Filter by scope, Zoom in, Zoom out, Actual size, and full screen
-  - **FR:native.menu.tools** (P2): View menu MUST offer DevTools only in unpackaged builds
+  - **FR:native.menu.view** (P2): View menu MUST offer Reload, Toggle developer tools, Refresh queue, Toggle pane, Filter by scope, Zoom in, Zoom out, Actual size, and full screen
+  - ~~**FR:native.menu.tools**~~: [deprecated: FR:native.menu.devtools] View menu MUST offer DevTools only in unpackaged builds
+  - **FR:native.menu.devtools** (P2): View menu MUST offer `Toggle developer tools` in every build
   - **FR:native.menu.help** (P3): Help menu MUST offer Keyboard shortcuts, which opens the cheat sheet
+  - **FR:native.menu.help.role** (P2): Help menu MUST use the system `help` role, so macOS adds its menu search field
+  - **FR:native.menu.help.links** (P2): Help menu MUST offer `Reactor on GitHub`, `Documentation`, and `Report an issue`, each opening in the default browser
 - **FR:native.keys** (P1): Page MUST show `Cmd` on macOS and `Ctrl` on every other platform wherever it writes a shortcut
 - **FR:native.font** (P2): Shell MUST set all text in the platform system font through the Genesis family values
 - **FR:native.about** (P2): Shell MUST show the native About panel from the `About Reactor` item

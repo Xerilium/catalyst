@@ -12,12 +12,12 @@ import { shouldOffer, updateEnabled } from './update';
 import { allowedAgent, allowedExternal, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
 import { parsePaneCommand } from './pane';
 import { createPane } from './paneview';
-import { aboutOptions, menuTemplate, OVERLAY_HEIGHT, overlayColors, parseCommand, windowOptions, type ShellCommand } from './chrome';
+import { aboutOptions, HELP_LINKS, menuTemplate, OVERLAY_HEIGHT, overlayColors, parseCommand, windowOptions, type ShellCommand } from './chrome';
 import { confirmOptions, parseTheme } from './bridge';
 import { parseWindowState, placeWindow, type WindowState } from './windowstate';
 import { createPolicy } from '../src/host/policy';
 
-// An unpackaged run names itself Electron; the menu and About panel must read Reactor.
+// An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
 app.setName('Reactor');
 
 /** Origin of the one window; the bridge answers only to pages from it. */
@@ -154,6 +154,7 @@ function followTheme() {
  */
 function runCommand(command: ShellCommand) {
   if (command === 'about') return app.showAboutPanel();
+  if (command in HELP_LINKS) return void shell.openExternal(HELP_LINKS[command as keyof typeof HELP_LINKS]);
   if (!board || board.isDestroyed()) return;
   if (command === 'toggle-pane') {
     // The page owns Cmd/Ctrl+\, so the menu replays that key to it.
