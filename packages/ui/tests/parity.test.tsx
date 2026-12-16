@@ -208,6 +208,49 @@ describe('details', () => {
   });
 });
 
+const readFileSync_ = (f: string) => (require('node:fs') as typeof import('node:fs')).readFileSync(f, 'utf8');
+describe('design v3 rows', () => {
+  // @req FR:reactor/board-page/look.icon
+  it('draws the icon exactly as chosen: an emoji in color, a Fluent name as an icon, and a circle for an unknown name', async () => {
+    const { RepoIcon } = await import('../src/icons');
+    const { container } = render(<><RepoIcon value="⚙" /><RepoIcon value="fluent:Rocket" /><RepoIcon value="fluent:NoSuchIcon" /></>);
+    const [em, ok, bad] = [...container.children];
+    expect(em).toHaveTextContent('⚙');
+    expect(em).toHaveClass('rx-em');
+    expect(ok!.querySelector('svg')).not.toBeNull();
+    expect(bad!.querySelector('svg')).not.toBeNull();
+    expect(readFileSync_(`${__dirname}/../src/page.css`)).toMatch(/\.rx-em \{ font-variant-emoji: emoji;/);
+  });
+  const css = (require('node:fs') as typeof import('node:fs')).readFileSync(`${__dirname}/../src/page.css`, 'utf8');
+  const open = async (r: ReturnType<typeof rig>, n: number) => { await userEvent.setup().click(within(rowOf(n)).getByRole('button', { name: 'Toggle details' })); return rowOf(n); };
+  // @req FR:reactor/board-page/open.rows.layout
+  it('puts the chips and the actions in fixed right-aligned regions of one grid', async () => {
+    await show(rig({ rows: [mk(1, 'approval', { agent: 'claude://s/1', lines: 4 })] }));
+    const cells = [...rowOf(1).querySelectorAll('.rx-rl > [data-cell]')].map((c) => c.getAttribute('data-cell'));
+    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'extras', 'action']);
+    expect(css).toMatch(/\[data-cell=action\] \{ display: flex; align-items: center; justify-content: flex-end/);
+  });
+  // @req FR:reactor/board-page/details.groups
+  it('lists the milestone, the size, and the update age as sub-rows of the details', async () => {
+    const r = await show(rig({ rows: [mk(1, 'decision', { context: 'Ctx', milestone: { name: 'v1', dueOn: '2027-01-02T00:00:00Z' }, lines: 9, xeLines: 2, updatedAt: new Date(NOW - 3600_000).toISOString() })] }));
+    const li = await open(r, 1);
+    const kv = [...li.querySelectorAll('.rx-kv')].map((e) => [e.querySelector('.rx-k')!.textContent, e.querySelector('.rx-v')!.textContent]);
+    expect(kv).toEqual([['Context', 'Ctx'], ['Milestone', 'v1 · due 2027-01-02'], ['Size', '9 ln · .xe 2'], ['Updated', '1h ago']]);
+  });
+  // @req FR:reactor/board-page/open.groups.pad
+  it('puts 16px of space above the first group', () => {
+    expect(css).toMatch(/\.rx-groups \{ padding-top: var\(--gen-space-l\); \}/);
+  });
+  // @req FR:reactor/board-page/open.rows.extras.draft
+  // @req FR:reactor/board-page/details.label
+  it('shows a Draft chip and labels the reason Waiting on in Waiting on others', async () => {
+    const r = await show(rig({ rows: [mk(1, 'waiting', { draft: true, why: 'Review by sam' })], state: { open: { waiting: true } } }));
+    expect(within(rowOf(1)).getByText('Draft', { selector: '.rx-tag' })).toBeInTheDocument();
+    const li = await open(r, 1);
+    expect(li.querySelector('.rx-k')).toHaveTextContent('Waiting on');
+  });
+});
+
 describe('filters', () => {
   const rows = [mk(1, 'approval'), mk(2, 'paused'), mk(3, 'autopilot'), mk(4, 'sweep'), mk(5, 'waiting')];
   /**
@@ -554,7 +597,7 @@ describe('keys', () => {
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
-    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) 200px 112px;/);
+    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) clamp\(96px, 24cqw, 200px\) 112px;/);
     expect(css).toMatch(/rotate\(90deg\)/);
     expect(css).toMatch(/\.rx-tile\[data-zero\] \{ color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px/);

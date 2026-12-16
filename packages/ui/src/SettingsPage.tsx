@@ -4,14 +4,13 @@
  * and every change reaches the board through the policy file.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Desktop16Regular, Dismiss16Regular, ErrorCircle16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, ToggleButton, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
+import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Desktop16Regular, Dismiss16Regular, ErrorCircle16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, Checkmark16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { PolicyView, QueueHost } from './host';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
-import { ReactorMark } from './mark';
-import glowTop from './assets/about-wave-top.png';
-import glowBottom from './assets/about-wave-bottom.png';
+import { AccountCard } from './AccountCard';
+import { ReactorMark, Ribbons } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { S, t } from './strings';
 import { readTheme, saveTheme, type Theme } from './theme';
@@ -107,10 +106,10 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
       <div className="rx-sc">
         <h2 className="rx-st">{S.settingsTitle}</h2>
         <p className="rx-hint">{S.sSettingsHint}<span className="rx-saved" role="status">{toast ? ` ${S.sSaved}` : ''}</span></p>
-        {user && <p className="rx-hint">{t('sSignedIn', { user })}</p>}
         {error && <MessageBar intent="error" className="rx-serr" role="alert"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
         {!view ? <p className="rx-note" role="status">{error ? '' : S.sLoading}</p> : (
           <>
+            <AccountCard host={host} user={user} onDone={() => done.current()} />
             {none && (
               <>
                 <Label>{S.sFirstLabel}</Label>
@@ -157,14 +156,18 @@ function Label({ children, aside }: { children: string; aside?: React.ReactNode 
 }
 
 /**
- * The Theme choice: three icon buttons, each with a name and a tip, with no container around them.
+ * The Theme choice: a segmented control; the selected segment is filled with the accent and shows a check.
  * @req FR:reactor/board-page/settings.appearance
  */
 function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => void }) {
   const items = [['system', S.sThemeSystem, <Desktop16Regular key="s" />], ['light', S.sThemeLight, <WeatherSunny16Regular key="l" />], ['dark', S.sThemeDark, <WeatherMoon16Regular key="d" />]] as const;
   return (
-    <div className="rx-seg" role="group" aria-label={S.sTheme}>
-      {items.map(([m, label, icon]) => <ToggleButton key={m} size="small" icon={icon} checked={theme === m} aria-label={label} title={label} onClick={() => onPick(m)} />)}
+    <div className="rx-segc" role="group" aria-label={S.sTheme}>
+      {items.map(([m, label, icon]) => (
+        <button key={m} type="button" className="rx-segb" aria-pressed={theme === m} aria-label={label} title={label} onClick={() => onPick(m)}>
+          {theme === m ? <Checkmark16Regular aria-hidden /> : icon}<span>{label}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -183,8 +186,7 @@ function About({ host }: { host: SettingsHost }) {
   return (
     <section className="rx-about" aria-label={S.sAboutTitle}>
       <div className="rx-acard">
-        <img className="rx-aglow rx-aglow-top" src={glowTop} alt="" aria-hidden draggable={false} />
-        <img className="rx-aglow rx-aglow-bottom" src={glowBottom} alt="" aria-hidden draggable={false} />
+        <Ribbons />
         <div className="rx-lockup">
           <ReactorMark className="rx-mark" />
           <div className="rx-lt">
@@ -290,7 +292,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
         <Editable className="rx-pn" value={block.name} label={t('sCollectionName', { name: block.name })} buttonLabel={t('sCollectionRename', { name: block.name })} startKey={nameKey + editing}
           onCommit={(to) => { onEdited(); void save(renameCollection(v, block.name, to), t('sToastRenameCollection', { name: block.name, to })); }} />
         <span className="rx-m">{t('sRepoCount', { n: block.repos.length })}</span>
-        <span className="rx-grow rx-strip" aria-hidden>{strip.map((x) => <RepoIcon key={x.repo} value={x.icon} className={x.off ? 'rx-off' : undefined} />)}</span>
+        <span className="rx-grow rx-strip" aria-hidden>{strip.map((x) => <span key={x.repo} className="rx-sc1" data-off={x.off || undefined}><RepoIcon value={x.icon} /></span>)}</span>
         <Tri state={state} label={t('sShowOnBoard', { name: block.name })} onClick={() => void save(setIncludedMany(v, block.repos.map((l) => l.repo), state !== 'on'), t(state === 'on' ? 'sToastHidden' : 'sToastShown', { name: block.name }))} />
         <Menu>
           <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: block.name })} /></MenuTrigger>

@@ -110,6 +110,11 @@ function Pop({ label, className, onClose, anchor, children }: { label: string; c
  * @req FR:reactor/board-page/filter.scope.space
  * @req FR:reactor/board-page/filter.scope.tile
  * @req FR:reactor/board-page/filter.scope.tip
+ * @req FR:reactor/board-page/filter.scope.state
+ * @req FR:reactor/board-page/filter.needs
+ * @req FR:reactor/board-page/filter.needs.tip
+ * @req FR:reactor/board-page/filter.needs.state
+ * @req FR:reactor/board-page/settings.gear
  * @req FR:reactor/board-page/filter.scope.milestones.label
  * @req FR:reactor/board-page/filter.repo
  * @req FR:reactor/board-page/filter.repo.group

@@ -68,7 +68,8 @@ describe('values', () => {
   });
   // @req FR:reactor/board-page/look.values.none
   it('inlines no color in the page code', () => {
-    for (const [f, s] of sources.filter(([n]) => /\.tsx?$/.test(n))) expect(s, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\brgba?\(/);
+    // The logo keeps fixed brand colors in literal stops. @req FR:reactor/board-page/settings.about.logo
+    for (const [f, s] of sources.filter(([n]) => /\.tsx?$/.test(n) && n !== 'mark.tsx')) expect(s, f).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\brgba?\(/);
   });
   // @req FR:reactor/board-page/look.values.known
   it('uses only --gen- names that Genesis declares, in the page and the mockup', () => {

@@ -61,11 +61,23 @@
 .rx-toast > div { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--gen-space-s); padding: 8px 8px 8px 14px; border-radius: var(--gen-radius-m); background: var(--gen-color-text-primary); color: var(--gen-color-surface-1); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); box-shadow: var(--gen-elevation-shadow16); animation: rx-rise var(--gen-duration-normal) var(--gen-ease-deliberate); }
 .rx-toast .fui-Button { color: inherit; font-weight: var(--gen-type-weight-semibold); text-decoration: underline; min-width: 0; }
 @keyframes rx-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-}
 
-/* The header strip: each emoji in its own cell, spaced by a token. */
-.rx-strip { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-s); margin-inline-end: var(--gen-space-m); white-space: nowrap; overflow: hidden; color: var(--gen-color-text-secondary); }
-.rx-strip .rx-off { opacity: .5; }
+/* The header strip: the repo icons overlap by 4px, each on a ring of the surface color, right-aligned before the switch. @req FR:reactor/board-page/settings.structure.strip */
+.rx-strip { display: inline-flex; align-items: center; justify-content: flex-end; margin-inline-end: var(--gen-space-m); padding-inline-start: 4px; white-space: nowrap; overflow: hidden; }
+.rx-sc1 { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-inline-start: -4px; border-radius: 50%; background: var(--gen-color-surface-2); box-shadow: 0 0 0 3px var(--gen-color-surface-1); font-size: 14px; color: var(--gen-color-text-secondary); }
+.rx-sc1 .rx-fi svg { width: 16px; height: 16px; }
+.rx-sc1[data-off] { opacity: .5; }
+/* The Account card. @req FR:reactor/board-page/settings.account */
+.rx-who { min-height: 64px; gap: var(--gen-space-m); }
+.rx-av { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); font-weight: var(--gen-type-weight-semibold); }
+.rx-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rx-wn { font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-via { padding: 2px 10px; border-radius: var(--gen-radius-pill); background: var(--gen-color-surface-2); border: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-caption1-size); font-family: var(--gen-type-code-family); }
+.rx-via[data-none] { color: var(--gen-color-status-error-fg); }
+.rx-ord { display: block; }
+.rx-srcrow .fui-Select { min-width: 180px; }
+.rx-acts2 { gap: var(--gen-space-s); flex-wrap: wrap; }
+.rx-fine { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); }
 /* A repo row has columns that line up across the rows of a collection: icon, name, owner/repo, open count, switch, menu. */
 .rx-kids > .rx-srow { padding-inline-start: calc(var(--gen-space-m) + var(--gen-space-xxl) + var(--gen-space-s)); }
 .rx-rr { display: grid; grid-template-columns: 28px minmax(120px, 1.2fr) minmax(0, 1.5fr) 72px 40px 32px; column-gap: var(--gen-space-s); align-items: center; }
@@ -89,8 +101,11 @@
 .rx-err { display: inline-flex; align-items: center; gap: var(--gen-space-xs); margin-top: var(--gen-space-xs); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-status-error-fg); }
 .rx-ent .rx-err { margin-top: 0; }
 .rx-bad.fui-Input, .rx-bad .fui-Input { border-color: var(--gen-color-status-error-border); }
-/* Theme: three icon buttons with a token gap. */
-.rx-seg { display: inline-flex; gap: var(--gen-space-s); }
+/* Theme: a segmented control. The selected segment is filled with the accent and shows a check. @req FR:reactor/board-page/settings.appearance */
+.rx-segc { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); border: 1px solid var(--gen-color-surface-stroke); }
+.rx-segb { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-m); border: 0; border-radius: var(--gen-radius-s); background: transparent; color: var(--gen-color-text-secondary); font: inherit; font-size: var(--gen-type-caption1-size); cursor: pointer; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), color var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-segb:hover { background: var(--rx-hov, transparent); color: var(--gen-color-text-primary); }
+.rx-segb[aria-pressed=true] { background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); font-weight: var(--gen-type-weight-semibold); }
 /* The icon picker: a layer over the page, so no card clips it. Cells keep their whole focus ring. */
 .rx-picker { position: fixed; z-index: 50; display: flex; flex-direction: column; box-sizing: border-box; background: var(--gen-color-surface-raised); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); box-shadow: var(--gen-elevation-shadow16); padding: var(--gen-space-m); gap: var(--gen-space-s); }
 .rx-picker .fui-Input { width: 100%; }
