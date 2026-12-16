@@ -596,33 +596,48 @@ describe('about', () => {
    * @req FR:reactor/board-page/settings.about
    * @req FR:reactor/board-page/settings.about.mark
    */
-  it('has no label and no card, and shows an SVG mark beside Catalyst over Reactor', async () => {
-    await show();
+  it('has no section label, and shows a gradient SVG mark beside CATALYST over Reactor and the version', async () => {
+    await show(rig(START, { version: '1.4.0' }));
     const block = screen.getByRole('region', { name: 'About Reactor' });
     expect(screen.queryByRole('heading', { name: 'About' })).toBeNull();
-    expect(block).not.toHaveClass('rx-card');
     const lockup = block.querySelector('.rx-lockup')!;
     expect(lockup.firstElementChild!.tagName.toLowerCase()).toBe('svg');
     expect(lockup.querySelector('svg ellipse')).not.toBeNull();
-    expect([...lockup.querySelectorAll('.rx-lt p')].map((e) => e.textContent)).toEqual(['Catalyst', 'Reactor']);
+    expect(lockup.querySelector('svg linearGradient')).not.toBeNull();
+    expect([...lockup.querySelectorAll('.rx-lt p')].map((e) => e.textContent)).toEqual(['Catalyst', 'Reactor', 'v1.4.0']);
     expect(block).not.toHaveTextContent('⚛');
   });
   /** @req FR:reactor/board-page/settings.about */
-  it('names the product, the suite, the author, the version, and the links, and no file', async () => {
+  it('shows the headline, the line, the year and owner, the version, and the links, and no file', async () => {
     const user = userEvent.setup();
     const r = await show(rig(START, { version: '1.2.3' }));
     const card = screen.getByRole('region', { name: 'About Reactor' });
-    expect(within(card).getByText('Reactor')).toBeInTheDocument();
-    expect(within(card).getByText('Your pull requests, in one place.')).toBeInTheDocument();
-    expect(within(card).getByText('Part of Catalyst')).toBeInTheDocument();
-    expect(within(card).getByText('Made by Xerilium')).toBeInTheDocument();
-    expect(within(card).getByText('Version 1.2.3')).toBeInTheDocument();
+    expect(within(card).getByText('Development in perpetual motion.')).toBeInTheDocument();
+    expect(within(card).getByText('Autonomous engineering orchestration across your entire repository ecosystem.')).toBeInTheDocument();
+    expect(within(card).getByText(`© ${new Date().getFullYear()} Xerilium LLC`)).toBeInTheDocument();
+    expect(within(card).getByText('v1.2.3')).toBeInTheDocument();
     expect(card).not.toHaveTextContent(/json|policy/i);
     await user.click(within(card).getByRole('button', { name: 'Report an issue' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/Xerilium/catalyst/issues', { external: true });
   });
-  it('shows no version line when the shell has none', async () => {
+  it('shows no version when the shell has none', async () => {
     await show();
-    expect(screen.queryByText(/^Version /)).toBeNull();
+    expect(screen.queryByText(/^v\d/)).toBeNull();
+  });
+  /**
+   * @req FR:reactor/board-page/settings.about.align
+   * @req FR:reactor/board-page/settings.about.theme
+   */
+  it('left-aligns every About text on one edge and keeps the card dark in both themes', async () => {
+    await show(rig(START, { version: '1.4.0' }));
+    const card = screen.getByRole('region', { name: 'About Reactor' });
+    const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/about.css'), 'utf8') as string;
+    const rules = (sel: string) => css.split('}').filter((b) => b.replace(/\/\*[^]*?\*\//g, '').trim().startsWith(sel + ' {')).map((b) => b.slice(b.indexOf('{') + 1)).join(' ');
+    expect(rules('.rx-about')).toMatch(/align-items: *flex-start/);
+    expect(rules('.rx-about')).toMatch(/text-align: *start/);
+    for (const c of ['.rx-about', '.rx-lt', '.rx-abar', '.rx-ahead', '.rx-atag', '.rx-acopy', '.rx-alinks']) expect(rules(c)).not.toMatch(/text-align: *(center|right|end)|justify-content: *(center|flex-end)|margin-inline: *auto/);
+    for (const c of ['.rx-ahead', '.rx-atag', '.rx-acopy', '.rx-abar', '.rx-alinks']) expect(card.querySelector(c)).not.toBeNull();
+    expect(rules('.rx-about')).toMatch(/color-scheme: *dark/);
+    expect(rules('.rx-about')).toMatch(/background:/);
   });
 });

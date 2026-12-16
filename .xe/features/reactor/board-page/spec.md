@@ -501,8 +501,10 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.live.toast** (P2): Page MUST state the effect of each change in a status line for 8 seconds
   - **FR:settings.live.undo** (P2): Page MUST restore the whole earlier policy when the owner picks Undo in that line
 - ~~**FR:settings.path**~~: [deprecated: FR:settings.about] Page MUST show the path of the policy file it writes
-- **FR:settings.about** (P2): Page MUST end with an About block with no label and no card: the Reactor mark at the left of `Catalyst` over `Reactor`, then one line of purpose, the version, `Made by Xerilium`, `Part of Catalyst`, and links to GitHub, the docs, and Report an issue; the block names no file
-  - **FR:settings.about.mark** (P2): Page MUST draw the mark as an SVG of braces around an atom in `currentColor`, not as an emoji
+- **FR:settings.about** (P2): Page MUST end with an About block with no section label: a dark rounded card with a cyan-to-violet gradient border and soft glow waves, holding the lockup (the Reactor mark at the left of `CATALYST` over `Reactor` and the version as `v1.4.0`), a short gradient accent bar, the headline `Development in perpetual motion.`, the line `Autonomous engineering orchestration across your entire repository ecosystem.`, `© {year} Xerilium LLC`, and links to GitHub, the docs, and Report an issue; the block names no file
+  - **FR:settings.about.mark** (P2): Page MUST draw the mark as an SVG of braces around an atom with an orbit ring, filled with a cyan-to-violet gradient, not as an emoji
+  - **FR:settings.about.align** (P2): Page MUST left-align all About text on one shared left edge, the left edge of the mark: the lockup text, accent bar, headline, line, copyright, and links; no About text is centered or right-aligned
+  - **FR:settings.about.theme** (P3): Page MUST keep the About card dark in both themes
 - **FR:settings.busy** (P2): Page MUST disable Refresh, Run, the pane toggle, and the rail while Settings shows, and keep the search box, which filters Settings
 - **FR:settings.first** (P2): Page MUST offer `Add an owner` and `Add a repo` buttons when the policy names no owner
 - **FR:settings.keys** (P3): `Esc` MUST close the icon picker and the add panel, and close Settings when neither is open
@@ -514,7 +516,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.region** (P1): Page MUST render inside a Genesis theme region
   - **FR:look.region.theme** (P1): Page MUST follow the `ui.theme` setting, with `auto` as the default
 - **FR:look.values** (P1): Page MUST take every color, font, space, radius, and motion value from the Genesis `--gen-` values
-  - **FR:look.values.none** (P1): Page MUST NOT declare a color or font family of its own; the shell sets the families through Genesis values
+  - **FR:look.values.none** (P1): Page MUST NOT declare a color or font family of its own; the shell sets the families through Genesis values; the About card is the one exception, with its own brand gradients in `about.css`
   - **FR:look.values.known** (P2): Page MUST use only `--gen-` names that Genesis declares
 - **FR:look.controls** (P1): Page MUST build its buttons, links, and banners from Fluent UI components
 - **FR:look.words** (P2): Page MUST read every word from the active Genesis i18n catalog, with English as the base

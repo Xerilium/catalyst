@@ -13,6 +13,7 @@ import { ReactorMark } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { S, t } from './strings';
 import './settings.css';
+import './about.css';
 
 type Show = 'all' | 'included' | 'excluded' | 'focus';
 const SHOWS: [Show, 'sShowAll' | 'sShowIncluded' | 'sShowExcluded' | 'sShowFocus'][] = [['all', 'sShowAll'], ['included', 'sShowIncluded'], ['excluded', 'sShowExcluded'], ['focus', 'sShowFocus']];
@@ -171,24 +172,40 @@ function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => vo
 }
 
 /**
- * The About block: the mark and the name, who makes it, the suite it belongs to, the version, and the links. It has no label and names no file.
+ * The About block: a dark card with the lockup, an accent bar, the headline, the line, the copyright, and the links, all on one left edge. It has no section label and names no file.
  * @req FR:reactor/board-page/settings.about
  * @req FR:reactor/board-page/settings.about.mark
+ * @req FR:reactor/board-page/settings.about.align
+ * @req FR:reactor/board-page/settings.about.theme
  */
 function About({ host }: { host: SettingsHost }) {
   return (
-    <>
-      <section className="rx-about" aria-label={S.sAboutTitle}>
-        <div className="rx-lockup">
-          <ReactorMark className="rx-mark" />
-          <div className="rx-lt"><p className="rx-asuite">{S.sAboutSuiteName}</p><p className="rx-aname">{S.title}</p></div>
+    <section className="rx-about" aria-label={S.sAboutTitle}>
+      <div className="rx-aglow" aria-hidden>
+        <svg viewBox="0 0 600 300" preserveAspectRatio="none" fill="none">
+          <defs>
+            <linearGradient id="rx-gw" x1="0" x2="1"><stop offset="0" className="rx-ga" stopOpacity="0" /><stop offset=".5" className="rx-gb" /><stop offset="1" className="rx-gc" /></linearGradient>
+            <filter id="rx-gb" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="3" /></filter>
+          </defs>
+          <path d="M120 300 C240 230 330 215 400 250 C470 285 540 240 600 170" stroke="url(#rx-gw)" strokeWidth="5" filter="url(#rx-gb)" />
+          <path d="M120 300 C240 230 330 215 400 250 C470 285 540 240 600 170" stroke="url(#rx-gw)" strokeWidth="1.2" />
+          <path d="M330 55 C400 20 470 30 520 50 C560 65 580 45 600 5" stroke="url(#rx-gw)" strokeWidth="1.2" opacity=".7" />
+        </svg>
+      </div>
+      <div className="rx-lockup">
+        <ReactorMark className="rx-mark" />
+        <div className="rx-lt">
+          <p className="rx-asuite">{S.sAboutSuiteName}</p>
+          <p className="rx-aname">{S.title}</p>
+          {host.version && <p className="rx-aver">{t('sAboutVersion', { version: host.version })}</p>}
         </div>
-        <p className="rx-atag">{S.sAboutTagline}</p>
-        <p className="rx-m rx-abrand"><span>{S.sAboutSuite}</span><span aria-hidden>·</span><span>{S.sAboutBy}</span></p>
-        {host.version && <p className="rx-m">{t('sAboutVersion', { version: host.version })}</p>}
-        <div className="rx-alinks">{LINKS.map(([k, url]) => <Button key={k} size="small" appearance="subtle" onClick={() => host.open(url, { external: true })}>{S[k]}</Button>)}</div>
-      </section>
-    </>
+      </div>
+      <i className="rx-abar" aria-hidden />
+      <p className="rx-ahead">{S.sAboutHeadline}</p>
+      <p className="rx-atag">{S.sAboutTagline}</p>
+      <p className="rx-acopy">{t('sAboutCopyright', { year: String(new Date().getFullYear()) })}</p>
+      <div className="rx-alinks">{LINKS.map(([k, url]) => <Button key={k} size="small" appearance="subtle" onClick={() => host.open(url, { external: true })}>{S[k]}</Button>)}</div>
+    </section>
   );
 }
 

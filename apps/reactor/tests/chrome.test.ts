@@ -149,7 +149,8 @@ describe('commands and about', () => {
   });
   /** @req FR:reactor/app/native.about.content */
   it('fills the About panel', () => {
-    expect(aboutOptions('1.2.3')).toMatchObject({ applicationName: 'Reactor', applicationVersion: '1.2.3', credits: 'Catalyst', copyright: 'Made by Xerilium.' });
+    const year = new Date().getFullYear();
+    expect(aboutOptions('1.2.3')).toMatchObject({ applicationName: 'Reactor', applicationVersion: '1.2.3', credits: 'Catalyst\nDevelopment in perpetual motion.', copyright: `© ${year} Xerilium LLC` });
   });
 });
 

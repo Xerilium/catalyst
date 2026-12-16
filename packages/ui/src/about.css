@@ -1,0 +1,21 @@
+/* About (@req FR:reactor/board-page/settings.about.theme): the one place with brand colors of its own, so it reads the same in both themes. About: a dark brand card in both themes; every text sits on one shared left edge, the left edge of the mark. */
+.rx-about { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-m); margin: var(--gen-space-xxl) auto var(--gen-space-xl); max-width: 640px; padding: var(--gen-space-xxl); text-align: start; color-scheme: dark; color: #f1f5ff; border: 1px solid transparent; border-radius: 24px; background: linear-gradient(#070b18, #0a1022) padding-box, linear-gradient(100deg, #22d3ee, #6366f1 55%, #a855f7) border-box; box-shadow: 0 0 32px rgba(99, 102, 241, .25); }
+.rx-aglow { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.rx-aglow svg { width: 100%; height: 100%; }
+.rx-lockup { display: flex; align-items: center; gap: var(--gen-space-l); margin-bottom: var(--gen-space-s); }
+.rx-mark { flex: none; width: 64px; height: 64px; filter: drop-shadow(0 0 8px rgba(34, 211, 238, .4)); }
+.rx-lt { display: grid; justify-items: start; text-align: start; }
+.rx-about p { margin: 0; }
+.rx-asuite { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); letter-spacing: .4em; text-transform: uppercase; font-weight: var(--gen-type-weight-semibold); color: #9db4ff; }
+.rx-aname { font-size: 40px; line-height: 44px; font-weight: 400; color: #fff; }
+.rx-aver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--gen-type-caption1-size); color: #93a8f4; }
+.rx-abar { display: block; width: 48px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #22d3ee, #a855f7); }
+.rx-ahead { font-size: 22px; line-height: 30px; color: #fff; }
+.rx-atag { color: #a9b8ee; }
+.rx-acopy { margin-top: var(--gen-space-m); font-size: var(--gen-type-caption1-size); color: #a9b8ee; }
+.rx-alinks { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--gen-space-xs); margin-inline-start: calc(var(--gen-space-s) * -1); }
+.rx-alinks button { color: #9db4ff; }
+.rx-alinks button:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.rx-ga { stop-color: #22d3ee; }
+.rx-gb { stop-color: #3b82f6; }
+.rx-gc { stop-color: #a855f7; }

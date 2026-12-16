@@ -60,7 +60,7 @@ export const windowOptions = (platform: NodeJS.Platform, dark: boolean): Browser
  * The native About panel.
  * @req FR:reactor/app/native.about.content
  */
-export const aboutOptions = (version: string) => ({ applicationName: 'Reactor', applicationVersion: version, version, credits: 'Catalyst', copyright: 'Made by Xerilium.' });
+export const aboutOptions = (version: string) => ({ applicationName: 'Reactor', applicationVersion: version, version, credits: 'Catalyst\nDevelopment in perpetual motion.', copyright: `© ${new Date().getFullYear()} Xerilium LLC` });
 
 /**
  * One menu template for every platform.
