@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
 import { loadPolicy, readQueue } from '@xerilium/catalyst-queue/read';
 import type { Action, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { actionsFile, createActions, type Actions } from './actions';
@@ -131,7 +132,17 @@ export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env
   });
 }
 
+/**
+ * The guard of a host store: each list it answers passes the policy file as it is now. A file that cannot be read keeps the list as it is.
+ * @req FR:reactor/queue-feed/fresh.exclude.saved
+ */
+export function exclusionGuard(appDir: string, env: NodeJS.ProcessEnv = process.env): (list: QueueList) => QueueList {
+  return (list) => {
+    try { return applyExclusions(list, loadPolicy(policyFile(env, appDir), { readFile: (p) => readFileSync(p, 'utf8') })); } catch { return list; }
+  };
+}
+
 /** The store a host runs: the reader and the saved list wired together. */
 export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, actions?: Actions): Store {
-  return createStore({ read: queueReader(appDir, env, actions && (() => actions.get())), ...diskCache(env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, ownOnly: !policyFile(env, appDir) });
+  return createStore({ read: queueReader(appDir, env, actions && (() => actions.get())), ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, ownOnly: !policyFile(env, appDir) });
 }

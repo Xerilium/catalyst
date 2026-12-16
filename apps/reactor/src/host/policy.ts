@@ -39,6 +39,7 @@ type Fetch = Parameters<typeof searchRepos>[0]['fetch'];
  * @req FR:reactor/queue-feed/edit.live
  * @req FR:reactor/queue-feed/edit.live.read
  * @req FR:reactor/queue-feed/edit.live.event
+ * @req FR:reactor/queue-feed/fresh.exclude.save
  */
 export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetchFn }: { appDir: string; env: NodeJS.ProcessEnv; store: Store; home?: string; fetch?: Fetch }): PolicyApi {
   // The file of FR:fresh.config; a new one goes to the Catalyst folder of the user.
@@ -80,6 +81,7 @@ export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetc
       const tmp = `${f}.${process.pid}.tmp`;
       try { writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`); renameSync(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
       // Every read loads the file again, so no policy is cached. Read now; rebuild sends the change event. The reply does not wait.
+      store.changed();
       void store.rebuild();
       return view();
     },

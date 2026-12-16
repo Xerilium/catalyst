@@ -6,6 +6,7 @@ import { GitHub, getToken, readFactsLight, type EtagCache, type Fetch } from './
 import { buildQueue } from './queue';
 import { collectionOf } from './rules';
 import { inScope } from './board';
+import { repoExcluded } from './exclude';
 import { policyFromConfig } from './policy';
 import { parseReports, parseTags } from './reports';
 import type { QueueList, ReadStep, SavedActions } from './schema';
@@ -25,11 +26,10 @@ export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile
  * @req FR:reactor/queue/policy.repos
  */
 export function repoList(p: PrPolicy): { repo: string; collection: string; excluded: boolean }[] {
-  const has = (l: string[], r: string) => l.some((x) => x.toLowerCase() === r.toLowerCase());
   const seen = new Set<string>();
-  return [...p.known, ...p.excludeRepos]
+  return [...p.known, ...p.excludeRepos.filter((r) => !r.includes('*'))]
     .filter((r) => !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()))
-    .map((repo) => ({ repo, collection: collectionOf(repo, p), excluded: has(p.excludeRepos, repo) }));
+    .map((repo) => ({ repo, collection: collectionOf(repo, p), excluded: repoExcluded(repo, p.excludeRepos) }));
 }
 
 /**

@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { applyExclusions } from '../src/exclude';
+import { buildQueue } from '../src/queue';
+import { loadPolicy } from '../src/read';
+import { ctx, pr } from './helpers';
+
+const AP = 'Status: 🤖 Autopilot';
+const at = (repo: string, n: number) => pr({ repo, number: n, url: `https://github.com/${repo}/pull/${n}`, labels: [AP] });
+const list = () => buildQueue([at('acme/app', 1), at('acme/secret', 2), at('other/thing', 3)], ctx({ policy: { known: ['acme/app', 'acme/secret', 'other/thing'] } }));
+const pol = (o: object) => ctx({ policy: o }).policy;
+
+describe('exclusion of a built list', () => {
+  // @req FR:reactor/queue/mine.excluded.apply
+  it('drops rows, live references, and known repos of an excluded repo, and keeps the rest', () => {
+    const l = { ...list(), pendingLive: ['https://github.com/acme/secret/pull/9', 'https://github.com/acme/app/pull/8'] };
+    expect(l.rows).toHaveLength(3);
+    const out = applyExclusions(l, pol({ excludeRepos: ['Acme/Secret'] }));
+    expect(out.rows.map((r) => r.repo)).toEqual(['acme/app', 'other/thing']);
+    expect(out.pendingLive).toEqual(['https://github.com/acme/app/pull/8']);
+    expect(out.repos?.map((r) => r.repo)).toEqual(['acme/app', 'other/thing']);
+    expect(out.collections?.length).toBeGreaterThan(0);
+  });
+  // @req FR:reactor/queue/mine.excluded.apply
+  it('drops a PR named in queue.exclude and keeps its repo', () => {
+    const out = applyExclusions(list(), pol({ exclude: ['acme/app#1'] }));
+    expect(out.rows.map((r) => r.number)).toEqual([2, 3]);
+  });
+  // @req FR:reactor/queue/mine.excluded.apply
+  it('answers the same list when nothing is excluded, and no collections when no row is left', () => {
+    const l = list();
+    expect(applyExclusions(l, pol({}))).toBe(l);
+    expect(applyExclusions(l, pol({ excludeRepos: ['acme/*', 'other/*'] })).collections).toBeUndefined();
+  });
+  // @req FR:reactor/queue/mine.excluded.wildcard
+  it('reads * in an exclude entry, in a fresh build too', () => {
+    expect(applyExclusions(list(), pol({ excludeRepos: ['acme/*'] })).rows.map((r) => r.repo)).toEqual(['other/thing']);
+    expect(buildQueue([at('acme/app', 1), at('other/thing', 3)], ctx({ policy: { excludeRepos: ['acme/*'] } })).rows.map((r) => r.repo)).toEqual(['other/thing']);
+  });
+  // @req FR:reactor/queue/policy.ignore.legacy
+  it('reads a legacy queue.ignore repo as an exclusion', () => {
+    const p = loadPolicy('p.json', { readFile: () => JSON.stringify({ 'queue.ignore': 'acme/secret,acme/app#1' }) });
+    expect(applyExclusions(list(), p).rows.map((r) => r.url)).toEqual(['https://github.com/other/thing/pull/3']);
+  });
+});

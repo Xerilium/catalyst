@@ -4,6 +4,7 @@
 import { isNeedsMe, type Action, type GroupId, type PrAction, type PrReport, type QueueFacts, type RowDetail, type RowType, type SavedActions } from './schema';
 import { approvedByMe, firstIndex, isAutopilot, collectionOf, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
+import { prExcluded } from './exclude';
 
 const norm = (s: string) => s.replace(/[\p{Extended_Pictographic}︎️‍]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const label = (pr: QueueFacts, l: string) => pr.labels.some((x) => norm(x) === norm(l));
@@ -50,8 +51,7 @@ const inFocusMilestone = (pr: QueueFacts, ctx: RuleCtx): boolean => ctx.policy.f
 export function inScope(pr: QueueFacts, ctx: RuleCtx): boolean {
   const p = ctx.policy;
   const user = ctx.user;
-  if (inList(p.excludeRepos, pr.repo)) return false;
-  if (p.exclude.some((e) => [`${pr.repo}#${pr.number}`.toLowerCase(), pr.url.toLowerCase()].includes(e.trim().toLowerCase()))) return false;
+  if (prExcluded(pr, p)) return false;
   const mine = same(pr.author, user);
   const inMilestone = inFocusMilestone(pr, ctx);
   if (!mine && (pr.draft || (approvedByMe(pr, user) && !inMilestone))) return false;

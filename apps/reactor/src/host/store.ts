@@ -10,6 +10,8 @@ export interface Store {
   refresh(): Promise<QueueList>;
   /** Reads now, ignoring the refresh cap, and always calls the subscribers after: used when saved actions change. */
   rebuild(): Promise<void>;
+  /** Tells the subscribers now, with no read: the policy changed, so the next answer differs. */
+  changed(): void;
   /** Calls `fn` after a read that changed the list. */
   subscribe(fn: () => void): () => void;
   /** The step of the read in flight, and whether only the owner's own repos are read. */
@@ -33,8 +35,11 @@ export interface Store {
  * @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer
  * @req FR:reactor/queue-feed/fresh.@http.status.step
  * @req FR:reactor/queue-feed/fresh.@http.status.own
+ * @req FR:reactor/queue-feed/fresh.exclude
+ * @req FR:reactor/queue-feed/fresh.exclude.saved
+ * @req FR:reactor/queue-feed/fresh.exclude.save
  */
-export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false }: { read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. */ ownOnly?: boolean; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
+export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false, guard = (l) => l }: { /** Applied to every list the store answers, so a list built under an older policy never shows an excluded PR. */ guard?: (list: QueueList) => QueueList; read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. */ ownOnly?: boolean; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
   let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;
   let inflight: Promise<QueueList> | undefined;
   /** When the last read began. */
@@ -48,7 +53,7 @@ export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0, ow
   const subs = new Set<() => void>();
   const limited = () => (limit && now() < limit.until ? limit : undefined);
   /** The cached list, with the reset time while a rate limit holds. */
-  const view = (l: QueueList): QueueList => { const k = limited(); return k ? { ...l, limitedUntil: new Date(k.until).toISOString() } : l; };
+  const view = (l: QueueList): QueueList => { const k = limited(); const g = guard(l); return k ? { ...g, limitedUntil: new Date(k.until).toISOString() } : g; };
 
   const run = (): Promise<QueueList> => (inflight ??= (async () => {
     // Never read before the reset time.
@@ -64,7 +69,7 @@ export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0, ow
       last = { list, at: now() };
       try { save?.(list); } catch { /* a failed save never hides a good list */ }
       if (changed) for (const fn of subs) fn();
-      return list;
+      return view(list);
     } catch (e) {
       const reset = (e as { resetAt?: unknown }).resetAt;
       if (reset instanceof Date) {
@@ -94,6 +99,7 @@ export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0, ow
       try { await run(); } catch { /* the page still re-reads the actions and the last good list */ }
       for (const fn of subs) fn();
     },
+    changed() { for (const fn of subs) fn(); },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
     status() { return { ...(step ? { step } : {}), ...(ownOnly ? { ownOnly } : {}) }; },
     async idle() { await inflight?.catch(() => undefined); },

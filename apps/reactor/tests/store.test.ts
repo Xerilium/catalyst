@@ -180,3 +180,36 @@ describe('store', () => {
     expect(fn).not.toHaveBeenCalled();
   });
 });
+
+describe('store exclusion', () => {
+  const row = (repo: string, i: number) => ({ url: `https://github.com/${repo}/pull/${i}`, repo, number: i, title: 't', action: 'approve' as const, reason: 'r', minutes: 3, collection: 'o' });
+  const mixed = (): QueueList => ({ ...list(0), rows: [row('o/keep', 1), row('o/gone', 2)] });
+  const guard = (l: QueueList): QueueList => ({ ...l, rows: l.rows.filter((r) => r.repo !== 'o/gone') });
+  /**
+   * @req FR:reactor/queue-feed/fresh.exclude
+   * @req FR:reactor/queue-feed/fresh.exclude.saved
+   */
+  it('filters a saved list, a fresh list, a refreshed list, and a list held for a rate limit', async () => {
+    const c = clock();
+    let reads = 0;
+    const s = createStore({ read: async () => { reads++; if (reads > 2) throw Object.assign(new Error('limit'), { resetAt: new Date(50_000) }); return mixed(); }, ttlMs: 100, now: c.now, seed: mixed(), guard });
+    expect((await s.get()).rows.map((r) => r.repo)).toEqual(['o/keep']);
+    c.tick(500);
+    await s.refresh();
+    expect((await s.get()).rows.map((r) => r.repo)).toEqual(['o/keep']);
+    expect((await s.refresh()).rows.map((r) => r.repo)).toEqual(['o/keep']);
+    expect((await s.refresh()).rows.map((r) => r.repo)).toEqual(['o/keep']);
+  });
+  // @req FR:reactor/queue-feed/fresh.exclude.save
+  it('applies a changed guard at once and sends a change event, with no read', async () => {
+    let on = false;
+    const read = vi.fn(async () => mixed());
+    const s = createStore({ read, ttlMs: 1_000_000, now: () => 0, guard: (l) => (on ? guard(l) : l) });
+    expect((await s.get()).rows).toHaveLength(2);
+    const fired = vi.fn(); s.subscribe(fired);
+    on = true; s.changed();
+    expect(fired).toHaveBeenCalledTimes(1);
+    expect((await s.get()).rows).toHaveLength(1);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+});

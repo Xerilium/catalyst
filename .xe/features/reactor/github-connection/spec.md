@@ -23,6 +23,9 @@ Project Maintainer needs Reactor to read GitHub as them so that no token is set 
 - **FR:auth.token** (P1): Reader MUST take the token from `GITHUB_TOKEN`, then `gh auth token`
   - **FR:auth.token.private** (P1): Reader MUST keep the token inside its module
     - **FR:auth.token.private.output** (P1): Reader MUST omit the token from all output
+  - **FR:auth.account** (P2): Host MUST answer the login of the signed-in account and the source of its token (`GITHUB_TOKEN` or `GitHub CLI`), the order of the sources, and which sources hold a token
+    - **FR:auth.account.source** (P2): Host MUST read with the source the owner picks, falling back to the order when none is picked
+    - **FR:auth.account.private** (P1): Host MUST omit the token from the answer
   - **FR:auth.token.missing** (P2): Reader MUST tell the owner to set `GITHUB_TOKEN` or run `gh auth login` when it finds no token
 
 ### FR:step: Show what the read is doing

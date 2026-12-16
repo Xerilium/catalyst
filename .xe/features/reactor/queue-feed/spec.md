@@ -54,6 +54,9 @@ Project Maintainer needs the queue to appear at once and stay current so that th
     - **FR:fresh.cache.disk.shape** (P2): Host MUST ignore a saved file that is not a queue
     - **FR:fresh.cache.disk.atomic** (P2): Host MUST write the saved file atomically
       - **FR:fresh.cache.disk.atomic.clean** (P2): Host MUST remove the temp file of a save that fails, and any temp file an earlier run left
+- **FR:fresh.exclude** (P1): Host MUST NOT answer any queue that holds a PR from a repo or PR the policy excludes
+  - **FR:fresh.exclude.saved** (P1): Host MUST apply the current policy to the saved queue, the cached queue, and a queue held for a rate limit before it answers, as `FR:queue/mine.excluded.apply`
+  - **FR:fresh.exclude.save** (P1): Host MUST apply a saved policy to the queue it answers next, without waiting for a read
 - **FR:fresh.limit** (P1): Host MUST keep serving the last good queue when GitHub rate limits a read
   - **FR:fresh.limit.time** (P1): Host MUST serve the reset time with that queue
   - **FR:fresh.limit.hold** (P1): Host MUST NOT read GitHub again before the reset time

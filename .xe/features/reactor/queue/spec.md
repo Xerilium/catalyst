@@ -150,6 +150,8 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
 - **FR:mine.focus.milestone** (P2): Queue MUST also keep a focus-repo PR whose milestone the policy `queue.focus-milestones` lists for that repo, whoever wrote it
 - ~~**FR:mine.ignored**~~: [deprecated: FR:policy.ignore.legacy] Queue MUST keep a PR in a `queue.ignore` repo and mark it `ignored`
 - **FR:mine.excluded** (P2): Queue MUST place a PR in a `queue.exclude-repos` repo in no scope
+  - **FR:mine.excluded.wildcard** (P2): Queue MUST read `*` in a `queue.exclude-repos` entry as any run of characters, so `owner/*` excludes every repo of an owner
+  - **FR:mine.excluded.apply** (P1): Queue MUST export one function that removes from a built list every row, live reference, and known repo in an excluded repo or named by `queue.exclude`, so a host can apply the current policy to a saved list
 - **FR:mine.others** (P1): Queue MUST drop another person's draft, and another person's PR the owner approved
   - **FR:mine.others.keep** (P1): Queue MUST keep another person's approved PR that sits in a focus milestone
     > - @req FR:groups.others

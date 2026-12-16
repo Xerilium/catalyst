@@ -50,6 +50,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - ⌛ Waiting on others
     - ❓ Does not fit a group
   - **FR:open.groups.title.style** (P3): Page MUST show the count in muted small text beside the group title
+  - **FR:open.groups.pad** (P3): Page MUST put 16px of space above the first group
   - **FR:open.groups.none** (P3): Page MUST NOT show a group description
   - **FR:open.groups.filtered** (P1): Page MUST hide a group that has no row after the filters, with its header and its count
     - **FR:open.groups.filtered.kinds** (P1): Page MUST apply the rule to the Needs me toggle, repo, milestone, and search filters
@@ -72,14 +73,12 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - **FR:open.rows.agent.tip** (P3): Link MUST show `Owner session: {title}` on hover
       > - @req FR:reactor/queue/rows.agent.title
     - **FR:open.rows.agent.open** (P2): Page MUST open the session link through the host, outside the pane
-  - **FR:open.rows.emoji** (P3): Page MUST show the repo emoji the row carries, else a fixed emoji from the repo name
+  - **FR:open.rows.emoji** (P3): Page MUST show the repo icon the row carries exactly as the owner chose it, emoji or Fluent icon, else a fixed Fluent icon from the repo name
     - **FR:open.rows.emoji.tip** (P3): Emoji MUST show the repo name without the owner on hover
-  - **FR:open.rows.type** (P2): Page MUST show the type emoji of the row for each type:
-    - feature 💎, fix 🛠️, song 🎵, album 💿, AI 📋, FR 💡
-    - docs 📝, chore 🧹, CI ⚙️, refactor ♻️, spec 📐, perf ⚡
-    - test 🧪, build 📦, style 🎨, revert ⏪, other •
-    > - @req FR:reactor/queue/rows.type
-    - **FR:open.rows.type.tip** (P3): Emoji MUST show the type name on hover
+  - **FR:open.rows.type** (P2): Page MUST show the type of the row as a flat monochrome Fluent icon, 16px, in the secondary text color, never an emoji; the icon table is owned by the page
+    - feature Sparkle, fix Bug, song MusicNote, album Library, AI Clipboard, FR Lightbulb, docs Document, chore Toolbox, CI Flow, refactor Layer, spec Notebook, perf Flash, test Beaker, build Box, style PaintBrush, revert Link, other Circle
+    - **FR:open.rows.type.tip** (P3): Icon MUST show the type name on hover
+  - **FR:open.rows.layout** (P2): Row MUST fill the width of the board as a grid of fixed regions: the details chevron, the repo icon, the PR number, the type icon, the feature, the subject (the rest of the width), the chips (right-aligned, a fixed width), and the actions (right-aligned, a fixed 112px)
   - **FR:open.rows.draft** (P2): Page MUST start the subject of a draft PR with `Draft: `
     > - @req FR:reactor/queue/rows.draft
     - **FR:open.rows.draft.dim** (P3): Page MUST dim a draft row, and restore full strength on hover
@@ -167,17 +166,18 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
     - The text after `Options:`
   - **FR:details.recommend** (P2): Page MUST show a sentence that starts with `Recommend` on its own line, in bold and the recommend color
   - **FR:details.code** (P3): Page MUST show text in backticks as inline code
-  - **FR:details.indent** (P3): Page MUST indent the grid to start under the subject
+  - **FR:details.indent** (P3): Page MUST nest the details under the row: indented 28px from the row, on a 1px guide line, one field per line
+  - **FR:details.groups** (P2): Page MUST group the fields it shows under these labels, in this order, and omit a group with nothing to show: Overview (state, author, milestone, size), Ask (context, problem, proposal, why, steps), Status (report items), Timing (updated, WIP age)
 
 ### FR:filter: Narrow the board
 
 Project Maintainer needs to narrow the board to one repo, one milestone, or one search so that they work through one slice at a time.
 
-- **FR:filter.needs** (P1): Page MUST show a `Needs me` and `All` segmented control in the top bar, right of the title, with the Needs me count in the accent color; Needs me is a lens across every collection, not a collection
+- **FR:filter.needs** (P1): Page MUST show one `Needs me` lens as the first item of the navigation, with the Needs me count in the accent color, and MUST show no Needs me or All control in the top bar; Needs me is a lens across every collection, not a collection
   - **FR:filter.needs.groups** (P1): Page MUST show only the Needs me groups while it is on
     - Groups: Needs approval, Needs decision, Needs review, Needs live test, and the two Needs Autopilot groups
-  - **FR:filter.needs.tip** (P3): Control MUST show `Only groups where the next move is yours: approve, decide, review, live test, Autopilot` on hover
-  - **FR:filter.needs.state** (P2): Each segment MUST set `aria-pressed`; `All` clears Needs me and a second click on Needs me clears it too
+  - **FR:filter.needs.tip** (P3): Lens MUST show `Only groups where the next move is yours: approve, decide, review, live test, Autopilot` on hover
+  - **FR:filter.needs.state** (P2): Lens MUST set `aria-pressed`, and a second click MUST clear it
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
 - **FR:filter.repo** (P1): Page MUST show one row per repo in the collection flyout of the scope rail
   - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
@@ -215,13 +215,13 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - ~~**FR:filter.sidebar.chips**~~: [deprecated: FR:filter.scope] Page MUST show the chip bar instead while the sidebar is hidden or the window is under 1100px wide
 - **FR:filter.scope** (P1): Page MUST show a scope rail at the left of the window, under the top bar, in place of the sidebar and the chip bars
   - Where this scenario says chip, it means a rail tile, a flyout row, or an active-filter token.
-  - **FR:filter.scope.tiles** (P1): Rail MUST list one tile per collection and a Milestones tile, each with its count, and Settings at its foot, and MUST NOT list Needs me or All PRs
-    - **FR:filter.scope.tile** (P1): Collapsed tile MUST show a 24px icon with its count below it in 11px type, so a count never covers an icon; the count MUST show in the accent color while the collection has rows that need the owner
-    - **FR:filter.scope.tip** (P2): Every rail item MUST show a tip of its name and counts, as `Name · N need you · M open`, and its name in `aria-label`
+  - **FR:filter.scope.tiles** (P1): Rail MUST list the Needs me lens, one tile per collection, a Milestones tile, each with its count, and Settings at its foot, and MUST NOT list All PRs
+    - **FR:filter.scope.tile** (P1): Collapsed tile MUST show a 24px icon with its count as a 16px pill on the icon's top-right corner, only when the count is above 0 and `99+` above 99, in a neutral tint, and in the accent while the collection has rows that need the owner
+    - **FR:filter.scope.tip** (P2): Every rail item, collapsed or expanded, MUST show a Fluent tooltip to the right of the item with its name and count, and its name in `aria-label`
     - **FR:filter.scope.milestones.label** (P2): Milestones tile MUST show a flag icon under a hairline, with the label `Milestones` when the rail is expanded, and the flyout MUST title itself with the same flag
   - ~~**FR:filter.scope.width**~~: [deprecated: FR:filter.scope.state] Rail MUST be 56px wide, widen to 184px with labels and counts when the owner drags its edge or Alt-clicks the toggle, and keep the width
-  - **FR:filter.scope.state** (P1): Navigation MUST have three states, hidden, collapsed (a 64px icon rail), and expanded (a 232px labeled list), and keep the state
-    - **FR:filter.scope.state.toggle** (P1): The top bar toggle and `Cmd+B` or `Ctrl+B` MUST switch between hidden and the last shown state; `Alt+Cmd+B` or `Alt+Ctrl+B` and an Alt-click on the toggle MUST switch between collapsed and expanded
+  - **FR:filter.scope.state** (P1): Navigation MUST have three states, expanded (a 232px list of icon, name, and count, the default), collapsed (a 52px icon rail), and hidden (0px), and keep the state
+    - **FR:filter.scope.state.toggle** (P1): The top bar toggle and `Cmd+B` or `Ctrl+B` MUST cycle expanded, collapsed, hidden, and expanded again; `Alt+Cmd+B` or `Alt+Ctrl+B` and an Alt-click on the toggle MUST switch between collapsed and expanded
     - **FR:filter.scope.state.menu** (P2): View menu MUST offer `Toggle Navigation` with `Cmd+B` or `Ctrl+B`, and `Expand or Collapse Navigation` with `Alt+Cmd+B` or `Alt+Ctrl+B`
   - **FR:filter.scope.project** (P1): A collection tile MUST toggle all its repos on a click, add to the selection on a modified click, and open a 280px flyout of its repos on a right-click or the Right key
     - **FR:filter.scope.flyout** (P1): Flyout MUST list each repo with a checkbox, its icon, its name, and its count, plus Select all and Select none
@@ -429,6 +429,8 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.@view.done** (P1): Page MUST close Settings with a Done button, `Esc`, or `Cmd+,` or `Ctrl+,`, and show the board and the pane as they were
   - **FR:settings.@view.single** (P1): Page MUST show every setting on one scrolling page, with no tabs, no pages, and no setting outside the app
   - **FR:settings.@view.bar** (P2): Page MUST keep the top bar and the rail while Settings shows, with a Back button and the title `Settings` in the top bar, and the search box filtering the repos and collections
+  - **FR:settings.account** (P1): Page MUST show an Account card first in Settings, with the signed-in avatar and login, the source of the sign-in as `GITHUB_TOKEN`, `GitHub CLI`, or `Reactor sign-in`, the order in which sources are tried, a token source selector, and the actions Refresh, Sign in as a different account, and Sign out
+    - **FR:settings.account.signout** (P2): Sign out MUST clear the sign-in the pane holds, and MUST say when the token comes from `GITHUB_TOKEN` or the GitHub CLI so the owner can end it there
 - ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
 - ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
 - ~~**FR:settings.@page.close**~~: [deprecated: FR:settings.@view.done] `Cmd+W` and `Ctrl+W` MUST close the Settings window
@@ -442,7 +444,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     > - @req FR:reactor/queue/policy.projects.default
   - **FR:settings.structure.collapse** (P2): Page MUST show every collection collapsed with the emoji of its repos, expand a match of the search, and keep the open state
     - **FR:settings.structure.row** (P2): Page MUST open or close a collection on a click anywhere in its header row, and close its Includes editor when the collection closes
-    - **FR:settings.structure.strip** (P3): Page MUST right-align the repo icons of the header strip on the collection name line, spaced with `--gen-space-s`
+    - **FR:settings.structure.strip** (P3): Page MUST show the repo icons of a collection as an overlapping stack (-4px overlap, 6px ring in the surface color), right-aligned on the collection row before the switch
   - **FR:settings.structure.icon** (P2): Page MUST let the owner set a collection icon, kept in `queue.collection-icons`
   - **FR:settings.structure.show** (P2): Page MUST show a Show on board switch on each collection that sets all its repos, with a mixed state
   - **FR:settings.structure.order** (P3): Page MAY order the collections with move up and move down
@@ -495,7 +497,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
   - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
-- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of System, Light, and Dark as three icon buttons with a label and a tip each, spaced with `--gen-space-s` and drawn with no container around them, which set the system theme of the window
+- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of System, Light, and Dark as a segmented control with a label and a tip each, where the selected segment has a filled accent background, on-accent text, and a check icon, and the others are transparent and neutral; it sets the system theme of the window
   - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits
 - **FR:settings.live** (P1): Page MUST apply each change to the board with no restart
   > - @req FR:reactor/queue-feed/edit.live
@@ -504,15 +506,16 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
 - ~~**FR:settings.path**~~: [deprecated: FR:settings.about] Page MUST show the path of the policy file it writes
 - **FR:settings.about** (P2): Page MUST end with an About block with no section label: a dark navy hero card with a cyan-to-violet gradient border and rounded corners, holding the lockup (the logo at the left of `CATALYST` over `Reactor`, with the logo top level with the top of `CATALYST` and the logo bottom level with the baseline of `Reactor`, and the Catalyst version as `v1.4.0` in monospace on that baseline without wrapping), the headline `Development in perpetual motion.`, the line `Autonomous engineering orchestration across your entire repository ecosystem.`, and `© {year} Xerilium LLC`; the About block holds no links, which live in the native Help menu, and names no file
   - ~~**FR:settings.about.mark**~~: [deprecated: FR:settings.about.logo] Page MUST draw the mark as an SVG of braces around an atom with an orbit ring, filled with a cyan-to-violet gradient, not as an emoji
-  - **FR:settings.about.logo** (P2): Page MUST draw the logo as an SVG of bold gradient braces (cyan left, violet right) around an atom, with no orbit ring, not as an emoji or text
-  - **FR:settings.about.glow** (P2): Page MUST layer the brand glow ribbons over the card at its top right and bottom, blended into the dark background
+  - **FR:settings.about.logo** (P2): Page MUST draw the logo as a custom SVG: geometric braces (a rounded 2.5px stroke with a pointed mid-notch) around an atom of a nucleus and three ellipses, with no orbit ring, in fixed brand colors that never read `currentColor`, so it looks the same in light and dark
+  - **FR:settings.about.glow** (P2): Page MUST draw the brand ribbons as generated SVG, no raster: three to four flowing cubic-bezier bands, each a linear gradient from transparent to a brand color to transparent, multiplied in light mode and screened in dark mode
   - **FR:settings.about.version** (P2): Page MUST show the app version in monospace to the right of `Reactor`, on the same baseline
   - **FR:settings.about.scale** (P2): Page MUST fill the content width with the card at the aspect of the brand mockup, and size its type, logo, spacing, and glow in container-relative units so it matches the mockup at any width
   - **FR:settings.about.align** (P2): Page MUST left-align all About text on one shared left edge: the lockup text, headline, line, and copyright all start at the left edge of the `CATALYST` and `Reactor` text, right of the logo; no About text is centered or right-aligned
   - ~~**FR:settings.about.links**~~: [deprecated: FR:settings.about] Page MUST show quiet links to GitHub, the docs, and Report an issue below the card, not inside it; the links live in the native Help menu
   - ~~**FR:settings.about.theme**~~: [deprecated: FR:settings.about.themed] Page MUST keep the About card dark in both themes
   - **FR:settings.about.themed** (P3): Page MUST follow the theme: the dark navy card of the brand mockup in dark mode, and a light navy-tinted surface in light mode with the same gradient border and glow, and text, logo, and glow tuned to read on it
-- **FR:settings.busy** (P2): Page MUST disable Refresh, Run, the pane toggle, and the rail while Settings shows, and keep the search box, which filters Settings
+- **FR:settings.busy** (P2): Page MUST disable Refresh, Run, the pane toggle, and the rail except its Settings button while Settings shows, and keep the search box, which filters Settings
+- **FR:settings.gear** (P2): Page MUST leave Settings to the board as it was when the owner picks the Settings button while Settings shows, and mark the button as pressed while Settings shows
 - **FR:settings.first** (P2): Page MUST offer `Add an owner` and `Add a repo` buttons when the policy names no owner
 - **FR:settings.keys** (P3): `Esc` MUST close the icon picker and the add panel, and close Settings when neither is open
 

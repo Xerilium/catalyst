@@ -5,6 +5,7 @@ import { GROUP_ORDER, type GroupId, type QueueList, type QueueRow, type QueueFac
 import { actionOfGroup, boardGroupOf, detailOf, groupKey, inScope, latestMilestones, rawAskOf, savedFor } from './board';
 import { awaitsLive, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
+import { repoExcluded } from './exclude';
 
 /**
  * An agent reviewed the current head: a prefixed review on the head commit, or a report record for the head.
@@ -74,7 +75,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
       },
     });
   }
-  const known = ctx.policy.known.filter((r) => !ctx.policy.excludeRepos.some((i) => i.toLowerCase() === r.toLowerCase())).map((repo) => ({ repo, collection: collectionOf(repo, ctx.policy) }));
+  const known = ctx.policy.known.filter((r) => !repoExcluded(r, ctx.policy.excludeRepos)).map((repo) => ({ repo, collection: collectionOf(repo, ctx.policy) }));
   const rank = (g?: string) => GROUP_ORDER.indexOf(g as GroupId);
   const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, collection: x.row.collection, createdAt: x.createdAt, url: x.row.url });
   built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));

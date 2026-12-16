@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
-import { cacheFile, diskCache, policyFile } from '../src/host/queue';
+import { cacheFile, diskCache, exclusionGuard, policyFile } from '../src/host/queue';
+import type { QueueList } from '@xerilium/catalyst-queue/schema';
 
 describe('diskCache', () => {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-cache-'));
@@ -124,5 +125,22 @@ describe('package rules', () => {
   // @req FR:reactor/github-connection/auth.token.private
   it('the host reads auth only through the PR library', () => {
     expect(readFileSync(join(__dirname, '..', 'src', 'host', 'queue.ts'), 'utf8')).not.toMatch(/GITHUB_TOKEN|auth token/);
+  });
+});
+
+describe('exclusion guard', () => {
+  // @req FR:reactor/queue-feed/fresh.exclude.saved
+  it('removes a saved row of a repo the policy file excludes now, and keeps the list when the file is bad', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rx-ex-'));
+    const file = join(dir, 'reactor.json');
+    const row = (repo: string, i: number) => ({ url: `https://github.com/${repo}/pull/${i}`, repo, number: i, title: 't', action: 'approve' as const, reason: 'r', minutes: 3, collection: 'o' });
+    const l: QueueList = { v: 1, at: 'x', user: 'u', rows: [row('o/keep', 1), row('o/gone', 2)], pendingLive: [], stalled: 0, hidden: 0 };
+    const env = { REACTOR_QUEUE_CONFIG: file } as NodeJS.ProcessEnv;
+    writeFileSync(file, JSON.stringify({ 'queue.ignore': 'o/gone' }));
+    expect(exclusionGuard(dir, env)(l).rows.map((r) => r.repo)).toEqual(['o/keep']);
+    writeFileSync(file, JSON.stringify({ 'queue.exclude-repos': 'o/*' }));
+    expect(exclusionGuard(dir, env)(l).rows).toEqual([]);
+    writeFileSync(file, '{ nope');
+    expect(exclusionGuard(dir, env)(l)).toBe(l);
   });
 });

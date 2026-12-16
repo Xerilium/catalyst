@@ -2,6 +2,7 @@
  * GitHub read: token lookup, a paged PR search, and CI read apart from it. The token never leaves this module.
  */
 import { execFile } from 'node:child_process';
+import { repoExcluded } from './exclude';
 import type { PrCheck, PrComment, QueueFacts, PrThread, ReadStep } from './schema';
 
 /**
@@ -431,8 +432,7 @@ export async function readFactsLight(gh: GitHub, user: string, owners: string[],
     const f = await gh.pullLight(m[1]!, Number(m[2])).catch(rethrowLimit(undefined));
     if (f) byUrl.set(f.url.toLowerCase(), f);
   }
-  const skip = (scope.exclude ?? []).map((x) => x.toLowerCase());
-  const light = [...byUrl.values()].filter((f) => !skip.includes(f.repo.toLowerCase()));
+  const light = [...byUrl.values()].filter((f) => !repoExcluded(f.repo, scope.exclude ?? []));
   const detailed: LightPr[] = [];
   let done = 0;
   // A head read that fails for any reason but a rate limit leaves that PR as light facts, so it counts as hidden and the queue still loads.

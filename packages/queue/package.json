@@ -34,6 +34,7 @@
     "./schema": "./src/schema.ts",
     "./strings": "./src/strings.ts",
     "./queue": "./src/queue.ts",
+    "./exclude": "./src/exclude.ts",
     "./read": "./src/read.ts",
     "./render": "./src/render.ts"
   }
