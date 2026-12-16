@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { countText } from '../src/rail';
 import { QueuePage, type QueueHost, type ShellCommand } from '../src';
 import { GroupSection } from '../src/rows';
 import { NOW, list, mk, rig, show, wide } from './rig';
@@ -32,12 +33,12 @@ describe('scope rail', () => {
    * @req FR:reactor/board-page/filter.scope.space
    * @req FR:reactor/board-page/filter.needs
    */
-  it('shows a tile per collection, Milestones, and Settings, with no repo, Needs me, or All PRs in the rail', async () => {
+  it('shows the Needs me lens first, a tile per collection, Milestones, and Settings, with no repo or All PRs in the rail or the top bar', async () => {
     await show(shell());
-    expect(within(rail()).queryByRole('button', { name: /^Needs me/ })).toBeNull();
     expect(within(rail()).queryByRole('button', { name: /^All PRs/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Needs me 2' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'All PRs' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
+    expect(rail().querySelector('[data-tile]')).toHaveAccessibleName('Needs me 2');
+    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveAttribute('aria-pressed', 'false');
     expect(within(rail()).getByRole('button', { name: 'Core 3' })).toBeInTheDocument();
     expect(within(rail()).getByRole('button', { name: 'Other 1' })).toBeInTheDocument();
     expect(within(rail()).getByRole('button', { name: 'All milestones' })).toBeInTheDocument();
@@ -106,26 +107,28 @@ describe('scope rail', () => {
     expect(screen.getByRole('button', { name: 'Needs me 2' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Needs me');
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('All PRs');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor');
   });
   /**
    * @req FR:reactor/board-page/filter.scope.state
    * @req FR:reactor/board-page/filter.scope.state.toggle
    * @req FR:reactor/board-page/filter.scope.narrow
    */
-  it('is collapsed, expands with Alt-click and keeps it, hides with the toggle, and offers Filters below 900px', async () => {
+  it('is expanded by default, collapses with Alt-click and keeps it, cycles with the toggle, and offers Filters below 900px', async () => {
     const user = userEvent.setup();
     await show(shell());
-    expect(rail()).not.toHaveAttribute('data-wide');
+    expect(rail()).toHaveAttribute('data-wide');
     const toggle = screen.getByRole('button', { name: 'Show or hide navigation' });
     await user.keyboard('{Alt>}');
     await user.click(toggle);
     await user.keyboard('{/Alt}');
-    expect(rail()).toHaveAttribute('data-wide');
-    expect(JSON.parse(localStorage.getItem('reactor.rail')!)).toMatchObject({ wide: true });
+    expect(rail()).not.toHaveAttribute('data-wide');
+    expect(JSON.parse(localStorage.getItem('reactor.nav')!)).toMatchObject({ wide: false });
     await user.click(toggle);
     expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
-    expect(JSON.parse(localStorage.getItem('reactor.rail')!)).toMatchObject({ hidden: true });
+    expect(JSON.parse(localStorage.getItem('reactor.nav')!)).toMatchObject({ hidden: true });
+    await user.click(toggle);
+    expect(rail()).toHaveAttribute('data-wide');
     act(() => wide(800));
     expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Filters' }));
@@ -145,10 +148,10 @@ describe('scope rail', () => {
     const user = userEvent.setup();
     const r = await show(shell());
     await user.keyboard('s');
-    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveFocus();
+    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveFocus();
     (document.activeElement as HTMLElement).blur();
     await r.send('scope');
-    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveFocus();
+    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveFocus();
   });
 });
 
@@ -193,7 +196,7 @@ describe('top bar', () => {
    */
   it('names the scope and says how many PRs show, with no eyebrow', async () => {
     await show(shell());
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('All PRs');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor');
     expect(within(screen.getByRole('banner')).getByRole('status')).toHaveTextContent('4 of 4 open');
     expect(screen.queryByText('Catalyst')).toBeNull();
   });
@@ -262,17 +265,31 @@ describe('settings view', () => {
     expect(settingsView()).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.busy */
-  it('disables Refresh and the rail while Settings shows, and keeps the search box', async () => {
+  it('disables Refresh and the rail but its Settings button while Settings shows, and keeps the search box', async () => {
     const user = userEvent.setup();
     await show(shell());
     await user.click(within(rail()).getByRole('button', { name: 'Settings' }));
     await screen.findByRole('main', { name: 'Settings' });
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
-    expect(rail()).toHaveAttribute('inert');
+    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveAttribute('inert');
+    expect(within(rail()).getByRole('button', { name: 'Settings' })).not.toHaveAttribute('inert');
     expect(screen.getByRole('searchbox', { name: 'Search settings' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Back to the board' }));
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
-    expect(rail()).not.toHaveAttribute('inert');
+    expect(within(rail()).getByRole('button', { name: 'Core 3' })).not.toHaveAttribute('inert');
+  });
+  /** @req FR:reactor/board-page/settings.gear */
+  it('leaves Settings for the board when the Settings button is picked again, and marks it pressed meanwhile', async () => {
+    const user = userEvent.setup();
+    await show(shell());
+    const gear = () => within(rail()).getByRole('button', { name: 'Settings' });
+    expect(gear()).toHaveAttribute('aria-pressed', 'false');
+    await user.click(gear());
+    await screen.findByRole('main', { name: 'Settings' });
+    expect(gear()).toHaveAttribute('aria-pressed', 'true');
+    await user.click(gear());
+    expect(settingsView()).toBeNull();
+    expect(gear()).toHaveAttribute('aria-pressed', 'false');
   });
   /** @req FR:reactor/board-page/settings.@view.bar */
   it('hides the pane while Settings shows, and keeps the board as it was', async () => {
@@ -374,7 +391,7 @@ describe('states', () => {
     expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to the board' }));
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'All PRs' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Reactor' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/state.loading.own.how */
   it('opens Settings from the link in the own-repos line', async () => {
@@ -443,33 +460,34 @@ describe('look', () => {
 
 describe('navigation states', () => {
   /** @req FR:reactor/board-page/filter.scope.state.toggle */
-  it('hides and shows with Cmd+B, and switches collapsed and expanded with Alt+Cmd+B, keeping the choice', async () => {
+  it('cycles expanded, collapsed, hidden with Cmd+B, and switches collapsed and expanded with Alt+Cmd+B, keeping the choice', async () => {
     await show(shell());
-    expect(rail()).not.toHaveAttribute('data-wide');
+    expect(rail()).toHaveAttribute('data-wide');
     fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', metaKey: true });
-    expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
-    expect(JSON.parse(localStorage.getItem('reactor.rail')!)).toMatchObject({ hidden: true });
+    expect(rail()).not.toHaveAttribute('data-wide');
     fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', ctrlKey: true });
-    expect(rail()).not.toHaveAttribute('data-wide');
+    expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
+    expect(JSON.parse(localStorage.getItem('reactor.nav')!)).toMatchObject({ hidden: true });
+    fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', metaKey: true });
+    expect(rail()).toHaveAttribute('data-wide');
     fireEvent.keyDown(document.body, { key: '∫', code: 'KeyB', metaKey: true, altKey: true });
-    expect(rail()).toHaveAttribute('data-wide');
-    fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', metaKey: true });
-    fireEvent.keyDown(document.body, { key: 'b', code: 'KeyB', metaKey: true });
-    expect(rail()).toHaveAttribute('data-wide');
+    expect(rail()).not.toHaveAttribute('data-wide');
   });
   /** @req FR:reactor/board-page/filter.scope.state.menu */
   it('answers the View menu commands nav and nav-size', async () => {
     const r = await show(shell());
     await r.send('nav');
+    expect(rail()).not.toHaveAttribute('data-wide');
+    await r.send('nav');
     expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
     await r.send('nav');
     await r.send('nav-size');
-    expect(rail()).toHaveAttribute('data-wide');
+    expect(rail()).not.toHaveAttribute('data-wide');
   });
   /** @req FR:reactor/board-page/filter.scope.state */
-  it('draws the collapsed rail at 64px and the expanded one at 232px', () => {
-    expect(css).toMatch(/\.rx-rail \{[^}]*width: 64px/);
-    expect(css).toMatch(/\.rx-rail\[data-wide\] \{ width: 232px; \}/);
+  it('draws the collapsed rail at 52px and the expanded one at 232px', () => {
+    expect(css).toMatch(/\.rx-rail \{[^}]*width: 52px/);
+    expect(css).toMatch(/\.rx-rail\[data-wide\] \{ width: 232px;/);
   });
 });
 
@@ -478,19 +496,27 @@ describe('rail tiles', () => {
    * @req FR:reactor/board-page/filter.scope.tile
    * @req FR:reactor/board-page/filter.scope.tip
    */
-  it('puts the count below the icon, never over it, with a tip and a name on every tile', async () => {
+  it('shows a Fluent tooltip with the name and counts on hover of every nav item, and a count pill on the icon corner', async () => {
+    const user = userEvent.setup();
     await show(shell());
     const tiles = [...rail().querySelectorAll<HTMLElement>('[data-tile]')];
-    expect(tiles.length).toBeGreaterThanOrEqual(4);
-    for (const t of tiles) { expect(t).toHaveAccessibleName(); expect(t.title).not.toBe(''); }
-    expect(rail().querySelector('.rx-tb2')).toBeNull();
+    expect(tiles.length).toBeGreaterThanOrEqual(5);
+    for (const t of tiles) {
+      expect(t).toHaveAccessibleName();
+      await user.hover(t);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+      await user.unhover(t);
+      await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    }
     const core = within(rail()).getByRole('button', { name: 'Core 3' });
     expect([...core.children].map((c) => c.className)).toEqual(['rx-tg', 'rx-tl', 'rx-tc']);
-    expect(core.title).toBe('Core · 2 need you · 3 open');
+    await user.hover(core);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Core · 2 need you · 3 open');
     expect(core.querySelector('.rx-tg svg')).not.toBeNull();
     expect(core.querySelector('.rx-tc')).toHaveAttribute('data-needs');
-    expect(css).toMatch(/\.rx-tile \{[^}]*flex-direction: column/);
-    expect(css).not.toMatch(/\.rx-tb2/);
+    expect(css).toMatch(/\.rx-tc \{ position: absolute; top: -1px/);
+    expect(countText(150)).toBe('99+');
+    expect(countText(7)).toBe('7');
   });
   /** @req FR:reactor/board-page/filter.scope.milestones.label */
   it('labels Milestones with a flag tile under a hairline, and a label when expanded', async () => {
@@ -512,17 +538,15 @@ describe('rail tiles', () => {
 
 describe('needs lens', () => {
   /** @req FR:reactor/board-page/filter.needs */
-  it('puts Needs me and All in the top bar, with the Needs me count, even with the rail hidden', async () => {
-    localStorage.setItem('reactor.rail', JSON.stringify({ hidden: true }));
+  it('puts one Needs me lens in the rail, with the count, and none in the top bar', async () => {
     const user = userEvent.setup();
     await show(shell());
-    const lens = screen.getByRole('group', { name: 'Show' });
-    expect(lens.closest('.rx-head')).not.toBeNull();
-    expect(within(lens).getByRole('button', { name: 'All PRs' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(within(lens).getByRole('button', { name: 'Needs me 2' }));
-    expect(within(lens).getByRole('button', { name: 'All PRs' })).toHaveAttribute('aria-pressed', 'false');
-    await user.click(within(lens).getByRole('button', { name: 'All PRs' }));
-    expect(within(lens).getByRole('button', { name: 'Needs me 2' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
+    const lens = within(rail()).getByRole('button', { name: 'Needs me 2' });
+    await user.click(lens);
+    expect(lens).toHaveAttribute('aria-pressed', 'true');
+    await user.click(lens);
+    expect(lens).toHaveAttribute('aria-pressed', 'false');
   });
 });
 

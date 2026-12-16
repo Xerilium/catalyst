@@ -67,14 +67,14 @@ describe('rows', () => {
   });
   // @req FR:reactor/board-page/open.rows.type
   // @req FR:reactor/board-page/open.rows.type.tip
-  it('shows the emoji and the name of each type', async () => {
+  it('shows a flat Fluent icon and the name of each type, never an emoji', async () => {
     const types = ['feat', 'fix', 'song', 'album', 'AI', 'FR', 'docs', 'chore', 'CI', 'refactor', 'spec', 'perf', 'test', 'build', 'style', 'revert', 'other'] as const;
-    const emoji = ['💎', '🛠️', '🎵', '💿', '📋', '💡', '📝', '🧹', '⚙️', '♻️', '📐', '⚡', '🧪', '📦', '🎨', '⏪', '•'];
     const names = ['Feature', 'Fix', 'Song', 'Album', 'Action item', 'Feature request', 'Docs', 'Chore', 'CI', 'Refactor', 'Spec', 'Performance', 'Test', 'Build', 'Style', 'Revert', 'Other'];
     await show(rig({ rows: types.map((t, i) => mk(i + 1, 'approval', { type: t })) }));
     types.forEach((_, i) => {
       const cell = rowOf(i + 1).querySelector('[data-cell=type]')!;
-      expect(cell).toHaveTextContent(emoji[i]!);
+      expect(cell.querySelector('.rx-fi svg')).not.toBeNull();
+      expect(cell.querySelector('.rx-em')).toBeNull();
       expect(cell).toHaveAttribute('title', names[i]);
       expect(cell).toHaveAttribute('aria-label', names[i]);
     });
@@ -217,12 +217,12 @@ describe('filters', () => {
    * @req FR:reactor/board-page/filter.needs.state
    * @req FR:reactor/board-page/filter.needs.keep
    */
-  it('shows a Needs me toggle in the top bar, filters to the Needs me groups, toggles off, and saves', async () => {
+  it('shows a Needs me lens in the rail, filters to the Needs me groups, toggles off, and saves', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, state: { open: { approval: true, paused: true, autopilot: true, sweep: true, waiting: true } } }));
     const chip = tile(/^Needs me/);
-    expect(chip.closest('.rx-head')).not.toBeNull();
-    expect(chip).toHaveAttribute('title', 'Only groups where the next move is yours: approve, decide, review, live test, Autopilot');
+    expect(chip.closest('.rx-rail')).not.toBeNull();
+    expect(chip.closest('.rx-head')).toBeNull();
     expect(chip).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getAllByRole('link', { name: /^\d$/ })).toHaveLength(5);
     await user.click(chip);
@@ -554,10 +554,11 @@ describe('keys', () => {
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
+    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) 200px 112px;/);
     expect(css).toMatch(/rotate\(90deg\)/);
     expect(css).toMatch(/\.rx-tile\[data-zero\] \{ color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px/);
-    expect(css).toMatch(/\.rx-kv \{[^}]*border-top: 1px solid/);
+    expect(css).toMatch(/\.rx-dti \{[^}]*border-inline-start: 1px solid/);
     expect(css).toMatch(/@container board \(max-width: 719px\)/);
     expect(css).toMatch(/\.rx-k \{ font-size: 11px;/);
     for (const m of css.matchAll(/font-size: (\d+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(11);

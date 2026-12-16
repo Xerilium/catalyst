@@ -244,6 +244,8 @@ export const EN = {
   dAction: 'Action',
   dComment: 'Comment',
   dStatus: 'Status',
+  dWaitingOn: 'Waiting on',
+  draftChip: 'Draft',
   dMilestone: 'Milestone',
   dDue: 'due {{date}}',
   dSize: 'Size',

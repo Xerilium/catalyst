@@ -103,6 +103,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - Tag MUST show the one-line description of the action on hover
   - **FR:open.rows.extras.comment** (P3): Row MUST show the comment tag as `💬` and its age, with the comment text on hover
   - **FR:open.rows.extras.server** (P2): Row MUST open the server link through the host, outside the pane
+  - **FR:open.rows.extras.draft** (P3): Row MUST show a `Draft` chip on a draft PR in Waiting on others
   - **FR:open.rows.extras.milestone** (P3): Row MUST show the milestone at no more than 9 characters, with `{repo name} · {milestone}` on hover
   - ~~**FR:open.rows.extras.ignored**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Row MUST show `Ignored by the sweep` on hover of the `ignored` mark
 - **FR:open.shown** (P2): Page MUST show `n of N open PRs shown.` in the subtitle, with the filters applied to n
@@ -156,7 +157,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
     - Value: at most 64 characters wide
     - **FR:details.grid.rule** (P3): Page MUST draw a hairline between fields
     - **FR:details.grid.narrow** (P3): Page MUST stack label above value when the board column is under 720px wide
-  - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in Needs review, `Reason` in Does not fit a group, and `Why` elsewhere
+  - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in Needs review, `Reason` in Does not fit a group, `Waiting on` in Waiting on others, and `Why` elsewhere
   - **FR:details.action** (P3): Page MUST word the action field as the one-line description of the action, then `· set {age} ago`
   - **FR:details.status** (P2): Page MUST label the status list `Status`
     - The list MUST start with the author of a PR the owner did not write

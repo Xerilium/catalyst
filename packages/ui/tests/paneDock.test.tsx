@@ -192,6 +192,7 @@ describe('pane dock', () => {
   });
   // @req FR:reactor/app/pane.layout.divider
   it('gives a divider that resizes by key and resets on double-click', async () => {
+    localStorage.setItem('reactor.nav', JSON.stringify({ hidden: false, wide: false }));
     const user = userEvent.setup();
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
@@ -201,7 +202,7 @@ describe('pane dock', () => {
     await user.keyboard('{ArrowLeft}');
     expect(Number(sep.getAttribute('aria-valuenow'))).toBeGreaterThan(48);
     await user.keyboard('{Home}');
-    expect(sep).toHaveAttribute('aria-valuenow', '29');
+    expect(sep).toHaveAttribute('aria-valuenow', '30');
     await user.dblClick(sep);
     expect(sep).toHaveAttribute('aria-valuenow', '48');
     expect(r.saved.at(-1)?.pane?.width).toBeUndefined();

@@ -199,7 +199,7 @@ describe('account route', () => {
   // @req FR:reactor/github-connection/auth.account
   // @req FR:reactor/github-connection/auth.account.source
   it('serves the source and takes a pick', async () => {
-    const view = { source: 'gh', picked: 'auto', order: ['GITHUB_TOKEN', 'gh'], sources: [] };
+    const view = { source: 'gh', picked: 'auto', order: ['env', 'gh'], sources: [] };
     const pick = vi.fn(async () => ({ ...view, picked: 'gh' }));
     host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { account: { get: async () => view as never, pick: pick as never } } });
     expect(await (await fetch(url(host, '/api/account'))).json()).toEqual(view);

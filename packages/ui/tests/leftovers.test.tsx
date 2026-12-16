@@ -125,9 +125,9 @@ describe('rows and details', () => {
   });
   // @req FR:reactor/board-page/details.indent
   // @req FR:reactor/board-page/details.grid.rule
-  it('indents the details grid under the subject and draws a hairline between fields', () => {
-    expect(css).toMatch(/\.rx-dt \{ padding: [^;]*3\.4rem;/);
-    expect(css).toMatch(/\.rx-kv \{[^}]*border-top: 1px solid var\(--gen-color-surface-stroke\)/);
+  it('nests the details 28px under the row on a 1px guide line', () => {
+    expect(css).toMatch(/\.rx-dt \{ margin-inline-start: 28px;/);
+    expect(css).toMatch(/\.rx-dti \{[^}]*border-inline-start: 1px solid var\(--gen-color-surface-stroke\)/);
   });
   // @req FR:reactor/board-page/open.footer.quiet
   it('shows the footer in muted small text', () => {

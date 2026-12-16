@@ -10,7 +10,7 @@ describe('brand', () => {
   it('shows the scope as the heading with no count and no eyebrow, and Xerilium only in the footer line', async () => {
     await show(rig([mk(1, 'approval')]));
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveTextContent(/^All PRs$/);
+    expect(h1).toHaveTextContent(/^Reactor$/);
     const head = screen.getByRole('banner');
     expect(head.querySelector('.rx-eyebrow')).toBeNull();
     expect(head).not.toHaveTextContent('Catalyst');
@@ -45,6 +45,6 @@ describe('top bar and rail', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Other');
     expect(screen.queryByRole('link', { name: '1' })).toBeNull();
     await user.click(screen.getByRole('button', { name: /^Other \d/ }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('All PRs');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor');
   });
 });

@@ -75,6 +75,7 @@ const Tag = ({ title, className = '', children }: { title?: string; className?: 
  * @req FR:reactor/board-page/open.rows.extras.comment
  * @req FR:reactor/board-page/open.rows.extras.server
  * @req FR:reactor/board-page/open.rows.extras.milestone
+ * @req FR:reactor/board-page/open.rows.extras.draft
  * @req FR:reactor/board-page/open.rows.extras.eta
  */
 function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor }) {
@@ -88,6 +89,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {group === 'live' && (d.server ? <Link href={d.server} title={S.server} aria-label={S.server} {...outside(d.server, open)}>💻</Link> : <span title={S.noServer} aria-label={S.noServer}>—</span>)}
       {xe ? <span title={S.xeTip}>{d.xeLines === undefined ? '.xe ?' : t('xe', { n: d.xeLines })}</span> : (d.lines !== undefined && <span title={S.linesTip}>{t('ln', { n: d.lines })}</span>)}
       {(group === 'sweep' || group === 'autopilot-review') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
+      {group === 'waiting' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}
       {(group === 'review' || group === 'pending') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
       {group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
       {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
@@ -108,9 +110,9 @@ const Kv = ({ label, children }: { label: string; children: ReactNode }) => <div
 /**
  * The text behind a row: sub-rows of label and value, nested under the row, in the order of the spec.
  * @req FR:reactor/board-page/details.groups
+ * @req FR:reactor/board-page/details.label
  * @req FR:reactor/board-page/details.content
  * @req FR:reactor/board-page/details.grid
- * @req FR:reactor/board-page/details.label
  * @req FR:reactor/board-page/details.action
  * @req FR:reactor/board-page/details.status
  * @req FR:reactor/board-page/details.grid.rule
@@ -130,7 +132,7 @@ function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; no
       {d.context && <Kv label={S.dContext}><Text value={d.context} /></Kv>}
       {d.problem && <Kv label={S.dProblem}><Text value={d.problem} /></Kv>}
       {proposal && <Kv label={S.dProposal}><Text value={proposal} /></Kv>}
-      {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : S.dWhy}><Text value={why} /></Kv>}
+      {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' ? S.dWaitingOn : S.dWhy}><Text value={why} /></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
       {status.length > 0 && <Kv label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
       {d.milestone && <Kv label={S.dMilestone}>{d.milestone.name}{d.milestone.dueOn ? ` · ${t('dDue', { date: d.milestone.dueOn.slice(0, 10) })}` : ''}</Kv>}

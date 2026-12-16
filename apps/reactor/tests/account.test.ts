@@ -11,9 +11,9 @@ describe('account', () => {
   it('reports GITHUB_TOKEN first, then the GitHub CLI, with which hold a token', async () => {
     const { account } = make({ GITHUB_TOKEN: 'secret' }, true);
     const v = await account.get();
-    expect(v.source).toBe('GITHUB_TOKEN');
-    expect(v.order).toEqual(['GITHUB_TOKEN', 'gh']);
-    expect(v.sources.map((s) => [s.id, s.has])).toEqual([['GITHUB_TOKEN', true], ['gh', true]]);
+    expect(v.source).toBe('env');
+    expect(v.order).toEqual(['env', 'gh']);
+    expect(v.sources.map((s) => [s.id, s.has])).toEqual([['env', true], ['gh', true]]);
   });
   // @req FR:reactor/github-connection/auth.account
   it('reports the GitHub CLI when no env token is set, and none when neither is', async () => {
@@ -31,11 +31,11 @@ describe('account', () => {
     expect((await account.pick('gh')).source).toBe('gh');
     expect(env.GITHUB_TOKEN).toBeUndefined();
     expect(store.refresh).toHaveBeenCalled();
-    expect((await account.pick('auto')).source).toBe('GITHUB_TOKEN');
+    expect((await account.pick('auto')).source).toBe('env');
     expect(env.GITHUB_TOKEN).toBe('secret');
   });
   // @req FR:reactor/github-connection/auth.account.source
   it('refuses a source that holds no token', async () => {
-    await expect(make({}, true).account.pick('GITHUB_TOKEN')).rejects.toThrow(/no token/i);
+    await expect(make({}, true).account.pick('env')).rejects.toThrow(/no token/i);
   });
 });

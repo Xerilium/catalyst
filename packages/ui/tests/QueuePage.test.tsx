@@ -64,7 +64,7 @@ describe('board', () => {
   it('shows the heading with no count, the Needs me count in the window title, the shown line, and the age', async () => {
     await show();
     await waitFor(() => expect(document.title).toBe('Reactor (6 need you)'));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^All PRs$/);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Reactor$/);
     expect(screen.getByText('8 of 11 open · 3 snoozed till Monday')).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/open.groups
@@ -99,7 +99,7 @@ describe('board', () => {
     await show();
     const r = rowOf(1);
     const cells = [...r.querySelectorAll('[data-cell]')].map((c) => c.getAttribute('data-cell'));
-    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'extras', 'agent', 'action']);
+    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'extras', 'action', 'agent']);
     expect(within(r).getByRole('link', { name: 'Owner session' })).toHaveAttribute('href', 'https://claude.ai/s/1');
     expect(within(r).getByRole('link', { name: '1' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/1');
     expect(r).toHaveTextContent('cli');
@@ -633,9 +633,9 @@ describe('board rows', () => {
     mk(4, 'sweep', {}, { updatedAt: new Date(NOW - 3600_000).toISOString(), wipAt: new Date(NOW - 5 * 86_400_000).toISOString() }),
   ]);
   // @req FR:reactor/board-page/open.rows.fields
-  it('shows the action item type as a clipboard', async () => {
+  it('shows the action item type as a clipboard icon', async () => {
     await show(host(rows));
-    expect(within(rowOf(1)).getByTitle('Action item')).toHaveTextContent('📋');
+    expect(within(rowOf(1)).getByTitle('Action item').querySelector('svg')).not.toBeNull();
   });
   // @req FR:reactor/board-page/open.rows.extras
   it('shows a dash with no server, and .xe ? with unknown .xe lines', async () => {

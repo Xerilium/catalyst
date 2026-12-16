@@ -14,8 +14,8 @@ export type ShellCommand = 'settings' | 'scope' | 'shortcuts' | 'refresh' | 'nav
 /** The repo rules the Settings window reads and saves, as the policy route answers them. */
 export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; collection: string; excluded: boolean }[] }
 
-/** Where the sign-in token comes from, as the account route answers it. The token is never part of it. @req FR:reactor/github-connection/auth.account */
-export interface AccountView { source: 'GITHUB_TOKEN' | 'gh' | null; picked: 'auto' | 'GITHUB_TOKEN' | 'gh'; order: ('GITHUB_TOKEN' | 'gh')[]; sources: { id: 'GITHUB_TOKEN' | 'gh'; label: string; has: boolean }[] }
+/** Where the sign-in comes from, as the account route answers it. Nothing secret is part of it. @req FR:reactor/github-connection/auth.account */
+export interface AccountView { source: 'env' | 'gh' | null; picked: 'auto' | 'env' | 'gh'; order: ('env' | 'gh')[]; sources: { id: 'env' | 'gh'; label: string; has: boolean }[] }
 
 /** What the page asks of the host. Nothing here merges, approves, or closes a PR. */
 export type QueueAction = { type: 'refresh' } | { type: 'run'; /** The `approve` and `autopilot` keys the owner confirmed. */ confirm?: string[] };

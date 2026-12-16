@@ -255,7 +255,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-tg .rx-fi svg { width: 24px; height: 24px; }
 .rx-tg > svg { width: 22px; height: 22px; }
 .rx-tl, .rx-rsh { display: none; }
-.rx-tc { position: absolute; top: -1px; inset-inline-end: -3px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--gen-color-text-secondary) 28%, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); box-shadow: 0 0 0 2px var(--rx-chrome); font-size: 10px; line-height: 16px; text-align: center; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
+.rx-tc { position: absolute; top: -1px; inset-inline-end: -3px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--gen-color-text-secondary) 28%, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); box-shadow: 0 0 0 2px var(--rx-chrome); font-size: 11px; line-height: 16px; text-align: center; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
 .rx-tc[data-needs] { background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); }
 .rx-tc[data-empty] { display: none; }
 /* Expanded, a tile is a 36px row: icon, name with an ellipsis, and a right-aligned count. @req FR:reactor/board-page/filter.scope.state */
