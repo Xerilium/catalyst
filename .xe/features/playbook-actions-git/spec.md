@@ -161,9 +161,6 @@ Playbook author needs to read and change repository labels so that playbooks can
 Playbook author needs a pull request's live state from its number alone so that a playbook can decide what to do without extra API calls.
 
 - **FR:github-pr-get.@action** (P1): Interface: `github-pr-get`
-- **FR:github-pr-get.@json** (P2): Interface: `.xe/config/catalyst.json`, keys `pullRequests.longLivedBranches` (string[]) and `pullRequests.reconcile.skipChecks` (string[])
-  > - @req FR:config-settings/$config-pull-requests
-  > - @req FR:config-settings/$config-reconcile
 - **FR:github-pr-get.input** (P1):
   - PR (number) — Required. PR number; primary property
   - Skip-Checks (string[]? or comma-separated string?) — Names of checks to ignore
@@ -193,7 +190,7 @@ Playbook author needs a pull request's live state from its number alone so that 
   - **FR:github-pr-get.checks-blocking** (P1): Action MUST list each check that failed or is running by its workflow and name
     - **FR:github-pr-get.checks-blocking.awaited** (P1): Action MUST list each workflow that would run on the PR but has no check yet
   - **FR:github-pr-get.local-ci** (P1): Action MUST ignore every GitHub check when `pullRequests.merge.checks` is `local`, and report checks as passed only when a local CI pass comment exists
-    > - @req FR:github-pr-get.@json
+    > - @req FR:config-settings/$config-merge
     - A local CI pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] local CI passed`, ignoring case and leading space
     - **FR:github-pr-get.local-ci.author** (P1): Action MUST count only a comment by the PR author or the signed-in user, ignoring case
     - **FR:github-pr-get.local-ci.fresh** (P1): Action MUST count only a comment that names the head SHA, by at least its first 7 characters, or was posted after the head commit
@@ -230,16 +227,17 @@ Playbook author needs a pull request's live state from its number alone so that 
   - **FR:github-pr-get.head-long-lived** (P2): Action MUST report whether the head branch is long-lived
   - **FR:github-pr-get.base-gone** (P2): Action MUST report the base branch as gone when it no longer exists and isn't long-lived
     - A long-lived branch is the repository's default branch or one listed in `pullRequests.longLivedBranches`
-    > - @req FR:github-pr-get.@json
+    > - @req FR:config-settings/$config-pull-requests
     - **FR:github-pr-get.base-gone.unread** (P2): Action MUST report the base branch as present when it can't tell whether the branch exists
     - **FR:github-pr-get.base-gone.config** (P2): Action MUST read the settings of a deleted base branch from the branch's last commit
   - **FR:github-pr-get.same-repository** (P2): Action MUST report whether the head branch is in the PR's own repository
   - **FR:github-pr-get.skip-checks** (P2): Action MUST leave out of every check fact a check named in Skip-Checks or in `pullRequests.reconcile.skipChecks`
-    > - @req FR:github-pr-get.@json
+    > - @req FR:config-settings/$config-reconcile
     - **FR:github-pr-get.skip-checks.no-steps** (P2): Action MUST also leave out a failed GitHub Actions job that ran no steps
     - **FR:github-pr-get.skip-checks.report** (P2): Action MUST report the name of each check it leaves out
     - **FR:github-pr-get.skip-checks.config** (P2): Action MUST read both settings from the PR's base branch, never its head
-      > - @req FR:github-pr-get.@json
+      > - @req FR:config-settings/$config-pull-requests
+      > - @req FR:config-settings/$config-reconcile
 - **FR:github-pr-get.no-shell** (P1): Action MUST run `gh` without a shell, for cross-platform support
 - **FR:github-pr-get.output** (P1): Pull request (@req FR:$pull-request)
 
@@ -375,8 +373,6 @@ Playbook author needs the Autopilot merge policy checked from a pull request's n
 - **FR:github-pr-gates.order** (P1): Action MUST check the gates in the order below and stop at the first failure
 - **FR:github-pr-gates.config** (P1): Action MUST read `pullRequests.merge` from `.xe/config/catalyst.json` on the PR's base branch, never its head
   - **FR:github-pr-gates.config.keys** (P1): Action MUST read `excludeRepos` (string[]), `approvalWaiverDays` (map of repository to days), and `strictCheck` (bool)
-    > - @req FR:config-settings/$config-merge
-    > - @req FR:config-settings/$config-merge
     > - @req FR:config-settings/$config-merge
   - **FR:github-pr-gates.config.default** (P1): Action MUST treat a missing key as an empty list, an empty object, or `false`
   - **FR:github-pr-gates.config.match** (P2): Action MUST match each repository entry as `owner/repo`, where `*` stands for any owner or any repository
