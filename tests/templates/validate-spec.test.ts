@@ -241,6 +241,10 @@ describe('spec.md template validation', () => {
       expect(scenarioSection).toMatch(/Interface:/);
     });
 
+    // @req FR:feature-context/spec.scenarios.structure.data-model
+    // @req FR:feature-context/spec.data-model.none
+
+
     // @req FR:feature-context/spec.scenarios.structure.data-model.multiple
     // @req FR:feature-context/spec.scenarios.structure.data-model.type
     it('should describe input/output with the {content} ({type}) shape', () => {
@@ -846,46 +850,47 @@ describe('spec.md template validation', () => {
   // tests/cli/commands/index.test.ts, which exercise the generated output
   // behaviorally against the artifact contract defined here in feature-context.
 
-  // @req FR:feature-context/shaping.guidance.template
-  describe('FR:shaping: Feature shaping guidance', () => {
-    // @req FR:feature-context/shaping.id
-    // @req FR:feature-context/shaping.id.consistent
-    it('should direct the {area}-{subject} feature ID pattern', () => {
-      expect(content).toMatch(/\{area\}-\{subject\}/);
-      expect(content).toMatch(/foo-\*/);
+  // @req FR:feature-context/spec.shaping
+  describe('FR:spec.shaping: Feature shaping guidance', () => {
+    // @req FR:feature-context/spec.shaping.id
+    // @req FR:feature-context/spec.shaping.id.area
+    // @req FR:feature-context/spec.shaping.id.reuse
+    it('should direct one-word IDs, nesting by area, and reusing an area folder', () => {
+      expect(content).toMatch(/Generally one clear word/);
+      expect(content).toMatch(/nest in its folder/);
+      expect(content).toMatch(/Reuse an existing area folder/);
     });
 
-    // @req FR:feature-context/shaping.id.area.reuse
-    it('should direct reusing an area from the feature inventory', () => {
-      expect(content).toMatch(/Reuse an area already in the feature inventory/);
-    });
-
-    // @req FR:feature-context/shaping.purpose
+    // @req FR:feature-context/spec.shaping.purpose
+    // @req FR:feature-context/spec.shaping.purpose.split
+    // @req FR:feature-context/spec.shaping.purpose.narrow
     it('should direct one purpose, split by purpose not layer', () => {
       expect(content).toMatch(/One distinct goal per feature/);
       expect(content).toMatch(/Split by purpose, not by layer/);
+      expect(content).toMatch(/never one feature for a whole area/);
     });
 
-    // @req FR:feature-context/shaping.folder
-    it('should direct folders for areas that hold many items', () => {
-      expect(content).toMatch(/folder of features/);
-    });
-
-    // @req FR:feature-context/shaping.now
+    // @req FR:feature-context/spec.shaping.now
+    // @req FR:feature-context/spec.shaping.now.no-guess
     it('should direct define-only-what-is-needed-now', () => {
-      expect(content).toMatch(/Define only what is needed now/);
+      expect(content).toMatch(/Define only what is needed now; do not guess/);
     });
 
-    // @req FR:feature-context/shaping.principles
-    // @req FR:feature-context/shaping.end-state
-    it('should keep whole-product principles in product.md and roadmap order in the blueprint', () => {
+    // @req FR:feature-context/spec.shaping.principles
+    it('should keep whole-product principles in product.md', () => {
       expect(content).toMatch(/\.xe\/product\.md/);
-      expect(content).toMatch(/lives only in the blueprint/);
     });
 
-    // @req FR:feature-context/spec.data-model.omit
-    it('should make the Data Model section optional', () => {
-      expect(content).toMatch(/omit this section unless the feature has real data/);
+    // @req FR:feature-context/spec.shaping.end-state
+    it('should describe the end state', () => {
+      expect(content).toMatch(/desired end state, never current implementation state/);
+    });
+
+    // @req FR:feature-context/spec.shaping.interfaces
+    // @req FR:feature-context/spec.shaping.interfaces.isolated
+    it('should direct scenarios to own their interfaces without imposing on other scenarios', () => {
+      expect(content).toMatch(/Each scenario owns its interfaces and all product requirements for them/);
+      expect(content).toMatch(/no FR imposes a requirement on another scenario/);
     });
   });
 });

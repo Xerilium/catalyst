@@ -11,6 +11,7 @@ import type { Document, RawFinding, Rule } from '../types';
 export const REQUIRED_SECTIONS = [
   'Purpose',
   'Scenarios',
+  'Data Model',
   'Architecture Constraints',
   'External Dependencies',
 ];
@@ -235,7 +236,7 @@ export const SPEC_RULES: Rule[] = [
   },
   {
     id: 'spec.sections',
-    description: 'All four required H2 sections are present',
+    description: 'All five required H2 sections are present',
     documents: 'spec',
     // @req FR:cli-check/spec.sections
     check: ({ content }: Document) => {

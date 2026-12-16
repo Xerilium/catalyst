@@ -68,11 +68,9 @@ describe('blueprint.md template validation', () => {
 
   // @req FR:blueprint-context/blueprint.roadmap.detail
   // @req FR:blueprint-context/blueprint.roadmap.waves
-  // @req FR:blueprint-context/blueprint.roadmap.order
   describe('FR:blueprint.roadmap.waves: Waves define only what the goal needs', () => {
-    it('should direct that later waves are defined when reached and order lives only here', () => {
+    it('should direct that later waves are defined when reached', () => {
       expect(content).toMatch(/later waves are defined when reached/);
-      expect(content).toMatch(/Build order lives only here/);
     });
   });
 

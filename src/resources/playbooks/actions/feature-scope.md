@@ -36,12 +36,12 @@ For each new artifact type this work introduces (based on purpose/intent), read 
 
 For each new or split feature (never skipped, including the first feature), confirm shaping and revise the scope until every item holds:
 
-- ID is `{area}-{subject}`: reuse an existing area; a single word is fine when its area holds one feature; never mix `foo-*` and `*-foo` for the same words
+- ID is generally one clear word; features in one area nest in that area's folder (e.g. `portal/shell`); reuse an existing area folder before adding one
 - One distinct purpose; split by purpose, not by layer; no feature that covers a whole area
-- An area that will hold many items uses a folder of features (e.g. `components/`)
 - Scope covers only what is needed now; do not guess; a wave defines only what its goal needs
 - Whole-product principles go in `.xe/product.md`, not in a feature
-- Specs describe the current end state; roadmap order lives only in the blueprint
+- Specs describe the current end state
+- Each scenario owns its interfaces and holds all product requirements for them; no FR imposes a requirement on another scenario
 
 ### Step 1.6: Traceability
 

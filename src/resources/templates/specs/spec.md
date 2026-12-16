@@ -13,9 +13,9 @@ dependencies:
 > [INSTRUCTIONS]
 > Define feature WHAT and WHY — not HOW to implement it. Write as a living spec: desired end state, never current implementation state.
 >
-> **Feature ID**: `{area}-{subject}`, e.g. `devops-build`, `legal-gdpr`, `config-settings`. Reuse an area already in the feature inventory (`.xe/features/README.md`) first (e.g. `app`, `auth`, `config`, `devops`). Never mix `foo-*` and `*-foo`. Many items in one area → folder of features (e.g. `components/`).
+> **Feature ID**: Generally one clear word, e.g. `billing`, `auth`. Reuse an existing area folder (`.xe/features/README.md`) before adding one; features in one area nest in its folder (e.g. `portal/shell`).
 >
-> **Shape**: One distinct goal per feature. Split by purpose, not by layer; never one feature for a whole area. Define only what is needed now; do not guess. Whole-product principles belong in `.xe/product.md`. Roadmap order lives only in the blueprint.
+> **Shape**: One distinct goal per feature. Split by purpose, not by layer; never one feature for a whole area. Define only what is needed now; do not guess. Whole-product principles belong in `.xe/product.md`. Each scenario owns its interfaces and all product requirements for them; no FR imposes a requirement on another scenario.
 >
 > Only reference features listed in frontmatter `dependencies`. Never mention dependents.
 >
@@ -102,7 +102,7 @@ dependencies:
 ## Data Model
 
 > [INSTRUCTIONS]
-> Optional: omit this section unless the feature has real data to define. Entity FRs use `$` prefix: `FR:$entity-name` (cross-feature: `@req FR:{feature-id}/$entity-name`). Simple primitives inline in I/O FRs.
+> Section required; "None" if no entities. Entity FRs use `$` prefix: `FR:$entity-name` (cross-feature: `@req FR:{feature-id}/$entity-name`). Simple primitives inline in I/O FRs.
 >
 > **Type precision**: P1 types MUST be exact — `double`/`float` not `number`; `Type[]` for arrays; `Type?` for optional/nullable. P2-3 SHOULD be exact when known.
 >
