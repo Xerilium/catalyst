@@ -373,7 +373,8 @@ describe('actions', () => {
     const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action for the AI' });
     await waitFor(() => expect(trigger(2)).toHaveTextContent('🧹'));
     expect(trigger(2)).toHaveAttribute('data-on');
-    expect(trigger(1)).toHaveTextContent('⚡');
+    expect(trigger(1)).toHaveTextContent('');
+    expect(trigger(1).querySelector('svg')).not.toBeNull();
     expect(trigger(1)).toHaveAttribute('title', 'Action for the AI: Done, Review, Snooze, Approve, Autopilot, Sweep, Comment');
     await choose(user, 1, /^🔍 Review/);
     expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'review' });

@@ -3,7 +3,7 @@
  */
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, isNeedsMe, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { Button, ChevronRight16Regular, Link, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
+import { Button, ChevronRight16Regular, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
@@ -210,7 +210,7 @@ function ActionMenu({ kind, focus, release, hasComment, open, onOpen, onPick }: 
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
       <MenuTrigger disableButtonEnhancement>
-        <Button size="small" appearance="outline" className="rx-act" data-on={kind || hasComment || undefined} aria-label={S.actionLabel} title={S.actionTitle}>{kind ? ACTION_ICON[kind] : S.act_none}</Button>
+        <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} aria-label={S.actionLabel} title={S.actionTitle} icon={kind ? undefined : <MoreHorizontal16Regular />}>{kind ? ACTION_ICON[kind] : undefined}</Button>
       </MenuTrigger>
       <MenuPopover className="rx-menu">
         <MenuList>

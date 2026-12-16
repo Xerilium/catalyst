@@ -603,7 +603,7 @@ describe('keys', () => {
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
-    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) calc\(clamp\(64px, 14cqw, 140px\) \+ 18ch \+ 2 \* var\(--gen-space-xs\)\) calc\(2 \* 28px \+ var\(--gen-space-xs\)\);/);
+    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) calc\(clamp\(64px, 14cqw, 140px\) \+ 18ch \+ 2 \* var\(--gen-space-xs\)\) calc\(24px \+ 16px \+ var\(--gen-space-xs\)\);/);
     expect(css).toMatch(/rotate\(90deg\)/);
     expect(css).toMatch(/\.rx-tile\[data-zero\] \{ color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px/);

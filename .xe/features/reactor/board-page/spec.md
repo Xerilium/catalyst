@@ -79,7 +79,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - feature Sparkle, fix Bug, song MusicNote, album Library, AI Clipboard, FR Lightbulb, docs Document, chore Toolbox, CI Flow, refactor Layer, spec Notebook, perf Flash, test Beaker, build Box, style PaintBrush, revert Link, other Circle
     - **FR:open.rows.type.tip** (P3): Icon MUST show the type name on hover
   - **FR:open.rows.layout** (P2): Row MUST fill the width of the board as a grid of fixed regions: the details chevron, the repo icon, the PR number, the type icon, the feature, the subject (the rest of the width), the other chips (right-aligned, a fixed width), the milestone, the lines, and the actions
-  - **FR:open.rows.pinned** (P2): Row MUST pin its right region as three fixed-width columns in this order, so they align down every row: milestone label, lines, actions; each column MUST use Genesis spacing tokens with no extra padding
+  - **FR:open.rows.pinned** (P2): Row MUST pin its right region as three fixed-width columns in this order, so they align down every row: milestone label, lines, actions; each column MUST use Genesis spacing tokens with no extra padding, and the actions column MUST fit only the agent link and the 24px select
   - **FR:open.rows.lines.format** (P2): Row MUST show the line count as is under 1000, as `#.#K` from 1,000 to 9,999, as whole `K` from 10,000 to 999,499, then the same pattern in `M`; a `.0` MUST drop and rounding MUST carry to the next unit (999,500 shows `1M`, 9,950 shows `10K`)
   - **FR:open.rows.draft** (P2): Page MUST start the subject of a draft PR with `Draft: `
     > - @req FR:reactor/queue/rows.draft
@@ -263,8 +263,9 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.select.release** (P2): Select MUST offer the release options for a PR in a release repo only, between Refresh and Assist
     - Options: ⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch
     > - @req FR:reactor/actions/set.kinds.release
-  - **FR:act.select.shape** (P2): Select MUST show only an emoji, in a column 2rem wide
-    - The emoji is the set action, or `⚡` when none is set
+  - **FR:act.select.shape** (P2): Select MUST show only an icon, with no border and no resting background, in a 24px column
+    - The icon is the set action emoji, or the horizontal ellipsis (Fluent MoreHorizontal) when none is set; hover and open show a subtle fill
+    - Settings row menus use the same borderless ellipsis button
     - **FR:act.select.shape.target** (P2): Select MUST be at least 24px tall
     - **FR:act.select.shape.dim** (P3): Select MUST show at 55% opacity until hover, focus, or an action or comment is set
   - **FR:act.select.title** (P3): Select MUST show `Action for the AI: Done, Review, Snooze, Approve, Autopilot, Sweep, Comment` on hover
