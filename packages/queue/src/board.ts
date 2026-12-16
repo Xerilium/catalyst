@@ -77,7 +77,7 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_
  * @req FR:reactor/queue/groups.pending.live
  * @req FR:reactor/queue/groups.pending.threads
  * @req FR:reactor/queue/groups.pending.unreviewed
- * @req FR:reactor/queue/groups.fit.focus
+ * @req FR:reactor/queue/groups.others.focus
  * @req FR:reactor/queue/groups.paused
  * @req FR:reactor/queue/groups.decision
  * @req FR:reactor/queue/groups.decision.ack
@@ -97,6 +97,8 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_
  * @req FR:reactor/queue/groups.holder.fallback
  * @req FR:reactor/queue/groups.others
  * @req FR:reactor/queue/groups.others.never
+ * @req FR:reactor/queue/groups.others.focus
+ * @req FR:reactor/queue/groups.fit.rare
  * @req FR:reactor/queue/overlay.group.any
  */
 export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId {
@@ -120,11 +122,12 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
     if (startedThread(pr, user)) return 'changes';
     // Another person's approved PR can reach this point only in a focus milestone. @req FR:reactor/queue/groups.others
     if (approvedByMe(pr, user) && inFocusMilestone(pr, ctx)) return 'waiting';
-    if (!approvedByMe(pr, user) && !startedAny(pr, user)) return r?.verdict === 'approve' ? 'approval' : r?.verdict ? 'review' : 'pending';
+    // An earlier thread of the owner, once resolved, leaves the PR where it was. @req FR:reactor/queue/groups.approval
+    if (!approvedByMe(pr, user)) return r?.verdict === 'approve' ? 'approval' : r?.verdict ? 'review' : 'pending';
     return 'fit';
   }
-  // Staff merge a focus-repo PR, so no Autopilot group fits it.
-  if (inList(p.focus, pr.repo)) return 'fit';
+  // Staff merge a focus-repo PR, so no Autopilot group fits it and the owner waits on others. @req FR:reactor/queue/groups.others.focus
+  if (inList(p.focus, pr.repo)) return 'waiting';
   // The sweep must resolve the owner's own threads before the PR reaches a Needs Autopilot group.
   if (!isAutopilot(pr, p) && startedThread(pr, user)) return 'pending';
   const approved = pr.reviews.some((v) => v.state === 'APPROVED' && !same(v.author, user)) || pr.reviews.some((v) => same(v.author, user) && v.state === 'APPROVED');
@@ -159,9 +162,11 @@ export function parseTitle(title: string): Pick<RowDetail, 'subject' | 'type' | 
   return { type: 'other', subject: title };
 }
 
+const STAFF_MERGE = 'Staff merge this PR. Autopilot is off here.';
+
 /** Why no group fits a PR: the rule that left it out. @req FR:reactor/queue/groups.fit.reason */
 function fitWhy(pr: QueueFacts, ctx: RuleCtx, r: PrReport | undefined): string {
-  if (same(pr.author, ctx.user) && inList(ctx.policy.focus, pr.repo)) return 'Staff merge this PR. Autopilot is off here.';
+  if (same(pr.author, ctx.user) && inList(ctx.policy.focus, pr.repo)) return STAFF_MERGE;
   if (forcedGroup(r?.group) === 'fit') return 'The AI review put it here.';
   if (approvedByMe(pr, ctx.user)) return 'You approved it.';
   if (startedAny(pr, ctx.user)) return 'You started a thread. None is open.';
@@ -246,7 +251,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), updatedAt: pr.updatedAt, wipAt: pr.wipAt,
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
       milestone: pr.milestone,
-      verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(pr, ctx, r) : undefined), 19), blocker,
+      verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(pr, ctx, r) : group === 'waiting' && same(pr.author, ctx.user) ? STAFF_MERGE : undefined), 19), blocker,
       items: r?.items?.map((i) => words(i, 9)),
       context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
       ask: answered || (longAsk && !proposal) ? undefined : cut(rawAsk, 19),

@@ -70,7 +70,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.pending.sort** (P2): Queue MUST sort this group by action age, oldest first
 - **FR:groups.approval** (P1): Needs approval: Queue MUST place another person's PR here when all of these hold:
   - It is not a draft and not paused
-  - The owner has no approval on it and started no unresolved thread on it
+  - The owner has no approval on it and started no unresolved thread on it, whether or not an earlier thread of the owner is resolved
   - The report verdict is `approve`
   - **FR:groups.approval.sort** (P2): Queue MUST sort this group by changed lines, fewest first
 - **FR:groups.decision** (P1): Needs decision: Queue MUST place a PR here when the report escalates it
@@ -80,7 +80,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.decision.ai** (P1): Queue MUST NOT place a PR here when the report can decide it
 - **FR:groups.review** (P1): Needs review: Queue MUST place another person's PR here when all of these hold:
   - It is not a draft and not paused
-  - The owner has no approval on it and started no thread on it
+  - The owner has no approval on it and started no unresolved thread on it
   - It has a report with a verdict other than `approve`
   - **FR:groups.review.blocker** (P1): Row MUST carry the blocker in under 20 words
   - **FR:groups.review.eta** (P2): Row MUST carry the review ETA as `Mmm d hh:mm` only while no verdict exists
@@ -114,12 +114,15 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
 - **FR:groups.others** (P1): Waiting on others: Queue MUST place another person's approved PR here
   - It sits in a focus milestone
+  - **FR:groups.others.focus** (P2): Queue MUST also place the owner's PR in a focus repo here, draft or not, unless a rule above places it
+    - Staff merge it, so the owner takes no action and Autopilot is off
+    - Row MUST carry the reason `Staff merge this PR. Autopilot is off here.`
   - **FR:groups.others.never** (P2): Queue MUST NOT place a PR here in an Autopilot group
   - **FR:groups.others.sort** (P2): Queue MUST sort this group by changed lines, fewest first
   - Queue MUST list this group after Pending changes and before Does not fit
 - **FR:groups.fit** (P2): Does not fit: Queue MUST place a PR here when no group matches, with the reason it fits nowhere
-  - **FR:groups.fit.focus** (P2): Queue MUST place the owner's PR in a focus repo here
-    - The reason says that staff merge it and Autopilot is off
+  - ~~**FR:groups.fit.focus**~~: [deprecated: FR:groups.others.focus] Queue MUST place the owner's PR in a focus repo here
+  - **FR:groups.fit.rare** (P2): Queue MUST place a PR here only when the report forces this group
   - **FR:groups.fit.reason** (P2): Row MUST carry in its details the reason it fits nowhere
     - Source: the report `why`, else the rule that placed it
 - **FR:groups.sort.repo** (P2): Queue MUST sort Needs decision, Paused, and Does not fit by first repos, a repo that no first repo names first, then repo and PR number

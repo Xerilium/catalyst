@@ -297,19 +297,32 @@ describe('order and rows', () => {
 describe('board scope and groups from the board', () => {
   const FOCUS = { policy: { focus: ['acme/focus'] } };
   const fp = (o = {}) => pr({ repo: 'acme/focus', url: 'https://github.com/acme/focus/pull/77', number: 77, ...o });
-  // @req FR:reactor/queue/groups.fit.focus
-  // @req FR:reactor/queue/groups.fit.reason
-  it('puts the owner PR in a focus repo in Does not fit, with the reason', () => {
-    const r = buildQueue([fp({ labels: [AP] })], ctx(FOCUS), none).rows[0]!;
-    expect(r.group).toBe('fit');
-    expect(r.detail?.why).toMatch(/Autopilot is off/);
+  // @req FR:reactor/queue/groups.others.focus
+  it('puts the owner PR in a focus repo in Waiting on others, draft or not, with the reason', () => {
+    for (const draft of [false, true]) {
+      const r = buildQueue([fp({ labels: [AP], draft })], ctx(FOCUS), none).rows[0]!;
+      expect(r.group).toBe('waiting');
+      expect(r.detail?.why).toBe('Staff merge this PR. Autopilot is off here.');
+      expect(r.detail?.needsMe).toBeUndefined();
+    }
   });
-  // @req FR:reactor/queue/groups.fit.reason
-  it('states why another PR fits nowhere', () => {
+  // @req FR:reactor/queue/groups.others.focus
+  it('still lets a rule above place a focus-repo PR of the owner', () => {
+    expect(buildQueue([fp({ labels: ['Status: ⏸️ Paused'] })], ctx(FOCUS), none).rows[0]!.group).toBe('paused');
+  });
+  // @req FR:reactor/queue/groups.fit.rare
+  it('keeps Does not fit for a group the report forces', () => {
+    const p = fp({ labels: [AP] });
+    expect(buildQueue([p], ctx({ ...FOCUS, reports: rep(p, { group: 'fit', state: 'x' }) }), none).rows[0]!.group).toBe('fit');
+  });
+  // @req FR:reactor/queue/groups.pending.unreviewed
+  // @req FR:reactor/queue/groups.review
+  it('routes another PR the owner once commented on, with every thread resolved, like any other', () => {
     const t = [{ resolved: true, lastAuthor: 'owner', lastBody: 'ok', comments: [{ author: 'owner', body: 'ok' }] }];
-    const r = buildQueue([other({ requested: ['owner'], threads: t })], ctx(), none).rows[0];
-    expect(r?.group).toBe('fit');
-    expect(r?.detail?.why).toBe('You started a thread. None is open.');
+    const p = other({ requested: ['owner'], threads: t });
+    expect(buildQueue([p], ctx(), none).rows[0]?.group).toBe('pending');
+    const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'approve', state: 'x' }) }), none).rows[0];
+    expect(r?.group).toBe('approval');
   });
   // @req FR:reactor/queue/groups.pending.threads
   it('holds the owner PR with its own open thread in Pending AI action', () => {
