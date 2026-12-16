@@ -26,3 +26,20 @@ export function fieldLines(raw: string): TextLine[] {
 export function codeParts(line: string): TextPart[] {
   return line.split(/(`[^`]+`)/).filter(Boolean).map((p) => (p.length > 2 && p.startsWith('`') && p.endsWith('`') ? { text: p.slice(1, -1), code: true } : { text: p, code: false }));
 }
+
+/**
+ * Shortens a line count: as is under 1000, `#.#K` to 9,999, whole `K` to 999,499, then the same in `M`.
+ * A zero decimal drops, and rounding carries to the next unit. Empty when the count is unknown.
+ * @req FR:reactor/board-page/open.rows.lines.format
+ */
+export function compactCount(n: number | undefined): string {
+  if (n === undefined || !Number.isFinite(n)) return '';
+  const v = Math.round(n);
+  if (v < 1000) return String(v);
+  if (v < 1e6) {
+    const k = v < 1e4 ? Math.round(v / 100) / 10 : Math.round(v / 1000);
+    if (k < 1000) return `${k}K`;
+  }
+  const m = v / 1e6;
+  return `${m < 10 ? Math.round(m * 10) / 10 : Math.round(m)}M`;
+}

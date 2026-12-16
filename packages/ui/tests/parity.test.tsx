@@ -109,16 +109,18 @@ describe('rows', () => {
       state: ALL,
     }));
     const ex = (n: number) => within(rowOf(n)).getByText((_, el) => el?.getAttribute('data-cell') === 'extras');
-    expect(ex(1).textContent).toBe('5 lnChoose storea-very-lo…'.replace('a-very-lo…', 'a-very-long-milestone'));
+    expect(ex(1).textContent).toBe('Choose store');
+    expect(within(rowOf(1)).getByText((_, el) => el?.getAttribute('data-cell') === 'milestone')).toHaveTextContent('a-very-long-milestone');
+    expect(within(rowOf(1)).getByText((_, el) => el?.getAttribute('data-cell') === 'lines').textContent).toBe('5 ln');
     expect(within(rowOf(1)).getByText('Choose store')).toHaveAttribute('title', 'Choose between a file and a database store');
     expect(within(rowOf(1)).getByText('a-very-long-milestone')).toHaveAttribute('title', 'app · a-very-long-milestone');
     expect(rowOf(1)).not.toHaveTextContent('ignored');
     expect(rowOf(2)).toHaveTextContent('ETA Dec 14 09:05');
     expect(rowOf(3)).not.toHaveTextContent('ETA');
-    expect(ex(4).textContent).toBe('💻9 ln');
+    expect(ex(4).textContent).toBe('💻');
     await user.click(within(rowOf(4)).getByRole('link', { name: 'Running server' }));
     expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { external: true });
-    expect(ex(5).textContent).toBe('—9 ln');
+    expect(ex(5).textContent).toBe('—');
     expect(rowOf(6)).toHaveTextContent('.xe ?');
   });
   // @req FR:reactor/board-page/open.rows.extras.age
@@ -224,10 +226,14 @@ describe('design v3 rows', () => {
   const css = (require('node:fs') as typeof import('node:fs')).readFileSync(`${__dirname}/../src/page.css`, 'utf8');
   const open = async (r: ReturnType<typeof rig>, n: number) => { await userEvent.setup().click(within(rowOf(n)).getByRole('button', { name: 'Toggle details' })); return rowOf(n); };
   // @req FR:reactor/board-page/open.rows.layout
+  // @req FR:reactor/board-page/open.rows.pinned
   it('puts the chips and the actions in fixed right-aligned regions of one grid', async () => {
     await show(rig({ rows: [mk(1, 'approval', { agent: 'claude://s/1', lines: 4 })] }));
     const cells = [...rowOf(1).querySelectorAll('.rx-rl > [data-cell]')].map((c) => c.getAttribute('data-cell'));
-    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'extras', 'action']);
+    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'chips', 'action']);
+    expect([...rowOf(1).querySelectorAll('.rx-chips > [data-cell]')].map((c) => c.getAttribute('data-cell'))).toEqual(['extras', 'milestone', 'lines']);
+    expect(css).toMatch(/\[data-cell=milestone\] \{ flex: none; width: 10ch/);
+    expect(css).toMatch(/\[data-cell=lines\] \{ flex: none; width: 8ch/);
     expect(css).toMatch(/\[data-cell=action\] \{ display: flex; align-items: center; justify-content: flex-end/);
   });
   // @req FR:reactor/board-page/details.groups
@@ -597,7 +603,7 @@ describe('keys', () => {
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
-    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) clamp\(96px, 24cqw, 200px\) 112px;/);
+    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) calc\(clamp\(64px, 14cqw, 140px\) \+ 18ch \+ 2 \* var\(--gen-space-xs\)\) calc\(2 \* 28px \+ var\(--gen-space-xs\)\);/);
     expect(css).toMatch(/rotate\(90deg\)/);
     expect(css).toMatch(/\.rx-tile\[data-zero\] \{ color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px/);

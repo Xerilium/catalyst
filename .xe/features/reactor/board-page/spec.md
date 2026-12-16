@@ -78,7 +78,9 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.type** (P2): Page MUST show the type of the row as a flat monochrome Fluent icon, 16px, in the secondary text color, never an emoji; the icon table is owned by the page
     - feature Sparkle, fix Bug, song MusicNote, album Library, AI Clipboard, FR Lightbulb, docs Document, chore Toolbox, CI Flow, refactor Layer, spec Notebook, perf Flash, test Beaker, build Box, style PaintBrush, revert Link, other Circle
     - **FR:open.rows.type.tip** (P3): Icon MUST show the type name on hover
-  - **FR:open.rows.layout** (P2): Row MUST fill the width of the board as a grid of fixed regions: the details chevron, the repo icon, the PR number, the type icon, the feature, the subject (the rest of the width), the chips (right-aligned, a fixed width), and the actions (right-aligned, a fixed 112px)
+  - **FR:open.rows.layout** (P2): Row MUST fill the width of the board as a grid of fixed regions: the details chevron, the repo icon, the PR number, the type icon, the feature, the subject (the rest of the width), the other chips (right-aligned, a fixed width), the milestone, the lines, and the actions
+  - **FR:open.rows.pinned** (P2): Row MUST pin its right region as three fixed-width columns in this order, so they align down every row: milestone label, lines, actions; each column MUST use Genesis spacing tokens with no extra padding
+  - **FR:open.rows.lines.format** (P2): Row MUST show the line count as is under 1000, as `#.#K` from 1,000 to 9,999, as whole `K` from 10,000 to 999,499, then the same pattern in `M`; a `.0` MUST drop and rounding MUST carry to the next unit (999,500 shows `1M`, 9,950 shows `10K`)
   - **FR:open.rows.draft** (P2): Page MUST start the subject of a draft PR with `Draft: `
     > - @req FR:reactor/queue/rows.draft
     - **FR:open.rows.draft.dim** (P3): Page MUST dim a draft row, and restore full strength on hover

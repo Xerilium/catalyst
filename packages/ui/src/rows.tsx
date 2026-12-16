@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useState, type MouseEvent, type R
 import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, isNeedsMe, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Button, ChevronRight16Regular, Link, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
-import { codeParts, fieldLines } from './format';
+import { codeParts, compactCount, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
 import { RepoIcon, TypeIcon } from './icons';
 import { S, actionName, actionText, actionWord, etaText, groupTitle, sinceText, t, typeName } from './strings';
@@ -67,6 +67,19 @@ const age = (now: number, iso?: string) => (iso ? sinceText(now - Date.parse(iso
 
 const Tag = ({ title, className = '', children }: { title?: string; className?: string; children: ReactNode }) => <span className={`rx-tag ${className}`.trim()} title={title}>{children}</span>;
 
+/** The milestone and lines columns, pinned right. */
+function Pinned({ row, group }: { row: QueueRow; group: GroupId }) {
+  const d = row.detail;
+  const xe = group === 'autopilot-approved' || group === 'autopilot';
+  const n = xe ? d?.xeLines : d?.lines;
+  return (
+    <>
+      <span data-cell="milestone">{d?.milestone && <Tag className="rx-ms" title={`${repoName(row.repo)} · ${d.milestone.name}`}>{d.milestone.name}</Tag>}</span>
+      <span data-cell="lines">{xe ? <span title={S.xeTip}>{n === undefined ? '.xe ?' : t('xe', { n: compactCount(n) })}</span> : (n !== undefined && <span title={`${S.linesTip}: ${n.toLocaleString('en-US')}`}>{t('ln', { n: compactCount(n) })}</span>)}</span>
+    </>
+  );
+}
+
 /**
  * The extras of the row's group, in the order of the spec.
  * @req FR:reactor/board-page/open.rows.extras
@@ -75,19 +88,19 @@ const Tag = ({ title, className = '', children }: { title?: string; className?: 
  * @req FR:reactor/board-page/open.rows.extras.comment
  * @req FR:reactor/board-page/open.rows.extras.server
  * @req FR:reactor/board-page/open.rows.extras.milestone
+ * @req FR:reactor/board-page/open.rows.pinned
+ * @req FR:reactor/board-page/open.rows.lines.format
  * @req FR:reactor/board-page/open.rows.extras.draft
  * @req FR:reactor/board-page/open.rows.extras.eta
  */
 function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor }) {
   const d = row.detail;
   if (!d) return null;
-  const xe = group === 'autopilot-approved' || group === 'autopilot';
   const action = saved.action ?? (d.pending && d.pending.kind !== 'comment' ? { kind: d.pending.kind as ActionKind, at: d.pending.at } : undefined);
   const comment = saved.comment ?? (d.pending?.kind === 'comment' ? { text: '', at: d.pending.at } : undefined);
   return (
     <>
       {group === 'live' && (d.server ? <Link href={d.server} title={S.server} aria-label={S.server} {...outside(d.server, open)}>💻</Link> : <span title={S.noServer} aria-label={S.noServer}>—</span>)}
-      {xe ? <span title={S.xeTip}>{d.xeLines === undefined ? '.xe ?' : t('xe', { n: d.xeLines })}</span> : (d.lines !== undefined && <span title={S.linesTip}>{t('ln', { n: d.lines })}</span>)}
       {(group === 'sweep' || group === 'autopilot-review') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
       {group === 'waiting' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}
       {(group === 'review' || group === 'pending') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
@@ -95,7 +108,6 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
       {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
       {saved.error && <Tag className="rx-ask" title={saved.error}>{S.dFailed}</Tag>}
-      {d.milestone && <Tag className="rx-ms" title={`${repoName(row.repo)} · ${d.milestone.name}`}>{d.milestone.name}</Tag>}
     </>
   );
 }
@@ -284,7 +296,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
         <span data-cell="type" role={type ? 'img' : undefined} aria-label={type ? typeName(type) : undefined} title={type ? typeName(type) : undefined}>{type ? <TypeIcon type={type} /> : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
         <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
-        <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
+        <span data-cell="chips" className="rx-chips"><span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span><Pinned row={row} group={group} /></span>
         <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} />}</span>
       </div>
       {comment && <CommentArea {...comment} autoFocus={comment.focus} />}

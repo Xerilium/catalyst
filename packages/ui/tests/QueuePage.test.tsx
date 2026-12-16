@@ -99,7 +99,7 @@ describe('board', () => {
     await show();
     const r = rowOf(1);
     const cells = [...r.querySelectorAll('[data-cell]')].map((c) => c.getAttribute('data-cell'));
-    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'extras', 'action', 'agent']);
+    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'chips', 'extras', 'milestone', 'lines', 'action', 'agent']);
     expect(within(r).getByRole('link', { name: 'Owner session' })).toHaveAttribute('href', 'https://claude.ai/s/1');
     expect(within(r).getByRole('link', { name: '1' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/1');
     expect(r).toHaveTextContent('cli');

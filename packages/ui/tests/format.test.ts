@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeParts, fieldLines } from '../src/format';
+import { codeParts, compactCount, fieldLines } from '../src/format';
 import { etaText, shownText, sinceText } from '../src/strings';
 import { keyAction } from '../src/keys';
 
@@ -79,5 +79,26 @@ describe('key map', () => {
     expect(keyAction(k('3'), true)).toEqual({ type: 'group', n: 3 });
     expect(keyAction(k('7'), true)).toBeNull();
     expect(keyAction(k('3'), false)).toBeNull();
+  });
+});
+
+describe("compact line count", () => {
+  // @req FR:reactor/board-page/open.rows.lines.format
+  it("shows under 1000 as is, and nothing for a missing count", () => {
+    expect([0, 1, 999].map(compactCount)).toEqual(["0", "1", "999"]);
+    expect(compactCount(undefined)).toBe("");
+  });
+  // @req FR:reactor/board-page/open.rows.lines.format
+  it("shows 1,000 to 9,999 as #.#K and drops a zero decimal", () => {
+    expect([1000, 1049, 1050, 1234, 9949].map(compactCount)).toEqual(["1K", "1K", "1.1K", "1.2K", "9.9K"]);
+  });
+  // @req FR:reactor/board-page/open.rows.lines.format
+  it("shows 10,000 to 999,499 as whole K, and carries the rounding", () => {
+    expect([9950, 9999, 10000, 12499, 12500, 999499].map(compactCount)).toEqual(["10K", "10K", "10K", "12K", "13K", "999K"]);
+    expect([999500, 999950, 999999].map(compactCount)).toEqual(["1M", "1M", "1M"]);
+  });
+  // @req FR:reactor/board-page/open.rows.lines.format
+  it("shows millions as #.#M, then whole M", () => {
+    expect([1000000, 1250000, 9949999, 9950000, 10000000, 123456789].map(compactCount)).toEqual(["1M", "1.3M", "9.9M", "10M", "10M", "123M"]);
   });
 });
