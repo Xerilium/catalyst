@@ -12,7 +12,7 @@ export interface LoadStatus { step?: ReadStep; ownOnly?: boolean }
 export type ShellCommand = 'settings' | 'scope' | 'shortcuts' | 'refresh';
 
 /** The repo rules the Settings window reads and saves, as the policy route answers them. */
-export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; project: string; excluded: boolean }[] }
+export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; collection: string; excluded: boolean }[] }
 
 /** What the page asks of the host. Nothing here merges, approves, or closes a PR. */
 export type QueueAction = { type: 'refresh' } | { type: 'run'; /** The `approve` and `autopilot` keys the owner confirmed. */ confirm?: string[] };
@@ -60,6 +60,8 @@ export interface QueueHost {
   setTheme?(mode: 'system' | 'light' | 'dark'): void;
   /** Opens the shell's menu under the header button, on a platform whose menu bar hides. @req FR:reactor/app/native.menu.windows.button */
   menu?(): void;
+  /** The app version, when the shell has one. @req FR:reactor/app/host.bridge.version */
+  version?: string;
   /** Opens the About panel, when the shell has one. */
   about?(): void;
   /** Without an argument, reads the repo rules; with one, saves those `queue.*` keys and answers the new rules. @req FR:reactor/board-page/settings.input */

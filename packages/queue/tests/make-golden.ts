@@ -21,9 +21,9 @@ const facts = [
   pr({ ...R('acme/app', 9), title: 'Live check first', body: '## Live validation\n- [ ] Open the page' }),
   pr({ ...R('acme/app', 10), title: 'Review comments ready', author: 'dev', requested: ['owner'], pendingReview: { url: 'u', body: 'Looks good', comments: [{ path: 'a.ts', body: 'nit' }] } }),
 ];
-const c = ctx({ policy: { projects: [{ name: 'Core', match: ['acme'] }] } });
+const c = ctx({ policy: { collections: [{ name: 'Core', match: ['acme'] }] } });
 const dir = join(import.meta.dirname, 'fixtures', 'boards');
-writeFileSync(join(dir, 'mixed.facts.json'), `${JSON.stringify({ user: 'owner', now: NOW.toISOString(), policy: { projects: c.policy.projects }, facts }, null, 2)}\n`);
+writeFileSync(join(dir, 'mixed.facts.json'), `${JSON.stringify({ user: 'owner', now: NOW.toISOString(), policy: { collections: c.policy.collections }, facts }, null, 2)}\n`);
 const list = buildQueue(facts, c);
 writeFileSync(join(dir, 'mixed.queue.json'), `${JSON.stringify(list, null, 2)}\n`);
 writeFileSync(join(dir, 'mixed.queue.md'), renderMd(list));

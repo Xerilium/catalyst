@@ -10,7 +10,7 @@
       "title": "Review comments ready",
       "action": "wait",
       "group": "pending",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Your decision is due.",
       "minutes": 0,
       "detail": {
@@ -28,7 +28,7 @@
       "title": "Fix login redirect loop",
       "action": "wait",
       "group": "pending",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Your decision is due.",
       "minutes": 0,
       "detail": {
@@ -46,7 +46,7 @@
       "title": "License question",
       "action": "decide",
       "group": "decision",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Which license do we ship?",
       "minutes": 5,
       "detail": {
@@ -67,7 +67,7 @@
       "title": "Rework the retry policy",
       "action": "decide",
       "group": "decision",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Sign-off: sign-off until I ack the new limits",
       "minutes": 9,
       "detail": {
@@ -89,7 +89,7 @@
       "title": "Add export command",
       "action": "autopilot",
       "group": "autopilot",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -109,7 +109,7 @@
       "title": "Unreviewed work",
       "action": "autopilot",
       "group": "autopilot",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -127,7 +127,7 @@
       "title": "Waits on a teammate",
       "action": "autopilot",
       "group": "autopilot",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -145,7 +145,7 @@
       "title": "Needs a call",
       "action": "autopilot",
       "group": "autopilot",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -164,7 +164,7 @@
       "title": "Draft with broken CI",
       "action": "autopilot",
       "group": "autopilot",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -183,7 +183,7 @@
       "title": "Release automation",
       "action": "review",
       "group": "autopilot-review",
-      "project": "Core",
+      "collection": "Core",
       "reason": "Your decision is due.",
       "minutes": 3,
       "detail": {
@@ -194,7 +194,7 @@
       }
     }
   ],
-  "projects": [
+  "collections": [
     "Core"
   ],
   "pendingLive": [

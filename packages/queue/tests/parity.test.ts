@@ -174,9 +174,9 @@ describe('forced groups', () => {
 
 describe('policy', () => {
   // @req FR:reactor/queue/policy.projects.default
-  it('names the repo owner as the project when no project lists it', () => {
-    const c = ctx({ policy: { projects: [{ name: 'A', match: ['zed'] }] } });
-    expect(row(pr(), c).project).toBe('acme');
+  it('names the repo owner as the collection when no collection lists it', () => {
+    const c = ctx({ policy: { collections: [{ name: 'A', match: ['zed'] }] } });
+    expect(row(pr(), c).collection).toBe('acme');
   });
   // @req FR:reactor/queue/policy.order
   // @req FR:reactor/queue/policy.first-repos
@@ -194,12 +194,6 @@ describe('policy', () => {
   it('reads release repos and the tags file', () => {
     Config.load([{ 'queue.release-repos': 'a/b, c/d', 'queue.tags-file': '/x/tags.json' }]);
     expect(policyFromConfig()).toMatchObject({ releaseRepos: ['a/b', 'c/d'], tagsFile: '/x/tags.json' });
-  });
-  // @req FR:reactor/queue/policy.ignore
-  it('marks a PR named by owner/repo#n as ignored', () => {
-    const p = pr();
-    expect(row(p, ctx({ policy: { ignore: [`acme/app#${p.number}`] } })).detail?.ignored).toBe(true);
-    expect(row(pr(), ctx({ policy: { ignore: ['acme/app#1'] } })).detail?.ignored).toBeUndefined();
   });
   // @req FR:reactor/queue/policy.owners
   it('reads each owner in queue.owners and skips archived repos', async () => {

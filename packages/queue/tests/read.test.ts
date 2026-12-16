@@ -18,12 +18,12 @@ describe('readQueue', () => {
 
 describe('repoList', () => {
   // @req FR:reactor/queue/policy.repos
-  it('lists the known repos with their project and the excluded flag, less the ignored ones', () => {
-    const io = { readFile: () => JSON.stringify({ 'queue.emoji': 'a/b=x;a/skip=y;c/d=z', 'queue.projects': 'P=a', 'queue.ignore': 'a/skip', 'queue.exclude-repos': 'c/d, e/f' }) };
+  it('lists the known repos with their collection and the excluded flag', () => {
+    const io = { readFile: () => JSON.stringify({ 'queue.emoji': 'a/b=x;c/d=z', 'queue.collections': 'P=a', 'queue.exclude-repos': 'c/d, e/f' }) };
     expect(repoList(loadPolicy('f', io))).toEqual([
-      { repo: 'a/b', project: 'P', excluded: false },
-      { repo: 'c/d', project: 'c', excluded: true },
-      { repo: 'e/f', project: 'e', excluded: true },
+      { repo: 'a/b', collection: 'P', excluded: false },
+      { repo: 'c/d', collection: 'c', excluded: true },
+      { repo: 'e/f', collection: 'e', excluded: true },
     ]);
   });
 });

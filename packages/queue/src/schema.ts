@@ -151,7 +151,7 @@ export type ReadStep =
 export interface QueueRow {
   url: string; repo: string; number: number; title: string; action: Action;
   /** Rendered text, one locale. Readers print it as is. */
-  reason: string; minutes: number; project: string;
+  reason: string; minutes: number; collection: string;
   /** Board group; always set by the queue. */
   group?: GroupId;
   detail?: RowDetail;
@@ -180,7 +180,7 @@ export interface RowDetail {
   lines?: number; xeLines?: number;
   updatedAt?: string; wipAt?: string;
   milestone?: { name: string; dueOn?: string };
-  latest?: boolean; ignored?: boolean;
+  latest?: boolean;
   agent?: string;
   /** The emoji policy sets for the repo. @req FR:reactor/queue/rows.emoji */
   emoji?: string;
@@ -195,13 +195,13 @@ export interface RowDetail {
  */
 export interface QueueList {
   v: 1; at: string; user: string; rows: QueueRow[];
-  /** Project names in policy order. @req FR:reactor/queue/policy.projects.order */
-  projects?: string[];
+  /** Collection names in policy order. @req FR:reactor/queue/policy.projects.order */
+  collections?: string[];
   /** Display name by `owner/repo`; omitted when none. @req FR:reactor/queue/policy.names */
   names?: Record<string, string>;
   /** Known repos, rows or not; omitted when none. @req FR:reactor/queue/policy.repos */
-  repos?: { repo: string; project: string }[];
-  /** Repo names (no owner) that sort first within a project, in policy order; omitted when none. @req FR:reactor/queue/policy.first-repos */
+  repos?: { repo: string; collection: string }[];
+  /** Repo names (no owner) that sort first within a collection, in policy order; omitted when none. @req FR:reactor/queue/policy.first-repos */
   firstRepos?: string[];
   /** PR urls that need live validation, shown as one line. */
   pendingLive: string[];

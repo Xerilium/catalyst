@@ -75,7 +75,6 @@ const Tag = ({ title, className = '', children }: { title?: string; className?: 
  * @req FR:reactor/board-page/open.rows.extras.comment
  * @req FR:reactor/board-page/open.rows.extras.server
  * @req FR:reactor/board-page/open.rows.extras.milestone
- * @req FR:reactor/board-page/open.rows.extras.ignored
  * @req FR:reactor/board-page/open.rows.extras.eta
  */
 function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor }) {
@@ -94,7 +93,6 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
       {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
       {saved.error && <Tag className="rx-ask" title={saved.error}>{S.dFailed}</Tag>}
-      {d.ignored && <Tag title={S.ignoredTip}>{S.ignored}</Tag>}
       {d.milestone && <Tag className="rx-ms" title={`${repoName(row.repo)} · ${d.milestone.name}`}>{d.milestone.name}</Tag>}
     </>
   );

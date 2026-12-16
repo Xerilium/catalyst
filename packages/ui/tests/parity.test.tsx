@@ -7,10 +7,10 @@ import { QueuePage, type PaneEvent, type QueueHost } from '../src';
 const NOW = Date.parse('2026-12-13T12:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString();
 const mk = (n: number, group: GroupId, detail: Partial<RowDetail> = {}, over: Partial<QueueRow> = {}): QueueRow => ({
-  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, project: 'Core', group,
+  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, collection: 'Core', group,
   detail: { subject: `Subject ${n}`, ...detail }, ...over,
 });
-const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ v: 1, at: new Date(NOW).toISOString(), user: 'me', rows, pendingLive: [], stalled: 0, hidden: 0, projects: ['Core', 'Other'], ...over });
+const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ v: 1, at: new Date(NOW).toISOString(), user: 'me', rows, pendingLive: [], stalled: 0, hidden: 0, collections: ['Core', 'Other'], ...over });
 
 interface Rig { rows?: QueueRow[]; state?: PageState; saved?: SavedActions; banners?: Banner[]; over?: Partial<QueueList>; pane?: boolean; host?: Partial<QueueHost> }
 function rig(o: Rig = {}) {
@@ -44,8 +44,8 @@ const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { conf
 // The rail shows, narrow, at a wide window.
 beforeEach(() => { localStorage.setItem('reactor.rail', JSON.stringify({ hidden: false, wide: false })); wide(1440); });
 const tile = (name: RegExp | string) => screen.getByRole('button', { name });
-/** Opens the repo flyout of a project tile with the context menu. */
-const flyout = async (project = 'Core') => { fireEvent.contextMenu(tile(new RegExp(`^${project} \\d`))); return screen.findByRole('group', { name: project }); };
+/** Opens the repo flyout of a collection tile with the context menu. */
+const flyout = async (collection = 'Core') => { fireEvent.contextMenu(tile(new RegExp(`^${collection} \\d`))); return screen.findByRole('group', { name: collection }); };
 const subtitle = (re: RegExp) => expect(document.querySelector('.rx-ttl [role=status]')).toHaveTextContent(re);
 afterEach(() => { vi.useRealTimers(); });
 
@@ -94,13 +94,12 @@ describe('rows', () => {
    * @req FR:reactor/board-page/open.rows.extras.eta
    * @req FR:reactor/board-page/open.rows.extras.ask
    * @req FR:reactor/board-page/open.rows.extras.milestone
-   * @req FR:reactor/board-page/open.rows.extras.ignored
    */
   it('shows the extras in the order of the spec, with the tooltips', async () => {
     const user = userEvent.setup();
     const r = await show(rig({
       rows: [
-        mk(1, 'decision', { lines: 5, ask: 'Choose between a file and a database store', tag: 'Choose store', milestone: { name: 'a-very-long-milestone' }, ignored: true }),
+        mk(1, 'decision', { lines: 5, ask: 'Choose between a file and a database store', tag: 'Choose store', milestone: { name: 'a-very-long-milestone' } }),
         mk(2, 'review', { lines: 7, eta: new Date(2026, 11, 14, 9, 5).toISOString(), blocker: 'x' }),
         mk(3, 'review', { lines: 7, eta: 'Dec 14 10:00', verdict: 'approve', blocker: 'x' }),
         mk(4, 'live', { lines: 9, server: 'http://127.0.0.1:3000' }),
@@ -110,10 +109,10 @@ describe('rows', () => {
       state: ALL,
     }));
     const ex = (n: number) => within(rowOf(n)).getByText((_, el) => el?.getAttribute('data-cell') === 'extras');
-    expect(ex(1).textContent).toBe('5 lnChoose storeignoreda-very-lo…'.replace('a-very-lo…', 'a-very-long-milestone'));
+    expect(ex(1).textContent).toBe('5 lnChoose storea-very-lo…'.replace('a-very-lo…', 'a-very-long-milestone'));
     expect(within(rowOf(1)).getByText('Choose store')).toHaveAttribute('title', 'Choose between a file and a database store');
     expect(within(rowOf(1)).getByText('a-very-long-milestone')).toHaveAttribute('title', 'app · a-very-long-milestone');
-    expect(within(rowOf(1)).getByText('ignored')).toHaveAttribute('title', 'Ignored by the sweep');
+    expect(rowOf(1)).not.toHaveTextContent('ignored');
     expect(rowOf(2)).toHaveTextContent('ETA Dec 14 09:05');
     expect(rowOf(3)).not.toHaveTextContent('ETA');
     expect(ex(4).textContent).toBe('💻9 ln');
@@ -478,12 +477,12 @@ describe('viewed', () => {
 });
 
 describe('rail flyout', () => {
-  const rows = [mk(1, 'approval', { milestone: { name: 'v1' } }), mk(2, 'approval', {}, { repo: 'acme/zed', project: 'Other' })];
+  const rows = [mk(1, 'approval', { milestone: { name: 'v1' } }), mk(2, 'approval', {}, { repo: 'acme/zed', collection: 'Other' })];
   /**
    * @req FR:reactor/board-page/filter.scope.flyout
    * @req FR:reactor/board-page/filter.scope.project
    */
-  it('filters to a repo picked in the flyout of its project', async () => {
+  it('filters to a repo picked in the flyout of its collection', async () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
     const fly = await flyout('Core');

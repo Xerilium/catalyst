@@ -11,9 +11,9 @@ type User = ReturnType<typeof userEvent.setup>;
 function rig(values: Record<string, string> = START, extra: Record<string, unknown> = {}) {
   let cur = { ...values };
   const puts: Record<string, string>[] = [];
-  const view = (): PolicyView => ({ file: FILE, values: { ...cur }, repos: [{ repo: 'acme/app', project: 'acme', excluded: false }, { repo: 'acme/web', project: 'acme', excluded: false }] });
+  const view = (): PolicyView => ({ file: FILE, values: { ...cur }, repos: [{ repo: 'acme/app', collection: 'acme', excluded: false }, { repo: 'acme/web', collection: 'acme', excluded: false }] });
   const h = {
-    queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [{ repo: 'acme/app' }, { repo: 'acme/app' }, { repo: 'acme/web' }], repos: [{ repo: 'acme/app', project: 'acme' }, { repo: 'acme/web', project: 'acme' }] }) as never),
+    queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [{ repo: 'acme/app' }, { repo: 'acme/app' }, { repo: 'acme/web' }], repos: [{ repo: 'acme/app', collection: 'acme' }, { repo: 'acme/web', collection: 'acme' }] }) as never),
     subscribe: vi.fn(() => () => undefined),
     act: vi.fn(async () => undefined),
     open: vi.fn(),
@@ -24,9 +24,9 @@ function rig(values: Record<string, string> = START, extra: Record<string, unkno
   return { h, puts, get: () => cur };
 }
 const done = vi.fn();
-/** Settings, with every project open unless told otherwise. */
+/** Settings, with every collection open unless told otherwise. */
 const show = async (r = rig(), o: { open?: boolean; search?: string } = {}) => {
-  if (o.open !== false) localStorage.setItem('reactor.settings.open', JSON.stringify(['acme', 'beta', 'Core', 'Tools', 'New project']));
+  if (o.open !== false) localStorage.setItem('reactor.settings.open', JSON.stringify(['acme', 'beta', 'Core', 'Tools', 'New collection']));
   const ui = render(<SettingsView host={r.h} onDone={done} search={o.search} />);
   await screen.findByRole('heading', { level: 2, name: 'Settings' });
   await screen.findAllByRole('region');
@@ -45,24 +45,25 @@ describe('the page', () => {
    * @req FR:reactor/board-page/settings.@view.bar
    * @req FR:reactor/board-page/settings.structure
    * @req FR:reactor/board-page/settings.structure.once
-   * @req FR:reactor/board-page/settings.path
+   * @req FR:reactor/board-page/settings.about
    */
-  it('shows one page of cards: projects with their repos, then GitHub sources, Appearance, and About with the policy path', async () => {
+  it('shows one page of cards: collections with their repos, then Appearance and About, and names no policy file', async () => {
     await show();
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     expect(screen.getByText('Every change saves at once. Undo is one click away.')).toBeInTheDocument();
-    expect(screen.getAllByRole('region').map((p) => p.getAttribute('data-project'))).toEqual(['acme', 'beta']);
+    expect([...document.querySelectorAll('[data-collection]')].map((p) => p.getAttribute('data-collection'))).toEqual(['acme', 'beta']);
     expect(within(screen.getByRole('region', { name: 'beta' })).getByText('beta/lib', { selector: '.rx-m' })).toBeInTheDocument();
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
-    expect(screen.getByText(FILE)).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(expect.arrayContaining(['Projects', 'GitHub sources', 'Appearance', 'About']));
+    expect(screen.queryByText(FILE)).toBeNull();
+    expect(document.body).not.toHaveTextContent(/policy file|reactor\.json/i);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Collections', 'Appearance', 'About']);
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /**
    * @req FR:reactor/board-page/settings.structure.collapse
    * @req FR:reactor/board-page/settings.repos.search
    */
-  it('starts every project collapsed with the emoji of its repos, keeps what the owner opens, and opens a match of the search', async () => {
+  it('starts every collection collapsed with the emoji of its repos, keeps what the owner opens, and opens a match of the search', async () => {
     const user = userEvent.setup();
     const r = await show(rig(), { open: false });
     expect(screen.queryByText('acme/app', { selector: '.rx-m' })).toBeNull();
@@ -78,14 +79,14 @@ describe('the page', () => {
     expect(screen.queryByRole('region', { name: 'beta' })).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.repos.show */
-  it('filters by the views All, Included, Excluded, Focus, and Ignored', async () => {
+  it('filters by the views All, Included, Excluded, and Focus, with no Ignored view', async () => {
     const user = userEvent.setup();
-    await show(rig({ ...START, 'queue.exclude-repos': 'acme/web', 'queue.focus': 'acme/app', 'queue.ignore': 'beta/lib' }));
-    const names = () => [...document.querySelectorAll('.rx-rr .rx-nm2 .rx-m:nth-child(2)')].map((e) => e.textContent);
+    await show(rig({ ...START, 'queue.exclude-repos': 'acme/web', 'queue.focus': 'acme/app' }));
+    const names = () => [...document.querySelectorAll('.rx-rr .rx-c2')].map((e) => e.textContent);
     const view = async (name: string) => { await user.selectOptions(screen.getByRole('combobox', { name: 'Show' }), name); return names(); };
     expect(await view('Excluded')).toEqual(['acme/web']);
     expect(await view('Focus')).toEqual(['acme/app']);
-    expect(await view('Ignored')).toEqual(['beta/lib']);
+    expect([...screen.getByRole('combobox', { name: 'Show' }).querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All', 'Included', 'Excluded', 'Focus']);
     expect(await view('Included')).toEqual(['acme/app', 'beta/lib']);
     expect((await view('All')).length).toBe(3);
   });
@@ -121,7 +122,7 @@ describe('repos', () => {
     await user.click(within(rowOf('acme/app')).getByRole('switch', { name: 'Include acme/app' }));
     expect(r.puts.at(-1)).toEqual({ 'queue.exclude-repos': 'acme/web,acme/app' });
     expect(await screen.findByText('Excluded app. 2 PRs left the board.')).toBeInTheDocument();
-    expect(within(rowOf('acme/app')).getByText('· hidden from board')).toBeInTheDocument();
+    expect(within(rowOf('acme/app')).getByText('hidden from board')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(r.puts.at(-1)).toMatchObject({ 'queue.owners': 'acme,beta/lib', 'queue.exclude-repos': 'acme/web' });
     expect(await screen.findByText('Undone.')).toBeInTheDocument();
@@ -138,11 +139,8 @@ describe('repos', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
     expect(screen.queryByText(/Excluded app/)).toBeNull();
   });
-  /**
-   * @req FR:reactor/board-page/settings.repos.focus
-   * @req FR:reactor/board-page/settings.repos.ignore
-   */
-  it('saves Focus in queue.focus and Ignore in queue.ignore from the menu, and tags only the flags that are on', async () => {
+  /** @req FR:reactor/board-page/settings.repos.focus */
+  it('saves Focus in queue.focus from the menu, tags it when on, and offers no Ignore', async () => {
     const user = userEvent.setup();
     const r = await show();
     expect(within(rowOf('acme/app')).queryByText('Focus')).toBeNull();
@@ -150,18 +148,33 @@ describe('repos', () => {
     await user.keyboard('{Escape}');
     expect(r.puts.at(-1)).toEqual({ 'queue.focus': 'acme/app' });
     expect(within(rowOf('acme/app')).getByText('Focus', { selector: '.rx-tag' })).toBeInTheDocument();
-    await menu(user, 'acme/app', 'Ignore PRs from this repo', 'menuitemcheckbox');
-    expect(r.puts.at(-1)).toEqual({ 'queue.ignore': 'acme/app' });
-    expect(within(rowOf('acme/app')).getByText('Ignored', { selector: '.rx-tag' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Ignore/ })).toBeNull();
   });
-  /** @req FR:reactor/board-page/settings.repos.ignore.prs */
-  it('lists an ignored PR apart from the repo rows, and stops ignoring it', async () => {
+  /**
+   * @req FR:reactor/board-page/settings.repos.columns
+   * @req FR:reactor/board-page/settings.repos.order
+   */
+  it('puts the name, owner/repo, and open count in their own columns, sorted by name', async () => {
+    await show();
+    const row = rowOf('acme/app');
+    expect(row.querySelector('.rx-c1')).toHaveTextContent('app');
+    expect(row.querySelector('.rx-c2')).toHaveTextContent('acme/app');
+    expect(row.querySelector('.rx-c3')).toHaveTextContent('2 open');
+    expect([...within(screen.getByRole('region', { name: 'acme' })).getAllByText(/^acme\//, { selector: '.rx-c2' })].map((e) => e.textContent)).toEqual(['acme/app', 'acme/web']);
+  });
+  /** @req FR:reactor/board-page/settings.repos.order */
+  it('does not move a repo while its name is edited, and sorts again when the collection closes and opens', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ ...START, 'queue.ignore': 'acme/web#918' }));
-    const box = screen.getByRole('group', { name: 'Ignored PRs' });
-    expect(document.querySelectorAll('.rx-rr').length).toBe(3);
-    await user.click(within(box).getByRole('button', { name: 'Stop ignoring acme/web#918' }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.ignore': '' });
+    await show();
+    const order = () => [...document.querySelectorAll('[data-collection=acme] .rx-c2')].map((e) => e.textContent);
+    expect(order()).toEqual(['acme/app', 'acme/web']);
+    await user.click(within(rowOf('acme/app')).getByRole('button', { name: 'Rename acme/app' }));
+    await user.keyboard('zzz{Enter}');
+    expect(order()).toEqual(['acme/app', 'acme/web']);
+    await user.click(screen.getByRole('button', { name: 'Collapse acme' }));
+    await user.click(screen.getByRole('button', { name: 'Expand acme' }));
+    expect(order()).toEqual(['acme/web', 'acme/app']);
   });
   /**
    * @req FR:reactor/board-page/settings.repos.remove
@@ -191,136 +204,157 @@ describe('repos', () => {
     expect(r.puts.at(-1)).toEqual({ 'queue.names': '' });
   });
   /** @req FR:reactor/board-page/settings.structure.move */
-  it('moves a repo to another project, or to a new one, and opens it on GitHub', async () => {
+  it('moves a repo to another collection, or to a new one, and opens it on GitHub', async () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(screen.getByRole('button', { name: 'More for acme/web' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Move to project' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to collection' }));
     await user.click(await screen.findByRole('menuitem', { name: 'beta' }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.projects': 'beta=beta|acme/web' });
+    expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'beta=beta|acme/web' });
     await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Move to project' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'New project…' }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.projects': 'beta=beta|acme/web;New project=acme/app' });
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to collection' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'New collection…' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'beta=beta|acme/web;New collection=acme/app' });
     await menu(user, 'beta/lib', 'Open on GitHub');
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/beta/lib', { external: true });
   });
 });
 
 describe('icons', () => {
-  const open = async (user: User, repo = 'acme/web') => { await user.click(within(rowOf(repo)).getByRole('button', { name: /^Icon for/ })); return screen.getByRole('dialog', { name: 'Choose an icon' }); };
+  const open = async (user: User, repo = 'acme/web') => { await user.click(within(rowOf(repo)).getByRole('button', { name: /^Icon for/ })); return screen.findByRole('dialog', { name: 'Choose an icon' }); };
   /**
    * @req FR:reactor/board-page/settings.repos.icon
-   * @req FR:reactor/board-page/settings.repos.icon.paste
+   * @req FR:reactor/board-page/settings.repos.icon.all
    */
-  it('searches the icons, saves the pick in queue.emoji, and lists it under Recent next time', async () => {
-    const user = userEvent.setup();
-    const r = await show();
-    let dlg = await open(user);
-    await user.type(within(dlg).getByRole('searchbox', { name: 'Search icons' }), 'rocket');
-    await user.click(within(dlg).getByRole('button', { name: '🚀' }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.emoji': 'acme/app=🧊;acme/web=🚀' });
-    dlg = await open(user, 'acme/app');
-    expect(within(within(dlg).getByRole('group', { name: 'Recent' })).getByRole('button', { name: '🚀' })).toBeInTheDocument();
-  });
-  // @req FR:reactor/board-page/settings.repos.icon.paste
-  it('takes any pasted emoji', async () => {
+  it('offers the whole emoji set in categories with a tab each, searches it, and saves the pick in queue.emoji', async () => {
     const user = userEvent.setup();
     const r = await show();
     const dlg = await open(user);
-    await user.click(within(dlg).getByRole('textbox', { name: 'Paste an emoji' }));
-    await user.paste('🦄');
-    expect(r.puts.at(-1)).toEqual({ 'queue.emoji': 'acme/app=🧊;acme/web=🦄' });
+    const sections = [...dlg.querySelectorAll('[data-section]')].map((x) => x.getAttribute('data-section'));
+    expect(sections).toEqual(['Smileys', 'People', 'Animals', 'Food', 'Travel', 'Activities', 'Objects', 'Symbols', 'Flags']);
+    expect(within(dlg).getByRole('group', { name: 'Icon categories' }).querySelectorAll('button').length).toBe(9);
+    expect(dlg.querySelectorAll('[data-cell]').length).toBeGreaterThan(1500);
+    expect(within(dlg).queryByText('Recent')).toBeNull();
+    expect(within(dlg).queryByRole('textbox', { name: 'Paste an emoji' })).toBeNull();
+    await user.type(within(dlg).getByRole('searchbox', { name: 'Search icons' }), 'rocket');
+    await user.click(within(dlg).getByRole('button', { name: '🚀' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.emoji': 'acme/app=🧊;acme/web=🚀' });
   });
-  // @req FR:reactor/board-page/settings.repos.icon.auto
-  it('removes the saved icon on Use automatic', async () => {
+  it('says so when no icon matches the search', async () => {
+    const user = userEvent.setup();
+    await show();
+    const dlg = await open(user);
+    await user.type(within(dlg).getByRole('searchbox', { name: 'Search icons' }), 'zzzzqq');
+    expect(within(dlg).getByText('No icons match “zzzzqq”. Try another word.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/settings.repos.icon.default
+  it('removes the saved icon on Use default', async () => {
     const user = userEvent.setup();
     const r = await show();
     const dlg = await open(user, 'acme/app');
-    await user.click(within(dlg).getByRole('button', { name: /^Use automatic/ }));
+    expect(within(dlg).queryByRole('button', { name: /Use automatic/ })).toBeNull();
+    await user.click(within(dlg).getByRole('button', { name: /^Use default/ }));
     expect(r.puts.at(-1)).toEqual({ 'queue.emoji': '' });
   });
-  /** @req FR:reactor/board-page/settings.repos.icon.keys */
-  it('moves with the arrow keys, picks on Enter, and closes on Esc with the focus back on the icon button', async () => {
+  /**
+   * @req FR:reactor/board-page/settings.repos.icon.keys
+   * @req FR:reactor/board-page/settings.repos.icon.focus
+   */
+  it('enters the grid on ArrowDown from the search field, moves with the arrows, picks on Enter, and closes on Esc with the focus on the icon button', async () => {
     const user = userEvent.setup();
     const r = await show();
     let dlg = await open(user);
     const btn = within(rowOf('acme/web')).getByRole('button', { name: /^Icon for/ });
+    const search = within(dlg).getByRole('searchbox', { name: 'Search icons' });
+    expect(search).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    const cells = [...dlg.querySelectorAll<HTMLButtonElement>('[data-cell]')];
+    expect(cells[0]).toHaveFocus();
+    await user.keyboard('{ArrowRight}{ArrowDown}');
+    expect(cells[9]).toHaveFocus();
+    await user.keyboard('{ArrowUp}{ArrowUp}');
+    expect(search).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Choose an icon' })).toBeNull();
     expect(btn).toHaveFocus();
+    expect(done).not.toHaveBeenCalled();
     dlg = await open(user);
-    const cells = within(within(dlg).getByRole('group', { name: 'All' })).getAllByRole('button');
-    cells[0]!.focus();
-    await user.keyboard('{ArrowRight}{ArrowDown}');
-    expect(cells[9]).toHaveFocus();
-    await user.keyboard('{Enter}');
+    await user.keyboard('{ArrowDown}{ArrowRight}{ArrowDown}{Enter}');
     expect(r.puts.at(-1)!['queue.emoji']).toContain(`acme/web=${cells[9]!.textContent}`);
+    expect(screen.queryByRole('dialog', { name: 'Choose an icon' })).toBeNull();
+  });
+  /** @req FR:reactor/board-page/settings.repos.icon.focus */
+  it('opens outside the card, so no card clips the focus ring', async () => {
+    const user = userEvent.setup();
+    await show();
+    const dlg = await open(user);
+    expect(dlg.closest('.rx-card')).toBeNull();
+    expect(document.body.contains(dlg)).toBe(true);
   });
   /** @req FR:reactor/board-page/settings.structure.icon */
-  it('saves a project icon in queue.project-icons, from its tile or its menu', async () => {
+  it('saves a collection icon in queue.collection-icons, from its tile or its menu', async () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(screen.getByRole('button', { name: 'Icon for acme' }));
-    await user.click(within(screen.getByRole('dialog', { name: 'Choose an icon' })).getByRole('button', { name: '🚀' }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.project-icons': 'acme=🚀' });
+    await user.click(within(await screen.findByRole('dialog', { name: 'Choose an icon' })).getByRole('button', { name: '🚀' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.collection-icons': 'acme=🚀' });
     await menu(user, 'beta', 'Change icon…');
-    expect(screen.getByRole('dialog', { name: 'Choose an icon' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Choose an icon' })).toBeInTheDocument();
   });
 });
 
-describe('projects', () => {
+describe('collections', () => {
   /**
    * @req FR:reactor/board-page/settings.structure.name
    * @req FR:reactor/board-page/settings.edit
    */
-  it('renames a project in place: click, F2, or the menu; Enter saves, Esc cancels, empty reverts', async () => {
+  it('renames a collection in place: click, F2, or the menu; Enter saves, Esc cancels, empty reverts', async () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(screen.getByRole('button', { name: 'Rename acme' }));
     await user.keyboard('{Escape}');
     expect(r.puts).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Rename acme' }));
-    await user.clear(screen.getByRole('textbox', { name: 'Name of project acme' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Name of collection acme' }));
     await user.keyboard('{Enter}');
     expect(r.puts).toEqual([]);
     screen.getByRole('button', { name: 'Rename acme' }).focus();
     await user.keyboard('{F2}Core apps{Enter}');
-    expect(r.puts.at(-1)).toEqual({ 'queue.projects': 'Core apps=acme' });
+    expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'Core apps=acme' });
     expect(await screen.findByText('Renamed acme to Core apps.')).toBeInTheDocument();
     await menu(user, 'beta', 'Rename');
-    expect(screen.getByRole('textbox', { name: 'Name of project beta' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Name of collection beta' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/settings.structure.new */
-  it('adds a project with no source, open, with its name ready to edit', async () => {
+  it('adds a collection with no source, open, with its name ready to edit', async () => {
     const user = userEvent.setup();
     const r = await show();
-    await user.click(screen.getByRole('button', { name: '+ New project' }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.projects': 'New project=' });
-    expect(await screen.findByRole('textbox', { name: 'Name of project New project' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: '+ New collection' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'New collection=' });
+    expect(await screen.findByRole('textbox', { name: 'Name of collection New collection' })).toHaveFocus();
     await user.keyboard('Tools{Enter}');
-    expect(r.puts.at(-1)).toEqual({ 'queue.projects': 'Tools=' });
+    expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'Tools=' });
   });
   /**
    * @req FR:reactor/board-page/settings.structure.order
    * @req FR:reactor/board-page/settings.structure.remove
    */
-  it('orders named projects from the menu, and deletes one so its repos return to their owners, with an Undo', async () => {
+  it('orders named collections from the menu, and deletes one so its repos return to their owners, with an Undo', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ ...START, 'queue.projects': 'Core=acme/app;Tools=beta' }));
+    const r = await show(rig({ ...START, 'queue.collections': 'Core=acme/app;Tools=beta' }));
     await user.click(screen.getByRole('button', { name: 'More for Core' }));
     expect(await screen.findByRole('menuitem', { name: 'Move up' })).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('{Escape}');
     await menu(user, 'Tools', 'Move up');
-    expect(r.puts.at(-1)).toEqual({ 'queue.projects': 'Tools=beta;Core=acme/app' });
-    await menu(user, 'Tools', 'Delete project');
-    expect(r.puts.at(-1)).toEqual({ 'queue.projects': 'Core=acme/app' });
-    expect(await screen.findByText('Deleted project Tools. Its repos went back to their owners.')).toBeInTheDocument();
+    expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'Tools=beta;Core=acme/app' });
+    await menu(user, 'Tools', 'Delete collection');
+    expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'Core=acme/app' });
+    expect(await screen.findByText('Deleted collection Tools. Its repos went back to their owners.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(r.get()['queue.projects']).toBe('Tools=beta;Core=acme/app');
+    expect(r.get()['queue.collections']).toBe('Tools=beta;Core=acme/app');
   });
   /** @req FR:reactor/board-page/settings.structure.show */
-  it('shows a mixed Show on board switch, and sets every repo of the project at once', async () => {
+  it('shows a mixed Show on board switch, and sets every repo of the collection at once', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ ...START, 'queue.exclude-repos': 'acme/web' }));
     const sw = screen.getByRole('switch', { name: 'Show acme on board' });
@@ -332,53 +366,118 @@ describe('projects', () => {
     expect(r.puts.at(-1)).toEqual({ 'queue.exclude-repos': 'acme/app,acme/web' });
     expect(screen.getByRole('switch', { name: 'Show acme on board' })).toHaveAttribute('aria-checked', 'false');
   });
-  /** @req FR:reactor/board-page/settings.structure.rules */
-  it('edits the match rules of a named project as removable tokens', async () => {
+  /** @req FR:reactor/board-page/settings.structure.row */
+  it('opens and closes a collection on a click anywhere on its header row, and closes its Includes with it', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ ...START, 'queue.projects': 'Core=acme' }));
-    await menu(user, 'Core', 'Edit match rules…');
-    const box = screen.getByRole('group', { name: 'Match rules' });
-    await user.type(within(box).getByRole('textbox', { name: 'Add an owner or owner/repo' }), 'beta/lib{Enter}');
-    expect(r.puts.at(-1)).toEqual({ 'queue.projects': 'Core=acme|beta/lib' });
-    await user.click(within(screen.getByRole('group', { name: 'Match rules' })).getByRole('button', { name: 'Remove rule acme' }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.projects': 'Core=beta/lib' });
+    await show(rig(START), { open: false });
+    const head = () => screen.getByRole('region', { name: 'acme' }).querySelector('.rx-ph') as HTMLElement;
+    await user.click(head().querySelector('.rx-m')!);
+    expect(screen.getByText('acme/app', { selector: '.rx-m' })).toBeInTheDocument();
+    await menu(user, 'acme', 'Edit includes…');
+    expect(screen.getByRole('group', { name: 'Includes' })).toBeInTheDocument();
+    await user.click(head().querySelector('.rx-m')!);
+    expect(screen.queryByText('acme/app', { selector: '.rx-m' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Includes' })).toBeNull();
+    await user.click(head());
+    expect(screen.queryByRole('group', { name: 'Includes' })).toBeNull();
+    expect(screen.getByText('acme/app', { selector: '.rx-m' })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/settings.structure.strip */
+  it('puts each emoji of the header strip in its own cell', async () => {
+    await show();
+    expect([...screen.getByRole('region', { name: 'acme' }).querySelectorAll('.rx-strip > span')].length).toBeGreaterThan(0);
   });
 });
 
-describe('GitHub sources', () => {
-  const field = () => screen.getByRole('textbox', { name: 'Search GitHub, or type an owner or owner/repo' });
+describe('includes', () => {
+  const panel = () => screen.getByRole('group', { name: 'Includes' });
+  const box = () => within(panel()).getByRole('textbox', { name: 'Add owner or repo' });
+  const named = () => rig({ ...START, 'queue.collections': 'Core=acme' });
+  const openIncludes = async (user: User) => { const r = await show(named()); await menu(user, 'Core', 'Edit includes…'); return r; };
   /**
-   * @req FR:reactor/board-page/settings.structure.source
+   * @req FR:reactor/board-page/settings.includes
+   * @req FR:reactor/board-page/settings.includes.add
+   * @req FR:reactor/board-page/settings.includes.close
+   * @req FR:reactor/board-page/settings.includes.remove
+   */
+  it('lists the entries, adds one from the field, removes one, and closes with an X at the top right or Esc', async () => {
+    const user = userEvent.setup();
+    const r = await openIncludes(user);
+    expect(within(panel()).getByText(/Use \* to match any text/)).toBeInTheDocument();
+    expect(within(panel()).getByRole('textbox', { name: 'Add owner or repo' })).toHaveAttribute('placeholder', 'owner or owner/repo');
+    await user.type(box(), 'beta/lib{Enter}');
+    expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'Core=acme|beta/lib' });
+    await user.click(within(panel()).getByRole('button', { name: 'Remove acme' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'beta/lib', 'queue.collections': 'Core=beta/lib' });
+    await user.click(within(panel()).getByRole('button', { name: 'Close includes' }));
+    expect(screen.queryByRole('group', { name: 'Includes' })).toBeNull();
+    await menu(user, 'Core', 'Edit includes…');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'Includes' })).toBeNull();
+    expect(done).not.toHaveBeenCalled();
+  });
+  /** @req FR:reactor/board-page/settings.includes.wildcard */
+  it('takes a wildcard entry', async () => {
+    const user = userEvent.setup();
+    const r = await openIncludes(user);
+    await user.type(box(), 'beta/li*{Enter}');
+    expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme,beta/lib,beta/li*', 'queue.collections': 'Core=acme|beta/li*' });
+  });
+  /** @req FR:reactor/board-page/settings.includes.duplicate */
+  it('shows Already in this collection under the field for a duplicate, and saves nothing', async () => {
+    const user = userEvent.setup();
+    const r = await openIncludes(user);
+    await user.type(box(), 'ACME{Enter}');
+    expect(within(panel()).getByRole('alert')).toHaveTextContent('Already in this collection');
+    expect(box()).toHaveAttribute('aria-invalid', 'true');
+    expect(r.puts).toEqual([]);
+    await user.type(box(), 'x');
+    expect(within(panel()).queryByRole('alert')).toBeNull();
+  });
+  /** @req FR:reactor/board-page/settings.includes.edit */
+  it('edits an entry in place on a click: Enter saves, Esc cancels, and a used entry shows the duplicate error', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ ...START, 'queue.collections': 'Core=acme|beta/lib' }));
+    await menu(user, 'Core', 'Edit includes…');
+    await user.click(within(panel()).getByRole('button', { name: 'Edit beta/lib' }));
+    await user.keyboard('beta/*{Escape}');
+    expect(r.puts).toEqual([]);
+    await user.click(within(panel()).getByRole('button', { name: 'Edit beta/lib' }));
+    await user.keyboard('beta/*{Enter}');
+    expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme,beta/*', 'queue.collections': 'Core=acme|beta/*' });
+    await user.click(within(panel()).getByRole('button', { name: 'Edit acme' }));
+    await user.keyboard('beta/*{Enter}');
+    expect(within(panel()).getByRole('alert')).toHaveTextContent('Already in this collection');
+  });
+});
+
+describe('first run and sources', () => {
+  const field = () => screen.getByRole('textbox', { name: 'Search GitHub, or type an owner or owner/repo' });
+  /** @req FR:reactor/board-page/settings.includes.add */
+  it('has no GitHub sources card, and says who the board reads as', async () => {
+    await show();
+    expect(screen.queryByRole('heading', { name: 'GitHub sources' })).toBeNull();
+    expect(screen.getByText('Reading PRs as me.')).toBeInTheDocument();
+  });
+  /**
+   * @req FR:reactor/board-page/settings.includes.add
    * @req FR:reactor/board-page/settings.repos.add
    */
-  it('lists the accounts and repos with their counts, searches GitHub, and adds the pick to queue.owners', async () => {
+  it('searches GitHub from the Includes field, and adds the pick to queue.owners and the collection', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ ...START, 'queue.collections': 'Core=acme' }));
+    await menu(user, 'Core', 'Edit includes…');
+    await user.type(within(screen.getByRole('group', { name: 'Includes' })).getByRole('textbox', { name: 'Add owner or repo' }), 'zed');
+    await user.click(await screen.findByRole('button', { name: 'Add to includes gamma/zed-one' }, { timeout: 3000 }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme,beta/lib,gamma/zed-one', 'queue.collections': 'Core=acme|gamma/zed-one' });
+    expect(await screen.findByText('Added gamma/zed-one to Core.')).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/settings.includes.remove */
+  it('removes a collection that an owner makes, from queue.owners, with an Undo', async () => {
     const user = userEvent.setup();
     const r = await show();
-    expect(within(document.querySelector('[data-source=acme]') as HTMLElement).getByText('account · 2 repos')).toBeInTheDocument();
-    expect(within(document.querySelector('[data-source="beta/lib"]') as HTMLElement).getByText('repo · 1 repos')).toBeInTheDocument();
-    await user.type(field(), 'zed');
-    await user.click(await screen.findByRole('button', { name: 'Add gamma/zed-one' }, { timeout: 3000 }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme,beta/lib,gamma/zed-one' });
-    expect(await screen.findByText('Added gamma/zed-one.')).toBeInTheDocument();
-  });
-  /** @req FR:reactor/board-page/settings.structure.source */
-  it('takes an account or owner/repo typed by hand, with no search', async () => {
-    const user = userEvent.setup();
-    const r = await show();
-    await user.type(field(), 'delta/tool{Enter}');
-    expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme,beta/lib,delta/tool' });
-    expect(r.h.searchRepos).not.toHaveBeenCalled();
-    await user.type(field(), 'gamma{Enter}');
-    expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme,beta/lib,delta/tool,gamma' });
-  });
-  /** @req FR:reactor/board-page/settings.structure.source */
-  it('removes a source from the owners and every project, with an Undo', async () => {
-    const user = userEvent.setup();
-    const r = await show(rig({ ...START, 'queue.projects': 'Core=acme|beta/lib' }));
-    const row = document.querySelector('[data-source="beta/lib"]') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: 'More for beta/lib' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Remove' }));
-    expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme', 'queue.projects': 'Core=acme' });
+    await menu(user, 'beta', 'Remove');
+    expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme' });
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(r.get()['queue.owners']).toBe('acme,beta/lib');
   });
@@ -388,7 +487,7 @@ describe('GitHub sources', () => {
     const r = rig({});
     render(<SettingsView host={r.h} onDone={done} />);
     const hero = (await screen.findByText('Choose what the board reads')).closest('.rx-first') as HTMLElement;
-    expect(screen.getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('GitHub sources');
+    expect(screen.getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('Get started');
     expect(within(hero).getByRole('button', { name: 'Add a GitHub account' })).toBeInTheDocument();
     await user.click(within(hero).getByRole('button', { name: 'Add a repo' }));
     await user.type(field(), 'gamma{Enter}');
@@ -402,15 +501,38 @@ describe('GitHub sources', () => {
 
 describe('appearance', () => {
   /** @req FR:reactor/board-page/settings.appearance */
-  it('picks System, Light, or Dark, keeps it in the window storage, and tells the shell', async () => {
+  it('picks System, Light, or Dark with icon buttons that have a name, keeps it in the window storage, and tells the shell', async () => {
     const user = userEvent.setup();
     const setTheme = vi.fn();
     await show(rig(START, { setTheme }));
     const group = screen.getByRole('group', { name: 'Theme' });
-    expect(within(group).getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Match system', 'Light', 'Dark']);
+    expect(within(group).getAllByRole('button').every((b) => b.querySelector('svg') && !b.textContent)).toBe(true);
+    expect(within(group).getByRole('button', { name: 'Match system' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(within(group).getByRole('button', { name: 'Dark' }));
     expect(setTheme).toHaveBeenCalledWith('dark');
     expect(localStorage.getItem('reactor.theme')).toBe('dark');
     expect(within(group).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('about', () => {
+  /** @req FR:reactor/board-page/settings.about */
+  it('names the product, the suite, the author, the version, and the links, and no file', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig(START, { version: '1.2.3' }));
+    const card = screen.getByRole('region', { name: 'About Reactor' });
+    expect(within(card).getByText('Reactor')).toBeInTheDocument();
+    expect(within(card).getByText('Your pull requests, in one place.')).toBeInTheDocument();
+    expect(within(card).getByText('Part of Catalyst')).toBeInTheDocument();
+    expect(within(card).getByText('Made by Xerilium')).toBeInTheDocument();
+    expect(within(card).getByText('Version 1.2.3')).toBeInTheDocument();
+    expect(card).not.toHaveTextContent(/json|policy/i);
+    await user.click(within(card).getByRole('button', { name: 'Report an issue' }));
+    expect(r.h.open).toHaveBeenCalledWith('https://github.com/Xerilium/catalyst/issues', { external: true });
+  });
+  it('shows no version line when the shell has none', async () => {
+    await show();
+    expect(screen.queryByText(/^Version /)).toBeNull();
   });
 });

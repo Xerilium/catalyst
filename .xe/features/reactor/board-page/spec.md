@@ -94,7 +94,6 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - The ask tag in Needs decision
     - The pending action tag
     - The comment tag
-    - The `ignored` mark
     - The milestone
   - **FR:open.rows.extras.age** (P3): Row MUST round the time since update to the nearest minute, hour, or day
   - **FR:open.rows.extras.eta** (P3): Row MUST show the ETA as `Mmm d hh:mm`, and drop it once a verdict exists
@@ -106,7 +105,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.extras.comment** (P3): Row MUST show the comment tag as `💬` and its age, with the comment text on hover
   - **FR:open.rows.extras.server** (P2): Row MUST open the server link through the host, outside the pane
   - **FR:open.rows.extras.milestone** (P3): Row MUST show the milestone at no more than 9 characters, with `{repo name} · {milestone}` on hover
-  - **FR:open.rows.extras.ignored** (P3): Row MUST show `Ignored by the sweep` on hover of the `ignored` mark
+  - ~~**FR:open.rows.extras.ignored**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Row MUST show `Ignored by the sweep` on hover of the `ignored` mark
 - **FR:open.shown** (P2): Page MUST show `n of N open PRs shown.` in the subtitle, with the filters applied to n
   - **FR:open.shown.total** (P3): N MUST count every in-scope PR, snoozed PRs included
   - **FR:open.shown.count** (P3): n MUST count the rows in the groups the page shows
@@ -126,14 +125,14 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.footer.unread** (P2): The could-not-read line MUST show the count in `unread` when it is set
     > - @req FR:reactor/queue/hidden.unread
   - **FR:open.footer.quiet** (P3): Page MUST show the summary lines in muted small text
-  - ~~**FR:open.footer.repos**~~: [deprecated: FR:filter.scope.flyout] Page MUST show the repo links below the summary lines, one column per project
+  - ~~**FR:open.footer.repos**~~: [deprecated: FR:filter.scope.flyout] Page MUST show the repo links below the summary lines, one column per collection
     - ~~**FR:open.footer.repos.sort**~~: [deprecated: FR:filter.scope.flyout] Page MUST sort repo names alphabetically, with no counts or icons
     - ~~**FR:open.footer.repos.link**~~: [deprecated: FR:filter.scope.flyout] Each repo name MUST link to the open PR list of the repo, never the repo home
     - ~~**FR:open.footer.repos.open**~~: [deprecated: FR:filter.scope.flyout] Page MUST open each repo link through the host, in the pane
-    - ~~**FR:open.footer.repos.wide**~~: [deprecated: FR:filter.scope.flyout] Page MUST give a project with more than 8 repos two columns of names
+    - ~~**FR:open.footer.repos.wide**~~: [deprecated: FR:filter.scope.flyout] Page MUST give a collection with more than 8 repos two columns of names
     - ~~**FR:open.footer.repos.known**~~: [deprecated: FR:filter.scope.flyout] Page MUST list every known repo of the queue, a repo with no open PR included
       > - @req FR:reactor/queue/policy.repos
-    - ~~**FR:open.footer.repos.other**~~: [deprecated: FR:filter.scope.flyout] Page MUST list the repos of the `Other` project under the project before it, as `{project} & other`
+    - ~~**FR:open.footer.repos.other**~~: [deprecated: FR:filter.scope.flyout] Page MUST list the repos of the `Other` collection under the collection before it, as `{collection} & other`
   - ~~**FR:open.footer.filtered**~~: [deprecated: FR:filter.scope.flyout] Page MUST show a `Filtered` row of links above the repo links while a repo or milestone filter is on
     - Each link names the repo, and the milestone when one is selected
     - Each link opens the open PR list of the repo, narrowed to the milestone, or to no milestone
@@ -180,7 +179,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.needs.tip** (P3): Toggle MUST show `Only groups where the next move is yours: approve, decide, review, live test, Autopilot` on hover
   - **FR:filter.needs.state** (P2): Toggle MUST set `aria-pressed` and clear on a second click
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
-- **FR:filter.repo** (P1): Page MUST show one row per repo in the project flyout of the scope rail
+- **FR:filter.repo** (P1): Page MUST show one row per repo in the collection flyout of the scope rail
   - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
   - **FR:filter.repo.sort** (P2): Page MUST sort each container by count, highest first
   - **FR:filter.repo.tip** (P3): Chip MUST show the display name of the repo on hover, else the repo name without the owner
@@ -188,7 +187,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - ~~**FR:filter.repo.label**~~: [deprecated: FR:filter.scope.flyout] Chip MUST show the emoji and the count, and cut the name at 14 characters
   - **FR:filter.repo.ties** (P3): Page MUST break equal counts by the first repos of the policy, a repo that no first repo names first, then by name
     > - @req FR:reactor/queue/policy.first-repos
-  - **FR:filter.repo.order** (P2): Page MUST order the containers as the queue lists the projects
+  - **FR:filter.repo.order** (P2): Page MUST order the containers as the queue lists the collections
   - **FR:filter.repo.emoji** (P2): Chip MUST show the repo emoji its rows carry, else a fixed emoji from the repo name
 - **FR:filter.milestone** (P1): Page MUST show a Milestones tile in the scope rail, which opens a popover with:
   - A `Latest` item
@@ -209,16 +208,16 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.milestone.menu.zero** (P3): The menu MUST dim an item with a zero count
   - **FR:filter.milestone.menu.stay** (P3): The menu MUST stay open when the owner picks an item
 - ~~**FR:filter.sidebar**~~: [deprecated: FR:filter.scope] Page MUST show the filters in a sidebar left of the board when the window is 1100px wide or more
-  - ~~**FR:filter.sidebar.items**~~: [deprecated: FR:filter.scope] Sidebar MUST list Needs me, the milestones, and the repos by project, each with its count
+  - ~~**FR:filter.sidebar.items**~~: [deprecated: FR:filter.scope] Sidebar MUST list Needs me, the milestones, and the repos by collection, each with its count
   - ~~**FR:filter.sidebar.same**~~: [deprecated: FR:filter.scope] Sidebar MUST apply the same filters and counts as the chips
   - ~~**FR:filter.sidebar.size**~~: [deprecated: FR:filter.scope] Sidebar MUST be 208px wide, resizable from 180 to 280px, and collapse from the View menu
   - ~~**FR:filter.sidebar.zero**~~: [deprecated: FR:filter.scope] Sidebar MUST show an item with a zero count in muted color
   - ~~**FR:filter.sidebar.chips**~~: [deprecated: FR:filter.scope] Page MUST show the chip bar instead while the sidebar is hidden or the window is under 1100px wide
 - **FR:filter.scope** (P1): Page MUST show a scope rail at the left of the window, under the top bar, in place of the sidebar and the chip bars
   - Where this scenario says chip, it means a rail tile, a flyout row, or an active-filter token.
-  - **FR:filter.scope.tiles** (P1): Rail MUST list Needs me, All PRs, one tile per project, and a Milestones tile, each with a count badge, and Settings at its foot
+  - **FR:filter.scope.tiles** (P1): Rail MUST list Needs me, All PRs, one tile per collection, and a Milestones tile, each with a count badge, and Settings at its foot
   - **FR:filter.scope.width** (P2): Rail MUST be 56px wide, widen to 184px with labels and counts when the owner drags its edge or Alt-clicks the toggle, and keep the width
-  - **FR:filter.scope.project** (P1): A project tile MUST toggle all its repos on a click, add to the selection on a modified click, and open a 280px flyout of its repos on a right-click or the Right key
+  - **FR:filter.scope.project** (P1): A collection tile MUST toggle all its repos on a click, add to the selection on a modified click, and open a 280px flyout of its repos on a right-click or the Right key
     - **FR:filter.scope.flyout** (P1): Flyout MUST list each repo with a checkbox, its emoji, its name, and its count, plus Select all and Select none
   - **FR:filter.scope.keys** (P2): Rail MUST be one tab stop with roving arrow keys, toggle on `Space`, open the flyout on `Right`, and close it on `Esc` with the focus back on the tile
   - **FR:filter.scope.zero** (P3): Rail MUST dim a tile or row with a zero count and keep it listed
@@ -416,67 +415,84 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
 
 ### FR:settings: Choose what the board reads and how it looks
 
-Project Maintainer needs to set up and change every project, owner, repo, name, and icon from the app so that the board matches their work and they never edit the policy file by hand.
+Project Maintainer needs to set up and change every collection, owner, repo, name, and icon from the app so that the board matches their work and they never edit the policy file by hand.
 
 - **FR:settings.@view** (P1): Interface: one Settings view inside the main window, in place of the board and the pane
   - **FR:settings.@page.open** (P1): Page MUST open Settings from the top bar Settings button, the footer link, or the own-repos line
   - **FR:settings.@page.keys** (P1): Shell MUST open Settings from the app menu and from `Cmd+,` or `Ctrl+,`
   - **FR:settings.@view.done** (P1): Page MUST close Settings with a Done button, `Esc`, or `Cmd+,` or `Ctrl+,`, and show the board and the pane as they were
   - **FR:settings.@view.single** (P1): Page MUST show every setting on one scrolling page, with no tabs, no pages, and no setting outside the app
-  - **FR:settings.@view.bar** (P2): Page MUST keep the top bar and the rail while Settings shows, with a Back button and the title `Settings` in the top bar, and the search box filtering the repos and projects
+  - **FR:settings.@view.bar** (P2): Page MUST keep the top bar and the rail while Settings shows, with a Back button and the title `Settings` in the top bar, and the search box filtering the repos and collections
 - ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
 - ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
 - ~~**FR:settings.@page.close**~~: [deprecated: FR:settings.@view.done] `Cmd+W` and `Ctrl+W` MUST close the Settings window
 - **FR:settings.input** (P1): Policy (@req FR:$queue-host) — the optional `policy` and `searchRepos` calls of the host
   > - @req FR:reactor/queue-feed/edit.@http
-- **FR:settings.edit** (P1): Page MUST let the owner edit every value it shows: project names, sources, repo names, icons, flags, and the order of the projects
-- **FR:settings.structure** (P1): Page MUST show the board's structure as projects holding repos, with the GitHub sources in their own list below
-  - Hierarchy: project, then repo; sources (accounts, orgs, and `owner/repo` entries) feed repos in
-  - **FR:settings.structure.name** (P1): Page MUST let the owner rename a project in place: click the name, `Enter` saves, `Esc` cancels, empty reverts
-    - A project that the policy does not name shows under its owner's name; renaming it saves a named project
+- **FR:settings.edit** (P1): Page MUST let the owner edit every value it shows: collection names, sources, repo names, icons, flags, and the order of the collections
+- **FR:settings.structure** (P1): Page MUST show the board's structure as collections holding repos; the Includes of a collection (owners, `owner/repo` entries, and wildcards) feed repos in
+  - Hierarchy: collection, then repo
+  - **FR:settings.structure.name** (P1): Page MUST let the owner rename a collection in place: click the name, `Enter` saves, `Esc` cancels, empty reverts
+    - A collection that the policy does not name shows under its owner's name; renaming it saves a named collection
     > - @req FR:reactor/queue/policy.projects.default
-  - **FR:settings.structure.collapse** (P2): Page MUST show every project collapsed with the emoji of its repos, expand a match of the search, and keep the open state
-  - **FR:settings.structure.icon** (P2): Page MUST let the owner set a project icon, kept in `queue.project-icons`
-  - **FR:settings.structure.show** (P2): Page MUST show a Show on board switch on each project that sets all its repos, with a mixed state
-  - **FR:settings.structure.order** (P3): Page MAY order the projects with move up and move down
+  - **FR:settings.structure.collapse** (P2): Page MUST show every collection collapsed with the emoji of its repos, expand a match of the search, and keep the open state
+    - **FR:settings.structure.row** (P2): Page MUST open or close a collection on a click anywhere in its header row, and close its Includes editor when the collection closes
+    - **FR:settings.structure.strip** (P3): Page MUST space the emoji of the header strip with `--gen-space-xs`
+  - **FR:settings.structure.icon** (P2): Page MUST let the owner set a collection icon, kept in `queue.collection-icons`
+  - **FR:settings.structure.show** (P2): Page MUST show a Show on board switch on each collection that sets all its repos, with a mixed state
+  - **FR:settings.structure.order** (P3): Page MAY order the collections with move up and move down
     > - @req FR:reactor/queue/policy.projects
-  - **FR:settings.structure.new** (P2): Page MUST offer New project, which adds a named project with no source
-  - **FR:settings.structure.remove** (P2): Page MUST offer Delete project, which returns its sources to the project of their owner, with Undo
-  - **FR:settings.structure.move** (P2): Page MUST offer Move to project on each repo
-  - **FR:settings.structure.rules** (P3): Page MUST offer Edit match rules on each project, as removable owner and `owner/repo` tokens
-  - **FR:settings.structure.source** (P1): Page MUST list the GitHub sources in one card with one field that takes an account, an org, an `owner/repo`, or a search of GitHub, and a Remove for each source
-    - Page MUST save a source in `queue.owners`
-  - **FR:settings.structure.once** (P1): Page MUST list an owner, a repo, and a project once
-- **FR:settings.repos** (P1): Page MUST list each repo under its project, with its icon, its display name, a tag for each flag that is on, an Include switch, and a menu
+  - **FR:settings.structure.new** (P2): Page MUST offer New collection, which adds a named collection with no source
+  - **FR:settings.structure.remove** (P2): Page MUST offer Delete collection, which returns its sources to the collection of their owner, with Undo
+  - **FR:settings.structure.move** (P2): Page MUST offer Move to collection on each repo
+  - ~~**FR:settings.structure.rules**~~: [deprecated: FR:settings.includes] Page MUST offer Edit match rules on each collection, as removable owner and `owner/repo` tokens
+  - ~~**FR:settings.structure.source**~~: [deprecated: FR:settings.includes.add] Page MUST list the GitHub sources in one card with one field that takes an account, an org, an `owner/repo`, or a search of GitHub, and a Remove for each source
+  - **FR:settings.structure.once** (P1): Page MUST list an owner, a repo, and a collection once
+- **FR:settings.includes** (P2): Page MUST offer Includes on each collection: the owners, `owner/repo` entries, and wildcard entries that feed it, saved in `queue.owners` and in the collection
+  > - @req FR:reactor/queue/policy.owners
+  - **FR:settings.includes.add** (P1): Page MUST add an entry from one field that takes an owner, an `owner/repo`, a wildcard, or a search of GitHub, and show who the board reads as
+  - **FR:settings.includes.wildcard** (P2): Page MUST accept `*` in an entry, and MUST say in the hint that an entry with `*` matches the repos the board already knows
+    > - @req FR:reactor/queue/policy.projects.wildcard
+    > - @req FR:reactor/queue/policy.owners.wildcard
+  - **FR:settings.includes.duplicate** (P2): Page MUST show `Already in this collection` under the field, with the field in the error state, for an entry the collection has, and save nothing
+  - **FR:settings.includes.edit** (P2): Page MUST edit an entry in place on a click: `Enter` saves, `Esc` cancels
+  - **FR:settings.includes.close** (P2): Page MUST put a Close button at the top right of the Includes editor, and close it on `Esc`
+  - **FR:settings.includes.remove** (P2): Page MUST remove an entry with its own button, with Undo
+- **FR:settings.repos** (P1): Page MUST list each repo under its collection, with its icon, its display name, its `owner/repo`, its open count, an Include switch, and a menu
+  - **FR:settings.repos.columns** (P2): Page MUST align the name, the `owner/repo`, and the open count in columns that line up across the rows of a collection
+  - **FR:settings.repos.order** (P2): Page MUST list repos by display name, and MUST NOT move a repo while the owner edits its name; the list sorts again when the collection closes or the view changes
   - **FR:settings.repos.name** (P1): Page MUST let the owner edit the display name of each repo, saved in `queue.names`, and restore the repo name when the field is empty
     > - @req FR:reactor/queue/policy.names
   - **FR:settings.repos.search** (P1): Page MUST filter the list by name as the owner types
-  - **FR:settings.repos.show** (P2): Page MUST offer the views All, Included, Excluded, Focus, and Ignored
+  - **FR:settings.repos.show** (P2): Page MUST offer the views All, Included, Excluded, and Focus
   - **FR:settings.repos.include** (P1): Page MUST offer an Include switch for each repo
     - Page MUST save a repo that the owner switches off in `queue.exclude-repos`
     > - @req FR:reactor/queue/mine.excluded
   - **FR:settings.repos.focus** (P2): Page MUST offer a Focus toggle that saves the repo in `queue.focus`
-  - **FR:settings.repos.ignore** (P2): Page MUST offer an Ignore toggle that saves the repo in `queue.ignore`
-  - **FR:settings.repos.ignore.prs** (P2): Page MUST list each PR in `queue.ignore` (an `owner/repo#n` key) in its own Ignored PRs list, not as a repo row
-    - Page MUST offer a Stop ignoring button for each PR that removes its key from `queue.ignore`
+  - ~~**FR:settings.repos.ignore**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST offer an Ignore toggle that saves the repo in `queue.ignore`
+  - ~~**FR:settings.repos.ignore.prs**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST list each PR in `queue.ignore` (an `owner/repo#n` key) in its own Ignored PRs list, not as a repo row
   - **FR:settings.repos.icon** (P1): Page MUST offer an icon picker for each repo that saves the choice in `queue.emoji`
-    - **FR:settings.repos.icon.paste** (P2): Picker MUST accept any pasted emoji
-    - **FR:settings.repos.icon.auto** (P2): Picker MUST offer `Use automatic`, which removes the saved icon
-    - **FR:settings.repos.icon.keys** (P3): Picker MUST move with the arrow keys, pick on `Enter`, and close on `Esc`
-  - **FR:settings.repos.add** (P1): Page MUST add a repo from a search of GitHub or an `owner/repo` entry, into the project the owner picks
+    - ~~**FR:settings.repos.icon.paste**~~: [deprecated: FR:settings.repos.icon.all] Picker MUST accept any pasted emoji
+    - ~~**FR:settings.repos.icon.auto**~~: [deprecated: FR:settings.repos.icon.default] Picker MUST offer `Use automatic`, which removes the saved icon
+    - **FR:settings.repos.icon.default** (P2): Picker MUST offer `Use default`, which removes the saved icon
+    - **FR:settings.repos.icon.all** (P2): Picker MUST offer the whole emoji set in categories with a tab for each, and a search, with no Recent list and no paste field
+    - **FR:settings.repos.icon.keys** (P3): Picker MUST enter the grid on `ArrowDown` from the search field, move with the arrow keys, pick on `Enter`, and close on `Esc`
+    - **FR:settings.repos.icon.focus** (P3): Picker MUST show the focus ring of a cell whole, with no clipping
+  - **FR:settings.repos.add** (P1): Page MUST add a repo from a search of GitHub or an `owner/repo` entry, into the collection the owner picks
     - Page MUST save the added repo in `queue.owners`
   - **FR:settings.repos.remove** (P2): Page MUST offer Remove only for a repo the owner added by hand
     - **FR:settings.repos.remove.owner** (P2): Page MUST offer Exclude, not Remove, for a repo that an owner entry brings in
 - ~~**FR:settings.owners**~~: [deprecated: FR:settings.structure.source] Page MUST list the owners with a count of their repos
   - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
   - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
-- ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the projects with move up and move down buttons
-- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of System, Light, and Dark, which sets the system theme of the window
+- ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
+- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of System, Light, and Dark as three icon buttons with a label and a tip each, spaced with `--gen-space-xxs`, which set the system theme of the window
 - **FR:settings.live** (P1): Page MUST apply each change to the board with no restart
   > - @req FR:reactor/queue-feed/edit.live
   - **FR:settings.live.toast** (P2): Page MUST state the effect of each change in a status line for 8 seconds
   - **FR:settings.live.undo** (P2): Page MUST restore the whole earlier policy when the owner picks Undo in that line
-- **FR:settings.path** (P3): Page MUST show the path of the policy file it writes
+- ~~**FR:settings.path**~~: [deprecated: FR:settings.about] Page MUST show the path of the policy file it writes
+- **FR:settings.about** (P2): Page MUST end with an About card: the name Reactor, one line of purpose, the version, `Made by Xerilium`, `Part of Catalyst`, and links to GitHub, the docs, and Report an issue; the card names no file
+- **FR:settings.busy** (P2): Page MUST disable Refresh, Run, the pane toggle, and the rail while Settings shows, and keep the search box, which filters Settings
 - **FR:settings.first** (P2): Page MUST offer `Add an owner` and `Add a repo` buttons when the policy names no owner
 - **FR:settings.keys** (P3): `Esc` MUST close the icon picker and the add panel, and close Settings when neither is open
 

@@ -4,7 +4,7 @@ import { LATEST, NONE, PULLS, filteredLinks, footerColumns, groupRows, isOpen, l
 
 const row = (n: number, over: Partial<QueueRow> & { ms?: { name: string; dueOn?: string }; latest?: boolean } = {}): QueueRow => {
   const { ms, latest, ...rest } = over;
-  return { url: `https://github.com/a/r/pull/${n}`, repo: 'a/r', number: n, title: `T${n}`, action: 'review', reason: '', minutes: 1, project: 'P', group: 'review', detail: { subject: `S${n}`, milestone: ms, latest }, ...rest };
+  return { url: `https://github.com/a/r/pull/${n}`, repo: 'a/r', number: n, title: `T${n}`, action: 'review', reason: '', minutes: 1, collection: 'P', group: 'review', detail: { subject: `S${n}`, milestone: ms, latest }, ...rest };
 };
 const none = { repos: [], milestones: [], search: '' };
 
@@ -65,8 +65,8 @@ describe('board logic', () => {
    * @req FR:reactor/board-page/filter.counts.order
    * @req FR:reactor/board-page/filter.counts.zero
    */
-  it('groups repo chips by project, sorts by unfiltered count, counts under the other filters', () => {
-    const rows = [row(1), row(2), row(3, { repo: 'a/s' }), row(4, { repo: 'b/t', project: 'Q' }), row(5, { repo: 'a/s', ms: { name: 'v1' } })];
+  it('groups repo chips by collection, sorts by unfiltered count, counts under the other filters', () => {
+    const rows = [row(1), row(2), row(3, { repo: 'a/s' }), row(4, { repo: 'b/t', collection: 'Q' }), row(5, { repo: 'a/s', ms: { name: 'v1' } })];
     const sel = { repos: [], milestones: [NONE], search: '' };
     const c = repoChips(rows, sel);
     expect(c.map((x) => x.name)).toEqual(['P', 'Q']);
@@ -123,8 +123,8 @@ describe('board logic', () => {
   });
   // @req FR:reactor/board-page/filter.repo.order
   // @req FR:reactor/board-page/filter.repo.emoji
-  it('orders the containers as the queue lists the projects and carries the row emoji', () => {
-    const rows = [row(1), row(2), row(3, { repo: 'b/t', project: 'Q' })];
+  it('orders the containers as the queue lists the collections and carries the row emoji', () => {
+    const rows = [row(1), row(2), row(3, { repo: 'b/t', collection: 'Q' })];
     rows[2]!.detail!.emoji = '🧊';
     const c = repoChips(rows, none, ['Q', 'P']);
     expect(c.map((x) => x.name)).toEqual(['Q', 'P']);
@@ -153,8 +153,8 @@ describe('board parity logic', () => {
    * @req FR:reactor/board-page/open.footer.repos.link
    * @req FR:reactor/board-page/open.footer.repos.wide
    */
-  it('lists repo names by project, alphabetical, linked to the open PR list, wide above 8 repos', () => {
-    const rows = [row(1, { repo: 'o/zed', project: 'B' }), row(2, { repo: 'o/Alpha', project: 'A' }), row(3, { repo: 'o/beta', project: 'A' }), ...Array.from({ length: 9 }, (_, i) => row(10 + i, { repo: `o/many${i}`, project: 'W' }))];
+  it('lists repo names by collection, alphabetical, linked to the open PR list, wide above 8 repos', () => {
+    const rows = [row(1, { repo: 'o/zed', collection: 'B' }), row(2, { repo: 'o/Alpha', collection: 'A' }), row(3, { repo: 'o/beta', collection: 'A' }), ...Array.from({ length: 9 }, (_, i) => row(10 + i, { repo: `o/many${i}`, collection: 'W' }))];
     const cols = footerColumns(rows, ['A', 'B', 'W']);
     expect(cols.map((c) => c.name)).toEqual(['A', 'B', 'W']);
     expect(cols[0]!.repos.map((r) => r.name)).toEqual(['Alpha', 'beta']);

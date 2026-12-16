@@ -31,7 +31,7 @@ const route = (kind: 'actions' | 'comments', key: string) => `/api/${kind}/${key
 interface Bridge {
   open(url: string, options?: OpenOptions): void; pane?(c: PaneCommand): void; onPane?(fn: (e: PaneEvent) => void): () => void;
   platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; about?(): unknown; menu?(): unknown;
-  confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>; setTheme?(mode: 'system' | 'light' | 'dark'): unknown;
+  confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>; setTheme?(mode: 'system' | 'light' | 'dark'): unknown; version?: string;
 }
 const bridge = () => (globalThis as { reactor?: Bridge }).reactor;
 
@@ -64,6 +64,7 @@ export function httpHost(): ReactorHost {
     get menu() { const r = bridge(); return r?.menu ? () => { void r.menu!(); } : undefined; },
     get confirm() { const r = bridge(); return r?.confirm ? (o: { message: string; detail?: string; confirm: string; cancel: string }) => r.confirm!(o) : undefined; },
     get setTheme() { const r = bridge(); return r?.setTheme ? (m: 'system' | 'light' | 'dark') => { void r.setTheme!(m); } : undefined; },
+    get version() { return bridge()?.version; },
     get about() { const r = bridge(); return r?.about ? () => { void r.about!(); } : undefined; },
     async policy(next) {
       const res = await fetch('/api/policy', next ? { method: 'PUT', body: JSON.stringify(next) } : undefined);

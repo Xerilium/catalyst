@@ -7,7 +7,7 @@ const heads = () => screen.queryAllByRole('button').filter((b) => b.hasAttribute
 beforeEach(() => wide(900));
 
 const rows = [
-  mk(1, 'approval'), mk(2, 'review', {}, { repo: 'acme/core' }), mk(3, 'paused', {}, { repo: 'acme/core' }), mk(4, 'waiting', {}, { project: 'Other', repo: 'acme/zed' }),
+  mk(1, 'approval'), mk(2, 'review', {}, { repo: 'acme/core' }), mk(3, 'paused', {}, { repo: 'acme/core' }), mk(4, 'waiting', {}, { collection: 'Other', repo: 'acme/zed' }),
 ];
 
 describe('groups with no row after the filters', () => {

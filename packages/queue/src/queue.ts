@@ -3,7 +3,7 @@
  */
 import { GROUP_ORDER, type GroupId, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
 import { actionOfGroup, boardGroupOf, detailOf, groupKey, inScope, latestMilestones, rawAskOf, savedFor } from './board';
-import { awaitsLive, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, projectOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
+import { awaitsLive, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 
 /**
@@ -68,18 +68,18 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     built.push({
       key: groupKey(group, pr, d, s, ctx), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
       row: {
-        url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, project: projectOf(pr.repo, ctx.policy),
+        url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy),
         reason: reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
         minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(isLatest ? { latest: true } : {}) },
       },
     });
   }
-  const known = ctx.policy.known.filter((r) => ![...ctx.policy.ignore, ...ctx.policy.excludeRepos].some((i) => i.toLowerCase() === r.toLowerCase())).map((repo) => ({ repo, project: projectOf(repo, ctx.policy) }));
+  const known = ctx.policy.known.filter((r) => !ctx.policy.excludeRepos.some((i) => i.toLowerCase() === r.toLowerCase())).map((repo) => ({ repo, collection: collectionOf(repo, ctx.policy) }));
   const rank = (g?: string) => GROUP_ORDER.indexOf(g as GroupId);
-  const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, project: x.row.project, createdAt: x.createdAt, url: x.row.url });
+  const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, collection: x.row.collection, createdAt: x.createdAt, url: x.row.url });
   built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));
   return {
-    v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row), ...(built.length ? { projects: projectsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
+    v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row), ...(built.length ? { collections: collectionsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
     ...(Object.keys(ctx.policy.names).length ? { names: ctx.policy.names } : {}), ...(known.length ? { repos: known } : {}),
     pendingLive, stalled, hidden: total - built.length - pendingLive.length - snoozed, ...(unread ? { unread } : {}), ...(snoozed ? { snoozed } : {}),
   };
@@ -94,8 +94,8 @@ const cmpKey = (a: (number | string)[], b: (number | string)[]): number => {
   return 0;
 };
 
-/** Project names: policy order first, then the rest as they appear. */
-const projectsOf = (rows: QueueRow[], ctx: RuleCtx): string[] => {
-  const named = ctx.policy.projects.map((p) => p.name);
-  return [...new Set([...named, ...rows.map((r) => r.project)])].filter((n) => rows.some((r) => r.project === n));
+/** Collection names: policy order first, then the rest as they appear. */
+const collectionsOf = (rows: QueueRow[], ctx: RuleCtx): string[] => {
+  const named = ctx.policy.collections.map((p) => p.name);
+  return [...new Set([...named, ...rows.map((r) => r.collection)])].filter((n) => rows.some((r) => r.collection === n));
 };

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { readSessions, withSessions } from '../src/host/sessions';
 
-const row = (n: number, repo = 'acme/app', agent?: string): QueueRow => ({ url: `https://github.com/${repo}/pull/${n}`, repo, number: n, title: 't', action: 'review', reason: '', minutes: 1, project: 'P', detail: { subject: 't', ...(agent ? { agent, agentTitle: 'Reported' } : {}) } });
+const row = (n: number, repo = 'acme/app', agent?: string): QueueRow => ({ url: `https://github.com/${repo}/pull/${n}`, repo, number: n, title: 't', action: 'review', reason: '', minutes: 1, collection: 'P', detail: { subject: 't', ...(agent ? { agent, agentTitle: 'Reported' } : {}) } });
 const list = (rows: QueueRow[]): QueueList => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows, pendingLive: [], stalled: 0, hidden: 0 });
 const S = [
   { url: 'claude://open/1', title: 'Open one', prNumber: 1, cwd: '/home/me/dev/app' },

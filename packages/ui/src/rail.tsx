@@ -1,5 +1,5 @@
 /**
- * The scope rail: Needs me, All PRs, one tile per project, Milestones, and Settings. Repos live in a flyout, never in the rail.
+ * The scope rail: Needs me, All PRs, one tile per collection, Milestones, and Settings. Repos live in a flyout, never in the rail.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { isNeedsMe, type QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -42,29 +42,29 @@ export function useRail() {
   };
 }
 
-/** The monogram of a project: its first letters, or the saved icon. */
+/** The monogram of a collection: its first letters, or the saved icon. */
 const monogram = (name: string): string => (/^[A-Za-z]/.test(name) ? (name.match(/[A-Z0-9]/g)?.slice(0, 2).join('') || name.slice(0, 1)).toUpperCase() : name.slice(0, 1) || '·');
 
 /** The count of a needs-me tile: the Needs me rows under the repo, milestone, and search filters. */
 export const needsCount = (rows: QueueRow[], sel: Sel): number => visible(rows, sel).filter((r) => isNeedsMe(r.group)).length;
 
-/** One project of the rail: its repos, its count, and its Needs me count. */
-export interface ProjectTile { name: string; repos: Container['chips']; count: number; needs: number; icon?: string }
+/** One collection of the rail: its repos, its count, and its Needs me count. */
+export interface CollectionTile { name: string; repos: Container['chips']; count: number; needs: number; icon?: string }
 
 /**
- * The project tiles under the current filters.
+ * The collection tiles under the current filters.
  * @req FR:reactor/board-page/filter.scope.tiles
  */
-export function projectTiles(rows: QueueRow[], sel: Sel, projects: string[] = [], firstRepos: string[] = [], icons: Record<string, string> = {}): ProjectTile[] {
+export function collectionTiles(rows: QueueRow[], sel: Sel, collections: string[] = [], firstRepos: string[] = [], icons: Record<string, string> = {}): CollectionTile[] {
   const shown = visible(rows, sel, 'repos');
-  return repoChips(rows, sel, projects, firstRepos).map((c) => ({
+  return repoChips(rows, sel, collections, firstRepos).map((c) => ({
     name: c.name, repos: c.chips, count: c.chips.reduce((n, x) => n + x.count, 0),
-    needs: shown.filter((r) => r.project === c.name && isNeedsMe(r.group)).length, icon: icons[c.name],
+    needs: shown.filter((r) => r.collection === c.name && isNeedsMe(r.group)).length, icon: icons[c.name],
   }));
 }
 
-/** The scope in force, named for the top bar title: `All PRs`, `Needs me`, a project, or a count of repos. @req FR:reactor/board-page/filter.scope.active */
-export function scopeName(tiles: ProjectTile[], sel: Sel, needsMe: boolean, milestones: MilestoneChip[]): string {
+/** The scope in force, named for the top bar title: `All PRs`, `Needs me`, a collection, or a count of repos. @req FR:reactor/board-page/filter.scope.active */
+export function scopeName(tiles: CollectionTile[], sel: Sel, needsMe: boolean, milestones: MilestoneChip[]): string {
   const parts: string[] = [];
   if (needsMe) parts.push(S.railNeeds);
   if (sel.repos.length) {
@@ -90,7 +90,7 @@ function Pop({ label, className, onClose, anchor, children }: { label: string; c
 }
 
 /**
- * The rail, with the project flyout and the milestones popover.
+ * The rail, with the collection flyout and the milestones popover.
  * @req FR:reactor/board-page/filter.scope
  * @req FR:reactor/board-page/filter.scope.tiles
  * @req FR:reactor/board-page/filter.scope.project
@@ -112,17 +112,17 @@ function Pop({ label, className, onClose, anchor, children }: { label: string; c
  * @req FR:reactor/board-page/filter.milestone.menu.zero
  * @req FR:reactor/board-page/filter.milestone.menu.stay
  */
-export function Rail({ rows, sel, projects, firstRepos, icons, needsMe, wide, over, navRef, onNeedsMe, onRepos, onMilestones, onSettings, onOpenRepo }: { rows: QueueRow[]; sel: Sel; projects?: string[]; firstRepos?: string[]; icons?: Record<string, string>; needsMe: boolean; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; onNeedsMe: (on: boolean) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
+export function Rail({ disabled, rows, sel, collections, firstRepos, icons, needsMe, wide, over, navRef, onNeedsMe, onRepos, onMilestones, onSettings, onOpenRepo }: { /** Settings shows: the rail does nothing. @req FR:reactor/board-page/settings.busy */ disabled?: boolean; rows: QueueRow[]; sel: Sel; collections?: string[]; firstRepos?: string[]; icons?: Record<string, string>; needsMe: boolean; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; onNeedsMe: (on: boolean) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
   const [fly, setFly] = useState<string | null>(null);
   const [ms, setMs] = useState(false);
   const anchors = useRef(new Map<string, HTMLButtonElement | null>());
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const tiles = projectTiles(rows, sel, projects, firstRepos, icons);
+  const tiles = collectionTiles(rows, sel, collections, firstRepos, icons);
   const chips = milestoneChips(rows, sel);
   const none = !needsMe && !sel.repos.length && !sel.milestones.length;
   const total = visible(rows, sel).length;
 
-  const project = (p: ProjectTile, e: MouseEvent) => {
+  const collection = (p: CollectionTile, e: MouseEvent) => {
     const names = p.repos.map((r) => r.repo);
     const all = names.every((r) => sel.repos.includes(r));
     if (e.metaKey || e.ctrlKey || e.shiftKey) onRepos(all ? sel.repos.filter((r) => !names.includes(r)) : [...new Set([...sel.repos, ...names])]);
@@ -132,15 +132,15 @@ export function Rail({ rows, sel, projects, firstRepos, icons, needsMe, wide, ov
     { key: 'needs', label: S.railNeeds, badge: needsCount(rows, sel), glyph: <Target16Regular />, on: needsMe, tip: S.needsMeTip, onClick: () => onNeedsMe(!needsMe) },
     { key: 'all', label: S.railAll, count: total, glyph: <TextBulletListLtr16Regular />, on: none, onClick: () => { onNeedsMe(false); onRepos([]); onMilestones([]); } },
   ];
-  const projectItems: Item[] = tiles.map((p) => {
+  const collectionItems: Item[] = tiles.map((p) => {
     const names = p.repos.map((r) => r.repo);
     const picked = names.filter((r) => sel.repos.includes(r)).length;
     return {
       key: `p:${p.name}`, label: p.name, count: p.count, badge: p.needs, glyph: <span aria-hidden>{p.icon ?? monogram(p.name)}</span>, on: names.length > 0 && picked === names.length, partial: picked > 0 && picked < names.length, zero: p.count === 0,
-      tip: t('railProjectTip', { name: p.name, needs: p.needs, open: p.count }), onClick: (e) => project(p, e), onMore: () => setFly(fly === p.name ? null : p.name), flyout: true,
+      tip: t('railCollectionTip', { name: p.name, needs: p.needs, open: p.count }), onClick: (e) => collection(p, e), onMore: () => setFly(fly === p.name ? null : p.name), flyout: true,
     };
   });
-  const all = [...items, ...projectItems];
+  const all = [...items, ...collectionItems];
   const focusAt = (i: number) => { const el = document.querySelectorAll<HTMLButtonElement>('.rx-rail [data-tile]')[Math.max(0, i)]; el?.focus(); };
   const tileKey = (e: KeyboardEvent, i: number, it: Item) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = document.querySelectorAll('.rx-rail [data-tile]').length; focusAt(Math.min(n - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))); }
@@ -157,7 +157,7 @@ export function Rail({ rows, sel, projects, firstRepos, icons, needsMe, wide, ov
   const flyTile = fly ? tiles.find((p) => p.name === fly) : undefined;
   const picked = (repo: string) => sel.repos.includes(repo);
   return (
-    <nav ref={navRef as { current: HTMLElement | null }} className="rx-rail" data-wide={wide || undefined} data-over={over || undefined} aria-label={S.railLabel}>
+    <nav ref={navRef as { current: HTMLElement | null }} className="rx-rail" inert={disabled || undefined} data-disabled={disabled || undefined} data-wide={wide || undefined} data-over={over || undefined} aria-label={S.railLabel}>
       {all.slice(0, 2).map((it, i) => tile(it, i))}
       <div className="rx-rs" role="separator" />
       {all.slice(2).map((it, i) => tile(it, i + 2))}

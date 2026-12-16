@@ -49,7 +49,7 @@ export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env
 const str = (v: unknown): boolean => typeof v === 'string';
 const num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
 const ACTIONS = Object.keys(ACTION_WORD) as Action[];
-const isRow = (r: unknown): boolean => { const o = r as Record<string, unknown> | null; return !!o && typeof o === 'object' && str(o.url) && str(o.repo) && num(o.number) && str(o.title) && ACTIONS.includes(o.action as Action) && str(o.reason) && num(o.minutes) && str(o.project); };
+const isRow = (r: unknown): boolean => { const o = r as Record<string, unknown> | null; return !!o && typeof o === 'object' && str(o.url) && str(o.repo) && num(o.number) && str(o.title) && ACTIONS.includes(o.action as Action) && str(o.reason) && num(o.minutes) && str(o.collection); };
 
 /** A parsed value that has every field of a queue list. */
 export function isQueueList(x: unknown): x is QueueList {

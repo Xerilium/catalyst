@@ -11,12 +11,12 @@ import { NOW, list, mk, rig, show, wide } from './rig';
 const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
 const rows = [
   mk(1, 'approval', { emoji: '🧊', milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }), mk(2, 'review', {}, { repo: 'acme/core' }), mk(3, 'paused', {}, { repo: 'acme/core' }),
-  mk(4, 'waiting', {}, { project: 'Other', repo: 'acme/zed' }),
+  mk(4, 'waiting', {}, { collection: 'Other', repo: 'acme/zed' }),
 ];
 beforeEach(() => { history.replaceState(null, '', '#'); localStorage.clear(); wide(1440); delete document.documentElement.dataset.platform; });
 
 /** A host with a policy, that also records the menu commands of the shell. */
-const policy = vi.fn(async () => ({ file: '/home/me/.catalyst/reactor.json', values: { 'queue.owners': 'acme' }, repos: [{ repo: 'acme/app', project: 'Core', excluded: false }] }));
+const policy = vi.fn(async () => ({ file: '/home/me/.catalyst/reactor.json', values: { 'queue.owners': 'acme' }, repos: [{ repo: 'acme/app', collection: 'Core', excluded: false }] }));
 function shell(over: Partial<QueueHost> = {}, r = rig(rows)) {
   let send: (c: ShellCommand) => void = () => undefined;
   const h = { ...r.h, policy, about: vi.fn(), onCommand: vi.fn((fn: (c: ShellCommand) => void) => { send = fn; return () => undefined; }), ...over };
@@ -32,7 +32,7 @@ describe('scope rail', () => {
    * @req FR:reactor/board-page/filter.scope.space
    * @req FR:reactor/board-page/filter.needs
    */
-  it('shows Needs me, All PRs, a tile per project, Milestones, and Settings, with no repo in the rail', async () => {
+  it('shows Needs me, All PRs, a tile per collection, Milestones, and Settings, with no repo in the rail', async () => {
     await show(shell());
     expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toBeInTheDocument();
     expect(within(rail()).getByRole('button', { name: 'All PRs 4' })).toHaveAttribute('aria-pressed', 'true');
@@ -49,7 +49,7 @@ describe('scope rail', () => {
    * @req FR:reactor/board-page/filter.scope.zero
    * @req FR:reactor/board-page/filter.repo
    */
-  it('filters on a project click, and picks single repos in the flyout with counts under the other filters', async () => {
+  it('filters on a collection click, and picks single repos in the flyout with counts under the other filters', async () => {
     const user = userEvent.setup();
     const r = await show(shell());
     await user.click(within(rail()).getByRole('button', { name: 'Core 3' }));
@@ -257,6 +257,19 @@ describe('settings view', () => {
     await r.send('settings');
     expect(settingsView()).toBeNull();
   });
+  /** @req FR:reactor/board-page/settings.busy */
+  it('disables Refresh and the rail while Settings shows, and keeps the search box', async () => {
+    const user = userEvent.setup();
+    await show(shell());
+    await user.click(within(rail()).getByRole('button', { name: 'Settings' }));
+    await screen.findByRole('main', { name: 'Settings' });
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    expect(rail()).toHaveAttribute('inert');
+    expect(screen.getByRole('searchbox', { name: 'Search settings' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Back to the board' }));
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(rail()).not.toHaveAttribute('inert');
+  });
   /** @req FR:reactor/board-page/settings.@view.bar */
   it('hides the pane while Settings shows, and keeps the board as it was', async () => {
     const user = userEvent.setup();
@@ -330,7 +343,7 @@ describe('states', () => {
    */
   it('says Nothing waits on you with a Refresh button for an empty queue', async () => {
     const user = userEvent.setup();
-    const r = rig([], {}, { repos: [{ repo: 'acme/app', project: 'Core' }] });
+    const r = rig([], {}, { repos: [{ repo: 'acme/app', collection: 'Core' }] });
     render(<QueuePage host={r.h} now={() => NOW} />);
     expect(await screen.findByText('Nothing waits on you.')).toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Refresh' }).at(-1)!);
@@ -362,7 +375,7 @@ describe('states', () => {
   /** @req FR:reactor/board-page/state.loading.own.how */
   it('opens Settings from the link in the own-repos line', async () => {
     const user = userEvent.setup();
-    const r = shell({ status: async () => ({ ownOnly: true }) }, rig([], {}, { repos: [{ repo: 'acme/app', project: 'Core' }] }));
+    const r = shell({ status: async () => ({ ownOnly: true }) }, rig([], {}, { repos: [{ repo: 'acme/app', collection: 'Core' }] }));
     render(<QueuePage host={r.h} now={() => NOW} />);
     await user.click(await screen.findByRole('button', { name: 'open Settings' }));
     expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();

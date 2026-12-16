@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadPolicy } from '../src/read';
-import { projectOf } from '../src/rules';
+import { collectionOf } from '../src/rules';
 import { buildQueue } from '../src/queue';
 import { ctx, pr } from './helpers';
 
 const file = join(import.meta.dirname, '..', '..', '..', '.xe', 'config', 'reactor.json');
 const policy = loadPolicy(file, { readFile: (p) => readFileSync(p, 'utf8') });
-/** Repo, project, and emoji of every repo the PR board shows. */
+/** Repo, collection, and emoji of every repo the PR board shows. */
 const BOARD: [string, string, string][] = [
   ['allytehq/finops-hubs', 'Allyte', '🏦'], ['allytehq/allyte-web', 'Allyte', '🌐'], ['allytehq/allyte-api', 'Allyte', '🔌'], ['allytehq/allyte-board', 'Allyte', '🗂️'],
   ['allytehq/allyte-marketplace', 'Allyte', '🛒'], ['allytehq/allyte-design', 'Allyte', '🎨'],
@@ -20,9 +20,9 @@ const BOARD: [string, string, string][] = [
 
 describe('shipped reactor.json', () => {
   // @req FR:reactor/queue/policy.projects
-  it('groups every board repo in the board project', () => {
-    for (const [repo, project] of BOARD) expect(projectOf(repo, policy), repo).toBe(project);
-    expect(policy.projects.map((p) => p.name)).toEqual(['Allyte', 'Xerilium', 'F4', 'Other']);
+  it('groups every board repo in the board collection', () => {
+    for (const [repo, collection] of BOARD) expect(collectionOf(repo, policy), repo).toBe(collection);
+    expect(policy.collections.map((p) => p.name)).toEqual(['Allyte', 'Xerilium', 'F4', 'Other']);
   });
   // @req FR:reactor/queue/policy.emoji
   // @req FR:reactor/queue/rows.emoji
@@ -37,8 +37,8 @@ describe('shipped reactor.json', () => {
   it('reads the owners of the board', () => expect(policy.owners).toEqual(expect.arrayContaining(['allytehq', 'TheFlantastic4', 'Xerilium', 'flanakin'])));
   // @req FR:reactor/queue/policy.first-repos
   it('sorts ties in the order of the board', () => expect(policy.firstRepos.slice(0, 6)).toEqual(['finops-hubs', 'allyte-web', 'allyte-api', 'allyte-board', 'finops-toolkit', 'catalyst']));
-  // @req FR:reactor/queue/policy.ignore
-  it('ignores the prime repo and one finops-hubs PR', () => expect(policy.ignore).toEqual(expect.arrayContaining(['Xerilium/prime', 'allytehq/finops-hubs#918'])));
+  // @req FR:reactor/queue/policy.exclude-repos
+  it('leaves the prime repo off the board', () => expect(policy.excludeRepos).toContain('Xerilium/prime'));
   // @req FR:reactor/queue/policy.release
   it('offers the release actions in finops-hubs only', () => expect(policy.releaseRepos).toEqual(['allytehq/finops-hubs']));
   // @req FR:reactor/queue/policy.names

@@ -4,12 +4,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 /**
- * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, `about()`, `menu()`, `confirm(options)`, and `setTheme(theme)`.
+ * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, `version`, `about()`, `menu()`, `confirm(options)`, and `setTheme(theme)`.
  * @req FR:reactor/app/host.bridge
  * @req FR:reactor/app/native.keys
  */
 const bridge = {
   platform: process.platform,
+  version: ipcRenderer.sendSync('reactor:version') as string,
   about: () => ipcRenderer.invoke('reactor:about'),
   confirm: (options: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean> => ipcRenderer.invoke('reactor:confirm', options),
   setTheme: (theme: 'system' | 'light' | 'dark') => ipcRenderer.invoke('reactor:theme', theme),

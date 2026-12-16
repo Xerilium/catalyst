@@ -2,7 +2,7 @@
  * Pure PR rules: group, state, next action, score, and order. No I/O. Policy comes in through the context.
  */
 import type { Action, CiState, PrCheck, PrComment, QueueFacts, PrReport, PrState, PrThread } from './schema';
-import type { PrPolicy } from './policy';
+import { entryMatches, type PrPolicy } from './policy';
 
 export const PR_GROUPS = ['processing', 'waiting', 'pending', 'paused'] as const;
 export type PrGroup = (typeof PR_GROUPS)[number];
@@ -178,13 +178,14 @@ export function firstIndex(p: PrPolicy, repo: string): number {
 }
 
 /**
- * The project of a repo: the first policy project that names the repo, else the first that names its owner, else the owner.
+ * The collection of a repo: the first policy collection that names the repo, else the first that names its owner, else the owner.
  * @req FR:reactor/queue/policy.projects.default
  * @req FR:reactor/queue/policy.projects.specific
  */
-export function projectOf(repo: string, policy: PrPolicy): string {
+export function collectionOf(repo: string, policy: PrPolicy): string {
   const owner = repo.split('/')[0] ?? '';
-  return (policy.projects.find((pj) => pj.match.some((m) => same(m, repo))) ?? policy.projects.find((pj) => pj.match.some((m) => same(m, owner))))?.name ?? owner;
+  const named = (slash: boolean) => policy.collections.find((pj) => pj.match.some((m) => m.includes('/') === slash && entryMatches(m, repo)));
+  return (named(true) ?? named(false))?.name ?? owner;
 }
 
 const isSpecPath = (p: string) => p.startsWith('.xe/') || /(^|\/)spec\.md$/.test(p) || (p.startsWith('docs/') && /\.md$/i.test(p));
@@ -238,9 +239,9 @@ export function scoreOf(action: Action | null, specLines: number | null | undefi
 }
 export const minutesOf = (action: Action | null, specLines: number | null | undefined, p: PrPolicy): number => Math.floor(scoreOf(action, specLines, p));
 
-export interface Rankable { score: number; unknown?: boolean; repo: string; project: string; createdAt: string; url: string }
+export interface Rankable { score: number; unknown?: boolean; repo: string; collection: string; createdAt: string; url: string }
 /**
- * Lowest whole minutes first, then project order, first repos, oldest.
+ * Lowest whole minutes first, then collection order, first repos, oldest.
  * @req FR:reactor/queue/list.order
  * @req FR:reactor/queue/list.order.tie
  */
@@ -249,8 +250,8 @@ export function compareRank(a: Rankable, b: Rankable, p: PrPolicy): number {
   const m = Math.floor(a.score) - Math.floor(b.score);
   if (m) return m < 0 ? -1 : 1;
   if (!!a.unknown !== !!b.unknown) return a.unknown ? 1 : -1;
-  const at = (x: string) => { const i = p.projects.findIndex((pj) => pj.name === x); return i < 0 ? p.projects.length : i; };
-  const d = at(a.project) - at(b.project);
+  const at = (x: string) => { const i = p.collections.findIndex((pj) => pj.name === x); return i < 0 ? p.collections.length : i; };
+  const d = at(a.collection) - at(b.collection);
   if (d) return d;
   const first = (r: string) => firstIndex(p, r);
   const f = first(a.repo) - first(b.repo);

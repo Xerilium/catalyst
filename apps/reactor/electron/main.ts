@@ -210,6 +210,8 @@ ipcMain.handle('reactor:confirm', async (e, options: unknown) => {
  * @req FR:reactor/app/native.theme
  */
 ipcMain.handle('reactor:theme', (e, value: unknown) => { const v = parseTheme(value); if (fromPage(e) && v) nativeTheme.themeSource = v; });
+/** @req FR:reactor/app/host.bridge.version */
+ipcMain.on('reactor:version', (e) => { e.returnValue = app.getVersion(); });
 ipcMain.handle('reactor:about', (e) => { if (fromPage(e)) app.showAboutPanel(); });
 
 /**

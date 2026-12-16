@@ -18,7 +18,7 @@ describe('diskCache', () => {
   });
   // @req FR:reactor/queue-feed/fresh.cache.disk.start
   it('keeps a saved board with group rows', () => {
-    const row = { url: 'u', repo: 'o/r', number: 1, title: 't', reason: 'r', minutes: 0, project: 'o' };
+    const row = { url: 'u', repo: 'o/r', number: 1, title: 't', reason: 'r', minutes: 0, collection: 'o' };
     const board = { ...list, rows: (['review', 'sweep', 'wait'] as const).map((action) => ({ ...row, action })) };
     diskCache(env).save(board);
     expect(diskCache(env).seed).toEqual(board);
@@ -33,7 +33,7 @@ describe('diskCache', () => {
   // @req FR:reactor/queue-feed/fresh.cache.disk.shape
   // @req FR:reactor/queue/list.action.set
   it('ignores a saved list with an action outside the allowed set', () => {
-    const row = { url: 'u', repo: 'o/r', number: 1, title: 't', action: 'approve', reason: 'r', minutes: 3, project: 'o' };
+    const row = { url: 'u', repo: 'o/r', number: 1, title: 't', action: 'approve', reason: 'r', minutes: 3, collection: 'o' };
     mkdirSync(join(dir, 'sub'), { recursive: true });
     writeFileSync(cacheFile(env), JSON.stringify({ ...list, rows: [{ ...row, action: 'merge' }] }));
     expect(diskCache(env).seed).toBeUndefined();

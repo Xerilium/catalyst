@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { createStore } from '../src/host/store';
 
-const list = (n: number): QueueList => ({ v: 1, at: '2026-12-03T00:00:00Z', user: 'u', rows: Array.from({ length: n }, (_, i) => ({ url: `u${i}`, repo: 'o/r', number: i, title: 't', action: 'approve', reason: 'r', minutes: 3, project: 'o' })), pendingLive: [], stalled: 0, hidden: 0 });
+const list = (n: number): QueueList => ({ v: 1, at: '2026-12-03T00:00:00Z', user: 'u', rows: Array.from({ length: n }, (_, i) => ({ url: `u${i}`, repo: 'o/r', number: i, title: 't', action: 'approve', reason: 'r', minutes: 3, collection: 'o' })), pendingLive: [], stalled: 0, hidden: 0 });
 const clock = () => { let t = 0; return { now: () => t, tick: (ms: number) => { t += ms; } }; };
 
 describe('store status', () => {

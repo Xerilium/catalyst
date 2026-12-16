@@ -43,7 +43,7 @@ describe('layout', () => {
     expect(ws).toMatch(/-\s+packages\/\*/);
     expect(ws).toMatch(/-\s+apps\/\*/);
   });
-  it('says how to install without the root project', () => {
+  it('says how to install without the root collection', () => {
     expect(ws).toContain("pnpm install --filter './apps/*' --filter './packages/*'");
   });
 });

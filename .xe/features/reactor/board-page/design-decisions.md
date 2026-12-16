@@ -246,3 +246,14 @@ Applies to the app window, not the page code, but the page reads `host.platform`
 - **Rejected**: A segmented switcher (cannot hold repos), a slim rail (no room for 100+ items), a Settings sheet (hides the pane and still needs a page), an Account section (Reactor has no account setting).
 - **Evidence**: Owner feedback of 2026-12-15 and the creative director consult of the same day.
 - **Refresh and Run**: Refresh is an icon beside the as-of text (read GitHub again). Run is the one labeled action, `Run n actions`, disabled when none is saved.
+
+## Collections, Includes, and a Settings with no Ignored and no sources card
+
+- **Decision**: A named bucket of owners and repos is a Collection, not a Project (it collided with GitHub Projects). Its owners, repos, and wildcards are its Includes. The GitHub sources card and the Ignored concept are gone. Config keys are `queue.collections` and `queue.collection-icons`; the old `queue.projects` and `queue.project-icons` still read.
+- **Date**: 2026-12-15
+- **Why**: The content strategist rejected Group (the board already has PR groups) and Workspace (it implies a switchable context). The sources card was read-only and remove-only; an Include is a source, so adding and removing happen in the collection that uses it. Ignored overlapped `queue.exclude` and `queue.exclude-repos`.
+- **Ignored**: An old `queue.ignore` repo reads as `queue.exclude-repos`, and an `owner/repo#n` entry as `queue.exclude`. The app never writes the key and keeps it in the file.
+- **Wildcards**: `*` works in a collection entry and in `queue.owners`. GitHub search takes no wildcard owner, so an owners entry with `*` resolves against the repos and owners the policy already names. An entry that matches nothing known reads nothing.
+- **Icon picker**: The whole Emojibase set, nine categories, tabs and search, in a layer over the page so no card clips it. No Recent, no paste field.
+- **Settings while open**: Refresh and the rail are disabled; the search box stays, because it filters Settings.
+- **Evidence**: Owner feedback of 2026-12-15, content strategist and creative director consults.

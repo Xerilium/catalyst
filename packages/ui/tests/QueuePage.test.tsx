@@ -12,7 +12,7 @@ const NOW = Date.parse(golden.at) + 12_000;
 
 /** One row of a group, with the detail the group carries. */
 const mk = (n: number, group: GroupId, over: Partial<QueueRow> = {}, detail: Partial<NonNullable<QueueRow['detail']>> = {}): QueueRow => ({
-  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, project: 'Core', group,
+  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, collection: 'Core', group,
   detail: { subject: `Subject ${n}`, ...detail }, ...over,
 });
 const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ ...golden, rows, pendingLive: [], stalled: 0, hidden: 0, ...over });
@@ -23,8 +23,8 @@ const board = list([
   mk(4, 'live', {}, { server: 'http://localhost:3000', steps: ['Start it.', 'Tab through.'], lines: 72 }),
   mk(5, 'review', {}, { eta: 'Dec 6 14:30', blocker: 'AI review running.', milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }),
   mk(6, 'autopilot', {}, { xeLines: 6, lines: 99 }),
-  mk(7, 'sweep', {}, { updatedAt: new Date(NOW - 9 * 3600_000).toISOString(), ignored: true }),
-  mk(8, 'paused', { project: 'Other', repo: 'acme/spec' }, { lines: 0 }),
+  mk(7, 'sweep', {}, { updatedAt: new Date(NOW - 9 * 3600_000).toISOString() }),
+  mk(8, 'paused', { collection: 'Other', repo: 'acme/spec' }, { lines: 0 }),
 ], { snoozed: 3 });
 
 function host(l: QueueList | Error = golden, over: Partial<QueueHost> = {}) {
@@ -134,7 +134,6 @@ describe('board', () => {
     expect(rowOf(6)).toHaveTextContent('.xe 6');
     expect(rowOf(6)).not.toHaveTextContent('99 ln');
     expect(rowOf(7)).toHaveTextContent('9h');
-    expect(rowOf(7)).toHaveTextContent('ignored');
   });
   // @req FR:reactor/board-page/act.open
   it('opens a row link through the host, not the page', async () => {
@@ -248,11 +247,11 @@ describe('filters', () => {
   const rows = list([
     mk(1, 'approval', { repo: 'acme/app', title: 'Fix login' }, { milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }),
     mk(2, 'approval', { repo: 'acme/app', title: 'Add export' }, { milestone: { name: 'v2', dueOn: '2027-01-31' } }),
-    mk(3, 'review', { repo: 'acme/core', title: 'Tune cache', project: 'Other' }),
-    mk(4, 'review', { repo: 'acme/zed', title: 'Zed thing', project: 'Other' }),
+    mk(3, 'review', { repo: 'acme/core', title: 'Tune cache', collection: 'Other' }),
+    mk(4, 'review', { repo: 'acme/zed', title: 'Zed thing', collection: 'Other' }),
   ]);
   const tile = (name: RegExp | string) => screen.getByRole('button', { name });
-  const flyout = async (user: ReturnType<typeof userEvent.setup>, project: string) => { await user.pointer({ keys: '[MouseRight]', target: tile(new RegExp(`^${project} \\d`)) }); return screen.findByRole('group', { name: project }); };
+  const flyout = async (user: ReturnType<typeof userEvent.setup>, collection: string) => { await user.pointer({ keys: '[MouseRight]', target: tile(new RegExp(`^${collection} \\d`)) }); return screen.findByRole('group', { name: collection }); };
   /**
    * @req FR:reactor/board-page/filter.repo
    * @req FR:reactor/board-page/filter.repo.group
@@ -260,7 +259,7 @@ describe('filters', () => {
    * @req FR:reactor/board-page/filter.counts
    * @req FR:reactor/board-page/filter.counts.zero
    */
-  it('shows repo chips in project containers and filters on a click, with counts under the other filters', async () => {
+  it('shows repo chips in collection containers and filters on a click, with counts under the other filters', async () => {
     const user = userEvent.setup();
     await show(host(rows));
     expect(tile(/^Core 2/)).toBeInTheDocument();
@@ -590,7 +589,7 @@ describe('states', () => {
     const failed = render(<QueuePage host={{ ...base, queue: async () => { throw new Error('boom'); } }} now={() => NOW} />);
     expect(await screen.findByText(own)).toBeInTheDocument();
     failed.unmount();
-    render(<QueuePage host={{ ...base, queue: async () => ({ ...golden, rows: [], repos: [{ repo: 'acme/app', project: 'Core' }], pendingLive: [], stalled: 0, hidden: 0 }) }} now={() => NOW} />);
+    render(<QueuePage host={{ ...base, queue: async () => ({ ...golden, rows: [], repos: [{ repo: 'acme/app', collection: 'Core' }], pendingLive: [], stalled: 0, hidden: 0 }) }} now={() => NOW} />);
     expect(await screen.findByText('Nothing waits on you.')).toBeInTheDocument();
     expect(await screen.findByText(own)).toBeInTheDocument();
   });

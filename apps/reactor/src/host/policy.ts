@@ -10,10 +10,17 @@ import { plainError } from './plain';
 import { policyFile } from './queue';
 import type { Store } from './store';
 
-/** The keys a save accepts. @req FR:reactor/queue-feed/edit.keys */
-export const POLICY_KEYS = ['queue.owners', 'queue.focus', 'queue.ignore', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.projects', 'queue.project-icons', 'queue.first-repos'] as const;
+/**
+ * The keys a save accepts. A key outside this list, `queue.ignore` included, is rejected, and a file keeps one it already has.
+ * @req FR:reactor/queue-feed/edit.keys
+ * @req FR:reactor/queue-feed/edit.keys.ignore
+ */
+export const POLICY_KEYS = ['queue.owners', 'queue.focus', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos'] as const;
 
-export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; project: string; excluded: boolean }[] }
+/** The old key of each renamed key. */
+const LEGACY: Record<string, string> = { 'queue.collections': 'queue.projects', 'queue.collection-icons': 'queue.project-icons' };
+
+export interface PolicyView { file: string; values: Record<string, string>; repos: { repo: string; collection: string; excluded: boolean }[] }
 export interface PolicyApi {
   get(): PolicyView;
   /** Saves the keys and answers the new view. Rejects with an `ActionError` of 400 on a bad key or value. */
@@ -47,7 +54,11 @@ export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetc
     try {
       const json = readJson(f);
       const values: Record<string, string> = {};
-      for (const k of POLICY_KEYS) if (typeof json[k] === 'string') values[k] = json[k] as string;
+      for (const k of POLICY_KEYS) {
+        // An old project key answers as the collection key until the new one is set. @req FR:reactor/queue-feed/edit.keys.legacy
+        const text = json[k] ?? json[LEGACY[k] ?? ''];
+        if (typeof text === 'string') values[k] = text;
+      }
       return { file: f, values, repos: repoList(loadPolicy(existsSync(f) ? f : undefined, { readFile: (p) => readFileSync(p, 'utf8') })) };
     } catch (e) { throw plainError(e, f); }
   };
@@ -61,7 +72,9 @@ export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetc
       const f = file();
       let json: Record<string, unknown>;
       try { json = readJson(f); } catch (e) { throw plainError(e, f); }
-      const next = { ...json, ...Object.fromEntries(entries) };
+      const next: Record<string, unknown> = { ...json, ...Object.fromEntries(entries) };
+      // The old key moves to the new one, so no stale copy outlives a save. @req FR:reactor/queue-feed/edit.keys.legacy
+      for (const [k] of entries) if (LEGACY[k] && LEGACY[k] in next) delete next[LEGACY[k]!];
       mkdirSync(dirname(f), { recursive: true });
       // Write beside the file, then rename: a crash leaves the old file or the new one, never a part.
       const tmp = `${f}.${process.pid}.tmp`;

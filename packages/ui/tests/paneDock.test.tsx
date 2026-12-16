@@ -7,10 +7,10 @@ import { QueuePage, type PaneEvent, type PaneState, type QueueHost } from '../sr
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
 const mk = (n: number, group: GroupId = 'review', over: Partial<QueueRow> = {}): QueueRow => ({
-  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, project: 'Core', group,
+  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, collection: 'Core', group,
   detail: { subject: `Subject ${n}` }, ...over,
 });
-const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ v: 1, at: new Date(NOW).toISOString(), rows, pendingLive: [], stalled: 0, hidden: 0, projects: [], ...over } as QueueList);
+const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ v: 1, at: new Date(NOW).toISOString(), rows, pendingLive: [], stalled: 0, hidden: 0, collections: [], ...over } as QueueList);
 const URL1 = 'https://github.com/acme/app/pull/1';
 const idle: PaneState = { url: '', title: '', loading: false, canBack: false, canForward: false };
 

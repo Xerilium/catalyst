@@ -11,7 +11,7 @@ import { NoMatch } from './filters';
 import { QueueFooter } from './footer';
 import { CheatSheet, keyAction } from './keys';
 import { detectPlatform, type Platform } from './platform';
-import { Rail, scopeName, projectTiles, useRail } from './rail';
+import { Rail, scopeName, collectionTiles, useRail } from './rail';
 import { SettingsView } from './SettingsPage';
 import { STALE_MS, TopBar } from './topbar';
 import { BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
@@ -236,10 +236,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return next;
   }, [host]);
 
-  // The project icons of the policy, for the rail tiles: @req FR:reactor/board-page/settings.structure.icon
+  // The collection icons of the policy, for the rail tiles: @req FR:reactor/board-page/settings.structure.icon
   useEffect(() => {
     if (!host.policy) return;
-    const read = () => host.policy!().then((v) => setIcons(Object.fromEntries((v.values['queue.project-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
+    const read = () => host.policy!().then((v) => setIcons(Object.fromEntries((v.values['queue.collection-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
     void read();
     return host.subscribe(() => void read());
   }, [host]);
@@ -502,7 +502,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const refresh = async () => { setRefreshing(true); try { await host.act({ type: 'refresh' }); } finally { setRefreshing(false); } };
   const ageMs = list ? now() - Date.parse(list.at) : 0;
   const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  const tiles = list ? projectTiles(rowsNow, sel, list.projects, list.firstRepos, icons) : [];
+  const tiles = list ? collectionTiles(rowsNow, sel, list.collections, list.firstRepos, icons) : [];
   const filtered = needsMe || sel.repos.length > 0 || sel.milestones.length > 0;
 
   /**
@@ -536,7 +536,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
-  const side = railOn ? <Rail rows={all} sel={sel} projects={state.list.projects} firstRepos={state.list.firstRepos} icons={icons} needsMe={needsMe} wide={rail.wide} over={rail.over}
+  const side = railOn ? <Rail disabled={settingsOpen} rows={all} sel={sel} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} needsMe={needsMe} wide={rail.wide} over={rail.over}
     onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   return frame(

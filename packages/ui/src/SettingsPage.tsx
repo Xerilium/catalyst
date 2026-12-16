@@ -1,30 +1,28 @@
 /**
  * Settings: one scrolling view of inset grouped cards inside the main window, in place of the board and the pane.
- * Projects hold repos; GitHub sources sit in their own card, because they only feed repos in. Every value is editable,
+ * Collections hold repos; the Includes of a collection are the owners and repos that feed it. Every value is editable,
  * and every change reaches the board through the policy file.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Dismiss16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, ToggleButton } from './genesis';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Desktop16Regular, Dismiss16Regular, ErrorCircle16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, ToggleButton, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { PolicyView, QueueHost } from './host';
-import { ICONS, findIcons, firstEmoji } from './emojis';
+import { IconPicker } from './IconPicker';
 import { repoEmoji } from './emoji';
-import { addMatch, addProject, addRepo, addOwner, boardState, buildProjects, dropSource, ignoredPrs, isRead, moveProject, moveSource, moveToNewProject, newProjectName, parseNames, projectIcons, removeMatch, removeProject, removeRepo, renameProject, restore, setEmoji, setFlag, setIncluded, setIncludedMany, setName, setProjectIcon, snapshot, sourcesOf, unignorePr, type ProjectBlock, type RepoLine, type Values } from './policy';
+import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { S, t } from './strings';
 import './settings.css';
 
-type Show = 'all' | 'included' | 'excluded' | 'focus' | 'ignored';
-const SHOWS: [Show, 'sShowAll' | 'sShowIncluded' | 'sShowExcluded' | 'sShowFocus' | 'sShowIgnored'][] = [['all', 'sShowAll'], ['included', 'sShowIncluded'], ['excluded', 'sShowExcluded'], ['focus', 'sShowFocus'], ['ignored', 'sShowIgnored']];
+type Show = 'all' | 'included' | 'excluded' | 'focus';
+const SHOWS: [Show, 'sShowAll' | 'sShowIncluded' | 'sShowExcluded' | 'sShowFocus'][] = [['all', 'sShowAll'], ['included', 'sShowIncluded'], ['excluded', 'sShowExcluded'], ['focus', 'sShowFocus']];
 type Theme = 'system' | 'light' | 'dark';
 const TOAST_MS = 8000;
-const RECENT = 'reactor.icons.recent';
 const OPEN = 'reactor.settings.open';
 const THEME = 'reactor.theme';
 const baseName = (repo: string) => repo.split('/')[1] ?? repo;
-const ownerOf = (repo: string) => repo.split('/')[0] ?? repo;
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** The pages the About card links to, opened outside the app. @req FR:reactor/board-page/settings.about */
+const LINKS = [['sLinkGitHub', 'https://github.com/Xerilium/catalyst'], ['sLinkDocs', 'https://github.com/Xerilium/catalyst/tree/main/apps/reactor'], ['sLinkIssue', 'https://github.com/Xerilium/catalyst/issues']] as const;
 
-/** The icons picked last, newest first, kept in the window's storage. */
-const readRecent = (): string[] => { try { const x: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string').slice(0, 8) : []; } catch { return []; } };
-const writeRecent = (e: string) => { try { localStorage.setItem(RECENT, JSON.stringify([e, ...readRecent().filter((x) => x !== e)].slice(0, 8))); } catch { /* no storage */ } };
 const readOpen = (): string[] => { try { const x: unknown = JSON.parse(localStorage.getItem(OPEN) ?? '[]'); return Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : []; } catch { return []; } };
 const readTheme = (): Theme => { try { const x = localStorage.getItem(THEME); return x === 'light' || x === 'dark' ? x : 'system'; } catch { return 'system'; } };
 
@@ -39,7 +37,6 @@ type SettingsHost = QueueHost & { setTheme?: (mode: Theme) => void };
  * @req FR:reactor/board-page/settings.@view.single
  * @req FR:reactor/board-page/settings.input
  * @req FR:reactor/board-page/settings.live
- * @req FR:reactor/board-page/settings.path
  * @req FR:reactor/board-page/settings.live.toast
  * @req FR:reactor/board-page/settings.live.undo
  * @req FR:reactor/board-page/settings.repos.search
@@ -50,6 +47,7 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
   const [error, setError] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);
   const [read, setRead] = useState<{ repo: string }[]>([]);
+  const [user, setUser] = useState('');
   const [open, setOpen] = useState<Record<string, number>>({});
   const [opened, setOpened] = useState<string[]>(readOpen);
   const [show, setShow] = useState<Show>('all');
@@ -61,7 +59,7 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
   done.current = onDone;
 
   const readQueue = useCallback(() => {
-    host.queue().then((l) => { setRead(l.repos ?? []); setOpen(l.rows.reduce<Record<string, number>>((m, r) => { m[r.repo] = (m[r.repo] ?? 0) + 1; return m; }, {})); }).catch(() => undefined);
+    host.queue().then((l) => { setRead(l.repos ?? []); setUser(l.user ?? ''); setOpen(l.rows.reduce<Record<string, number>>((m, r) => { m[r.repo] = (m[r.repo] ?? 0) + 1; return m; }, {})); }).catch(() => undefined);
   }, [host]);
   useEffect(() => {
     host.policy?.().then(setView).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
@@ -97,11 +95,10 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
   const pickTheme = (mode: Theme) => { setTheme(mode); try { localStorage.setItem(THEME, mode); } catch { /* no storage */ } host.setTheme?.(mode); };
 
   if (!host.policy) return <main className="rx-set" aria-label={S.settingsTitle}><p className="rx-note">{S.sUnavailable}</p></main>;
-  const blocks = view ? buildProjects(view, read, open) : [];
+  const blocks = view ? buildCollections(view, read, open) : [];
   const none = !!view && !(view.values['queue.owners'] ?? '').trim();
   const word = search.trim().toLowerCase();
   const filtering = word !== '' || show !== 'all';
-  const prs = view ? ignoredPrs(view.values) : [];
   const names = view ? Object.fromEntries(parseNames(view.values['queue.names']).map(([k, n]) => [k.toLowerCase(), n])) : {};
 
   return (
@@ -109,17 +106,18 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
       <div className="rx-sc">
         <h2 className="rx-st">{S.settingsTitle}</h2>
         <p className="rx-hint">{S.sSettingsHint}<span className="rx-saved" role="status">{toast ? ` ${S.sSaved}` : ''}</span></p>
+        {user && <p className="rx-hint">{t('sSignedIn', { user })}</p>}
         {error && <MessageBar intent="error" className="rx-serr" role="alert"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
         {!view ? <p className="rx-note" role="status">{error ? '' : S.sLoading}</p> : (
           <>
             {none && (
               <>
-                <Label>{S.sSources}</Label>
+                <Label>{S.sFirstLabel}</Label>
                 <div className="rx-card rx-first">
                   <h3>{S.sFirstTitle}</h3>
                   <p className="rx-hint">{S.sFirstHint}</p>
                   <div className="rx-fa"><Button appearance="primary" onClick={() => setFirst(true)}>{S.sFirstOwner}</Button><Button onClick={() => setFirst(true)}>{S.sFirstRepo}</Button></div>
-                  {first && <AddSource host={host} values={view.values} onAdd={(s) => void save(s.includes('/') ? addRepo(view.values, s) : addOwner(view.values, s), t('sToastAddSource', { src: s }))} onClose={() => setFirst(false)} />}
+                  {first && <AddField host={host} have={(r) => isRead(view.values, r)} onAdd={(s) => void save(s.includes('/') ? addRepo(view.values, s) : addOwner(view.values, s), t('sToastAddSource', { src: s }))} onClose={() => setFirst(false)} />}
                 </div>
               </>
             )}
@@ -128,39 +126,20 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
               <select className="rx-show" aria-label={S.sShow} value={show} onChange={(e) => setShow(e.target.value as Show)}>
                 {SHOWS.map(([id, w]) => <option key={id} value={id}>{S[w]}</option>)}
               </select>
-            )}>{S.sProjects}</Label>
+            )}>{S.sCollections}</Label>
             <div className="rx-card">
-              {blocks.length === 0 && <p className="rx-note rx-row">{S.sNoProjects}</p>}
+              {blocks.length === 0 && <p className="rx-note rx-row">{S.sNoCollections}</p>}
               {blocks.map((b) => (
-                <Project key={b.name} block={b} blocks={blocks} view={view} host={host} save={save} word={word} show={show} filtering={filtering} names={names}
+                <Collection key={b.name} block={b} blocks={blocks} view={view} host={host} save={save} word={word} show={show} filtering={filtering} names={names}
                   open={opened.includes(b.name)} onOpen={() => toggleOpen(b.name)} editing={rename === b.name ? 1 : 0} onEdited={() => setRename(null)} />
               ))}
             </div>
-            <div className="rx-newp"><Button appearance="subtle" onClick={() => { const name = newProjectName(view.values); setRename(name); if (!opened.includes(name)) toggleOpen(name); void save(addProject(view.values, name), t('sToastNewProject', { name })); }}>+ {S.sNewProject}</Button></div>
-            {!none && <Sources view={view} host={host} save={save} blocks={blocks} />}
+            <div className="rx-newp"><Button appearance="subtle" onClick={() => { const name = newCollectionName(view.values); setRename(name); if (!opened.includes(name)) toggleOpen(name); void save(addCollection(view.values, name), t('sToastNewCollection', { name })); }}>+ {S.sNewCollection}</Button></div>
             <Label>{S.sAppearance}</Label>
             <div className="rx-card">
-              <div className="rx-row"><span className="rx-grow">{S.sTheme}</span>
-                <div className="rx-seg" role="group" aria-label={S.sTheme}>
-                  {(['system', 'light', 'dark'] as const).map((m) => <ToggleButton key={m} size="small" checked={theme === m} onClick={() => pickTheme(m)}>{S[m === 'system' ? 'sThemeSystem' : m === 'light' ? 'sThemeLight' : 'sThemeDark']}</ToggleButton>)}
-                </div>
-              </div>
+              <div className="rx-row"><span className="rx-grow">{S.sTheme}</span><ThemePicker theme={theme} onPick={pickTheme} /></div>
             </div>
-            {prs.length > 0 && (
-              <section role="group" aria-label={S.sIgnoredPrs}>
-                <Label>{S.sIgnoredPrs}</Label>
-                <div className="rx-card">
-                  {prs.map((k) => (
-                    <div key={k} className="rx-row">
-                      <span className="rx-grow rx-m">{k}</span>
-                      <Button size="small" appearance="subtle" aria-label={t('sStopIgnoringPr', { pr: k })} onClick={() => void save(unignorePr(view.values, k), t('sToastStopIgnoring', { pr: k }))}>{S.sStopIgnoring}</Button>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-            <Label>{S.sAbout}</Label>
-            <div className="rx-card"><div className="rx-row"><b>{S.title}</b><span className="rx-grow" /><span className="rx-m">{S.sFile}: <code>{view.file}</code></span></div></div>
+            <About host={host} />
           </>
         )}
       </div>
@@ -177,35 +156,39 @@ function Label({ children, aside }: { children: string; aside?: React.ReactNode 
 }
 
 /**
- * The GitHub sources: one field, and a row for each account, org, or repo.
- * @req FR:reactor/board-page/settings.structure.source
+ * The Theme choice: three icon buttons, each with a name and a tip.
+ * @req FR:reactor/board-page/settings.appearance
  */
-function Sources({ view, host, save, blocks }: { view: PolicyView; host: SettingsHost; save: Save; blocks: ProjectBlock[] }) {
-  const v = view.values;
-  const repos = blocks.flatMap((b) => b.repos);
-  const count = (s: { name: string; kind: string }) => (s.kind === 'repo' ? 1 : repos.filter((r) => ownerOf(r.repo).toLowerCase() === s.name.toLowerCase()).length);
+function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => void }) {
+  const items = [['system', S.sThemeSystem, <Desktop16Regular key="s" />], ['light', S.sThemeLight, <WeatherSunny16Regular key="l" />], ['dark', S.sThemeDark, <WeatherMoon16Regular key="d" />]] as const;
+  return (
+    <div className="rx-seg" role="group" aria-label={S.sTheme}>
+      {items.map(([m, label, icon]) => <ToggleButton key={m} size="small" icon={icon} checked={theme === m} aria-label={label} title={label} onClick={() => onPick(m)} />)}
+    </div>
+  );
+}
+
+/**
+ * The About card: the product, who makes it, the suite it belongs to, the version, and the links. It names no file.
+ * @req FR:reactor/board-page/settings.about
+ */
+function About({ host }: { host: SettingsHost }) {
   return (
     <>
-      <Label>{S.sSources}</Label>
-      <div className="rx-card">
-        <div className="rx-row rx-addrow"><AddSource host={host} values={v} inline onAdd={(s) => void save(s.includes('/') ? addRepo(v, s) : addOwner(v, s), t('sToastAddSource', { src: s }))} onClose={() => undefined} /></div>
-        {sourcesOf(v).map((s) => (
-          <div key={s.name} className="rx-row" data-source={s.name}>
-            <span className="rx-tile" aria-hidden>🐙</span>
-            <b className="rx-grow">{s.name}</b>
-            <span className="rx-m">{s.kind === 'repo' ? S.sKindRepo : S.sKindAccount} · {t('sOwnerCount', { n: count(s) })}</span>
-            <Menu>
-              <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: s.name })} /></MenuTrigger>
-              <MenuPopover><MenuList><MenuItem onClick={() => void save(dropSource(v, s.name), t('sToastRemoveSource', { src: s.name, n: count(s) }))}>{S.sRemove}</MenuItem></MenuList></MenuPopover>
-            </Menu>
-          </div>
-        ))}
-      </div>
+      <Label>{S.sAbout}</Label>
+      <section className="rx-card rx-about" aria-label={S.sAboutTitle}>
+        <div className="rx-mark" aria-hidden>⚛️</div>
+        <p className="rx-aname">{S.title}</p>
+        <p className="rx-atag">{S.sAboutTagline}</p>
+        <p className="rx-m rx-abrand"><span>{S.sAboutSuite}</span><span aria-hidden>·</span><span>{S.sAboutBy}</span></p>
+        {host.version && <p className="rx-m">{t('sAboutVersion', { version: host.version })}</p>}
+        <div className="rx-alinks">{LINKS.map(([k, url]) => <Button key={k} size="small" appearance="subtle" onClick={() => host.open(url, { external: true })}>{S[k]}</Button>)}</div>
+      </section>
     </>
   );
 }
 
-/** The tri-state switch of a project: on, off, or mixed. */
+/** The tri-state switch of a collection: on, off, or mixed. */
 function Tri({ state, label, onClick }: { state: 'on' | 'off' | 'mixed'; label: string; onClick: () => void }) {
   return <button type="button" role="switch" className="rx-tri" data-state={state} aria-checked={state === 'mixed' ? 'mixed' : state === 'on'} aria-label={label} title={label} onClick={onClick}><i /></button>;
 }
@@ -214,14 +197,16 @@ function Tri({ state, label, onClick }: { state: 'on' | 'off' | 'mixed'; label: 
  * Text that edits in place: click it, F2, or Enter; `Enter` or leaving the field saves, `Esc` cancels, empty text reverts.
  * @req FR:reactor/board-page/settings.structure.name
  * @req FR:reactor/board-page/settings.repos.name
+ * @req FR:reactor/board-page/settings.includes.edit
  */
-function Editable({ value, label, buttonLabel, onCommit, startKey = 0, className, allowEmpty }: { value: string; label: string; buttonLabel: string; onCommit: (v: string) => void; startKey?: number; className?: string; allowEmpty?: boolean }) {
+function Editable({ value, label, buttonLabel, onCommit, startKey = 0, className, allowEmpty, onStart }: { value: string; label: string; buttonLabel: string; onCommit: (v: string) => void; startKey?: number; className?: string; allowEmpty?: boolean; onStart?: () => void }) {
   const [on, setOn] = useState(false);
   const [text, setText] = useState(value);
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (startKey > 0) { setText(value); setOn(true); } }, [startKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const begin = () => { setText(value); setOn(true); onStart?.(); };
   const finish = (commit: boolean) => { setOn(false); const next = text.trim(); if (commit && next !== value && (next !== '' || allowEmpty)) onCommit(next); else setText(value); setTimeout(() => btn.current?.focus(), 0); };
-  if (!on) return <button ref={btn} type="button" className={`rx-ed ${className ?? ''}`} aria-label={buttonLabel} title={buttonLabel} onClick={() => { setText(value); setOn(true); }} onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setText(value); setOn(true); } }}>{value}</button>;
+  if (!on) return <button ref={btn} type="button" className={`rx-ed ${className ?? ''}`} aria-label={buttonLabel} title={buttonLabel} onClick={begin} onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); begin(); } }}>{value}</button>;
   return (
     <Input autoFocus size="small" className="rx-edi" aria-label={label} value={text} onChange={(_, d) => setText(d.value)}
       onFocus={(e) => e.currentTarget.select()}
@@ -230,43 +215,63 @@ function Editable({ value, label, buttonLabel, onCommit, startKey = 0, className
   );
 }
 
+/** The name a repo shows: the saved display name, else the repo name. */
+const displayName = (repo: string, names: Record<string, string>) => names[repo.toLowerCase()] ?? baseName(repo);
+
 /**
- * One project: a header of chevron, icon, name, count, repo emoji, Show on board, and a menu; and its repos when it is open.
+ * One collection: a header of chevron, icon, name, count, repo emoji, Show on board, and a menu; and its repos when it is open.
+ * A click anywhere on the header opens or closes it. The repos sort by name when the collection opens or the view changes, never while a name is edited.
  * @req FR:reactor/board-page/settings.structure
  * @req FR:reactor/board-page/settings.structure.name
  * @req FR:reactor/board-page/settings.structure.collapse
+ * @req FR:reactor/board-page/settings.structure.row
+ * @req FR:reactor/board-page/settings.structure.strip
  * @req FR:reactor/board-page/settings.structure.icon
  * @req FR:reactor/board-page/settings.structure.show
  * @req FR:reactor/board-page/settings.structure.order
  * @req FR:reactor/board-page/settings.structure.remove
- * @req FR:reactor/board-page/settings.structure.rules
+ * @req FR:reactor/board-page/settings.repos.order
  * @req FR:reactor/board-page/settings.edit
  */
-function Project({ block, blocks, view, host, save, word, show, filtering, names, open, onOpen, editing, onEdited }: { block: ProjectBlock; blocks: ProjectBlock[]; view: PolicyView; host: SettingsHost; save: Save; word: string; show: Show; filtering: boolean; names: Record<string, string>; open: boolean; onOpen: () => void; editing: number; onEdited: () => void }) {
+function Collection({ block, blocks, view, host, save, word, show, filtering, names, open, onOpen, editing, onEdited }: { block: CollectionBlock; blocks: CollectionBlock[]; view: PolicyView; host: SettingsHost; save: Save; word: string; show: Show; filtering: boolean; names: Record<string, string>; open: boolean; onOpen: () => void; editing: number; onEdited: () => void }) {
   const [nameKey, setNameKey] = useState(0);
   const [iconKey, setIconKey] = useState(0);
   const [rules, setRules] = useState(false);
   const v = view.values;
   const nameHit = word !== '' && block.name.toLowerCase().includes(word);
-  const shown = block.repos.filter((l) => (show === 'all' || (show === 'included' ? l.included : show === 'excluded' ? !l.included : show === 'focus' ? l.focus : l.ignore)) && (!word || nameHit || l.repo.toLowerCase().includes(word) || (names[l.repo.toLowerCase()] ?? '').toLowerCase().includes(word)));
-  if (filtering && shown.length === 0 && !(nameHit && show === 'all')) return null;
-  const expanded = open || (word !== '' && shown.length > 0);
+  const filtered = block.repos.filter((l) => (show === 'all' || (show === 'included' ? l.included : show === 'excluded' ? !l.included : l.focus)) && (!word || nameHit || l.repo.toLowerCase().includes(word) || (names[l.repo.toLowerCase()] ?? '').toLowerCase().includes(word)));
+  const expanded = open || (word !== '' && filtered.length > 0);
+
+  // The order is taken when the collection opens, the view changes, or a repo comes or goes; a rename moves nothing until then.
+  const namesRef = useRef(names);
+  namesRef.current = names;
+  const sort = () => [...block.repos].sort((a, b) => displayName(a.repo, namesRef.current).toLowerCase().localeCompare(displayName(b.repo, namesRef.current).toLowerCase())).map((l) => l.repo);
+  const [order, setOrder] = useState<string[]>(sort);
+  const sig = block.repos.map((l) => l.repo).join('|');
+  useEffect(() => { setOrder(sort()); }, [expanded, show, word, sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Closing a collection closes its Includes. @req FR:reactor/board-page/settings.structure.row
+  useEffect(() => { if (!expanded) setRules(false); }, [expanded]);
+
+  if (filtering && filtered.length === 0 && !(nameHit && show === 'all')) return null;
+  const rank = (r: string) => { const i = order.indexOf(r); return i < 0 ? order.length : i; };
+  const shown = [...filtered].sort((a, b) => rank(a.repo) - rank(b.repo));
   const explicit = block.explicit;
   const named = blocks.filter((b) => b.explicit);
   const at = named.findIndex((b) => b.name === block.name);
-  const icon = projectIcons(v)[block.name];
+  const icon = collectionIcons(v)[block.name];
   const state = boardState(block);
-  const strip = block.repos.slice(0, 6).map((l) => l.emoji ?? repoEmoji(l.repo)).join('');
+  const strip = block.repos.slice(0, 6).map((l) => l.emoji ?? repoEmoji(l.repo));
   const others = blocks.filter((b) => b.name !== block.name);
+  const edit = () => { if (!expanded) onOpen(); setRules(true); };
   return (
-    <section className="rx-proj" aria-label={block.name} data-project={block.name} data-open={expanded || undefined}>
-      <div className="rx-row rx-ph">
-        <button type="button" className="rx-chev2" aria-expanded={expanded} aria-label={t(expanded ? 'sCollapse' : 'sExpand', { name: block.name })} onClick={onOpen}><ChevronRight16Regular /></button>
-        <IconPicker repo={block.name} emoji={icon} auto={block.name.charAt(0).toUpperCase()} openKey={iconKey} onPick={(e) => save(setProjectIcon(v, block.name, e), t('sToastIcon', { repo: block.name }))} />
-        <Editable className="rx-pn" value={block.name} label={t('sProjectName', { name: block.name })} buttonLabel={t('sProjectRename', { name: block.name })} startKey={nameKey + editing}
-          onCommit={(to) => { onEdited(); void save(renameProject(v, block.name, to), t('sToastRenameProject', { name: block.name, to })); }} />
-        <span className="rx-m">{t('sOwnerCount', { n: block.repos.length })}</span>
-        <span className="rx-grow rx-strip" aria-hidden>{strip}</span>
+    <section className="rx-proj" aria-label={block.name} data-collection={block.name} data-open={expanded || undefined}>
+      <div className="rx-row rx-ph" onClick={(e) => { if (!(e.target as HTMLElement).closest('button:not(.rx-chev2), input, [role=switch], [role=menuitem]')) onOpen(); }}>
+        <button type="button" className="rx-chev2" aria-expanded={expanded} aria-label={t(expanded ? 'sCollapse' : 'sExpand', { name: block.name })}><ChevronRight16Regular /></button>
+        <IconPicker repo={block.name} emoji={icon} auto={block.name.charAt(0).toUpperCase()} openKey={iconKey} onPick={(e) => save(setCollectionIcon(v, block.name, e), t('sToastIcon', { repo: block.name }))} />
+        <Editable className="rx-pn" value={block.name} label={t('sCollectionName', { name: block.name })} buttonLabel={t('sCollectionRename', { name: block.name })} startKey={nameKey + editing}
+          onCommit={(to) => { onEdited(); void save(renameCollection(v, block.name, to), t('sToastRenameCollection', { name: block.name, to })); }} />
+        <span className="rx-m">{t('sRepoCount', { n: block.repos.length })}</span>
+        <span className="rx-grow rx-strip" aria-hidden>{strip.map((e, i) => <span key={i}>{e}</span>)}</span>
         <Tri state={state} label={t('sShowOnBoard', { name: block.name })} onClick={() => void save(setIncludedMany(v, block.repos.map((l) => l.repo), state !== 'on'), t(state === 'on' ? 'sToastHidden' : 'sToastShown', { name: block.name }))} />
         <Menu>
           <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: block.name })} /></MenuTrigger>
@@ -274,16 +279,18 @@ function Project({ block, blocks, view, host, save, word, show, filtering, names
             <MenuList>
               <MenuItem onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>
               <MenuItem onClick={() => setIconKey((k) => k + 1)}>{S.sChangeIcon}</MenuItem>
-              {explicit && <MenuItem disabled={at <= 0} onClick={() => void save(moveProject(v, block.name, -1), t('sToastMove', { name: block.name }))}>{S.sMoveUpItem}</MenuItem>}
-              {explicit && <MenuItem disabled={at < 0 || at >= named.length - 1} onClick={() => void save(moveProject(v, block.name, 1), t('sToastMove', { name: block.name }))}>{S.sMoveDownItem}</MenuItem>}
-              {explicit && <MenuItem onClick={() => setRules(!rules)}>{S.sEditRules}</MenuItem>}
-              {explicit && <MenuDivider />}
-              {explicit && <MenuItem onClick={() => void save(removeProject(v, block.name), t('sToastRemoveProject', { name: block.name }))}>{S.sDeleteProject}</MenuItem>}
+              {explicit && <MenuItem disabled={at <= 0} onClick={() => void save(moveCollection(v, block.name, -1), t('sToastMove', { name: block.name }))}>{S.sMoveUpItem}</MenuItem>}
+              {explicit && <MenuItem disabled={at < 0 || at >= named.length - 1} onClick={() => void save(moveCollection(v, block.name, 1), t('sToastMove', { name: block.name }))}>{S.sMoveDownItem}</MenuItem>}
+              <MenuItem onClick={edit}>{S.sIncludesEdit}</MenuItem>
+              <MenuDivider />
+              {explicit
+                ? <MenuItem onClick={() => void save(removeCollection(v, block.name), t('sToastRemoveCollection', { name: block.name }))}>{S.sDeleteCollection}</MenuItem>
+                : <MenuItem disabled={block.sources.length === 0} onClick={() => void save(block.sources.reduce<Values>((p, s) => ({ ...p, ...dropSource({ ...v, ...p }, s) }), {}), t('sToastRemoveOwner', { name: block.name }))}>{S.sRemove}</MenuItem>}
             </MenuList>
           </MenuPopover>
         </Menu>
       </div>
-      {rules && explicit && <Rules block={block} values={v} save={save} />}
+      {rules && expanded && <Includes block={block} values={v} save={save} host={host} onClose={() => setRules(false)} />}
       {expanded && (
         <div className="rx-kids">
           {shown.map((l) => <RepoRow key={l.repo} line={l} values={v} names={names} save={save} host={host} from={block.name} others={others} />)}
@@ -295,71 +302,85 @@ function Project({ block, blocks, view, host, save, word, show, filtering, names
 }
 
 /**
- * The match rules of a project: removable owner and owner/repo tokens, and one field.
- * @req FR:reactor/board-page/settings.structure.rules
+ * The Includes of a collection: the owners, repos, and wildcard entries that feed it. One field adds, a click edits, a button removes.
+ * @req FR:reactor/board-page/settings.includes
+ * @req FR:reactor/board-page/settings.includes.add
+ * @req FR:reactor/board-page/settings.includes.wildcard
+ * @req FR:reactor/board-page/settings.includes.duplicate
+ * @req FR:reactor/board-page/settings.includes.edit
+ * @req FR:reactor/board-page/settings.includes.close
+ * @req FR:reactor/board-page/settings.includes.remove
  */
-function Rules({ block, values, save }: { block: ProjectBlock; values: Values; save: Save }) {
-  const [text, setText] = useState('');
-  const add = () => { const tok = text.trim(); if (!tok || block.sources.some((s) => s.toLowerCase() === tok.toLowerCase())) return; void save(addMatch(values, block.name, tok), t('sToastRuleAdd', { rule: tok, name: block.name })); setText(''); };
+function Includes({ block, values, save, host, onClose }: { block: CollectionBlock; values: Values; save: Save; host: SettingsHost; onClose: () => void }) {
+  const [dup, setDup] = useState('');
+  const has = (tok: string) => block.sources.some((s) => same(s, tok));
   return (
-    <div className="rx-rules" role="group" aria-label={S.sRulesLabel}>
-      <p className="rx-hint">{S.sRulesHint}</p>
-      <div className="rx-tokens">
-        {block.sources.map((s) => (
-          <span key={s} className="rx-src"><b>{s}</b><button type="button" aria-label={t('sRemoveRule', { rule: s })} onClick={() => void save(removeMatch(values, block.name, s), t('sToastRuleRemove', { rule: s, name: block.name }))}><Dismiss16Regular /></button></span>
-        ))}
-        <Input size="small" aria-label={S.sAddRule} placeholder={S.sAddRule} value={text} onChange={(_, d) => setText(d.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
+    <div className="rx-rules" role="group" aria-label={S.sIncludes} onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
+      <div className="rx-rh">
+        <h4>{S.sIncludes}</h4>
+        <Button size="small" appearance="subtle" icon={<Dismiss16Regular />} aria-label={S.sIncludesClose} title={S.sIncludesClose} onClick={onClose} />
       </div>
+      <p className="rx-hint">{S.sIncludesHint}</p>
+      <AddField host={host} compact have={has} duplicate={S.sIncludesDuplicate} label={S.sIncludesAdd} placeholder={S.sIncludesPlaceholder} addLabel={S.sIncludesAddButton}
+        onAdd={(tok) => { setDup(''); void save(addSource(values, block.name, tok), t('sToastRuleAdd', { rule: tok, name: block.name })); }} />
+      <ul className="rx-ents">
+        {block.sources.map((s) => (
+          <li key={s} className="rx-ent">
+            <Editable value={s} label={t('sIncludeEntryName', { rule: s })} buttonLabel={t('sIncludeEntry', { rule: s })} onStart={() => setDup('')}
+              onCommit={(to) => { if (block.sources.some((x) => same(x, to) && !same(x, s))) { setDup(s); return; } setDup(''); void save(editSource(values, block.name, s, to), t('sToastRuleEdit', { from: s, to, name: block.name })); }} />
+            {dup === s && <span className="rx-err" role="alert"><ErrorCircle16Regular aria-hidden />{S.sIncludesDuplicate}</span>}
+            <Button size="small" appearance="subtle" icon={<Dismiss16Regular />} aria-label={t('sRemoveRule', { rule: s })} onClick={() => void save(removeSource(values, block.name, s), t('sToastRuleRemove', { rule: s, name: block.name }))} />
+          </li>
+        ))}
+        {block.sources.length === 0 && <li className="rx-hint">{S.sIncludesEmpty}</li>}
+      </ul>
     </div>
   );
 }
 
 /**
- * One repo: icon, editable name, its caption, tags for the flags that are on, Include, and a menu.
+ * One repo: icon, editable name, `owner/repo`, open count, Include, and a menu, each in its own column. A flag that is on shows as a tag.
  * @req FR:reactor/board-page/settings.repos
+ * @req FR:reactor/board-page/settings.repos.columns
  * @req FR:reactor/board-page/settings.repos.name
  * @req FR:reactor/board-page/settings.repos.include
  * @req FR:reactor/board-page/settings.repos.focus
- * @req FR:reactor/board-page/settings.repos.ignore
  * @req FR:reactor/board-page/settings.repos.remove
  * @req FR:reactor/board-page/settings.repos.remove.owner
  * @req FR:reactor/board-page/settings.structure.move
  */
-function RepoRow({ line: l, values, names, save, host, from, others }: { line: RepoLine; values: Values; names: Record<string, string>; save: Save; host: SettingsHost; from: string; others: ProjectBlock[] }) {
+function RepoRow({ line: l, values, names, save, host, from, others }: { line: RepoLine; values: Values; names: Record<string, string>; save: Save; host: SettingsHost; from: string; others: CollectionBlock[] }) {
   const [nameKey, setNameKey] = useState(0);
   const [iconKey, setIconKey] = useState(0);
-  const name = names[l.repo.toLowerCase()] ?? baseName(l.repo);
+  const name = displayName(l.repo, names);
   const auto = repoEmoji(l.repo);
-  const flag = (key: 'queue.focus' | 'queue.ignore', word: string, on: boolean) => save(setFlag(values, key, l.repo, on), t(on ? 'sToastFlagOn' : 'sToastFlagOff', { flag: word, repo: name }));
-  const flags = [...(l.focus ? ['focus'] : []), ...(l.ignore ? ['ignore'] : [])];
+  const flags = l.focus ? ['focus'] : [];
   return (
     <div className="rx-row rx-rr" data-off={!l.included || undefined}>
-      <IconPicker repo={l.repo} emoji={l.emoji} auto={auto} openKey={iconKey} onPick={(e) => save(setEmoji(values, l.repo, e), e ? t('sToastIcon', { repo: name }) : t('sToastIconAuto', { repo: name }))} />
-      <div className="rx-nm2">
+      <IconPicker repo={l.repo} emoji={l.emoji} auto={auto} openKey={iconKey} onPick={(e) => save(setEmoji(values, l.repo, e), e ? t('sToastIcon', { repo: name }) : t('sToastIconDefault', { repo: name }))} />
+      <div className="rx-c1">
         <Editable value={name} allowEmpty label={t('sRepoName', { repo: l.repo })} buttonLabel={t('sRepoRename', { repo: l.repo })} startKey={nameKey}
           onCommit={(to) => void save(setName(values, l.repo, to || null), to ? t('sToastName', { repo: baseName(l.repo), name: to }) : t('sToastNameAuto', { repo: baseName(l.repo) }))} />
-        <span className="rx-m">{l.repo}</span>
-        <span className="rx-m">{l.included ? (l.open > 0 ? `· ${t('sOpenCount', { n: l.open })}` : '') : `· ${S.sHiddenFromBoard}`}</span>
         {l.focus && <span className="rx-tag">{S.sFocus}</span>}
-        {l.ignore && <span className="rx-tag">{S.sIgnored}</span>}
       </div>
+      <span className="rx-m rx-c2" title={l.repo}>{l.repo}</span>
+      <span className="rx-m rx-c3">{l.included ? (l.open > 0 ? t('sOpenCount', { n: l.open }) : '') : S.sHiddenFromBoard}</span>
       <Switch checked={l.included} aria-label={`${S.sInclude} ${l.repo}`} className="rx-sw"
         onChange={(_, d) => void save(setIncluded(values, l.repo, d.checked), d.checked ? t('sToastIncluded', { repo: name }) : t('sToastExcluded', { repo: name, n: l.open }))} />
-      <Menu checkedValues={{ flags }} onCheckedValueChange={(_, d) => { const on = d.checkedItems; if (on.includes('focus') !== l.focus) void flag('queue.focus', S.sFocus, !l.focus); if (on.includes('ignore') !== l.ignore) void flag('queue.ignore', S.sIgnore, !l.ignore); }}>
+      <Menu checkedValues={{ flags }} onCheckedValueChange={(_, d) => { if (d.checkedItems.includes('focus') !== l.focus) void save(setFlag(values, 'queue.focus', l.repo, !l.focus), t(!l.focus ? 'sToastFlagOn' : 'sToastFlagOff', { flag: S.sFocus, repo: name })); }}>
         <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: l.repo })} /></MenuTrigger>
         <MenuPopover>
           <MenuList>
             <MenuItem onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>
             <MenuItem onClick={() => setIconKey((k) => k + 1)}>{S.sChangeIcon}</MenuItem>
             <MenuItemCheckbox name="flags" value="focus" title={S.sFocusTip}>{S.sFocus}</MenuItemCheckbox>
-            <MenuItemCheckbox name="flags" value="ignore" title={S.sIgnoreTip}>{S.sIgnorePrs}</MenuItemCheckbox>
             <Menu>
-              <MenuTrigger disableButtonEnhancement><MenuItem>{S.sMoveToProject}</MenuItem></MenuTrigger>
+              <MenuTrigger disableButtonEnhancement><MenuItem>{S.sMoveToCollection}</MenuItem></MenuTrigger>
               <MenuPopover>
                 <MenuList>
-                  {others.map((b) => <MenuItem key={b.name} onClick={() => void save(moveSource(values, l.repo, from, b.name), t('sToastMoveSource', { src: name, project: b.name }))}>{b.name}</MenuItem>)}
+                  {others.map((b) => <MenuItem key={b.name} onClick={() => void save(moveSource(values, l.repo, from, b.name), t('sToastMoveSource', { src: name, collection: b.name }))}>{b.name}</MenuItem>)}
                   <MenuDivider />
-                  <MenuItem onClick={() => void save(moveToNewProject(values, l.repo, from), t('sToastMoveSource', { src: name, project: S.sNewProject }))}>{S.sNewProjectItem}</MenuItem>
+                  <MenuItem onClick={() => void save(moveToNewCollection(values, l.repo, from), t('sToastMoveSource', { src: name, collection: S.sNewCollection }))}>{S.sNewCollectionItem}</MenuItem>
                 </MenuList>
               </MenuPopover>
             </Menu>
@@ -374,85 +395,43 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
 }
 
 /**
- * The icon button and its picker: a search field, the recent icons, every icon, a paste field, and Use automatic.
- * @req FR:reactor/board-page/settings.repos.icon
- * @req FR:reactor/board-page/settings.repos.icon.paste
- * @req FR:reactor/board-page/settings.repos.icon.auto
- * @req FR:reactor/board-page/settings.repos.icon.keys
- * @req FR:reactor/board-page/settings.keys
- */
-function IconPicker({ repo, emoji, auto, onPick, openKey = 0 }: { repo: string; emoji?: string; auto: string; onPick: (e: string | null) => void; /** Opens the picker when it grows, as a menu item asks. */ openKey?: number }) {
-  const [on, setOn] = useState(false);
-  useEffect(() => { if (openKey > 0) setOn(true); }, [openKey]);
-  const [q, setQ] = useState('');
-  const [paste, setPaste] = useState('');
-  const btn = useRef<HTMLButtonElement>(null);
-  const grid = useRef<HTMLDivElement>(null);
-  const shown = findIcons(q);
-  const recent = useMemo(() => (on ? readRecent() : []), [on]);
-  const close = () => { setOn(false); setQ(''); setPaste(''); btn.current?.focus(); };
-  const pick = (e: string | null) => { if (e) writeRecent(e); onPick(e); close(); };
-  const move = (e: React.KeyboardEvent) => {
-    const cells = [...(grid.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
-    const i = cells.indexOf(document.activeElement as HTMLButtonElement);
-    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'ArrowDown' ? i + 8 : e.key === 'ArrowUp' ? i - 8 : null;
-    if (to === null || i < 0) return;
-    e.preventDefault();
-    cells[Math.max(0, Math.min(cells.length - 1, to))]?.focus();
-  };
-  return (
-    <div className="rx-ic">
-      <button ref={btn} type="button" className="rx-icb" aria-label={t('sIcon', { repo })} aria-haspopup="dialog" aria-expanded={on} onClick={() => setOn(!on)}>{emoji ?? auto}</button>
-      {on && (
-        <div className="rx-picker" role="dialog" aria-label={S.sPickTitle} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else move(e); }}>
-          <Input autoFocus type="search" aria-label={S.sPickSearch} placeholder={S.sPickSearch} value={q} onChange={(_, d) => setQ(d.value)} />
-          {recent.length > 0 && !q && <><div className="rx-psec">{S.sPickRecent}</div><div className="rx-pg" role="group" aria-label={S.sPickRecent}>{recent.map((e) => <button key={e} type="button" aria-pressed={e === emoji} onClick={() => pick(e)}>{e}</button>)}</div></>}
-          <div className="rx-psec">{S.sPickAll}</div>
-          <div className="rx-pg" role="group" aria-label={S.sPickAll} ref={grid}>{(shown.length ? shown : ICONS.slice(0, 0)).map(([e, w]) => <button key={e} type="button" title={w} aria-pressed={e === emoji} onClick={() => pick(e)}>{e}</button>)}</div>
-          <div className="rx-pft">
-            <Input size="small" aria-label={S.sPickPaste} placeholder={S.sPickPaste} value={paste} onChange={(_, d) => { const e = firstEmoji(d.value); if (e) pick(e); else setPaste(d.value); }} />
-            <Button size="small" onClick={() => pick(null)}>{t('sPickAuto', { emoji: auto })}</Button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * The add panel: one field that searches GitHub, or takes an owner or owner/repo. Each result has an Add button.
+ * The add field: one input that searches GitHub, or takes an owner, an `owner/repo`, or a wildcard. Each result has an Add button.
+ * An entry that is already there shows the `duplicate` text under the field and saves nothing.
  * @req FR:reactor/board-page/settings.repos.add
- * @req FR:reactor/board-page/settings.structure.source
+ * @req FR:reactor/board-page/settings.includes.add
+ * @req FR:reactor/board-page/settings.includes.duplicate
  */
-function AddSource({ host, values, onAdd, onClose, inline }: { host: QueueHost; values: Values; onAdd: (src: string) => void; onClose: () => void; /** Always shown, in a row of its own. */ inline?: boolean }) {
+function AddField({ host, have, onAdd, onClose, compact, duplicate = S.sAdded, label = S.sAddSourceLabel, placeholder = S.sAddSourceLabel, addLabel = S.sAddButton }: { host: QueueHost; have: (entry: string) => boolean; onAdd: (src: string) => void; onClose?: () => void; compact?: boolean; duplicate?: string; label?: string; placeholder?: string; addLabel?: string }) {
   const [q, setQ] = useState('');
   const [found, setFound] = useState<string[] | null>(null);
+  const [dup, setDup] = useState(false);
   const word = q.trim();
-  const repo = /^[\w.-]+\/[\w.-]+$/.test(word) ? word : null;
-  const owner = /^[\w.-]+$/.test(word) ? word : null;
+  const typed = /^[\w.*-]+(\/[\w.*-]+)?$/.test(word) ? word : null;
+  const searchable = word.length >= 2 && !word.includes('*') && !word.includes('/') && !!host.searchRepos;
   useEffect(() => {
-    if (word.length < 2 || repo || !host.searchRepos) { setFound(null); return; }
+    if (!searchable) { setFound(null); return; }
     setFound(null);
     let live = true;
     const id = setTimeout(() => { host.searchRepos!(word).then((r) => { if (live) setFound(r); }).catch(() => { if (live) setFound([]); }); }, 250);
     return () => { live = false; clearTimeout(id); };
-  }, [word, repo, host]);
-  const have = (r: string) => isRead(values, r);
-  const results = [...(repo ? [repo] : []), ...(owner ? [owner] : []), ...(found ?? [])].filter((r, i, all) => all.indexOf(r) === i);
-  const pick = (r: string) => { if (!have(r)) { onAdd(r); setQ(''); } };
+  }, [word, searchable, host]);
+  const results = [...(typed ? [typed] : []), ...(found ?? [])].filter((r, i, all) => all.findIndex((x) => same(x, r)) === i);
+  const pick = (r: string) => { if (have(r)) { setDup(true); return; } setDup(false); onAdd(r); setQ(''); };
   return (
-    <div className={inline ? "rx-addp rx-inl" : "rx-addp"} onKeyDown={(e) => { if (e.key === 'Escape' && !inline) { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
+    <div className={compact ? 'rx-addp rx-inl' : 'rx-addp'} onKeyDown={(e) => { if (e.key === 'Escape' && !compact && onClose) { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
       <div className="rx-ai">
-        <Input autoFocus={!inline} aria-label={S.sAddSourceLabel} placeholder={S.sAddSourceLabel} value={q} onChange={(_, d) => setQ(d.value)}
-          onKeyDown={(e) => { const typed = repo ?? owner; if (e.key === 'Enter' && typed) { e.preventDefault(); pick(typed); } }} />
-        {!inline && <Button appearance="subtle" aria-label={S.keysClose} icon={<Dismiss16Regular />} onClick={onClose} />}
+        <Input autoFocus aria-label={label} aria-invalid={dup || undefined} placeholder={placeholder} value={q} className={dup ? 'rx-bad' : undefined}
+          onChange={(_, d) => { setQ(d.value); setDup(false); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && typed) { e.preventDefault(); pick(typed); } }} />
+        {!compact && onClose && <Button appearance="subtle" aria-label={S.keysClose} icon={<Dismiss16Regular />} onClick={onClose} />}
       </div>
+      {dup && <span className="rx-err" role="alert"><ErrorCircle16Regular aria-hidden />{duplicate}</span>}
       <ul className="rx-res">
-        {word.length >= 2 && !repo && found === null && host.searchRepos && <li className="rx-m" role="status"><ArrowClockwise16Regular /> {S.sAddRepoSearching}</li>}
-        {word.length >= 2 && !repo && found?.length === 0 && <li className="rx-m">{S.sAddRepoNone}</li>}
+        {searchable && found === null && <li className="rx-m" role="status"><ArrowClockwise16Regular /> {S.sAddRepoSearching}</li>}
+        {searchable && found?.length === 0 && !typed && <li className="rx-m">{S.sAddRepoNone}</li>}
         {results.map((r) => (
-          <li key={r}><span>{r}</span>{!r.includes('/') && <span className="rx-m">{S.sAddOwnerHint}</span>}
-            {have(r) ? <span className="rx-m rx-pad">{S.sAdded}</span> : <Button size="small" aria-label={`${S.sAddButton} ${r}`} onClick={() => pick(r)}>{S.sAddButton}</Button>}
+          <li key={r}><span>{r}</span>{!r.includes('/') && !r.includes('*') && <span className="rx-m">{S.sAddOwnerHint}</span>}
+            {have(r) ? <span className="rx-m rx-pad">{S.sAdded}</span> : <Button size="small" aria-label={`${addLabel} ${r}`} onClick={() => pick(r)}>{S.sAddButton}</Button>}
           </li>
         ))}
       </ul>

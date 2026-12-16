@@ -31,7 +31,7 @@ Project Maintainer needs one ordered list of every PR in scope, grouped by what 
   - **FR:list.action.only** (P1): Queue MUST show the action as the only status word of a row
 - **FR:list.order** (P1): Queue MUST order rows by group, in the order of `FR:groups.first`, then by each group's own sort key
   > - @req FR:policy.minutes
-  - **FR:list.order.tie** (P2): Queue MUST break equal keys by owner minutes, then project order, then first repos, then oldest PR
+  - **FR:list.order.tie** (P2): Queue MUST break equal keys by owner minutes, then collection order, then first repos, then oldest PR
   - **FR:list.order.unknown** (P2): Queue MUST sort a PR with unknown spec lines after PRs with the same key
 - **FR:list.reason** (P1): Queue MUST give each row a reason of fewer than 10 words
   - **FR:list.reason.once** (P1): Queue MUST render each reason once for every reader
@@ -148,7 +148,7 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
   - **FR:mine.focus.sweep** (P2): Queue MUST also keep a focus-repo PR that the sweep tracks
     - The sweep tracks a PR when a report record names it
 - **FR:mine.focus.milestone** (P2): Queue MUST also keep a focus-repo PR whose milestone the policy `queue.focus-milestones` lists for that repo, whoever wrote it
-- **FR:mine.ignored** (P2): Queue MUST keep a PR in a `queue.ignore` repo and mark it `ignored`
+- ~~**FR:mine.ignored**~~: [deprecated: FR:policy.ignore.legacy] Queue MUST keep a PR in a `queue.ignore` repo and mark it `ignored`
 - **FR:mine.excluded** (P2): Queue MUST place a PR in a `queue.exclude-repos` repo in no scope
 - **FR:mine.others** (P1): Queue MUST drop another person's draft, and another person's PR the owner approved
   - **FR:mine.others.keep** (P1): Queue MUST keep another person's approved PR that sits in a focus milestone
@@ -201,7 +201,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 - **FR:rows.tag** (P2): Row MUST carry an ask tag of one to three words
   - **FR:rows.tag.source** (P2): Queue MUST take the tag from the report, else from the tags file, else use `Decide`
   - **FR:rows.tag.file** (P3): Queue MUST read the tags file as `owner/repo#n` keys with tag values, from the policy `queue.tags-file`
-- **FR:rows.ignored** (P2): Row MUST carry the `ignored` mark from `FR:mine.ignored`
+- ~~**FR:rows.ignored**~~: [deprecated: FR:policy.ignore.legacy] Row MUST carry the `ignored` mark from `FR:mine.ignored`
 
 ### FR:overlay: Read what the AI found
 
@@ -247,22 +247,26 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - **FR:policy.defaults.prefixes** (P2): Policy MUST default the agent prefixes to `🤖 [AI]` and `⚛️ [Catalyst]`
 - **FR:policy.minutes** (P1): Policy MUST set owner minutes to the action minutes plus changed spec lines divided by the rate, rounded down
   - **FR:policy.minutes.lines** (P1): Policy MUST count the added and deleted lines of files under `.xe/`, files named `spec.md`, and markdown files under `docs/`
-- **FR:policy.projects** (P2): Policy MUST group repos into named, ordered projects
-  - **FR:policy.projects.order** (P2): Queue MUST list the project names in policy order in `projects`, then the owners that no project names
-  - **FR:policy.projects.default** (P2): Policy MUST use the repo owner as the project of a repo that no project names
-  - **FR:policy.projects.specific** (P2): Policy MUST prefer a project that names the repo itself over an earlier project that names only its owner
+- **FR:policy.projects** (P2): Policy MUST group repos into named, ordered collections
+  - **FR:policy.projects.order** (P2): Queue MUST list the collection names in policy order in `collections`, then the owners that no collection names
+  - **FR:policy.projects.default** (P2): Policy MUST use the repo owner as the collection of a repo that no collection names
+  - **FR:policy.projects.specific** (P2): Policy MUST prefer a collection that names the repo itself over an earlier collection that names only its owner
+  - **FR:policy.projects.wildcard** (P2): Policy MUST let a collection entry use `*` for any run of characters, matched without case against `owner/repo` for an entry with a slash and against the owner for an entry without one
+  - **FR:policy.projects.legacy** (P2): Policy MUST read an old `queue.projects` as `queue.collections` when `queue.collections` is not set
 - **FR:policy.order** (P3): Policy MUST sort ties by the repos in `queue.first-repos`, in that order
   - **FR:policy.first-repos** (P3): Policy MUST take the first repos from `queue.first-repos`
 - **FR:policy.owners** (P2): Policy MUST read every repo that is not archived, for each owner in `queue.owners`
   - **FR:policy.owners.new** (P3): Policy MUST include a repo created after the last read
+  - **FR:policy.owners.wildcard** (P2): Policy MUST resolve an `queue.owners` entry that has `*` against the known repos and owners, because GitHub search takes no wildcard owner; an entry that matches nothing known reads nothing
 - **FR:policy.release** (P2): Policy MUST take the repos that offer release actions from `queue.release-repos`
 - **FR:policy.focus** (P2): Policy MUST take the repos for `FR:mine.focus` from `queue.focus`
 - **FR:policy.focus-milestones** (P2): Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`, as `owner/repo=name` entries
-- **FR:policy.ignore** (P2): Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
+- ~~**FR:policy.ignore**~~: [deprecated: FR:policy.ignore.legacy] Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
+- **FR:policy.ignore.legacy** (P2): Policy MUST read an old `queue.ignore` entry as an exclusion: a repo entry as in `queue.exclude-repos`, and an `owner/repo#n` entry as in `queue.exclude`; Policy MUST NOT mark a row ignored, and MUST NOT write `queue.ignore`
 - **FR:policy.exclude-repos** (P2): Policy MUST take the repos for `FR:mine.excluded` from `queue.exclude-repos`
 - **FR:policy.emoji** (P3): Policy MUST take the repo emoji for `FR:rows.emoji` from `queue.emoji`
 - **FR:policy.names** (P3): Policy MUST take the display name of a repo from `queue.names`, as `owner/repo=name` entries, and list them in `names`
-- **FR:policy.repos** (P3): Policy MUST list the known repos from `queue.emoji` and `queue.owners`, less the repos in `queue.ignore` and `queue.exclude-repos`, in `repos` with their project
+- **FR:policy.repos** (P3): Policy MUST list the known repos from `queue.emoji` and `queue.owners`, less the repos in `queue.exclude-repos`, in `repos` with their collection
 
 ## Data Model
 
@@ -271,9 +275,9 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `at` (string) — Read time, ISO 8601
   - `user` (string) — Owner login
   - `rows` (@req FR:$queue-row) — Ordered rows
-  - `projects` (string[], optional) — Project names in policy order
+  - `collections` (string[], optional) — Collection names in policy order
   - `names` (object, optional) — Display name by `owner/repo`; omitted when none
-  - `repos` (object[], optional) — Known repos as `{ repo, project }`, rows or not; omitted when none
+  - `repos` (object[], optional) — Known repos as `{ repo, collection }`, rows or not; omitted when none
   - `pendingLive` (string[]) — PR urls that need live validation
   - `stalled` (number) — PRs that wait on an agent and have none
   - `hidden` (number) — PRs read and not shown, stalled PRs included
@@ -288,7 +292,7 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `action` (string) — The one next step, from `FR:list.action.set`
   - `reason` (string) — Rendered ask
   - `minutes` (number) — Owner minutes
-  - `project` (string) — Policy project, else the repo owner
+  - `collection` (string) — Policy collection, else the repo owner
   - `group` (string, optional) — Board group from `FR:groups.first`
   - `detail` (object, optional) — Report fields, author, type, feature, milestone, lines, times, and marks from `FR:rows.fields` and `FR:overlay.fields`
 - **FR:$queue-facts** (P1): **`QueueFacts`** — Normalized GitHub state of one open PR.

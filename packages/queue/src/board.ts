@@ -2,7 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { isNeedsMe, type Action, type GroupId, type PrAction, type PrReport, type QueueFacts, type RowDetail, type RowType, type SavedActions } from './schema';
-import { approvedByMe, firstIndex, isAutopilot, projectOf, same, stateOf, type RuleCtx } from './rules';
+import { approvedByMe, firstIndex, isAutopilot, collectionOf, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
 
 const norm = (s: string) => s.replace(/[\p{Extended_Pictographic}︎️‍]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -206,7 +206,6 @@ const some = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.e
  * @req FR:reactor/queue/rows.fields.xe
  * @req FR:reactor/queue/rows.fields.age
  * @req FR:reactor/queue/rows.milestone
- * @req FR:reactor/queue/rows.ignored
  * @req FR:reactor/queue/groups.author
  * @req FR:reactor/queue/overlay.fields
  * @req FR:reactor/queue/overlay.fields.words
@@ -216,8 +215,6 @@ const some = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.e
  * @req FR:reactor/queue/groups.live.server
  * @req FR:reactor/queue/groups.live.steps
  * @req FR:reactor/queue/rows.emoji
- * @req FR:reactor/queue/rows.ignored
- * @req FR:reactor/queue/mine.ignored
  * @req FR:reactor/queue/groups.review.eta
  * @req FR:reactor/queue/rows.agent
  * @req FR:reactor/queue/rows.agent.source
@@ -229,7 +226,6 @@ const some = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.e
  * @req FR:reactor/queue/rows.tag.source
  * @req FR:reactor/queue/overlay.ask
  * @req FR:reactor/queue/overlay.eta
- * @req FR:reactor/queue/policy.ignore
  */
 export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedFor): RowDetail {
   const r = reportOf(pr, ctx);
@@ -249,7 +245,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       draft: pr.draft && same(pr.author, ctx.user) ? true : undefined, needsMe: isNeedsMe(group) ? true : undefined, tag: tag ? firstWords(tag, 3) : undefined,
       author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), updatedAt: pr.updatedAt, wipAt: pr.wipAt,
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
-      milestone: pr.milestone, ignored: inList(ctx.policy.ignore, pr.repo) || inList(ctx.policy.ignore, keyOf(pr)) ? true : undefined,
+      milestone: pr.milestone,
       verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(pr, ctx, r) : undefined), 19), blocker,
       items: r?.items?.map((i) => words(i, 9)),
       context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),

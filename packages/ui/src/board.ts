@@ -71,7 +71,7 @@ const tally = (rows: QueueRow[], by: (r: QueueRow) => string) => rows.reduce((m,
 const firstRank = (first: string[], repo: string) => { const i = first.findIndex((f) => f.toLowerCase() === repo.toLowerCase() || f.toLowerCase() === (repo.split('/')[1] ?? '').toLowerCase()); return i; };
 
 /**
- * Repo chips in their project containers. Order uses the unfiltered counts; shown counts use the other filters.
+ * Repo chips in their collection containers. Order uses the unfiltered counts; shown counts use the other filters.
  * @req FR:reactor/board-page/filter.repo
  * @req FR:reactor/board-page/filter.repo.group
  * @req FR:reactor/board-page/filter.repo.sort
@@ -82,17 +82,17 @@ const firstRank = (first: string[], repo: string) => { const i = first.findIndex
  * @req FR:reactor/board-page/filter.counts.zero
  * @req FR:reactor/board-page/filter.repo.ties
  */
-export function repoChips(rows: QueueRow[], s: Sel, projects: string[] = [], firstRepos: string[] = []): Container[] {
+export function repoChips(rows: QueueRow[], s: Sel, collections: string[] = [], firstRepos: string[] = []): Container[] {
   const all = tally(rows, (r) => r.repo);
   const shown = tally(visible(rows, s, 'repos'), (r) => r.repo);
-  const project = new Map(rows.map((r) => [r.repo, r.project] as const));
-  const names = [...new Set(project.values())];
+  const collection = new Map(rows.map((r) => [r.repo, r.collection] as const));
+  const names = [...new Set(collection.values())];
   const emoji = new Map(rows.map((r) => [r.repo, emojiOf(r)] as const));
-  const rank = (n: string) => { const i = projects.indexOf(n); return i < 0 ? projects.length : i; };
-  const total = (n: string) => [...all].reduce((t, [repo, c]) => t + (project.get(repo) === n ? c : 0), 0);
+  const rank = (n: string) => { const i = collections.indexOf(n); return i < 0 ? collections.length : i; };
+  const total = (n: string) => [...all].reduce((t, [repo, c]) => t + (collection.get(repo) === n ? c : 0), 0);
   return names.sort((a, b) => rank(a) - rank(b) || total(b) - total(a) || a.localeCompare(b)).map((name) => ({
     name,
-    chips: [...all].filter(([repo]) => project.get(repo) === name).sort((a, b) => b[1] - a[1] || firstRank(firstRepos, a[0]) - firstRank(firstRepos, b[0]) || a[0].localeCompare(b[0])).map(([repo]) => ({ repo, emoji: emoji.get(repo)!, count: shown.get(repo) ?? 0 })),
+    chips: [...all].filter(([repo]) => collection.get(repo) === name).sort((a, b) => b[1] - a[1] || firstRank(firstRepos, a[0]) - firstRank(firstRepos, b[0]) || a[0].localeCompare(b[0])).map(([repo]) => ({ repo, emoji: emoji.get(repo)!, count: shown.get(repo) ?? 0 })),
   }));
 }
 
@@ -158,7 +158,7 @@ export const PULLS = (repo: string, ms?: string): string => `https://github.com/
 export interface FooterColumn { name: string; repos: { repo: string; name: string; url: string }[]; wide: boolean }
 
 /**
- * The repo links of the footer: one column per project, repo names alphabetical, each to its open PR list.
+ * The repo links of the footer: one column per collection, repo names alphabetical, each to its open PR list.
  * @req FR:reactor/board-page/open.footer.repos
  * @req FR:reactor/board-page/open.footer.repos.sort
  * @req FR:reactor/board-page/open.footer.repos.link
@@ -166,13 +166,13 @@ export interface FooterColumn { name: string; repos: { repo: string; name: strin
  * @req FR:reactor/board-page/open.footer.repos.known
  * @req FR:reactor/board-page/open.footer.repos.other
  */
-export function footerColumns(rows: QueueRow[], projects: string[] = [], known: { repo: string; project: string }[] = []): FooterColumn[] {
-  const project = new Map<string, string>();
-  for (const k of known) if (![...project.keys()].some((r) => r.toLowerCase() === k.repo.toLowerCase())) project.set(k.repo, k.project);
-  for (const r of rows) { for (const k of [...project.keys()]) if (k.toLowerCase() === r.repo.toLowerCase()) project.delete(k); project.set(r.repo, r.project); }
-  const rank = (n: string) => { const i = projects.indexOf(n); return i < 0 ? projects.length : i; };
-  const cols = [...new Set(project.values())].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((name) => ({ name, repos: [...project].filter(([, p]) => p === name).map(([repo]) => ({ repo, name: baseName(repo), url: PULLS(repo) })) }));
-  // The Other project joins the column before it. @req FR:reactor/board-page/open.footer.repos.other
+export function footerColumns(rows: QueueRow[], collections: string[] = [], known: { repo: string; collection: string }[] = []): FooterColumn[] {
+  const collection = new Map<string, string>();
+  for (const k of known) if (![...collection.keys()].some((r) => r.toLowerCase() === k.repo.toLowerCase())) collection.set(k.repo, k.collection);
+  for (const r of rows) { for (const k of [...collection.keys()]) if (k.toLowerCase() === r.repo.toLowerCase()) collection.delete(k); collection.set(r.repo, r.collection); }
+  const rank = (n: string) => { const i = collections.indexOf(n); return i < 0 ? collections.length : i; };
+  const cols = [...new Set(collection.values())].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((name) => ({ name, repos: [...collection].filter(([, p]) => p === name).map(([repo]) => ({ repo, name: baseName(repo), url: PULLS(repo) })) }));
+  // The Other collection joins the column before it. @req FR:reactor/board-page/open.footer.repos.other
   const at = cols.findIndex((c) => c.name === OTHER);
   if (at > 0) { cols[at - 1] = { name: `${cols[at - 1]!.name} & other`, repos: [...cols[at - 1]!.repos, ...cols[at]!.repos] }; cols.splice(at, 1); }
   return cols.map((c) => { const repos = c.repos.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.repo.localeCompare(b.repo)); return { name: c.name, repos, wide: repos.length > 8 }; });

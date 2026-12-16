@@ -66,6 +66,7 @@ interface Props {
  * @req FR:reactor/board-page/act.run.idle
  * @req FR:reactor/board-page/filter.scope.active
  * @req FR:reactor/board-page/settings.@view.bar
+ * @req FR:reactor/board-page/settings.busy
  * @req FR:reactor/app/native.titlebar.drag
  * @req FR:reactor/app/native.titlebar.inset
  * @req FR:reactor/app/native.titlebar.full
@@ -88,9 +89,9 @@ export function TopBar(p: Props) {
       <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />
       <div className="rx-hr">
         {p.refresh?.stale && <span className="rx-stale">{p.refresh.stale}</span>}
-        {p.refresh && <Button appearance="subtle" className="rx-hb rx-hi rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise16Regular />} aria-label={S.refresh} title={p.refresh.tip} onClick={p.refresh.onClick} />}
-        {p.run && p.run.count > 0 && <Button className="rx-hb rx-run" appearance="primary" disabled={p.run.running} title={t('runTip', { n: p.run.count })} onClick={p.run.onClick}>{p.run.running ? S.running : t('runCount', { n: p.run.count })}</Button>}
-        {p.pane && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight16Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
+        {p.refresh && <Button appearance="subtle" className="rx-hb rx-hi rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise16Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={p.refresh.onClick} />}
+        {p.run && p.run.count > 0 && <Button className="rx-hb rx-run" appearance="primary" disabled={p.run.running || !!p.back} title={t('runTip', { n: p.run.count })} onClick={p.run.onClick}>{p.run.running ? S.running : t('runCount', { n: p.run.count })}</Button>}
+        {p.pane && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight16Regular />} disabled={!!p.back} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
       </div>
     </header>
   );

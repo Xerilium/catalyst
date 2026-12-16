@@ -146,9 +146,8 @@ describe('scope', () => {
     const old = new Map([[p.url.toLowerCase(), { state: 's', owner: 'none', sessions: [{ url: 'https://claude.ai/s/old', archived: true }] }]]);
     expect(buildQueue([p], ctx({ reports: old }), none).rows[0]?.detail?.agent).toBe('https://claude.ai/s/old');
   });
-  // @req FR:reactor/queue/mine.ignored
-  // @req FR:reactor/queue/rows.ignored
-  it('marks a PR in an ignore repo', () => expect(buildQueue([pr()], ctx({ policy: { ignore: ['acme/app'] } }), none).rows[0]?.detail?.ignored).toBe(true));
+  // @req FR:reactor/queue/policy.ignore.legacy
+  it('marks no PR as ignored', () => expect(buildQueue([pr()], ctx(), none).rows[0]?.detail).not.toHaveProperty('ignored'));
 });
 
 describe('saved actions', () => {
@@ -218,7 +217,7 @@ describe('group keys', () => {
   });
   // @req FR:reactor/queue/groups.sort.repo
   it('sorts decision, paused, and fit by first repos, an unlisted repo first, then repo and number', () => {
-    const c = ctx({ policy: { firstRepos: ['app', 'zed'], projects: [{ name: 'A', match: ['zed'] }, { name: 'B', match: ['acme'] }] } });
+    const c = ctx({ policy: { firstRepos: ['app', 'zed'], collections: [{ name: 'A', match: ['zed'] }, { name: 'B', match: ['acme'] }] } });
     const z = pr({ repo: 'zed/zed', number: 9, url: 'https://github.com/zed/zed/pull/9' }), app = pr({ repo: 'acme/app', number: 2 }), app3 = pr({ repo: 'acme/app', number: 3 }), nope = pr({ repo: 'acme/nope', number: 7, url: 'https://github.com/acme/nope/pull/7' });
     for (const g of ['decision', 'paused', 'fit'] as const) {
       const k = (p: ReturnType<typeof pr>) => groupKey(g, p, d({}), s0, c);
@@ -336,9 +335,9 @@ describe('board scope and groups from the board', () => {
     expect(inScope(fp({ author: 'dev', reviews: [], milestone: { name: 'v15' } }), c)).toBe(false);
   });
   // @req FR:reactor/queue/policy.projects.order
-  it('lists the projects in policy order', () => {
-    const c = ctx({ policy: { projects: [{ name: 'Zed', match: ['zed'] }, { name: 'Acme', match: ['acme'] }] } });
+  it('lists the collections in policy order', () => {
+    const c = ctx({ policy: { collections: [{ name: 'Zed', match: ['zed'] }, { name: 'Acme', match: ['acme'] }] } });
     const q = buildQueue([pr(), pr({ repo: 'zed/x', url: 'https://github.com/zed/x/pull/1', number: 1 })], c, none);
-    expect(q.projects).toEqual(['Zed', 'Acme']);
+    expect(q.collections).toEqual(['Zed', 'Acme']);
   });
 });

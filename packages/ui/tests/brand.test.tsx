@@ -37,10 +37,10 @@ describe('top bar and rail', () => {
     expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
   });
   /** @req FR:reactor/board-page/filter.scope.active */
-  it('titles the page by the picked project and selects exactly its repos on a tile click', async () => {
+  it('titles the page by the picked collection and selects exactly its repos on a tile click', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     const user = userEvent.setup();
-    await show(rig([mk(1, 'approval'), mk(2, 'review', {}, { project: 'Other', repo: 'acme/zed' })]));
+    await show(rig([mk(1, 'approval'), mk(2, 'review', {}, { collection: 'Other', repo: 'acme/zed' })]));
     await user.click(screen.getByRole('button', { name: /^Other \d/ }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Other');
     expect(screen.queryByRole('link', { name: '1' })).toBeNull();

@@ -11,10 +11,10 @@ import { groupTitle } from '../src/strings';
 const NOW = Date.parse('2026-12-13T12:00:00Z');
 const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
 const mk = (n: number, group: GroupId, detail: Partial<RowDetail> = {}, over: Partial<QueueRow> = {}): QueueRow => ({
-  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, project: 'Core', group,
+  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, collection: 'Core', group,
   detail: { subject: `Subject ${n}`, ...detail }, ...over,
 });
-const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ v: 1, at: new Date(NOW).toISOString(), user: 'me', rows, pendingLive: [], stalled: 0, hidden: 0, projects: ['Core', 'Other'], ...over });
+const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ v: 1, at: new Date(NOW).toISOString(), user: 'me', rows, pendingLive: [], stalled: 0, hidden: 0, collections: ['Core', 'Other'], ...over });
 
 interface Rig { rows?: QueueRow[] | (() => QueueRow[]); state?: PageState; saved?: SavedActions; over?: Partial<QueueList>; pane?: boolean }
 function rig(o: Rig = {}) {
@@ -134,7 +134,7 @@ describe('rows and details', () => {
     expect(css).toMatch(/\.rx-foot \{[^}]*color: var\(--gen-color-text-secondary\); font-size: var\(--gen-type-caption1-size\)/);
   });
   // @req FR:reactor/board-page/filter.repo.label
-  it('shows the emoji, the name, and the count on a repo row of the project flyout', async () => {
+  it('shows the emoji, the name, and the count on a repo row of the collection flyout', async () => {
     localStorage.removeItem('reactor.rail');
     await show(rig({ rows: [mk(1, 'approval', { emoji: '🧊' }), mk(2, 'approval', { emoji: '🧊' })] }));
     fireEvent.contextMenu(screen.getByRole('navigation', { name: 'Scope' }).querySelector('[data-tile][aria-label^="Core"]')!);

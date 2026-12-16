@@ -69,6 +69,16 @@ describe('shell bridge', () => {
   });
 });
 
+describe('version', () => {
+  /** @req FR:reactor/app/host.bridge.version */
+  it('gives the app version of the bridge, and none in a browser', () => {
+    vi.stubGlobal('reactor', undefined);
+    expect(httpHost().version).toBeUndefined();
+    vi.stubGlobal('reactor', { version: '1.2.3' });
+    expect(httpHost().version).toBe('1.2.3');
+  });
+});
+
 describe('routes', () => {
   const host = { queue: async () => ({ v: 1, at: new Date().toISOString(), rows: [], pendingLive: [], stalled: 0, hidden: 0 }) as never, subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, policy: async () => ({ file: '/p/reactor.json', values: {}, repos: [] }) };
   /** @req FR:reactor/board-page/settings.@view */

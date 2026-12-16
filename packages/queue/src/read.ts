@@ -4,7 +4,7 @@
 import { Config } from './genesis';
 import { GitHub, getToken, readFactsLight, type EtagCache, type Fetch } from './github';
 import { buildQueue } from './queue';
-import { projectOf } from './rules';
+import { collectionOf } from './rules';
 import { inScope } from './board';
 import { policyFromConfig } from './policy';
 import { parseReports, parseTags } from './reports';
@@ -21,15 +21,15 @@ export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile
 }
 
 /**
- * The known repos with their project, and whether the owner excluded each. An ignored repo is left out, an excluded one is not.
+ * The known repos with their collection, and whether the owner excluded each.
  * @req FR:reactor/queue/policy.repos
  */
-export function repoList(p: PrPolicy): { repo: string; project: string; excluded: boolean }[] {
+export function repoList(p: PrPolicy): { repo: string; collection: string; excluded: boolean }[] {
   const has = (l: string[], r: string) => l.some((x) => x.toLowerCase() === r.toLowerCase());
   const seen = new Set<string>();
   return [...p.known, ...p.excludeRepos]
-    .filter((r) => !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()) && (has(p.excludeRepos, r) || !has(p.ignore, r)))
-    .map((repo) => ({ repo, project: projectOf(repo, p), excluded: has(p.excludeRepos, repo) }));
+    .filter((r) => !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()))
+    .map((repo) => ({ repo, collection: collectionOf(repo, p), excluded: has(p.excludeRepos, repo) }));
 }
 
 /**
