@@ -39,6 +39,7 @@ function MeterCard({ name, meter, history }: { name: string; meter: Meter; histo
  * One section of sessions or servers: the split, the Reactor count against its limit, and a row per process, Reactor first.
  * @req FR:reactor/sweep-driver/monitor.procs
  * @req FR:reactor/sweep-driver/governor.census.list
+ * @req FR:reactor/sweep-driver/usage.block.count
  */
 function ProcSection({ kind, usage, meter }: { kind: 'sessions' | 'servers'; usage: Usage | null; meter?: Meter }) {
   const id = `rx-proc-${kind}`;
