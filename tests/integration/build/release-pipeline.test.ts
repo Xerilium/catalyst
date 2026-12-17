@@ -15,6 +15,7 @@ import * as yaml from "js-yaml";
 const ROOT = path.join(__dirname, "../../..");
 const WORKFLOWS = path.join(__dirname, "../../../.github/workflows");
 const RELEASE_SCRIPT = path.join(ROOT, ".github/scripts/github-release.sh");
+const BASH = ["/bin/bash", "/usr/bin/bash"].find((p) => fs.existsSync(p)) ?? "bash";
 const VALIDATE_PATH = "./.github/workflows/validate-release.yml";
 const PUBLISH_PATH = "./.github/workflows/publish.yml";
 
@@ -445,25 +446,28 @@ describe("validated artifact", () => {
     const stub = fs.mkdtempSync(path.join(os.tmpdir(), "relchk-"));
     const run = (extraPath: string, curlBody: string) => {
       fs.writeFileSync(path.join(stub, "curl"), curlBody, { mode: 0o755 });
+      // absolute bash path: a stripped PATH must not stop the script from starting
       try {
-        execFileSync("bash", [RELEASE_SCRIPT, "check", "v9.9", "Release", "Notes"], {
+        const out = execFileSync(BASH, [RELEASE_SCRIPT, "check", "v9.9", "Release", "Notes"], {
           env: { PATH: extraPath, GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r" },
           stdio: "pipe",
         });
-        return 0;
+        return { status: 0, out: String(out) };
       } catch (e) {
-        return (e as { status: number }).status;
+        const err = e as { status: number | null; stdout?: Buffer };
+        return { status: err.status, out: String(err.stdout ?? "") };
       }
     };
     const nodeDir = path.dirname(process.execPath);
     const base = `${stub}:${nodeDir}:/usr/bin:/bin`;
     // 404 means no release yet: reachable, so the check passes
-    expect(run(base, '#!/bin/sh\nprintf "{}404"\n')).toBe(0);
+    expect(run(base, '#!/bin/sh\nprintf "{}404"\n')).toMatchObject({ status: 0, out: expect.stringMatching(/no release yet/) });
     // an unreachable or unauthorized API fails the check
-    expect(run(base, '#!/bin/sh\nprintf "{}401"\n')).not.toBe(0);
-    // a missing tool fails the check
-    fs.rmSync(path.join(stub, "curl"));
-    expect(run(stub, "#!/bin/sh\n")).not.toBe(0);
+    expect(run(base, '#!/bin/sh\nprintf "{}401"\n')).toMatchObject({ status: 1, out: expect.stringMatching(/HTTP 401/) });
+    // a missing tool (node, git, npm are off PATH) fails the check: the script itself runs and names it
+    const missing = run(stub, "#!/bin/sh\n");
+    expect(missing.status).toBe(1);
+    expect(missing.out).toMatch(/'node' is required/);
   });
 
   /** @req FR:devops-release/tag.stale-local */

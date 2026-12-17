@@ -39,9 +39,10 @@ require_tools() {
 # api METHOD PATH [JSON]: sets STATUS (HTTP code) and BODY
 api() {
   local method="$1" path="$2" data="${3:-}" out
-  local args=(-sS -X "$method" -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" -w '%{http_code}')
+  local args=(-sS -K - -X "$method" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" -w '%{http_code}')
   [ -z "$data" ] || args+=(-H "Content-Type: application/json" -d "$data")
-  out=$(curl "${args[@]}" "$API/repos/$REPO$path") || { echo "::error::could not reach $API"; exit 1; }
+  # the token goes in on stdin (-K -), so it never shows in the runner's process list
+  out=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl "${args[@]}" "$API/repos/$REPO$path") || { echo "::error::could not reach $API"; exit 1; }
   STATUS="${out: -3}"
   BODY="${out%???}"
 }
