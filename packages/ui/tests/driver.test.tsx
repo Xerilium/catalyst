@@ -1,19 +1,27 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { QueuePage, SettingsView, type DriverView, type PolicyView, type Run } from '../src';
+import type { Preflight } from '../src/capacity';
 import { mk, NOW, rig } from './rig';
 
 const view = (over: Partial<DriverView> = {}): DriverView => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 41, limit: 80 }, { kind: 'mem', used: 58, limit: 85 }] }, ...over });
 const run = (id: string, over: Partial<Run> = {}): Run => ({ id, key: 'acme/app#12', kind: 'review', backend: 'sdk', startedAt: new Date(NOW - 180_000).toISOString(), status: 'running', cpu: 12, memMB: 340, servers: 0, attempt: 1, ...over });
 
+const PASS: Preflight = { ok: true, checks: [{ id: 'claude', ok: true, reason: '' }, { id: 'auth', ok: true, reason: '' }, { id: 'limits', ok: true, reason: '' }] };
+const SIGNED_OUT: Preflight = { ok: false, checks: [{ id: 'claude', ok: true, reason: '' }, { id: 'auth', ok: false, reason: 'Claude Code is not signed in.' }, { id: 'limits', ok: true, reason: '' }, { id: 'manager', ok: false, optional: true, reason: 'No Sweep Manager runs.' }] };
+
 /** A host over a driver the test steers. */
 function drive(start: DriverView = view(), runs: Run[] = [run('abcdef123')]) {
-  const s = { view: start, runs, listeners: [] as (() => void)[], policy: {} as Record<string, string> };
+  const s = { view: start, runs, listeners: [] as (() => void)[], policy: {} as Record<string, string>, pf: PASS as Preflight };
   const host = {
     driver: vi.fn(async () => structuredClone(s.view)),
     pauseDriver: vi.fn(async (p: boolean) => { s.view = { ...s.view, state: p ? 'paused' : 'running' }; return structuredClone(s.view); }),
     runs: vi.fn(async () => structuredClone(s.runs)),
+    preflight: vi.fn(async () => structuredClone(s.pf)),
+    clearFailedRuns: vi.fn(async () => { const n = s.runs.filter((r) => ['failed', 'gaveup', 'timeout'].includes(r.status)).length; s.runs = s.runs.filter((r) => !['failed', 'gaveup', 'timeout'].includes(r.status)); return n; }),
     stopRun: vi.fn(async (id: string) => { s.runs = s.runs.map((r) => (r.id === id ? { ...r, status: 'cancelled' as const } : r)); }),
     onRuns: vi.fn((fn: () => void) => { s.listeners.push(fn); return () => undefined; }),
     policy: vi.fn(async (next?: Record<string, string>) => { if (next) { s.policy = { ...s.policy, ...next }; if ('queue.agent.auto' in next) s.view = { ...s.view, enabled: next['queue.agent.auto'] === 'true' }; } return { file: '/x', values: s.policy, repos: [] } as PolicyView; }),
@@ -26,7 +34,7 @@ const page = async (d = drive()) => {
   await screen.findByRole('heading', { level: 1 });
   return { ...d, r };
 };
-const ring = () => screen.findByRole('button', { name: /Running|Automation off|Paused/ });
+const ring = () => screen.findByRole('button', { name: /Running|Auto-run off|Paused/ });
 
 beforeEach(() => { localStorage.clear(); history.replaceState(null, '', '/'); });
 afterEach(() => { vi.useRealTimers(); });
@@ -56,11 +64,11 @@ describe('the capacity gauge', () => {
   it('draws a dashed ring when off, a pause glyph when paused or held, and says so in words', async () => {
     const off = await page(drive(view({ enabled: false, state: 'off' })));
     const b = await ring();
-    expect(b.getAttribute('aria-label')).toBe('Automation off');
+    expect(b.getAttribute('aria-label')).toBe('Auto-run off');
     expect(b.querySelector('.rx-ring-t')?.getAttribute('stroke-dasharray')).toBeTruthy();
     expect(b.querySelector('.rx-ring-p')).toBeNull();
     off.s.view = view({ state: 'held', reason: 'CPU 92% over 85%' });
-    fireEvent.click(await screen.findByRole('button', { name: /Automation off/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Auto-run off/ }));
     act(() => off.s.listeners.forEach((f) => f()));
     const held = await screen.findByRole('button', { name: 'Paused: CPU 92% over 85%' });
     expect(held.querySelector('.rx-ring-p')).not.toBeNull();
@@ -87,15 +95,15 @@ describe('the capacity gauge', () => {
     await page();
     const b = await ring();
     await user.click(b);
-    const dlg = await screen.findByRole('dialog', { name: 'Automation' });
+    const dlg = await screen.findByRole('dialog', { name: 'Auto-run' });
     expect(b.getAttribute('aria-expanded')).toBe('true');
-    const sw = within(dlg).getByRole('switch', { name: 'Automation' });
+    const sw = within(dlg).getByRole('switch', { name: 'Auto-run' });
     await waitFor(() => expect(sw).toHaveFocus());
     expect(within(dlg).getByRole('status').textContent).toBe('Running');
     expect(dlg.textContent).toContain('Sessions 2/3 · Servers 1/2');
     expect(dlg.textContent).toContain('CPU 41% · Mem 58%');
     const row = within(dlg).getByRole('listitem');
-    for (const w of ['acme/app#12'.replace('acme/', ''), 'review', 'abcdef', '3 min ago', '12%', '340 MB', 'running']) expect(row.textContent).toContain(w);
+    for (const w of ['acme/app#12'.replace('acme/', ''), 'review', 'abcdef', '3 min ago', '12%', '340 MB', 'Running']) expect(row.textContent).toContain(w);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(b).toHaveFocus();
@@ -219,7 +227,7 @@ describe('monitoring', () => {
   });
 });
 
-describe('the Automation card', () => {
+describe('the Auto-run card', () => {
   const FILE = '/home/me/.xe/config/reactor.json';
   function settings(values: Record<string, string> = {}) {
     let cur = { ...values };
@@ -231,7 +239,7 @@ describe('the Automation card', () => {
     };
     return { h, puts };
   }
-  const open = async (r = settings()) => { render(<SettingsView host={r.h} onDone={() => undefined} />); await screen.findByRole('heading', { level: 3, name: 'Automation' }); return r; };
+  const open = async (r = settings()) => { render(<SettingsView host={r.h as never} onDone={() => undefined} />); await screen.findByRole('heading', { level: 3, name: 'Auto-run AI actions' }); return r; };
 
   /** @req FR:reactor/sweep-driver/settings.card */
   it('shows the switch and the four limits with their defaults', async () => {
@@ -256,7 +264,7 @@ describe('the Automation card', () => {
     const c = screen.getByRole('spinbutton', { name: 'CPU limit (%)' });
     await user.clear(c); await user.type(c, '90'); await user.tab();
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.cpu': '90/60' }));
-    expect(await screen.findByText('Saved the Automation setting')).toBeTruthy();
+    expect(await screen.findByText('Saved the Auto-run setting')).toBeTruthy();
   });
 
   /** @req FR:reactor/sweep-driver/settings.card.range */
@@ -275,3 +283,154 @@ describe('the Automation card', () => {
     expect(r.puts.some((p) => 'queue.agent.maxSessions' in p)).toBe(false);
   });
 });
+
+describe('the check before Auto-run turns on', () => {
+  /**
+   * @req FR:reactor/sweep-driver/preflight.page
+   * @req FR:reactor/sweep-driver/preflight.page.sheet
+   * @req FR:reactor/sweep-driver/preflight.page.where
+   */
+  it('keeps the switch off when a check fails, lists the checks with fixes, and disables the switch with the reason', async () => {
+    const user = userEvent.setup();
+    const d = await page(drive(view({ enabled: false, state: 'off' })));
+    d.s.pf = SIGNED_OUT;
+    await user.click(await ring());
+    await user.click(within(await screen.findByRole('dialog', { name: 'Auto-run' })).getByRole('switch'));
+    const sheet = await screen.findByRole('dialog', { name: "Can't turn on Auto-run yet" });
+    expect(d.host.policy).not.toHaveBeenCalledWith({ 'queue.agent.auto': 'true' });
+    expect(within(sheet).getByText('Claude Code is installed')).toBeTruthy();
+    expect(within(sheet).getByText("You aren't signed in to Claude Code.")).toBeTruthy();
+    expect(within(sheet).getByText('In a terminal, run `claude auth login`. Then select Recheck.')).toBeTruthy();
+    expect(within(sheet).getByText('Optional')).toBeTruthy();
+    expect(within(sheet).queryByRole('button', { name: 'Turn on' })).toBeNull();
+    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Can't turn on Auto-run yet" })).toBeNull());
+    // The popover closed under the sheet; the ring opens it again with the switch disabled.
+    if (!screen.queryByRole('dialog', { name: 'Auto-run' })) await user.click(await ring());
+    const pop = await screen.findByRole('dialog', { name: 'Auto-run' });
+    expect(within(pop).getByRole('switch')).toBeDisabled();
+    expect(within(pop).getByText(/Fix failed checks to turn on\./)).toBeTruthy();
+    // Recheck passes, so Turn on shows and turns it on.
+    d.s.pf = PASS;
+    await user.click(within(pop).getByRole('button', { name: 'View checks' }));
+    const again = await screen.findByRole('dialog', { name: "Can't turn on Auto-run yet" });
+    await user.click(within(again).getByRole('button', { name: 'Recheck' }));
+    await user.click(await within(again).findByRole('button', { name: 'Turn on' }));
+    await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
+  });
+
+  /** @req FR:reactor/sweep-driver/preflight.page */
+  it('turns the switch on at once when every check passes, and off with no check', async () => {
+    const user = userEvent.setup();
+    const d = await page(drive(view({ enabled: false, state: 'off' })));
+    await user.click(await ring());
+    await user.click(within(await screen.findByRole('dialog')).getByRole('switch'));
+    await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
+    expect(d.host.preflight).toHaveBeenCalledTimes(1);
+    d.s.view = view();
+    act(() => d.s.listeners.forEach((f) => f()));
+    await user.click(await screen.findByRole('switch', { name: 'Auto-run' }));
+    await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'false' }));
+    expect(d.host.preflight).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/preflight.page.manager
+   * @req FR:reactor/sweep-driver/preflight.page.where
+   */
+  it('works in the Settings card too, and offers the optional manager step in the sheet', async () => {
+    const user = userEvent.setup();
+    const puts: Record<string, string>[] = [];
+    const startManager = vi.fn(async () => ({ status: 'running' as const, folder: '/work/manager', defaultFolder: '/work/manager', maxWorkers: 3 }));
+    const h = {
+      queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [], repos: [] }) as never),
+      subscribe: vi.fn(() => () => undefined), act: vi.fn(async () => undefined), open: vi.fn(),
+      policy: vi.fn(async (next?: Record<string, string>) => { if (next) puts.push(next); return { file: '/x', values: {}, repos: [] } as PolicyView; }),
+      preflight: vi.fn(async () => SIGNED_OUT),
+      manager: vi.fn(async () => ({ status: 'not-found' as const, folder: '/work/manager', defaultFolder: '/work/manager', maxWorkers: 3 })),
+      startManager,
+      confirm: vi.fn(async () => true),
+    };
+    render(<SettingsView host={h as never} onDone={() => undefined} />);
+    await screen.findByRole('heading', { level: 3, name: 'Auto-run AI actions' });
+    await user.click(screen.getByRole('switch', { name: 'Run pending AI actions automatically' }));
+    const sheet = await screen.findByRole('dialog', { name: "Can't turn on Auto-run yet" });
+    expect(puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
+    expect(await within(sheet).findByText('Folder: /work/manager')).toBeTruthy();
+    await user.click(within(sheet).getByRole('button', { name: 'Start manager' }));
+    await waitFor(() => expect(startManager).toHaveBeenCalled());
+    expect(h.confirm).toHaveBeenCalled();
+    // The card shows the reason beside a disabled switch after the sheet closes.
+    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(await screen.findByText(/Fix failed checks to turn on\./)).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Run pending AI actions automatically' })).toBeDisabled();
+  });
+});
+
+describe('monitoring: order, gave up, clear failed, and retries', () => {
+  const at = (min: number) => new Date(NOW - min * 60_000).toISOString();
+  /** @req FR:reactor/sweep-driver/monitor.table.order */
+  it('lists the runs newest first', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    await page(drive(view(), [run('old111', { startedAt: at(30), status: 'done', key: 'acme/app#1' }), run('new222', { startedAt: at(1), status: 'done', key: 'acme/app#3' }), run('mid333', { startedAt: at(10), status: 'done', key: 'acme/app#2' })]));
+    const table = await screen.findByRole('table');
+    const rows = within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('rowheader')[0]!.textContent);
+    expect(rows).toEqual(['app#3', 'app#2', 'app#1']);
+  });
+
+  /** @req FR:reactor/sweep-driver/monitor.table.gaveup */
+  it('shows a run that ran out of retries as Gave up after N tries, not as a plain failure', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    await page(drive(view(), [run('g1', { status: 'gaveup', attempt: 3, error: 'Not logged in' }), run('f1', { status: 'failed', attempt: 1, startedAt: at(20) })]));
+    const cell = await screen.findByText('Gave up after 3 tries');
+    expect(cell.closest('td')?.getAttribute('data-status')).toBe('gaveup');
+    expect(cell.closest('td')?.getAttribute('title')).toBe('Not logged in');
+    expect(screen.getByText('Failed')).toBeTruthy();
+  });
+
+  /** @req FR:reactor/sweep-driver/monitor.clear */
+  it('clears the failed runs, says how many, and leaves the rest', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/monitoring');
+    const d = await page(drive(view(), [run('a1', { status: 'failed' }), run('a2', { status: 'gaveup', attempt: 3 }), run('a3', { status: 'done', key: 'acme/app#2' })]));
+    const btn = await screen.findByRole('button', { name: 'Clear failed' });
+    await user.click(btn);
+    expect(d.host.clearFailedRuns).toHaveBeenCalled();
+    expect(await screen.findByText('Cleared 2 failed runs')).toBeTruthy();
+    await waitFor(() => expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2));
+    expect(screen.getByRole('button', { name: 'Clear failed' })).toBeDisabled();
+  });
+
+  /** @req FR:reactor/sweep-driver/settings.card */
+  it('sets max retries in the card, from 0 to 5, and refuses the rest', async () => {
+    const user = userEvent.setup();
+    const puts: Record<string, string>[] = [];
+    const h = { queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [], repos: [] }) as never), subscribe: vi.fn(() => () => undefined), act: vi.fn(async () => undefined), open: vi.fn(), policy: vi.fn(async (next?: Record<string, string>) => { if (next) puts.push(next); return { file: '/x', values: {}, repos: [] } as PolicyView; }) };
+    render(<SettingsView host={h as never} onDone={() => undefined} />);
+    await screen.findByRole('heading', { level: 3, name: 'Auto-run AI actions' });
+    const f = screen.getByRole('spinbutton', { name: 'Max retries' }) as HTMLInputElement;
+    expect(f.value).toBe('2');
+    expect(screen.getByText('Retries after the first try. 0 means never retry.')).toBeTruthy();
+    await user.clear(f); await user.type(f, '6'); await user.tab();
+    expect((await screen.findByRole('alert')).textContent).toBe('Enter a whole number from 0 to 5.');
+    await user.clear(f); await user.type(f, '0'); await user.tab();
+    await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.maxRetries': '0' }));
+  });
+});
+
+describe('the pane header look', () => {
+  const css = readFileSync(resolve(__dirname, '../src/page.css'), 'utf8');
+  const rule = (sel: string) => css.split('\n').find((l) => l.startsWith(sel + ' {')) ?? '';
+  /** @req FR:reactor/app/pane.toolbar.chip.look */
+  it('draws the chips filled with no outline, and keeps the focus ring', () => {
+    const chip = rule('.rx-cr');
+    expect(chip).toContain('border: 0');
+    expect(chip).toContain('background:');
+    expect(rule('.rx-cr:focus-visible')).toContain('outline: 2px solid');
+  });
+  /** @req FR:reactor/app/pane.toolbar.address */
+  it('puts space on both sides of each separator', () => {
+    expect(rule('.rx-csep')).toMatch(/margin: 0 var\(--gen-space-xs\)/);
+  });
+});
+

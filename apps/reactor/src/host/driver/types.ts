@@ -31,7 +31,7 @@ export interface DriverView {
 }
 
 export type RunKind = 'review' | 'sweep' | 'assist' | 'server';
-export type RunStatus = 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'timeout';
+export type RunStatus = 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout';
 
 /** @req FR:reactor/sweep-driver/$run */
 export interface Run {
@@ -50,8 +50,10 @@ export interface Run {
   memMB?: number;
   /** Servers in its process tree. */
   servers: number;
-  /** 1 or 2 */
+  /** The try of the request: 1, then 2, up to the retry limit plus one. */
   attempt: number;
+  /** Why a failed run failed, in plain words. @req FR:reactor/sweep-driver/run.retry.reason */
+  error?: string;
   /** The id of the dispatch request the run serves. */
   request?: string;
   /** ISO 8601, set when the run ends. */
@@ -59,4 +61,7 @@ export interface Run {
 }
 
 /** True while a run holds a session. */
+/** A run that ended without success. */
+export const isFailed = (r: Pick<Run, 'status'>): boolean => r.status === 'failed' || r.status === 'gaveup' || r.status === 'timeout';
+
 export const isActive = (r: Pick<Run, 'status'>): boolean => r.status === 'starting' || r.status === 'running';

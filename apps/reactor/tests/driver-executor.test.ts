@@ -144,6 +144,15 @@ describe('cli runner', () => {
     b.child.emit('close', 1);
     expect(await b.h.done).toMatchObject({ ok: false, retryable: false });
   });
+  // @req FR:reactor/sweep-driver/run.retry.reason
+  it('carries the agent message of a failed run, such as a missing sign-in', async () => {
+    const child = fakeChild();
+    const r = cliRunner({ spawn: (() => { setTimeout(() => child.emit('spawn'), 0); return child; }) as never });
+    const h = await r.launch(spec());
+    child.stdout.emit('data', Buffer.from('{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}\n'));
+    child.emit('close', 1);
+    expect(await h.done).toMatchObject({ ok: false, error: 'The agent reported an error: Not logged in · Please run /login' });
+  });
   // @req FR:reactor/sweep-driver/run.backend.fallback
   it('rejects with a LaunchError when claude is not found', async () => {
     const child = fakeChild();

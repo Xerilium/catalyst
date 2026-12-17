@@ -1,6 +1,6 @@
 export { QueuePage } from './QueuePage';
 export { SettingsView } from './SettingsPage';
-export type { DriverView, Meter, MeterKind, Run } from './capacity';
+export type { DriverView, Meter, MeterKind, Preflight, PreflightCheck, Run } from './capacity';
 export { detectPlatform } from './platform';
 export type { Platform } from './platform';
 export { setupGenesis } from './setup';

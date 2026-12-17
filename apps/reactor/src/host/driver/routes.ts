@@ -3,6 +3,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Driver } from './driver';
+import type { Preflight } from './preflight';
 import type { Run } from './types';
 
 export interface DriverRoutes {
@@ -20,7 +21,7 @@ const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowe
 export const publicRun = (r: Run): Run => ({
   id: r.id, key: r.key, kind: r.kind, backend: r.backend, startedAt: r.startedAt, status: r.status, servers: r.servers, attempt: r.attempt,
   ...(r.pid !== undefined ? { pid: r.pid } : {}), ...(r.cpu !== undefined ? { cpu: r.cpu } : {}), ...(r.memMB !== undefined ? { memMB: r.memMB } : {}),
-  ...(r.request ? { request: r.request } : {}), ...(r.endedAt ? { endedAt: r.endedAt } : {}),
+  ...(r.request ? { request: r.request } : {}), ...(r.endedAt ? { endedAt: r.endedAt } : {}), ...(r.error ? { error: r.error } : {}),
 });
 
 /**
@@ -31,14 +32,20 @@ export const publicRun = (r: Run): Run => ({
  * @req FR:reactor/sweep-driver/registry.@http.list
  * @req FR:reactor/sweep-driver/registry.@http.stop
  * @req FR:reactor/sweep-driver/registry.@http.events
+ * @req FR:reactor/sweep-driver/preflight.check.@http
+ * @req FR:reactor/sweep-driver/monitor.clear.@http
  * @req FR:reactor/sweep-driver/registry.private
  * @req FR:reactor/sweep-driver/registry.private.body
  */
-export function createDriverRoutes(driver: Driver): DriverRoutes {
+export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>): DriverRoutes {
   return {
     async handle(req, res, path) {
       const method = req.method ?? 'GET';
       if (path === '/api/driver') { if (method !== 'GET') no(res); else json(res, 200, driver.view()); return true; }
+      if (path === '/api/driver/preflight') {
+        if (method !== 'GET' || !preflight) no(res); else json(res, 200, await preflight());
+        return true;
+      }
       if (path === '/api/driver/pause' || path === '/api/driver/resume') {
         if (method !== 'POST') { no(res); return true; }
         if (path.endsWith('/pause')) driver.pause(); else driver.resume();
@@ -46,6 +53,10 @@ export function createDriverRoutes(driver: Driver): DriverRoutes {
         return true;
       }
       if (path === '/api/runs') { if (method !== 'GET') no(res); else json(res, 200, driver.runs().map(publicRun)); return true; }
+      if (path === '/api/runs/clear-failed') {
+        if (method !== 'POST') no(res); else json(res, 200, { cleared: driver.clearFailed() });
+        return true;
+      }
       if (path === '/api/runs/events') {
         if (method !== 'GET') { no(res); return true; }
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });

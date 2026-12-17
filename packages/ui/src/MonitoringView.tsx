@@ -1,9 +1,9 @@
 /**
  * Monitoring: the four meters with their history, the table of the runs, and the log of the governor, in the window in place of the board.
  */
-import { useEffect, useRef } from 'react';
-import { Button } from './genesis';
-import { cpuText, isActive, memText, shortId, shortKey, sparkPoints, type Meter, type MeterKind } from './capacity';
+import { useEffect, useRef, useState } from 'react';
+import { Broom16Regular, Button, PauseCircle16Regular } from './genesis';
+import { cpuText, isActive, isFailed, memText, newestFirst, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind } from './capacity';
 import type { Driver } from './driver';
 import { S, ageText, t } from './strings';
 import './settings.css';
@@ -37,6 +37,9 @@ function MeterCard({ name, meter, history }: { name: string; meter: Meter; histo
  * @req FR:reactor/sweep-driver/monitor.page
  * @req FR:reactor/sweep-driver/monitor.table
  * @req FR:reactor/sweep-driver/monitor.log
+ * @req FR:reactor/sweep-driver/monitor.table.order
+ * @req FR:reactor/sweep-driver/monitor.table.gaveup
+ * @req FR:reactor/sweep-driver/monitor.clear
  */
 export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () => void }) {
   const done = useRef(onDone);
@@ -48,6 +51,9 @@ export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () 
   }, []);
   const { view, runs, history, log } = driver;
   const clockNow = driver.now();
+  const [cleared, setCleared] = useState('');
+  const failed = runs.filter(isFailed).length;
+  const clear = async () => { const n = await driver.clearFailed(); setCleared(n === 0 ? S.monClearNone : n === 1 ? S.monClearedOne : t('monCleared', { n })); };
   return (
     <main className="rx-set rx-mon" aria-label={S.monTitle}>
       <div className="rx-sc rx-monc">
@@ -57,7 +63,13 @@ export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () 
         <div className="rx-mgrid">
           {view ? KINDS.map(([k, w]) => { const m = view.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[w]} meter={m} history={history[k]} /> : null; }) : <p className="rx-note" role="status">{S.monLoading}</p>}
         </div>
-        <div className="rx-lab"><h3>{S.monActive}</h3></div>
+        <div className="rx-lab">
+          <h3>{S.monActive}</h3>
+          <span className="rx-labact">
+            <span className="rx-m" role="status">{cleared}</span>
+            <Button size="small" appearance="subtle" icon={<Broom16Regular />} disabled={failed === 0} onClick={() => void clear()}>{S.monClearFailed}</Button>
+          </span>
+        </div>
         <div className="rx-card rx-tbl">
           <table>
             <thead>
@@ -65,7 +77,7 @@ export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () 
             </thead>
             <tbody>
               {runs.length === 0 && <tr><td colSpan={8} className="rx-note">{S.monEmpty}</td></tr>}
-              {runs.map((r) => {
+              {newestFirst(runs).map((r) => {
                 const age = clockNow - Date.parse(r.startedAt);
                 return (
                   <tr key={r.id}>
@@ -75,7 +87,7 @@ export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () 
                     <td>{Number.isNaN(age) ? '–' : ageText(age)}</td>
                     <td>{cpuText(r.cpu)}</td>
                     <td>{memText(r.memMB)}</td>
-                    <td>{r.status}</td>
+                    <td data-status={r.status} title={r.error}>{r.status === 'gaveup' && <PauseCircle16Regular className="rx-gave" aria-hidden />}{statusText(r)}</td>
                     <td>{isActive(r) && <Button size="small" appearance="subtle" aria-label={t('capStop', { id: shortId(r.id) })} onClick={() => void driver.stop(r.id)}>{S.monStop}</Button>}</td>
                   </tr>
                 );

@@ -1,0 +1,137 @@
+/**
+ * Turning Auto-run on: the check first, then the switch. A failed check keeps the switch off and opens a sheet that lists each check with its fix.
+ */
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Button, CheckmarkCircle16Regular, Circle16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle16Regular, Folder16Regular, Play16Regular } from './genesis';
+import type { Preflight, PreflightCheck } from './capacity';
+import type { ManagerView, QueueHost } from './host';
+import { S, t, type StringKey } from './strings';
+
+const WORDS: Record<PreflightCheck['id'], { ok: StringKey; fail: StringKey; hint?: StringKey }> = {
+  claude: { ok: 'pfClaudeOk', fail: 'pfClaudeFail', hint: 'pfClaudeHint' },
+  auth: { ok: 'pfAuthOk', fail: 'pfAuthFail', hint: 'pfAuthHint' },
+  limits: { ok: 'pfLimitsOk', fail: 'pfLimitsFail', hint: 'pfLimitsHint' },
+  manager: { ok: 'pfMgrOk', fail: 'pfMgrOff', hint: 'pfMgrHint' },
+};
+
+export interface AutoRun {
+  /** Why the switch cannot turn on now, or an empty text. @req FR:reactor/sweep-driver/preflight.page */
+  blocked: string;
+  /** Turns it off at once; turns it on only after the check passes. */
+  request(on: boolean): Promise<void>;
+  /** Opens the sheet again. */
+  view(): void;
+  /** The sheet. Render it once. */
+  sheet: ReactNode;
+}
+
+/**
+ * One check and one sheet for each place that holds the switch, so the card and the popover act the same.
+ * @req FR:reactor/sweep-driver/preflight.page
+ * @req FR:reactor/sweep-driver/preflight.page.where
+ */
+export function useAutoRun(host: QueueHost, turn: (on: boolean) => Promise<void>): AutoRun {
+  const [result, setResult] = useState<Preflight | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const check = useCallback(async (): Promise<Preflight | null> => {
+    if (!host.preflight) return null;
+    setBusy(true);
+    try { const p = await host.preflight(); setResult(p); return p; } finally { setBusy(false); }
+  }, [host]);
+  const request = async (on: boolean) => {
+    if (!on) { await turn(false); return; }
+    let p: Preflight | null = null;
+    try { p = await check(); } catch { p = null; }
+    if (!p || p.ok) { setResult(null); await turn(true); return; }
+    setOpen(true);
+  };
+  const recheck = async () => { try { await check(); } catch { /* the sheet keeps the last result */ } };
+  const enable = async () => { setOpen(false); setResult(null); await turn(true); };
+  return {
+    blocked: result && !result.ok ? S.pfBlockedShort : '',
+    request,
+    view: () => setOpen(true),
+    sheet: open && result ? <PreflightSheet host={host} result={result} busy={busy} onRecheck={() => void recheck()} onEnable={() => void enable()} onClose={() => setOpen(false)} /> : null,
+  };
+}
+
+/** One check: a state icon and its words, then a fix hint when it did not pass. */
+function Row({ c, children }: { c: PreflightCheck; children?: ReactNode }) {
+  const w = WORDS[c.id];
+  const text = c.ok ? S[w.ok] : c.id === 'limits' && c.reason ? `${S[w.fail]} ${c.reason}` : S[w.fail];
+  return (
+    <li className="rx-pfr" data-ok={c.ok || undefined} data-optional={(!c.ok && c.optional) || undefined}>
+      <span className="rx-pfi" aria-hidden>{c.ok ? <CheckmarkCircle16Regular /> : c.optional ? <Circle16Regular /> : <DismissCircle16Regular />}</span>
+      <div className="rx-pfb">
+        <div>{text}{!c.ok && c.optional && <span className="rx-pft">{S.pfOptional}</span>}</div>
+        {!c.ok && w.hint && <div className="rx-m">{S[w.hint]}</div>}
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * The sheet: each check, Recheck, and Turn on once every required check passes. The optional Sweep Manager step confirms the folder and starts it.
+ * @req FR:reactor/sweep-driver/preflight.page.sheet
+ * @req FR:reactor/sweep-driver/preflight.page.manager
+ */
+function PreflightSheet({ host, result, busy, onRecheck, onEnable, onClose }: { host: QueueHost; result: Preflight; busy: boolean; onRecheck: () => void; onEnable: () => void; onClose: () => void }) {
+  const [mgr, setMgr] = useState<ManagerView | null>(null);
+  const [error, setError] = useState('');
+  const [starting, setStarting] = useState(false);
+  useEffect(() => { host.manager?.().then(setMgr).catch(() => undefined); }, [host, result]);
+  const folder = async () => {
+    try { const p = host.pickFolder ? await host.pickFolder() : null; if (p) { await host.policy?.({ 'queue.agent.manager.repo': p }); setMgr(await host.manager!()); } } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const start = async () => {
+    if (!mgr || !host.startManager) return;
+    setStarting(true);
+    try {
+      if (!mgr.pinned) {
+        const ask = { message: S.sManagerDialog, detail: t('sManagerDetail', { folder: mgr.folder }), confirm: S.sManagerGo, cancel: S.sManagerCancel };
+        if (!(host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? false))) return;
+      }
+      await host.startManager();
+      setError('');
+      onRecheck();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setStarting(false); }
+  };
+  return (
+    <Dialog open modalType="modal" onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
+      <DialogSurface className="rx-pf" aria-label={result.ok ? S.pfPassed : S.pfTitle}>
+        <DialogBody>
+          <DialogTitle>{S.pfTitle}</DialogTitle>
+          <DialogContent>
+            <p className="rx-m">{S.pfIntro}</p>
+            <ul className="rx-pfl" aria-label={S.pfTitle}>
+              {result.checks.map((c) => (
+                <Row key={c.id} c={c}>
+                  {c.id === 'manager' && !c.ok && mgr && host.startManager && (
+                    <div className="rx-pfm">
+                      <span className="rx-m"><Folder16Regular aria-hidden /> <bdi>{t('pfMgrFolder', { folder: mgr.folder })}</bdi></span>
+                      <span className="rx-pfa">
+                        {host.pickFolder && <Button size="small" appearance="subtle" onClick={() => void folder()}>{S.sManagerEdit}</Button>}
+                        <Button size="small" icon={<Play16Regular />} disabled={starting} onClick={() => void start()}>{S.pfMgrStart}</Button>
+                      </span>
+                    </div>
+                  )}
+                </Row>
+              ))}
+            </ul>
+            <div role="status" className="rx-m">{busy ? S.pfChecking : result.ok ? S.pfPassed : ''}</div>
+            {error && <p className="rx-err" role="alert">{error}</p>}
+          </DialogContent>
+          <DialogActions>
+            {result.ok
+              ? <Button appearance="primary" onClick={onEnable}>{S.pfTurnOn}</Button>
+              : <Button appearance="primary" disabled={busy} onClick={onRecheck}>{S.pfRecheck}</Button>}
+            {result.ok && <Button disabled={busy} onClick={onRecheck}>{S.pfRecheck}</Button>}
+            <Button onClick={onClose}>{S.pfClose}</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}

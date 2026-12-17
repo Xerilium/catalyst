@@ -82,15 +82,15 @@ describe('pane dock', () => {
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({ canBack: false, canForward: true }));
     const names = within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(names).toEqual(['Back', 'Forward', 'Core', 'app', 'Copy link: #1 Title 1', 'Reload', 'Open in default browser', 'More']);
+    expect(names).toEqual(['Back', 'Forward', 'Core', 'app', 'Copy link: #1 Title 1', 'Open in default browser', 'More']);
     expect(within(toolbar()).queryByRole('button', { name: 'Close pane' })).toBeNull();
-    expect(within(toolbar()).getByRole('group', { name: 'Address' })).toContainElement(within(toolbar()).getByRole('button', { name: 'Reload' }));
+    // Reload lives in the native menu, so the toolbar has no button for it. @req FR:reactor/app/pane.toolbar.menu.reload
+    expect(within(toolbar()).queryByRole('button', { name: 'Reload' })).toBeNull();
     expect(within(toolbar()).getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(toolbar()).getByRole('button', { name: 'Forward' }));
     expect(r.command).toHaveBeenCalledWith({ type: 'forward' });
-    await user.click(within(toolbar()).getByRole('button', { name: 'Reload' }));
-    expect(r.command).toHaveBeenCalledWith({ type: 'reload' });
     expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(within(toolbar()).queryByRole('button', { name: 'Stop' })).toBeNull();
     await r.push(state({ loading: true, canBack: true }));
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
     await user.click(within(toolbar()).getByRole('button', { name: 'Stop' }));

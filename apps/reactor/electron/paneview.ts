@@ -1,8 +1,9 @@
 /**
  * The PR pane's browser view. The main process owns it; the page sets where it sits and what it shows.
  */
-import { app, BrowserWindow, clipboard, dialog, Menu, shell, WebContentsView, session } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, shell, WebContentsView, session } from 'electron';
 import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/catalyst-ui';
+import { menuIconPng } from './menuicons';
 import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
 import { allowedExternal } from './policy';
 import { MAX_HOSTS, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, signinUrl } from './pane';
@@ -154,7 +155,15 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
   function popup(x: number, y: number) {
     if (!view) return;
     const f = win.webContents.getZoomFactor();
-    Menu.buildFromTemplate(paneMenuTemplate({ run: exec })).popup({ window: win, x: Math.round(x * f), y: Math.round(y * f) });
+    // Each item shows its icon. A template image takes the color of the menu on macOS. @req FR:reactor/app/pane.toolbar.menu
+    const mac = process.platform === 'darwin';
+    const items = paneMenuTemplate({ run: exec }).map(({ glyph, ...i }) => {
+      if (!glyph) return i;
+      const icon = nativeImage.createFromBuffer(menuIconPng(glyph, 32, mac ? [0, 0, 0] : [90, 90, 90]), { scaleFactor: 2 });
+      if (mac) icon.setTemplateImage(true);
+      return { ...i, icon };
+    });
+    Menu.buildFromTemplate(items).popup({ window: win, x: Math.round(x * f), y: Math.round(y * f) });
   }
 
   const api = {

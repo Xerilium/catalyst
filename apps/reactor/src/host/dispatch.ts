@@ -25,6 +25,8 @@ export interface AgentDispatcher {
   claim(id: string): boolean;
   /** Ends a claimed request. A request the owner cancelled stays cancelled. @req FR:reactor/sweep-driver/run.output */
   finish(id: string, status: 'done' | 'failed' | 'cancelled'): void;
+  /** Returns one claimed request to queued, for a retry. @req FR:reactor/sweep-driver/run.retry */
+  release(id: string): void;
   /** Returns each claimed request that has no live run to queued. Answers their ids. @req FR:reactor/sweep-driver/run.claim.reconcile */
   reclaim(live: Set<string>): string[];
 }
@@ -80,6 +82,11 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       const all = load();
       if (!all.some((r) => r.id === rid && r.status === 'claimed')) return;
       save(all.map((r) => (r.id === rid ? { ...r, status } : r)));
+    },
+    release(rid) {
+      const all = load();
+      if (!all.some((r) => r.id === rid && r.status === 'claimed')) return;
+      save(all.map((r) => (r.id === rid ? { ...r, status: 'queued' as const } : r)));
     },
     reclaim(live) {
       const all = load();

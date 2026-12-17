@@ -3,7 +3,7 @@
  */
 import type { OpenOptions, PaneHost } from './pane';
 import type { Platform } from './platform';
-import type { DriverView, Run } from './capacity';
+import type { DriverView, Preflight, Run } from './capacity';
 import type { ActResult, ActionKind, Banner, PageState, QueueList, ReadStep, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 
 /** What the host reports while it reads. */
@@ -111,6 +111,10 @@ export interface QueueHost {
   pauseDriver?(paused: boolean): Promise<DriverView>;
   /** The active and recent runs. @req FR:reactor/sweep-driver/registry.@http.list */
   runs?(): Promise<Run[]>;
+  /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
+  preflight?(): Promise<Preflight>;
+  /** Removes the failed runs; answers how many. @req FR:reactor/sweep-driver/monitor.clear.@http */
+  clearFailedRuns?(): Promise<number>;
   /** Stops one run. @req FR:reactor/sweep-driver/registry.@http.stop */
   stopRun?(id: string): Promise<void>;
   /** Calls `fn` when a run or the capacity changed. Returns the unsubscribe. @req FR:reactor/sweep-driver/registry.@http.events */

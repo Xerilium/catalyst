@@ -5,12 +5,14 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from '../actions';
 import { reactorPath } from '../userdir';
-import { isActive, type Run, type RunKind, type RunStatus } from './types';
+import { isActive, isFailed, type Run, type RunKind, type RunStatus } from './types';
 
 export interface Registry {
   start(o: { key: string; kind: RunKind; backend: string; request?: string; pid?: number; attempt?: number }): Run;
   update(id: string, patch: Partial<Pick<Run, 'pid' | 'status' | 'cpu' | 'memMB' | 'servers' | 'attempt' | 'backend'>>): Run | undefined;
-  finish(id: string, status: Exclude<RunStatus, 'starting' | 'running'>): Run | undefined;
+  finish(id: string, status: Exclude<RunStatus, 'starting' | 'running'>, extra?: { error?: string; attempt?: number }): Run | undefined;
+  /** Removes each failed, timed-out, and gave-up run. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
+  clearFailed(): number;
   get(id: string): Run | undefined;
   /** Every kept run, oldest first. */
   list(): Run[];
@@ -25,7 +27,20 @@ export function runsFile(env: NodeJS.ProcessEnv = process.env): string {
   return env.REACTOR_RUNS_FILE || reactorPath('runs.json');
 }
 
-const STATUSES: RunStatus[] = ['starting', 'running', 'done', 'failed', 'cancelled', 'timeout'];
+const STATUSES: RunStatus[] = ['starting', 'running', 'done', 'failed', 'gaveup', 'cancelled', 'timeout'];
+
+/**
+ * Folds the runs of one request that failed with no reason into the last of them, whose attempt becomes the count.
+ * An old build retried a saved comment in a loop and left a row for each try.
+ * @req FR:reactor/sweep-driver/monitor.clear
+ */
+export function dedupe(runs: Run[]): Run[] {
+  const last = new Map<string, number>();
+  const count = new Map<string, number>();
+  const same = (r: Run) => r.status === 'failed' && !r.error && !!r.request;
+  runs.forEach((r, i) => { if (same(r)) { last.set(r.request!, i); count.set(r.request!, (count.get(r.request!) ?? 0) + 1); } });
+  return runs.filter((r, i) => !same(r) || last.get(r.request!) === i).map((r) => (same(r) && count.get(r.request!)! > 1 ? { ...r, attempt: count.get(r.request!)! } : r));
+}
 const isRun = (x: unknown): x is Run => {
   const o = x as Record<string, unknown> | null;
   return !!o && typeof o === 'object' && typeof o.id === 'string' && typeof o.key === 'string' && typeof o.kind === 'string' && typeof o.backend === 'string'
@@ -41,7 +56,7 @@ const isRun = (x: unknown): x is Run => {
  */
 export function createRegistry({ file, now = () => new Date(), id = randomUUID, max = 200 }: { file: string; now?: () => Date; id?: () => string; max?: number }): Registry {
   let runs: Run[] = [];
-  try { const x: unknown = JSON.parse(readFileSync(file, 'utf8')); runs = Array.isArray((x as { runs?: unknown })?.runs) ? (x as { runs: unknown[] }).runs.filter(isRun) : []; } catch { /* no file yet, or a bad one */ }
+  try { const x: unknown = JSON.parse(readFileSync(file, 'utf8')); runs = Array.isArray((x as { runs?: unknown })?.runs) ? dedupe((x as { runs: unknown[] }).runs.filter(isRun)) : []; } catch { /* no file yet, or a bad one */ }
   const subs = new Set<() => void>();
   const notify = () => { for (const fn of subs) fn(); };
   const prune = () => {
@@ -68,7 +83,15 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
     },
     // A change of status is saved; a new figure only reaches the page.
     update: (rid, p) => patch(rid, p, p.status !== undefined || p.pid !== undefined || p.attempt !== undefined || p.backend !== undefined),
-    finish: (rid, status) => patch(rid, { status, endedAt: now().toISOString() }, true),
+    finish: (rid, status, extra) => patch(rid, { status, endedAt: now().toISOString(), ...(extra?.error ? { error: extra.error } : {}), ...(extra?.attempt !== undefined ? { attempt: extra.attempt } : {}) }, true),
+    clearFailed() {
+      const n = runs.filter(isFailed).length;
+      if (!n) return 0;
+      runs = runs.filter((r) => !isFailed(r));
+      save();
+      notify();
+      return n;
+    },
     get: (rid) => runs.find((r) => r.id === rid),
     list: () => runs.map((r) => ({ ...r })),
     active: () => runs.filter(isActive).map((r) => ({ ...r })),

@@ -15,7 +15,7 @@ import type { InstallApi } from './install';
 import type { DriverRoutes } from './driver/routes';
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes }
+export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -199,7 +199,16 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
         if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
         json(res, 200, await policy.search(new URL(req.url ?? '', 'http://x').searchParams.get('q') ?? ''));
       } else if (method === 'GET') json(res, 200, policy.get());
-      else if (method === 'PUT') json(res, 200, policy.put(await readBody(req)));
+      else if (method === 'PUT') {
+        const body = await readBody(req);
+        // The switch does not turn on while a run cannot work. @req FR:reactor/sweep-driver/preflight.block
+        const on = body && typeof body === 'object' && /^(true|on|yes|1)$/i.test(String((body as Record<string, unknown>)['queue.agent.auto'] ?? '').trim());
+        if (on && extras.preflight) {
+          const p = await extras.preflight();
+          if (!p.ok) throw new ActionError(409, `Auto-run cannot turn on yet: ${p.checks.filter((c) => !c.ok && !c.optional).map((c) => c.reason).join(' ')}`);
+        }
+        json(res, 200, policy.put(body));
+      }
       else json(res, 405, { message: 'Method not allowed.' });
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });

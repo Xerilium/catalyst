@@ -1,0 +1,60 @@
+/**
+ * The check before the switch turns on: what a run needs to work at all.
+ */
+import type { Proc } from './safety';
+
+export type CheckId = 'claude' | 'auth' | 'limits' | 'manager';
+export interface Check { id: CheckId; ok: boolean; /** An optional check never blocks the switch. */ optional?: boolean; /** Plain words; empty when the check passed. */ reason: string }
+export interface Preflight { ok: boolean; checks: Check[] }
+
+/** The saved limits that are present but not valid, by key. @req FR:reactor/sweep-driver/preflight.check */
+export function invalidLimits(values: Record<string, string>): string[] {
+  const bad: string[] = [];
+  const whole = (k: string, min: number, max: number) => { const v = values[k]?.trim(); if (v === undefined || v === '') return; const n = Number(v); if (!Number.isInteger(n) || n < min || n > max) bad.push(k); };
+  const pair = (k: string) => {
+    const v = values[k]?.trim();
+    if (!v) return;
+    const m = /^(\d+)\s*\/\s*(\d+)$/.exec(v);
+    const [h, l] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+    if (!m || h < 10 || h > 100 || l < 10 || l > h) bad.push(k);
+  };
+  whole('queue.agent.maxSessions', 1, 16);
+  whole('queue.agent.maxServers', 0, 16);
+  whole('queue.agent.maxRetries', 0, 5);
+  whole('queue.agent.timeoutMin', 1, 240);
+  pair('queue.agent.cpu');
+  pair('queue.agent.mem');
+  return bad;
+}
+
+/**
+ * @req FR:reactor/sweep-driver/preflight.check
+ * @req FR:reactor/sweep-driver/preflight.check.manager
+ */
+export function createPreflight({ proc, values, manager, env = process.env }: {
+  /** Runs a command. A test replaces it, so no `claude` starts. */
+  proc: Proc;
+  values: () => Record<string, string>;
+  /** Whether a Sweep Manager runs. Leave out when the host has none. */
+  manager?: () => Promise<boolean>;
+  env?: NodeJS.ProcessEnv;
+}): () => Promise<Preflight> {
+  return async () => {
+    const checks: Check[] = [];
+    const found = await proc('claude', ['--version'], env).then((r) => r.code === 0, () => false);
+    checks.push({ id: 'claude', ok: found, reason: found ? '' : 'The `claude` command was not found.' });
+    let signed = false;
+    if (found) {
+      const r = await proc('claude', ['auth', 'status'], env).catch(() => ({ code: 1, out: '' }));
+      try { signed = (JSON.parse(r.out.slice(r.out.indexOf('{'))) as { loggedIn?: unknown }).loggedIn === true; } catch { signed = false; }
+    }
+    checks.push({ id: 'auth', ok: signed, reason: signed ? '' : found ? 'Claude Code is not signed in.' : 'Claude Code must be installed first.' });
+    const bad = invalidLimits(values());
+    checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `Not valid: ${bad.join(', ')}.` : '' });
+    if (manager) {
+      const up = await manager().catch(() => false);
+      checks.push({ id: 'manager', ok: up, optional: true, reason: up ? '' : 'No Sweep Manager runs.' });
+    }
+    return { ok: checks.every((c) => c.ok || c.optional), checks };
+  };
+}

@@ -2,28 +2,32 @@
  * The pane's native menus. Pure, so a test can hold them without Electron.
  */
 import type { MenuItemConstructorOptions } from 'electron';
+import type { MenuIcon } from './menuicons';
 
 export type PaneMenuCommand = 'copy' | 'browser' | 'find' | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'sites' | 'signout' | 'back' | 'forward' | 'reload';
-type Item = Omit<MenuItemConstructorOptions, 'click'> & { click?: () => void };
+type Item = Omit<MenuItemConstructorOptions, 'click' | 'icon'> & { click?: () => void; /** The icon of the item, by name; the shell draws it. */ glyph?: MenuIcon };
 
 /**
- * The More menu of the pane toolbar, with its shortcuts.
+ * The More menu of the pane toolbar, with its shortcuts and an icon on each item.
  * @req FR:reactor/app/pane.toolbar.menu
+ * @req FR:reactor/app/pane.toolbar.menu.reload
  * @req FR:reactor/app/pane.toolbar.menu.native
  */
 export function paneMenuTemplate({ run }: { run: (c: PaneMenuCommand) => void }): Item[] {
-  const item = (label: string, command: PaneMenuCommand, accelerator?: string): Item => ({ label, click: () => run(command), ...(accelerator ? { accelerator, registerAccelerator: false } : {}) });
+  const item = (label: string, command: PaneMenuCommand, glyph: MenuIcon, accelerator?: string): Item => ({ label, glyph, click: () => run(command), ...(accelerator ? { accelerator, registerAccelerator: false } : {}) });
   return [
-    item('Copy link', 'copy', 'CmdOrCtrl+Shift+C'),
-    item('Open in browser', 'browser', 'CmdOrCtrl+Shift+O'),
+    item('Reload', 'reload', 'reload', 'CmdOrCtrl+R'),
     { type: 'separator' },
-    item('Find in page…', 'find', 'CmdOrCtrl+F'),
-    item('Zoom in', 'zoom-in', 'CmdOrCtrl+Plus'),
-    item('Zoom out', 'zoom-out', 'CmdOrCtrl+-'),
-    item('Actual size', 'zoom-reset', 'CmdOrCtrl+0'),
+    item('Copy link', 'copy', 'copy', 'CmdOrCtrl+Shift+C'),
+    item('Open in browser', 'browser', 'browser', 'CmdOrCtrl+Shift+O'),
     { type: 'separator' },
-    item('Allowed sign-in sites…', 'sites'),
-    item('Sign out of GitHub…', 'signout'),
+    item('Find in page…', 'find', 'find', 'CmdOrCtrl+F'),
+    item('Zoom in', 'zoom-in', 'zoom-in', 'CmdOrCtrl+Plus'),
+    item('Zoom out', 'zoom-out', 'zoom-out', 'CmdOrCtrl+-'),
+    item('Actual size', 'zoom-reset', 'zoom-reset', 'CmdOrCtrl+0'),
+    { type: 'separator' },
+    item('Allowed sign-in sites…', 'sites', 'sites'),
+    item('Sign out of GitHub…', 'signout', 'signout'),
   ];
 }
 
@@ -52,6 +56,7 @@ export function paneShortcut(i: { key: string; meta: boolean; control: boolean; 
   if (i.shift && k === 'c') return 'copy';
   if (i.shift && k === 'o') return 'browser';
   if (!i.shift && k === 'f') return 'find';
+  if (!i.shift && k === 'r') return 'reload';
   if (k === '=' || k === '+') return 'zoom-in';
   if (k === '-') return 'zoom-out';
   if (k === '0') return 'zoom-reset';

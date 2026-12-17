@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createRegistry, runsFile } from '../src/host/driver/registry';
+import { createRegistry, dedupe, runsFile } from '../src/host/driver/registry';
 
 const make = (max?: number) => {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-runs-'));
@@ -86,5 +86,24 @@ describe('registry', () => {
     const r = make().make();
     r.start({ key: 'o/r#5', kind: 'review', backend: 'cli' });
     expect(Object.keys(r.list()[0]!).sort()).toEqual(['attempt', 'backend', 'id', 'key', 'kind', 'servers', 'startedAt', 'status']);
+  });
+  // @req FR:reactor/sweep-driver/monitor.clear
+  it('clears failed, timed-out, and gave-up runs and keeps the others', () => {
+    const r = make().make();
+    for (const st of ['failed', 'gaveup', 'timeout', 'done', 'cancelled'] as const) r.finish(r.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli' }).id, st);
+    const live = r.start({ key: 'o/r#2', kind: 'sweep', backend: 'cli' });
+    expect(r.clearFailed()).toBe(3);
+    expect(r.list().map((x) => x.status).sort()).toEqual(['cancelled', 'done', 'starting']);
+    expect(r.get(live.id)).toBeDefined();
+    expect(r.clearFailed()).toBe(0);
+  });
+  // @req FR:reactor/sweep-driver/monitor.clear
+  it('folds the failed rows of one request with no reason into one row on load', () => {
+    const row = (id: string, request: string, status: string, error?: string) => ({ id, key: 'o/r#1', kind: 'assist', backend: 'cli', startedAt: '2026-12-17T10:00:00.000Z', status, servers: 0, attempt: 1, request, ...(error ? { error } : {}) });
+    const out = dedupe([row('a', 'c1', 'failed'), row('b', 'c1', 'failed'), row('c', 'c2', 'failed'), row('d', 'c1', 'failed'), row('e', 'c1', 'done'), row('f', 'c3', 'failed', 'why'), row('g', 'c3', 'failed', 'why')] as never);
+    expect(out.map((x) => [x.id, x.attempt])).toEqual([['c', 1], ['d', 3], ['e', 1], ['f', 1], ['g', 1]]);
+    const m = make();
+    writeFileSync(m.file, JSON.stringify({ v: 1, runs: [row('a', 'c1', 'failed'), row('b', 'c1', 'failed')] }));
+    expect(m.make().list()).toHaveLength(1);
   });
 });

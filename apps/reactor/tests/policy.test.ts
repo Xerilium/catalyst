@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -166,5 +166,33 @@ describe('GET /api/policy/search', () => {
     const { base } = await boot({}, { fetch: gh([]) });
     expect(await (await fetch(`${base}/api/policy/search`)).json()).toEqual([]);
     expect((await fetch(`${base}/api/policy/search?q=x`, { method: 'POST' })).status).toBe(405);
+  });
+});
+
+describe('the switch and the preflight', () => {
+  const boot2 = async (ok: boolean) => {
+    const dir = tmp();
+    const file = join(dir, 'reactor.json');
+    const store = createStore({ read: vi.fn(async () => list), ttlMs: 60_000, now: Date.now });
+    await store.get();
+    const preflight = async () => ({ ok, checks: [{ id: 'auth', ok, reason: 'Claude Code is not signed in.' }] });
+    host = await startHost({ store, port: 0, extras: { preflight, policy: createPolicy({ appDir: dir, env: { REACTOR_QUEUE_CONFIG: file }, home: dir, store }) } });
+    return { file, base: `http://127.0.0.1:${host.port}` };
+  };
+  // @req FR:reactor/sweep-driver/preflight.block
+  it('refuses to save the switch as on while a required check fails, and says why', async () => {
+    const { base, file } = await boot2(false);
+    const res = await put(base, { 'queue.agent.auto': 'true' });
+    expect(res.status).toBe(409);
+    expect((await res.json()).message).toContain('not signed in');
+    expect(existsSync(file)).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/preflight.block
+  it('saves the switch as off, and as on once the checks pass', async () => {
+    const bad = await boot2(false);
+    expect((await put(bad.base, { 'queue.agent.auto': 'false' })).status).toBe(200);
+    await host?.close();
+    const good = await boot2(true);
+    expect((await put(good.base, { 'queue.agent.auto': 'true' })).status).toBe(200);
   });
 });

@@ -8,7 +8,10 @@ export interface Meter { kind: MeterKind; used: number; limit: number }
 /** @req FR:reactor/sweep-driver/$driver-view */
 export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; reason?: string; capacity: { meters: Meter[]; binding: MeterKind } }
 /** @req FR:reactor/sweep-driver/$run */
-export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number }
+export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string }
+/** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
+export interface PreflightCheck { id: 'claude' | 'auth' | 'limits' | 'manager'; ok: boolean; optional?: boolean; reason: string }
+export interface Preflight { ok: boolean; checks: PreflightCheck[] }
 /** The look of the ring: `ok`, `warn`, and `limit` follow the pressure. */
 export type Tone = 'off' | 'ok' | 'warn' | 'limit' | 'paused' | 'held';
 
@@ -102,6 +105,25 @@ export function meterLines(v: DriverView): [string, string] {
   return [t('capMeters', { sessions: pair(get('sessions')), servers: pair(get('servers')) }), t('capLoad', { cpu: pct(get('cpu')?.used ?? 0), mem: pct(get('mem')?.used ?? 0) })];
 }
 
+/** The runs, newest first. @req FR:reactor/sweep-driver/monitor.table.order */
+export const newestFirst = (runs: Run[]): Run[] => [...runs].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || 0);
+
+/** The status as words; a run that ran out of retries says how many tries it took. @req FR:reactor/sweep-driver/monitor.table.gaveup */
+export function statusText(r: Run): string {
+  switch (r.status) {
+    case 'gaveup': return r.attempt === 1 ? t('runGaveUpOne') : t('runGaveUp', { n: r.attempt });
+    case 'failed': return t('runFailed');
+    case 'timeout': return t('runTimeout');
+    case 'cancelled': return t('runCancelled');
+    case 'done': return t('runDone');
+    case 'starting': return t('runStarting');
+    default: return t('runRunning');
+  }
+}
+
+/** A run that ended without success. */
+export const isFailed = (r: Run): boolean => r.status === 'failed' || r.status === 'gaveup' || r.status === 'timeout';
+
 /** A run is active while it starts or runs. */
 export const isActive = (r: Run): boolean => r.status === 'starting' || r.status === 'running';
 
@@ -137,7 +159,7 @@ export function sparkPoints(values: number[], w: number, h: number): string {
 }
 
 /** The limit settings, with the defaults of the host. @req FR:reactor/sweep-driver/governor.config */
-export interface Limits { sessions: number; servers: number; cpu: [number, number]; mem: [number, number] }
+export interface Limits { sessions: number; servers: number; cpu: [number, number]; mem: [number, number]; retries: number }
 const pair = (raw: string | undefined, def: [number, number]): [number, number] => {
   const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(raw ?? '');
   return m ? [Number(m[1]), Number(m[2])] : def;
@@ -145,7 +167,7 @@ const pair = (raw: string | undefined, def: [number, number]): [number, number] 
 export function limitsOf(values: Record<string, string>): Limits {
   const whole = (raw: string | undefined, def: number) => (raw !== undefined && /^\d+$/.test(raw.trim()) ? Number(raw) : def);
   const sessions = whole(values['queue.agent.maxSessions'], whole(values['queue.agent.maxWorkers'], 3));
-  return { sessions, servers: whole(values['queue.agent.maxServers'], 2), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]) };
+  return { sessions, servers: whole(values['queue.agent.maxServers'], 2), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]), retries: Math.min(5, whole(values['queue.agent.maxRetries'], 2)) };
 }
 
 /** The switch, from the policy: a missing key is off. @req FR:reactor/sweep-driver/switch.config.default */

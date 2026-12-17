@@ -8,6 +8,7 @@ import { createDriver } from '../src/host/driver/driver';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
 import { createDriverRoutes } from '../src/host/driver/routes';
+import type { Preflight } from '../src/host/driver/preflight';
 import { createDispatcher } from '../src/host/dispatch';
 import { startHost, type RunningHost } from '../src/host/serve';
 import { createStore } from '../src/host/store';
@@ -16,12 +17,12 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; });
 const empty: QueueList = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 };
 
-const start = async (values: Record<string, string> = { 'queue.agent.auto': 'true' }) => {
+const start = async (values: Record<string, string> = { 'queue.agent.auto': 'true' }, preflight?: () => Promise<Preflight>) => {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-routes-'));
   const registry = createRegistry({ file: join(dir, 'runs.json') });
   const governor = createGovernor({ limits: () => parseLimits(values) });
   const driver = createDriver({ executors: [], dispatcher: createDispatcher({ file: join(dir, 'd.json') }), comments: { list: () => [], consume: () => undefined }, registry, governor, sampler: { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() }, values: () => values, file: join(dir, 'driver.json') });
-  host = await startHost({ store: createStore({ read: async () => empty, ttlMs: 60_000, now: Date.now }), port: 0, extras: { driver: createDriverRoutes(driver) } });
+  host = await startHost({ store: createStore({ read: async () => empty, ttlMs: 60_000, now: Date.now }), port: 0, extras: { driver: createDriverRoutes(driver, preflight) } });
   return { host, driver, registry };
 };
 const url = (h: RunningHost, p: string) => `http://127.0.0.1:${h.port}${p}`;
@@ -53,6 +54,22 @@ describe('driver routes', () => {
     expect(list).toHaveLength(1);
     expect(Object.keys(list[0]).sort()).toEqual(['attempt', 'backend', 'id', 'key', 'kind', 'request', 'servers', 'startedAt', 'status']);
     expect(JSON.stringify(list)).not.toMatch(/prompt|token/i);
+  });
+  // @req FR:reactor/sweep-driver/preflight.check.@http
+  it('answers the preflight, and 405 on a write', async () => {
+    const pf: Preflight = { ok: false, checks: [{ id: 'auth', ok: false, reason: 'Claude Code is not signed in.' }] };
+    const { host } = await start(undefined, async () => pf);
+    expect(await (await fetch(url(host, '/api/driver/preflight'))).json()).toEqual(pf);
+    expect((await fetch(url(host, '/api/driver/preflight'), { method: 'POST' })).status).toBe(405);
+  });
+  // @req FR:reactor/sweep-driver/monitor.clear.@http
+  it('clears the failed runs and answers the count', async () => {
+    const { host, registry } = await start();
+    registry.finish(registry.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli' }).id, 'failed', { error: 'x' });
+    registry.finish(registry.start({ key: 'o/r#2', kind: 'sweep', backend: 'cli' }).id, 'done');
+    expect(await (await fetch(url(host, '/api/runs/clear-failed'), { method: 'POST' })).json()).toEqual({ cleared: 1 });
+    expect(await (await fetch(url(host, '/api/runs'))).json()).toHaveLength(1);
+    expect((await fetch(url(host, '/api/runs/clear-failed'))).status).toBe(405);
   });
   // @req FR:reactor/sweep-driver/registry.@http.stop
   it('stops one run, and answers 404 for an unknown one', async () => {

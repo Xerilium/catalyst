@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowClockwise16Regular, ArrowLeft16Regular, ArrowRight16Regular, Button, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular, ProgressBar } from './genesis';
+import { ArrowLeft16Regular, ArrowRight16Regular, Button, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular, ProgressBar } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
@@ -232,11 +232,12 @@ const GithubMark = () => (
 );
 
 /**
- * Back, Forward, the address as breadcrumb chips with Reload or Stop at their end, Open in browser, and the menu. The top bar toggles the pane, so there is no Close.
+ * Back, Forward, the address as breadcrumb chips with Stop at their end while loading, Open in browser, and the menu, which holds Reload. The top bar toggles the pane, so there is no Close.
  * @req FR:reactor/app/pane.toolbar
  * @req FR:reactor/app/pane.toolbar.menu
  * @req FR:reactor/app/pane.toolbar.address
  * @req FR:reactor/app/pane.toolbar.chip
+ * @req FR:reactor/app/pane.toolbar.chip.look
  * @req FR:reactor/app/pane.toolbar.chip.act
  * @req FR:reactor/app/pane.toolbar.chip.other
  * @req FR:reactor/app/pane.toolbar.loading
@@ -264,9 +265,7 @@ function Toolbar({ state, row, repos, icons, onFilter, pane, onExternal }: { sta
           </>}
           {crumb?.kind === 'page' && <>{sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="page" title={state.url} aria-label={`${S.paneCopy}: ${state.url}`} onClick={copy}><span>{crumb.host}</span></button></>}
           {!crumb && <span className="rx-cr-fill" />}
-          {s.reload === 'stop'
-            ? <Button size="small" appearance="subtle" className="rx-pillb" aria-label={S.paneStop} icon={<Dismiss16Regular />} onClick={() => pane({ type: 'stop' })} />
-            : <Button size="small" appearance="subtle" className="rx-pillb" aria-label={S.paneReload} icon={<ArrowClockwise16Regular />} onClick={() => pane({ type: 'reload' })} />}
+          {s.reload === 'stop' && <Button size="small" appearance="subtle" className="rx-pillb" aria-label={S.paneStop} icon={<Dismiss16Regular />} onClick={() => pane({ type: 'stop' })} />}
         </div>
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open16Regular />} onClick={onExternal} />
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal16Regular />}

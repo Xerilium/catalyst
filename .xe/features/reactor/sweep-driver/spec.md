@@ -72,7 +72,11 @@ Project Maintainer needs the queued Review, Sweep, Assist, and Autopilot request
 - **FR:run.worktree** (P2): Host MUST run each non-manager run in its own worktree
   - **FR:run.worktree.owner** (P2): Host MUST NOT touch the owner's checkout in a run
 - **FR:run.timeout** (P1): Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
-- **FR:run.retry** (P2): Host MUST retry a retryable failure once, then mark the request `failed`
+- **FR:run.retry** (P1): Host MUST retry a failed request at most `queue.agent.maxRetries` times (default 2, range 0-5), never forever
+  - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
+  - **FR:run.retry.giveup** (P1): Host MUST mark the last run `gaveup` once a request has failed `maxRetries + 1` times, mark a dispatch request `failed`, keep a saved comment, and start no run for it again
+  - **FR:run.retry.backoff** (P2): Host MUST wait 30 seconds before it retries a request
+  - **FR:run.retry.reason** (P2): Host MUST record why a run failed: the agent's own message, trimmed to 200 characters, never a prompt or a token
 - **FR:run.cancel** (P1): Host MUST stop a run when the owner stops it or clears its request, with a polite stop first and a forced stop after 5 seconds, on every OS
 - **FR:run.output** (P2): Request status (@req FR:reactor/actions/$dispatch-request) — `done`, `failed`, or `cancelled`, and a change signal to the page
 
@@ -146,16 +150,33 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   > - @req FR:reactor/board-page/settings.@view
 - **FR:monitor.meters** (P2): Page MUST show a meter per metric with its value, its limit, and a short history line
 - **FR:monitor.table** (P1): Page MUST show a table of the active and the recent runs with Stop on each active run
+  - **FR:monitor.table.order** (P1): Page MUST list the runs newest first, here and in the popover
+  - **FR:monitor.table.gaveup** (P1): Page MUST show a run that ran out of retries as `Gave up after {n} tries`, in a warning tone that is not red
+  - **FR:monitor.clear** (P1): Page MUST offer Clear failed, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
+    - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
 - **FR:monitor.log** (P3): Page MUST list each hold and resume with its time and reason
 
 ### FR:settings: Set the limits
 
-Project Maintainer needs an Automation card in Settings so that the limits change without a file edit.
+Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
 
-- **FR:settings.card** (P1): Page MUST show an Automation card with the switch, max sessions, max servers, CPU limit, and memory limit
+- **FR:settings.card** (P1): Page MUST show an Auto-run card, titled "Auto-run AI actions", with the switch, max sessions, max servers, CPU limit, memory limit, and max retries
   > - @req FR:reactor/board-page/settings.@view
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
-  - **FR:settings.card.range** (P2): Page MUST refuse a limit that is not a whole number in its range: sessions 1-16, servers 0-16, percent 10-100
+  - **FR:settings.card.range** (P2): Page MUST refuse a limit that is not a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, retries 0-5
+
+### FR:preflight: Turn on only what can work
+
+Project Maintainer needs the switch to refuse to turn on when runs cannot work, so that no run fails in a loop.
+
+- **FR:preflight.check** (P1): Host MUST check before the switch turns on: the `claude` command is found, Claude Code is signed in, and each saved capacity limit is valid
+  - **FR:preflight.check.@http** (P1): `GET /api/driver/preflight` answers `ok` and each check with its `id`, `ok`, and a plain reason
+  - **FR:preflight.check.manager** (P2): Host MUST report the Sweep Manager as an optional check that never blocks the switch, because runs use `claude -p`
+- **FR:preflight.block** (P1): Host MUST refuse to save `queue.agent.auto` as on while a required check fails
+- **FR:preflight.page** (P1): Page MUST run the check when the owner turns the switch on, keep the switch off when it fails, and disable it with the reason until a recheck passes
+  - **FR:preflight.page.sheet** (P1): Page MUST open a dialog that lists each check with a fix hint, a Recheck button, and Turn on once every required check passes
+  - **FR:preflight.page.manager** (P2): Dialog MUST offer to confirm the Sweep Manager folder and start it, as an optional step
+  - **FR:preflight.page.where** (P2): Card and popover MUST both use the same check and the same reason
 
 ### FR:arc: Swap in a playbook executor
 
@@ -188,11 +209,12 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `backend` (string) — `manager`, `sdk`, `cli`, or another executor name
   - `pid` (number, optional)
   - `startedAt` (string) — ISO 8601
-  - `status` (string) — `starting`, `running`, `done`, `failed`, `cancelled`, or `timeout`
+  - `status` (string) — `starting`, `running`, `done`, `failed`, `gaveup`, `cancelled`, or `timeout`
   - `cpu` (number, optional) — Percent
   - `memMB` (number, optional)
   - `servers` (number) — Servers in its tree
-  - `attempt` (number) — 1 or 2
+  - `attempt` (number) — The try of the request: 1, then 2, up to `maxRetries + 1`
+  - `error` (string, optional) — Why a failed run failed
 
 ## Architecture Constraints
 

@@ -2,6 +2,7 @@
  * The sweep driver as the page sees it: the state, the runs, the history of the meters, and the log of holds, kept from the polls.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAutoRun, type AutoRun } from './autoRun';
 import { emptyHistory, heldReason, pushHistory, type DriverView, type History, type Run } from './capacity';
 import type { QueueHost } from './host';
 import { t } from './strings';
@@ -25,6 +26,10 @@ export interface Driver {
   refresh: () => void;
   /** Sets the switch in the policy file, then reads. */
   setEnabled: (on: boolean) => Promise<void>;
+  /** The switch with its check and its sheet. Turning it on goes through the check. @req FR:reactor/sweep-driver/preflight.page */
+  autoRun: AutoRun;
+  /** Removes the failed runs. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
+  clearFailed: () => Promise<number>;
   setPaused: (paused: boolean) => Promise<void>;
   stop: (id: string) => Promise<void>;
 }
@@ -66,10 +71,12 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
     return () => { clearInterval(id); off?.(); };
   }, [has, host, refresh]);
 
+  const setEnabled = async (on: boolean) => { try { await host.policy?.({ 'queue.agent.auto': on ? 'true' : 'false' }); refresh(); } catch (e) { fail(e); } };
+  const autoRun = useAutoRun(host, setEnabled);
   if (!has) return undefined;
   return {
-    view, runs, history, log, error, now, refresh,
-    setEnabled: async (on) => { try { await host.policy?.({ 'queue.agent.auto': on ? 'true' : 'false' }); refresh(); } catch (e) { fail(e); } },
+    view, runs, history, log, error, now, refresh, setEnabled, autoRun,
+    clearFailed: async () => { try { const n = (await host.clearFailedRuns?.()) ?? 0; refresh(); return n; } catch (e) { fail(e); return 0; } },
     setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); } },
     stop: async (id) => { try { await host.stopRun?.(id); refresh(); } catch (e) { fail(e); } },
   };

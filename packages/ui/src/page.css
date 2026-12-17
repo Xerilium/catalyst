@@ -164,8 +164,8 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-tbb.fui-Button { flex: none; width: 28px; min-width: 28px; height: 28px; padding: 0; }
 .rx-pill { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 2px 0 var(--gen-space-xs); font-size: var(--gen-type-caption1-size); }
 .rx-gh { flex: none; color: var(--gen-color-text-primary); }
-.rx-csep { flex: none; color: var(--gen-color-text-secondary); }
-.rx-cr { flex: 0 1 auto; min-width: 0; max-width: 24%; display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 22px; padding: 0 var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-l); background: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; cursor: pointer; }
+.rx-csep { flex: none; margin: 0 var(--gen-space-xs); color: var(--gen-color-text-secondary); }
+.rx-cr { flex: 0 1 auto; min-width: 0; max-width: 24%; display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 22px; padding: 0 var(--gen-space-s); border: 0; border-radius: var(--gen-radius-l); background: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; cursor: pointer; }
 .rx-cr:hover { background: var(--rx-hov); }
 .rx-cr:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
 .rx-cr > span:not(.rx-em):not(.rx-fi) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

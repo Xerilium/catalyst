@@ -70,6 +70,7 @@ export function cliRunner({ spawn = nodeSpawn as Spawn, command = 'claude', plat
       let cancelled = false;
       let exited = false;
       let isError: boolean | undefined;
+      let why = '';
       let drop: (() => void) | undefined;
       let settle: (r: RunResult) => void = () => undefined;
       const done = new Promise<RunResult>((r) => { settle = r; });
@@ -78,7 +79,7 @@ export function cliRunner({ spawn = nodeSpawn as Spawn, command = 'claude', plat
         buf += String(d);
         const lines = buf.split('\n');
         buf = lines.pop() ?? '';
-        for (const l of lines) { try { const j = JSON.parse(l) as { type?: string; is_error?: boolean }; if (j.type === 'result') isError = !!j.is_error; } catch { /* not a JSON line */ } }
+        for (const l of lines) { try { const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown }; if (j.type === 'result') { isError = !!j.is_error; if (isError && typeof j.result === 'string') why = j.result; } } catch { /* not a JSON line */ } }
       });
       child.once('error', (e: NodeJS.ErrnoException) => {
         if (!started) { no(new LaunchError(e.code === 'ENOENT' ? 'Claude Code is not installed: the `claude` command was not found.' : `The run did not start: ${e.message}`)); return; }
@@ -103,8 +104,8 @@ export function cliRunner({ spawn = nodeSpawn as Spawn, command = 'claude', plat
         drop?.();
         if (cancelled) settle({ ok: false, cancelled: true });
         else if (code === 0 && isError !== true) settle({ ok: true });
-        // A run that said it failed is a plain failure; a crash or a signal is worth one retry.
-        else settle({ ok: false, error: isError ? 'The agent reported an error.' : `The agent stopped with code ${code ?? 'none'}.`, retryable: isError !== true });
+        // The agent's own words say why a run failed, such as a missing sign-in. @req FR:reactor/sweep-driver/run.retry.reason
+        else settle({ ok: false, error: isError ? (why.trim() ? `The agent reported an error: ${why.trim()}` : 'The agent reported an error.') : `The agent stopped with code ${code ?? 'none'}.`, retryable: isError !== true });
       });
     }),
   };

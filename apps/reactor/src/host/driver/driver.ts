@@ -10,7 +10,7 @@ import type { Work, SweepExecutor, Outcome } from './executor';
 import type { Governor } from './governor';
 import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
-import { type DriverState, type DriverView, type Run, type RunKind, type RunStatus } from './types';
+import { isFailed, type DriverState, type DriverView, type Run, type RunKind, type RunStatus } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -34,7 +34,7 @@ export function driverFile(env: NodeJS.ProcessEnv = process.env): string {
 export interface DriverDeps {
   /** In order of choice; the last one is the UI executor, the default. @req FR:reactor/sweep-driver/arc.seam */
   executors: SweepExecutor[];
-  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim'>;
+  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'>;
   comments: { list(): PrSavedComment[]; /** Called when a comment run is done. */ consume(c: PrSavedComment): void };
   registry: Registry;
   governor: Governor;
@@ -62,6 +62,8 @@ export interface Driver {
   resume(): void;
   /** Stops one run. Answers it, or undefined when there is none. */
   cancel(runId: string): Run | undefined;
+  /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
+  clearFailed(): number;
   runs(): Run[];
   /** Calls `fn` when a run, the load, or the state changes. */
   subscribe(fn: () => void): () => void;
@@ -83,12 +85,24 @@ export function timeoutMs(values: Record<string, string>): number {
   return (Number.isInteger(n) && n >= 1 && n <= 240 ? n : 15) * 60_000;
 }
 
+/** The retries after the first try: `queue.agent.maxRetries`, 0 to 5, default 2. @req FR:reactor/sweep-driver/run.retry */
+export function maxRetries(values: Record<string, string>): number {
+  const v = values['queue.agent.maxRetries']?.trim();
+  const n = Number(v);
+  return v && Number.isInteger(n) && n >= 0 && n <= 5 ? n : 2;
+}
+/** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
+export const BACKOFF_MS = 30_000;
+
 /** The server pattern of the settings, or the default. @req FR:reactor/sweep-driver/governor.tree.server */
 export function serverPattern(values: Record<string, string>): RegExp {
   const p = values['queue.agent.serverPattern']?.trim();
   if (!p) return DEFAULT_SERVER_PATTERN;
   try { return new RegExp(p, 'i'); } catch { return DEFAULT_SERVER_PATTERN; }
 }
+
+/** The most of an error the registry keeps. @req FR:reactor/sweep-driver/run.retry.reason */
+const clip = (s: string | undefined): string | undefined => { const t = s?.replace(/\s+/g, ' ').trim(); return t ? (t.length > 200 ? `${t.slice(0, 199)}…` : t) : undefined; };
 
 interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortController; why?: 'timeout' | 'cancel' | 'shutdown'; request?: string; done: Promise<void> }
 
@@ -109,6 +123,11 @@ interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortControl
  * @req FR:reactor/sweep-driver/run.comment
  * @req FR:reactor/sweep-driver/run.timeout
  * @req FR:reactor/sweep-driver/run.retry
+ * @req FR:reactor/sweep-driver/run.retry.count
+ * @req FR:reactor/sweep-driver/run.retry.giveup
+ * @req FR:reactor/sweep-driver/run.retry.backoff
+ * @req FR:reactor/sweep-driver/run.retry.reason
+ * @req FR:reactor/sweep-driver/monitor.clear
  * @req FR:reactor/sweep-driver/run.cancel
  * @req FR:reactor/sweep-driver/run.output
  * @req FR:reactor/sweep-driver/arc.seam
@@ -125,7 +144,18 @@ export function createDriver(d: DriverDeps): Driver {
   const entries = new Map<string, Entry>();
   const inflight = new Map<string, Entry>();
   let paused = false;
-  try { paused = (JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown }).paused === true; } catch { /* not paused */ }
+  // The tries of each open request, kept across restarts. @req FR:reactor/sweep-driver/run.retry.count
+  const tries = new Map<string, number>();
+  const failedAt = new Map<string, number>();
+  try {
+    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown };
+    paused = j.paused === true;
+    if (j.tries && typeof j.tries === 'object') for (const [k, v] of Object.entries(j.tries as Record<string, unknown>)) if (typeof v === 'number' && v > 0) tries.set(k, v);
+  } catch { /* not paused */ }
+  // A run an older build left counts too, so a request that failed in a loop is not tried again.
+  for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
+  const save = () => { try { writeAtomic(file, { paused, tries: Object.fromEntries(tries) }); } catch { /* the flag lives until restart */ } };
+  const limit = () => maxRetries(d.values()) + 1;
   let stops: (() => void)[] = [];
   let looking: Promise<void> | undefined;
   let again = false;
@@ -144,7 +174,9 @@ export function createDriver(d: DriverDeps): Driver {
   const pending = (): Work[] => {
     const out: Work[] = d.dispatcher.list().filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), at: r.at }));
     for (const c of d.comments.list()) out.push({ id: `comment:${c.key}:${c.at}`, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at });
-    return out.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.at.localeCompare(b.at));
+    // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
+    const ready = out.filter((w) => (tries.get(w.id) ?? 0) < limit() && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS));
+    return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.at.localeCompare(b.at));
   };
 
   /** Ends the run of a request the owner cleared. @req FR:reactor/sweep-driver/run.cancel */
@@ -154,12 +186,23 @@ export function createDriver(d: DriverDeps): Driver {
   };
 
   const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string) => {
-    d.registry.finish(e.runId, status);
+    const comment = w.id.startsWith('comment:');
+    const failed = status === 'failed' || status === 'timeout';
+    // Only a try that ran counts; a stop by the owner or by shutdown does not. @req FR:reactor/sweep-driver/run.retry.count
+    const n = failed ? (tries.get(w.id) ?? 0) + 1 : (tries.get(w.id) ?? 0);
+    const gaveUp = failed && n >= limit();
+    if (failed) { tries.set(w.id, n); failedAt.set(w.id, clock.now()); } else if (status === 'done' || status === 'cancelled') { tries.delete(w.id); failedAt.delete(w.id); }
+    if (gaveUp && !comment) tries.delete(w.id);
+    save();
+    const final = gaveUp ? 'gaveup' : status;
+    d.registry.finish(e.runId, final, { ...(clip(error) ? { error: clip(error)! } : {}), ...(failed ? { attempt: n } : {}) });
     if (e.why !== 'shutdown') {
-      if (!w.id.startsWith('comment:')) d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed');
+      // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
+      if (!comment) { if (failed && !gaveUp) d.dispatcher.release(w.id); else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed'); }
       else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === w.id); if (c) d.comments.consume(c); }
     }
-    log(status === 'done' ? 'driver.stop' : status === 'failed' || status === 'timeout' ? 'driver.failure' : 'driver.stop', { key: w.key, request: w.id, run: e.runId, status, ...(error ? { error } : {}) });
+    if (failed && !gaveUp) log('driver.retry', { key: w.key, request: w.id, run: e.runId, attempt: n, ...(clip(error) ? { error: clip(error) } : {}) });
+    log(status === 'done' ? 'driver.stop' : gaveUp ? 'driver.giveup' : failed ? 'driver.failure' : 'driver.stop', { key: w.key, request: w.id, run: e.runId, status: final, ...(clip(error) ? { error: clip(error) } : {}) });
   };
 
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
@@ -167,21 +210,12 @@ export function createDriver(d: DriverDeps): Driver {
     let status: Exclude<RunStatus, 'starting' | 'running'> = 'failed';
     let error: string | undefined;
     try {
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        let out: Outcome;
-        try {
-          out = await ex.run(w, { signal: e.ac.signal, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}) }); } });
-        } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x), retryable: true }; }
-        error = out.error;
-        if (e.ac.signal.aborted) { status = e.why === 'timeout' ? 'timeout' : 'cancelled'; break; }
-        if (out.status === 'failed' && out.retryable && attempt === 1) {
-          log('driver.retry', { key: w.key, request: w.id, run: e.runId, error });
-          d.registry.update(e.runId, { attempt: 2, status: 'starting' });
-          continue;
-        }
-        status = out.status;
-        break;
-      }
+      let out: Outcome;
+      try {
+        out = await ex.run(w, { signal: e.ac.signal, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}) }); } });
+      } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
+      error = out.error;
+      status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
     } finally { stopTimer(); }
     end(w, e, status, error);
   };
@@ -189,7 +223,7 @@ export function createDriver(d: DriverDeps): Driver {
   const begin = (w: Work, ex: SweepExecutor): void => {
     const rk = runKind(w);
     if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
-    const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id });
+    const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1 });
     log('driver.claim', { key: w.key, request: w.id, run: run.id, kind: w.kind });
     log('driver.start', { key: w.key, request: w.id, run: run.id, executor: ex.name });
     const e: Entry = { runId: run.id, key: w.key, runKind: rk, ac: new AbortController(), request: w.id, done: Promise.resolve() };
@@ -261,14 +295,15 @@ export function createDriver(d: DriverDeps): Driver {
       const s = state();
       return { enabled: enabled(), state: s, ...(s === 'held' && d.governor.reason() ? { reason: d.governor.reason()! } : {}), capacity: d.governor.capacity(usage()), history: d.governor.history(), events: d.governor.events() };
     },
-    pause() { paused = true; try { writeAtomic(file, { paused }); } catch { /* the flag lives until restart */ } emit(); },
-    resume() { paused = false; try { writeAtomic(file, { paused }); } catch { /* the flag lives until restart */ } emit(); void api.tick(); },
+    pause() { paused = true; save(); emit(); },
+    resume() { paused = false; save(); emit(); void api.tick(); },
     cancel(runId) {
       const run = d.registry.get(runId);
       const e = entries.get(runId);
       if (e && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); }
       return run ? d.registry.get(runId) : undefined;
     },
+    clearFailed: () => d.registry.clearFailed(),
     runs: () => d.registry.list(),
     subscribe(fn) {
       subs.add(fn);

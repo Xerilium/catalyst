@@ -2,8 +2,8 @@
  * The capacity ring in the rail footer, and the popover it opens.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Button, Switch, Tooltip } from './genesis';
-import { cpuText, fillOf, isActive, labelOf, memText, meterLines, railText, shortId, shortKey, stateWord, tipOf, toneOf, type DriverView, type Run } from './capacity';
+import { Button, Link, Switch, Tooltip } from './genesis';
+import { cpuText, fillOf, isActive, labelOf, memText, newestFirst, statusText, meterLines, railText, shortId, shortKey, stateWord, tipOf, toneOf, type DriverView, type Run } from './capacity';
 import type { Driver } from './driver';
 import { Pop } from './pop';
 import { S, ageText, t } from './strings';
@@ -42,7 +42,7 @@ function RunRow({ run, now, onStop }: { run: Run; now: number; onStop: () => voi
       <span className="rx-m">{Number.isNaN(age) ? '–' : ageText(age)}</span>
       <span className="rx-m">{cpuText(run.cpu)}</span>
       <span className="rx-m">{memText(run.memMB)}</span>
-      <span className="rx-m">{run.status}</span>
+      <span className="rx-m">{statusText(run)}</span>
       <Button size="small" appearance="subtle" aria-label={t('capStop', { id: shortId(run.id) })} onClick={onStop}>{S.monStop}</Button>
     </li>
   );
@@ -65,7 +65,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring }: { driver: 
   const { view } = driver;
   useEffect(() => { if (open) sw.current?.focus(); }, [open]);
   if (!view) return null;
-  const active = driver.runs.filter(isActive);
+  const active = newestFirst(driver.runs.filter(isActive));
   const [sessions, load] = meterLines(view);
   const paused = view.state === 'paused';
   return (
@@ -78,9 +78,10 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring }: { driver: 
       {open && (
         <Pop role="dialog" label={S.capSwitch} className="rx-fly rx-cap" anchor={btn.current} onClose={() => setOpen(false)}>
           <div className="rx-caph">
-            <Switch ref={sw} label={S.capSwitch} checked={view.enabled} onChange={(_, d) => void driver.setEnabled(d.checked)} />
+            <Switch ref={sw} label={S.capSwitch} checked={view.enabled} disabled={!!driver.autoRun.blocked} onChange={(_, d) => void driver.autoRun.request(d.checked)} />
             <span className="rx-m" role="status">{stateWord(view)}</span>
           </div>
+          {driver.autoRun.blocked && <p className="rx-err" role="status">{driver.autoRun.blocked} <Link as="button" onClick={() => driver.autoRun.view()}>{S.pfView}</Link></p>}
           <p className="rx-capm">{sessions}<br />{load}</p>
           {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
           {active.length === 0
@@ -94,6 +95,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring }: { driver: 
           </div>
         </Pop>
       )}
+      {driver.autoRun.sheet}
     </>
   );
 }

@@ -36,7 +36,7 @@ describe('the capacity view model', () => {
   it('words the tip with the binding metric and the CPU, and the state when it does not run', () => {
     expect(tipOf(view())).toBe('Sessions: 2 of 3 · CPU 41%');
     expect(tipOf(view({}, view().capacity.meters, 'cpu'))).toBe('CPU 41%');
-    expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Automation off');
+    expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Auto-run off');
     expect(tipOf(view({ state: 'paused' }))).toBe('Paused by you');
     expect(tipOf(view({ state: 'held', reason: 'CPU 92% over 85%' }))).toBe('Paused: CPU 92% over 85%');
     expect(tipOf(view({ state: 'held' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Paused: CPU 92% over 85%');
@@ -69,7 +69,7 @@ describe('the capacity view model', () => {
    * @req FR:reactor/sweep-driver/settings.card
    */
   it('reads the limits with their defaults, and accepts whole numbers in range only', () => {
-    expect(limitsOf({})).toEqual({ sessions: 3, servers: 2, cpu: [80, 60], mem: [85, 70] });
+    expect(limitsOf({})).toEqual({ sessions: 3, servers: 2, cpu: [80, 60], mem: [85, 70], retries: 2 });
     expect(limitsOf({ 'queue.agent.maxWorkers': '5' }).sessions).toBe(5);
     expect(limitsOf({ 'queue.agent.maxWorkers': '5', 'queue.agent.maxSessions': '4', 'queue.agent.cpu': '70/50' })).toMatchObject({ sessions: 4, cpu: [70, 50] });
     expect(autoOn({})).toBe(false);

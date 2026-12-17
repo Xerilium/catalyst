@@ -165,7 +165,7 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
               </>
             )}
             <Label>{S.sAutomation}</Label>
-            <AutomationCard values={view.values} save={save} />
+            <AutomationCard host={host} values={view.values} save={save} />
             {host.manager && <><Label>{S.sManager}</Label><ManagerCard host={host} values={view.values} save={save} /></>}
             <Label>{S.sCommands}</Label>
             <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={blocks.flatMap((b) => b.repos.filter((l) => l.included).map((l) => l.repo))} />

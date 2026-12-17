@@ -66,15 +66,25 @@ describe('pane menus', () => {
   /** @req FR:reactor/app/pane.toolbar.menu */
   it('lists the pane menu with its shortcuts', () => {
     const items = paneMenuTemplate({ run: () => undefined });
-    expect(labels(items)).toEqual(['Copy link', 'Open in browser', 'separator', 'Find in page…', 'Zoom in', 'Zoom out', 'Actual size', 'separator', 'Allowed sign-in sites…', 'Sign out of GitHub…']);
+    expect(labels(items)).toEqual(['Reload', 'separator', 'Copy link', 'Open in browser', 'separator', 'Find in page…', 'Zoom in', 'Zoom out', 'Actual size', 'separator', 'Allowed sign-in sites…', 'Sign out of GitHub…']);
     const acc = Object.fromEntries(items.filter((i) => i.label).map((i) => [i.label, i.accelerator]));
-    expect(acc).toMatchObject({ 'Copy link': 'CmdOrCtrl+Shift+C', 'Open in browser': 'CmdOrCtrl+Shift+O', 'Find in page…': 'CmdOrCtrl+F', 'Zoom in': 'CmdOrCtrl+Plus', 'Zoom out': 'CmdOrCtrl+-', 'Actual size': 'CmdOrCtrl+0' });
+    expect(acc).toMatchObject({ Reload: 'CmdOrCtrl+R', 'Copy link': 'CmdOrCtrl+Shift+C', 'Open in browser': 'CmdOrCtrl+Shift+O', 'Find in page…': 'CmdOrCtrl+F', 'Zoom in': 'CmdOrCtrl+Plus', 'Zoom out': 'CmdOrCtrl+-', 'Actual size': 'CmdOrCtrl+0' });
+  });
+  /** @req FR:reactor/app/pane.toolbar.menu */
+  it('gives every command item an icon', () => {
+    const items = paneMenuTemplate({ run: () => undefined }).filter((i) => i.type !== 'separator');
+    expect(items.every((i) => !!i.glyph)).toBe(true);
+    expect(items.find((i) => i.label === 'Reload')?.glyph).toBe('reload');
+  });
+  /** @req FR:reactor/app/pane.toolbar.menu.reload */
+  it('holds Reload with Cmd+R or Ctrl+R', () => {
+    expect(paneMenuTemplate({ run: () => undefined })[0]).toMatchObject({ label: 'Reload', accelerator: 'CmdOrCtrl+R' });
   });
   /** @req FR:reactor/app/pane.toolbar.menu */
   it('runs one command for each item', () => {
     const sent: string[] = [];
     for (const i of paneMenuTemplate({ run: (c) => sent.push(c) })) i.click?.();
-    expect(sent).toEqual(['copy', 'browser', 'find', 'zoom-in', 'zoom-out', 'zoom-reset', 'sites', 'signout']);
+    expect(sent).toEqual(['reload', 'copy', 'browser', 'find', 'zoom-in', 'zoom-out', 'zoom-reset', 'sites', 'signout']);
   });
   /** @req FR:reactor/app/pane.toolbar.menu */
   it('offers a context menu inside the pane, with Back and Forward off when there is no history', () => {
@@ -95,6 +105,9 @@ describe('pane shortcuts', () => {
     expect(paneShortcut(key('='), true)).toBe('zoom-in');
     expect(paneShortcut(key('-'), true)).toBe('zoom-out');
     expect(paneShortcut(key('0'), true)).toBe('zoom-reset');
+    expect(paneShortcut(key('r'), true)).toBe('reload');
+    expect(paneShortcut({ key: 'r', meta: false, control: true, shift: false }, false)).toBe('reload');
+    expect(paneShortcut(key('R', { shift: true }), true)).toBeNull();
     expect(paneShortcut({ ...key('f'), meta: false }, true)).toBeNull();
     expect(paneShortcut({ key: 'f', meta: false, control: true, shift: false }, false)).toBe('find');
     expect(paneShortcut(key('x'), true)).toBeNull();
