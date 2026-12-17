@@ -56,8 +56,15 @@ describe('the page', () => {
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
     expect(screen.queryByText(FILE)).toBeNull();
     expect(document.body).not.toHaveTextContent(/policy file|reactor\.json/i);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Collections', 'Appearance', 'Sweep and auto-run', 'Commands for other repos']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep and auto-run']);
     expect(document.querySelector('header, nav')).toBeNull();
+  });
+  /** @req FR:reactor/board-page/settings.order */
+  it('orders the sections Account, Appearance, Collections, Board, Sweep, Catalyst, Logs', async () => {
+    await show();
+    const heads = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(heads.slice(0, 3)).toEqual(['Account', 'Appearance', 'Collections']);
+    expect(heads).not.toContain('Commands for other repos');
   });
   /**
    * @req FR:reactor/board-page/settings.structure.collapse

@@ -48,6 +48,7 @@ type SettingsHost = QueueHost & { setTheme?: (mode: Theme) => void };
  * @req FR:reactor/board-page/settings.repos.show
  * @req FR:reactor/board-page/settings.layout
  * @req FR:reactor/board-page/settings.layout.keep
+ * @req FR:reactor/board-page/settings.order
  */
 export function SettingsView({ host, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; onDone: () => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
   const [view, setView] = useState<PolicyView | null>(null);
@@ -138,6 +139,10 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
                 </div>
               </>
             )}
+            <Label>{S.sAppearance}</Label>
+            <div className="rx-card">
+              <div className="rx-srow"><span className="rx-grow">{S.sTheme}</span><ThemePicker theme={theme} onPick={pickTheme} /></div>
+            </div>
             {/* @req FR:reactor/board-page/settings.repos.show @req FR:reactor/board-page/settings.repos.search */}
             <Label aside={(
               <select className="rx-show" aria-label={S.sShow} value={show} onChange={(e) => setShow(e.target.value as Show)}>
@@ -152,10 +157,6 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
               ))}
             </div>
             <div className="rx-newp"><Button appearance="subtle" onClick={() => { const name = newCollectionName(view.values); setRename(name); if (!opened.includes(name)) toggleOpen(name); void save(addCollection(view.values, name), t('sToastNewCollection', { name })); }}>+ {S.sNewCollection}</Button></div>
-            <Label>{S.sAppearance}</Label>
-            <div className="rx-card">
-              <div className="rx-srow"><span className="rx-grow">{S.sTheme}</span><ThemePicker theme={theme} onPick={pickTheme} /></div>
-            </div>
             {onLayout && (
               <>
                 <Label>{S.sBoard}</Label>
@@ -165,9 +166,9 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
               </>
             )}
             <Label>{S.sSweep}</Label>
-            <SweepCard host={host} values={view.values} save={save} />
-            <Label>{S.sCommands}</Label>
-            <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={blocks.flatMap((b) => b.repos.filter((l) => l.included).map((l) => l.repo))} />
+            <SweepCard host={host} values={view.values} save={save}>
+              <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={blocks.flatMap((b) => b.repos.filter((l) => l.included).map((l) => l.repo))} />
+            </SweepCard>
             {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} names={names} /></>}
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
@@ -217,14 +218,14 @@ function LayoutPicker({ layout, onPick }: { layout: 'layered' | 'flat'; onPick: 
 }
 
 /**
- * The Log row: one quiet row with a button that opens the app log in the default app and one that shows the file in the system file manager. It lists no entries.
+ * The Logs section: one quiet row labeled Diagnostics, with its helper in an info tip, and a button that opens the app log in the default app and one that shows the file in the system file manager. It lists no entries.
  * @req FR:reactor/board-page/settings.log
  */
 function LogCard({ host }: { host: SettingsHost }) {
   const where = (host.platform ?? detectPlatform()) === 'darwin' ? S.sLogFinder : (host.platform ?? detectPlatform()) === 'win32' ? S.sLogExplorer : S.sLogFolder;
   return (
     <div className="rx-card">
-      <div className="rx-srow"><span className="rx-grow">{S.sLogRow}</span>
+      <div className="rx-srow"><span className="rx-grow"><InfoLabel info={S.sLogInfo}>{S.sLogRow}</InfoLabel></span>
         {host.openLog && <Button size="small" onClick={() => void host.openLog?.()}>{S.sLogOpen}</Button>}
         {host.revealLog && <Button size="small" onClick={() => void host.revealLog?.()}>{t('sLogReveal', { where })}</Button>}
       </div>

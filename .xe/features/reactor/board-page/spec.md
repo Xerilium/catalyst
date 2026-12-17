@@ -458,7 +458,8 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - **FR:settings.account.menu** (P1): The `⋯` menu MUST hold Switch account, Sign out, and a Token source item that opens a submenu, each with an icon
     - **FR:settings.account.source** (P2): The Token source submenu MUST list Automatic and each source, mark the current pick with a check, disable a source that holds no token, and say in one line the order in which sources are tried
     - **FR:settings.account.signout** (P2): Sign out MUST clear the sign-in the pane holds, and MUST say when the token comes from `GITHUB_TOKEN` or the GitHub CLI so the owner can end it there
-  - **FR:settings.log** (P3): Page MUST show one quiet row in Settings, under the section title `Diagnostics and error history`, with an Open log button and a Reveal in Finder or Explorer button, MUST NOT repeat the section title as a row label, and MUST NOT list log entries
+  - **FR:settings.order** (P2): Page MUST order the Settings sections Account, Appearance, Collections, Board, Sweep and auto-run, Catalyst, Logs, and About
+  - **FR:settings.log** (P3): Page MUST show one quiet row in Settings, under the section title `Logs`, labeled `Diagnostics`, with an Open log button and a Reveal in Finder or Explorer button, MUST hold the helper (what the app logged: reads, rate limits, and actions) in an info icon tooltip beside the label rather than as text, MUST NOT repeat the section title as the row label, and MUST NOT list log entries
 - ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
 - ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
 - ~~**FR:settings.@page.close**~~: [deprecated: FR:settings.@view.done] `Cmd+W` and `Ctrl+W` MUST close the Settings window
@@ -530,7 +531,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
 - **FR:settings.menus** (P2): Every menu in Settings MUST give each of its items an icon when any item has one
 - ~~**FR:settings.commands**~~: [deprecated: FR:settings.commands.repos] Page MUST offer an Agent commands setting with one text field for each of Review and Sweep in a Catalyst repo and in any other repo, with the default as the hint, and save them as `queue.cmd.{review,sweep}.{catalyst,other}`
-- **FR:settings.commands.repos** (P2): Page MUST offer a `Commands for other repos` table with one row for each repo that is in a collection and shown on the board and is not a Catalyst repo (one with no `.xe/config/catalyst.json`), with a Sweep, Review, and Update field in each row, and save them for that repo; a Catalyst repo and a repo outside the collections have no row
+- **FR:settings.commands.repos** (P2): Page MUST offer `Commands for other repos` as a block inside the `Sweep and auto-run` section, folded by default behind a row that shows the repo count (`No other repos`, `1 repo`, or `{n} repos`), and when open a table with one row for each repo that is in a collection and shown on the board and is not a Catalyst repo (one with no `.xe/config/catalyst.json`), with a Sweep, Review, and Update field in each row, and save them for that repo; a Catalyst repo and a repo outside the collections have no row
   > - @req FR:reactor/actions/dispatch.command.repo
   - **FR:settings.commands.fallback** (P2): Each empty field MUST fill in no default command and MUST say that the built-in guidance runs in its place: an empty Sweep runs Update on the owner's PRs and Review on the PRs of others, and an empty Review or Update runs the bundled generic guidance
     > - @req FR:reactor/actions/dispatch.command.fallback
@@ -546,7 +547,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.catalyst.align** (P3): The summary row and the repo rows MUST use the same padding and left edge as the rows of the other cards, and a repo name MUST show with spaces around each `/`
   - **FR:settings.catalyst.quiet** (P3): The card MUST say in one quiet line when every repo is up to date, and MUST NOT show an alert for an unknown version
   - **FR:settings.catalyst.reactor** (P2): Page MUST say in the card when a newer Reactor release exists, with its version, and that the app offers the download
-- **FR:settings.manager** (P2): Page MUST show the sweep manager as the first rows of the `Sweep and auto-run` card, above `Commands for other repos`, laid out like the Account: an icon tile, the name, the session name, and a status line, with a status chip when the manager runs and a Start button in its place when it does not
+- **FR:settings.manager** (P2): Page MUST show the sweep manager as the first rows of the `Sweep and auto-run` card, above the folded `Commands for other repos` block, laid out like the Account: an icon tile, the name, the session name, and a status line, with a status chip when the manager runs and a Start button in its place when it does not
   > - @req FR:reactor/app/host.manager
   - **FR:settings.manager.folder** (P2): Page MUST show the working folder as a link that opens it in the file manager, with a pencil button beside it to change it (a folder picker, or a path field only in a browser) and put it back to the default
     > - @req FR:reactor/app/host.manager.folder

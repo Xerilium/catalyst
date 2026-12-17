@@ -138,7 +138,8 @@
 @container set (max-width: 560px) {
   .rx-set { padding-inline: var(--gen-space-m); }
   .rx-strip { display: none; }
-  .rx-kids > .rx-srow { padding-inline-start: var(--gen-space-m); }
+  .rx-kids > .rx-srow, .rx-kids > .rx-cmdrepo { padding-inline-start: var(--gen-space-m); }
+  .rx-kids > .rx-hint.rx-srow + .rx-cmdrepo::before, .rx-kids > .rx-cmdrepo + .rx-cmdrepo::before { inset-inline-start: var(--gen-space-m); }
   .rx-rr { grid-template-columns: 28px minmax(0, 1fr) 72px 40px 32px; }
   .rx-c2 { display: none; }
 }
@@ -157,6 +158,10 @@
 .rx-cmdf .fui-Combobox { box-sizing: border-box; }
 @media (max-width: 480px) { .rx-cmdf { grid-template-columns: minmax(0, 1fr); } }
 .rx-hint0 { margin-top: 0; }
+.rx-kids > .rx-hint.rx-srow::before { display: none; }
+/* Per-repo commands nest in a .rx-kids block at the same indent as the repo rows of a collection. */
+.rx-kids > .rx-cmdrepo { padding-inline-start: calc(var(--gen-space-m) + var(--gen-space-xxl) + var(--gen-space-s)); }
+.rx-kids > .rx-hint.rx-srow + .rx-cmdrepo::before, .rx-kids > .rx-cmdrepo + .rx-cmdrepo::before { inset-inline-start: calc(var(--gen-space-m) + var(--gen-space-xxl) + var(--gen-space-s)); }
 /* The Sweep Manager: status, folder, workers, Start. @req FR:reactor/board-page/settings.manager */
 .rx-acrow + .rx-srow::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
 .rx-mav { background: var(--gen-color-brand-160); color: var(--gen-color-brand-50); }

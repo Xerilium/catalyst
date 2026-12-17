@@ -163,7 +163,7 @@ Project Maintainer needs an Auto-run card in Settings so that the limits change 
 
 - **FR:settings.card** (P1): Page MUST show one card titled "Sweep and auto-run" with the sweep manager rows first (when the host has a manager), then the Auto-run switch, then the limits: max sessions, max servers, CPU limit, memory limit, max retries, and pause after failures
   - **FR:settings.card.merge** (P1): Page MUST NOT show the sweep manager and Auto-run as two sections, and MUST show no title twice
-  - **FR:settings.card.fold** (P2): Page MUST fold the limits behind a toggle that shows a one-line summary while folded
+  - **FR:settings.card.fold** (P2): Page MUST fold the limits behind a toggle that shows a one-line summary while folded, and MUST show the open limits nested like the repos of a collection: indented, on the same tinted background
   - **FR:settings.card.slider** (P1): Page MUST show each limit as a slider with a value readout, add a Custom field to sessions and servers for the higher values up to 16, and show each helper as an info icon with a tooltip, never as text beside the control
   > - @req FR:reactor/board-page/settings.@view
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner

@@ -40,7 +40,7 @@ function CommandField({ repo, step, saved, place, tip, options, onSave }: { repo
 type Install = { state: 'busy' } | { state: 'done'; url: string } | { state: 'error'; message: string };
 
 /**
- * The commands for other repos: a Sweep, Review, and Update field for each repo in a collection that does not use Catalyst. An empty field runs the built-in guidance.
+ * The commands for other repos, as a folded block of the Sweep card: a fold row with a count, and when open a Sweep, Review, and Update field for each repo in a collection that does not use Catalyst. An empty field runs the built-in guidance.
  * Each repo has a menu with Install Catalyst…, which opens a pull request after the owner confirms.
  * @req FR:reactor/board-page/settings.commands.repos
  * @req FR:reactor/board-page/settings.commands.fallback
@@ -74,8 +74,17 @@ export function CommandsCard({ host, values, save, cat, loading, repos }: { host
     try { const r = await host.installCatalyst({ repo, platform, setup: 'auto' }); setInstalls((m) => ({ ...m, [repo]: { state: 'done', url: r.url } })); }
     catch (e) { setInstalls((m) => ({ ...m, [repo]: { state: 'error', message: fail(e) } })); }
   };
+  const [fold, setFold] = useState(false);
+  const count = others.length;
+  const summary = !cat ? '' : count === 0 ? S.sCommandsNoRepos : count === 1 ? S.sCommandsOneRepo : t('sCommandsRepos', { count });
   return (
-    <div className="rx-card">
+    <>
+      <div className="rx-srow rx-fold">
+        <button type="button" className="rx-chev2" aria-expanded={fold} aria-controls="rx-cmds" aria-label={fold ? S.sCommandsHide : S.sCommandsShow} onClick={() => setFold(!fold)}><ChevronRight16Regular aria-hidden /></button>
+        <span className="rx-grow" onClick={() => setFold(!fold)}>{S.sCommands}</span>
+        {!fold && <span className="rx-m" data-testid="commands-summary">{summary}</span>}
+      </div>
+      {fold && <div id="rx-cmds" className="rx-kids" role="group" aria-label={S.sCommands}>
       <p className="rx-hint rx-srow">{S.sCommandsHint}</p>
       {!cat && <p className="rx-note rx-srow" role="status">{loading ? S.sCommandsLoading : S.sCommandsNone}</p>}
       {cat && others.length === 0 && <p className="rx-note rx-srow">{S.sCommandsNone}</p>}
@@ -109,7 +118,8 @@ export function CommandsCard({ host, values, save, cat, loading, repos }: { host
           </div>
         );
       })}
-    </div>
+      </div>}
+    </>
   );
 }
 

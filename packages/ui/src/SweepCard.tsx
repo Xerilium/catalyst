@@ -1,6 +1,6 @@
 /**
  * The Sweep card of Settings, in one block: the sweep manager (identity, status, Start, folder), then Auto-run (the switch and its limits as sliders).
- * The limits fold away behind one summary line, because the defaults suit most owners.
+ * The limits fold away behind one summary line, because the defaults suit most owners. The limits sit nested in the same tinted, indented block as the repos of a collection.
  */
 import { useState, type ReactNode } from 'react';
 import { ChevronRight16Regular, InfoLabel, Link, Slider, Switch, Button, Input, Warning16Regular } from './genesis';
@@ -59,7 +59,7 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', cu
  * @req FR:reactor/sweep-driver/settings.card.fold
  * @req FR:reactor/sweep-driver/preflight.page
  */
-export function SweepCard({ host, values, save }: { host: QueueHost; values: Values; save: Save }) {
+export function SweepCard({ host, values, save, children }: { host: QueueHost; values: Values; save: Save; /** More folded blocks of the sweep config, after Limits. */ children?: ReactNode }) {
   const lim = limitsOf(values);
   const put = (patch: Values) => void save(patch, S.sToastAuto);
   const auto = useAutoRun(host, (on) => save({ 'queue.agent.auto': on ? 'true' : 'false' }, S.sToastAuto));
@@ -78,7 +78,7 @@ export function SweepCard({ host, values, save }: { host: QueueHost; values: Val
         {!open && <span className="rx-m" data-testid="limits-summary">{summary}</span>}
       </div>
       {open && (
-        <div id="rx-limits" role="group" aria-label={S.sLimits}>
+        <div id="rx-limits" className="rx-kids" role="group" aria-label={S.sLimits}>
           <LimitRow label={S.sMaxSessions} info={S.sMaxSessionsInfo} min={1} max={10} customMax={16} value={lim.sessions} warnAbove={5} warn={t('sManagerWarn', { n: lim.sessions })} onSave={(n) => put({ 'queue.agent.maxSessions': String(n) })} />
           <LimitRow label={S.sMaxServers} info={S.sMaxServersInfo} min={0} max={8} customMax={16} value={lim.servers} onSave={(n) => put({ 'queue.agent.maxServers': String(n) })} />
           <LimitRow label={S.sCpuLimit} info={S.sCpuInfo} min={10} max={100} step={5} unit="%" value={lim.cpu[0]} onSave={(n) => put({ 'queue.agent.cpu': withHigh(lim.cpu, n) })} />
@@ -87,6 +87,7 @@ export function SweepCard({ host, values, save }: { host: QueueHost; values: Val
           <LimitRow label={S.sStopAfter} info={S.sStopAfterInfo} min={1} max={10} value={lim.stopAfter} onSave={(n) => put({ 'queue.agent.stopAfter': String(n) })} />
         </div>
       )}
+      {children}
       {auto.sheet}
     </section>
   );

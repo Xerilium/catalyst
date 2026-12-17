@@ -25,7 +25,9 @@ const mgr = (over: Partial<ManagerView> = {}): ManagerView => ({ status: 'not-fo
 
 beforeEach(() => localStorage.clear());
 
-const group = (repo: string) => screen.findByRole('group', { name: repo });
+/** Opens the folded Commands block of the Sweep section, then finds a repo block. */
+const openCommands = async () => { const b = await screen.findByRole('button', { name: 'Show commands for other repos' }); await userEvent.click(b); };
+const group = async (repo: string) => { await openCommands(); return screen.findByRole('group', { name: repo }); };
 const cmd = (repo: string, step: string) => screen.getByRole('combobox', { name: `${step}, ${repo}` });
 
 describe('commands for other repos', () => {
@@ -46,8 +48,27 @@ describe('commands for other repos', () => {
     expect(screen.getByText(/\{pr\} for the PR number/)).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/settings.commands.repos */
+  it('folds the commands inside the Sweep card, shows the repo count, and nests the open repos like a collection', async () => {
+    const user = userEvent.setup();
+    await show(rig(START, { catalyst: async () => cat() }));
+    await waitFor(() => expect(screen.getByTestId('commands-summary')).toHaveTextContent('1 repo'));
+    expect(screen.queryByRole('group', { name: 'acme/web' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show commands for other repos' }).closest('section')).toHaveAttribute('aria-label', 'Sweep and auto-run');
+    await user.click(screen.getByRole('button', { name: 'Show commands for other repos' }));
+    expect(screen.getByRole('group', { name: 'Commands for other repos' })).toHaveClass('rx-kids');
+    expect(screen.queryByTestId('commands-summary')).toBeNull();
+  });
+  /** @req FR:reactor/sweep-driver/settings.card.fold */
+  it('nests the open limits in the same block as the repos of a collection', async () => {
+    await show(rig(START, { catalyst: async () => cat() }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Show limits' }));
+    expect(screen.getByRole('group', { name: 'Limits' })).toHaveClass('rx-kids');
+  });
+  /** @req FR:reactor/board-page/settings.commands.repos */
   it('gives no row to a repo that the board leaves out', async () => {
     await show(rig({ ...START, 'queue.exclude-repos': 'acme/web' }, { catalyst: async () => cat() }));
+    await waitFor(() => expect(screen.getByTestId('commands-summary')).toHaveTextContent('No other repos'));
+    await openCommands();
     expect(await screen.findByText('Every repo in your collections uses Catalyst, so no command is needed.')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'acme/web' })).toBeNull();
   });
@@ -81,6 +102,7 @@ describe('commands for other repos', () => {
   /** @req FR:reactor/board-page/settings.commands.none */
   it('says so with no table when every repo is a Catalyst repo', async () => {
     await show(rig(START, { catalyst: async () => cat({ repos: { 'acme/app': { catalyst: true, version: '0.4.2' } } }) }));
+    await openCommands();
     expect(await screen.findByText('Every repo in your collections uses Catalyst, so no command is needed.')).toBeInTheDocument();
     expect(screen.queryAllByRole('group').filter((g) => /acme\//.test(g.getAttribute('aria-label') ?? ''))).toHaveLength(0);
   });
@@ -228,7 +250,9 @@ describe('Sweep manager', () => {
     expect(screen.getByText('Running')).toBeInTheDocument();
     expect(screen.getByText('Session abcdef12')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 3, name: 'Sweep and auto-run' }).compareDocumentPosition(screen.getByRole('heading', { level: 3, name: 'Commands for other repos' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The commands are a folded block of the Sweep card, below the manager and the switch, and no section of their own.
+    expect(screen.queryByRole('heading', { level: 3, name: 'Commands for other repos' })).toBeNull();
+    expect(screen.getByText('Sweep Manager v7').compareDocumentPosition(screen.getByText('Commands for other repos'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.queryByText(/never starts/)).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.manager.start */
