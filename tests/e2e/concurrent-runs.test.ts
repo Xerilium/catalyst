@@ -53,7 +53,7 @@ describe('Concurrent playbook runs', () => {
   });
 
   /**
-   * @req FR:playbook-definition/types.state.interface
+   * @req FR:playbook-definition/persistence.run-id
    * @req FR:playbook-definition/persistence.archive
    */
   it('should complete and archive every run when many start at once in one directory', async () => {

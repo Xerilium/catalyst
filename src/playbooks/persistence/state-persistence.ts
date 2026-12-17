@@ -11,7 +11,7 @@ import { atomicWrite } from './atomic-write';
  * @req FR:playbook-definition/persistence.archive
  * @req FR:playbook-definition/persistence.atomic-writes
  * @req FR:playbook-definition/persistence.class.methods
- * @req FR:playbook-definition/types.state.interface
+ * @req FR:playbook-definition/persistence.run-id
  * @req FR:playbook-definition/persistence.class.format
  * @req FR:playbook-definition/persistence.class.performance
  * @req FR:playbook-definition/persistence.class.error-handling
@@ -52,7 +52,7 @@ export class StatePersistence {
    * next millisecond. Hold the reservation for the life of the run, then call
    * {@link releaseRunId}.
    *
-   * @req FR:playbook-definition/types.state.interface
+   * @req FR:playbook-definition/persistence.run-id
    *
    * @param now - Time to derive the first candidate ID from (default: current time)
    * @returns Unique run identifier (format: YYYYMMDD-HHMMSS-nnn)

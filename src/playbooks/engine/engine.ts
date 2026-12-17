@@ -729,7 +729,7 @@ export class Engine implements StepExecutor {
     options: ExecutionOptions,
     callStack: string[]
   ): Promise<ExecutionResult> {
-    // @req FR:playbook-definition/types.state.interface
+    // @req FR:playbook-definition/persistence.run-id
     // Reserve the run ID so concurrent processes sharing .xe/runs never get the same one
     const runId = await this.statePersistence.reserveRunId();
     try {

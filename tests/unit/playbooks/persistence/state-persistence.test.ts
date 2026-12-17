@@ -570,7 +570,7 @@ describe('StatePersistence', () => {
   });
   describe('reserveRunId()', () => {
     /**
-     * @req FR:playbook-definition/types.state.interface
+     * @req FR:playbook-definition/persistence.run-id
      */
     it('should hand out distinct run IDs to concurrent callers in the same millisecond', async () => {
       const now = new Date(2026, 11, 17, 9, 52, 59, 69);
@@ -587,7 +587,7 @@ describe('StatePersistence', () => {
     });
 
     /**
-     * @req FR:playbook-definition/types.state.interface
+     * @req FR:playbook-definition/persistence.run-id
      */
     it('should keep the date part valid when the millisecond bump rolls past 999', async () => {
       const now = new Date(2026, 11, 31, 23, 59, 59, 999);
@@ -599,7 +599,7 @@ describe('StatePersistence', () => {
     });
 
     /**
-     * @req FR:playbook-definition/types.state.interface
+     * @req FR:playbook-definition/persistence.run-id
      */
     it('should let a released run ID be reserved again', async () => {
       const now = new Date(2026, 11, 17, 9, 52, 59, 69);
