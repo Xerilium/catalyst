@@ -49,6 +49,7 @@ export const EN = {
   sAddSourceLabel: 'Search GitHub, or type an owner or owner/repo',
   sAddOwnerHint: 'owner',
   sToastAddSource: 'Added {{src}}.',
+  sToastCommand: 'Saved the command for {{name}}.',
   sToastMoveSource: 'Moved {{src}} to {{collection}}.',
   sRepoName: 'Name of {{repo}}',
   sRepoRename: 'Rename {{repo}}',
@@ -174,7 +175,6 @@ export const EN = {
   railSelectAll: 'Select all',
   railSelectNone: 'Select none',
   searchClear: 'Clear search',
-  running: 'Running…',
   refreshTip: 'Refresh from GitHub · updated {{age}} ago ({{time}})',
   staleAge: 'Updated {{age}} ago',
   activeFilters: 'Active filters',
@@ -207,13 +207,9 @@ export const EN = {
   prOne: '{{n}} PR',
   prMany: '{{n}} PRs',
   unread: '{{prs}} could not be read.',
-  run: 'Run',
-  runCount: 'Run {{n}}',
-  runTip: 'Run {{n}} marked actions',
   search: 'Search PRs',
   searchLabel: 'Search PRs',
-  snoozed: '{{n}} snoozed till Monday',
-  shownLine: '{{n}} of {{all}} open{{snoozed}}',
+  shownLine: '{{n}} of {{all}} open',
   shown: '{{n}} of {{all}} open PRs shown',
   asOf: 'As of {{time}} ({{age}})',
   latest: 'Latest',
@@ -270,16 +266,19 @@ export const EN = {
   noServer: 'No server running',
   save: 'Save',
   cancel: 'Cancel',
-  runConfirm: 'These need your go before they run: {{keys}}.',
-  runGo: 'Run them',
-  runFailed: '{{n}} failed to run.',
   bannerMore: '+{{n}} more · details',
   bannerDetails: 'details',
   bannerAffected: 'Affected:',
   bannerLabel: 'Banners',
-  markLine: 'Marked {{icon}} {{action}} on {{repo}} #{{n}}{{until}}.',
-  markUntil: ' until Monday',
   undo: 'Undo',
+  actBusy: 'Working…',
+  approveDialog: 'Approve this PR?',
+  approveDetail: 'This submits your approving review on {{repo}} #{{n}}: {{title}}',
+  approveGo: 'Approve',
+  approveCancel: 'Cancel',
+  commentSaved: 'Saved a comment on {{repo}} #{{n}}.',
+  snoozedUntil: 'Snoozed until {{date}}',
+  snoozedSome: 'Snoozed',
   latestNone: 'Repos without one: no-milestone PRs',
   keysTitle: 'Keyboard shortcuts',
   keysClose: 'Close',
@@ -295,8 +294,6 @@ export const EN = {
   keyPane: 'Toggle the pane',
   keySwitch: 'Switch board and pane',
   keyHelp: 'This sheet',
-  runDialog: 'Run these actions?',
-  runCancel: 'Cancel',
   retryNow: 'Retry',
   paneLabel: 'PR pane',
   paneBack: 'Back',
@@ -362,6 +359,7 @@ export const EN = {
   act_blocker: 'Release: Blocker',
   act_priority: 'Release: Priority',
   act_stretch: 'Release: Stretch',
+  act_remove: '✖ Remove {{name}}',
   act_comment: 'Comment…',
   act_editComment: 'Edit comment',
   group_pending: '⏳ Pending AI action',
@@ -379,7 +377,9 @@ export const EN = {
   'group_grp-autopilot': '🤖 Autopilot',
   'group_sweep-active': 'Sweep in progress',
   group_sweep: 'Pending sweep',
-  group_paused: '⏸️ Paused',
+  'group_grp-paused': '⏸️ Paused',
+  group_paused: 'Paused by label',
+  group_snoozed: 'Snoozed',
   'group_grp-waiting': '⌛ Waiting on others',
   group_waiting: 'Pending merge',
   group_changes: 'Pending changes',
@@ -389,6 +389,12 @@ export const EN = {
   sLayoutHint: 'Layered nests sub-groups under their parent.',
   sLayoutLayered: 'Layered',
   sLayoutFlat: 'Flat',
+  sCommands: 'Agent commands',
+  sCommandsHint: 'What an agent runs for Review and Sweep. {pr} stands for the PR number and {repo} for owner/repo. Separate steps with a semicolon. Empty uses the default.',
+  sCmdReviewCatalyst: 'Review, Catalyst repo',
+  sCmdSweepCatalyst: 'Sweep, Catalyst repo',
+  sCmdReviewOther: 'Review, other repo',
+  sCmdSweepOther: 'Sweep, other repo',
 } as const;
 
 type Key = keyof typeof EN;
@@ -459,14 +465,20 @@ export function sinceText(ms: number): string {
   if (m < 1440) return t('agoH', { n: Math.round(m / 60) });
   return t('agoD', { n: Math.round(m / 1440) });
 }
-export const snoozedText = (n: number) => t('snoozed', { n });
+/**
+ * The title of the Snoozed group: the soonest end of its rows, as `Snoozed until Dec 14`.
+ * @req FR:reactor/board-page/open.groups.snoozed
+ */
+export function snoozedTitle(ends: (string | undefined)[]): string {
+  const at = ends.map((e) => Date.parse(e ?? '')).filter((x) => x > 0).sort((a, b) => a - b)[0];
+  return at === undefined ? S.snoozedSome : t('snoozedUntil', { date: new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) });
+}
 
 /**
- * `n of N open PRs shown.`, with the snoozed count before the period.
+ * `n of N open PRs shown.`
  * @req FR:reactor/board-page/open.shown
- * @req FR:reactor/board-page/open.shown.snoozed
  */
-export const shownText = (n: number, all: number, snoozed = 0) => t('shownLine', { n, all, snoozed: snoozed > 0 ? ` · ${snoozedText(snoozed)}` : '' });
+export const shownText = (n: number, all: number) => t('shownLine', { n, all });
 
 /**
  * `Mmm d hh:mm` for an ISO time; any other text stays as the report wrote it.

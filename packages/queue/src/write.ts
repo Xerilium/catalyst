@@ -1,0 +1,165 @@
+/**
+ * The only GitHub writes the host makes: an approving review, and one label added or removed.
+ * No other endpoint is reachable from here, and the token never leaves this module.
+ */
+import type { Fetch } from './github';
+import type { FlagKind } from './schema';
+
+/** A refusal with a status and a message that is safe to show. */
+export class WriteError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+/** The label of each kind: id, `Key: Value` name, simple name. Keep in sync with FR:repo-labels/catalog. */
+const CATALOG: Record<FlagKind | 'autopilot', [string, string, string]> = {
+  live: ['needs-live-test', 'Needs: Live test 🔬', 'needs live test'],
+  blocker: ['release-blocker', 'Release: Blocker ⛔', 'release blocker'],
+  priority: ['release-priority', 'Release: Priority ⭐', 'release priority'],
+  stretch: ['release-stretch', 'Release: Stretch 🍒', 'release stretch'],
+  autopilot: ['autopilot', 'Status: 🤖 Autopilot', 'autopilot'],
+};
+
+/** The `labels` block of `.xe/config/catalyst.json`. */
+export interface LabelConfig { style?: string; names?: Record<string, string> }
+/** What the host knows of a repo: whether it is a Catalyst repo, and how it names labels. */
+export interface RepoInfo { catalyst: boolean; labels: LabelConfig }
+export type RepoClass = 'catalyst' | 'other';
+
+/**
+ * The names a repo may use for a label, best first: its own name, then the other style's name.
+ * @req FR:reactor/actions/label.name
+ */
+export function labelNames(kind: FlagKind | 'autopilot', cfg: LabelConfig): string[] {
+  const [id, kv, simple] = CATALOG[kind];
+  const first = cfg.names?.[id] || (cfg.style === 'simple' ? simple : kv);
+  return [...new Set([first, cfg.style === 'simple' ? kv : simple])];
+}
+
+/** @req FR:reactor/actions/dispatch.command.catalyst */
+export const repoClassOf = (info: RepoInfo): RepoClass => (info.catalyst ? 'catalyst' : 'other');
+
+/** The command of each kind and class when the owner sets none. Steps run in order, split by `;`. */
+const COMMANDS: Record<'review' | 'sweep', Record<RepoClass, string>> = {
+  review: { catalyst: '/catalyst:pr-review {pr}', other: '/pr-review {pr}' },
+  sweep: { catalyst: '/catalyst:pr-sweep {pr}', other: '/pr-update {pr}; /pr-review {pr}' },
+};
+/** The setting key of a command. @req FR:reactor/actions/dispatch.command.setting */
+export const commandKey = (kind: 'review' | 'sweep', cls: RepoClass): string => `queue.cmd.${kind}.${cls}`;
+/** The default of a command, for the Settings hint. */
+export const defaultCommand = (kind: 'review' | 'sweep', cls: RepoClass): string => COMMANDS[kind][cls];
+
+/**
+ * The command to run for a PR: the owner's setting for the class and kind, else the default.
+ * @req FR:reactor/actions/dispatch.command
+ * @req FR:reactor/actions/dispatch.command.catalyst
+ * @req FR:reactor/actions/dispatch.command.other
+ * @req FR:reactor/actions/dispatch.command.setting
+ */
+export function commandFor(kind: 'review' | 'sweep', cls: RepoClass, repo: string, pr: number, settings: Record<string, string>): string {
+  const own = settings[commandKey(kind, cls)]?.trim();
+  return (own || COMMANDS[kind][cls]).replaceAll('{pr}', String(pr)).replaceAll('{repo}', repo);
+}
+
+export interface WriterOptions {
+  /** How long a repo's config is kept; five minutes by default. */
+  ttlMs?: number;
+  now?: () => number;
+  /** Called after each write, with no token in it. @req FR:reactor/queue-feed/private.write.audit */
+  audit?: (e: { repo: string; number: number; step: string }) => void;
+}
+
+const API = 'https://api.github.com';
+const enc = encodeURIComponent;
+
+/**
+ * @req FR:reactor/actions/approve.review
+ * @req FR:reactor/actions/approve.nomerge
+ * @req FR:reactor/actions/label.toggle
+ * @req FR:reactor/actions/label.toggle.idempotent
+ * @req FR:reactor/actions/label.name.missing
+ * @req FR:reactor/queue-feed/private.write.allow
+ */
+export class GitHubWriter {
+  private readonly info = new Map<string, { at: number; info: RepoInfo }>();
+  private readonly ttl: number;
+  private readonly now: () => number;
+  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly opts: WriterOptions = {}) {
+    this.ttl = opts.ttlMs ?? 5 * 60_000;
+    this.now = opts.now ?? Date.now;
+  }
+
+  /** One request. The message of a refusal is GitHub's own, never a header. */
+  private async call(method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+    const res = await this.fetchFn(`${API}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-reactor', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const json = await res.json().catch(() => ({}));
+    return { status: res.status, json: res.ok ? json : refuse(res.status, json) };
+  }
+
+  /** Whether the repo has a Catalyst config, and how it names labels. @req FR:reactor/actions/dispatch.command.catalyst */
+  async repoInfo(repo: string): Promise<RepoInfo> {
+    const hit = this.info.get(repo.toLowerCase());
+    if (hit && this.now() - hit.at < this.ttl) return hit.info;
+    let info: RepoInfo = { catalyst: false, labels: {} };
+    let sure = true;
+    try {
+      const r = await this.fetchFn(`${API}/repos/${repo}/contents/.xe/config/catalyst.json`, { method: 'GET', headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-reactor' } });
+      if (!r.ok && r.status !== 404) sure = false;
+      if (r.ok) {
+        info = { catalyst: true, labels: {} };
+        try {
+          const c = ((await r.json()) as { content?: string }).content ?? '';
+          const labels = (JSON.parse(Buffer.from(c, 'base64').toString('utf8')) as { labels?: LabelConfig }).labels;
+          if (labels && typeof labels === 'object') info.labels = { ...(typeof labels.style === 'string' ? { style: labels.style } : {}), ...(labels.names && typeof labels.names === 'object' ? { names: labels.names } : {}) };
+        } catch { /* an unreadable config keeps the standard names */ }
+      }
+    } catch { sure = false; /* an unreachable config keeps the standard names for now */ }
+    // Only a plain yes or no is kept; a failure is asked again.
+    if (sure) this.info.set(repo.toLowerCase(), { at: this.now(), info });
+    return info;
+  }
+
+  /** Submits an approving review. */
+  async approve(repo: string, n: number): Promise<void> {
+    await this.call('POST', `/repos/${repo}/pulls/${n}/reviews`, { event: 'APPROVE' });
+    this.opts.audit?.({ repo, number: n, step: 'approve' });
+  }
+
+  /**
+   * Adds or removes the label of a kind. Without `op`, the PR's own labels decide.
+   * `name` replaces the repo's name for the label, such as the policy's Autopilot label.
+   */
+  async setLabel(repo: string, n: number, kind: FlagKind | 'autopilot', op?: 'add' | 'remove', name?: string): Promise<{ label: string; added: boolean }> {
+    const names = name ? [name] : labelNames(kind, (await this.repoInfo(repo)).labels);
+    const on = ((await this.call('GET', `/repos/${repo}/issues/${n}/labels?per_page=100`)).json as { name: string }[]).map((l) => l.name);
+    const held = on.find((l) => names.some((x) => x.toLowerCase() === l.toLowerCase()));
+    if (held && op !== 'add' ) {
+      try { await this.call('DELETE', `/repos/${repo}/issues/${n}/labels/${enc(held)}`); } catch (e) { if (!(e instanceof WriteError && e.status === 404)) throw e; return { label: held, added: false }; }
+      this.opts.audit?.({ repo, number: n, step: `remove label ${held}` });
+      return { label: held, added: false };
+    }
+    if (held) return { label: held, added: true };
+    if (op === 'remove') return { label: names[0]!, added: false };
+    // Never create a label: a repo without it gets a plain message.
+    for (const x of names) {
+      try {
+        const found = (await this.call('GET', `/repos/${repo}/labels/${enc(x)}`)).json as { name?: string };
+        const label = found.name || x;
+        await this.call('POST', `/repos/${repo}/issues/${n}/labels`, { labels: [label] });
+        this.opts.audit?.({ repo, number: n, step: `add label ${label}` });
+        return { label, added: true };
+      } catch (e) { if (!(e instanceof WriteError && e.status === 404)) throw e; }
+    }
+    throw new WriteError(404, `${repo} has no label "${names[0]}". Add the label to the repo first.`);
+  }
+}
+
+/** Throws the plain reason for a refused request. */
+function refuse(status: number, json: unknown): never {
+  const said = typeof (json as { message?: unknown })?.message === 'string' ? String((json as { message: string }).message).slice(0, 200) : '';
+  const plain: Record<number, string> = { 401: 'GitHub did not accept the sign-in. Check the account in Settings.', 403: 'GitHub says this sign-in cannot do that here.', 404: 'GitHub cannot find that.' };
+  throw new WriteError(status, (status === 422 || status === 403) && said ? said : plain[status] ?? `GitHub request failed (${status}).`);
+}

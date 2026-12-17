@@ -25,7 +25,7 @@ const board = list([
   mk(6, 'autopilot', {}, { xeLines: 6, lines: 99 }),
   mk(7, 'sweep', {}, { updatedAt: new Date(NOW - 9 * 3600_000).toISOString() }),
   mk(8, 'paused', { collection: 'Other', repo: 'acme/spec' }, { lines: 0 }),
-], { snoozed: 3 });
+]);
 
 function host(l: QueueList | Error = golden, over: Partial<QueueHost> = {}) {
   let change: (() => void) | undefined;
@@ -55,17 +55,15 @@ describe('board', () => {
    * @req FR:reactor/board-page/open.brand
    * @req FR:reactor/board-page/open.brand.window
    * @req FR:reactor/board-page/state.age
-   * @req FR:reactor/board-page/open.groups.snoozed
    * @req FR:reactor/board-page/open.shown
    * @req FR:reactor/board-page/open.shown.total
    * @req FR:reactor/board-page/open.shown.count
-   * @req FR:reactor/board-page/open.shown.snoozed
    */
   it('shows the heading with no count, the Needs me count in the window title, the shown line, and the age', async () => {
     await show();
     await waitFor(() => expect(document.title).toBe('Reactor (6 need you)'));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Reactor$/);
-    expect(screen.getByText('8 of 11 open · 3 snoozed till Monday')).toBeInTheDocument();
+    expect(screen.getByText('8 of 8 open')).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/open.groups
   // @req FR:reactor/board-page/keep.defaults
@@ -185,7 +183,7 @@ describe('board', () => {
   it('shows a parent with the rolled-up count over its sub-groups, and a lone group on one level', async () => {
     const user = userEvent.setup();
     const saves: PageState[] = [];
-    const hh = host(list([mk(1, 'waiting'), mk(2, 'changes'), mk(3, 'waiting-draft'), mk(4, 'paused')]), { state: vi.fn(async (next?: PageState) => { if (next) { saves.push(structuredClone(next)); return next; } return {}; }) });
+    const hh = host(list([mk(1, 'waiting'), mk(2, 'changes'), mk(3, 'waiting-draft'), mk(4, 'fit')]), { state: vi.fn(async (next?: PageState) => { if (next) { saves.push(structuredClone(next)); return next; } return {}; }) });
     await show(hh);
     const head = screen.getByRole('button', { name: /Waiting on others/ });
     expect(head).toHaveTextContent('⌛ Waiting on others3');
@@ -223,9 +221,9 @@ describe('board', () => {
   // @req FR:reactor/board-page/open.groups.flat
   // @req FR:reactor/board-page/open.groups.layout
   it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {
-    const rows = list([mk(1, 'autopilot-draft'), mk(2, 'sweep-active'), mk(3, 'paused')]);
+    const rows = list([mk(1, 'autopilot-draft'), mk(2, 'sweep-active'), mk(3, 'fit')]);
     await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'sweep-active': true } }) }));
-    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: Sweep in progress1', '⏸️ Paused1']);
+    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: Sweep in progress1', '❓ Does not fit a group1']);
     expect(document.querySelectorAll('section[data-parent], section[data-sub]')).toHaveLength(0);
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
   });
@@ -413,19 +411,24 @@ describe('actions', () => {
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      '✅ DoneDone: I did it, refresh the row', '🔍 ReviewReview: I wait for your AI review', '💤 SnoozeSnooze: hide until Monday', '👍 ApproveApprove: you approve for me', '🤖 AutopilotAutopilot: label it, then sweep',
-      '🧹 SweepSweep: run pr-sweep', '🔬 Live testNeeds live test: move to group 4', '🔄 RefreshRefresh: this row is stale, re-verify it live', '🪄 AssistAssist: do whatever my action needs, or have a subagent do it', '💬 Comment…c',
+      '✅ DoneDone: I did it, refresh the row', '🔍 ReviewReview: ask an agent to review it', '💤 SnoozeSnooze: pause until Monday', '👍 ApproveApprove: submit my approval', '🤖 AutopilotAutopilot: add the label, then ask for a sweep',
+      '🧹 SweepSweep: ask an agent to sweep it', '🔬 Live testNeeds live test: add or remove the label', '🔄 RefreshRefresh: read this PR again now', '⛔ Release: BlockerRelease blocker: add or remove the label',
+      '⭐ Release: PriorityRelease priority: add or remove the label', '🍒 Release: StretchRelease stretch: add or remove the label', '🪄 AssistAssist: ask an agent to move it forward', '💬 Comment…c',
     ]);
     await user.keyboard('{Escape}');
     expect((await menu(user, 2)).map((o) => o.textContent).join('|')).not.toContain('Autopilot');
   });
   // @req FR:reactor/board-page/act.select.release
-  it('offers the release actions in a release repo only', async () => {
+  // @req FR:reactor/board-page/act.now.flag
+  it('offers the release actions in every repo, and Remove in place of the flag a PR has', async () => {
     const user = userEvent.setup();
-    await show(withActions(saved(), { releaseRepos: () => ['acme/app'] }));
-    expect((await menu(user, 1)).map((o) => o.textContent).join('|')).toMatch(/⛔ Release: Blocker.*⭐ Release: Priority.*🍒 Release: Stretch/);
+    const flagged = list([mk(1, 'approval', {}, { flags: ['blocker'] }), mk(2, 'approval', { repo: 'acme/other' })]);
+    await show(host(flagged, { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
+    const one = (await menu(user, 1)).map((o) => o.textContent).join('|');
+    expect(one).toContain('✖ Remove ⛔ Release: Blocker');
+    expect(one).toContain('⭐ Release: Priority');
     await user.keyboard('{Escape}');
-    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).not.toContain('Release');
+    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).toMatch(/⛔ Release: Blocker.*⭐ Release: Priority.*🍒 Release: Stretch/);
   });
   /**
    * @req FR:reactor/board-page/act.select
@@ -444,9 +447,8 @@ describe('actions', () => {
     expect(trigger(1)).toHaveAttribute('title', 'Action for the AI: Done, Review, Snooze, Approve, Autopilot, Sweep, Comment');
     await choose(user, 1, /^🔍 Review/);
     expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'review' });
-    expect(trigger(1)).toHaveTextContent('🔍');
-    await choose(user, 1, /^✖ Clear 🔍/);
-    expect(hh.h.setAction).toHaveBeenLastCalledWith('acme/app#1', null);
+    await choose(user, 2, /^✖ Clear 🧹/);
+    expect(hh.h.setAction).toHaveBeenLastCalledWith('acme/focus#2', null);
   });
   /**
    * @req FR:reactor/board-page/act.comment
@@ -488,35 +490,68 @@ describe('actions', () => {
     expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', null);
     expect(rowOf(1)).not.toHaveTextContent('Saved note');
   });
-  // @req FR:reactor/board-page/act.run
-  it('asks the host to run every saved action, with the Run button only when one is saved', async () => {
+  // @req FR:reactor/board-page/act.now
+  // @req FR:reactor/board-page/act.mark.text
+  // @req FR:reactor/board-page/act.mark.undo
+  it('sends the action at once, says what the host did, and undoes a label', async () => {
     const user = userEvent.setup();
-    const hh = await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })));
-    await user.click(screen.getByRole('button', { name: /^Run 1/ }));
-    expect(hh.h.act).toHaveBeenCalledWith({ type: 'run' });
+    const setAction = vi.fn(async (_k: string, a: { kind: string } | null) => (a ? { key: 'acme/app#1', kind: a.kind, label: 'Release: Stretch 🍒', added: true, message: 'Added Release: Stretch 🍒 to acme/app #1.' } : undefined)) as never;
+    const hh = await show(withActions(saved(), { setAction }));
+    expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
+    await choose(user, 1, /^🍒 Release: Stretch/);
+    expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'stretch', op: 'add' });
+    expect(await screen.findByText(/Added Release: Stretch 🍒 to acme\/app #1\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(hh.h.setAction).toHaveBeenLastCalledWith('acme/app#1', { kind: 'stretch', op: 'remove' }));
   });
-  // @req FR:reactor/board-page/act.run.confirm
-  it('lists the actions that need a go, and runs them only after the owner confirms', async () => {
-    const user = userEvent.setup();
-    const hh = host(rows, { actions: vi.fn(async () => saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })), setAction: vi.fn(), setComment: vi.fn() });
-    vi.mocked(hh.h.act).mockRejectedValueOnce(Object.assign(new Error('Confirm these before they run.'), { pending: ['acme/app#1', 'acme/app#2'] }));
-    await show(hh);
-    await user.click(screen.getByRole('button', { name: /^Run 1/ }));
-    expect(await screen.findByRole('alertdialog')).toHaveTextContent(/acme\/app#1, acme\/app#2/);
-    expect(hh.h.act).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('button', { name: 'Run them' }));
-    expect(hh.h.act).toHaveBeenLastCalledWith({ type: 'run', confirm: ['acme/app#1', 'acme/app#2'] });
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-  });
-  // @req FR:reactor/board-page/act.run.report
+  // @req FR:reactor/board-page/act.now.error
   // @req FR:reactor/board-page/details.content
-  it('shows the failure of a saved action beside its row, and the failed count', async () => {
+  it('shows the host\'s message in an alert when an action fails, and the failure beside the row', async () => {
     const user = userEvent.setup();
-    await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x', error: 'No checkout at ~/dev/app.' }] })));
-    await waitFor(() => expect(screen.getByText('1 failed to run.')).toBeInTheDocument());
+    const setAction = vi.fn(async () => { throw new Error('acme/app has no label "Release: Blocker ⛔". Add the label to the repo first.'); }) as never;
+    await show(withActions(saved(), { setAction }));
+    await choose(user, 1, /^⛔ Release: Blocker/);
+    expect(await screen.findByRole('alert')).toHaveTextContent('has no label');
     expect(within(rowOf(1)).getByText('Failed', { selector: '.rx-tag' })).toBeInTheDocument();
     await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
-    expect(rowOf(1)).toHaveTextContent('No checkout at ~/dev/app.');
+    expect(rowOf(1)).toHaveTextContent('has no label');
+  });
+  // @req FR:reactor/board-page/act.now.approve
+  it('asks the owner to confirm before it sends Approve', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.fn(async () => false);
+    const hh = await show(withActions(saved(), { confirm }));
+    await choose(user, 1, /^👍 Approve/);
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Approve this PR?', confirm: 'Approve' }));
+    expect(hh.h.setAction).not.toHaveBeenCalled();
+    confirm.mockResolvedValueOnce(true);
+    await choose(user, 1, /^👍 Approve/);
+    expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'approve' });
+  });
+  // @req FR:reactor/board-page/act.now.busy
+  it('shows the row as working and sends no second action until the host answers', async () => {
+    const user = userEvent.setup();
+    let free!: () => void;
+    const setAction = vi.fn(() => new Promise<undefined>((ok) => { free = () => ok(undefined); })) as never;
+    const hh = await show(withActions(saved(), { setAction }));
+    await choose(user, 1, /^🍒 Release: Stretch/);
+    const trigger = within(rowOf(1)).getByRole('button', { name: 'Working…' });
+    expect(trigger).toHaveAttribute('aria-busy', 'true');
+    await user.click(trigger);
+    free();
+    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action for the AI' })).not.toHaveAttribute('aria-busy'));
+    expect(hh.h.setAction).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/board-page/open.groups.snoozed
+  // @req FR:reactor/board-page/act.mark.group
+  it('moves a snoozed row to Snoozed under Paused, titled by its end', async () => {
+    const user = userEvent.setup();
+    const hh = await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'snooze', at: 'x', until: '2026-12-14T08:00:00Z' }] }), { state: vi.fn(async (n?: PageState) => n ?? { open: { 'grp-paused': true, snoozed: true, approval: true } }) }));
+    expect(await screen.findByRole('button', { name: /Snoozed until Dec 1[34]/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^⏸️ Paused/ })).toHaveTextContent('1');
+    expect(within(document.querySelector('section[data-group-id="snoozed"]') as HTMLElement).getByRole('link', { name: '1' })).toBeInTheDocument();
+    expect(hh.h.setAction).not.toHaveBeenCalled();
+    expect(user).toBeTruthy();
   });
   // @req FR:reactor/board-page/act.select.clear
   it('shows Clear with the emoji of the set action as the first option, and none while no action is set', async () => {
@@ -556,7 +591,7 @@ describe('actions', () => {
 });
 
 describe('keep', () => {
-  const rows = list([mk(1, 'approval', {}, { why: 'Why text' }), mk(2, 'paused', {}, { lines: 1 })]);
+  const rows = list([mk(1, 'approval', {}, { why: 'Why text' }), mk(2, 'fit', {}, { lines: 1 })]);
   const stateHost = (s: PageState) => {
     const saves: PageState[] = [];
     const state = vi.fn(async (next?: PageState) => { if (next) { saves.push(next); return next; } return s; });
@@ -567,18 +602,18 @@ describe('keep', () => {
     const user = userEvent.setup();
     const hh = stateHost({});
     await show(hh);
-    await user.click(screen.getByRole('button', { name: /Paused/ }));
+    await user.click(screen.getByRole('button', { name: /Does not fit/ }));
     await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
     await user.click(screen.getByRole('button', { name: /^Core \d/ }));
     const last = hh.saves.at(-1)!;
-    expect(last.open?.paused).toBe(true);
+    expect(last.open?.fit).toBe(true);
     expect(last.details).toEqual({ 'acme/app#1': true });
     expect(last.repos).toEqual(['acme/app']);
     expect(last.milestones).toEqual([]);
   });
   // @req FR:reactor/board-page/keep.restore
   it('restores the saved state on start, and saves nothing for the restore', async () => {
-    const hh = stateHost({ open: { approval: false, paused: true }, details: { 'acme/app#1': true }, repos: ['acme/app'] });
+    const hh = stateHost({ open: { approval: false, fit: true }, details: { 'acme/app#1': true }, repos: ['acme/app'] });
     await show(hh);
     expect(screen.queryByRole('link', { name: '1' })).toBeNull();
     expect(screen.getByRole('link', { name: '2' })).toBeInTheDocument();

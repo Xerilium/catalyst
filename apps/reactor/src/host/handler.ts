@@ -1,8 +1,8 @@
 /**
- * The host routes. Read-only toward GitHub: no route writes, and no response carries a credential.
+ * The host routes. A route writes to GitHub only for an owner action (an approval or a label), through one module, and no response carries a credential.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { ActionError, isAuto, readState, writeAtomic, type Actions } from './actions';
+import { ActionError, readState, writeAtomic, type Actions } from './actions';
 import { bannersFile, readBanners } from './banners';
 import type { AccountApi } from './account';
 import type { PolicyApi } from './policy';
@@ -65,20 +65,17 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/fresh.error
  * @req FR:reactor/queue-feed/private.write
  * @req FR:reactor/app/host.focus.@http
- * @req FR:reactor/app/host.release.@http
  * @req FR:reactor/actions/set.@http
  * @req FR:reactor/actions/set.@http.list
  * @req FR:reactor/actions/set.@http.put
  * @req FR:reactor/actions/set.@http.clear
  * @req FR:reactor/actions/comment.input
  * @req FR:reactor/actions/comment.@http
- * @req FR:reactor/actions/run.@http
  * @req FR:reactor/queue-feed/fresh.@http.state
  * @req FR:reactor/queue-feed/fresh.@http.state.store
  * @req FR:reactor/queue-feed/banners
  * @req FR:reactor/queue-feed/banners.@http
  * @req FR:reactor/queue-feed/banners.store
- * @req FR:reactor/actions/run.auto
  * @req FR:reactor/queue-feed/edit.@http
  * @req FR:reactor/queue-feed/edit.@http.get
  * @req FR:reactor/queue-feed/edit.@http.put
@@ -152,11 +149,6 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     json(res, 200, actions?.focus() ?? []);
     return true;
   }
-  if (path === '/api/release') {
-    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-    json(res, 200, actions?.release() ?? []);
-    return true;
-  }
   const sub = path.match(/^\/api\/(actions|comments)\/(.+)$/);
   if ((sub || path === '/api/actions') && actions) {
     try {
@@ -165,28 +157,18 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
         json(res, 200, actions.get());
         return true;
       }
-      if (path === '/api/actions/run') {
-        if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-        const body = await readBody(req);
-        const c = (body as { confirm?: unknown } | undefined)?.confirm;
-        const result = await actions.run(Array.isArray(c) ? c.filter((k): k is string => typeof k === 'string') : []);
-        await store.rebuild();
-        json(res, 200, result);
-        return true;
-      }
       const key = prKey((sub?.[2] ?? '').split('/'));
       if (!sub || !key) { json(res, 404, { message: 'Not found.' }); return true; }
       const kind = sub[1];
       if (method === 'PUT') {
         const body = await readBody(req);
-        const saved = kind === 'actions' ? actions.setAction(key, body) : actions.setComment(key, body);
-        await store.rebuild();
-        // A saved action runs at once, but never one that needs the owner's go. The reply does not wait for the run. @req FR:reactor/actions/run.auto
-        if (kind === 'actions' && isAuto((saved as { kind: Parameters<typeof isAuto>[0] }).kind)) void actions.run([], key).catch(() => undefined).finally(() => store.rebuild());
-        json(res, 200, saved);
+        // An action acts before the host answers; the answer says what happened. @req FR:reactor/actions/set.result
+        const done = kind === 'actions' ? await actions.act(key, body) : actions.setComment(key, body);
+        await store.relist();
+        json(res, 200, done);
       } else if (method === 'DELETE') {
         if (kind === 'actions') actions.clearAction(key); else actions.clearComment(key);
-        await store.rebuild();
+        await store.relist();
         res.writeHead(204).end();
       } else json(res, 405, { message: 'Method not allowed.' });
     } catch (e) {

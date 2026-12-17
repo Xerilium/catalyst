@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupKey, inScope } from '../src/board';
+import { flagsOf, groupKey, inScope } from '../src/board';
 import { buildQueue } from '../src/queue';
 import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type RowDetail } from '../src/schema';
 import type { SavedActions } from '../src/schema';
@@ -124,10 +124,11 @@ describe('group tree', () => {
   // @req FR:reactor/queue/groups.tree
   // @req FR:reactor/queue/groups.tree.id
   it('fixes the parent of each leaf, so a row carries a leaf id and no parent', () => {
-    expect(GROUP_ORDER).toHaveLength(17);
-    expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(12);
+    expect(GROUP_ORDER).toHaveLength(18);
+    expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(14);
     for (const p of PARENT_ORDER) for (const g of GROUP_TREE[p]) expect(parentOf(g)).toBe(p);
-    expect(parentOf('paused')).toBeUndefined();
+    expect(parentOf('paused')).toBe('grp-paused');
+    expect(parentOf('snoozed')).toBe('grp-paused');
     const row = buildQueue([pr({ draft: true })], ctx(), none).rows[0]!;
     expect(row.group).toBe('autopilot-draft');
     expect(row).not.toHaveProperty('parent');
@@ -136,7 +137,7 @@ describe('group tree', () => {
   it('counts the review, decision, live, and Needs Autopilot leaves as Needs me, and no waiting leaf', () => {
     expect(NEEDS_ME_GROUPS.filter((g) => parentOf(g) === 'grp-needs-autopilot')).toHaveLength(4);
     for (const g of ['approval', 'review', 'decision', 'live'] as const) expect(isNeedsMe(g)).toBe(true);
-    for (const g of ['pending', 'unreviewed', 'sweep', 'sweep-active', 'paused', 'waiting', 'changes', 'waiting-draft', 'fit'] as const) expect(isNeedsMe(g)).toBe(false);
+    for (const g of ['pending', 'unreviewed', 'sweep', 'sweep-active', 'paused', 'snoozed', 'waiting', 'changes', 'waiting-draft', 'fit'] as const) expect(isNeedsMe(g)).toBe(false);
   });
   // @req FR:reactor/queue/groups.autopilot.draft
   it('puts the owner draft in Needs Autopilot, Draft', () => expect(groupOf(pr({ draft: true }))).toBe('autopilot-draft'));
@@ -205,16 +206,28 @@ describe('saved actions', () => {
     const rows = buildQueue([a, b], ctx(), { actions: [{ key: key(a), kind: 'done', at: '2026-11-12T11:00:00Z' }, { key: key(b), kind: 'done', at: '2026-11-12T09:00:00Z' }], comments: [] }).rows;
     expect(rows.map((r) => r.number)).toEqual([b.number, a.number]);
   });
-  // @req FR:reactor/board-page/open.groups.snoozed
-  it('leaves a snoozed PR out and counts it', () => {
+  // @req FR:reactor/queue/groups.snoozed
+  // @req FR:reactor/queue/groups.snoozed.until
+  // @req FR:reactor/actions/snooze.group
+  it('places a snoozed PR in Snoozed, with its end time', () => {
     const p = pr();
     const l = buildQueue([p], ctx(), { actions: [{ key: key(p), kind: 'snooze', at: '2026-11-12T09:00:00Z', until: '2026-11-16T00:00:00Z' }], comments: [] });
-    expect(l.rows).toEqual([]);
-    expect(l.snoozed).toBe(1);
+    expect(l.rows.map((r) => [r.group, r.detail?.snoozedUntil, r.detail?.needsMe])).toEqual([['snoozed', '2026-11-16T00:00:00Z', undefined]]);
+    expect(l.rows[0]?.detail?.pending).toBeUndefined();
   });
-  it('ignores an expired snooze', () => {
+  // @req FR:reactor/queue/groups.snoozed.expire
+  it('puts a PR back in its own group when the snooze ends', () => {
     const p = pr();
     expect(groupOf(p, ctx(), { actions: [{ key: key(p), kind: 'snooze', at: '2026-11-01T09:00:00Z', until: '2026-11-02T00:00:00Z' }], comments: [] })).toBe('autopilot');
+  });
+});
+
+// @req FR:reactor/queue/rows.fields.flags
+describe('flags', () => {
+  it('reads the flag of each label, by any naming style', () => {
+    const p = pr({ labels: ['Needs: Live test 🔬', 'release-blocker', 'Release: Priority ⭐', 'release stretch'] });
+    expect(flagsOf(p)).toEqual(['live', 'blocker', 'priority', 'stretch']);
+    expect(flagsOf(pr({ labels: ['bug'] }))).toBeUndefined();
   });
 });
 

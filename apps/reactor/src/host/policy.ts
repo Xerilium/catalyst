@@ -15,7 +15,7 @@ import type { Store } from './store';
  * @req FR:reactor/queue-feed/edit.keys
  * @req FR:reactor/queue-feed/edit.keys.ignore
  */
-export const POLICY_KEYS = ['queue.owners', 'queue.focus', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos'] as const;
+export const POLICY_KEYS = ['queue.owners', 'queue.focus', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.cmd.review.catalyst', 'queue.cmd.sweep.catalyst', 'queue.cmd.review.other', 'queue.cmd.sweep.other'] as const;
 
 /** The old key of each renamed key. */
 const LEGACY: Record<string, string> = { 'queue.collections': 'queue.projects', 'queue.collection-icons': 'queue.project-icons' };

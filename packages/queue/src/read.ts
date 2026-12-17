@@ -2,14 +2,15 @@
  * Read the queue from GitHub: token, policy, facts, then the gate. One call for every host.
  */
 import { Config } from './genesis';
-import { GitHub, getToken, readFactsLight, type EtagCache, type Fetch } from './github';
+import { GitHub, RateLimitError, getToken, readFactsLight, type EtagCache, type Fetch } from './github';
 import { buildQueue } from './queue';
 import { collectionOf } from './rules';
 import { inScope } from './board';
 import { repoExcluded } from './exclude';
 import { policyFromConfig } from './policy';
 import { parseReports, parseTags } from './reports';
-import type { QueueList, ReadStep, SavedActions } from './schema';
+import type { QueueFacts, QueueList, ReadStep, SavedActions } from './schema';
+import type { RuleCtx } from './rules';
 import type { PrPolicy } from './policy';
 
 
@@ -43,7 +44,10 @@ export async function searchRepos(io: Pick<ReadEnv, 'fetch' | 'env'>, q: string)
 }
 
 /** Read the queue from GitHub: token, policy, facts, then the gate. One call for every host. */
-export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions): Promise<{ list: QueueList; policy: PrPolicy }> {
+/** What a read keeps, so one PR can be read again and the list rebuilt. @req FR:reactor/actions/refresh.one */
+export interface ReadState { facts: QueueFacts[]; ctx: RuleCtx }
+
+export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions): Promise<{ list: QueueList; policy: PrPolicy; state: ReadState }> {
   onStep({ step: 'signin' });
   const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs);
   const user = policy.user || (await gh.login());
@@ -54,5 +58,29 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
   const ctx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports, tags };
   const tracked = [...(reports?.keys() ?? [])];
   const facts = await readFactsLight(gh, user, policy.owners, (f) => inScope(f, ctx), onStep, { focus: policy.focus, milestones: policy.focusMilestones, tracked, exclude: policy.excludeRepos });
-  return { list: buildQueue(facts, ctx, saved), policy };
+  return { list: buildQueue(facts, ctx, saved), policy, state: { facts, ctx } };
+}
+
+/**
+ * Reads one PR again and rebuilds the list from the facts of the last read with that PR swapped in.
+ * A PR that is no longer open leaves the list.
+ * @req FR:reactor/actions/refresh.one
+ * @req FR:reactor/actions/refresh.one.closed
+ */
+export async function readOnePr(io: ReadEnv, state: ReadState, repo: string, number: number, saved?: SavedActions): Promise<{ list: QueueList; state: ReadState }> {
+  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs);
+  const url = `https://github.com/${repo}/pull/${number}`.toLowerCase();
+  const rest = state.facts.filter((f) => f.url.toLowerCase() !== url);
+  const light = await gh.pullLight(repo, number);
+  let facts = rest;
+  if (light) {
+    const d = await gh.detail(light);
+    const full = (await gh.hydrate([light.nodeId])).get(d.url.toLowerCase());
+    // Keep the REST head and reviews, as the full read does.
+    const f: QueueFacts = full ? { ...d, ...full, headOid: d.headOid, reviews: d.reviews, requested: d.requested, mergeable: d.mergeable } : d;
+    f.checks = await gh.checks(f.repo, f.headOid).catch((e: unknown) => { if (e instanceof RateLimitError) throw e; return [{ name: 'CI read failed', state: 'pending' as const }]; });
+    facts = [...rest, f];
+  }
+  const next: ReadState = { facts, ctx: { ...state.ctx, now: io.now() } };
+  return { list: buildQueue(facts, next.ctx, saved), state: next };
 }

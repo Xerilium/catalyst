@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Desktop16Regular, Dismiss16Regular, ErrorCircle16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
+import { commandKey, defaultCommand } from '@xerilium/catalyst-queue/write';
 import type { PolicyView, QueueHost } from './host';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
@@ -144,6 +145,8 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
               <div className="rx-srow"><span className="rx-grow">{S.sTheme}</span><ThemePicker theme={theme} onPick={pickTheme} /></div>
               {onLayout && <div className="rx-srow"><span className="rx-grow">{S.sLayout}<span className="rx-hint">{S.sLayoutHint}</span></span><LayoutPicker layout={layout} onPick={onLayout} /></div>}
             </div>
+            <Label>{S.sCommands}</Label>
+            <CommandsCard values={view.values} save={save} />
             <About host={host} />
           </>
         )}
@@ -152,6 +155,31 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
         {toast && <div>{toast.text}{toast.undo && <Button size="small" appearance="transparent" onClick={() => { toast.undo!(); }}>{S.undo}</Button>}</div>}
       </div>
     </main>
+  );
+}
+
+/**
+ * The commands an agent runs for Review and Sweep, per kind of repo. An empty field uses the default, shown as its hint.
+ * @req FR:reactor/board-page/settings.commands
+ * @req FR:reactor/board-page/settings.commands.hint
+ */
+function CommandsCard({ values, save }: { values: Values; save: Save }) {
+  const rows = [['review', 'catalyst', S.sCmdReviewCatalyst], ['sweep', 'catalyst', S.sCmdSweepCatalyst], ['review', 'other', S.sCmdReviewOther], ['sweep', 'other', S.sCmdSweepOther]] as const;
+  return (
+    <div className="rx-card">
+      <p className="rx-hint rx-srow">{S.sCommandsHint}</p>
+      {rows.map(([kind, cls, label]) => {
+        const key = commandKey(kind, cls);
+        return (
+          <div className="rx-srow" key={key}>
+            <span className="rx-grow">{label}</span>
+            <Input size="small" className="rx-cmd" aria-label={label} placeholder={defaultCommand(kind, cls)} defaultValue={values[key] ?? ''}
+              onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== (values[key] ?? '')) void save({ [key]: v }, t('sToastCommand', { name: label })); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

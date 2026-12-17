@@ -62,13 +62,13 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - Needs live test
   - Needs Autopilot: Approved, Needs attention, Pending review, Draft
   - Autopilot: Sweep in progress, Pending sweep
-  - Paused
+  - Paused: Paused, Snoozed
   - Waiting on others: Pending merge, Pending changes, Draft
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
-    - Leaf ids: `pending`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `autopilot-draft`, `sweep-active`, `sweep`, `paused`, `waiting`, `changes`, `waiting-draft`, `fit`
+    - Leaf ids: `pending`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `autopilot-draft`, `sweep-active`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `waiting-draft`, `fit`
   - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
-- **FR:groups.pending** (P1): Pending AI action: Queue MUST place a PR here only while the owner has an action or comment on it, so the group holds only work the owner queued
+- **FR:groups.pending** (P1): Pending AI action: Queue MUST place a PR here only while the owner has a queued request or a comment on it, so the group holds only work the owner queued
   > - @req FR:reactor/actions/set.one
   > - @req FR:reactor/actions/comment.pending
   - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
@@ -119,6 +119,9 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
     - ~~**FR:groups.autopilot-review.sort**~~: [deprecated: FR:groups.sweep.sort] Queue MUST sort this group by time since update, oldest first
     - ~~**FR:groups.autopilot-review.title**~~: [deprecated: FR:groups.sweep.active] Queue MUST NOT word the title of this group as needs review
 - **FR:groups.paused** (P1): Paused: Queue MUST place a PR with the label `Status: Paused` here
+- **FR:groups.snoozed** (P1): Snoozed: Queue MUST place a PR here while the owner has a live snooze on it, whatever else is true of it, and MUST NOT count it as Needs me
+  - **FR:groups.snoozed.until** (P1): Row MUST carry the snooze end in `detail.snoozedUntil`, ISO 8601, so the page can title the group `Snoozed until {Mmm d}`
+  - **FR:groups.snoozed.expire** (P1): Queue MUST place a PR whose snooze ended in its own group again
 - **FR:groups.others** (P1): Waiting on others: Queue MUST place a PR here in one of three leaves, when no group above takes it
   - **FR:groups.others.merge** (P1): Pending merge: another person's non-draft PR the owner approved, or that sits in a focus milestone, and the owner's non-draft PR in a focus repo
   - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
@@ -199,6 +202,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 
 - **FR:rows.fields** (P1): Row MUST carry repo, number, link, subject, group, author, and changed lines
   - **FR:rows.fields.xe** (P2): Row MUST carry the changed lines under `.xe/`
+  - **FR:rows.fields.flags** (P2): Row MUST carry `flags`: each of `live`, `blocker`, `priority`, and `stretch` whose label the PR has, so the page can offer to remove it
   - **FR:rows.fields.age** (P2): Row MUST carry the time of the last update and the age of the WIP label
 - **FR:rows.type** (P2): Row MUST carry a type read from the title prefix
   - Types: feature, fix, song, album, AI, FR, docs, chore, CI, refactor, spec, perf, test, build, style, revert
@@ -285,7 +289,6 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
 - **FR:policy.owners** (P2): Policy MUST read every repo that is not archived, for each owner in `queue.owners`
   - **FR:policy.owners.new** (P3): Policy MUST include a repo created after the last read
   - **FR:policy.owners.wildcard** (P2): Policy MUST resolve an `queue.owners` entry that has `*` against the known repos and owners, because GitHub search takes no wildcard owner; an entry that matches nothing known reads nothing
-- **FR:policy.release** (P2): Policy MUST take the repos that offer release actions from `queue.release-repos`
 - **FR:policy.focus** (P2): Policy MUST take the repos for `FR:mine.focus` from `queue.focus`
 - **FR:policy.focus-milestones** (P2): Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`, as `owner/repo=name` entries
 - ~~**FR:policy.ignore**~~: [deprecated: FR:policy.ignore.legacy] Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
@@ -310,7 +313,6 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `hidden` (number) — PRs read and kept off the list (`FR:hidden.count`)
   - `hiddenPrs` (object[], optional) — Hidden PRs as `{ url, why }`, `why` from `FR:hidden.why`; omitted when none
   - `unread` (number, optional) — Hidden PRs whose head read failed; omitted when none
-  - `snoozed` (number, optional) — PRs left out by a snooze; omitted when none
   - `limitedUntil` (string, optional) — Reset time of a GitHub rate limit, ISO 8601, set by a host while it holds
 - **FR:$queue-row** (P1): **`QueueRow`** — One PR the owner must act on.
   - `url` (string) — PR link

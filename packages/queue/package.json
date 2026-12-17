@@ -36,6 +36,8 @@
     "./queue": "./src/queue.ts",
     "./exclude": "./src/exclude.ts",
     "./read": "./src/read.ts",
+    "./write": "./src/write.ts",
+    "./github": "./src/github.ts",
     "./render": "./src/render.ts"
   }
 }

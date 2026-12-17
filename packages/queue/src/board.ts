@@ -1,12 +1,26 @@
 /**
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
-import { GROUP_ORDER, isNeedsMe, type Action, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowDetail, type RowType, type SavedActions } from './schema';
+import { GROUP_ORDER, isNeedsMe, type Action, type FlagKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowDetail, type RowType, type SavedActions } from './schema';
 import { approvedByMe, awaitsLive, ciOf, firstIndex, isAutopilot, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
 
 const norm = (s: string) => s.replace(/[\p{Extended_Pictographic}︎️‍]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/**
+ * The flags the labels of a PR set, whatever the repo names them.
+ * @req FR:reactor/queue/rows.fields.flags
+ */
+export function flagsOf(pr: QueueFacts): FlagKind[] | undefined {
+  const has = (re: RegExp) => pr.labels.some((l) => re.test(l));
+  const out: FlagKind[] = [];
+  if (has(/needs[^a-z]*live[^a-z]*test/i)) out.push('live');
+  if (has(/release[^a-z]*blocker/i)) out.push('blocker');
+  if (has(/release[^a-z]*priority/i)) out.push('priority');
+  if (has(/release[^a-z]*stretch/i)) out.push('stretch');
+  return out.length ? out : undefined;
+}
+
 const label = (pr: QueueFacts, l: string) => pr.labels.some((x) => norm(x) === norm(l));
 export const keyOf = (pr: Pick<QueueFacts, 'repo' | 'number'>) => `${pr.repo}#${pr.number}`;
 const inList = (list: string[], repo: string) => list.some((e) => same(e, repo));
@@ -31,6 +45,7 @@ export function savedFor(pr: QueueFacts, saved: SavedActions, now: Date): SavedF
   const key = keyOf(pr).toLowerCase();
   const action = saved.actions.find((a) => a.key.toLowerCase() === key);
   const comment = saved.comments.find((c) => c.key.toLowerCase() === key);
+  // A snooze whose end passed no longer holds the PR. @req FR:reactor/queue/groups.snoozed.expire
   const snoozed = action?.kind === 'snooze' && Date.parse(action.until ?? '') > now.getTime();
   return { ...(action && !(action.kind === 'snooze' && !snoozed) ? { action } : {}), ...(comment ? { comment } : {}), snoozed };
 }
@@ -120,6 +135,8 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   const p = ctx.policy;
   const user = ctx.user;
   const mine = same(pr.author, user);
+  // A live snooze holds the PR in its own group. @req FR:reactor/queue/groups.snoozed @req FR:reactor/actions/snooze.group
+  if (s.snoozed) return 'snoozed';
   const r = reportOf(pr, ctx);
   // A live test mark moves the PR to its group only once a server runs. @req FR:reactor/queue/groups.pending.except
   if (s.action?.kind === 'live') return r?.server ? 'live' : 'pending';
@@ -159,7 +176,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
 
 const GROUP_ACTION: Record<GroupId, Action> = {
   pending: 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
-  'autopilot-draft': 'autopilot', 'sweep-active': 'wait', sweep: 'sweep', paused: 'wait', changes: 'wait', waiting: 'wait', 'waiting-draft': 'wait', fit: 'wait',
+  'autopilot-draft': 'autopilot', 'sweep-active': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-draft': 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
 
@@ -272,7 +289,10 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
       ask: answered || (longAsk && !proposal) ? undefined : cut(rawAsk, 19),
       steps: r?.steps?.map((t) => words(t, 9)), server: r?.server, holder: r?.holder, eta: (group === 'unreviewed' || group === 'review') && !r?.verdict ? formatEta(r?.eta) : undefined,
-      pending: s.action ? { kind: s.action.kind, at: s.action.at } : s.comment ? { kind: 'comment', at: s.comment.at } : undefined,
+      pending: s.action && !s.snoozed ? { kind: s.action.kind, at: s.action.at } : s.comment ? { kind: 'comment', at: s.comment.at } : undefined,
+      // The page titles the Snoozed group by this end. @req FR:reactor/queue/groups.snoozed.until
+      snoozedUntil: s.snoozed ? s.action?.until : undefined,
+      flags: flagsOf(pr),
     }),
   };
 }
@@ -313,6 +333,7 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
     case 'live': return [d.server ? 0 : 1, d.lines ?? big];
     case 'autopilot': case 'autopilot-approved': case 'autopilot-attention': case 'autopilot-draft': return [d.xeLines ?? big, d.lines ?? big];
     case 'sweep': case 'sweep-active': return [t(pr.updatedAt)];
+    case 'snoozed': return [t(s.action?.until), pr.repo.toLowerCase(), pr.number];
     case 'decision': case 'paused': case 'fit': {
       const p = ctx?.policy;
       // A repo that no first repo names comes first. @req FR:reactor/queue/groups.sort.repo

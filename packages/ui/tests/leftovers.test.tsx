@@ -45,30 +45,31 @@ const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { conf
 beforeEach(() => { localStorage.setItem('reactor.rail', JSON.stringify({ hidden: true })); wide(1440); });
 afterEach(() => { vi.useRealTimers(); });
 
-/** One saved action, so Run shows. */
-const SAVED = { actions: [{ key: 'acme/app#1', kind: 'approve', at: '2026-12-13T11:00:00Z' }], comments: [] } as never;
-
-describe('run and the pane', () => {
+describe('an action and the pane', () => {
   const pr = (n: number) => `https://github.com/acme/app/pull/${n}`;
   const shown = (n: number): PaneEvent => ({ type: 'state', state: { url: pr(n), title: '', loading: false, canBack: false, canForward: true } });
-  // @req FR:reactor/board-page/read.run
-  it('reloads the pane after a run when the pane shows a PR that the run changed', async () => {
+  const stretch = async (user: ReturnType<typeof userEvent.setup>, n: number) => {
+    await user.click(within(rowOf(n)).getByRole('button', { name: 'Action for the AI' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Release: Stretch/ }));
+  };
+  // @req FR:reactor/board-page/read.act
+  it('reloads the pane after a label action when the pane shows that PR', async () => {
     const user = userEvent.setup();
-    let stamp = '2026-12-13T10:00:00Z';
-    const r = await show(rig({ pane: true, saved: SAVED, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval', { updatedAt: stamp }), mk(2, 'approval', { updatedAt: stamp })] }));
+    const r = await show(rig({ pane: true, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval'), mk(2, 'approval')] }));
     await r.push(shown(1));
     r.command.mockClear();
-    stamp = '2026-12-13T11:00:00Z';
-    await user.click(await screen.findByRole('button', { name: 'Run 1' }));
+    await stretch(user, 1);
+    await waitFor(() => expect(r.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'stretch', op: 'add' }));
     await waitFor(() => expect(r.command).toHaveBeenCalledWith({ type: 'reload' }));
   });
-  // @req FR:reactor/board-page/read.run
-  it('leaves the pane alone when the run did not change its PR', async () => {
+  // @req FR:reactor/board-page/read.act
+  it('leaves the pane alone when the action is on another PR', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ pane: true, saved: SAVED, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval', { updatedAt: '2026-12-13T10:00:00Z' })] }));
+    const r = await show(rig({ pane: true, state: { pane: { open: true, url: pr(1) } }, rows: () => [mk(1, 'approval'), mk(2, 'approval')] }));
     await r.push(shown(1));
     r.command.mockClear();
-    await user.click(await screen.findByRole('button', { name: 'Run 1' }));
+    await stretch(user, 2);
+    await waitFor(() => expect(r.h.setAction).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(r.h.queue).toHaveBeenCalledTimes(2));
     expect(r.command).not.toHaveBeenCalledWith({ type: 'reload' });
   });
@@ -83,16 +84,17 @@ describe('groups', () => {
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
       '⏳ Pending AI action', 'AI recommends approval', 'AI recommends changes', 'Pending AI review', '🧭 Needs decision', '🔬 Needs live test', 'Approved', 'Needs attention', 'Pending review', 'Draft',
-      'Sweep in progress', 'Pending sweep', '⏸️ Paused', 'Pending merge', 'Pending changes', 'Draft', '❓ Does not fit a group',
+      'Sweep in progress', 'Pending sweep', 'Paused by label', 'Snoozed', 'Pending merge', 'Pending changes', 'Draft', '❓ Does not fit a group',
     ]);
-    expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🏷️ Needs Autopilot', '🤖 Autopilot', '⌛ Waiting on others']);
+    expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🏷️ Needs Autopilot', '🤖 Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
   });
   // @req FR:reactor/board-page/open.groups.flat
   it('titles each sub-group Parent: Child in the Flat layout, and keeps a lone group title', () => {
     expect(flatTitle('autopilot-draft')).toBe('🏷️ Needs Autopilot: Draft');
     expect(flatTitle('waiting-draft')).toBe('⌛ Waiting on others: Draft');
     expect(flatTitle('sweep-active')).toBe('🤖 Autopilot: Sweep in progress');
-    expect(flatTitle('paused')).toBe('⏸️ Paused');
+    expect(flatTitle('paused')).toBe('⏸️ Paused: Paused by label');
+    expect(flatTitle('snoozed')).toBe('⏸️ Paused: Snoozed');
   });
   // @req FR:reactor/board-page/open.groups.none
   // @req FR:reactor/board-page/open.groups.title.style

@@ -78,7 +78,7 @@ Project Maintainer needs to change which repos the board includes, and how they 
   - **FR:edit.@http.get** (P1): `GET /api/policy`, answers `{ file, values, repos }`, where `values` holds the `queue.*` strings and `repos` lists `{ repo, collection, excluded }`
   - **FR:edit.@http.put** (P1): `PUT /api/policy`, takes an object of `queue.*` strings and answers the same shape
   - **FR:edit.@http.search** (P2): `GET /api/policy/search?q=`, answers up to 20 `owner/repo` names from GitHub that match q
-- **FR:edit.keys** (P1): Host MUST accept only these keys: `queue.owners`, `queue.focus`, `queue.exclude-repos`, `queue.emoji`, `queue.names`, `queue.collections`, `queue.collection-icons`, `queue.first-repos`
+- **FR:edit.keys** (P1): Host MUST accept only these keys: `queue.owners`, `queue.focus`, `queue.exclude-repos`, `queue.emoji`, `queue.names`, `queue.collections`, `queue.collection-icons`, `queue.first-repos`, `queue.cmd.review.catalyst`, `queue.cmd.sweep.catalyst`, `queue.cmd.review.other`, `queue.cmd.sweep.other`
   - **FR:edit.keys.reject** (P1): Host MUST answer status 400 for an unknown key or a value that is not a string
   - **FR:edit.keys.legacy** (P2): Host MUST answer an old `queue.projects` and `queue.project-icons` as `queue.collections` and `queue.collection-icons` when the new key is not set, and drop the old key when it saves the new one
   - **FR:edit.keys.ignore** (P2): Host MUST keep a `queue.ignore` key it finds in the file, MUST NOT show it, and MUST NOT accept it in a save
@@ -99,8 +99,11 @@ Project Maintainer needs the host to reach GitHub on their sign-in so that nothi
   > - @req FR:reactor/github-connection/auth.token.private
 - **FR:private.loopback** (P1): Host MUST listen on the loopback address only
 - **FR:private.origin** (P1): Host MUST reject a request whose `Host` or `Origin` header is not the host's own address
-- **FR:private.write** (P1): Host MUST NOT write to GitHub
-  - Writes run through the Catalyst CLI in the PR's own repo
+- **FR:private.write** (P1): Host MUST NOT write to GitHub, except as the owner's explicit click asks, with the owner's own token inside the host process
+  - **FR:private.write.allow** (P1): Host MAY submit an approving review, and add or remove one of the labels of `FR:reactor/actions/label`; it MUST NOT merge, close, mark ready, or comment
+    > - @req FR:reactor/actions/approve.nomerge
+  - **FR:private.write.audit** (P2): Host MUST record each write in a local log with the time, the PR, and the step, and never the token
+  - Every other write runs through the Catalyst CLI in the PR's own repo
 
 ## Data Model
 

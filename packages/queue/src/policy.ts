@@ -36,8 +36,6 @@ export interface PrPolicy {
   firstRepos: string[];
   /** Agent report records file; empty means none. */
   reportsFile: string;
-  /** Repos (`owner/repo`) that offer the release actions. @req FR:reactor/queue/policy.release */
-  releaseRepos: string[];
   /** Ask tags file by `owner/repo#n`; empty means none. @req FR:reactor/queue/rows.tag.file */
   tagsFile: string;
 }
@@ -65,7 +63,6 @@ export const DEFAULT_POLICY: PrPolicy = {
   collections: [],
   firstRepos: [],
   reportsFile: '',
-  releaseRepos: [],
   tagsFile: '',
 };
 
@@ -156,7 +153,6 @@ export function knownRepos(emoji: string, owners: string[]): string[] {
  * @req FR:reactor/queue/policy.projects.legacy
  * @req FR:reactor/queue/policy.owners.wildcard
  * @req FR:reactor/queue/policy.exclude-repos
- * @req FR:reactor/queue/policy.release
  * @req FR:reactor/queue/policy.first-repos
  * @req FR:reactor/queue/policy.names
  * @req FR:reactor/queue/policy.repos
@@ -187,7 +183,6 @@ export function policyFromConfig(): PrPolicy {
     collections: Config.get('queue.collections') || Config.get('queue.projects') ? parseCollections(Config.get('queue.collections') || Config.get('queue.projects')) : d.collections,
     firstRepos: csv('queue.first-repos', d.firstRepos),
     reportsFile: str('queue.reports-file', d.reportsFile),
-    releaseRepos: csv('queue.release-repos', d.releaseRepos),
     tagsFile: str('queue.tags-file', d.tagsFile),
   };
 }

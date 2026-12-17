@@ -49,3 +49,43 @@ describe('searchRepos', () => {
     expect(seen).toEqual([]);
   });
 });
+
+describe('readOnePr', () => {
+  const node = (title: string) => ({
+    url: 'https://github.com/acme/app/pull/501', number: 501, title, isDraft: false, createdAt: '2026-11-10T12:00:00Z', updatedAt: '2026-11-12T11:00:00Z', body: '', headRefOid: 'abc1234def', mergeable: 'MERGEABLE',
+    repository: { nameWithOwner: 'acme/app' }, author: { login: 'owner' }, labels: { nodes: [] }, assignees: { nodes: [] }, reviewRequests: { nodes: [] }, reviews: { nodes: [] }, comments: { nodes: [] }, reviewThreads: { nodes: [] }, files: { nodes: [] },
+  });
+  const fetchFor = (state: string, title: string, seen: string[]): Fetch => async (url, init) => {
+    seen.push(`${init.method} ${url.replace('https://api.github.com', '')}`);
+    const json = (x: unknown) => ({ ok: true, status: 200, json: async () => x });
+    if (url.endsWith('/repos/acme/app/pulls/501')) return json({ state, node_id: 'N1', html_url: 'https://github.com/acme/app/pull/501', number: 501, title, user: { login: 'owner' }, draft: false, created_at: '2026-11-10T12:00:00Z', updated_at: '2026-11-12T11:00:00Z', body: '', labels: [], assignees: [], head: { sha: 'abc1234def' }, requested_reviewers: [], mergeable: true });
+    if (url.endsWith('/pulls/501/reviews?per_page=100')) return json([]);
+    if (url.endsWith('/graphql')) return json({ data: { nodes: [node(title)] } });
+    if (url.includes('/check-runs')) return json({ check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success' }] });
+    if (url.endsWith('/status')) return json({ statuses: [] });
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const io = (fetch: Fetch) => ({ fetch, env: { GITHUB_TOKEN: 'x' }, now: () => new Date('2026-11-12T12:00:00Z'), readFile: () => '{}' });
+  const base = async () => {
+    const one = { url: 'https://github.com/acme/app/pull/501', repo: 'acme/app', number: 501, title: 'old', author: 'owner', draft: false, createdAt: '2026-11-10T12:00:00Z', updatedAt: '2026-11-11T11:00:00Z', headOid: 'abc1234def', body: '', labels: [], assignees: [], requested: [], reviews: [], mergeable: 'MERGEABLE', checks: [] };
+    const other = { ...one, url: 'https://github.com/acme/app/pull/502', number: 502, title: 'other' };
+    const policy = loadPolicy(undefined, io(fetchFor('open', 'x', [])));
+    return { facts: [one, other], ctx: { user: 'owner', now: new Date('2026-11-12T12:00:00Z'), agentPrs: new Set<string>(), policy: { ...policy, user: 'owner' } } };
+  };
+  // @req FR:reactor/actions/refresh.one
+  it('swaps the new facts of one PR into the last read and rebuilds the list', async () => {
+    const seen: string[] = [];
+    const { readOnePr } = await import('../src/read');
+    const out = await readOnePr(io(fetchFor('open', 'fresh title', seen)), await base(), 'acme/app', 501);
+    expect(out.list.rows.map((r) => r.number).sort()).toEqual([501, 502]);
+    expect(out.state.facts.find((f) => f.number === 501)?.title).toBe('fresh title');
+    expect(out.state.facts.find((f) => f.number === 502)?.title).toBe('other');
+    expect(seen.every((s) => s.startsWith('GET ') || s === 'POST /graphql')).toBe(true);
+  });
+  // @req FR:reactor/actions/refresh.one.closed
+  it('drops a PR that is no longer open', async () => {
+    const { readOnePr } = await import('../src/read');
+    const out = await readOnePr(io(fetchFor('closed', 'x', [])), await base(), 'acme/app', 501);
+    expect(out.list.rows.map((r) => r.number)).toEqual([502]);
+  });
+});

@@ -252,19 +252,12 @@ describe('top bar', () => {
     expect(within(screen.getByRole('banner')).getByRole('status')).toHaveTextContent('4 of 4 open');
     expect(screen.queryByText('Catalyst')).toBeNull();
   });
-  /**
-   * @req FR:reactor/board-page/act.run.idle
-   * @req FR:reactor/board-page/state.refresh
-   */
-  it('shows Refresh as an icon and Run only while an action is saved', async () => {
+  /** @req FR:reactor/board-page/state.refresh */
+  it('shows Refresh as an icon and no Run button', async () => {
     const r = shell({ actions: async () => ({ actions: [], comments: [] }) });
     await show(r);
     expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('');
-    const saved = shell({ actions: async () => ({ actions: [{ key: 'acme/app#1', kind: 'approve', at: '2026-12-13T11:00:00Z' }], comments: [] }) });
-    document.body.innerHTML = '';
-    await show(saved);
-    expect(await screen.findByRole('button', { name: 'Run 1' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/state.age.place */
   it('shows the as-of age beside Refresh only when the queue is over 10 minutes old', async () => {

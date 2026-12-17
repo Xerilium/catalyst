@@ -65,7 +65,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - **FR:open.groups.filtered.kinds** (P1): Page MUST apply the rule to the Needs me toggle, repo, milestone, and search filters
     - **FR:open.groups.filtered.keep** (P1): Page MUST keep the saved open or closed state and the order of a hidden group
     - **FR:open.groups.filtered.back** (P2): Page MUST show the group again when a row matches again
-  - **FR:open.groups.snoozed** (P2): Page MUST leave snoozed PRs out of every group and show their count in the subtitle
+  - **FR:open.groups.snoozed** (P2): Page MUST show a snoozed PR in the Snoozed group under Paused, titled `Snoozed until {Mmm d}`, and move a row there as soon as the owner snoozes it
+    > - @req FR:reactor/queue/groups.snoozed
 - **FR:open.rows** (P1): Page MUST show one row per PR in the order of its group
   > - @req FR:reactor/queue/list.order
   - **FR:open.rows.fields** (P1): Row MUST show these, in order:
@@ -121,9 +122,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.extras.milestone** (P3): Row MUST show the milestone at no more than 9 characters, with `{repo name} · {milestone}` on hover
   - ~~**FR:open.rows.extras.ignored**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Row MUST show `Ignored by the sweep` on hover of the `ignored` mark
 - **FR:open.shown** (P2): Page MUST show `n of N open PRs shown.` in the subtitle, with the filters applied to n
-  - **FR:open.shown.total** (P3): N MUST count every in-scope PR, snoozed PRs included
+  - **FR:open.shown.total** (P3): N MUST count every in-scope PR
   - **FR:open.shown.count** (P3): n MUST count the rows in the groups the page shows
-  - **FR:open.shown.snoozed** (P3): Page MUST end the line with `· k snoozed till Monday` before the period when k is above zero
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
 - **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row
   - **FR:open.none.chips** (P3): Page MUST show one removable chip for each active filter beside that line
@@ -257,7 +257,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.search.ring** (P1): Search box MUST draw its focus ring around the whole box, border included, and no ring on its inner field
   - **FR:filter.search.keys** (P2): `/` and `Cmd+F` or `Ctrl+F` MUST focus the search box, and `Esc` MUST clear it, then leave it
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
-- **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters, the snooze, and the search
+- **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters and the search
   - **FR:filter.counts.order** (P2): Chip order MUST use the unfiltered counts
   - **FR:filter.counts.zero** (P2): Page MUST keep a zero-count chip visible, in muted color at full strength with a dashed border
     - Page MUST NOT lower the opacity of the text
@@ -279,9 +279,10 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - 🔄 Refresh
     - 🪄 Assist
     - 💬 Comment
-  - **FR:act.select.release** (P2): Select MUST offer the release options for a PR in a release repo only, between Refresh and Assist
+  - **FR:act.select.release** (P2): Select MUST offer the release options in every repo, between Refresh and Assist
     - Options: ⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch
-    > - @req FR:reactor/actions/set.kinds.release
+    > - @req FR:reactor/actions/label
+    - Options: ⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch
   - **FR:act.select.shape** (P2): Select MUST show only an icon, with no border and no resting background, in a 24px column
     - The icon is the set action emoji, or the horizontal ellipsis (Fluent MoreHorizontal) when none is set; hover and open show a subtle fill
     - Settings row menus use the same borderless ellipsis button
@@ -308,21 +309,17 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - **FR:act.comment.draft.drop** (P2): Page MUST discard the draft on Save, Cancel, and Clear
 - **FR:act.open** (P1): Page MUST open every PR link through the host, never through the page
 - **FR:act.mark** (P2): Page MUST confirm each mark in a status line under the header for 5 seconds
-  - **FR:act.mark.text** (P2): Line MUST read `Marked {emoji} {action} on {repo} #{n}.` with an Undo button
-    - Line for Snooze MUST add `until Monday`
-  - **FR:act.mark.undo** (P2): Page MUST restore the earlier action and comment of the PR on Undo
+  - **FR:act.mark.text** (P2): Line MUST say what the host did, such as `Added Release: Blocker ⛔ to {repo} #{n}.`, with an Undo button when the action can be undone
+  - **FR:act.mark.undo** (P2): Page MUST undo the action on Undo: it removes an added label, adds a removed one, and clears a snooze or a queued request
   - **FR:act.mark.live** (P2): Line MUST be a status region that screen readers announce
-  - **FR:act.mark.group** (P2): Page MUST move a row to Pending AI action, or hide it for a snooze, as soon as the owner sets an action or a comment
-- **FR:act.nomerge** (P1): Page MUST NOT merge, approve, or close a PR itself in any host
-  - Approve and Autopilot are saved as actions and run by the repo's own tools
-- **FR:act.run** (P2): Page MUST offer one Run button, in the top bar, that asks the host to run every saved action
-  > - @req FR:reactor/actions/run.@http
-  - **FR:act.run.count** (P3): Button MUST read `Run n` for n saved actions
-  - **FR:act.run.idle** (P2): Button MUST show only while one or more actions are saved, as the primary button, with the tip `Run n marked actions`, and show `Running…` and be disabled while it runs
-  - **FR:act.run.confirm** (P1): Page MUST list the `approve` and `autopilot` actions when the host asks for a go
-    - Page MUST run them only after the owner confirms the list
-    > - @req FR:reactor/actions/run.list
-  - **FR:act.run.report** (P2): Page MUST show a failed action's message beside its row and the failed count after a run
+  - **FR:act.mark.group** (P2): Page MUST move a row to Pending AI action as soon as the owner queues a request or a comment, and to Snoozed as soon as the owner snoozes it
+- **FR:act.nomerge** (P1): Page MUST NOT merge or close a PR itself in any host
+- **FR:act.now** (P1): Page MUST send an action to the host as soon as the owner picks it, and MUST NOT offer a Run button
+  - **FR:act.now.busy** (P2): Page MUST show the row as working until the host answers, and MUST NOT send a second action for it meanwhile
+  - **FR:act.now.error** (P1): Page MUST show the host's message in an alert line when an action fails, and MUST put the row back as it was
+  - **FR:act.now.flag** (P2): Select MUST offer `Remove {name}` in place of the label action when the row has the flag
+  - **FR:act.now.approve** (P1): Page MUST ask the owner to confirm before it sends Approve
+    > - @req FR:reactor/actions/approve.review
 
 ### FR:read: Read a PR beside the board
 
@@ -350,7 +347,7 @@ Project Maintainer needs a clicked PR to open beside the list so that they read 
   - **FR:read.viewed.keep** (P3): Page MUST save each view as `owner/repo#n` with the update time
 - **FR:read.web** (P2): Page MUST open the address in a new tab with `noopener` when the host has no pane
   - Page MUST NOT swallow the click
-- **FR:read.run** (P3): Page MUST reload the pane after a run when the pane shows a PR that the run changed
+- **FR:read.act** (P3): Page MUST reload the pane after an action that changes GitHub (Approve, a label, Autopilot) when the pane shows that PR
 - **FR:read.layer** (P1): Page MUST ask the host to hide the pane while the cheat sheet or a confirm list is open
   - **FR:read.layer.menu** (P2): Page MUST open every menu inside the board column
 
@@ -524,6 +521,9 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
 - **FR:settings.layout** (P2): Page MUST offer a Group layout setting of `Layered` and `Flat` as a segmented control in a radio group, with the hint `Layered nests sub-groups under their parent.`, defaulting to Layered; the choice applies to the board at once and persists
   - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
+- **FR:settings.commands** (P2): Page MUST offer an Agent commands setting with one text field for each of Review and Sweep in a Catalyst repo and in any other repo, with the default as the hint, and save them as `queue.cmd.{review,sweep}.{catalyst,other}`
+  > - @req FR:reactor/actions/dispatch.command.setting
+  - **FR:settings.commands.hint** (P3): Page MUST say that `{pr}` stands for the PR number and `{repo}` for `owner/repo`
 - **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
   - **FR:settings.appearance.contrast** (P2): Page MUST fill the selected segment with a brand shade darker than the page in dark mode, with text at WCAG AA contrast (4.5:1) in light and dark
   - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits
@@ -603,7 +603,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.states.error** (P3): Page MUST offer Retry and Open Settings in the error state
 - ~~**FR:look.header**~~: [deprecated: FR:look.titlebar.controls] Page MUST make the Refresh and Run buttons 32px tall
 - **FR:look.titlebar** (P1): Page MUST draw one top bar across the full width of the window, above the scope picker, the board, and the pane
-  - **FR:look.titlebar.title** (P2): Top bar MUST show the scope in force as its title, such as `Needs me`, and under it `n of N open · s snoozed`, with no eyebrow and no count row on the board
+  - **FR:look.titlebar.title** (P2): Top bar MUST show the scope in force as its title, such as `Needs me`, and under it `n of N open`, with no eyebrow and no count row on the board
   - **FR:look.titlebar.layout** (P1): Top bar MUST hold the rail toggle and title at the left, the search box in the center, and Refresh, Run, and the pane toggle at the right
   - **FR:look.titlebar.height** (P2): Top bar MUST be 52px tall on macOS and 48px tall on Windows, and a drag region whose controls are not
   - **FR:look.titlebar.controls** (P3): Controls in the top bar MUST be 32px tall

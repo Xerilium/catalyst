@@ -2,8 +2,8 @@
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ACTION_ICON, GROUP_ORDER, PARENT_ORDER, parentOf, type ActionKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
+import { FLAG_KINDS, GROUP_ORDER, PARENT_ORDER, parentOf, type ActionKind, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { DEFAULT_OPEN, PULLS, applyMarks, baseName, groupRows, isOpen, layers, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
@@ -17,7 +17,7 @@ import { SettingsView } from './SettingsPage';
 import { STALE_MS, TopBar } from './topbar';
 import { BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
-import { S, ageText, actionName, flatTitle, limitText, shownText, stepText, t } from './strings';
+import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
 // The styles read Genesis `--gen-` values only.
 // @req FR:reactor/board-page/look.values.none
 // @req FR:reactor/board-page/look.values.known
@@ -145,31 +145,9 @@ function Region({ children, native }: { children: ReactNode; native: boolean }) 
 
 
 const EMPTY: PageState = { open: {}, details: {}, repos: [], milestones: [], pane: {}, drafts: {}, viewed: {} };
-interface Saved { actions: Record<string, { kind: ActionKind; at: string }>; comments: Record<string, { text: string; at: string }>; errors: Record<string, string> }
-/** What the last mark changed, so Undo restores it. */
-interface Mark { text: string; key: string; action?: ActionKind; comment?: string }
-
-/**
- * The approve and autopilot actions that wait for the owner's go. The pane hides while the list is open.
- * @req FR:reactor/board-page/act.run.confirm
- * @req FR:reactor/board-page/read.layer
- */
-function RunGate({ keys, onGo, onCancel }: { keys: string[]; onGo: () => void; onCancel: () => void }) {
-  return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface>
-        <DialogBody>
-          <DialogTitle>{S.runDialog}</DialogTitle>
-          <DialogContent>{t('runConfirm', { keys: keys.join(', ') })}</DialogContent>
-          <DialogActions>
-            <Button onClick={onCancel}>{S.runCancel}</Button>
-            <Button appearance="primary" onClick={onGo}>{S.runGo}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
-  );
-}
+interface Saved { actions: Record<string, { kind: ActionKind; at: string; until?: string }>; comments: Record<string, { text: string; at: string }>; errors: Record<string, string> }
+/** The line under the header: what the host did, with an Undo when it can be undone. @req FR:reactor/board-page/act.mark */
+interface Mark { text: string; key: string; undo?: () => void; error?: boolean }
 
 /** The row element of a key, or null. */
 const rowEl = (key: string | null | undefined): HTMLElement | null => (key ? [...document.querySelectorAll<HTMLElement>('li.rx-row[data-key]')].find((e) => e.dataset.key === key) ?? null : null);
@@ -191,9 +169,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [psReady, setPsReady] = useState(!host.state);
   const [search, setSearch] = useState('');
   const [saved, setSaved] = useState<Saved>({ actions: {}, comments: {}, errors: {} });
-  // The keys that wait for the owner's go before a run: @req FR:reactor/board-page/act.run.confirm
-  const [gate, setGate] = useState<string[] | null>(null);
-  const [runNote, setRunNote] = useState('');
+  // The action each PR is doing now, and the flag the owner just set, shown before the host answers: @req FR:reactor/board-page/act.now.busy
+  const [rowErr, setRowErr] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<Record<string, ActionKind>>({});
+  const [flagsNow, setFlagsNow] = useState<Record<string, { kind: FlagKind; on: boolean }>>({});
   const [banners, setBanners] = useState<Banner[]>([]);
   const [mark, setMark] = useState<Mark | null>(null);
   const markTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -212,7 +191,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [settingsOpen, setSettingsOpen] = useState(() => location.hash.replace(/^#\/?/, '').startsWith('settings'));
   const [settingsSearch, setSettingsSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [running, setRunning] = useState(false);
   const [icons, setIcons] = useState<Record<string, string>>({});
   // The platform on the root, so the styles pick the band height, the focus ring, and the scrollbars. @req FR:reactor/app/native.titlebar.inset
   useEffect(() => { document.documentElement.dataset.platform = platform; document.documentElement.dataset.shell = host.pane ? 'native' : 'web'; }, [platform, host]);
@@ -235,16 +213,16 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const list = state.phase === 'ready' ? state.list : null;
   setRepoNames(list?.names);
   // The rows as the marks put them, before the host answers: @req FR:reactor/board-page/act.mark.group
-  const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments), [list, saved.actions, saved.comments]);
+  const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments, flagsNow), [list, saved.actions, saved.comments, flagsNow]);
   // The window title counts the rows that need the owner: @req FR:reactor/board-page/open.brand.window
-  const needs = list ? needsMeCount(marked.rows) : null;
+  const needs = list ? needsMeCount(marked) : null;
   useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);
 
   const load = useCallback(async (): Promise<QueueList | undefined> => {
     let next: QueueList;
     try { next = await host.queue(); setState({ phase: 'ready', list: next }); }
     catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); return undefined; }
-    host.actions?.().then((a) => setSaved({ actions: Object.fromEntries(a.actions.map((x) => [x.key, { kind: x.kind, at: x.at }])), comments: Object.fromEntries(a.comments.map((x) => [x.key, { text: x.text, at: x.at }])), errors: Object.fromEntries(a.actions.flatMap((x) => (x.error ? [[x.key, x.error]] : []))) })).catch(() => undefined);
+    host.actions?.().then((a) => setSaved({ actions: Object.fromEntries(a.actions.map((x) => [x.key, { kind: x.kind, at: x.at, ...(x.until ? { until: x.until } : {}) }])), comments: Object.fromEntries(a.comments.map((x) => [x.key, { text: x.text, at: x.at }])), errors: Object.fromEntries(a.actions.flatMap((x) => (x.error ? [[x.key, x.error]] : []))) })).catch(() => undefined);
     host.banners?.().then((b) => setBanners(Array.isArray(b) ? b : [])).catch(() => setBanners([]));
     return next;
   }, [host]);
@@ -299,7 +277,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const needsMe = !!ps.act;
   const railOn = (rail.shown || rail.over) && !!list && list.rows.length > 0;
-  const rowsNow = marked.rows;
+  const rowsNow = marked;
   const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search };
   const shown = visible(rowsNow, sel);
   // A group with no row after the filters drops out of this list. Its saved open state and order stay in the page state, so it returns as it was:
@@ -311,32 +289,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const nextRow = groups[0]?.rows[0];
   const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings });
 
-  /**
-   * Runs every saved action; a 409 with keys opens the gate. The pane reloads when it shows a PR that the run changed.
-   * @req FR:reactor/board-page/act.run.confirm
-   * @req FR:reactor/board-page/read.run
-   */
-  const run = async (confirm?: string[]) => {
-    setRunNote('');
-    const shownKey = pane.active;
-    const before = rowsNow.find((r) => rowKey(r) === shownKey)?.detail?.updatedAt;
-    setRunning(true);
-    try { await host.act(confirm ? { type: 'run', confirm } : { type: 'run' }); setGate(null); }
-    catch (e) {
-      const pending = (e as { pending?: unknown }).pending;
-      if (Array.isArray(pending) && pending.length) {
-        const keys = pending.map(String);
-        // A native sheet keeps the pane in view; without one the page shows its own dialog.
-        if (host.confirm) { setRunning(false); if (await host.confirm({ message: S.runDialog, detail: t('runConfirm', { keys: keys.join(', ') }), confirm: S.runGo, cancel: S.runCancel })) await run(keys); return; }
-        setGate(keys);
-      } else setRunNote(e instanceof Error ? e.message : String(e));
-    }
-    setRunning(false);
-    const next = await load();
-    const after = next?.rows.find((r) => rowKey(r) === shownKey)?.detail?.updatedAt;
-    if (shownKey && after !== before) pane.reload();
-  };
-
   /** A plain click loads the PR; the page keeps the number so a later update shows. @req FR:reactor/board-page/read.viewed.keep */
   const open: Open = (url, o) => {
     pane.openUrl(url, o);
@@ -346,8 +298,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const focus = (host.focusRepos?.() ?? []).map((f) => f.toLowerCase());
   const isFocus = (repo: string) => focus.includes(repo.toLowerCase()) || focus.includes(baseName(repo).toLowerCase());
-  const release = (host.releaseRepos?.() ?? []).map((f) => f.toLowerCase());
-  const isRelease = (repo: string) => release.includes(repo.toLowerCase());
   const drafts = ps.drafts ?? {};
 
   /**
@@ -355,7 +305,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
  * @req FR:reactor/board-page/keys.rows.closed
  */
   const view = groups.flatMap((g) => (rowsShown(ps.open ?? {}, g.id, layout) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []));
-  const savedFor = (key: string, _row: QueueRow): SavedFor => ({ action: saved.actions[key], comment: saved.comments[key], error: saved.errors[key] });
+  const savedFor = (key: string, _row: QueueRow): SavedFor => ({ action: saved.actions[key], comment: saved.comments[key], error: saved.errors[key] ?? rowErr[key] });
   const tabKey = view.some((v) => v.key === focusKey) ? focusKey : view[0]?.key ?? null;
 
 /**
@@ -381,13 +331,52 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setSaved((s) => { const { [key]: _gone, ...rest } = s.comments; return { ...s, comments: text ? { ...rest, [key]: { text, at: new Date().toISOString() } } : rest }; });
     setDraft(key, undefined);
     host.setComment?.(key, text).catch(() => undefined);
-    if (text && row) flash({ text: t('markLine', { icon: '💬', action: S.act_comment.replace('…', ''), repo: repoName(row.repo), n: row.number, until: '' }), key, comment: prev, action: saved.actions[key]?.kind });
+    if (text && row) flash({ text: t('commentSaved', { repo: repoName(row.repo), n: row.number }), key, undo: () => setComment(key, prev ?? null) });
   };
-  const setAction = (key: string, kind: ActionKind | null, row?: QueueRow) => {
-    const prev = saved.actions[key]?.kind;
-    setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; const { [key]: _err, ...errs } = s.errors; return { ...s, actions: kind ? { ...rest, [key]: { kind, at: new Date().toISOString() } } : rest, errors: errs }; });
-    host.setAction?.(key, kind ? { kind } : null).catch(() => undefined);
-    if (kind && row) flash({ text: t('markLine', { icon: ACTION_ICON[kind], action: actionName(kind), repo: repoName(row.repo), n: row.number, until: kind === 'snooze' ? S.markUntil : '' }), key, action: prev, comment: saved.comments[key]?.text });
+  /** Shows the host's message, or its refusal, in the line under the header. */
+  const say = (m: Mark) => flash(m);
+  /** Drops the row's failure note and sets it again when there is a new one. */
+  const setErr = (key: string, message?: string) => setRowErr((s) => { const { [key]: _gone, ...rest } = s; return message ? { ...rest, [key]: message } : rest; });
+  /** Does the host's answer to an action, then reads the list and the saved set again. */
+  const settle = async (key: string) => { await load(); setBusy((b) => { const { [key]: _x, ...rest } = b; return rest; }); setFlagsNow((f) => { const { [key]: _x, ...rest } = f; return rest; }); };
+  /**
+   * The action acts when picked: the host does it and answers. A flag shows at once and goes back if the host refuses.
+   * @req FR:reactor/board-page/act.now
+   * @req FR:reactor/board-page/act.now.busy
+   * @req FR:reactor/board-page/act.now.error
+   * @req FR:reactor/board-page/act.now.approve
+   */
+  const act = async (row: QueueRow, kind: ActionKind) => {
+    const key = rowKey(row);
+    if (busy[key] || !host.setAction) return;
+    if (kind === 'approve') {
+      const ask = { message: S.approveDialog, detail: t('approveDetail', { repo: repoName(row.repo), n: row.number, title: row.detail?.subject ?? row.title }), confirm: S.approveGo, cancel: S.approveCancel };
+      const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
+      if (!ok) return;
+    }
+    const flag = (FLAG_KINDS as readonly string[]).includes(kind) ? (kind as FlagKind) : undefined;
+    const op = flag ? (row.detail?.flags?.includes(flag) ? 'remove' : 'add') : undefined;
+    setBusy((b) => ({ ...b, [key]: kind }));
+    setErr(key);
+    if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add' } }));
+    try {
+      const r = (await host.setAction(key, { kind, ...(op ? { op } : {}) })) as ActResult | void;
+      const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
+        : kind === 'snooze' || kind === 'review' || kind === 'sweep' || kind === 'assist' || kind === 'autopilot' ? () => { void (async () => { try { await host.setAction!(key, null); } catch { /* the page reads the list again */ } await load(); })(); } : undefined;
+      say({ text: (r && r.message) || actionName(kind), key, ...(undo ? { undo } : {}) });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      setErr(key, message);
+      say({ text: message, key, error: true });
+    }
+    await settle(key);
+    // The pane shows GitHub, so it reloads when the step changed the PR it shows. @req FR:reactor/board-page/read.act
+    if (pane.active === key && (kind === 'approve' || kind === 'autopilot' || flag)) pane.reload();
+  };
+  const clear = async (key: string) => {
+    setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: rest }; });
+    try { await host.setAction?.(key, null); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); }
+    await load();
   };
   /**
    * An action and a comment share one PR: picking one keeps the other.
@@ -399,14 +388,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const pick = (row: QueueRow, v: ActionKind | 'comment' | '') => {
     const key = rowKey(row);
     if (v === 'comment') { setCommentFocus(key); setDraft(key, drafts[key] ?? saved.comments[key]?.text ?? ''); return; }
-    setAction(key, v || null, row);
+    if (v === '') void clear(key); else void act(row, v);
   };
-  /** Restores the action and comment the PR had before the mark. @req FR:reactor/board-page/act.mark.undo */
+  /** Undoes what the line says the host did. @req FR:reactor/board-page/act.mark.undo */
   const undo = () => {
-    if (!mark) return;
+    if (!mark?.undo) return;
     clearTimeout(markTimer.current);
-    setAction(mark.key, mark.action ?? null);
-    setComment(mark.key, mark.comment ?? null);
+    mark.undo();
     setMark(null);
   };
 
@@ -503,13 +491,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return () => document.removeEventListener('keydown', down);
   }, []);
 
-  const all = marked.rows;
-  const snoozedAll = (list?.snoozed ?? 0) + marked.snoozed;
-  /**
-   * @req FR:reactor/board-page/open.groups.snoozed
-   * @req FR:reactor/board-page/open.shown.total
-   */
-  const total = all.length + snoozedAll;
+  const all = marked;
+  /** @req FR:reactor/board-page/open.shown.total */
+  const total = all.length;
   /**
    * @req FR:reactor/board-page/open.shown.count
    * @req FR:reactor/board-page/open.none
@@ -535,22 +519,16 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setColumn, top, settingsOpen ? <SettingsView host={host} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : undefined, side,
   );
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
-    <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total, snoozedAll)) : undefined}
+    <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
       filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : setSearch} searchRef={searchRef}
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : undefined}
       rail={list && list.rows.length > 0 ? { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits } : undefined}
       refresh={list ? { onClick: () => void refresh(), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined } : undefined}
-      run={list ? { count: Object.keys(saved.actions).length, running, onClick: () => void run() } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} {...extra} />
   );
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar());
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar());
-
-/**
- * @req FR:reactor/board-page/act.run.report
- */
-  const failed = Object.keys(saved.errors).length;
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
@@ -559,7 +537,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
-    <GroupSection key={g.id} id={g.id} title={title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id)}
+    <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id)}
       onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id) } })}>
       {g.rows.map((r) => {
           const key = rowKey(r);
@@ -570,7 +548,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
               onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
-              select={host.setAction ? { kind: saved.actions[key]?.kind, focus: isFocus(r.repo), release: isRelease(r.repo), hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
+              select={host.setAction ? { kind: saved.actions[key]?.kind, focus: isFocus(r.repo), flags: r.detail?.flags, busy: busy[key], hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
           );
         })}
@@ -582,10 +560,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <>
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <Banners banners={banners} open={open} />
-      <div className="rx-toast2" role="status">{mark && <span className="rx-markin">{mark.text} <Button size="small" appearance="transparent" onClick={undo}>{S.undo}</Button></span>}</div>
-      {gate && <RunGate keys={gate} onGo={() => void run(gate)} onCancel={() => setGate(null)} />}
-      {runNote && <div className="rx-note" role="alert">{runNote}</div>}
-      {!gate && !runNote && failed > 0 && <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{t('runFailed', { n: failed })}</MessageBarBody></MessageBar></div>}
+      <div className="rx-toast2" role={mark?.error ? 'alert' : 'status'}>{mark && <span className="rx-markin" data-error={mark.error || undefined}>{mark.text} {mark.undo && <Button size="small" appearance="transparent" onClick={undo}>{S.undo}</Button>}</span>}</div>
       {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void host.act({ type: 'refresh' })} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups">

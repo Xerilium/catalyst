@@ -1,7 +1,7 @@
 /**
  * Board logic with no React: grouping, filters, chips, and counts.
  */
-import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type ActionKind, type GroupId, type ParentId, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type ActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { repoIcon } from './emoji';
 
 /** The selection of the `Latest` chip and of rows with no milestone. */
@@ -233,20 +233,26 @@ export function filteredLinks(rows: QueueRow[], s: Sel): { repo: string; name: s
 export const latestCount = (rows: QueueRow[], s: Sel): number => visible(rows, s, 'milestones').filter((r) => r.detail?.latest).length;
 
 /**
- * The rows as the owner's marks put them, before the host answers: a row with an action or a comment sits in Pending AI action,
- * a live test mark waits there until a server runs, and a snoozed row drops out.
+ * The rows as the owner's marks put them, before the host answers: a row with a queued request or a comment sits in Pending AI action,
+ * a snoozed row sits in Snoozed, and a flag the owner just set shows at once (a live test flag moves the row to Needs live test).
  * @req FR:reactor/board-page/act.mark.group
+ * @req FR:reactor/board-page/open.groups.snoozed
  */
-export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: ActionKind }>, comments: Record<string, unknown>): { rows: QueueRow[]; snoozed: number } {
-  let snoozed = 0;
+export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: ActionKind; until?: string }>, comments: Record<string, unknown>, flags: Record<string, { kind: FlagKind; on: boolean }> = {}): QueueRow[] {
   const out: QueueRow[] = [];
   for (const r of rows) {
     const key = rowKey(r);
-    const kind = actions[key]?.kind;
-    if (kind === 'snooze') { snoozed++; continue; }
-    if (!kind && comments[key] === undefined) { out.push(r); continue; }
-    const group: GroupId = kind === 'live' && r.detail?.server ? 'live' : 'pending';
-    out.push(r.group === group ? r : { ...r, group });
+    const act = actions[key];
+    const flag = flags[key];
+    let row = r;
+    if (flag) {
+      const have = (r.detail?.flags ?? []).filter((f) => f !== flag.kind);
+      row = { ...row, detail: { ...(row.detail as RowDetail), flags: flag.on ? [...have, flag.kind] : have } };
+      if (flag.kind === 'live' && flag.on && !act && comments[key] === undefined && row.group !== 'live') row = { ...row, group: 'live' };
+    }
+    if (act?.kind === 'snooze') row = { ...row, group: 'snoozed', detail: { ...(row.detail as RowDetail), ...(act.until ? { snoozedUntil: act.until } : {}) } };
+    else if (act || comments[key] !== undefined) row = row.group === 'pending' ? row : { ...row, group: 'pending' };
+    out.push(row);
   }
-  return { rows: out, snoozed };
+  return out;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { codeParts, compactCount, fieldLines } from '../src/format';
-import { etaText, shownText, sinceText } from '../src/strings';
+import { etaText, shownText, sinceText, snoozedTitle } from '../src/strings';
 import { keyAction } from '../src/keys';
 
 const k = (key: string, over: Partial<{ meta: boolean; ctrl: boolean; alt: boolean; shift: boolean }> = {}) => ({ key, meta: false, ctrl: false, alt: false, shift: false, ...over });
@@ -39,10 +39,13 @@ describe('words', () => {
     expect(etaText('Dec 6 14:30')).toBe('Dec 6 14:30');
   });
   // @req FR:reactor/board-page/open.shown
-  // @req FR:reactor/board-page/open.shown.snoozed
-  it('reads the shown line without a period, with the snoozed count when there is one', () => {
+  it('reads the shown line without a period', () => {
     expect(shownText(3, 9)).toBe('3 of 9 open');
-    expect(shownText(3, 9, 2)).toBe('3 of 9 open · 2 snoozed till Monday');
+  });
+  // @req FR:reactor/board-page/open.groups.snoozed
+  it('titles Snoozed by its soonest end', () => {
+    expect(snoozedTitle(['2026-12-21T08:00:00Z', '2026-12-14T08:00:00Z', undefined])).toMatch(/^Snoozed until Dec 1[34]$/);
+    expect(snoozedTitle([undefined])).toBe('Snoozed');
   });
 });
 

@@ -1,35 +1,35 @@
 /**
- * The owner's saved actions and comments, and the run that hands them to the Catalyst CLI.
+ * The owner's actions: each one acts when it is picked. Plain GitHub steps run here, agent steps are recorded, and the rest is saved.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { execFile } from 'node:child_process';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { ACTION_KINDS, RELEASE_KINDS, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { ACTION_KINDS, DISPATCH_KINDS, FLAG_KINDS, type ActResult, type DispatchKind, type FlagKind, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { WriteError, commandFor, repoClassOf, type GitHubWriter } from '@xerilium/catalyst-queue/write';
+import type { AgentDispatcher } from './dispatch';
 
 /** A refusal the route turns into an HTTP status and a plain message. */
 export class ActionError extends Error {
   constructor(public status: number, message: string, public detail: Record<string, unknown> = {}) { super(message); }
 }
 
-export interface RunResult { ran: string[]; failed: { key: string; error: string }[]; /** Comments are kept, not run. */ skipped: string[] }
-/** Runs one command in a folder; rejects with the failure text. */
-export type Runner = (file: string, args: string[], cwd: string) => Promise<void>;
-
 export interface Actions {
-  /** Saved actions and comments; an expired snooze is left out. */
+  /** Saved snoozes, queued requests, and comments; an expired snooze is left out. */
   get(): SavedActions;
   /** The `queue.focus` repos. @req FR:reactor/app/host.focus */
   focus(): string[];
-  /** The `queue.release-repos` repos. @req FR:reactor/app/host.release */
-  release(): string[];
-  setAction(key: string, body: unknown): PrAction;
+  /**
+   * Does the action now and answers what happened. Rejects with an `ActionError` and leaves the PR as it was.
+   * @req FR:reactor/actions/set.result
+   */
+  act(key: string, body: unknown): Promise<ActResult>;
+  /** Clears a saved snooze or queued request. */
   clearAction(key: string): void;
   setComment(key: string, body: unknown): PrSavedComment;
   clearComment(key: string): void;
-  /** Runs the saved actions, or only `only` when set. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
-  run(confirm: string[], only?: string): Promise<RunResult>;
   subscribe(fn: () => void): () => void;
+  /** Gives the actions the store's one-PR read and its relist, once the store exists. */
+  bind(deps: { refresh?: (key: string) => Promise<void>; relist?: () => void }): void;
 }
 
 /** The saved actions file: `REACTOR_ACTIONS_FILE`, else `~/.catalyst/actions.json`. */
@@ -60,14 +60,6 @@ const KEY = /^[^/\s#]+\/[^/\s#]+#\d+$/;
 export const isAction = (v: unknown): v is PrAction => obj(v) && str(v.key) && KEY.test(v.key) && (ACTION_KINDS as readonly unknown[]).includes(v.kind) && str(v.at) && opt(v.until) && opt(v.error);
 export const isComment = (v: unknown): v is PrSavedComment => obj(v) && str(v.key) && KEY.test(v.key) && str(v.text) && str(v.at);
 
-/** The kinds the AI keeps: the host only marks them. @req FR:reactor/actions/run.manual */
-const MANUAL: PrAction['kind'][] = ['snooze', 'live', 'refresh', 'assist', ...RELEASE_KINDS];
-/**
- * True when the host runs the kind at once, with no go from the owner.
- * @req FR:reactor/actions/run.auto
- */
-export const isAuto = (kind: PrAction['kind']): boolean => !MANUAL.includes(kind) && kind !== 'approve' && kind !== 'autopilot';
-
 /** The coming Monday at 00:00 local time, always after `now`. @req FR:reactor/actions/set.kinds */
 export function nextMonday(now: Date): Date {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -80,42 +72,66 @@ export function readState(f: string): Record<string, unknown> {
   try { const x: unknown = JSON.parse(readFileSync(f, 'utf8')); return obj(x) ? x : {}; } catch { return {}; }
 }
 
-/** The default runner: `execFile`, no shell. */
-export const execRunner: Runner = (file, args, cwd) => new Promise((ok, fail) => {
-  execFile(file, args, { cwd, timeout: 30 * 60_000 }, (err, _out, stderr) => (err ? fail(new Error(String(stderr).trim() || err.message)) : ok()));
-});
-
-/** The repo's folder: `checkouts` (default `~/dev`) plus the repo name. @req FR:reactor/actions/run.checkout */
-export function checkoutFor(key: string, checkouts: string): string {
-  return join(checkouts, key.slice(key.indexOf('/') + 1, key.indexOf('#')));
-}
-
 export interface ActionsOptions {
   file: string;
   now?: () => Date;
   /** The `queue.focus` repos, as `owner/repo`. */
   focus?: () => string[];
-  /** The `queue.release-repos` repos, as `owner/repo`. */
-  releaseRepos?: () => string[];
-  checkouts?: () => string;
-  runner?: Runner;
+  /** The GitHub writer, signed in as the owner. Rejects when there is no sign-in. */
+  writer?: () => Promise<GitHubWriter>;
+  /** The agent dispatcher. */
+  dispatcher?: AgentDispatcher;
+  /** The `queue.cmd.*` settings. */
+  settings?: () => Record<string, string>;
+  /** The Autopilot label of the policy, when it sets one. */
+  autopilotLabel?: () => string | undefined;
+  /** Reads one PR again and tells the page. */
+  refresh?: (key: string) => Promise<void>;
+  /** Tells the page a snooze ended, with no GitHub read. */
+  relist?: () => void;
 }
+
+const FLAG = new Set<string>(FLAG_KINDS);
+const DISPATCH = new Set<string>(DISPATCH_KINDS);
+/** The longest wait of one timer; a longer snooze waits in more than one step. */
+const MAX_TIMER = 2 ** 31 - 1;
+const short = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const A_AN: Record<DispatchKind, string> = { review: 'a review of', sweep: 'a sweep of', assist: 'an assist on' };
+
+/** The status an `ActionError` takes for a refusal from GitHub. */
+const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >= 500 ? 502 : 409);
 
 /**
  * @req FR:reactor/actions/set.one
+ * @req FR:reactor/actions/set.kinds
  * @req FR:reactor/actions/set.input
- * @req FR:reactor/actions/comment.input
- * @req FR:reactor/actions/comment.pending
+ * @req FR:reactor/actions/set.result
+ * @req FR:reactor/actions/set.result.error
  * @req FR:reactor/actions/set.store
  * @req FR:reactor/actions/set.store.atomic
  * @req FR:reactor/actions/set.kinds.focus
- * @req FR:reactor/actions/set.kinds.snooze
+ * @req FR:reactor/actions/snooze.until
+ * @req FR:reactor/actions/snooze.until.expire
+ * @req FR:reactor/actions/refresh.one
+ * @req FR:reactor/actions/approve.review
+ * @req FR:reactor/actions/label.toggle
+ * @req FR:reactor/actions/label.undo
+ * @req FR:reactor/actions/approve.review.own
+ * @req FR:reactor/actions/comment.instruction
+ * @req FR:reactor/actions/dispatch.record
+ * @req FR:reactor/actions/dispatch.command
+ * @req FR:reactor/actions/comment.input
+ * @req FR:reactor/actions/comment.pending
  * @req FR:reactor/actions/comment.edit
  * @req FR:reactor/actions/comment.coexist
- * @req FR:reactor/actions/set.kinds.release
  */
-export function createActions({ file, now = () => new Date(), focus = () => [], releaseRepos = () => [], checkouts = () => join(homedir(), 'dev'), runner = execRunner }: ActionsOptions): Actions {
+export function createActions({ file, now = () => new Date(), focus = () => [], writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined }: ActionsOptions): Actions {
+  let dep = { refresh: refresh0, relist: relist0 };
+  const refresh = (key: string) => dep.refresh(key);
+  const relist = () => dep.relist();
   const subs = new Set<() => void>();
+  const busy = new Set<string>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const load = (): SavedActions => {
     try {
       const x: unknown = JSON.parse(readFileSync(file, 'utf8'));
@@ -132,24 +148,88 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
   const save = (s: SavedActions) => { writeAtomic(file, s); for (const fn of subs) fn(); };
   const keyed = (key: string) => { if (!KEY.test(key)) throw new ActionError(400, 'That is not a PR.'); return key; };
 
+  /** Tells the page when a snooze ends, so the row leaves Snoozed with no owner step. */
+  const watch = (key: string, until: string) => {
+    clearTimeout(timers.get(key));
+    const wait = Date.parse(until) - now().getTime();
+    if (!(wait > 0)) return;
+    const t = setTimeout(() => { if (wait > MAX_TIMER) watch(key, until); else relist(); }, Math.min(wait, MAX_TIMER) + 50);
+    t.unref?.();
+    timers.set(key, t);
+  };
+  for (const a of get().actions) if (a.kind === 'snooze' && a.until) watch(a.key, a.until);
+
+  const signedIn = async (): Promise<GitHubWriter> => {
+    if (!writer) throw new ActionError(503, 'This host cannot reach GitHub.');
+    try { return await writer(); } catch (e) { throw new ActionError(401, e instanceof Error ? e.message : 'No GitHub sign-in.'); }
+  };
+  /** Reads the PR again. A failed read does not undo a step that worked. */
+  const reread = async (key: string) => { await refresh(key).catch(() => undefined); };
+  const setSaved = (a: PrAction) => { const s = get(); save({ ...s, actions: [...s.actions.filter((x) => x.key !== a.key), a] }); };
+
   return {
     get,
     focus,
-    release: releaseRepos,
-    setAction(key, body) {
+    async act(key, body) {
       keyed(key);
       const kind = obj(body) ? body.kind : undefined;
       if (!(ACTION_KINDS as readonly unknown[]).includes(kind)) throw new ActionError(400, 'That is not an action.');
-      const repo = key.slice(0, key.indexOf('#')).toLowerCase();
-      if (kind === 'autopilot' && focus().some((r) => r.toLowerCase() === repo)) throw new ActionError(409, `Autopilot is off for ${key.slice(0, key.indexOf('#'))}: you review every PR there.`);
-      if (RELEASE_KINDS.includes(kind as PrAction['kind']) && !releaseRepos().some((r) => r.toLowerCase() === repo)) throw new ActionError(409, `Release actions are off for ${key.slice(0, key.indexOf('#'))}.`);
-      const at = now();
-      const a: PrAction = { key, kind: kind as PrAction['kind'], at: at.toISOString(), ...(kind === 'snooze' ? { until: nextMonday(at).toISOString() } : {}) };
-      const s = get();
-      save({ ...s, actions: [...s.actions.filter((x) => x.key !== key), a] });
-      return a;
+      const k = kind as PrAction['kind'];
+      const op = obj(body) && (body.op === 'add' || body.op === 'remove') ? body.op : undefined;
+      const repo = key.slice(0, key.indexOf('#'));
+      const n = Number(key.slice(key.indexOf('#') + 1));
+      const at = `${repo} #${n}`;
+      if (k === 'autopilot' && focus().some((r) => r.toLowerCase() === repo.toLowerCase())) throw new ActionError(409, `Autopilot is off for ${repo}: you review every PR there.`);
+      if (busy.has(key)) throw new ActionError(409, `Another action on ${at} is still running.`);
+      busy.add(key);
+      try {
+        if (k === 'snooze') {
+          const until = nextMonday(now());
+          setSaved({ key, kind: k, at: now().toISOString(), until: until.toISOString() });
+          watch(key, until.toISOString());
+          return { key, kind: k, until: until.toISOString(), message: `Snoozed ${at} until ${short(until)}.` };
+        }
+        if (k === 'done' || k === 'refresh') {
+          await refresh(key).catch((e: unknown) => { throw new ActionError(502, e instanceof Error ? e.message : 'The read failed.'); });
+          return { key, kind: k, message: `Refreshed ${at}.` };
+        }
+        if (DISPATCH.has(k) || k === 'autopilot') {
+          const w = await signedIn();
+          let label: { label: string; added: boolean } | undefined;
+          if (k === 'autopilot') label = await w.setLabel(repo, n, 'autopilot', 'add', autopilotLabel()).catch((e: unknown) => { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; });
+          const dk: DispatchKind = k === 'autopilot' ? 'sweep' : (k as DispatchKind);
+          const repoClass = repoClassOf(await w.repoInfo(repo));
+          const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings());
+          if (!dispatcher) throw new ActionError(503, 'This host cannot ask an agent.');
+          const request = dispatcher.dispatch({ key, kind: dk, repoClass, ...(command ? { command } : {}) });
+          setSaved({ key, kind: dk, at: now().toISOString() });
+          if (label) await reread(key);
+          return { key, kind: k, request, ...(label ? { label: label.label, added: label.added } : {}), message: label ? `Added ${label.label} to ${at} and queued a sweep.` : `Queued ${A_AN[dk]} ${at}.` };
+        }
+        const w = await signedIn();
+        try {
+          if (k === 'approve') {
+            await w.approve(repo, n);
+            await reread(key);
+            return { key, kind: k, message: `Approved ${at}.` };
+          }
+          if (FLAG.has(k)) {
+            const r = await w.setLabel(repo, n, k as FlagKind, op);
+            await reread(key);
+            return { key, kind: k, label: r.label, added: r.added, message: `${r.added ? 'Added' : 'Removed'} ${r.label} ${r.added ? 'to' : 'from'} ${at}.` };
+          }
+        } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
+        throw new ActionError(400, 'That is not an action.');
+      } finally { busy.delete(key); }
     },
-    clearAction(key) { keyed(key); const s = get(); save({ ...s, actions: s.actions.filter((x) => x.key !== key) }); },
+    clearAction(key) {
+      keyed(key);
+      const s = get();
+      const gone = s.actions.find((x) => x.key === key);
+      clearTimeout(timers.get(key));
+      save({ ...s, actions: s.actions.filter((x) => x.key !== key) });
+      if (gone && DISPATCH.has(gone.kind)) dispatcher?.cancel(key, gone.kind as DispatchKind);
+    },
     setComment(key, body) {
       keyed(key);
       const text = obj(body) && str(body.text) ? body.text.trim() : '';
@@ -160,44 +240,7 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
       return c;
     },
     clearComment(key) { keyed(key); const s = get(); save({ ...s, comments: s.comments.filter((x) => x.key !== key) }); },
-    /**
-     * @req FR:reactor/actions/comment.instruction
-     * @req FR:reactor/actions/run.list
-     * @req FR:reactor/actions/run.execute
-     * @req FR:reactor/actions/run.clear
-     * @req FR:reactor/actions/run.report
-     * @req FR:reactor/actions/run.checkout
-     * @req FR:reactor/actions/run.manual
-     * @req FR:reactor/actions/run.auto
-     */
-    async run(confirm, only) {
-      // Snooze and live test are marks only. Refresh, assist, and release kinds wait for the AI, as comments do.
-      const todo = get().actions.filter((a) => !MANUAL.includes(a.kind) && (!only || a.key === only));
-      const gated = todo.filter((a) => a.kind === 'approve' || a.kind === 'autopilot').map((a) => a.key);
-      const open = gated.filter((k) => !confirm.includes(k));
-      if (open.length) throw new ActionError(409, 'Confirm these before they run.', { pending: open });
-      const result: RunResult = { ran: [], failed: [], skipped: only ? [] : [...get().comments.map((c) => c.key), ...get().actions.filter((a) => a.kind === 'refresh' || a.kind === 'assist' || RELEASE_KINDS.includes(a.kind)).map((a) => a.key)] };
-      const root = checkouts();
-      for (const a of todo) {
-        // Re-read each time: the owner may have changed the saved set during a long run.
-        const set = (error?: string) => {
-          const s = get();
-          save({ ...s, actions: s.actions.flatMap((x) => (x.key !== a.key || x.at !== a.at ? [x] : error === undefined ? [] : [{ ...x, error }])) });
-        };
-        const dir = checkoutFor(a.key, root);
-        try {
-          if (!existsSync(dir)) throw new Error(`No checkout at ${dir}.`);
-          await runner('catalyst', ['pr', 'act', a.key.slice(a.key.indexOf('#') + 1), a.kind, '--json'], dir);
-          set();
-          result.ran.push(a.key);
-        } catch (e) {
-          const error = e instanceof Error ? e.message : 'The run failed.';
-          set(error);
-          result.failed.push({ key: a.key, error });
-        }
-      }
-      return result;
-    },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
+    bind(d) { dep = { refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist }; },
   };
 }

@@ -18,14 +18,24 @@ function rig(o: Rig = {}) {
   const saves: PageState[] = [];
   let push: (e: PaneEvent) => void = () => undefined;
   const command = vi.fn();
+  // The host keeps what an action saves, as the real host does.
+  const kept = [...(o.saved?.actions ?? [])];
+  const flags = new Map<string, string[]>();
   const h = {
-    queue: vi.fn(async () => list(o.rows ?? [], o.over)),
+    queue: vi.fn(async () => list((o.rows ?? []).map((r) => (flags.has(`${r.repo}#${r.number}`) ? { ...r, group: flags.get(`${r.repo}#${r.number}`)?.includes("live") ? "live" : r.group, detail: { ...r.detail, flags: flags.get(`${r.repo}#${r.number}`) } } as QueueRow : r)), o.over)),
     subscribe: vi.fn(() => () => undefined),
     act: vi.fn(async () => undefined),
     open: vi.fn(),
     state: vi.fn(async (next?: PageState) => { if (next) { saves.push(structuredClone(next)); return next; } return o.state ?? { open: { pending: true } }; }),
-    actions: vi.fn(async () => o.saved ?? { actions: [], comments: [] }),
-    setAction: vi.fn(async () => undefined),
+    actions: vi.fn(async () => ({ actions: kept, comments: o.saved?.comments ?? [] })),
+    setAction: vi.fn(async (key: string, a: { kind: string; op?: string } | null) => {
+      const i = kept.findIndex((x) => x.key === key);
+      if (i >= 0) kept.splice(i, 1);
+      if (a && ['review', 'sweep', 'assist', 'autopilot'].includes(a.kind)) kept.push({ key, kind: a.kind, at: new Date(NOW).toISOString() } as never);
+      if (a && a.kind === 'snooze') kept.push({ key, kind: 'snooze', at: new Date(NOW).toISOString(), until: '2026-12-14T08:00:00Z' } as never);
+      if (a && ['live', 'blocker', 'priority', 'stretch'].includes(a.kind)) flags.set(key, a.op === 'remove' ? [] : [a.kind]);
+      return undefined;
+    }),
     setComment: vi.fn(async () => undefined),
     banners: vi.fn(async () => o.banners ?? []),
     ...(o.pane ? { pane: { command, onState: vi.fn((fn: (e: PaneEvent) => void) => { push = fn; return () => undefined; }) } } : {}),
@@ -138,7 +148,7 @@ describe('rows', () => {
       saved: { actions: [{ key: 'acme/app#1', kind: 'approve', at: hoursAgo(2) }], comments: [{ key: 'acme/other#2', text: 'Check JPY', at: hoursAgo(26) }] },
     }));
     await waitFor(() => expect(rowOf(1)).toHaveTextContent('👍 2h'));
-    expect(within(rowOf(1)).getByText('👍 2h')).toHaveAttribute('title', 'Approve: you approve for me');
+    expect(within(rowOf(1)).getByText('👍 2h')).toHaveAttribute('title', 'Approve: submit my approval');
     expect(within(rowOf(2)).getByText('💬 1d')).toHaveAttribute('title', 'Check JPY');
   });
   // @req FR:reactor/board-page/open.rows.cap
@@ -178,7 +188,7 @@ describe('details', () => {
     const r = await show(rig({ rows: [mk(1, 'approval', {})], saved: { actions: [{ key: 'acme/app#1', kind: 'approve', at: hoursAgo(2) }], comments: [] } }));
     await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Toggle details' })).toBeInTheDocument());
     const li = await open(r, 1);
-    expect(li.querySelector('.rx-kv')).toHaveTextContent('ActionApprove: you approve for me · set 2h ago');
+    expect(li.querySelector('.rx-kv')).toHaveTextContent('ActionApprove: submit my approval · set 2h ago');
   });
   /**
    * @req FR:reactor/board-page/details.format
@@ -278,7 +288,7 @@ describe('filters', () => {
    */
   it('shows a Needs me lens in the rail, filters to the Needs me groups, toggles off, and saves', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ rows, state: { open: { approval: true, paused: true, autopilot: true, sweep: true, waiting: true, 'grp-review': true, 'grp-needs-autopilot': true, 'grp-autopilot': true, 'grp-waiting': true } } }));
+    const r = await show(rig({ rows, state: { open: { approval: true, paused: true, 'grp-paused': true, autopilot: true, sweep: true, waiting: true, 'grp-review': true, 'grp-needs-autopilot': true, 'grp-autopilot': true, 'grp-waiting': true } } }));
     const chip = tile(/^Needs me/);
     expect(chip.closest('.rx-rail')).not.toBeNull();
     expect(chip.closest('.rx-head')).toBeNull();
@@ -300,8 +310,8 @@ describe('filters', () => {
   });
   // @req FR:reactor/board-page/open.shown.count
   it('counts only the rows of the groups the page shows in the subtitle', async () => {
-    await show(rig({ rows, state: { act: true }, over: { snoozed: 1 } }));
-    subtitle(/^2 of 6 open · 1 snoozed/);
+    await show(rig({ rows, state: { act: true } }));
+    subtitle(/^2 of 5 open$/);
   });
   // @req FR:reactor/board-page/open.none
   it('says No PRs match. when the filters hide every row', async () => {
@@ -397,15 +407,18 @@ describe('marks', () => {
    * @req FR:reactor/board-page/act.mark.text
    * @req FR:reactor/board-page/act.mark.live
    */
-  it('confirms a mark in a status line, and adds until Monday for Snooze', async () => {
+  it('says what the host did in a status line, with the host words', async () => {
     const user = userEvent.setup();
-    await show(rig({ rows }));
-    await pickAction(user, 1, /^👍 Approve/);
-    const line = screen.getAllByRole('status').find((s) => s.classList.contains('rx-toast2'))!;
-    expect(line).toHaveTextContent('Marked 👍 Approve on app #1.');
+    const r = rig({ rows });
+    const spy = r.h.setAction as unknown as ReturnType<typeof vi.fn>;
+    const base = spy.getMockImplementation()!;
+    spy.mockImplementation((async (k: string, a: { kind: string } | null) => { await base(k, a as never); return a ? { key: k, kind: a.kind, message: a.kind === 'snooze' ? 'Snoozed acme/app #1 until Dec 14.' : 'Asked for a review.' } : undefined; }) as never);
+    await show(r);
+    await pickAction(user, 1, /^🔍 Review/);
+    const line = await waitFor(() => { const l = screen.getAllByRole('status').find((x) => x.classList.contains('rx-toast2'))!; expect(l).toHaveTextContent('Asked for a review.'); return l; });
     expect(within(line).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
     await pickAction(user, 1, /^💤 Snooze/);
-    expect(line).toHaveTextContent('Marked 💤 Snooze on app #1 until Monday.');
+    await waitFor(() => expect(line).toHaveTextContent('Snoozed acme/app #1 until Dec 14.'));
   });
   // @req FR:reactor/board-page/act.mark
   it('hides the line after 5 seconds', async () => {
@@ -414,55 +427,31 @@ describe('marks', () => {
     await show(rig({ rows }));
     await pickAction(user, 1, /^✅ Done/);
     const line = () => document.querySelector('.rx-toast2')!;
-    expect(line()).toHaveTextContent('Marked');
+    await waitFor(() => expect(line()).not.toBeEmptyDOMElement());
     await act(async () => { vi.advanceTimersByTime(4900); });
-    expect(line()).toHaveTextContent('Marked');
+    expect(line()).not.toBeEmptyDOMElement();
     await act(async () => { vi.advanceTimersByTime(200); });
     expect(line()).toBeEmptyDOMElement();
   });
   // @req FR:reactor/board-page/act.mark.undo
-  it('restores the earlier action and comment on Undo', async () => {
+  it('takes back a request on Undo by clearing the saved action', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ rows, saved: { actions: [{ key: 'acme/app#1', kind: 'sweep', at: hoursAgo(1) }], comments: [{ key: 'acme/app#1', text: 'Keep me', at: hoursAgo(1) }] } }));
-    await waitFor(() => expect(trigger(1)).toHaveTextContent('🧹'));
-    await pickAction(user, 1, /^👍 Approve/);
-    expect(r.h.setComment).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(r.h.setAction).toHaveBeenLastCalledWith('acme/app#1', { kind: 'sweep' });
-    expect(r.h.setComment).toHaveBeenLastCalledWith('acme/app#1', 'Keep me');
-    expect(trigger(1)).toHaveTextContent('🧹');
+    const r = await show(rig({ rows }));
+    await pickAction(user, 1, /^🔍 Review/);
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(r.h.setAction).toHaveBeenLastCalledWith('acme/app#1', null));
   });
   // @req FR:reactor/board-page/act.comment.coexist
   it('keeps a saved comment when the owner picks an action, and the action when a comment is saved', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ rows, saved: { actions: [], comments: [{ key: 'acme/app#1', text: 'Note', at: hoursAgo(1) }] } }));
+    const r = await show(rig({ rows, saved: { actions: [{ key: 'acme/app#1', kind: 'review', at: hoursAgo(1) }], comments: [{ key: 'acme/app#1', text: 'Note', at: hoursAgo(1) }] } }));
     await waitFor(() => expect(rowOf(1)).toHaveTextContent('Note'));
-    await pickAction(user, 1, /^🔍 Review/);
-    expect(rowOf(1)).toHaveTextContent('Note');
     expect(r.h.setComment).not.toHaveBeenCalledWith('acme/app#1', null);
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
     await user.type(within(rowOf(1)).getByRole('textbox'), '!');
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Save' }));
     expect(trigger(1)).toHaveTextContent('🔍');
     expect(r.h.setAction).not.toHaveBeenCalledWith('acme/app#1', null);
-  });
-  // @req FR:reactor/board-page/act.run
-  // @req FR:reactor/board-page/act.run.count
-  it('shows the count of saved actions on the Run button', async () => {
-    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], saved: { actions: [{ key: 'acme/app#1', kind: 'done', at: hoursAgo(1) }, { key: 'acme/app#2', kind: 'done', at: hoursAgo(1) }], comments: [] } }));
-    expect(await screen.findByRole('button', { name: 'Run 2' })).toBeInTheDocument();
-  });
-  // @req FR:reactor/board-page/act.run.confirm
-  // @req FR:reactor/board-page/read.layer
-  it('lists the actions that need a go in a dialog, which hides the pane', async () => {
-    const user = userEvent.setup();
-    const r = rig({ rows: [mk(1, 'approval')], pane: true, saved: { actions: [{ key: 'acme/app#1', kind: 'approve', at: hoursAgo(1) }], comments: [] } });
-    vi.mocked(r.h.act).mockRejectedValueOnce(Object.assign(new Error('Confirm.'), { pending: ['acme/app#1'] }));
-    await show(r);
-    await user.click(await screen.findByRole('button', { name: 'Run 1' }));
-    expect(await screen.findByRole('alertdialog')).toHaveTextContent('acme/app#1');
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 });
 
@@ -769,29 +758,28 @@ describe('marks move the row', () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval'), mk(2, 'decision')], state: ALL }));
     expect(within(screen.getByRole('region', { name: /AI recommends approval/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
-    await pick(user, 1, /^✅ Done/);
-    expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
+    await pick(user, 1, /^🔍 Review/);
+    await waitFor(() => expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
     await pick(user, 2, /^💬 Comment/);
     await user.type(screen.getByPlaceholderText('Comment for AI on this PR'), 'hi');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/act.mark.group */
-  it('keeps a live test mark in Pending AI action until a server runs', async () => {
+  it('moves a live test flag to Needs live test at once', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval', { server: 'http://127.0.0.1:3000' })], state: ALL }));
     await pick(user, 1, /^🔬 Live test/);
     await pick(user, 2, /^🔬 Live test/);
-    expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: /Needs live test/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole('region', { name: /Needs live test/ })).getByRole('link', { name: '2' })).toBeInTheDocument());
   });
   /** @req FR:reactor/board-page/act.mark.group */
-  it('hides a snoozed row and counts it in the subtitle', async () => {
+  it('moves a snoozed row to Snoozed under Paused, still counted', async () => {
     const user = userEvent.setup();
-    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')] }));
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { ...ALL.open } } }));
     await pick(user, 1, /^💤 Snooze/);
-    expect(screen.queryByRole('link', { name: '1' })).toBeNull();
-    subtitle(/^1 of 2 open · 1 snoozed/);
+    await waitFor(() => expect(within(screen.getByRole('region', { name: /Snoozed/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
+    subtitle(/^2 of 2 open$/);
   });
 });
 
@@ -799,7 +787,7 @@ describe('action menu order', () => {
   // @req FR:reactor/board-page/act.select.release
   it('puts the release options between Refresh and Assist', async () => {
     const user = userEvent.setup();
-    await show(rig({ rows: [mk(1, 'approval')], host: { releaseRepos: () => ['acme/app'] } }));
+    await show(rig({ rows: [mk(1, 'approval')], }));
     await user.click(trigger(1));
     const names = screen.getAllByRole('menuitem').map((m) => (m.textContent ?? '').split(/(?<=[a-z…])(?=[A-Z])/)[0]);
     const text = screen.getAllByRole('menuitem').map((m) => m.textContent ?? '');

@@ -2,7 +2,7 @@
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
-import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, isNeedsMe, type ActionKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
+import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, isNeedsMe, type ActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Button, ChevronRight16Regular, ClockAlarm16Regular, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
@@ -32,12 +32,12 @@ export const linkOpen = (url: string, open: Open) => ({
 const outside = (url: string, open: Open) => ({ onClick: (e: MouseEvent) => { e.preventDefault(); open(url, { external: true }); }, onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } } });
 
 /**
- * The choices of the action select: Autopilot is left out for a focus repo, release kinds show in a release repo only.
+ * The choices of the action select: Autopilot is left out for a focus repo.
  * @req FR:reactor/board-page/act.select.kinds
  * @req FR:reactor/board-page/act.select.release
  * @req FR:reactor/board-page/act.select.focus
  */
-export const actionChoices = (focus: boolean, release = false): ActionKind[] => ACTION_KINDS.filter((k) => !(focus && k === 'autopilot') && (release || !RELEASE_KINDS.includes(k)));
+export const actionChoices = (focus: boolean): ActionKind[] => ACTION_KINDS.filter((k) => !(focus && k === 'autopilot'));
 
 /** The DOM id of a row's details, for `aria-controls`. */
 const detailId = (row: Pick<QueueRow, 'repo' | 'number'>) => `rx-dt-${row.repo.replace(/[^a-zA-Z0-9]+/g, '-')}-${row.number}`;
@@ -191,7 +191,7 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFoc
 }
 
 /** What the row does with the action menu. */
-export interface SelectProps { kind?: ActionKind; focus: boolean; release: boolean; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
+export interface SelectProps { kind?: ActionKind; focus: boolean; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
 
 /**
  * The action menu: an emoji button, then each action with its name and its one-line description.
@@ -206,21 +206,23 @@ export interface SelectProps { kind?: ActionKind; focus: boolean; release: boole
  * @req FR:reactor/board-page/read.layer.menu
  * @req FR:reactor/board-page/act.select.shape.target
  * @req FR:reactor/board-page/act.select.shape.dim
+ * @req FR:reactor/board-page/act.now.busy
+ * @req FR:reactor/board-page/act.now.flag
  */
-function ActionMenu({ kind, focus, release, hasComment, open, onOpen, onPick }: SelectProps) {
+function ActionMenu({ kind, focus, flags = [], busy, hasComment, open, onOpen, onPick }: SelectProps) {
   const column = useContext(BoardColumn);
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
       <MenuTrigger disableButtonEnhancement>
-        <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} aria-label={S.actionLabel} title={S.actionTitle} icon={kind ? undefined : <MoreHorizontal16Regular />}>{kind ? ACTION_ICON[kind] : undefined}</Button>
+        <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={kind || busy ? undefined : <MoreHorizontal16Regular />}>{busy ? '⏳' : kind ? ACTION_ICON[kind] : undefined}</Button>
       </MenuTrigger>
       <MenuPopover className="rx-menu">
         <MenuList>
-          {kind && <MenuItem key="clear" onClick={() => onPick('')}>{t('act_clear', { icon: ACTION_ICON[kind] })}</MenuItem>}
+          {kind && <MenuItem key="clear" disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { icon: ACTION_ICON[kind] })}</MenuItem>}
           {kind && <MenuDivider />}
-          {actionChoices(focus, release).map((k) => (
-            <MenuItem key={k} onClick={() => onPick(k)}><span className="rx-mn">{actionWord(k)}</span><span className="rx-md">{actionText(k)}</span></MenuItem>
-          ))}
+          {actionChoices(focus).map((k) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
+            ? <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><span className="rx-mn">{t('act_remove', { name: actionWord(k) })}</span><span className="rx-md">{actionText(k)}</span></MenuItem>
+            : <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><span className="rx-mn">{actionWord(k)}</span><span className="rx-md">{actionText(k)}</span></MenuItem>))}
           <MenuItem key="comment" secondaryContent="c" onClick={() => onPick('comment')}>💬 {hasComment ? S.act_editComment : S.act_comment}</MenuItem>
         </MenuList>
       </MenuPopover>

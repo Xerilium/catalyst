@@ -38,6 +38,24 @@ const menu = async (user: User, name: string, item: string | RegExp, role = 'men
 beforeEach(() => { localStorage.clear(); done.mockClear(); });
 afterEach(() => { vi.useRealTimers(); });
 
+describe('agent commands', () => {
+  /**
+   * @req FR:reactor/board-page/settings.commands
+   * @req FR:reactor/board-page/settings.commands.hint
+   */
+  it('shows the four commands with their defaults as hints, and saves an edited one', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ ...START, 'queue.cmd.sweep.other': 'old' }));
+    expect(screen.getByText(/Empty uses the default/)).toBeInTheDocument();
+    const field = screen.getByRole('textbox', { name: 'Review, Catalyst repo' });
+    expect(field).toHaveAttribute('placeholder', '/catalyst:pr-review {pr}');
+    expect(screen.getByRole('textbox', { name: 'Sweep, other repo' })).toHaveValue('old');
+    await user.type(field, '/my-review');
+    await user.tab();
+    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.cmd.review.catalyst': '/my-review' }));
+  });
+});
+
 describe('the page', () => {
   /**
    * @req FR:reactor/board-page/settings.@view
@@ -56,7 +74,7 @@ describe('the page', () => {
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
     expect(screen.queryByText(FILE)).toBeNull();
     expect(document.body).not.toHaveTextContent(/policy file|reactor\.json/i);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Collections', 'Appearance']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Collections', 'Appearance', 'Agent commands']);
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /**

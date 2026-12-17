@@ -1,28 +1,28 @@
 /**
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
-import type { Banner, PageState, PrAction, SavedActions } from '@xerilium/catalyst-queue/schema';
+import type { ActResult, ActionKind, Banner, PageState, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { detectPlatform, type AccountView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 
-/** What the page asks the host to do. `confirm` lists the `approve` and `autopilot` keys the owner approved. */
-export type ReactorAction = { type: 'refresh' } | { type: 'run'; confirm?: string[] };
+/** What the page asks the host to do. */
+export type ReactorAction = { type: 'refresh' };
 
 /** The host the page gets: the queue host plus saved actions, comments, and page state. */
 export type ReactorHost = Omit<QueueHost, 'act'> & {
   act(action: ReactorAction): Promise<void>;
   actions(): Promise<SavedActions>;
-  setAction(key: string, action: { kind: PrAction['kind'] } | null): Promise<void>;
+  setAction(key: string, action: { kind: ActionKind; op?: 'add' | 'remove' } | null): Promise<ActResult | void>;
   setComment(key: string, text: string | null): Promise<void>;
   /** Without an argument, reads the page state; with one, saves it and returns it. */
   state(next?: PageState): Promise<PageState>;
   saveState(state: PageState): Promise<void>;
 };
 
-/** Throws the host's plain message; a 409 from a run carries the keys that need a go. */
+/** Throws the host's plain message. */
 async function fail(res: Response): Promise<never> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string; pending?: string[] };
-  throw Object.assign(new Error(body.message ?? 'That failed.'), body.pending ? { pending: body.pending } : {});
+  const body = (await res.json().catch(() => ({}))) as { message?: string };
+  throw new Error(body.message ?? 'That failed.');
 }
 
 /** `owner/repo#n` as the route path. */
@@ -43,18 +43,15 @@ declare global { interface Window { reactor?: Bridge } }
  * @req FR:reactor/app/host.bridge.open
  * @req FR:reactor/app/host.bridge.state
  * @req FR:reactor/app/host.focus
- * @req FR:reactor/app/host.release
  * @req FR:reactor/board-page/$queue-host
  * @req FR:reactor/actions/set.@http
  * @req FR:reactor/actions/comment.@http
- * @req FR:reactor/actions/run.@http
  * @req FR:reactor/queue-feed/fresh.@http.state
  * @req FR:reactor/app/host.state
  * @req FR:reactor/board-page/read.web
  */
 export function httpHost(): ReactorHost {
   let focus: string[] = [];
-  let release: string[] = [];
   /** A route that answers a list of strings, or an empty list when the host has none. */
   const names = (url: string) => fetch(url).then((r) => r.json()).then((x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : [])).catch(() => [] as string[]);
   let paneOf: { r: Bridge; p: PaneHost } | undefined;
@@ -81,7 +78,6 @@ export function httpHost(): ReactorHost {
     },
     searchRepos: (q) => names(`/api/policy/search?q=${encodeURIComponent(q)}`),
     focusRepos: () => focus,
-    releaseRepos: () => release,
     /** @req FR:reactor/board-page/banner.input */
     async banners() {
       const x: unknown = await fetch('/api/banners').then((r) => r.json()).catch(() => []);
@@ -89,7 +85,7 @@ export function httpHost(): ReactorHost {
     },
     async queue() {
       // The page gets the focus repos before its first rows.
-      [focus, release] = await Promise.all([names('/api/focus'), names('/api/release')]);
+      focus = await names('/api/focus');
       const res = await fetch('/api/queue');
       const body = await res.json();
       if (!res.ok) throw new Error((body as { message?: string }).message ?? 'Read failed.');
@@ -103,15 +99,12 @@ export function httpHost(): ReactorHost {
     },
     async act(a) {
       if (a.type === 'refresh') await fetch('/api/refresh', { method: 'POST' });
-      else {
-        const res = await fetch('/api/actions/run', { method: 'POST', body: JSON.stringify({ confirm: a.confirm ?? [] }) });
-        if (!res.ok) await fail(res);
-      }
     },
     async actions() { return (await fetch('/api/actions')).json(); },
     async setAction(key, action) {
       const res = await fetch(route('actions', key), action ? { method: 'PUT', body: JSON.stringify(action) } : { method: 'DELETE' });
       if (!res.ok) await fail(res);
+      return action ? ((await res.json()) as ActResult) : undefined;
     },
     async setComment(key, text) {
       const res = await fetch(route('comments', key), text === null ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify({ text }) });

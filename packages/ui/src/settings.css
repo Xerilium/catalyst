@@ -24,6 +24,7 @@
 .rx-proj { position: relative; }
 .rx-proj + .rx-proj::before { inset-inline: 0; }
 .rx-grow { flex: 1; min-width: 0; }
+.rx-cmd { flex: 0 1 22rem; min-width: 12rem; }
 .rx-ph { cursor: pointer; }
 .rx-chev2 { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--gen-radius-s); background: none; color: var(--gen-color-text-secondary); cursor: pointer; }
 .rx-chev2:hover { background: var(--gen-color-surface-2); }

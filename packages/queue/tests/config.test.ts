@@ -39,8 +39,6 @@ describe('shipped reactor.json', () => {
   it('sorts ties in the order of the board', () => expect(policy.firstRepos.slice(0, 6)).toEqual(['finops-hubs', 'allyte-web', 'allyte-api', 'allyte-board', 'finops-toolkit', 'catalyst']));
   // @req FR:reactor/queue/policy.exclude-repos
   it('leaves the prime repo off the board', () => expect(policy.excludeRepos).toContain('Xerilium/prime'));
-  // @req FR:reactor/queue/policy.release
-  it('offers the release actions in finops-hubs only', () => expect(policy.releaseRepos).toEqual(['allytehq/finops-hubs']));
   // @req FR:reactor/queue/policy.names
   // @req FR:reactor/queue/policy.repos
   it('names the board repos and lists the known repos, prime left out', () => {

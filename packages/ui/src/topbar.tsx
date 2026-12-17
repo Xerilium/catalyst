@@ -1,5 +1,5 @@
 /**
- * The top bar: one band across the window, with the rail toggle and title, the search box, and Refresh, Run, and the pane toggle.
+ * The top bar: one band across the window, with the rail toggle and title, the search box, and Refresh and the pane toggle.
  */
 import type { RefObject } from 'react';
 import { ArrowClockwise16Regular, ArrowLeft16Regular, Button, Dismiss16Regular, Filter16Regular, Navigation16Regular, PanelLeft16Regular, PanelRight16Regular, Search16Regular } from './genesis';
@@ -44,7 +44,6 @@ interface Props {
   back?: () => void;
   menu?: () => void;
   refresh?: { onClick: () => void; busy: boolean; tip: string; stale?: string };
-  run?: { count: number; running: boolean; onClick: () => void };
   pane?: { on: boolean; toggle: () => void };
 }
 
@@ -62,9 +61,7 @@ interface Props {
  * @req FR:reactor/board-page/state.refresh
  * @req FR:reactor/board-page/state.refresh.tip
  * @req FR:reactor/board-page/state.age.place
- * @req FR:reactor/board-page/act.run
- * @req FR:reactor/board-page/act.run.count
- * @req FR:reactor/board-page/act.run.idle
+ * @req FR:reactor/board-page/act.now
  * @req FR:reactor/board-page/filter.scope.active
  * @req FR:reactor/board-page/settings.@view.bar
  * @req FR:reactor/board-page/settings.busy
@@ -91,7 +88,6 @@ export function TopBar(p: Props) {
       <div className="rx-hr">
         {p.refresh?.stale && <span className="rx-stale">{p.refresh.stale}</span>}
         {p.refresh && <Button appearance="subtle" className="rx-hb rx-hi rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise16Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={p.refresh.onClick} />}
-        {p.run && p.run.count > 0 && <Button className="rx-hb rx-run" appearance="primary" disabled={p.run.running || !!p.back} title={t('runTip', { n: p.run.count })} onClick={p.run.onClick}>{p.run.running ? S.running : t('runCount', { n: p.run.count })}</Button>}
         {p.pane && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight16Regular />} disabled={!!p.back} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
       </div>
     </header>

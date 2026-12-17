@@ -13,7 +13,7 @@ describe('httpHost', () => {
     await expect(httpHost().queue()).rejects.toThrow('No GitHub token.');
   });
   it('posts a refresh', async () => {
-    const f = vi.fn(async () => ({ ok: true, status: 204 }));
+    const f = vi.fn(async () => ({ ok: true, status: 204, json: async () => ({}) }));
     vi.stubGlobal('fetch', f);
     await httpHost().act({ type: 'refresh' });
     expect(f).toHaveBeenCalledWith('/api/refresh', { method: 'POST' });
@@ -94,7 +94,7 @@ describe('httpHost actions', () => {
   // @req FR:reactor/actions/set.@http
   // @req FR:reactor/actions/comment.@http
   it('puts and deletes an action and a comment on the PR route', async () => {
-    const f = vi.fn(async () => ({ ok: true, status: 204 }));
+    const f = vi.fn(async () => ({ ok: true, status: 204, json: async () => ({}) }));
     vi.stubGlobal('fetch', f);
     const h = httpHost();
     await h.setAction('o/r#5', { kind: 'review' });
@@ -113,12 +113,13 @@ describe('httpHost actions', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'Autopilot is off.' }) })));
     await expect(httpHost().setAction('o/r#5', { kind: 'autopilot' })).rejects.toThrow('Autopilot is off.');
   });
-  // @req FR:reactor/actions/run.list
-  it('sends the confirmed keys on a run and carries the pending keys of a 409', async () => {
-    const f = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'Confirm these.', pending: ['o/r#1'] }) }));
+  // @req FR:reactor/actions/set.result
+  it('sends a flag with its op and returns the answer of the host', async () => {
+    const answer = { key: 'o/r#1', kind: 'stretch', added: true, message: 'Added.' };
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => answer }));
     vi.stubGlobal('fetch', f);
-    await expect(httpHost().act({ type: 'run', confirm: [] })).rejects.toMatchObject({ pending: ['o/r#1'] });
-    expect(f).toHaveBeenCalledWith('/api/actions/run', { method: 'POST', body: '{"confirm":[]}' });
+    expect(await httpHost().setAction('o/r#1', { kind: 'stretch', op: 'add' })).toEqual(answer);
+    expect(f).toHaveBeenCalledWith('/api/actions/o/r/1', { method: 'PUT', body: '{"kind":"stretch","op":"add"}' });
   });
   // @req FR:reactor/queue-feed/fresh.@http.state
   it('reads and saves the page state', async () => {

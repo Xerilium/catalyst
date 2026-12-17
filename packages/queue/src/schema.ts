@@ -13,12 +13,12 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  */
 export const GROUP_ORDER = [
   'pending', 'approval', 'review', 'unreviewed', 'decision', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
-  'sweep-active', 'sweep', 'paused', 'waiting', 'changes', 'waiting-draft', 'fit',
+  'sweep-active', 'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'waiting-draft', 'fit',
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 /** The parents of the group tree. @req FR:reactor/queue/groups.tree */
-export const PARENT_ORDER = ['grp-review', 'grp-needs-autopilot', 'grp-autopilot', 'grp-waiting'] as const;
+export const PARENT_ORDER = ['grp-review', 'grp-needs-autopilot', 'grp-autopilot', 'grp-paused', 'grp-waiting'] as const;
 export type ParentId = (typeof PARENT_ORDER)[number];
 
 /**
@@ -29,6 +29,7 @@ export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
   'grp-review': ['approval', 'review', 'unreviewed'],
   'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
   'grp-autopilot': ['sweep-active', 'sweep'],
+  'grp-paused': ['paused', 'snoozed'],
   'grp-waiting': ['waiting', 'changes', 'waiting-draft'],
 };
 /** The parent of a leaf group, or undefined for a group that stands alone. */
@@ -58,41 +59,39 @@ export const TYPE_NAME: Record<RowType, string> = {
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
 export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
-/** The release kinds: offered only in `queue.release-repos`. @req FR:reactor/actions/set.kinds.release */
-export const RELEASE_KINDS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
+/** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
+export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
+export type FlagKind = (typeof FLAG_KINDS)[number];
+/** The kinds an agent does; the host records a request for each. @req FR:reactor/actions/dispatch.record */
+export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
+export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 /** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_ICON: Record<ActionKind, string> = {
   done: '✅', review: '🔍', snooze: '💤', approve: '👍', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
 };
-/** The label the AI adds for each release kind. @req FR:reactor/actions/set.kinds.release.label */
-export const RELEASE_LABEL: Partial<Record<ActionKind, string>> = { blocker: 'Release: Blocker ⛔', priority: 'Release: Priority ⭐', stretch: 'Release: Stretch 🍒' };
-
-/**
- * The milestone a release kind moves a PR to: the open version milestone due soonest, then the lowest version.
- * @req FR:reactor/actions/set.kinds.release.milestone
- */
-export function releaseMilestone(milestones: { name: string; dueOn?: string }[]): string | undefined {
-  const ver = (n: string) => /^v?(\d+(?:\.\d+)*)$/.exec(n.trim())?.[1]?.split('.').map(Number);
-  const cmp = (a: number[], b: number[]) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d) return d; } return 0; };
-  const due = (m: { dueOn?: string }) => Date.parse(m.dueOn ?? '') || Number.POSITIVE_INFINITY;
-  return milestones.filter((m) => ver(m.name)).sort((a, b) => (due(a) === due(b) ? 0 : due(a) < due(b) ? -1 : 1) || cmp(ver(a.name)!, ver(b.name)!))[0]?.name;
-}
 
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_TEXT: Record<ActionKind, string> = {
   done: 'Done: I did it, refresh the row',
-  review: 'Review: I wait for your AI review',
-  snooze: 'Snooze: hide until Monday',
-  approve: 'Approve: you approve for me',
-  autopilot: 'Autopilot: label it, then sweep',
-  sweep: 'Sweep: run pr-sweep',
-  live: 'Needs live test: move to group 4',
-  refresh: 'Refresh: this row is stale, re-verify it live',
-  assist: 'Assist: do whatever my action needs, or have a subagent do it',
-  blocker: 'Release blocker: add the label and move to the latest release',
-  priority: 'Release priority: add the label and move to the latest release',
-  stretch: 'Release stretch: add the label and move to the latest release',
+  review: 'Review: ask an agent to review it',
+  snooze: 'Snooze: pause until Monday',
+  approve: 'Approve: submit my approval',
+  autopilot: 'Autopilot: add the label, then ask for a sweep',
+  sweep: 'Sweep: ask an agent to sweep it',
+  live: 'Needs live test: add or remove the label',
+  refresh: 'Refresh: read this PR again now',
+  assist: 'Assist: ask an agent to move it forward',
+  blocker: 'Release blocker: add or remove the label',
+  priority: 'Release priority: add or remove the label',
+  stretch: 'Release stretch: add or remove the label',
 };
+/** @req FR:reactor/actions/$dispatch-request */
+export interface DispatchRequest { id: string; key: string; kind: DispatchKind; repoClass: 'catalyst' | 'other'; command?: string; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
+/**
+ * What the host answers to an action: one plain line, and the details that apply.
+ * @req FR:reactor/actions/set.result
+ */
+export interface ActResult { key: string; kind: ActionKind; message: string; label?: string; added?: boolean; request?: DispatchRequest; until?: string }
 /** @req FR:reactor/actions/$pr-action */
 export interface PrAction { key: string; kind: ActionKind; at: string; until?: string; error?: string }
 /** @req FR:reactor/actions/$pr-comment */
@@ -208,6 +207,10 @@ export interface RowDetail {
   updatedAt?: string; wipAt?: string;
   milestone?: { name: string; dueOn?: string; /** GitHub reports the milestone closed. @req FR:reactor/queue/rows.milestone */ closed?: boolean };
   latest?: boolean;
+  /** The flags the PR's labels set. @req FR:reactor/queue/rows.fields.flags */
+  flags?: FlagKind[];
+  /** When the owner's snooze ends, ISO 8601. @req FR:reactor/queue/groups.snoozed.until */
+  snoozedUntil?: string;
   agent?: string;
   /** The emoji policy sets for the repo. @req FR:reactor/queue/rows.emoji */
   emoji?: string;
@@ -247,8 +250,6 @@ export interface QueueList {
   hiddenPrs?: { url: string; why: HiddenWhy }[];
   /** Of those, PRs whose head read failed; omitted when none. */
   unread?: number;
-  /** PRs left out by a snooze; omitted when none. */
-  snoozed?: number;
   /** Set by a host while GitHub's rate limit holds reads: when reads resume. */
   limitedUntil?: string;
 }

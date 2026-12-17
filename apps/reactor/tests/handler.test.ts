@@ -68,17 +68,6 @@ describe('focus route', () => {
     await page.queue();
     expect(page.focusRepos!()).toEqual(['Org-A/Spec_Repo', 'o/tool']);
   });
-  // @req FR:reactor/app/host.release
-  // @req FR:reactor/app/host.release.@http
-  it('serves the release repos as a JSON list', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rx-'));
-    const actions = createActions({ file: join(dir, 'a.json'), releaseRepos: () => ['o/rel'] });
-    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { actions } });
-    const res = await fetch(url(host, '/api/release'));
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(['o/rel']);
-    expect((await fetch(url(host, '/api/release'), { method: 'POST' })).status).toBe(405);
-  });
   // @req FR:reactor/app/host.focus.@http
   it('rejects a foreign Host header', async () => {
     host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0 });

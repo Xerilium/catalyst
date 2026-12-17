@@ -45,7 +45,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
   const built: Built[] = [];
   const hiddenPrs: { url: string; why: HiddenWhy }[] = [];
   const latest = latestMilestones(facts, ctx.now);
-  let stalled = 0, unread = 0, snoozed = 0;
+  let stalled = 0, unread = 0;
   for (const pr of facts) {
     const url = pr.url.toLowerCase();
     if (seen.has(url)) continue;
@@ -60,7 +60,6 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     if (unasked) { hiddenPrs.push({ url: pr.url, why: unasked }); continue; }
     const st = stateOf(pr, ctx);
     const s = savedFor(pr, saved, ctx.now);
-    if (s.snoozed) { snoozed++; continue; }
     if (st.stalled) stalled++;
     const group = boardGroupOf(pr, ctx, s);
     const d = detailOf(pr, ctx, group, s);
@@ -84,7 +83,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
   return {
     v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row), ...(built.length ? { collections: collectionsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
     ...(Object.keys(ctx.policy.names).length ? { names: ctx.policy.names } : {}), ...(known.length ? { repos: known } : {}),
-    stalled, hidden: hiddenPrs.length, ...(hiddenPrs.length ? { hiddenPrs } : {}), ...(unread ? { unread } : {}), ...(snoozed ? { snoozed } : {}),
+    stalled, hidden: hiddenPrs.length, ...(hiddenPrs.length ? { hiddenPrs } : {}), ...(unread ? { unread } : {}),
   };
 }
 

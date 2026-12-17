@@ -10,6 +10,10 @@ export interface Store {
   refresh(): Promise<QueueList>;
   /** Reads now, ignoring the refresh cap, and always calls the subscribers after: used when saved actions change. */
   rebuild(): Promise<void>;
+  /** Puts a list the host built from one new read in place of the cached list, and tells the subscribers. The list keeps its age. */
+  put(list: QueueList): void;
+  /** Rebuilds the list from the last read and the saved actions, with no GitHub read; a full read when there is none yet. */
+  relist(): Promise<void>;
   /** Tells the subscribers now, with no read: the policy changed, so the next answer differs. */
   changed(): void;
   /** Calls `fn` after a read that changed the list. */
@@ -39,7 +43,7 @@ export interface Store {
  * @req FR:reactor/queue-feed/fresh.exclude.saved
  * @req FR:reactor/queue-feed/fresh.exclude.save
  */
-export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false, guard = (l) => l }: { /** Applied to every list the store answers, so a list built under an older policy never shows an excluded PR. */ guard?: (list: QueueList) => QueueList; read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. */ ownOnly?: boolean; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
+export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false, guard = (l) => l }: { /** A list rebuilt from the last read with the saved actions, or undefined when there is no read yet. */ relistFn?: () => QueueList | undefined; /** Applied to every list the store answers, so a list built under an older policy never shows an excluded PR. */ guard?: (list: QueueList) => QueueList; read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. */ ownOnly?: boolean; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
   let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;
   let inflight: Promise<QueueList> | undefined;
   /** When the last read began. */
@@ -98,6 +102,17 @@ export function createStore({ read, ttlMs, now, seed, save, refreshCapMs = 0, ow
       await inflight?.catch(() => undefined);
       try { await run(); } catch { /* the page still re-reads the actions and the last good list */ }
       for (const fn of subs) fn();
+    },
+    put(list) {
+      last = { list, at: last?.at ?? now() };
+      try { save?.(list); } catch { /* a failed save never hides a good list */ }
+      for (const fn of subs) fn();
+    },
+    async relist() {
+      await inflight?.catch(() => undefined);
+      const next = relistFn?.();
+      if (!next) return this.rebuild();
+      this.put(next);
     },
     changed() { for (const fn of subs) fn(); },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
