@@ -17,6 +17,7 @@ import {
   PACKAGE_BOOTSTRAP_SCRIPT,
   CLAUDE_BOOTSTRAP_COMMAND,
   PLUGIN_NAME,
+  assertPluginFolder,
   PORTABLE_BOOTSTRAP_COMMAND,
   PORTABLE_AGENTS_DIR,
   PORTABLE_DIR,
@@ -546,6 +547,24 @@ describe('ai-plugins listing', () => {
   it('leaves the root README and other plugins untouched', () => {
     expect(fs.readFileSync(path.join(repo, 'README.md'), 'utf8')).toBe('hand-written');
     expect(fs.readFileSync(path.join(repo, 'other/plugin.json'), 'utf8')).toBe('other plugin');
+  });
+
+  // @req FR:ai-plugin/plugin.listing
+  // @req FR:ai-plugin/plugin.listing.scope
+  it('publishes a second plugin as a flat sibling without touching the first', () => {
+    const before = fs.readFileSync(path.join(dir(), 'plugin.json'), 'utf8');
+    publishListing({ sourceDir: SOURCE_DIR, repoDir: repo, meta, pluginName: 'catalyst-foo' });
+    expect(fs.readFileSync(path.join(dir(), 'plugin.json'), 'utf8')).toBe(before);
+    expect(fs.existsSync(path.join(repo, 'catalyst-foo/plugin.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir(), 'catalyst-foo'))).toBe(false);
+    expect(JSON.parse(fs.readFileSync(path.join(repo, 'catalyst-foo/plugin.json'), 'utf8')).name).toBe('catalyst-foo');
+    expect(marketplace().plugins.map((p: { name: string }) => p.name)).toEqual(['other', PLUGIN_NAME, 'catalyst-foo']);
+  });
+
+  // @req FR:ai-plugin/plugin.listing.name
+  it.each(['', '.', '..', 'a/b', '../x', '.claude-plugin', 'Catalyst'])('rejects the plugin name %j', (name) => {
+    expect(() => assertPluginFolder(name)).toThrow(/single folder name/);
+    expect(() => publishListing({ sourceDir: SOURCE_DIR, repoDir: repo, meta, pluginName: name })).toThrow();
   });
 
   // @req FR:ai-plugin/plugin.listing.readme

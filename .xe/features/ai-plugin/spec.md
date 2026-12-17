@@ -33,23 +33,25 @@ Developer needs Catalyst delivered as an AI agent plugin so that any plugin-capa
 - **FR:plugin.npm** (P1): Release MUST publish the package to npm with no manual step
   - **FR:plugin.npm.verified** (P1): Release MUST fail when the package is absent from npm at the released version after publishing
 - **FR:plugin.min-version** (P1): Build MUST declare in the plugin manifest the minimum `@xerilium/catalyst` version the plugin's skills require, derived from the package version
-- **FR:plugin.marketplace** (P1): Release MUST publish the Claude Code marketplace listing for the plugin to the public `xerilium/ai-plugins` repository
-  - **FR:plugin.marketplace.name** (P2): Marketplace MUST be named `xerilium`
-  - **FR:plugin.marketplace.source** (P1): Release MUST source the listing from the `@xerilium/catalyst` package
-  - **FR:plugin.marketplace.version** (P1): Release MUST NOT declare a plugin version in the Claude Code listing, leaving the plugin manifest as the only source
-  - **FR:plugin.marketplace.upsert** (P1): Release MUST upsert the `catalyst` entry in the listing by name
+- **FR:plugin.marketplace** (P1): Release MUST publish the plugin's entry in the Claude Code marketplace listing of the public `xerilium/ai-plugins` repository
+  - **FR:plugin.marketplace.name** (P2): Release MUST name a marketplace it creates `xerilium`
+  - **FR:plugin.marketplace.source** (P1): Release MUST source the entry from the `@xerilium/catalyst` package
+  - **FR:plugin.marketplace.version** (P1): Release MUST NOT declare a plugin version in the entry, leaving the plugin manifest as the only source
+  - **FR:plugin.marketplace.upsert** (P1): Release MUST upsert the entry by plugin name
     - Other plugins' entries and the marketplace's name and owner stay as they are
-- **FR:plugin.listing** (P1): Release MUST publish the portable plugin payload to `catalyst/` in the public `xerilium/ai-plugins` repository
-  - Rationale: Agent Plugins defines no marketplace file. Clients install a plugin from a directory holding `plugin.json`, and the repository holds every Xerilium plugin, one folder each.
-  - **FR:plugin.listing.payload** (P1): Release MUST generate `plugin.json`, `skills/`, and `com.github.copilot/agents/` in `catalyst/` from the same templates as the npm package
+- **FR:plugin.listing** (P1): Release MUST publish the portable plugin payload to a folder named for the plugin in the public `xerilium/ai-plugins` repository
+  - Rationale: Agent Plugins defines no marketplace file. Clients install a plugin from a directory holding `plugin.json`. The repository holds every Xerilium plugin, one flat sibling folder each (`catalyst/`, later `catalyst-foo/`), never nested.
+  - **FR:plugin.listing.payload** (P1): Release MUST generate `plugin.json`, `skills/`, and `com.github.copilot/agents/` in the plugin's folder from the same templates as the npm package
   - **FR:plugin.listing.version** (P1): Release MUST set the payload's `plugin.json` version to the released version
-  - **FR:plugin.listing.replace** (P2): Release MUST remove payload files the new release no longer generates from `catalyst/` only
-  - **FR:plugin.listing.scope** (P1): Release MUST NOT change any file outside `catalyst/` and the `catalyst` entry in the listing
-  - **FR:plugin.listing.commit** (P1): Release MUST commit the repository with the message `Release Catalyst v{version}` when `catalyst/` or the listing entry changed
-  - **FR:plugin.listing.readme** (P2): Release MUST write `catalyst/README.md` with the plugin name, version, and install steps
+  - **FR:plugin.listing.replace** (P2): Release MUST remove payload files the new release no longer generates from the plugin's folder only
+  - **FR:plugin.listing.scope** (P1): Release MUST NOT change any file outside the plugin's folder and the plugin's entry in the listing
+  - **FR:plugin.listing.name** (P1): Release MUST reject a plugin name that is not a single folder name
+  - **FR:plugin.listing.commit** (P1): Release MUST commit the repository with the message `Release {Plugin} v{version}` when the plugin's folder or entry changed
+  - **FR:plugin.listing.concurrent** (P2): Release MUST retry from a fresh clone when the push loses a race with another plugin's publish
+  - **FR:plugin.listing.readme** (P2): Release MUST write `README.md` in the plugin's folder with the plugin name, version, and install steps
     - **FR:plugin.listing.readme.agent-plugins** (P2): README MUST give install steps for Agent Plugins clients
     - **FR:plugin.listing.readme.claude** (P2): README MUST give install steps for Claude Code
-      - The Claude Code listing carries no version and follows the latest `@xerilium/catalyst` release
+      - The Claude Code entry carries no version and follows the latest `@xerilium/catalyst` release
 
 ### FR:skills: Workflow Skills
 

@@ -104,13 +104,13 @@
 - `catalyst bootstrap` YAML CLI command — dynamic commands resolve `catalyst://` to the project's `node_modules`, which is absent in this case
 - Agent-written install commands — package-manager detection in prose isn't deterministic
 
-## Marketplace listing lives in the public repository, generated from package.json
+## Marketplace entry lives in the public repository, generated from package.json
 
-**Decision**: `.claude-plugin/marketplace.json` in the public `xerilium/ai-plugins` repository lists plugin `catalyst` with an `npm` source pointing at `@xerilium/catalyst` (see the first decision on this page). The release workflow generates it from `package.json` and publishes it there; this repository holds no copy. The entry declares no `version`.
+**Decision**: The shared `.claude-plugin/marketplace.json` in the public `xerilium/ai-plugins` repository holds an entry for plugin `catalyst` with an `npm` source pointing at `@xerilium/catalyst` (see the first decision on this page). The release workflow generates the entry from `package.json` and upserts it by name; this repository holds no copy. The entry declares no `version`.
 
 **Date**: 2026-10-20 (package changed; location unchanged from 2026-09-24)
 
-**Why**: Generating the listing keeps its metadata in step with `package.json` without hand editing. Leaving `version` off the entry makes `plugin.json` the only place a version is declared: setting both makes Claude Code silently prefer the manifest while `claude plugin validate` reports the mismatch.
+**Why**: Generating the entry keeps its metadata in step with `package.json` without hand editing. Leaving `version` off the entry makes `plugin.json` the only place a version is declared: setting both makes Claude Code silently prefer the manifest while `claude plugin validate` reports the mismatch.
 
 **Rejected**:
 
@@ -196,18 +196,21 @@
 
 **Known gap**: A stale plugin ships its own old bootstrap with no pin check, so the skill Setup step cannot catch it. The CLI path (`catalyst check`, `catalyst init`) is what catches the original 0.3.0-dev case.
 
-## ai-plugins holds the portable payload in catalyst/
+## ai-plugins holds one folder per plugin
 
-**Decision**: The release commits the portable Agent Plugins payload (`plugin.json`, `skills/catalyst-*`, `com.github.copilot/agents/`) and a README to `catalyst/` in `xerilium/ai-plugins`, and upserts the `catalyst` entry in the Claude Code `.claude-plugin/marketplace.json`. The payload carries the release version; the Claude entry stays version-less and sources the npm package. The release writes nothing else: other plugins' folders and entries, and the hand-maintained root README, are untouched. This supersedes the earlier rule that nothing generated is committed, which covered this repository only.
+**Decision**: `xerilium/ai-plugins` holds every Xerilium plugin. Each plugin gets one flat sibling folder named for the plugin (`catalyst/`, later `catalyst-foo/`), never nested in another plugin's folder. The release owns only `{plugin-name}/**` and the plugin's entry in the shared Claude Code `.claude-plugin/marketplace.json`, upserted by name. For Catalyst the folder holds the portable Agent Plugins payload (`plugin.json`, `skills/catalyst-*`, `com.github.copilot/agents/`) and a README. The payload carries the release version; the Claude entry stays version-less and sources the npm package. The release never writes the root README or another plugin's slice. Concurrent publishes retry from a fresh clone. This supersedes the earlier rule that nothing generated is committed, which covered this repository only.
 
 **Date**: 2026-12-17
 
-**Why**: Catalyst must not be Claude-only. Agent Plugins defines no marketplace or catalog file; a client installs a plugin from a directory holding `plugin.json`, so the files must sit in a repo. The repository holds every Xerilium plugin, so each plugin gets its own folder and the release may only touch Catalyst's. Hosts pin a portable plugin by its manifest version, so the payload declares it; the Claude entry needs none because the npm package supplies it.
+**Why**: Catalyst must not be Claude-only. Agent Plugins defines no marketplace or catalog file; a client installs a plugin from a directory holding `plugin.json`, so the files must sit in a repo. Because the repository is shared, ownership is per slice: one folder plus one list entry, so plugins publish without overwriting each other. Hosts pin a portable plugin by its manifest version, so the payload declares it; the Claude entry needs none because the npm package supplies it. The shared marketplace file is the one place releases can collide, so a rejected push re-runs from a fresh clone; the upsert is idempotent.
 
 **Rejected**:
 
-- **Payload at the repository root** — claims the root for one plugin and collides with the others.
+- **Payload at the repository root** — claims the root for one plugin.
+- **Nested plugin folders** — the standard expects one plugin per root directory.
+- **Whole-file overwrite of the marketplace file** — erases other plugins' entries.
 - **Generated root README** — the root indexes every plugin; one release must not overwrite it.
+- **Rebasing a rejected push** — a conflict in the shared JSON needs a human; regenerating from a fresh clone does not.
 - **Per-host marketplace files** — one format per host, none in the standard. Possible follow-up.
 - **Version-less payload** — hosts pin by the manifest version.
 

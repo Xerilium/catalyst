@@ -81,9 +81,9 @@ Maintainer needs publishing to need no stored token so that nothing secret can l
 
 ### FR:listing: Marketplace Listing
 
-Maintainer needs the marketplace listing and portable payload to follow the release so that plugin users see the new version.
+Maintainer needs the released plugin's marketplace entry and portable payload to follow the release so that plugin users see the new version.
 
-- **FR:listing.skip** (P3): Release MUST warn and skip the listing update when its token is missing
+- **FR:listing.skip** (P3): Release MUST warn and skip the plugin's listing update when its token is missing
   > - @req FR:ai-plugin/plugin.marketplace
   > - @req FR:ai-plugin/plugin.listing
 

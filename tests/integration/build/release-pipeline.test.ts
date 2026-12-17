@@ -110,6 +110,17 @@ describe("release pipeline", () => {
     expect(run).toContain("generate-plugin.ts --publish");
   });
 
+  /** @req FR:ai-plugin/plugin.listing.concurrent */
+  it("retries the listing push from a fresh clone", () => {
+    const run = Object.values(release.jobs ?? {})
+      .flatMap((job) => job.steps ?? [])
+      .map((step) => step.run ?? "")
+      .find((r) => r.includes("--publish"))!;
+    expect(run).toMatch(/for attempt in/);
+    expect(run.indexOf("git clone")).toBeGreaterThan(run.indexOf("for attempt in"));
+    expect(run).toContain("--plugin catalyst");
+  });
+
   /** @req FR:ai-plugin/plugin.listing.commit */
   it("commits as Release Catalyst only when something changed and stages nothing outside catalyst/ and the listing", () => {
     const run = Object.values(release.jobs ?? {})
