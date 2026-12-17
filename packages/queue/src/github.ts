@@ -115,19 +115,25 @@ const lightOf = (i: Node): LightPr => ({
   ...(i.milestone ? { milestone: { name: String(i.milestone.title), ...(i.milestone.due_on ? { dueOn: String(i.milestone.due_on) } : {}), ...(i.milestone.state === 'closed' ? { closed: true } : {}) } } : {}),
 });
 
-/** Check runs to checks. Pending is any run not completed. */
+/** An advisory check informs and never blocks, so its failure is not a failing check. */
+const isAdvisory = (name: unknown) => /\badvisory\b/i.test(String(name));
+
+/**
+ * Check runs to checks. Pending is any run not completed; a cancelled or stale run was replaced, so it is skipped.
+ * @req FR:reactor/queue/rows.stalled
+ */
 export function checksOf(runs: Node[]): PrCheck[] {
   return runs.map((r) => {
     const c = r.conclusion as string | null;
     const state: PrCheck['state'] = r.status !== 'completed' ? 'pending'
-      : c === 'success' ? 'pass' : c === 'neutral' || c === 'skipped' ? 'skip' : c === 'action_required' ? 'action' : 'fail';
-    return { name: r.name, state, startedAt: r.started_at };
+      : c === 'success' ? 'pass' : c === 'neutral' || c === 'skipped' || c === 'cancelled' || c === 'stale' ? 'skip' : c === 'action_required' ? 'action' : 'fail';
+    return { name: r.name, state: state === 'fail' && isAdvisory(r.name) ? 'skip' : state, startedAt: r.started_at };
   });
 }
 
 /** Legacy commit statuses to checks. */
 export function statusesOf(list: Node[]): PrCheck[] {
-  return list.map((s) => ({ name: s.context, state: s.state === 'success' ? 'pass' : s.state === 'pending' ? 'pending' : 'fail' }));
+  return list.map((s) => ({ name: s.context, state: s.state === 'success' ? 'pass' : s.state === 'pending' ? 'pending' : isAdvisory(s.context) ? 'skip' : 'fail' }));
 }
 
 /**

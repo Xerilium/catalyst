@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReadStep } from '../src/schema';
-import { GitHub, RateLimitError, checksOf, factsOf, getToken, queriesFor, readFacts, readFactsLight, type Fetch } from '../src/github';
+import { GitHub, RateLimitError, checksOf, factsOf, statusesOf, getToken, queriesFor, readFacts, readFactsLight, type Fetch } from '../src/github';
 
 const node = (n: number, extra: Record<string, unknown> = {}) => ({
   url: `https://github.com/o/r/pull/${n}`, number: n, title: `T${n}`, isDraft: false, createdAt: 'c', updatedAt: 'u', body: '', headRefOid: `sha${n}`, mergeable: 'MERGEABLE',
@@ -89,6 +89,12 @@ describe('facts', () => {
     expect(f.headAt).toBe('2026-11-11T00:00:00Z');
     expect(f.pendingReview).toEqual({ url: 'pu', body: 'draft', comments: [{ path: 'a.ts', body: 'nit' }] });
     expect(f.reviews).toHaveLength(1);
+  });
+  // @req FR:reactor/queue/rows.stalled
+  it('skips a cancelled, stale, or failing advisory run: PR 409 shows a cancelled copilot-pull-request-reviewer', () => {
+    const run = (name: string, conclusion: string) => ({ name, status: 'completed', conclusion });
+    expect(checksOf([run('copilot-pull-request-reviewer', 'cancelled'), run('old', 'stale'), run('Lint (advisory)', 'failure'), run('Test', 'failure'), run('Verify', 'success')]).map((c) => c.state)).toEqual(['skip', 'skip', 'skip', 'fail', 'pass']);
+    expect(statusesOf([{ context: 'lint (advisory)', state: 'failure' }, { context: 'ci', state: 'failure' }]).map((c) => c.state)).toEqual(['skip', 'fail']);
   });
   it('maps check runs', () => {
     expect(checksOf([

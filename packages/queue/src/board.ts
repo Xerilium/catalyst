@@ -144,7 +144,8 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
     return r?.verdict === 'approve' ? 'approval' : r?.verdict ? 'review' : 'unreviewed';
   }
   // Staff merge a focus-repo PR, so no Autopilot group fits it and the owner waits on others. @req FR:reactor/queue/groups.others.focus
-  if (inList(p.focus, pr.repo)) return pr.draft ? 'waiting-draft' : 'waiting';
+  // The Autopilot label shows the repo supports Autopilot, so the PR goes to a sweep leaf below. @req FR:reactor/queue/groups.others.focus
+  if (inList(p.focus, pr.repo) && !isAutopilot(pr, p)) return pr.draft ? 'waiting-draft' : 'waiting';
   if (!isAutopilot(pr, p)) {
     if (pr.draft) return 'autopilot-draft';
     // The sweep resolves these once the PR has the Autopilot label. @req FR:reactor/queue/groups.autopilot.attention

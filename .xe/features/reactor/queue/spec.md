@@ -123,8 +123,9 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.others.merge** (P1): Pending merge: another person's non-draft PR the owner approved, or that sits in a focus milestone, and the owner's non-draft PR in a focus repo
   - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
   - **FR:groups.others.draft** (P1): Draft: another person's draft PR that concerns the owner, and the owner's draft PR in a focus repo
-  - **FR:groups.others.focus** (P2): Queue MUST place the owner's PR in a focus repo here, draft or not, unless a rule above places it
-    - Staff merge it, so the owner takes no action and Autopilot is off
+  - **FR:groups.others.focus** (P2): Queue MUST place the owner's PR in a focus repo here, draft or not, unless a rule above places it, and never when the PR has the Autopilot label
+    - A focus-repo PR with the Autopilot label belongs to the Autopilot leaves; the label shows the repo supports Autopilot
+    - Staff merge a focus-repo PR without the label, so the owner takes no action and Autopilot is off
     - Row MUST carry the reason `Staff merge this PR. Autopilot is off here.`
   - **FR:groups.others.never** (P2): Queue MUST NOT place a PR here in an Autopilot group
   - **FR:groups.others.sort** (P2): Queue MUST sort each of the three leaves by changed lines, fewest first
@@ -254,6 +255,7 @@ Project Maintainer needs to see why a PR is missing from the queue so that a mis
   - ~~**FR:hidden.stalled.list**~~: [deprecated: FR:rows.stalled] Queue MUST list the url of each stalled PR in `stalledPrs`, so `stalled` is the length of the list
 - **FR:rows.stalled** (P2): Queue MUST flag a row `stalled` with the reason, so a later sweep can act on it and the page can mark it
   - A row is stalled when it is the owner's own non-draft, non-paused PR, no agent works on it, no agent report covers its head, it has been quiet for over 1 hour, and it has a failing check, a merge conflict, or a thread that waits for a reply
+  - A check counts as failing only when its latest result failed; a cancelled or stale run, and a failing check named advisory, do not count
   - `stalled` counts the flagged rows
 - **FR:hidden.count** (P2): Queue MUST count every PR read and kept off the list as hidden: a PR the policy excludes, and a PR that does not ask the owner (`FR:mine.waiting.unasked`)
   - **FR:hidden.why** (P2): Queue MUST list each hidden PR in `hiddenPrs` with the reason: `excluded` (a PR named in `queue.exclude` or in a `queue.exclude-repos` repo), `focus` (a focus-repo PR the owner did not write or review), or `others` (a PR that does not ask the owner)

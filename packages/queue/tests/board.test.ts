@@ -329,13 +329,24 @@ describe('board scope and groups from the board', () => {
   const FOCUS = { policy: { focus: ['acme/focus'] } };
   const fp = (o = {}) => pr({ repo: 'acme/focus', url: 'https://github.com/acme/focus/pull/77', number: 77, ...o });
   // @req FR:reactor/queue/groups.others.focus
-  it('puts the owner PR in a focus repo in Waiting on others, draft or not, with the reason', () => {
+  it('puts the owner PR in a focus repo without the Autopilot label in Waiting on others, draft or not, with the reason', () => {
     for (const draft of [false, true]) {
-      const r = buildQueue([fp({ labels: [AP], draft })], ctx(FOCUS), none).rows[0]!;
+      const r = buildQueue([fp({ labels: [], draft })], ctx(FOCUS), none).rows[0]!;
       expect(r.group).toBe(draft ? 'waiting-draft' : 'waiting');
       expect(r.detail?.why).toBe('Staff merge this PR. Autopilot is off here.');
       expect(r.detail?.needsMe).toBeUndefined();
     }
+  });
+  // PR 409 of Xerilium/catalyst: own, non-draft, Autopilot and Blocker labels, mergeable, all checks green.
+  // @req FR:reactor/queue/groups.others.focus
+  it('puts a focus-repo PR with the Autopilot label in a sweep leaf, never Pending merge', () => {
+    const p = fp({ labels: [AP, 'Release: Blocker ⛔'], mergeable: 'MERGEABLE', checks: ['Verify', 'validate', 'Test', 'Lint (advisory)'].map((name) => ({ name, state: 'pass' as const })) });
+    const r = buildQueue([p], ctx(FOCUS), none).rows[0]!;
+    expect(r.group).toBe('sweep');
+    expect(r.detail?.why).toBeUndefined();
+    expect(r.detail?.stalled).toBeUndefined();
+    const d = buildQueue([fp({ labels: [AP], draft: true })], ctx(FOCUS), none).rows[0]!;
+    expect(d.group).toBe('sweep');
   });
   // @req FR:reactor/queue/groups.others.focus
   it('still lets a rule above place a focus-repo PR of the owner', () => {
