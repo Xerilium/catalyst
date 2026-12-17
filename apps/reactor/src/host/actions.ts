@@ -43,10 +43,27 @@ export function stateFile(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** Writes beside the file, then renames: a crash leaves the old file or the new one. */
+/** Waits without a timer, for the short retry of a rename. */
+const pause = (ms: number) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+
+/**
+ * Renames over a file, and tries again up to 5 times when another program holds it, as an indexer or a virus scan can on Windows.
+ * @req FR:reactor/queue-feed/fresh.userdir.atomic
+ */
+export function renameRetry(from: string, to: string, rename: (a: string, b: string) => void = renameSync, wait: (ms: number) => void = pause): void {
+  for (let i = 0; ; i++) {
+    try { rename(from, to); return; } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (i >= 5 || !(code === 'EPERM' || code === 'EBUSY' || code === 'EACCES')) throw e;
+      wait(50 * (i + 1));
+    }
+  }
+}
+
 export function writeAtomic(f: string, data: unknown): void {
   mkdirSync(dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}.tmp`;
-  try { writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 }); renameSync(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+  try { writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 }); renameRetry(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
 }
 
 const str = (v: unknown): v is string => typeof v === 'string';

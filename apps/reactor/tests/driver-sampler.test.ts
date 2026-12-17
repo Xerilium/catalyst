@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cpuPercent, createSampler, DEFAULT_SERVER_PATTERN, parsePs, parseWin, treeStats, type CpuTimes } from '../src/host/driver/sampler';
+import { cpuPercent, createSampler, DEFAULT_SERVER_PATTERN, parsePs, parseWin, treeStats, WIN_TREE_MS, type CpuTimes } from '../src/host/driver/sampler';
 
 const times = (idle: number, busy: number): CpuTimes => [{ idle, total: idle + busy }];
 const PS = `
@@ -73,6 +73,17 @@ describe('process tree', () => {
     expect(calls[1]![0]).toMatch(/powershell/i);
     expect(calls[1]![1].join(' ')).toContain('Get-CimInstance Win32_Process');
     expect(win.get(10)).toEqual({ memMB: 151, servers: 1 });
+  });
+  // @req FR:reactor/sweep-driver/governor.tree.windows.rate
+  it('reads the Windows tree at most every 15 seconds', async () => {
+    let calls = 0;
+    let t = 0;
+    const s = createSampler({ os: { cpus: () => [], freemem: () => 1, totalmem: () => 2 }, exec: async () => { calls++; return WIN; }, platform: 'win32', now: () => t });
+    await s.tree([10], DEFAULT_SERVER_PATTERN);
+    t = 5_000; await s.tree([10], DEFAULT_SERVER_PATTERN);
+    expect(calls).toBe(1);
+    t = WIN_TREE_MS + 1; await s.tree([10], DEFAULT_SERVER_PATTERN);
+    expect(calls).toBe(2);
   });
   // @req FR:reactor/sweep-driver/governor.tree.fail
   it('answers no figures when the tree is unreadable', async () => {

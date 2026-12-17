@@ -1,11 +1,11 @@
 /**
  * The policy routes: read the owner's repo rules, save them to the policy file, and search GitHub for repos.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { loadPolicy, repoList, searchRepos } from '@xerilium/catalyst-queue/read';
-import { ActionError } from './actions';
+import { ActionError, renameRetry } from './actions';
 import { plainError } from './plain';
 import { policyFile } from './queue';
 import { userPolicyFile } from './userdir';
@@ -82,7 +82,7 @@ export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetc
       mkdirSync(dirname(f), { recursive: true });
       // Write beside the file, then rename: a crash leaves the old file or the new one, never a part.
       const tmp = `${f}.${process.pid}.tmp`;
-      try { writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`); renameSync(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+      try { writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`); renameRetry(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
       // Every read loads the file again, so no policy is cached. Read now; rebuild sends the change event. The reply does not wait.
       store.changed();
       void store.rebuild();

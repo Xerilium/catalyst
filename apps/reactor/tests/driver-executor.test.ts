@@ -220,6 +220,7 @@ describe('kill tree', () => {
 
 describe('other backends', () => {
   // @req FR:reactor/sweep-driver/run.backend
+  // @req FR:reactor/sweep-driver/run.backend.stub
   it('reports the SDK and the manager as unavailable until they are built', async () => {
     expect(sdkRunner().canLaunch(work())).toBe(false);
     await expect(sdkRunner().launch(spec())).rejects.toBeInstanceOf(LaunchError);

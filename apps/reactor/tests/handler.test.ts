@@ -89,7 +89,7 @@ describe('host', () => {
      * @req FR:reactor/app/host.csp.styles
      * @req FR:reactor/app/host.csp.other
      */
-    expect(CSP).toBe("default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com");
+    expect(CSP).toBe("default-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     // @req FR:reactor/app/host.csp.scripts
     expect(CSP).not.toMatch(/script-src|unsafe-eval/);
     expect(policy).toContain("default-src 'self'");

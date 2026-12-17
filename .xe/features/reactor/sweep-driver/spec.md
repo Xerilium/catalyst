@@ -72,6 +72,7 @@ Project Maintainer needs the queued Review, Sweep, Assist, and Autopilot request
   - **FR:run.backend.fallback** (P1): Host MUST try the next backend only when a launch fails
     - **FR:run.backend.runfail** (P1): Host MUST NOT try the next backend when a run fails
   - **FR:run.backend.manager** (P2): Host MUST use the manager only for a repo it covers
+  - **FR:run.backend.stub** (P3): Host MUST report a backend that is not built as one that cannot launch, so the next backend runs
 - **FR:run.comment** (P2): Host MUST run a saved comment as an Assist request with the comment as context
 - **FR:run.worktree** (P2): Host MUST run each non-manager run in its own worktree
   - **FR:run.worktree.owner** (P2): Host MUST NOT touch the owner's checkout in a run
@@ -116,6 +117,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - **FR:governor.tree.mac** (P2): Host MUST read the tree with one `ps` call on macOS and Linux
   - **FR:governor.tree.windows** (P2): Host MUST read the tree on Windows with a CIM query
     - **FR:governor.tree.windows.mem** (P3): Host MAY show memory only on Windows
+    - **FR:governor.tree.windows.rate** (P3): Host MUST read the tree on Windows at most every 15 seconds, because each CIM query costs CPU
   - **FR:governor.tree.fail** (P2): Host MUST show a run with no figures, not fail it, when the tree is unreadable
   - **FR:governor.tree.server** (P3): Host MUST count a process in the tree as a server when its command matches `queue.agent.serverPattern`
 - **FR:governor.external** (P4): Host MAY list other Claude Code sessions and count their load

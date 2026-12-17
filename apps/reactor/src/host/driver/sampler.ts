@@ -81,9 +81,18 @@ const timesOf = (os: OsLike): CpuTimes => os.cpus().map((c) => ({ idle: c.times.
  * @req FR:reactor/sweep-driver/governor.sample
  * @req FR:reactor/sweep-driver/governor.sample.mem
  * @req NFR:reactor/sweep-driver/deps
+ * @req FR:reactor/sweep-driver/governor.tree.windows.rate
  */
-export function createSampler({ os = nodeOs, exec = realExec, platform = process.platform }: { os?: OsLike; exec?: Exec; platform?: NodeJS.Platform } = {}): Sampler {
+export const WIN_TREE_MS = 15_000;
+export function createSampler({ os = nodeOs, exec = realExec, platform = process.platform, now = Date.now }: { os?: OsLike; exec?: Exec; platform?: NodeJS.Platform; now?: () => number } = {}): Sampler {
   let prev: CpuTimes = [];
+  // One CIM query costs about a second of CPU, so Windows reads the tree at most every 15 seconds. @req FR:reactor/sweep-driver/governor.tree.windows.rate
+  let win: { at: number; rows: ReturnType<typeof parseWin> } | undefined;
+  const winRows = async () => {
+    if (win && now() - win.at < WIN_TREE_MS) return win.rows;
+    win = { at: now(), rows: parseWin(await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,CommandLine | ConvertTo-Json -Compress'])) };
+    return win.rows;
+  };
   return {
     async machine() {
       const next = timesOf(os);
@@ -97,7 +106,7 @@ export function createSampler({ os = nodeOs, exec = realExec, platform = process
       if (!pids.length) return out;
       try {
         const rows = platform === 'win32'
-          ? parseWin(await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,CommandLine | ConvertTo-Json -Compress']))
+          ? await winRows()
           : parsePs(await exec('ps', ['-A', '-o', 'pid=,ppid=,pcpu=,rss=,command=']));
         for (const pid of pids) { const t = treeStats(rows, pid, pattern); if (t) out.set(pid, t); }
       } catch { /* an unreadable tree shows a run with no figures */ }

@@ -34,7 +34,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.@http.status** (P1): `GET /api/status`, answers `{ step?, ownOnly? }`
     - **FR:fresh.@http.status.step** (P1): Host MUST give the step of the read in flight, and none when no read runs
       > - @req FR:reactor/github-connection/step.report
-    - **FR:fresh.@http.status.own** (P1): Host MUST set `ownOnly` when no policy file is found
+    - **FR:fresh.@http.status.own** (P1): Host MUST set `ownOnly` when no policy file is found, checked at each answer, so a file made later in Settings clears it
   - **FR:fresh.@http.state** (P1): `GET /api/state` and `PUT /api/state`, the page state as one JSON object
     - **FR:fresh.@http.state.store** (P1): Host MUST save the state to a file in `.xe/reactor` of the user's home folder, atomically
     - **FR:fresh.@http.state.shape** (P2): Host MUST answer an empty object when the saved file is missing or not an object
@@ -72,6 +72,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
 - **FR:fresh.events** (P2): Host MUST send a change event after each refresh that changes the queue
 - **FR:fresh.config** (P1): Host MUST keep every setting in one config file: the file in `REACTOR_QUEUE_CONFIG`, else `.xe/config/reactor.json` in the user's home folder, and MUST keep runtime state (the queue cache, saved actions, banners, dispatch records, the log, and the Sweep Manager folder) apart from it, under `.xe/reactor` in the home folder
   - **FR:fresh.userdir** (P2): Host MUST build the home folder paths with `os.homedir()` and `node:path`, so they hold on every OS
+  - **FR:fresh.userdir.atomic** (P3): Host MUST write each state file beside it, then rename it in place, and retry the rename up to 5 times when another program holds the file
   - **FR:fresh.userdir.migrate** (P2): Host MUST move each file an earlier build kept in `.catalyst` of the home folder to its new place once, copy then remove, never over a file that is there, log each move, and leave a file whose `REACTOR_*_FILE` override is set
   - ~~**FR:fresh.config.walk**~~: [deprecated: FR:fresh.config] Host MUST search from the app's own folder up to the root, never from the working folder
   - **FR:fresh.config.import** (P2): Host MUST copy the first `.xe/config/reactor.json` found from the app's own folder up (else `.catalyst/reactor.json` of the home folder) to the user-level file once when that file does not exist, never overwrite it, and never change or remove the original

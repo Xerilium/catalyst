@@ -1,7 +1,7 @@
 /**
  * The queue reader the host runs: the PR library with the owner's own GitHub sign-in. The token stays in this process.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
@@ -11,7 +11,7 @@ import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/cata
 import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import type { Action, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { actionsFile, createActions, type Actions } from './actions';
+import { actionsFile, createActions, renameRetry, type Actions } from './actions';
 import { createDispatcher, dispatchFile } from './dispatch';
 import { ACTION_WORD } from '@xerilium/catalyst-queue/strings';
 import { plainError } from './plain';
@@ -146,7 +146,7 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
       const tmp = `${f}.${process.pid}.tmp`;
       try {
         writeFileSync(tmp, JSON.stringify(list), { mode: 0o600 });
-        renameSync(tmp, f);
+        renameRetry(tmp, f);
       } catch (e) { rmSync(tmp, { force: true }); throw e; }
     },
   };
@@ -225,7 +225,7 @@ export interface HostStore extends Store {
 
 export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, actions?: Actions, log: Log = noLog): HostStore {
   const reader = createReader(appDir, env, actions && (() => actions.get()), log);
-  const store = createStore({ read: reader.read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: !policyFile(env, appDir) });
+  const store = createStore({ read: reader.read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: () => !policyFile(env, appDir) });
   const out: HostStore = {
     ...store,
     /** @req FR:reactor/actions/refresh.one.fallback */

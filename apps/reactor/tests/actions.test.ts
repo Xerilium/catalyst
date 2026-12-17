@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { GitHubWriter, WriteError } from '@xerilium/catalyst-queue/write';
-import { ActionError, createActions, isAction, nextMonday } from '../src/host/actions';
+import { ActionError, createActions, isAction, nextMonday, renameRetry } from '../src/host/actions';
 import { readBanners } from '../src/host/banners';
 import { createDispatcher } from '../src/host/dispatch';
 import { startHost, type RunningHost } from '../src/host/serve';
@@ -378,5 +378,22 @@ describe('safe keys', () => {
     expect(a('o/..#1')).toBe(false);
     expect(a('o/.#1')).toBe(false);
     expect(a('o/r x#1')).toBe(false);
+  });
+});
+
+describe('atomic writes', () => {
+  // @req FR:reactor/queue-feed/fresh.userdir.atomic
+  it('retries a rename another program holds, up to 5 times, and throws any other error at once', () => {
+    let n = 0;
+    const waits: number[] = [];
+    renameRetry('a', 'b', () => { if (n++ < 2) throw Object.assign(new Error('held'), { code: 'EPERM' }); }, (ms) => waits.push(ms));
+    expect(n).toBe(3);
+    expect(waits).toEqual([50, 100]);
+    let m = 0;
+    expect(() => renameRetry('a', 'b', () => { m++; throw Object.assign(new Error('busy'), { code: 'EBUSY' }); }, () => undefined)).toThrow('busy');
+    expect(m).toBe(6);
+    let k = 0;
+    expect(() => renameRetry('a', 'b', () => { k++; throw Object.assign(new Error('gone'), { code: 'ENOENT' }); }, () => undefined)).toThrow('gone');
+    expect(k).toBe(1);
   });
 });

@@ -61,7 +61,7 @@ export interface Store {
  * @req FR:reactor/queue-feed/fresh.exclude.saved
  * @req FR:reactor/queue-feed/fresh.exclude.save
  */
-export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false, guard = (l) => l, log = noLog }: { /** The app log. */ log?: Log; /** A list rebuilt from the last read with the saved actions, or undefined when there is no read yet. */ relistFn?: () => QueueList | undefined; /** Applied to every list the store answers, so a list built under an older policy never shows an excluded PR. */ guard?: (list: QueueList) => QueueList; read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. */ ownOnly?: boolean; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
+export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false, guard = (l) => l, log = noLog }: { /** The app log. */ log?: Log; /** A list rebuilt from the last read with the saved actions, or undefined when there is no read yet. */ relistFn?: () => QueueList | undefined; /** Applied to every list the store answers, so a list built under an older policy never shows an excluded PR. */ guard?: (list: QueueList) => QueueList; read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. A function is asked at each answer. */ ownOnly?: boolean | (() => boolean); ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
   let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;
   let inflight: Promise<QueueList> | undefined;
   /** When the last read began. */
@@ -161,7 +161,7 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
     },
     changed() { for (const fn of subs) fn(); },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
-    status() { return { ...(step ? { step } : {}), ...(ownOnly ? { ownOnly } : {}) }; },
+    status() { const own = typeof ownOnly === 'function' ? ownOnly() : ownOnly; return { ...(step ? { step } : {}), ...(own ? { ownOnly: true } : {}) }; },
     async idle() { await inflight?.catch(() => undefined); },
   };
 }

@@ -276,3 +276,14 @@ describe('store refreshed', () => {
     expect(log.write).toHaveBeenCalledWith('refresh', expect.objectContaining({ outcome: 'capped' }));
   });
 });
+
+describe('own repos only', () => {
+  // @req FR:reactor/queue-feed/fresh.@http.status.own
+  it('asks again at each answer, so a policy file made later clears the flag', () => {
+    let none = true;
+    const s = createStore({ read: async () => { throw new Error('unused'); }, ttlMs: 1000, now: () => 0, ownOnly: () => none });
+    expect(s.status()).toEqual({ ownOnly: true });
+    none = false;
+    expect(s.status()).toEqual({});
+  });
+});
