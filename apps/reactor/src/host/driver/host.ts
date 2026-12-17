@@ -21,6 +21,7 @@ import { createDriverRoutes, type DriverRoutes } from './routes';
 import { createSampler } from './sampler';
 import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees } from './worktree';
+import { installHook } from './guard';
 
 /** The settings of the policy file, as text. A file that cannot be read gives none. @req FR:reactor/sweep-driver/switch.config.file */
 export function readValues(file: string | undefined): Record<string, string> {
@@ -63,6 +64,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     : createUiExecutor({
       runners: [managerRunner(), sdkRunner(), cliRunner()],
       lists: () => readLists(values()),
+      // The hook file is written again before each run; a run with no hook does not start. @req FR:reactor/sweep-driver/switch.never.hook
+      settings: () => installHook(reactorPath('hooks', 'guard.cjs')),
       worktrees: createWorktrees({ checkouts }),
       env,
       log: write,

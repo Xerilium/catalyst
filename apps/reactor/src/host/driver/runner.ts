@@ -5,7 +5,7 @@ import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions 
 import type { Work } from './executor';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
-export interface LaunchSpec { prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work }
+export interface LaunchSpec { prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string }
 export interface RunResult { ok: boolean; cancelled?: boolean; error?: string; retryable?: boolean }
 export interface RunHandle {
   pid?: number;
@@ -71,6 +71,7 @@ export function processCommand(pid: number, platform: NodeJS.Platform = process.
  * `claude -p` with stream-json output. The prompt goes in on stdin, so it shows in no process list.
  * @req FR:reactor/sweep-driver/run.backend
  * @req FR:reactor/sweep-driver/switch.never.tools
+ * @req FR:reactor/sweep-driver/switch.never.hook
  * @req NFR:reactor/sweep-driver/safe
  */
 export function cliRunner({ spawn = nodeSpawn as Spawn, command = 'claude', platform = process.platform, timer, kill, taskkill, graceMs }: { spawn?: Spawn; command?: string; platform?: NodeJS.Platform; timer?: Timer; kill?: Kill; taskkill?: (args: string[]) => void; graceMs?: number } = {}): Runner {
@@ -82,6 +83,7 @@ export function cliRunner({ spawn = nodeSpawn as Spawn, command = 'claude', plat
       const args = ['-p', '--output-format', 'stream-json', '--verbose'];
       if (spec.allow.length) args.push('--allowedTools', spec.allow.join(','));
       if (spec.deny.length) args.push('--disallowedTools', spec.deny.join(','));
+      if (spec.settings) args.push('--settings', spec.settings);
       let child: ChildProcess;
       try { child = spawn(command, args, { cwd: spec.cwd, env: spec.env, detached: platform !== 'win32', stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); } catch (e) { no(new LaunchError(e instanceof Error ? e.message : String(e))); return; }
       let started = false;

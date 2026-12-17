@@ -3,18 +3,18 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { claudeRunner, createManager, readSessions, type AgentRunner, type SessionInfo } from '../src/host/manager';
+import { claudeRunner, createManager, managerState, readSessions, type AgentRunner, type SessionInfo } from '../src/host/manager';
 
 const dir = mkdtempSync(join(tmpdir(), 'rx-manager-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const NOW = 1_800_000_000_000;
 
 const make = (over: { sessions?: SessionInfo[]; values?: Record<string, string>; runner?: AgentRunner; folder?: string } = {}) => {
-  const saved: Record<string, string>[] = [];
+  const saved: string[] = [];
   const runner: AgentRunner = over.runner ?? { start: vi.fn(async () => undefined) };
   const opened: string[] = [];
   const m = createManager({
-    values: () => over.values ?? {}, save: (p) => { saved.push(p); }, sessions: () => over.sessions ?? [], runner, now: () => NOW, id: () => 'new-session',
+    values: () => over.values ?? {}, state: { get: () => undefined, set: (id) => { saved.push(id); } }, sessions: () => over.sessions ?? [], runner, now: () => NOW, id: () => 'new-session',
     defaultFolder: over.folder ?? join(dir, 'default'), open: (f) => opened.push(f),
   });
   return { m, saved, runner, opened };
@@ -35,7 +35,7 @@ describe('Sweep Manager status', () => {
   });
   it('keeps the answer for 30 seconds', async () => {
     let t = NOW; let calls = 0;
-    const m = createManager({ values: () => ({}), save: () => undefined, sessions: () => { calls++; return []; }, now: () => t, defaultFolder: dir });
+    const m = createManager({ values: () => ({}), state: { get: () => undefined, set: () => undefined }, sessions: () => { calls++; return []; }, now: () => t, defaultFolder: dir });
     await m.get(); t += 20_000; await m.get(); expect(calls).toBe(1);
     t += 20_000; await m.get(); expect(calls).toBe(2);
   });
@@ -59,7 +59,7 @@ describe('Start Sweep Manager', () => {
     const v = await m.start();
     expect(runner.start).toHaveBeenCalledWith({ cwd: folder, sessionId: 'new-session' });
     expect(existsSync(join(folder, '.claude', 'agents', 'pr-sweep-manager.md'))).toBe(true);
-    expect(saved).toEqual([{ 'queue.agent.manager.session': 'new-session' }]);
+    expect(saved).toEqual(['new-session']);
     expect(v.status).toBe('running');
   });
   it('never overwrites an agent file that is there', async () => {
@@ -103,6 +103,25 @@ describe('the Claude runner', () => {
     await claudeRunner(spawn as never).start({ cwd: '/work', sessionId: 'abc' });
     expect(spawn).toHaveBeenCalledWith('claude', ['--agent', 'pr-sweep-manager', '--session-id', 'abc', '--name', 'Sweep Manager'], { cwd: '/work', detached: true, stdio: 'ignore' });
     expect(child.unref).toHaveBeenCalled();
+  });
+  // @req FR:reactor/sweep-driver/switch.never.manager
+  it('starts the manager with no token, the deny list, and the guard hook', async () => {
+    const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
+    const spawn = vi.fn((..._a: unknown[]) => { queueMicrotask(() => child.emit('spawn')); return child; });
+    await claudeRunner(spawn as never, { env: () => ({ PATH: '/bin' }), deny: () => ['Bash(gh pr merge:*)'], settings: () => '{"hooks":{}}' }).start({ cwd: '/work', sessionId: 'abc' });
+    const [cmd, args, opts] = spawn.mock.calls[0] as [string, string[], Record<string, unknown>];
+    expect(cmd).toBe('claude');
+    expect(args).toEqual(['--agent', 'pr-sweep-manager', '--session-id', 'abc', '--name', 'Sweep Manager', '--disallowedTools', 'Bash(gh pr merge:*)', '--settings', '{"hooks":{}}']);
+    expect(opts.env).toEqual({ PATH: '/bin' });
+  });
+  // @req FR:reactor/app/host.manager.start
+  it('keeps the started session in its own state file, not in the settings', () => {
+    const st = managerState(join(dir, 'state', 'manager.json'));
+    expect(st.get()).toBeUndefined();
+    st.set('s9');
+    expect(st.get()).toBe('s9');
+    const m = createManager({ values: () => ({}), state: st, sessions: () => [{ id: 's9', name: 'Other', updatedAt: NOW - 1000 }], now: () => NOW, defaultFolder: join(dir, 'd9') });
+    return m.get().then((v) => expect(v).toMatchObject({ pinned: 's9', session: 's9' }));
   });
   it('says plainly when claude is not installed', async () => {
     const child = new EventEmitter();

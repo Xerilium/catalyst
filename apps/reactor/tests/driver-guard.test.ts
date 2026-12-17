@@ -1,0 +1,52 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { checkCommand, hookSettings, installHook } from '../src/host/driver/guard';
+
+const none = () => undefined;
+
+describe('agent guard', () => {
+  // @req FR:reactor/sweep-driver/switch.never.hook
+  // @req FR:reactor/sweep-driver/switch.never.tools
+  it('refuses merge, ready, close, label, API, merge-playbook, and push-to-main steps anywhere in a command', () => {
+    for (const c of [
+      'gh pr merge 5 --squash', 'cd x && gh  pr merge 5', 'gh pr ready 5', 'gh pr close 5', 'gh pr edit 5 --add-label Autopilot', 'gh label create x',
+      'gh api -X PUT repos/o/r/pulls/5/merge', 'curl -X PUT https://api.github.com/repos/o/r/pulls/5/merge', 'npx catalyst run merge-pull-request --input pr-number=5',
+      'git push origin main', 'git push origin HEAD:main', 'git push --force origin feat', 'git push -f', 'git push origin +feat',
+    ]) expect(checkCommand(c, none), c).toBeDefined();
+  });
+  // @req FR:reactor/sweep-driver/merge
+  it('lets the one merge path and ordinary work through', () => {
+    for (const c of ['npx catalyst pr 5', 'gh pr view 5 --json title', 'gh pr comment 5 --body ok', 'git push origin feat/x', 'git push -u origin feat/main-fix', 'npm test', 'pnpm install', 'git commit -m "merge main"']) expect(checkCommand(c, none), c).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/switch.never.hook
+  it('checks the script that npm, pnpm, or yarn runs, through nested scripts', () => {
+    const scripts: Record<string, string> = { ship: 'node build.js && gh pr merge 5', test: 'vitest run', outer: 'npm run ship', fine: 'tsc' };
+    const s = (n: string) => scripts[n];
+    expect(checkCommand('npm run ship', s)).toMatch(/ship/);
+    expect(checkCommand('pnpm ship', s)).toBeDefined();
+    expect(checkCommand('yarn run outer', s)).toBeDefined();
+    expect(checkCommand('npm run --silent ship', s)).toBeDefined();
+    expect(checkCommand('npm test', s)).toBeUndefined();
+    expect(checkCommand('pnpm run fine', s)).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/switch.never.hook
+  it('writes a hook file that exits 2 with the reason for a denied step and 0 for the rest', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-guard-'));
+    const file = join(dir, 'hooks', 'guard.cjs');
+    const settings = JSON.parse(installHook(file)) as { hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] } };
+    expect(settings.hooks.PreToolUse[0]!.matcher).toBe('Bash');
+    expect(settings.hooks.PreToolUse[0]!.hooks[0]!.command).toBe(`node ${JSON.stringify(file)}`);
+    expect(hookSettings(file)).toBe(JSON.stringify(settings));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { ship: 'gh pr merge 1' } }));
+    const run = (command: string, tool = 'Bash') => spawnSync(process.execPath, [file], { input: JSON.stringify({ tool_name: tool, tool_input: { command }, cwd: dir }), encoding: 'utf8' });
+    const bad = run('gh pr merge 5');
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toMatch(/Reactor blocked this step/);
+    expect(run('npm run ship').status).toBe(2);
+    expect(run('gh pr view 5').status).toBe(0);
+    expect(run('gh pr merge 5', 'Read').status).toBe(0);
+  });
+});

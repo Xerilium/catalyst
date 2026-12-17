@@ -4,10 +4,13 @@
  */
 import { spawn as nodeSpawn, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, openSync, readSync, closeSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, readSync, closeSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { writeAtomic } from './actions';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { ActionError } from './actions';
+import { installHook } from './driver/guard';
+import { readLists, runEnv } from './driver/safety';
 import { MANAGER_TEMPLATE } from './managerTemplate';
 import { reactorPath } from './userdir';
 
@@ -52,11 +55,23 @@ export interface SessionInfo { id: string; name: string; updatedAt: number }
  */
 export interface AgentRunner { start(o: { cwd: string; sessionId: string }): Promise<void> }
 
-/** Runs `claude --agent pr-sweep-manager` in the working folder, with the new session id, and lets it live on its own. */
-export function claudeRunner(spawnFn: typeof nodeSpawn = nodeSpawn): AgentRunner {
+/** What the manager may not do: the clean environment, the deny list, and the guard hook of a run. @req FR:reactor/sweep-driver/switch.never.manager */
+export interface ManagerGuard { env: () => NodeJS.ProcessEnv; deny: () => string[]; settings: () => string }
+
+/** The guard of a run, for the manager: the hook file under `~/.xe/reactor/hooks`. @req FR:reactor/sweep-driver/switch.never.manager */
+export const runGuard = (values: () => Record<string, string>, env: NodeJS.ProcessEnv = process.env): ManagerGuard => ({ env: () => runEnv(env), deny: () => readLists(values()).deny, settings: () => installHook(reactorPath('hooks', 'guard.cjs')) });
+
+/**
+ * Runs `claude --agent pr-sweep-manager` in the working folder, with the new session id, and lets it live on its own.
+ * With a guard it gets no token, the deny list, and the hook.
+ * @req FR:reactor/sweep-driver/switch.never.manager
+ */
+export function claudeRunner(spawnFn: typeof nodeSpawn = nodeSpawn, guard?: ManagerGuard): AgentRunner {
   return {
     start: ({ cwd, sessionId }) => new Promise((ok, no) => {
-      const child = spawnFn('claude', ['--agent', AGENT, '--session-id', sessionId, '--name', 'Sweep Manager'], { cwd, detached: true, stdio: 'ignore' });
+      let lists: string[] = [];
+      try { if (guard) { const deny = guard.deny(); lists = [...(deny.length ? ['--disallowedTools', deny.join(',')] : []), '--settings', guard.settings()]; } } catch (e) { no(new ActionError(500, `The manager did not start: the guard hook could not be written. ${e instanceof Error ? e.message : String(e)}`)); return; }
+      const child = spawnFn('claude', ['--agent', AGENT, '--session-id', sessionId, '--name', 'Sweep Manager', ...lists], { cwd, detached: true, stdio: 'ignore', ...(guard ? { env: guard.env() } : {}) });
       child.once('error', (e: NodeJS.ErrnoException) => no(new ActionError(e.code === 'ENOENT' ? 424 : 502, e.code === 'ENOENT' ? 'Claude Code is not installed: the `claude` command was not found.' : `The manager did not start: ${e.message}`)));
       child.once('spawn', () => { child.unref(); ok(); });
     }),
@@ -92,6 +107,14 @@ export function readSessions({ env = process.env, home = homedir(), now = Date.n
   return out;
 }
 
+/** The started session id in `~/.xe/reactor/manager.json`. @req FR:reactor/app/host.manager.start */
+export function managerState(file: string = reactorPath('manager.json')): { get(): string | undefined; set(id: string): void } {
+  return {
+    get() { try { const s = (JSON.parse(readFileSync(file, 'utf8')) as { session?: unknown }).session; return typeof s === 'string' && s ? s : undefined; } catch { return undefined; } },
+    set(id) { writeAtomic(file, { session: id }); },
+  };
+}
+
 const isManager = (s: SessionInfo) => /sweep[- ]manager/i.test(s.name);
 const folderCmd = (folder: string, platform: NodeJS.Platform = process.platform): [string, string[]] => (platform === 'win32' ? ['explorer.exe', [folder]] : [platform === 'darwin' ? 'open' : 'xdg-open', [folder]]);
 
@@ -103,11 +126,11 @@ const folderCmd = (folder: string, platform: NodeJS.Platform = process.platform)
  * @req FR:reactor/app/host.manager.template
  * @req FR:reactor/app/host.manager.workers
  */
-export function createManager({ values, save, sessions = () => readSessions(), runner = claudeRunner(), now = Date.now, id = randomUUID, defaultFolder = reactorPath('sweep-manager'), open = (f: string) => { const [c, a] = folderCmd(f); execFile(c, a, () => undefined); }, log = () => undefined }: {
+export function createManager({ values, state = managerState(), sessions = () => readSessions(), runner = claudeRunner(), now = Date.now, id = randomUUID, defaultFolder = reactorPath('sweep-manager'), open = (f: string) => { const [c, a] = folderCmd(f); execFile(c, a, () => undefined); }, log = () => undefined }: {
   /** The saved settings. */
   values: () => Record<string, string>;
-  /** Saves some settings. */
-  save: (patch: Record<string, string>) => unknown;
+  /** Where the started session id lives: state, not a setting. @req FR:reactor/app/host.manager.start */
+  state?: { get(): string | undefined; set(id: string): void };
   sessions?: () => SessionInfo[];
   runner?: AgentRunner;
   now?: () => number;
@@ -126,7 +149,7 @@ export function createManager({ values, save, sessions = () => readSessions(), r
   const folderOf = (v: Record<string, string>) => v[MANAGER_KEYS.folder]?.trim() || defaultFolder;
   const view = (fresh = false): ManagerView => {
     const v = values();
-    const pinned = v[MANAGER_KEYS.session]?.trim() || started?.id || undefined;
+    const pinned = v[MANAGER_KEYS.session]?.trim() || started?.id || state.get() || undefined;
     const all = list(fresh);
     // A pinned session wins; else the newest session named for the manager.
     const hit = pinned ? all.find((s) => s.id === pinned) : all.filter(isManager).sort((a, b) => b.updatedAt - a.updatedAt)[0];
@@ -149,7 +172,7 @@ export function createManager({ values, save, sessions = () => readSessions(), r
       } catch (e) { throw new ActionError(500, `Reactor could not prepare ${folder}: ${e instanceof Error ? e.message : String(e)}`); }
       const sessionId = id();
       await runner.start({ cwd: folder, sessionId });
-      await save({ [MANAGER_KEYS.session]: sessionId });
+      state.set(sessionId);
       cached = undefined;
       started = { id: sessionId, at: now() };
       log('manager-start', { folder, session: sessionId });

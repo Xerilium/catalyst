@@ -1,0 +1,77 @@
+/**
+ * The agent guard: a Claude Code `PreToolUse` hook that refuses a denied step in a Bash command, or in the script an `npm`, `pnpm`, or `yarn` command runs.
+ * The tool lists are a hint to the agent; this hook is the check. Branch protection stays the backstop.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+/**
+ * Why a command is refused, or undefined. `script` answers the body of a package script by name.
+ * Self-contained, because the hook file carries its source.
+ * @req FR:reactor/sweep-driver/switch.never.hook
+ * @req FR:reactor/sweep-driver/switch.never.tools
+ * @req FR:reactor/sweep-driver/merge
+ */
+export function checkCommand(command: string, script: (name: string) => string | undefined, depth = 0): string | undefined {
+  const rules: [RegExp, string][] = [
+    [/\bgh\s+pr\s+merge\b/, 'A run MUST NOT merge a PR. Reactor merges only with `npx catalyst pr`.'],
+    [/\bgh\s+pr\s+(ready|close)\b/, 'A run MUST NOT mark a PR ready or close it.'],
+    [/\bgh\s+pr\s+edit\b/, 'A run MUST NOT edit a PR or its labels.'],
+    [/\bgh\s+(label|issue\s+edit)\b/, 'A run MUST NOT change labels.'],
+    [/\bgh\s+api\b/, 'A run MUST NOT call the GitHub API with gh api.'],
+    [/api\.github\.com\/repos\/\S+\/(pulls\/\d+\/merge|merges)\b/i, 'A run MUST NOT merge through the GitHub API.'],
+    [/\bcatalyst\s+run\s+merge-pull-request\b/, 'A run MUST NOT run the merge playbook. Reactor merges only with `npx catalyst pr`.'],
+    [/\bgit\s+push\b[^;&|\n]*[\s:](?:refs\/heads\/)?(main|master)(?=\s|$|[;&|])/, 'A run MUST NOT push to main.'],
+    [/\bgit\s+push\b[^;&|\n]*(\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\S)/, 'A run MUST NOT force-push.'],
+  ];
+  for (const [re, why] of rules) if (re.test(command)) return why;
+  if (depth >= 3) return undefined;
+  // A script runs what its package says, so check that too.
+  // Every word after the package manager that names a script counts, so flags such as `--filter x` hide none.
+  const names = new Set<string>();
+  for (const m of command.matchAll(/\b(?:npm|pnpm|yarn)\s+([^;&|\n]*)/g)) {
+    for (const t of m[1]!.split(/\s+/)) { const w = t.replace(/^['"]|['"]$/g, ''); if (w && !w.startsWith('-')) names.add(w === 't' ? 'test' : w); }
+  }
+  for (const n of names) {
+    const body = script(n);
+    if (!body) continue;
+    const why = checkCommand(body, script, depth + 1);
+    if (why) return `${why} (in the package script "${n}")`;
+  }
+  return undefined;
+}
+
+/**
+ * The hook file: Node reads the tool call on stdin and exits 2 with the reason for a denied step, which Claude Code turns into a refusal.
+ * @req FR:reactor/sweep-driver/switch.never.hook
+ */
+export function hookSource(): string {
+  return `// Written by Reactor at each start. Do not edit: the next start writes it again.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const checkCommand = ${checkCommand.toString()};
+let raw = '';
+process.stdin.on('data', (d) => { raw += d; });
+process.stdin.on('end', () => {
+  let input;
+  try { input = JSON.parse(raw); } catch { process.exit(0); }
+  if (!input || input.tool_name !== 'Bash' || !input.tool_input || typeof input.tool_input.command !== 'string') process.exit(0);
+  const cwd = typeof input.cwd === 'string' ? input.cwd : process.cwd();
+  let scripts = {};
+  try { scripts = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}; } catch { /* no package */ }
+  const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined));
+  if (why) { process.stderr.write('Reactor blocked this step: ' + why + '\\n'); process.exit(2); }
+  process.exit(0);
+});
+`;
+}
+
+/** Writes the hook file and answers the `--settings` value that runs it before each Bash call. @req FR:reactor/sweep-driver/switch.never.hook */
+export function installHook(file: string, write: (f: string, text: string) => void = (f, t) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, t, { mode: 0o644 }); }): string {
+  write(file, hookSource());
+  return hookSettings(file);
+}
+
+/** The `--settings` JSON that runs the hook file with Node before each Bash call. */
+export const hookSettings = (file: string): string => JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `node ${JSON.stringify(file)}` }] }] } });

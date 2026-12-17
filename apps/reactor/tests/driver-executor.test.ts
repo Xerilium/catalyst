@@ -117,6 +117,17 @@ function fakeChild(pid = 4242) {
 const spec = (): LaunchSpec => ({ prompt: 'SECRET PROMPT', cwd: '/w', allow: ['Read', 'Bash(ls:*)'], deny: ['Bash(gh pr merge:*)'], env: { PATH: '/bin' }, work: work() });
 
 describe('cli runner', () => {
+  // @req FR:reactor/sweep-driver/switch.never.hook
+  it('passes the guard hook settings to claude, and the executor hands them on', async () => {
+    const child = fakeChild();
+    let seen: string[] = [];
+    const r = cliRunner({ spawn: ((_c: string, args: string[]) => { seen = args; setTimeout(() => child.emit('spawn'), 0); return child; }) as never, platform: 'darwin' });
+    await r.launch({ ...spec(), settings: '{"hooks":{}}' });
+    expect(seen.slice(-2)).toEqual(['--settings', '{"hooks":{}}']);
+    const c = fakeRunner('cli', { result: { ok: true } });
+    await exec([c.r], { settings: () => 'H' }).run(work(), ctx().c);
+    expect(c.specs[0]!.settings).toBe('H');
+  });
   // @req FR:reactor/sweep-driver/run.backend
   it('spawns claude -p with stream-json, the lists, and the prompt on stdin', async () => {
     const child = fakeChild();

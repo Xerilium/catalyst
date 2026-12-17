@@ -41,6 +41,8 @@ export interface UiExecutorDeps {
   /** Backends in order: manager, sdk, cli. @req FR:reactor/sweep-driver/run.backend */
   runners: Runner[];
   lists: () => { allow: string[]; deny: string[] };
+  /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */
+  settings?: () => string | undefined;
   worktrees: Worktrees;
   env?: NodeJS.ProcessEnv;
   /** The merge step of a finished sweep; leave out for none. */
@@ -59,7 +61,7 @@ export interface UiExecutorDeps {
  * @req FR:reactor/sweep-driver/arc.seam
  * @req FR:reactor/sweep-driver/switch.never.tools
  */
-export function createUiExecutor({ runners, lists, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}` }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}` }: UiExecutorDeps): SweepExecutor {
   return {
     name: 'ui',
     canRun: () => true,
@@ -76,7 +78,8 @@ export function createUiExecutor({ runners, lists, worktrees, env = process.env,
           let spec: LaunchSpec;
           try {
             if (!r.ownFolder) wt ??= await worktrees.prepare(w, folderId(w));
-            spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w };
+            const hook = settings();
+            spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}) };
             handle = await r.launch(spec);
           } catch (e) {
             // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback

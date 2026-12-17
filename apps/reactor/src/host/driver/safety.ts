@@ -10,6 +10,8 @@ export const DEFAULT_DENY: string[] = [
   'Bash(gh pr ready:*)', 'Bash(gh pr close:*)',
   // `gh pr edit` and `gh label` can add the Autopilot, Ready, or `Needs: Review` label; `gh api` can do the same and merge, and no pattern limits it to reads.
   'Bash(gh pr edit:*)', 'Bash(gh issue edit:*)', 'Bash(gh label:*)', 'Bash(gh api:*)',
+  // The merge playbook merges with no Autopilot check; the only merge is `npx catalyst pr`. @req FR:reactor/sweep-driver/merge
+  'Bash(npx catalyst run merge-pull-request:*)', 'Bash(catalyst run merge-pull-request:*)', 'Bash(npx @xerilium/catalyst run merge-pull-request:*)',
 ];
 
 /** @req FR:reactor/sweep-driver/merge.allow */

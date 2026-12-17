@@ -16,7 +16,7 @@ describe('safety lists', () => {
   // @req FR:reactor/sweep-driver/switch.never.tools
   it('denies merge, push to main, ready, close, and label writes by default', () => {
     const d = DEFAULT_DENY.join('\n');
-    for (const s of ['gh pr merge', 'git push origin main', 'gh pr ready', 'gh pr close', 'gh pr edit', 'gh label']) expect(d).toContain(s);
+    for (const s of ['gh pr merge', 'git push origin main', 'gh pr ready', 'gh pr close', 'gh pr edit', 'gh label', 'npx catalyst run merge-pull-request']) expect(d).toContain(s);
   });
   // @req FR:reactor/sweep-driver/switch.never.writer
   it('leaves approve and label writes to the host writer: no default allow entry can do either', () => {
