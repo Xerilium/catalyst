@@ -164,6 +164,13 @@ jobs:
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+      # The detached checkout can be behind main; even a dry-run push to main is then rejected.
+      # @req FR:devops-release/release.rehearsal.sync
+      - name: Rebase onto main (rehearsal)
+        if: ${{ inputs.rehearsal }}
+        run: |
+          git fetch origin main
+          git rebase origin/main
       - name: Update version to release version
         if: needs.plan.outputs.exists != 'true'
         run: |

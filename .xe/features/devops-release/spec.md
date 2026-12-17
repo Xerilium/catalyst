@@ -35,6 +35,7 @@ Maintainer needs to cut a release with one dispatch so that the tag, GitHub rele
 - **FR:release.dry-run** (P2): A dry run MUST stop after validation, leaving no tag, release, publish, or version bump
 - **FR:release.rehearsal** (P2): A rehearsal MUST run every stage before publish, including create-release from the detached checkout
   - **FR:release.rehearsal.push** (P2): A rehearsal MUST run pushes in `--dry-run` mode
+    - **FR:release.rehearsal.sync** (P2): A rehearsal MUST rebase onto current `main` before any dry-run push
   - **FR:release.rehearsal.clean** (P2): A rehearsal MUST leave no tag, release, version commit, or publish
 - **FR:release.rehearsal-gate** (P2): Every push to main that changes `release.yml`, `scripts/e2e/**`, or `package.json` MUST run a rehearsal
 - **FR:release.secrets** (P2): Release MUST NOT fail when an e2e secret is missing
