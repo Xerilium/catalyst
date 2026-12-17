@@ -1,0 +1,43 @@
+{
+  "name": "@xerilium/catalyst-ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Catalyst PR page: host-agnostic list and detail for the queue.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@xerilium/catalyst-queue": "workspace:*",
+    "@xerilium/genesis-core": "0.1.0",
+    "@xerilium/genesis-ui": "0.1.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@fluentui/react-components": "^9.56.0",
+    "@fluentui/react-icons": "^2.0.270"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@xerilium/genesis-tsconfig": "0.1.0",
+    "jsdom": "^26.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.4",
+    "@fluentui/react-components": "^9.74.1",
+    "@fluentui/react-icons": "^2.0.328"
+  }
+}

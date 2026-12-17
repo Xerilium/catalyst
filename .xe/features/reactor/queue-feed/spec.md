@@ -1,0 +1,123 @@
+---
+id: reactor/queue-feed
+title: Reactor Queue Feed
+description: Loopback host that serves the last good queue, keeps it fresh in the background, and never exposes the GitHub token.
+dependencies:
+  - reactor/actions
+  - reactor/github-connection
+  - reactor/queue
+---
+
+<!-- markdownlint-disable single-title -->
+
+# Feature: Reactor Queue Feed
+
+## Purpose
+
+Give every Reactor window one fast, private source for the queue, whatever shell shows it.
+
+## Scenarios
+
+### FR:fresh: See a fresh queue without waiting
+
+Project Maintainer needs the queue to appear at once and stay current so that they never wait on GitHub.
+
+- **FR:fresh.@http** (P1): Interface: HTTP on the loopback address
+  - **FR:fresh.@http.queue** (P1): `GET /api/queue`
+  - **FR:fresh.@http.refresh** (P1): `POST /api/refresh`
+    - **FR:fresh.@http.refresh.now** (P2): Host MUST read at once on this call, whatever the age of the queue, unless a rate limit holds
+    - **FR:fresh.@http.refresh.cap** (P2): Host MUST read for a manual refresh at most once every 10 seconds
+      - **FR:fresh.@http.refresh.cap.answer** (P2): Host MUST answer a refresh inside that time with status 204 and leave the queue as it is
+  - **FR:fresh.@http.events** (P2): `GET /api/events`, a server-sent event stream
+  - **FR:fresh.@http.status** (P1): `GET /api/status`, answers `{ step?, ownOnly? }`
+    - **FR:fresh.@http.status.step** (P1): Host MUST give the step of the read in flight, and none when no read runs
+      > - @req FR:reactor/github-connection/step.report
+    - **FR:fresh.@http.status.own** (P1): Host MUST set `ownOnly` when no policy file is found
+  - **FR:fresh.@http.state** (P1): `GET /api/state` and `PUT /api/state`, the page state of `FR:reactor/board-page/keep.save` as one JSON object
+    - **FR:fresh.@http.state.store** (P1): Host MUST save the state to a file in the user's Catalyst folder, atomically
+    - **FR:fresh.@http.state.shape** (P2): Host MUST answer an empty object when the saved file is missing or not an object
+- **FR:banners** (P2): Host MUST serve banners that the owner or an agent writes to a file
+  - **FR:banners.@http** (P2): Interface: `GET /api/banners`, answers an array of banners (@req FR:$banner)
+  - **FR:banners.store** (P2): Host MUST read `banners.json` from the user's Catalyst folder on each request
+  - **FR:banners.empty** (P2): Host MUST answer an empty array when the file is missing or not an array
+  - **FR:banners.shape** (P3): Host MUST ignore an entry that has no title or severity
+- **FR:sessions** (P3): Host MAY match open Claude sessions to PRs by PR number and checkout folder, and give them to the queue
+  - **FR:sessions.file** (P3): Host MUST read the sessions from `sessions.json` in the user's Catalyst folder, each `{url, title?, archived?, prNumber, cwd}`
+  - **FR:sessions.skip** (P3): Host MUST skip archived sessions
+- **FR:fresh.output** (P1): `GET /api/queue` answers with the queue (@req FR:reactor/queue/$queue-list)
+- **FR:fresh.cache** (P1): Host MUST answer from the last good queue and refresh it in the background
+  - **FR:fresh.cache.stale** (P2): Host MUST refresh in the background only when the queue is older than 60 seconds
+  - **FR:fresh.cache.first** (P2): Host MUST wait for the first read when it has no queue
+  - **FR:fresh.cache.keep** (P2): Host MUST keep the last good queue when a read fails
+  - **FR:fresh.cache.disk** (P1): Host MUST save each good queue to a file in the user's Catalyst folder
+    - **FR:fresh.cache.disk.start** (P1): Host MUST show the saved queue at once, in under one second, on the next start
+    - **FR:fresh.cache.disk.token** (P2): The saved file MUST hold no token
+    - **FR:fresh.cache.disk.shape** (P2): Host MUST ignore a saved file that is not a queue
+    - **FR:fresh.cache.disk.atomic** (P2): Host MUST write the saved file atomically
+      - **FR:fresh.cache.disk.atomic.clean** (P2): Host MUST remove the temp file of a save that fails, and any temp file an earlier run left
+- **FR:fresh.exclude** (P1): Host MUST NOT answer any queue that holds a PR from a repo or PR the policy excludes
+  - **FR:fresh.exclude.saved** (P1): Host MUST apply the current policy to the saved queue, the cached queue, and a queue held for a rate limit before it answers, as `FR:queue/mine.excluded.apply`
+  - **FR:fresh.exclude.save** (P1): Host MUST apply a saved policy to the queue it answers next, without waiting for a read
+- **FR:fresh.limit** (P1): Host MUST keep serving the last good queue when GitHub rate limits a read
+  - **FR:fresh.limit.time** (P1): Host MUST serve the reset time with that queue
+  - **FR:fresh.limit.hold** (P1): Host MUST NOT read GitHub again before the reset time
+- **FR:fresh.events** (P2): Host MUST send a change event after each refresh that changes the queue
+- **FR:fresh.config** (P1): Host MUST read the policy from the file in `REACTOR_QUEUE_CONFIG`, else from the first `.xe/config/reactor.json` found
+  - **FR:fresh.config.walk** (P1): Host MUST search from the app's own folder up to the root, never from the working folder
+  - **FR:fresh.config.user** (P2): Host MUST use `reactor.json` in the user's Catalyst folder when the search finds none
+  - **FR:fresh.config.path** (P2): Host MUST build every path with `node:path`, with no fixed separator and no `~`
+- **FR:fresh.error** (P1): Host MUST answer a failed first read with a status 502 and the readable message
+  > - @req FR:reactor/queue/list.exit
+  - **FR:fresh.error.plain** (P1): Host MUST word each failed read as one plain sentence that names the cause and the fix
+    - Causes: no token, a rejected sign-in, no network, a rate limit with its retry time, a config file that is missing or not JSON
+
+### FR:edit: Change my repo rules from the app
+
+Project Maintainer needs to change which repos the board includes, and how they look, from the app so that they never hand-edit the policy file.
+
+- **FR:edit.@http** (P1): Interface: HTTP on the loopback address
+  - **FR:edit.@http.get** (P1): `GET /api/policy`, answers `{ file, values, repos }`, where `values` holds the `queue.*` strings and `repos` lists `{ repo, collection, excluded }`
+  - **FR:edit.@http.put** (P1): `PUT /api/policy`, takes an object of `queue.*` strings and answers the same shape
+  - **FR:edit.@http.search** (P2): `GET /api/policy/search?q=`, answers up to 20 `owner/repo` names from GitHub that match q
+- **FR:edit.keys** (P1): Host MUST accept only these keys: `queue.owners`, `queue.focus`, `queue.exclude-repos`, `queue.emoji`, `queue.names`, `queue.collections`, `queue.collection-icons`, `queue.first-repos`, `queue.cmd.review.catalyst`, `queue.cmd.sweep.catalyst`, `queue.cmd.review.other`, `queue.cmd.sweep.other`
+  - **FR:edit.keys.reject** (P1): Host MUST answer status 400 for an unknown key or a value that is not a string
+  - **FR:edit.keys.legacy** (P2): Host MUST answer an old `queue.projects` and `queue.project-icons` as `queue.collections` and `queue.collection-icons` when the new key is not set, and drop the old key when it saves the new one
+  - **FR:edit.keys.ignore** (P2): Host MUST keep a `queue.ignore` key it finds in the file, MUST NOT show it, and MUST NOT accept it in a save
+- **FR:edit.store** (P1): Host MUST write the keys to the policy file of `FR:fresh.config`, and keep every other key in it
+  - **FR:edit.store.new** (P2): Host MUST create `reactor.json` in the user's Catalyst folder when no policy file exists
+  - **FR:edit.store.atomic** (P2): Host MUST write the file atomically
+  - **FR:edit.store.path** (P2): Host MUST build every path with `node:path`, with no fixed separator and no `~`
+- **FR:edit.live** (P1): Host MUST apply a saved policy to the next read with no restart
+  - **FR:edit.live.read** (P1): Host MUST start a read at once after a save
+  - **FR:edit.live.event** (P2): Host MUST send a change event after a save
+- **FR:edit.search.private** (P2): Host MUST read GitHub for a search on the owner's sign-in and send no token to the window
+
+### FR:private: Keep my GitHub token private
+
+Project Maintainer needs the host to reach GitHub on their sign-in so that nothing outside the host can read the token or use it.
+
+- **FR:private.token** (P1): Host MUST NOT send a GitHub token to the window or in any response
+  > - @req FR:reactor/github-connection/auth.token.private
+- **FR:private.loopback** (P1): Host MUST listen on the loopback address only
+- **FR:private.origin** (P1): Host MUST reject a request whose `Host` or `Origin` header is not the host's own address
+- **FR:private.write** (P1): Host MUST NOT write to GitHub, except as the owner's explicit click asks, with the owner's own token inside the host process
+  - **FR:private.write.allow** (P1): Host MAY submit an approving review, and add or remove one of the labels of `FR:reactor/actions/label`; it MUST NOT merge, close, mark ready, or comment
+    > - @req FR:reactor/actions/approve.nomerge
+  - **FR:private.write.audit** (P2): Host MUST record each write in a local log with the time, the PR, and the step, and never the token
+  - Every other write runs through the Catalyst CLI in the PR's own repo
+
+## Data Model
+
+- **FR:$banner** (P2): **`Banner`** — One problem that touches many PRs.
+  - `sev` (string) — `critical`, `warning`, or `info`
+  - `title` (string) — One line
+  - `detail` (string[]) — Paragraphs
+  - `prs` (string[]) — Affected `owner/repo#n` keys
+
+## Architecture Constraints
+
+None
+
+## External Dependencies
+
+None

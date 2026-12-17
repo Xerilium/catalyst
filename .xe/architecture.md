@@ -104,3 +104,15 @@ This is a call-site convention, not a file type. The invoked file is an ordinary
 Multi-line input uses `Execute @actions/{file}.md to {intent}:` with an indented list under it; the indentation marks where the input ends. If agents start missing that boundary, switch to explicit delimiters: `Execute @actions/{file}.md to {intent}, with: {{ {multi-line-payload} }}`. Use the single-line form whenever the intent fits on one line.
 
 Use this when many call sites share a convention and citing a standard has already failed to make agents follow it.
+
+### Reactor
+
+Reactor is the owner's desktop app for the PR board. It lives in `apps/reactor`. Its shared libraries live in `packages/` (`queue` for the rules, `ui` for the pages). The specs sit in `.xe/features/reactor/`, one feature per page or service, and the CLI commands it drives are `cli-*` features.
+
+**Catalyst CLI boundary.** The Catalyst CLI works on one repo, so Reactor does not read GitHub through it. Reactor's GitHub connection reads every repo the owner touches, account-wide, with the owner's own sign-in. Reactor acts through the CLI: each saved action runs `catalyst` in the PR's own repo checkout, through the playbooks that hold the quality gates. Reactor is a UI over per-repo Catalyst CLI work. It shows PR automation as a business process on top of playbooks: review, report, approve, and sweep, each gated.
+
+**Workspace.** Apps live in `apps/{name}` and shared libraries in `packages/{name}`. The pnpm workspace of `apps/*` and `packages/*` sits at the repo root and stays out of the root npm install, build, lint, and test runs. `.pnpmfile.cjs` links unpublished Genesis packages from the checkout named by `GENESIS_DIR` and fails the install with a message naming `GENESIS_DIR` when it is unset.
+
+**Libraries.** Rules are pure functions of their inputs, and the reader takes `fetch` as an input. Each package reaches Genesis only through one adapter file (`src/genesis.ts` or `src/genesis.tsx`), which exports only the config, logging, error, i18n, design, and Fluent UI pieces the package uses. Reactor builds on Genesis: `values.css` and the `--gen-` values, the `genesis-light` and `genesis-dark` themes through `ThemeRegion`, Fluent UI controls, and `genesis-core` for config, errors, and i18n. Genesis ships no list components yet, so `packages/ui` composes the list row from Fluent UI and `--gen-` values in the adapter. When Genesis ships a row, the adapter re-exports it and nothing else changes. Package source takes every UI word from one string table in one locale, and the app registers that table as the English catalog.
+
+**Host and shell.** A loopback host holds the GitHub token and serves the pages. The shell shows one locked-down window. The host never writes to GitHub. The installer is the customer path, and a checkout run is a developer tool.

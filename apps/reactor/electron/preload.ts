@@ -1,0 +1,38 @@
+/**
+ * The bridge. The page can open a link, command the pane, hear the pane, hear the menu, and open the about panel and the menu; the main process decides.
+ */
+import { contextBridge, ipcRenderer } from 'electron';
+
+/**
+ * What the page sees as `window.reactor`: `platform`, `open(url)`, `pane(command)`, `onPane(listener)`, `onCommand(listener)`, `fullscreen()`, `onFullscreen(listener)`, `version`, `about()`, `menu()`, `confirm(options)`, and `setTheme(theme)`.
+ * @req FR:reactor/app/host.bridge
+ * @req FR:reactor/app/native.keys
+ */
+const bridge = {
+  platform: process.platform,
+  version: ipcRenderer.sendSync('reactor:version') as string,
+  about: () => ipcRenderer.invoke('reactor:about'),
+  confirm: (options: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean> => ipcRenderer.invoke('reactor:confirm', options),
+  setTheme: (theme: 'system' | 'light' | 'dark') => ipcRenderer.invoke('reactor:theme', theme),
+  menu: () => ipcRenderer.invoke('reactor:menu'),
+  fullscreen: (): Promise<boolean> => ipcRenderer.invoke('reactor:fullscreen'),
+  onFullscreen: (listener: (on: boolean) => void) => {
+    const on = (_e: unknown, value: boolean) => listener(value);
+    ipcRenderer.on('reactor:fullscreen', on);
+    return () => { ipcRenderer.removeListener('reactor:fullscreen', on); };
+  },
+  onCommand: (listener: (command: 'settings' | 'scope' | 'shortcuts' | 'refresh' | 'nav' | 'nav-size') => void) => {
+    const on = (_e: unknown, command: 'settings' | 'scope' | 'shortcuts' | 'refresh' | 'nav' | 'nav-size') => listener(command);
+    ipcRenderer.on('reactor:command', on);
+    return () => { ipcRenderer.removeListener('reactor:command', on); };
+  },
+  open: (url: string, options?: { external?: boolean }) => ipcRenderer.invoke('reactor:open', url, options),
+  pane: (command: unknown) => ipcRenderer.invoke('reactor:pane', command),
+  onPane: (listener: (event: unknown) => void) => {
+    const on = (_e: unknown, event: unknown) => listener(event);
+    ipcRenderer.on('reactor:pane', on);
+    return () => { ipcRenderer.removeListener('reactor:pane', on); };
+  },
+};
+
+contextBridge.exposeInMainWorld('reactor', bridge);

@@ -1,0 +1,140 @@
+---
+id: reactor/actions
+title: Reactor Actions
+description: Acts on a PR the moment the owner picks an action, with GitHub for the plain steps and a recorded request for the steps an agent does.
+dependencies:
+  - cli-pr-actions
+  - reactor/queue-feed
+  - repo-labels
+---
+
+<!-- markdownlint-disable single-title -->
+
+# Feature: Reactor Actions
+
+## Purpose
+
+Let the owner decide in one click and see the result at once: the host does the plain GitHub steps itself, and records a request for each step an agent does.
+
+## Scenarios
+
+### FR:set: Act on a PR
+
+Project Maintainer needs to pick an action on a PR so that it happens now, with a clear result.
+
+- **FR:set.@http** (P1): Interface: HTTP on the loopback address
+  > - @req FR:reactor/queue-feed/fresh.@http
+  - **FR:set.@http.list** (P1): `GET /api/actions` answers the saved snoozes, the queued requests, and the comments
+  - **FR:set.@http.put** (P1): `PUT /api/actions/{owner}/{repo}/{number}` with one action; answers the result of `FR:set.result`
+  - **FR:set.@http.clear** (P1): `DELETE /api/actions/{owner}/{repo}/{number}` clears a snooze or a queued request
+- **FR:set.input** (P1): Action (@req FR:$pr-action) — one saved action per PR
+- **FR:set.kinds** (P1): Host MUST accept these actions, in this order:
+  - `done`, `refresh`: read this one PR again now (`FR:refresh`)
+  - `review`: ask an agent to review the PR (`FR:dispatch`)
+  - `snooze`: move the PR to Snoozed until the coming Monday at 00:00 local time (`FR:snooze`)
+  - `approve`: submit an approving review (`FR:approve`)
+  - `autopilot`: add the Autopilot label, then ask an agent to sweep the PR
+  - `sweep`: ask an agent to sweep the PR (`FR:dispatch`)
+  - `live`: add or remove the label `Needs: Live test` (`FR:label`)
+  - `blocker`, `priority`, `stretch`: add or remove the label `Release: Blocker`, `Release: Priority`, or `Release: Stretch` (`FR:label`)
+  - `assist`: ask an agent to move the PR forward (`FR:dispatch`)
+  - **FR:set.kinds.focus** (P2): Host MUST refuse `autopilot` for a PR in a `queue.focus` repo
+  - **FR:set.kinds.text** (P3): Host MUST give each kind a one-line description, such as `Done: I did it, refresh the row`
+- **FR:set.result** (P1): Host MUST answer an action with a result: `message` (one plain line), and when they apply, `label`, `added`, `request`, and `until`
+  - **FR:set.result.error** (P1): Host MUST answer a failed action with a status and a plain message, and MUST leave the PR as it was
+- **FR:set.one** (P1): Host MUST keep at most one saved action per PR
+  - Only `snooze` and a queued request are saved; every other action is done when the host answers
+- **FR:set.store** (P1): Host MUST save every saved action to a file in the user's Catalyst folder
+  - **FR:set.store.atomic** (P2): Host MUST write the file atomically
+  - **FR:set.store.shape** (P2): Host MUST ignore a saved action that is not an action
+
+### FR:refresh: Read one PR now
+
+Project Maintainer needs to fix one stale row without waiting for a full read.
+
+- **FR:refresh.one** (P1): Host MUST read the PR from GitHub again, rebuild the list with that PR's new facts, and tell the page
+  - **FR:refresh.one.closed** (P2): Host MUST drop the row when the PR is no longer open
+  - **FR:refresh.one.fallback** (P2): Host MUST read the whole list when it has no list to patch
+
+### FR:approve: Approve a PR
+
+Project Maintainer needs one click to approve so that no agent is needed.
+
+- **FR:approve.review** (P1): Host MUST submit an approving review on the PR with the owner's own GitHub token, and answer the result
+  - **FR:approve.review.own** (P2): Host MUST refuse with GitHub's plain reason when the owner cannot approve the PR, such as their own PR
+- **FR:approve.nomerge** (P1): Host MUST NOT merge, close, mark ready, or comment on a PR
+
+### FR:label: Set a label on a PR
+
+Project Maintainer needs to flag a PR as a live test, blocker, priority, or stretch with one click.
+
+- **FR:label.toggle** (P1): Host MUST add the label when the PR lacks it and remove it when the PR has it, or follow an explicit `op` of `add` or `remove` in the request
+  - **FR:label.toggle.idempotent** (P2): Host MUST treat adding a label the PR has, or removing one it lacks, as done
+- **FR:label.name** (P1): Host MUST name the label as the PR's repo does: `labels.names` in the repo's `.xe/config/catalyst.json`, else the standard name for the repo's `labels.style`
+  > - @req FR:repo-labels/catalog
+  - **FR:label.name.missing** (P1): Host MUST fail with a plain message when the repo has no such label, and MUST NOT create one
+- **FR:label.undo** (P2): Host MUST let the page undo a label change by the reverse `op`
+
+### FR:snooze: Snooze a PR
+
+Project Maintainer needs to park a PR until Monday and still see where it went.
+
+- **FR:snooze.until** (P1): Host MUST save the snooze with its end time and keep it until then
+  - **FR:snooze.until.expire** (P1): Host MUST end a snooze at its end time, with no owner step, and tell the page
+- **FR:snooze.group** (P1): The queue MUST place a snoozed PR in the Snoozed group under Paused (`FR:reactor/queue/groups.snoozed`)
+
+### FR:dispatch: Ask an agent
+
+Project Maintainer needs to hand a step to an agent with one click, and to tell each kind of repo what to run.
+
+- **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in the user's Catalyst folder, and MUST NOT start an agent
+  - **FR:dispatch.record.once** (P2): Host MUST keep one open request per PR and kind, so a second click does not queue it twice
+  - **FR:dispatch.record.atomic** (P2): Host MUST write the file atomically
+- **FR:dispatch.command** (P1): Host MUST name the command of a `review` or `sweep` request by the repo's class
+  - **FR:dispatch.command.catalyst** (P1): A Catalyst repo (one with `.xe/config/catalyst.json`) MUST default to `/catalyst:pr-review {pr}` and `/catalyst:pr-sweep {pr}`
+  - **FR:dispatch.command.other** (P1): Any other repo MUST default to `/pr-review {pr}` for review, and `/pr-update {pr}` then `/pr-review {pr}` for sweep
+  - **FR:dispatch.command.setting** (P1): The owner MUST be able to set the command of each class and kind with the keys `queue.cmd.review.catalyst`, `queue.cmd.sweep.catalyst`, `queue.cmd.review.other`, and `queue.cmd.sweep.other`
+    - `{pr}` stands for the PR number and `{repo}` for `owner/repo`
+- **FR:dispatch.assist** (P2): An `assist` request MUST carry no command; the agent that takes it decides what the PR needs
+
+### FR:comment: Leave an instruction on a PR
+
+Project Maintainer needs to leave a note on a PR so that AI acts on it as an instruction.
+
+- **FR:comment.@http** (P1): Interface: `PUT` and `DELETE` on `/api/comments/{owner}/{repo}/{number}`
+- **FR:comment.input** (P1): Comment (@req FR:$pr-comment) — one per PR
+- **FR:comment.coexist** (P2): Host MUST keep a comment and a saved action on one PR together
+- **FR:comment.pending** (P1): Host MUST report a PR with a comment as having an action pending
+- **FR:comment.edit** (P2): Host MUST replace the comment on a second `PUT` and remove it on `DELETE`
+- **FR:comment.instruction** (P1): AI MUST treat the comment text as an instruction and clear it when done
+  > - @req FR:cli-pr-actions/run.gate
+
+## Data Model
+
+- **FR:$pr-action** (P1): **`PrAction`** — What the owner saved on one PR.
+  - `key` (string) — `owner/repo#n`
+  - `kind` (string) — `snooze`, or the kind of a queued request
+  - `at` (string) — Set time, ISO 8601
+  - `until` (string, optional) — Snooze end, ISO 8601
+  - `error` (string, optional) — Why the last step failed
+- **FR:$pr-comment** (P1): **`PrComment`** — The owner's note on one PR.
+  - `key` (string) — `owner/repo#n`
+  - `text` (string) — The instruction
+  - `at` (string) — Save time, ISO 8601
+- **FR:$dispatch-request** (P1): **`DispatchRequest`** — One step an agent is to do.
+  - `id` (string) — Unique
+  - `key` (string) — `owner/repo#n`
+  - `kind` (string) — `review`, `sweep`, or `assist`
+  - `repoClass` (string) — `catalyst` or `other`
+  - `command` (string, optional) — The command with `{pr}` and `{repo}` filled in
+  - `status` (string) — `queued`, `claimed`, `done`, `failed`, or `cancelled`
+  - `at` (string) — Record time, ISO 8601
+
+## Architecture Constraints
+
+- Host MUST do GitHub writes only through one module that offers `approve` and `setLabel`, so no route calls another endpoint
+  > - @req FR:reactor/queue-feed/private.write
+
+## External Dependencies
+
+None

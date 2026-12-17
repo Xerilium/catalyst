@@ -1,0 +1,194 @@
+---
+id: reactor/app
+title: Reactor App
+description: Desktop app that hosts the Reactor pages in one locked-down window and installs on macOS, Windows, and Linux.
+dependencies:
+  - reactor/board-page
+  - reactor/queue-feed
+---
+
+<!-- markdownlint-disable single-title -->
+
+# Feature: Reactor App
+
+## Purpose
+
+Give the owner one installed app that hosts every Reactor page and answers "what must I do now" on first open.
+
+## Scenarios
+
+### FR:install: Install Reactor on my computer
+
+Project Maintainer needs to install Reactor like any desktop app so that they never need a terminal, a checkout, or a developer toolchain to use it.
+
+- **FR:install.@installer** (P1): Interface: one installer per platform
+  - **FR:install.@installer.mac** (P1): macOS disk image
+  - **FR:install.@installer.windows** (P1): Windows installer
+  - **FR:install.@installer.linux** (P2): Linux package
+- **FR:install.signed** (P1): Installer MUST be signed for its platform
+- **FR:install.start** (P1): Installed app MUST start from the platform's usual launcher
+- **FR:install.update** (P2): App MUST offer to update itself when a newer version exists
+- **FR:install.standalone** (P1): Installed app MUST run with no checkout, package manager, or Node install on the computer
+
+### FR:host: Host Reactor in a window
+
+Project Maintainer needs one window that hosts the Reactor pages so that the queue appears and the count shows on the dock.
+
+- **FR:host.window** (P1): Shell MUST open one window on the board page, served by its own host
+  > - @req FR:reactor/board-page/open.@page
+  > - @req FR:reactor/queue-feed/fresh.@http
+- **FR:host.config** (P1): Shell MUST give the host its own folder as the start of the policy file search
+  > - @req FR:reactor/queue-feed/fresh.config.walk
+- **FR:host.genesis** (P1): Window MUST load the Genesis values, config, and i18n before it mounts the page
+  - **FR:host.genesis.theme** (P1): Window MUST read the `ui.theme` setting from the address query, then the app default
+- **FR:host.single** (P2): Shell MUST open at most one window per user session
+- **FR:host.bridge** (P1): Shell MUST give the page a bridge with these calls: `open(url)`, `pane`, and `onPane`
+  - **FR:host.bridge.open** (P1): `open(url)` MUST load a `https://github.com/` address in the PR pane
+  - **FR:host.bridge.external** (P1): `open(url, { external: true })` MUST open a `https://github.com/` address in the default browser
+  - **FR:host.bridge.agent** (P2): `open(url)` MUST open a `claude://` address in its handler app
+  - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `focus`, `zoom`, `find`, `allow`, `clear`, `signin`, and `menu`
+  - **FR:host.bridge.state** (P1): `onPane(listener)` MUST send the pane's address, title, loading flag, history flags, and notice
+  - **FR:host.bridge.confirm** (P2): `confirm(options)` MUST ask the owner in a native sheet on the window, and resolve true only when the owner confirms
+  - ~~**FR:host.bridge.version**~~: [deprecated: FR:host.version] `version` MUST be the app version, for the About card of the page
+  - **FR:host.version** (P3): Host MUST give the page the Catalyst version of the repo root package, in a browser and in the shell, for the About card
+  - **FR:host.bridge.theme** (P3): `setTheme(mode)` MUST set the system theme of the window to `system`, `light`, or `dark`
+- **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos, where Autopilot is left out
+  - **FR:host.focus.@http** (P2): Interface: `GET /api/focus` returns the repos as a JSON list
+  > - @req FR:reactor/board-page/act.select.focus
+- **FR:host.state** (P1): Host MUST give the page a way to save its page state, through the same `state` call that reads it
+  > - @req FR:reactor/board-page/keep.save
+- **FR:host.badge** (P2): Shell MUST show the number in the window title `Reactor (n need you)` as the dock badge
+  - **FR:host.badge.zero** (P2): Shell MUST show no badge for zero
+  > - @req FR:reactor/board-page/open.brand.window
+- **FR:host.isolation** (P1): Window MUST run locked down
+  - **FR:host.isolation.context** (P1): Window MUST turn context isolation on
+  - **FR:host.isolation.node** (P1): Window MUST turn Node integration off
+  - **FR:host.isolation.sandbox** (P1): Window MUST turn the sandbox on
+- **FR:host.navigate** (P1): Window MUST refuse navigation away from the host address
+  - **FR:host.navigate.popup** (P1): Window MUST deny every new window
+- ~~**FR:host.fonts**~~: [deprecated: FR:native.font]
+- **FR:host.name** (P2): Shell MUST name the app `Reactor` in the window title, the menu, the installer, and the launcher
+  - **FR:host.name.dev** (P2): Shell MUST name the app `Reactor` before it builds the menu, and the dev launcher MUST set the macOS bundle name, so the menu title reads `Reactor` and not `Electron`
+- **FR:host.csp** (P2): Host MUST serve the page with a content policy
+  - **FR:host.csp.own** (P2): Policy MUST allow the host's own files
+  - **FR:host.csp.fonts** (P2): Policy MUST allow `data:` fonts
+  - **FR:host.csp.styles** (P2): Policy MUST allow inline styles
+    - Fluent UI sets inline styles on its controls.
+  - **FR:host.csp.scripts** (P2): Policy MUST NOT allow inline scripts or `eval`
+  - **FR:host.csp.other** (P2): Policy MUST NOT allow any other source
+
+### FR:native: Feel like a native app
+
+Project Maintainer needs Reactor to look and act like the other apps on their computer so that it feels at home and they use it all day.
+
+- **FR:native.titlebar** (P1): Shell MUST draw the window with the title bar of its platform
+  - **FR:native.titlebar.mac** (P1): Shell MUST hide the macOS title bar with the traffic lights inset
+  - **FR:native.titlebar.windows** (P1): Shell MUST use the Windows title bar overlay, colored from the theme
+  - **FR:native.titlebar.drag** (P1): Page MUST make the top bar a drag region, and leave its controls clickable
+  - **FR:native.titlebar.inset** (P2): Page MUST keep the top bar content clear of the window controls
+  - **FR:native.titlebar.lights** (P1): Shell MUST tell the page whether the traffic lights show
+    > - @req FR:reactor/board-page/look.titlebar.toggle
+  - **FR:native.titlebar.full** (P1): Shell MUST give the window one top bar across its full width, with the traffic lights or the Windows overlay inside it
+    > - @req FR:reactor/board-page/look.titlebar
+- **FR:native.window** (P1): Shell MUST open the window at 1280x820 or larger, never below 800x520, and restore the last bounds and maximized state
+- **FR:native.menu** (P1): Shell MUST set a native menu bar with App (macOS only), File, Edit, View, Window, and Help menus
+  - **FR:native.menu.settings** (P1): Shell MUST open Settings in the main window from the `Settings…` item, bound to `CommandOrControl+,`, and open no second window
+  - **FR:native.menu.edit** (P1): Edit menu MUST offer the standard cut, copy, paste, select all, undo, and redo roles
+  - **FR:native.menu.view** (P2): View menu MUST offer Reload, Toggle developer tools, Refresh queue, Toggle pane, Toggle navigation, Expand or collapse navigation, Filter by scope, Zoom in, Zoom out, Actual size, and full screen
+    > - @req FR:reactor/board-page/filter.scope.state.menu
+  - ~~**FR:native.menu.tools**~~: [deprecated: FR:native.menu.devtools] View menu MUST offer DevTools only in unpackaged builds
+  - **FR:native.menu.devtools** (P2): View menu MUST offer `Toggle developer tools` in every build
+  - **FR:native.menu.help** (P3): Help menu MUST offer Keyboard shortcuts, which opens the cheat sheet
+  - **FR:native.menu.help.role** (P2): Help menu MUST use the system `help` role, so macOS adds its menu search field
+  - **FR:native.menu.help.links** (P2): Help menu MUST offer `Reactor on GitHub`, `Documentation`, and `Report an issue`, each opening in the default browser
+- **FR:native.keys** (P1): Page MUST show `Cmd` on macOS and `Ctrl` on every other platform wherever it writes a shortcut
+- **FR:native.font** (P2): Shell MUST set all text in the platform system font through the Genesis family values
+- **FR:native.about** (P2): Shell MUST show the native About panel from the `About Reactor` item
+  - **FR:native.about.content** (P2): Panel MUST show `Reactor`, the Catalyst version, `Catalyst`, the line `Development in perpetual motion.`, and `© {year} Xerilium LLC`
+- **FR:native.menu.windows** (P3): Shell MUST show the menu bar on Windows when the owner presses `Alt`
+  - **FR:native.menu.windows.button** (P3): Page MUST offer a Menu button in the top bar on Windows, which opens the same menu under the button
+- **FR:native.theme** (P2): Window MUST follow the system light or dark appearance when `ui.theme` is `auto`
+- **FR:native.paths** (P2): Shell MUST build every path with `node:path`, with no fixed separator and no `~`
+
+### FR:pane: Read a PR beside the board
+
+Project Maintainer needs the PR to open beside the list, signed in to GitHub once, so that they read and decide without switching windows or losing their place.
+
+- **FR:pane.@view** (P1): Interface: one browser pane docked to the right of the board, inside the same window
+- **FR:pane.load** (P1): Shell MUST load a clicked PR address in the pane and open the pane when it is closed
+  - **FR:pane.load.same** (P2): Shell MUST keep the history when the pane already shows the address
+  - **FR:pane.load.history** (P1): Shell MUST add a new address to the pane history
+  - ~~**FR:pane.load.footer**~~: [deprecated: FR:reactor/board-page/read.links] Shell MUST load footer and Latest links the same way
+- **FR:pane.external** (P1): Shell MUST open the address in the default browser on `Cmd`-click, `Ctrl`-click, middle-click, or the toolbar button
+- **FR:pane.session** (P1): Pane MUST use its own persistent GitHub partition, apart from the board window
+  - **FR:pane.session.keep** (P1): Pane MUST keep the GitHub sign-in across restarts
+  - **FR:pane.session.clear** (P2): Pane menu MUST offer sign out, which clears the partition after a native confirmation
+- **FR:pane.toolbar** (P1): Page MUST show the pane toolbar above the pane, 36px high, with these controls in tab order:
+  - Back
+  - Forward
+  - The address, with Reload (Stop while loading) at its right end
+  - Open in default browser
+  - Menu
+  - The top bar pane toggle opens and closes the pane, so the toolbar has no Close
+  - **FR:pane.toolbar.history** (P1): Back and Forward MUST be disabled when the history has no entry that way
+  - **FR:pane.toolbar.address** (P1): Toolbar MUST show the address read-only, with the host in full strength and the path muted
+  - **FR:pane.toolbar.chip** (P2): Toolbar MUST show `repo #n` as a token at the start of the address for a PR, then a divider
+  - **FR:pane.toolbar.loading** (P2): Toolbar MUST show a loading bar under it while the pane loads
+  - **FR:pane.toolbar.menu** (P2): Menu MUST offer Copy link, Open in browser, Find in page, Zoom in, Zoom out, Actual size, Allowed sign-in sites, and Sign out, with the shortcuts
+  - **FR:pane.toolbar.menu.native** (P1): Menu MUST open as a native menu under its button, and the pane MUST stay visible while it is open
+- **FR:pane.bounds** (P1): Shell MUST fill the pane area of the page exactly with the pane view, and follow every change of that area
+  - **FR:pane.bounds.track** (P1): Pane view MUST follow a window resize, a divider drag, a layout change, and a page zoom, with no gap and no overlap
+  - **FR:pane.bounds.scale** (P1): Shell MUST convert the page's CSS pixels to window pixels with the page zoom
+- **FR:pane.layout** (P1): Page MUST split the content area between the board and the pane
+  - **FR:pane.layout.default** (P1): Pane MUST open at 48% of the window, between 480 and 760px
+  - **FR:pane.layout.min** (P1): Board MUST keep at least 640px
+  - **FR:pane.layout.min.pane** (P1): Pane MUST keep at least 420px
+  - **FR:pane.layout.divider** (P1): Page MUST give the owner a divider to drag, with the arrow keys, and reset on double-click
+  - **FR:pane.layout.overlay** (P2): Window below 1100px wide MUST show the pane over the board, closed by `Esc` or a click outside
+  - **FR:pane.layout.collapse** (P1): Close and `Cmd+\` MUST collapse the pane to leave the board full width
+  - **FR:pane.layout.collapse.reopen** (P1): Reopen MUST restore the pane width and history
+  - **FR:pane.layout.keep** (P2): Page MUST save pane open, width, and address in the page state and restore them on launch
+- **FR:pane.active** (P1): Page MUST mark the row whose PR the pane shows
+- **FR:pane.empty** (P2): Page MUST show an empty state in an open pane with no PR
+  - **FR:pane.empty.next** (P2): Empty state MUST offer a button that loads the first PR of the first group
+- **FR:pane.keys** (P2): Page MUST give these keys:
+  - `Cmd+\` toggles the pane
+  - `Cmd+[` goes back
+  - `Cmd+]` goes forward
+  - `F6` moves focus between board and pane
+  - `Esc` in the pane returns focus to the active row
+- **FR:pane.layer** (P1): Page MUST hide the pane while a board dialog is open, or Settings shows
+- **FR:pane.notice** (P1): Page MUST show a one-line notice above the pane for sign-in needed, blocked address, load failure, and a stale PR
+  - **FR:pane.notice.signin** (P1): Page MUST show a sign-in state in place of the pane, with a Sign in button, when a PR address answers 404 and the owner is not signed in to GitHub
+    - Button MUST load the GitHub sign-in page in the pane, and return to the PR after sign-in
+    - Page MUST also offer Open in browser
+  - **FR:pane.notice.hidden** (P2): Page MUST say the PR is not visible to the signed-in account when a PR address answers 404 and the owner is signed in
+  - **FR:pane.notice.error** (P1): Notice for a load failure MUST offer Retry and Open in browser
+  - **FR:pane.notice.blocked** (P1): Notice for a blocked address MUST name the host and offer Open in browser
+- **FR:pane.secure** (P1): Pane MUST run locked down
+  - **FR:pane.secure.isolation** (P1): Pane MUST run with no preload, no Node integration, context isolation on, and the sandbox on
+  - **FR:pane.secure.allow** (P1): Pane MUST allow navigation, redirect, and frame navigation only to `https://github.com/` addresses
+  - **FR:pane.secure.sub** (P1): Pane MUST load subresources from GitHub asset hosts without allowing them as navigation
+  - **FR:pane.secure.popup** (P1): Pane MUST load a `https://github.com/` window request in the pane and deny every other
+  - **FR:pane.secure.permissions** (P1): Pane MUST deny every permission request and every download
+  - **FR:pane.secure.tools** (P2): Pane MUST turn DevTools off in packaged builds
+  - **FR:pane.secure.http** (P1): Pane MUST refuse `http:` addresses and never bypass a certificate error
+  - **FR:pane.secure.auth** (P2): Shell MAY allow an extra sign-in host after the owner confirms it in the notice
+    - The notice for a blocked address offers `Allow {host}`; the shell then loads the blocked address
+    - The shell allows only a plain host name, over `https:`, and at most 10 hosts
+  - **FR:pane.secure.auth.keep** (P2): Page MUST keep each confirmed host in the page state and send it to the shell at launch
+- **FR:pane.bridge** (P1): Shell MUST answer the pane calls only for the window's own origin
+
+## Data Model
+
+None
+
+## Architecture Constraints
+
+None
+
+## External Dependencies
+
+- Electron
+- `@xerilium/genesis-core` — config and i18n
+- `@xerilium/genesis-ui` — values and themes

@@ -1,0 +1,258 @@
+/**
+ * Board logic with no React: grouping, filters, chips, and counts.
+ */
+import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type ActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
+import { repoIcon } from './emoji';
+
+/** The selection of the `Latest` chip and of rows with no milestone. */
+export const LATEST = 'latest';
+export const NONE = 'none';
+
+export interface Sel { repos: string[]; milestones: string[]; search: string }
+export interface RepoChip { repo: string; emoji: string; count: number }
+export interface Container { name: string; chips: RepoChip[] }
+export interface MilestoneChip { key: string; name: string; /** Each repo that has the milestone, with its emoji. */ repos: { repo: string; emoji: string }[]; dueOn?: string; count: number }
+
+/** `owner/repo#n`, the key of a saved action. @req FR:reactor/actions/$pr-action */
+export const rowKey = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.number}`;
+
+/** The milestone key of a row: its name, shared by every repo, or `none`. */
+export const msKey = (r: QueueRow): string => r.detail?.milestone?.name ?? NONE;
+
+/** The icon (an emoji or a Fluent icon) a row carries for its repo, else a fixed one. @req FR:reactor/board-page/filter.repo.emoji */
+export const emojiOf = (r: Pick<QueueRow, 'repo' | 'detail'>): string => r.detail?.emoji ?? repoIcon(r.repo);
+
+/** Group ids older saved lists carry. */
+const LEGACY: Record<string, GroupId> = { 'autopilot-review': 'sweep' };
+/** The leaf group of a row; an id the page does not know sits in Does not fit. */
+export const groupOfRow = (r: Pick<QueueRow, 'group'>): GroupId => (GROUP_ORDER.includes(r.group as GroupId) ? (r.group as GroupId) : LEGACY[r.group ?? ''] ?? 'fit');
+
+/**
+ * One section per non-empty leaf group, in group order.
+ * @req FR:reactor/board-page/open.groups
+ */
+export function groupRows(rows: QueueRow[], needsMe = false): { id: GroupId; rows: QueueRow[] }[] {
+  return GROUP_ORDER.filter((id) => !needsMe || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => groupOfRow(r) === id) })).filter((g) => g.rows.length > 0);
+}
+
+/** One entry of the Layered board: a group that stands alone, or a parent with its non-empty sub-groups. */
+export type Layer = { id: GroupId; rows: QueueRow[] } & { parent?: undefined } | { id: ParentId; parent: true; count: number; needs: boolean; groups: { id: GroupId; rows: QueueRow[] }[] };
+
+/**
+ * The board in order: each parent group stands where its first sub-group stands, with the rolled-up count.
+ * @req FR:reactor/board-page/open.groups.layered
+ * @req FR:reactor/board-page/open.groups.layered.count
+ * @req FR:reactor/board-page/open.groups.layered.filtered
+ */
+export function layers(groups: { id: GroupId; rows: QueueRow[] }[]): Layer[] {
+  const out: Layer[] = [];
+  for (const g of groups) {
+    const p = parentOf(g.id);
+    if (!p) { out.push(g); continue; }
+    if (out.some((l) => l.id === p)) continue;
+    const kids = GROUP_TREE[p].flatMap((id) => groups.filter((x) => x.id === id));
+    out.push({ id: p, parent: true, count: kids.reduce((n, k) => n + k.rows.length, 0), needs: kids.some((k) => isNeedsMe(k.id)), groups: kids });
+  }
+  return out;
+}
+
+/**
+ * How many rows sit in the Needs me groups, for the window title.
+ * @req FR:reactor/board-page/open.brand.window
+ */
+export const needsMeCount = (rows: QueueRow[]): number => rows.filter((r) => isNeedsMe(groupOfRow(r))).length;
+
+/**
+ * The groups open on first load: the sub-groups that default open and the parents that hold them.
+ * @req FR:reactor/board-page/keep.defaults
+ */
+export const DEFAULT_OPEN: readonly (GroupId | ParentId)[] = ['approval', 'review', 'decision', 'live', ...PARENT_ORDER.filter((p) => GROUP_TREE[p].some((g) => ['approval', 'review', 'decision', 'live'].includes(g)))];
+
+/**
+ * A group is open when the owner opened it, else by default. A filter never changes it.
+ * @req FR:reactor/board-page/keep.defaults
+ * @req FR:reactor/board-page/keep.owner
+ * @req FR:reactor/board-page/keep.filters
+ * @req FR:reactor/board-page/open.groups.layered.state
+ */
+export const isOpen = (open: Record<string, boolean>, id: GroupId | ParentId): boolean => open[id] ?? DEFAULT_OPEN.includes(id);
+
+/** True when the rows of a group show: it is open, and in the Layered layout its parent is open too. */
+export const rowsShown = (open: Record<string, boolean>, id: GroupId, layout: 'layered' | 'flat'): boolean => {
+  const p = parentOf(id);
+  return isOpen(open, id) && (layout === 'flat' || !p || isOpen(open, p));
+};
+
+const hasRepo = (s: Sel, r: QueueRow) => s.repos.length === 0 || s.repos.includes(r.repo);
+const hasMs = (s: Sel, r: QueueRow) => s.milestones.length === 0 || s.milestones.some((m) => (m === LATEST ? !!r.detail?.latest : m === msKey(r)));
+/** The type prefix of a title and the owner of a repo are not searchable, as on the PR board. */
+const hasText = (s: Sel, r: QueueRow) => {
+  const q = s.search.trim().toLowerCase().replace(/^#/, '');
+  return !q || String(r.number).includes(q) || [r.title.replace(/^\w+(\([^)]*\))?!?:\s*/, ''), r.detail?.subject ?? '', repoName(r.repo), baseName(r.repo), r.detail?.feature ?? ''].some((x) => x.toLowerCase().includes(q));
+};
+
+/**
+ * Rows that pass the repo, milestone, and search filters; `skip` leaves one filter out.
+ * @req FR:reactor/board-page/filter.search
+ * @req FR:reactor/board-page/filter.combine
+ * @req FR:reactor/board-page/filter.milestone.multi
+ * @req FR:reactor/board-page/filter.milestone.latest
+ */
+export function visible(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones'): QueueRow[] {
+  return rows.filter((r) => (skip === 'repos' || hasRepo(s, r)) && (skip === 'milestones' || hasMs(s, r)) && hasText(s, r));
+}
+
+const tally = (rows: QueueRow[], by: (r: QueueRow) => string) => rows.reduce((m, r) => m.set(by(r), (m.get(by(r)) ?? 0) + 1), new Map<string, number>());
+
+const firstRank = (first: string[], repo: string) => { const i = first.findIndex((f) => f.toLowerCase() === repo.toLowerCase() || f.toLowerCase() === (repo.split('/')[1] ?? '').toLowerCase()); return i; };
+
+/**
+ * Repo chips in their collection containers. Order uses the unfiltered counts; shown counts use the other filters.
+ * @req FR:reactor/board-page/filter.repo
+ * @req FR:reactor/board-page/filter.repo.group
+ * @req FR:reactor/board-page/filter.repo.sort
+ * @req FR:reactor/board-page/filter.repo.order
+ * @req FR:reactor/board-page/filter.repo.emoji
+ * @req FR:reactor/board-page/filter.counts
+ * @req FR:reactor/board-page/filter.counts.order
+ * @req FR:reactor/board-page/filter.counts.zero
+ * @req FR:reactor/board-page/filter.repo.ties
+ */
+export function repoChips(rows: QueueRow[], s: Sel, collections: string[] = [], firstRepos: string[] = []): Container[] {
+  const all = tally(rows, (r) => r.repo);
+  const shown = tally(visible(rows, s, 'repos'), (r) => r.repo);
+  const collection = new Map(rows.map((r) => [r.repo, r.collection] as const));
+  const names = [...new Set(collection.values())];
+  const emoji = new Map(rows.map((r) => [r.repo, emojiOf(r)] as const));
+  const rank = (n: string) => { const i = collections.indexOf(n); return i < 0 ? collections.length : i; };
+  const total = (n: string) => [...all].reduce((t, [repo, c]) => t + (collection.get(repo) === n ? c : 0), 0);
+  return names.sort((a, b) => rank(a) - rank(b) || total(b) - total(a) || a.localeCompare(b)).map((name) => ({
+    name,
+    chips: [...all].filter(([repo]) => collection.get(repo) === name).sort((a, b) => b[1] - a[1] || firstRank(firstRepos, a[0]) - firstRank(firstRepos, b[0]) || a[0].localeCompare(b[0])).map(([repo]) => ({ repo, emoji: emoji.get(repo)!, count: shown.get(repo) ?? 0 })),
+  }));
+}
+
+/**
+ * Every milestone name once, earliest due date first, undated by count, `None` last, with counts under the repo and search filters.
+ * @req FR:reactor/board-page/filter.milestone
+ * @req FR:reactor/board-page/filter.milestone.sort
+ * @req FR:reactor/board-page/filter.milestone.name
+ * @req FR:reactor/board-page/filter.counts
+ */
+export function milestoneChips(rows: QueueRow[], s: Sel): MilestoneChip[] {
+  const all = tally(rows, msKey);
+  const shown = tally(visible(rows, s, 'milestones'), msKey);
+  const chips = new Map<string, MilestoneChip>();
+  for (const r of rows) {
+    const key = msKey(r);
+    const c = chips.get(key) ?? { key, name: r.detail?.milestone?.name ?? '', repos: [], count: shown.get(key) ?? 0 };
+    if (!c.repos.some((x) => x.repo === r.repo)) c.repos.push({ repo: r.repo, emoji: emojiOf(r) });
+    const due = r.detail?.milestone?.dueOn;
+    if (due && (!c.dueOn || Date.parse(due) < Date.parse(c.dueOn))) c.dueOn = due;
+    chips.set(key, c);
+  }
+  return [...chips.values()].sort((a, b) => {
+    if (a.key === NONE || b.key === NONE) return a.key === NONE ? 1 : -1;
+    if (a.dueOn && b.dueOn) return Date.parse(a.dueOn) - Date.parse(b.dueOn);
+    if (a.dueOn || b.dueOn) return a.dueOn ? -1 : 1;
+    return (all.get(b.key) ?? 0) - (all.get(a.key) ?? 0) || a.key.localeCompare(b.key);
+  });
+}
+
+/**
+ * The menu order: repo name, then due date with undated last, then milestone name; `None` last.
+ * @req FR:reactor/board-page/filter.milestone.menu.sort
+ */
+export function milestoneMenu(chips: MilestoneChip[]): MilestoneChip[] {
+  const repo = (m: MilestoneChip) => m.repos.map((r) => r.repo.split('/')[1] ?? r.repo).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))[0]?.toLowerCase() ?? '';
+  const due = (m: MilestoneChip) => (m.dueOn ? Date.parse(m.dueOn) : Number.POSITIVE_INFINITY);
+  return [...chips].sort((a, b) => {
+    if (a.key === NONE || b.key === NONE) return a.key === NONE ? 1 : -1;
+    return repo(a).localeCompare(repo(b)) || (due(a) === due(b) ? 0 : due(a) < due(b) ? -1 : 1) || a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+  });
+}
+
+/** The latest milestone of each repo, one line each, for the `Latest` chip tip. @req FR:reactor/board-page/filter.milestone.latest.tip */
+export function latestTip(rows: QueueRow[]): string[] {
+  const by = new Map<string, string>();
+  for (const r of rows) if (r.detail?.latest && r.detail.milestone && !by.has(r.repo)) by.set(r.repo, `${repoName(r.repo)} ${r.detail.milestone.name}${r.detail.milestone.dueOn ? ` (${r.detail.milestone.dueOn.slice(0, 10)})` : ''}`);
+  return [...by.values()];
+}
+
+/** The repo name without the owner. */
+export const baseName = (repo: string): string => repo.split('/')[1] ?? repo;
+
+let NAMES: Record<string, string> = {};
+/** Sets the display names the page uses until the next list. @req FR:reactor/board-page/filter.repo.tip */
+export const setRepoNames = (names: Record<string, string> = {}): void => { NAMES = names; };
+
+/** The display name of a repo, else its name without the owner. @req FR:reactor/board-page/filter.repo.tip */
+export const repoName = (repo: string): string => NAMES[repo.toLowerCase()] ?? baseName(repo);
+
+export const PULLS = (repo: string, ms?: string): string => `https://github.com/${repo}/pulls${ms === undefined ? '' : `?q=${encodeURIComponent(`is:pr is:open${ms === NONE ? ' no:milestone' : ` milestone:"${ms}"`}`)}`}`;
+
+export interface FooterColumn { name: string; repos: { repo: string; name: string; url: string }[]; wide: boolean }
+
+/**
+ * The repo links of the footer: one column per collection, repo names alphabetical, each to its open PR list.
+ * @req FR:reactor/board-page/open.footer.repos
+ * @req FR:reactor/board-page/open.footer.repos.sort
+ * @req FR:reactor/board-page/open.footer.repos.link
+ * @req FR:reactor/board-page/open.footer.repos.wide
+ * @req FR:reactor/board-page/open.footer.repos.known
+ * @req FR:reactor/board-page/open.footer.repos.other
+ */
+export function footerColumns(rows: QueueRow[], collections: string[] = [], known: { repo: string; collection: string }[] = []): FooterColumn[] {
+  const collection = new Map<string, string>();
+  for (const k of known) if (![...collection.keys()].some((r) => r.toLowerCase() === k.repo.toLowerCase())) collection.set(k.repo, k.collection);
+  for (const r of rows) { for (const k of [...collection.keys()]) if (k.toLowerCase() === r.repo.toLowerCase()) collection.delete(k); collection.set(r.repo, r.collection); }
+  const rank = (n: string) => { const i = collections.indexOf(n); return i < 0 ? collections.length : i; };
+  const cols = [...new Set(collection.values())].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((name) => ({ name, repos: [...collection].filter(([, p]) => p === name).map(([repo]) => ({ repo, name: baseName(repo), url: PULLS(repo) })) }));
+  // The Other collection joins the column before it. @req FR:reactor/board-page/open.footer.repos.other
+  const at = cols.findIndex((c) => c.name === OTHER);
+  if (at > 0) { cols[at - 1] = { name: `${cols[at - 1]!.name} & other`, repos: [...cols[at - 1]!.repos, ...cols[at]!.repos] }; cols.splice(at, 1); }
+  return cols.map((c) => { const repos = c.repos.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.repo.localeCompare(b.repo)); return { name: c.name, repos, wide: repos.length > 8 }; });
+}
+
+const OTHER = 'Other';
+
+/**
+ * The links of the Filtered row: each selected repo, narrowed to each selected milestone or to none.
+ * @req FR:reactor/board-page/open.footer.filtered
+ */
+export function filteredLinks(rows: QueueRow[], s: Sel): { repo: string; name: string; ms?: string; url: string }[] {
+  if (!s.repos.length && !s.milestones.length) return [];
+  const base = { ...s, search: '' };
+  const pairs = new Map<string, { repo: string; ms?: string }>();
+  for (const r of visible(rows, base)) if (!pairs.has(`${r.repo}\u0001${s.milestones.length ? msKey(r) : ''}`)) pairs.set(`${r.repo}\u0001${s.milestones.length ? msKey(r) : ''}`, { repo: r.repo, ms: s.milestones.length ? msKey(r) : undefined });
+  if (s.repos.length && !s.milestones.length) for (const repo of s.repos) pairs.set(`${repo}\u0001`, { repo });
+  return [...pairs.values()].sort((a, b) => baseName(a.repo).toLowerCase().localeCompare(baseName(b.repo).toLowerCase()) || String(a.ms).localeCompare(String(b.ms))).map((p) => ({ ...p, name: baseName(p.repo), url: PULLS(p.repo, p.ms) }));
+}
+
+/** Rows marked `latest` under the repo and search filters. @req FR:reactor/board-page/filter.milestone.latest */
+export const latestCount = (rows: QueueRow[], s: Sel): number => visible(rows, s, 'milestones').filter((r) => r.detail?.latest).length;
+
+/**
+ * The rows as the owner's marks put them, before the host answers: a row with a queued request or a comment sits in Pending AI action,
+ * a snoozed row sits in Snoozed, and a flag the owner just set shows at once (a live test flag moves the row to Needs live test).
+ * @req FR:reactor/board-page/act.mark.group
+ * @req FR:reactor/board-page/open.groups.snoozed
+ */
+export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: ActionKind; until?: string }>, comments: Record<string, unknown>, flags: Record<string, { kind: FlagKind; on: boolean }> = {}): QueueRow[] {
+  const out: QueueRow[] = [];
+  for (const r of rows) {
+    const key = rowKey(r);
+    const act = actions[key];
+    const flag = flags[key];
+    let row = r;
+    if (flag) {
+      const have = (r.detail?.flags ?? []).filter((f) => f !== flag.kind);
+      row = { ...row, detail: { ...(row.detail as RowDetail), flags: flag.on ? [...have, flag.kind] : have } };
+      if (flag.kind === 'live' && flag.on && !act && comments[key] === undefined && row.group !== 'live') row = { ...row, group: 'live' };
+    }
+    if (act?.kind === 'snooze') row = { ...row, group: 'snoozed', detail: { ...(row.detail as RowDetail), ...(act.until ? { snoozedUntil: act.until } : {}) } };
+    else if (act || comments[key] !== undefined) row = row.group === 'pending' ? row : { ...row, group: 'pending' };
+    out.push(row);
+  }
+  return out;
+}
