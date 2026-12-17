@@ -6,7 +6,11 @@ const read = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
 
 describe('start command', () => {
   const pkg = JSON.parse(read('package.json'));
-  it('pnpm start builds and opens the desktop shell', () => expect(pkg.scripts.start).toMatch(/electron \./));
+  /** @req FR:reactor/app/host.name.dev.bundle */
+  it('pnpm start builds and opens the desktop shell through the Reactor-named dev copy', () => {
+    expect(pkg.scripts.start).toMatch(/^pnpm build && tsx scripts\/start-dev\.ts$/);
+    expect(read('scripts/start-dev.ts')).toMatch(/spawn\(exe, \['\.'/);
+  });
   /**
    * @req FR:reactor/app/host.window
    * @req FR:reactor/app/host.single

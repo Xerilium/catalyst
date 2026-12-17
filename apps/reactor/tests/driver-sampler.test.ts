@@ -102,7 +102,7 @@ describe('what uses the machine', () => {
     let t = 0;
     const s = createSampler({ os, platform: 'darwin', now: () => t, exec: async (c) => { calls.push(c); return c === 'ps' ? PS : 'p101\n'; } });
     await s.tree([100], DEFAULT_SERVER_PATTERN);
-    const u = await s.usage!({ runPids: [100], hostPid: 1, pattern: DEFAULT_SERVER_PATTERN });
+    const u = await s.usage!({ runPids: [100], pattern: DEFAULT_SERVER_PATTERN });
     expect(calls).toEqual(['ps', 'lsof']);
     expect(u.ok).toBe(true);
     expect(u.mem[0]).toMatchObject({ label: 'thing', memMB: 977, cpu: 49.5 });
