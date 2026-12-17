@@ -138,3 +138,26 @@ describe('app families and the census list', () => {
     expect(summarize(rows, { ...base, top: 8 }).mem.length).toBeGreaterThan(3);
   });
 });
+
+describe('own processes', () => {
+  // pid 50 is the host, run as Electron, with its helpers; 100 is a run under it.
+  const EL = `
+   50     1   2.0  204800 /x/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .
+   51    50   1.0  102400 /x/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper (Renderer).app/Contents/MacOS/Electron Helper (Renderer) --type=renderer
+   52    50   0.5   51200 /x/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper (GPU).app/Contents/MacOS/Electron Helper (GPU) --type=gpu-process
+  100    50   1.0  102400 /Users/me/.local/bin/claude -p
+  101   100  20.0  204800 node /Users/me/proj/node_modules/.bin/vite --port 5173
+  900     1   1.0  102400 /Applications/Slack.app/Contents/Frameworks/Electron Framework.framework/Helpers/x
+`;
+  /** @req FR:reactor/sweep-driver/governor.top.group.reactor */
+  it('names the host and its helpers Reactor, and keeps runs, sessions, and servers in their own groups', () => {
+    const u = summarize(parsePs(EL), { ...base, listening: new Set<number>(), top: 8 });
+    const reactor = u.mem.find((c) => c.label === 'Reactor');
+    expect(reactor).toMatchObject({ procs: 3, reactor: 3, memMB: 350 });
+    expect(u.mem.map((c) => c.label)).not.toContain('Electron');
+    expect(u.mem.find((c) => c.label === 'Claude')).toMatchObject({ procs: 1, reactor: 1 });
+    expect(u.mem.find((c) => c.label === 'Dev servers')).toMatchObject({ procs: 1, reactor: 1 });
+    expect(u.mem.find((c) => c.label === 'Slack')).toMatchObject({ procs: 1, reactor: 0 });
+    expect(u.sessions).toEqual({ reactor: 1, other: 0 });
+  });
+});

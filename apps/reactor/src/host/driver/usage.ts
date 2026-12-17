@@ -131,6 +131,7 @@ const round = (n: number) => Math.round(n * 10) / 10;
  * @req FR:reactor/sweep-driver/governor.census.degrade
  * @req FR:reactor/sweep-driver/governor.census.list
  * @req FR:reactor/sweep-driver/governor.top.group.case
+ * @req FR:reactor/sweep-driver/governor.top.group.reactor
  */
 export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   const n = o.top ?? 3;
@@ -138,6 +139,11 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   const runs = under(rows, o.runPids);
   const byReactor = (pid: number) => runs.has(pid) || host.has(pid);
   const fam = new Map<number, Family>(rows.map((r) => [r.pid, familyOf(r.cmd, o.pattern)]));
+  // The host and its helpers are Reactor, whatever the program; a run, a session, or a server keeps its group. @req FR:reactor/sweep-driver/governor.top.group.reactor
+  for (const pid of host) {
+    const f = fam.get(pid)!;
+    if (pid === o.hostPid || (!runs.has(pid) && !f.claude && f.label !== 'Dev servers' && !(f.runtime && o.listening.has(pid)))) fam.set(pid, { label: 'Reactor' });
+  }
   const byPid = new Map(rows.map((r) => [r.pid, r]));
 
   // One group per name, whatever its case. @req FR:reactor/sweep-driver/governor.top.group.case
