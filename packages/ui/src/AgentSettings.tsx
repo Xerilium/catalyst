@@ -2,10 +2,10 @@
  * The Settings cards that concern agents and Catalyst: the sweep manager, the commands of each repo that does not use Catalyst, and the Catalyst versions.
  */
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownload16Regular, Bot24Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Edit16Regular, Folder16Regular, InfoLabel, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, Play16Regular, ProgressBar } from './genesis';
+import { ArrowDownload16Regular, Bot16Regular, Bot24Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Edit16Regular, Folder16Regular, InfoLabel, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, Play16Regular, ProgressBar, Tooltip } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
-import type { BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, ManagerView, QueueHost } from './host';
+import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, ManagerView, QueueHost } from './host';
 import type { Values } from './policy';
 import { S, t } from './strings';
 import { DEFAULT_COLLECTION_ICON, Emo, RepoIcon } from './icons';
@@ -143,7 +143,7 @@ function LabelsNote({ labels }: { labels: CatalystPr['labels'] }) {
 /**
  * The Non-Catalyst repos card: a Commands fold row with a count, and when open a Sweep, Review, and Update field for each repo in a collection that does not use Catalyst. An empty field runs the built-in guidance.
  * The suggestions come from every agent platform found, under a header for each source, and each repo says which local clone its own commands come from.
- * Each repo has a menu with Install Catalyst…, which opens a pull request after the owner confirms.
+ * Each repo has a menu with Install Catalyst…, which opens a pull request after the owner confirms, and Enable Autopilot… for a repo without the Autopilot label.
  * @req FR:reactor/board-page/settings.commands.repos
  * @req FR:reactor/board-page/settings.commands.fallback
  * @req FR:reactor/board-page/settings.commands.hint
@@ -154,10 +154,11 @@ function LabelsNote({ labels }: { labels: CatalystPr['labels'] }) {
  * @req FR:reactor/board-page/settings.commands.suggest.clone
  * @req FR:reactor/board-page/settings.commands.install
  * @req FR:reactor/board-page/settings.commands.install.labels
+ * @req FR:reactor/board-page/settings.commands.install.autopilot
  * @req FR:reactor/board-page/settings.order
  * @req FR:reactor/board-page/settings.nest
  */
-export function CommandsCard({ host, values, save, cat, loading, repos, file = '' }: { host: QueueHost; values: Values; save: Save; cat: CatalystView | null; loading: boolean; /** The repos that the policy names in a collection and that show on the board. */ repos: string[]; /** The config file, for the fix when no clone is found. */ file?: string }) {
+export function CommandsCard({ host, values, save, cat, loading, repos, file = '', ap }: { host: QueueHost; values: Values; save: Save; cat: CatalystView | null; loading: boolean; /** Autopilot per repo, for Enable Autopilot…. */ ap?: AutopilotHandle; /** The repos that the policy names in a collection and that show on the board. */ repos: string[]; /** The config file, for the fix when no clone is found. */ file?: string }) {
   const saved = parseRepoCommands(values[REPO_COMMANDS_KEY]);
   const [found, setFound] = useState<CommandsView | null>(null);
   const [installs, setInstalls] = useState<Record<string, Run>>({});
@@ -212,13 +213,14 @@ export function CommandsCard({ host, values, save, cat, loading, repos, file = '
           <div className="rx-cmdrepo" key={repo} role="group" aria-label={repo}>
             <div className="rx-cmdhead">
               <div className="rx-cmdname" title={repo}>{repo}</div>
-              {host.installCatalyst && (
+              {(host.installCatalyst || (ap?.can && ap.off(repo))) && (
                 <Menu>
                   <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sCmdMore', { repo })} /></MenuTrigger>
                   <MenuPopover>
                     <MenuList>
-                      <MenuItem icon={<ArrowDownload16Regular />} disabled={st?.state === 'busy' || !can.ok} title={can.ok ? undefined : can.reason} onClick={() => setAsking(repo)}>{S.sInstall}</MenuItem>
-                      {!can.ok && <p className="rx-m rx-inst" role="status">{t('sInstallOff', { reason: can.reason ?? '' })}</p>}
+                      {host.installCatalyst && <MenuItem icon={<ArrowDownload16Regular />} disabled={st?.state === 'busy' || !can.ok} title={can.ok ? undefined : can.reason} onClick={() => setAsking(repo)}>{S.sInstall}</MenuItem>}
+                      {host.installCatalyst && !can.ok && <p className="rx-m rx-inst" role="status">{t('sInstallOff', { reason: can.reason ?? '' })}</p>}
+                      <EnableAutopilotItem repo={repo} ap={ap} />
                     </MenuList>
                   </MenuPopover>
                 </Menu>
@@ -525,5 +527,96 @@ export function CatalystCard({ host, cat, loading, names = {}, icons = {}, group
       {fold('ok', S.sCatalystUpToDate, current)}
       {cat.reactor && <p className="rx-srow rx-vbehind" role="status">{t('sCatalystReactor', { version: cat.reactor.latest })}</p>}
     </div>
+  );
+}
+
+/** What Settings knows of Autopilot per repo, and the step that adds the label. */
+export interface AutopilotHandle {
+  /** True when the repo does not have the Autopilot label. */
+  off: (repo: string) => boolean;
+  /** True when the host can add the label. */
+  can: boolean;
+  /** True while the label is being added to the repo. */
+  busy: (repo: string) => boolean;
+  /** Opens the confirm dialog for the repo. */
+  ask: (repo: string) => void;
+}
+
+/**
+ * Autopilot per repo for Settings: one host call for the repos shown, the confirm dialog, and the add step.
+ * A host that cannot tell marks no repo.
+ * @req FR:reactor/board-page/settings.repos.autopilot
+ * @req FR:reactor/board-page/settings.autopilot.enable.confirm
+ * @req FR:reactor/board-page/settings.autopilot.enable.done
+ */
+export function useAutopilot(host: QueueHost, repos: string[], say: { done: (text: string) => void; fail: (text: string) => void }): { handle: AutopilotHandle; dialog: ReactNode } {
+  const key = [...new Set(repos)].sort().join(',');
+  const [view, setView] = useState<AutopilotView | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string[]>([]);
+  useEffect(() => {
+    if (!host.autopilot || !key) return;
+    let live = true;
+    host.autopilot(key.split(',')).then((v) => { if (live) setView(v); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [host, key]);
+  const missing = new Set((view?.missing ?? []).map((r) => r.toLowerCase()));
+  const enable = async (repo: string) => {
+    setAsking(null);
+    if (!host.enableAutopilot) return;
+    setBusy((b) => [...b, repo]);
+    try {
+      await host.enableAutopilot(repo);
+      setView((v) => v && { ...v, missing: v.missing.filter((r) => r.toLowerCase() !== repo.toLowerCase()) });
+      say.done(t('sEnableAutopilotDone', { repo }));
+    } catch (e) { say.fail(t('sEnableAutopilotFailed', { repo, reason: fail(e) })); }
+    finally { setBusy((b) => b.filter((r) => r !== repo)); }
+  };
+  return {
+    handle: { off: (repo) => missing.has(repo.toLowerCase()), can: !!host.enableAutopilot && !!view, busy: (repo) => busy.includes(repo), ask: setAsking },
+    dialog: asking && view ? <EnableAutopilotDialog repo={asking} label={view.label} onGo={() => void enable(asking)} onCancel={() => setAsking(null)} /> : null,
+  };
+}
+
+/**
+ * The `Enable Autopilot…` menu item: only for a repo without the label, with an icon and a tooltip.
+ * @req FR:reactor/board-page/settings.autopilot.enable
+ * @req FR:reactor/board-page/settings.menus
+ */
+export function EnableAutopilotItem({ repo, ap }: { repo: string; ap?: AutopilotHandle }) {
+  if (!ap?.can || !ap.off(repo)) return null;
+  return (
+    <Tooltip content={S.sEnableAutopilotTip} relationship="description" positioning="after" withArrow>
+      <MenuItem icon={<Bot16Regular />} disabled={ap.busy(repo)} onClick={() => ap.ask(repo)}>{S.sEnableAutopilot}</MenuItem>
+    </Tooltip>
+  );
+}
+
+/**
+ * The confirm dialog of Enable Autopilot: the name, color, and description of the label it adds. Nothing changes until the owner confirms.
+ * @req FR:reactor/board-page/settings.autopilot.enable.confirm
+ */
+function EnableAutopilotDialog({ repo, label, onGo, onCancel }: { repo: string; label: AutopilotView['label']; onGo: () => void; onCancel: () => void }) {
+  const go = useFirstFocus();
+  return (
+    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
+      <DialogSurface aria-label={t('sEnableAutopilotTitle', { repo })}>
+        <DialogBody>
+          <DialogTitle>{t('sEnableAutopilotTitle', { repo })}</DialogTitle>
+          <DialogContent>
+            <p className="rx-m">{S.sEnableAutopilotDetail}</p>
+            <dl className="rx-apl">
+              <dt>{S.sEnableAutopilotName}</dt><dd><b>{label.name}</b></dd>
+              <dt>{S.sEnableAutopilotColor}</dt><dd><span className="rx-apsw" aria-hidden style={{ background: `#${label.color}` }} /> #{label.color}</dd>
+              <dt>{S.sEnableAutopilotDescription}</dt><dd>{label.description}</dd>
+            </dl>
+          </DialogContent>
+          <DialogActions>
+            <Button ref={go} appearance="primary" onClick={onGo}>{S.sEnableAutopilotGo}</Button>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }

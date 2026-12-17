@@ -85,14 +85,13 @@ describe('the page', () => {
     expect(screen.queryByRole('region', { name: 'beta' })).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.repos.show */
-  it('filters by the views All, Included, Excluded, and Review every PR, with no Ignored view', async () => {
+  it('filters by the views All, Included, and Excluded, with no Ignored or Review every PR view', async () => {
     const user = userEvent.setup();
     await show(rig({ ...START, 'queue.exclude-repos': 'acme/web', 'queue.focus': 'acme/app' }));
     const names = () => [...document.querySelectorAll('.rx-rr .rx-c2')].map((e) => e.textContent);
     const view = async (name: string) => { await user.selectOptions(screen.getByRole('combobox', { name: 'Show' }), name); return names(); };
     expect(await view('Excluded')).toEqual(['acme/web']);
-    expect(await view('Review every PR')).toEqual(['acme/app']);
-    expect([...screen.getByRole('combobox', { name: 'Show' }).querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All', 'Included', 'Excluded', 'Review every PR']);
+    expect([...screen.getByRole('combobox', { name: 'Show' }).querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All', 'Included', 'Excluded']);
     expect(await view('Included')).toEqual(['acme/app', 'beta/lib']);
     expect((await view('All')).length).toBe(3);
   });
@@ -147,21 +146,14 @@ describe('repos', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(200); });
     expect(screen.queryByText(/Excluded app/)).toBeNull();
   });
-  /** @req FR:reactor/board-page/settings.repos.focus */
-  it('saves Review every PR in queue.focus from the menu, says what it means, tags it when on, and offers no Ignore', async () => {
+  it('offers no Review every PR, focus tag, or Ignore in the repo menu', async () => {
     const user = userEvent.setup();
-    const r = await show();
+    await show(rig({ ...START, 'queue.focus': 'acme/app' }));
     expect(within(rowOf('acme/app')).queryByText('You review')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
-    expect(await screen.findByRole('menuitemcheckbox', { name: 'Review every PR' })).toHaveAttribute('title', 'Autopilot is off here. You review each PR yourself.');
-    await user.keyboard('{Escape}');
-    await menu(user, 'acme/app', 'Review every PR', 'menuitemcheckbox');
-    await user.keyboard('{Escape}');
-    expect(r.puts.at(-1)).toEqual({ 'queue.focus': 'acme/app' });
-    const tag = within(rowOf('acme/app')).getByText('You review', { selector: '.rx-stag' });
-    expect(tag).toHaveAttribute('title', 'Autopilot is off here. You review each PR yourself.');
-    await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: /Ignore/ })).toBeNull();
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
+    expect(screen.queryByText('Review every PR')).toBeNull();
   });
   /**
    * @req FR:reactor/board-page/settings.repos.columns

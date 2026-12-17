@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { FLAG_KINDS, parentOf, type ActionKind, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import { PULLS, applyMarks, baseName, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
+import { PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -315,8 +315,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (row) patch({ viewed: { ...ps.viewed, [rowKey(row)]: row.detail?.updatedAt ?? list!.at } });
   };
 
-  const focus = (host.focusRepos?.() ?? []).map((f) => f.toLowerCase());
-  const isFocus = (repo: string) => focus.includes(repo.toLowerCase()) || focus.includes(baseName(repo).toLowerCase());
   const drafts = ps.drafts ?? {};
 
   /**
@@ -592,7 +590,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
               onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
-              select={host.setAction ? { kind: saved.actions[key]?.kind, focus: isFocus(r.repo), flags: r.detail?.flags, busy: busy[key], hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
+              select={host.setAction ? { kind: saved.actions[key]?.kind, autopilotOff: r.autopilotAvailable === false, flags: r.detail?.flags, busy: busy[key], hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
           );
         })}

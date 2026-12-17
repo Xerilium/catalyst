@@ -4,25 +4,25 @@
  * and every change reaches the board through the policy file.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, Target16Regular, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
+import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { CatalystView, PolicyView, QueueHost } from './host';
 import type { Driver } from './driver';
-import { CatalystCard, CommandsCard } from './AgentSettings';
+import { CatalystCard, CommandsCard, EnableAutopilotItem, useAutopilot, type AutopilotHandle } from './AgentSettings';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
 import { SweepCard } from './SweepCard';
 import { ReactorMark, Ribbons } from './mark';
-import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, commandRepos, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseEmoji, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
+import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, commandRepos, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseEmoji, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { detectPlatform } from './platform';
 import { S, prs, t } from './strings';
 import { readTheme, saveTheme, type Theme } from './theme';
 import './settings.css';
 import './about.css';
 
-type Show = 'all' | 'included' | 'excluded' | 'focus';
-const SHOWS: [Show, 'sShowAll' | 'sShowIncluded' | 'sShowExcluded' | 'sShowFocus'][] = [['all', 'sShowAll'], ['included', 'sShowIncluded'], ['excluded', 'sShowExcluded'], ['focus', 'sShowFocus']];
+type Show = 'all' | 'included' | 'excluded';
+const SHOWS: [Show, 'sShowAll' | 'sShowIncluded' | 'sShowExcluded'][] = [['all', 'sShowAll'], ['included', 'sShowIncluded'], ['excluded', 'sShowExcluded']];
 const TOAST_MS = 8000;
 const OPEN = 'reactor.settings.open';
 const baseName = (repo: string) => repo.split('/')[1] ?? repo;
@@ -111,6 +111,9 @@ export function SettingsView({ host, driver, onDone, search = '', layout = 'laye
       say({ text, undo: () => { host.policy!(restore(before)).then((v) => { setView(v); say({ text: S.sToastUndone }); }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); } });
     } catch (e) { setError(t('sSaveFailed', { message: e instanceof Error ? e.message : String(e) })); }
   };
+  // Autopilot per repo, for the repo rows and the Commands block. @req FR:reactor/board-page/settings.repos.autopilot
+  const cmdRepos = view ? commandRepos(view.values, known) : [];
+  const { handle: ap, dialog: apDialog } = useAutopilot(host, [...read.map((r) => r.repo), ...cmdRepos], { done: (text) => say({ text }), fail: (text) => { setError(text); } });
   /** @req FR:reactor/board-page/settings.appearance */
   const pickTheme = (mode: Theme) => { setTheme(mode); saveTheme(mode); host.setTheme?.(mode); };
 
@@ -155,7 +158,7 @@ export function SettingsView({ host, driver, onDone, search = '', layout = 'laye
             <div className="rx-card">
               {blocks.length === 0 && <p className="rx-note rx-srow">{S.sNoCollections}</p>}
               {blocks.map((b) => (
-                <Collection key={b.name} block={b} blocks={blocks} view={view} host={host} save={save} word={word} show={show} filtering={filtering} names={names}
+                <Collection key={b.name} block={b} blocks={blocks} view={view} host={host} save={save} word={word} show={show} filtering={filtering} names={names} ap={ap}
                   open={opened.includes(b.name)} onOpen={() => toggleOpen(b.name)} editing={rename === b.name ? 1 : 0} onEdited={() => setRename(null)} />
               ))}
             </div>
@@ -172,9 +175,10 @@ export function SettingsView({ host, driver, onDone, search = '', layout = 'laye
             <SweepCard host={host} driver={driver} values={view.values} save={save} />
             {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard host={host} cat={cat} loading={!catDone} names={names} icons={icons} groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} /></>}
             {/* Right after Catalyst, so "non-Catalyst" reads in context; it needs the Catalyst answer to know which repos it lists. @req FR:reactor/board-page/settings.order */}
-            {host.catalyst && <><Label>{S.sNonCatalyst}</Label><CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={commandRepos(view.values, known)} file={view.file} /></>}
+            {host.catalyst && <><Label>{S.sNonCatalyst}</Label><CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={cmdRepos} file={view.file} ap={ap} /></>}
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
+            {apDialog}
           </>
         )}
       </div>
@@ -317,13 +321,13 @@ const displayName = (repo: string, names: Record<string, string>) => names[repo.
  * @req FR:reactor/board-page/settings.repos.order
  * @req FR:reactor/board-page/settings.edit
  */
-function Collection({ block, blocks, view, host, save, word, show, filtering, names, open, onOpen, editing, onEdited }: { block: CollectionBlock; blocks: CollectionBlock[]; view: PolicyView; host: SettingsHost; save: Save; word: string; show: Show; filtering: boolean; names: Record<string, string>; open: boolean; onOpen: () => void; editing: number; onEdited: () => void }) {
+function Collection({ block, blocks, view, host, save, word, show, filtering, names, open, onOpen, editing, onEdited, ap }: { block: CollectionBlock; blocks: CollectionBlock[]; view: PolicyView; host: SettingsHost; save: Save; word: string; show: Show; filtering: boolean; names: Record<string, string>; open: boolean; onOpen: () => void; editing: number; onEdited: () => void; ap?: AutopilotHandle }) {
   const [nameKey, setNameKey] = useState(0);
   const [iconKey, setIconKey] = useState(0);
   const [rules, setRules] = useState(false);
   const v = view.values;
   const nameHit = word !== '' && block.name.toLowerCase().includes(word);
-  const filtered = block.repos.filter((l) => (show === 'all' || (show === 'included' ? l.included : show === 'excluded' ? !l.included : l.focus)) && (!word || nameHit || l.repo.toLowerCase().includes(word) || (names[l.repo.toLowerCase()] ?? '').toLowerCase().includes(word)));
+  const filtered = block.repos.filter((l) => (show === 'all' || (show === 'included' ? l.included : !l.included)) && (!word || nameHit || l.repo.toLowerCase().includes(word) || (names[l.repo.toLowerCase()] ?? '').toLowerCase().includes(word)));
   const expanded = open || (word !== '' && filtered.length > 0);
 
   // The order is taken when the collection opens, the view changes, a repo comes or goes, or the counts first arrive; a switch or a rename moves nothing until then.
@@ -379,7 +383,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
       {rules && expanded && <Includes block={block} values={v} save={save} host={host} onClose={() => setRules(false)} />}
       {expanded && (
         <div className="rx-kids">
-          {shown.map((l) => <RepoRow key={l.repo} line={l} values={v} names={names} save={save} host={host} from={block.name} others={others} />)}
+          {shown.map((l) => <RepoRow key={l.repo} line={l} values={v} names={names} save={save} host={host} from={block.name} others={others} ap={ap} />)}
           {shown.length === 0 && <p className="rx-hint rx-srow">{block.sources.length ? S.sNoRepos : S.sIncludesEmpty}</p>}
         </div>
       )}
@@ -425,43 +429,42 @@ function Includes({ block, values, save, host, onClose }: { block: CollectionBlo
 }
 
 /**
- * One repo: icon, editable name, `owner/repo`, open count, Include, and a menu, each in its own column. A flag that is on shows as a tag.
+ * One repo: icon, editable name, `owner/repo`, open count, Include, and a menu, each in its own column. A repo without the Autopilot label shows a quiet info icon.
  * @req FR:reactor/board-page/settings.repos
  * @req FR:reactor/board-page/settings.repos.columns
  * @req FR:reactor/board-page/settings.repos.name
  * @req FR:reactor/board-page/settings.repos.include
- * @req FR:reactor/board-page/settings.repos.focus
+ * @req FR:reactor/board-page/settings.repos.autopilot
+ * @req FR:reactor/board-page/settings.autopilot.enable
  * @req FR:reactor/board-page/settings.repos.count
  * @req FR:reactor/board-page/settings.repos.remove
  * @req FR:reactor/board-page/settings.repos.remove.owner
  * @req FR:reactor/board-page/settings.structure.move
  * @req FR:reactor/board-page/settings.menus
  */
-function RepoRow({ line: l, values, names, save, host, from, others }: { line: RepoLine; values: Values; names: Record<string, string>; save: Save; host: SettingsHost; from: string; others: CollectionBlock[] }) {
+function RepoRow({ line: l, values, names, save, host, from, others, ap }: { line: RepoLine; values: Values; names: Record<string, string>; save: Save; host: SettingsHost; from: string; others: CollectionBlock[]; ap?: AutopilotHandle }) {
   const [nameKey, setNameKey] = useState(0);
   const [iconKey, setIconKey] = useState(0);
   const name = displayName(l.repo, names);
   const auto = repoIcon(l.repo);
-  const flags = l.focus ? ['focus'] : [];
   return (
     <div className="rx-srow rx-rr" data-off={!l.included || undefined}>
       <IconPicker repo={l.repo} value={l.emoji} auto={auto} openKey={iconKey} onPick={(e) => save(setEmoji(values, l.repo, e), e ? t('sToastIcon', { repo: name }) : t('sToastIconDefault', { repo: name }))} />
       <div className="rx-c1">
         <Editable value={name} allowEmpty label={t('sRepoName', { repo: l.repo })} buttonLabel={t('sRepoRename', { repo: l.repo })} startKey={nameKey}
           onCommit={(to) => void save(setName(values, l.repo, to || null), to ? t('sToastName', { repo: baseName(l.repo), name: to }) : t('sToastNameAuto', { repo: baseName(l.repo) }))} />
-        {l.focus && <span className="rx-stag" title={S.sFocusTip}>{S.sFocusTag}</span>}
+        {ap?.off(l.repo) && <InfoLabel className="rx-apoff" info={S.autopilotOff} />}
       </div>
       <span className="rx-m rx-c2" title={l.repo}>{l.repo}</span>
       <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}</span>
       <Switch checked={l.included} aria-label={`${S.sInclude} ${l.repo}`} className="rx-sw"
         onChange={(_, d) => void save(setIncluded(values, l.repo, d.checked), d.checked ? t('sToastIncluded', { repo: name }) : t('sToastExcluded', { repo: name, prs: prs(l.open) }))} />
-      <Menu checkedValues={{ flags }} onCheckedValueChange={(_, d) => { if (d.checkedItems.includes('focus') !== l.focus) void save(setFlag(values, 'queue.focus', l.repo, !l.focus), t(!l.focus ? 'sToastFlagOn' : 'sToastFlagOff', { flag: S.sFocus, repo: name })); }}>
+      <Menu>
         <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: l.repo })} /></MenuTrigger>
         <MenuPopover>
-          <MenuList hasCheckmarks>
+          <MenuList>
             <MenuItem icon={<Rename16Regular />} onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>
             <MenuItem icon={<Emoji16Regular />} onClick={() => setIconKey((k) => k + 1)}>{S.sChangeIcon}</MenuItem>
-            <MenuItemCheckbox icon={<Target16Regular />} name="flags" value="focus" title={S.sFocusTip}>{S.sFocus}</MenuItemCheckbox>
             <Menu>
               <MenuTrigger disableButtonEnhancement><MenuItem icon={<FolderArrowRight16Regular />}>{S.sMoveToCollection}</MenuItem></MenuTrigger>
               <MenuPopover>
@@ -472,6 +475,7 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
                 </MenuList>
               </MenuPopover>
             </Menu>
+            <EnableAutopilotItem repo={l.repo} ap={ap} />
             <MenuItem icon={<Open16Regular />} onClick={() => host.open(`https://github.com/${l.repo}`, { external: true })}>{S.sOpenOnGitHub}</MenuItem>
             <MenuDivider />
             <MenuItem icon={<Delete16Regular />} disabled={!l.byHand} onClick={() => { const patch = removeRepo(values, l.repo); if (patch) void save(patch, t('sToastRemoveRepo', { repo: name })); }}>{l.byHand ? S.sRemove : S.sRemoveAccount}</MenuItem>

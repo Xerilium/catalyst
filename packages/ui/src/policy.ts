@@ -5,7 +5,7 @@ import type { PolicyView } from './host';
 
 export type Values = Record<string, string>;
 /** The keys the policy route accepts. @req FR:reactor/queue-feed/edit.keys */
-export const KEYS = ['queue.owners', 'queue.focus', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.repo-commands', 'queue.agent.manager.repo', 'queue.agent.manager.session', 'queue.agent.maxWorkers'] as const;
+export const KEYS = ['queue.owners', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.repo-commands', 'queue.agent.manager.repo', 'queue.agent.manager.session', 'queue.agent.maxWorkers'] as const;
 
 const csv = (s = ''): string[] => s.split(',').map((x) => x.trim()).filter(Boolean);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -42,7 +42,7 @@ export function parseCollections(s = ''): { name: string; match: string[] }[] {
 }
 
 /** Lists the repo in a csv key, or leaves it out. */
-export function setFlag(v: Values, key: 'queue.focus' | 'queue.exclude-repos' | 'queue.owners', repo: string, on: boolean): Values {
+export function setFlag(v: Values, key: 'queue.exclude-repos' | 'queue.owners', repo: string, on: boolean): Values {
   const list = csv(v[key]).filter((x) => !same(x, repo));
   return { [key]: (on ? [...list, repo] : list).join(',') };
 }
@@ -307,10 +307,10 @@ export const snapshot = (v: Values): Values => Object.fromEntries(KEYS.flatMap((
 export const restore = (before: Values): Values => Object.fromEntries(KEYS.map((k) => [k, before[k] ?? '']));
 
 /** One line of the repo list. */
-export interface RepoLine { repo: string; /** The owner group, or null for the repos added by hand. */ owner: string | null; included: boolean; focus: boolean; emoji?: string; open: number; byHand: boolean }
+export interface RepoLine { repo: string; /** The owner group, or null for the repos added by hand. */ owner: string | null; included: boolean; emoji?: string; open: number; byHand: boolean }
 
 /**
- * Every known repo: the policy, the owners' repos the board read, and the repos named in the focus and exclude lists.
+ * Every known repo: the policy, the owners' repos the board read, and the repos named in the exclude list.
  * The owner groups come first, a repo added by hand last.
  * @req FR:reactor/board-page/settings.repos
  */
@@ -319,13 +319,13 @@ export function listRepos(view: PolicyView, read: { repo: string; collection?: s
   const owners = csv(v['queue.owners']);
   const byHand = owners.filter((o) => o.includes('/'));
   const seen = new Set<string>();
-  const names = [...view.repos.map((r) => r.repo), ...read.map((r) => r.repo), ...csv(v['queue.focus']), ...csv(v['queue.exclude-repos']), ...byHand].filter((r) => r.includes('/') && !r.includes('*') && !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()));
+  const names = [...view.repos.map((r) => r.repo), ...read.map((r) => r.repo), ...csv(v['queue.exclude-repos']), ...byHand].filter((r) => r.includes('/') && !r.includes('*') && !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()));
   const emoji = parseEmoji(v['queue.emoji']);
   const lines = names.map((repo): RepoLine => {
     const hand = has(byHand, repo) && !has(owners, ownerOf(repo));
     return {
       repo, owner: hand ? null : ownerOf(repo), byHand: has(byHand, repo),
-      included: !has(csv(v['queue.exclude-repos']), repo), focus: has(csv(v['queue.focus']), repo),
+      included: !has(csv(v['queue.exclude-repos']), repo),
       emoji: emoji.find(([k]) => same(k, repo))?.[1], open: open[repo] ?? open[names.find((n) => same(n, repo)) ?? repo] ?? 0,
     };
   });

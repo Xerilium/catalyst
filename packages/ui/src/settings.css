@@ -39,7 +39,6 @@
 .rx-ed:hover { background: var(--gen-color-surface-2); }
 .rx-pn { font-size: var(--gen-type-body1-size); }
 .rx-edi { min-width: 160px; }
-.rx-stag { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); padding: 0 6px; border-radius: 4px; background: var(--gen-color-brand-160); color: var(--gen-color-brand-50); }
 /* The tri-state switch of a collection: the same track, fill, and thumb as the Fluent switch of its repos. Mixed centers the thumb on a lighter fill and adds a dash. */
 .rx-tri { position: relative; flex: none; box-sizing: border-box; width: 40px; height: 20px; padding: 0; border: 1px solid var(--gen-color-text-secondary); border-radius: 10px; background: transparent; cursor: pointer; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), border-color var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-tri i { position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--gen-color-text-secondary); transition: inset-inline-start var(--gen-duration-quick) var(--gen-ease-deliberate), background var(--gen-duration-quick) var(--gen-ease-deliberate); }
@@ -281,3 +280,8 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-infob { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--gen-radius-s); color: var(--gen-color-text-secondary); cursor: help; }
 .rx-infob:hover { color: var(--gen-color-text-primary); background: var(--gen-color-surface-2); }
 .rx-infob:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
+/* Enable Autopilot: the label it adds, as name, color, and description rows. @req FR:reactor/board-page/settings.autopilot.enable.confirm */
+.rx-apl { display: grid; grid-template-columns: max-content 1fr; gap: var(--gen-space-xs) var(--gen-space-m); margin: var(--gen-space-m) 0 0; }
+.rx-apl dt { color: var(--gen-color-text-secondary); }
+.rx-apl dd { margin: 0; }
+.rx-apsw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; border: 1px solid var(--gen-color-surface-stroke); }

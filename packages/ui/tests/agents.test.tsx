@@ -331,7 +331,8 @@ describe('menus', () => {
   /** @req FR:reactor/board-page/settings.menus */
   it('gives every item of a menu an icon when one has one, in the collection, repo, and commands menus', async () => {
     const user = userEvent.setup();
-    await show(rig(START, { catalyst: async () => cat(), installCatalyst: async () => ({ number: 1, url: 'u' }) }));
+    const label = { name: 'Status: 🤖 Autopilot', color: '000000', description: 'd' };
+    await show(rig(START, { catalyst: async () => cat(), installCatalyst: async () => ({ number: 1, url: 'u' }), autopilot: async (repos: string[]) => ({ missing: repos.filter((x) => x === 'acme/web'), label }), enableAutopilot: async (repo: string) => ({ repo, label, created: true }) }));
     const check = async (open: () => Promise<void>) => {
       await open();
       const items = await screen.findAllByRole('menuitem');

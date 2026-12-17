@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editSource, entryMatches, isRead, addMatch, addOwner, boardState, dropSource, moveToNewCollection, collectionIcons, removeMatch, setIncludedMany, setCollectionIcon, addCollection, addRepo, addSource, buildCollections, moveSource, newCollectionName, parseNames, removeCollection, removeSource, renameCollection, setName, listRepos, moveCollection, ownerOf, parseEmoji, parseCollections, removeOwner, removeRepo, restore, setEmoji, setFlag, setIncluded, snapshot } from '../src/policy';
+import { editSource, entryMatches, isRead, addMatch, addOwner, boardState, dropSource, moveToNewCollection, collectionIcons, removeMatch, setIncludedMany, setCollectionIcon, addCollection, addRepo, addSource, buildCollections, moveSource, newCollectionName, parseNames, removeCollection, removeSource, renameCollection, setName, listRepos, moveCollection, ownerOf, parseEmoji, parseCollections, removeOwner, removeRepo, restore, setEmoji, setFlag, setIncluded, snapshot, KEYS } from '../src/policy';
 
 const view = (values: Record<string, string>, repos: { repo: string; collection: string; excluded: boolean }[] = []) => ({ file: '/home/me/.xe/config/reactor.json', values, repos });
 
@@ -9,10 +9,10 @@ describe('policy edits', () => {
     expect(setIncluded({}, 'acme/app', false)).toEqual({ 'queue.exclude-repos': 'acme/app' });
     expect(setIncluded({ 'queue.exclude-repos': 'acme/app,acme/web' }, 'Acme/App', true)).toEqual({ 'queue.exclude-repos': 'acme/web' });
   });
-  /** @req FR:reactor/board-page/settings.repos.focus */
-  it('saves Focus in queue.focus', () => {
-    expect(setFlag({}, 'queue.focus', 'acme/app', true)).toEqual({ 'queue.focus': 'acme/app' });
-    expect(setFlag({ 'queue.focus': 'acme/a, acme/b' }, 'queue.focus', 'acme/a', false)).toEqual({ 'queue.focus': 'acme/b' });
+  it('saves a flag list, and has no queue.focus key', () => {
+    expect(setFlag({}, 'queue.exclude-repos', 'acme/app', true)).toEqual({ 'queue.exclude-repos': 'acme/app' });
+    expect(setFlag({ 'queue.exclude-repos': 'acme/a, acme/b' }, 'queue.exclude-repos', 'acme/a', false)).toEqual({ 'queue.exclude-repos': 'acme/b' });
+    expect(KEYS).not.toContain('queue.focus');
   });
   /**
    * @req FR:reactor/board-page/settings.repos.icon
@@ -60,7 +60,8 @@ describe('policy edits', () => {
     const before = snapshot({ 'queue.owners': 'acme', 'queue.emoji': 'a/b=🧊', 'other.key': 'x' });
     expect(before['queue.owners']).toBe('acme');
     expect(before['other.key']).toBeUndefined();
-    expect(restore(before)).toMatchObject({ 'queue.owners': 'acme', 'queue.emoji': 'a/b=🧊', 'queue.focus': '', 'queue.exclude-repos': '' });
+    expect(restore(before)).toMatchObject({ 'queue.owners': 'acme', 'queue.emoji': 'a/b=🧊', 'queue.exclude-repos': '' });
+    expect(restore(before)).not.toHaveProperty('queue.focus');
   });
 });
 
@@ -75,7 +76,8 @@ describe('repo list', () => {
     const l = listRepos(v, [{ repo: 'acme/zed', collection: 'Other' }], { 'acme/app': 3 });
     expect(l.map((r) => [r.owner, r.repo])).toEqual([['acme', 'acme/app'], ['acme', 'acme/web'], ['acme', 'acme/zed'], [null, 'beta/lib']]);
     const app = l[0]!;
-    expect(app).toMatchObject({ focus: true, included: true, emoji: '🧊', open: 3, byHand: false });
+    expect(app).toMatchObject({ included: true, emoji: '🧊', open: 3, byHand: false });
+    expect(app).not.toHaveProperty('focus');
     expect(l[1]).toMatchObject({ included: false });
     expect(l[3]).toMatchObject({ byHand: true });
     expect(l[0]).not.toHaveProperty('ignore');

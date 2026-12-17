@@ -402,18 +402,18 @@ describe('filters', () => {
 });
 
 describe('actions', () => {
-  const rows = list([mk(1, 'approval'), mk(2, 'approval', { repo: 'acme/focus' })]);
+  const rows = list([mk(1, 'approval', { autopilotAvailable: true }), mk(2, 'approval', { repo: 'acme/focus', autopilotAvailable: false })]);
   const saved = (over: Partial<SavedActions> = {}): SavedActions => ({ actions: [], comments: [], ...over });
-  const withActions = (s: SavedActions = saved(), over: Partial<QueueHost> = {}) => host(rows, { actions: vi.fn(async () => s), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), focusRepos: () => ['acme/focus'], state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }), ...over });
+  const withActions = (s: SavedActions = saved(), over: Partial<QueueHost> = {}) => host(rows, { actions: vi.fn(async () => s), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }), ...over });
   const menu = async (user: ReturnType<typeof userEvent.setup>, n: number) => { await user.click(within(rowOf(n)).getByRole('button', { name: 'Action' })); return screen.getAllByRole('menuitem'); };
   const choose = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp | string) => { await menu(user, n); await user.click(screen.getByRole('menuitem', { name })); };
   /**
    * @req FR:reactor/board-page/act.select
    * @req FR:reactor/board-page/act.select.kinds
-   * @req FR:reactor/board-page/act.select.focus
+   * @req FR:reactor/board-page/act.select.autopilot
    * @req FR:reactor/board-page/act.select.words
    */
-  it('offers every action with its name and description, and no Autopilot in a focus repo', async () => {
+  it('offers every action with its name and description, and Autopilot off with the reason in a repo without the label', async () => {
     const user = userEvent.setup();
     await show(withActions());
     const items = await menu(user, 1);
@@ -423,7 +423,11 @@ describe('actions', () => {
       '⭐ Release: PriorityAdd or remove the label', '🍒 Release: StretchAdd or remove the label', '🪄 AssistAsk an agent to move it forward', '💬 Comment…Write a note for the AI on this PRc',
     ]);
     await user.keyboard('{Escape}');
-    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).not.toContain('Autopilot');
+    const off = (await menu(user, 2)).find((o) => o.textContent?.includes('Autopilot'))!;
+    expect(off.textContent).toBe("🤖 AutopilotAutopilot isn't available in this repo.");
+    expect(off).toHaveAttribute('aria-disabled', 'true');
+    await user.click(off);
+    expect((await screen.findAllByRole('menuitem')).length).toBeGreaterThan(0);
   });
   // @req FR:reactor/board-page/act.select.release
   // @req FR:reactor/board-page/act.now.flag
@@ -569,11 +573,16 @@ describe('actions', () => {
     await user.keyboard('{Escape}');
     expect((await menu(user, 2))[0]).toHaveTextContent('✅ Done');
   });
-  // @req FR:reactor/board-page/act.select.focus
-  it('matches the focus repo without regard to case', async () => {
-    await show(host(rows, { actions: vi.fn(async () => saved()), setAction: vi.fn(), setComment: vi.fn(), focusRepos: () => ['ACME/Focus'] }));
+  // @req FR:reactor/board-page/act.select.autopilot
+  it('never sends Autopilot for a row in a repo without the label, and offers it on a row from a list saved before', async () => {
+    const setAction = vi.fn(async () => undefined);
+    await show(host(list([mk(1, 'approval'), mk(2, 'approval', { autopilotAvailable: false })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn() }));
     const user = userEvent.setup();
-    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).not.toContain('Autopilot');
+    await user.click((await menu(user, 2)).find((o) => o.textContent?.includes('Autopilot'))!);
+    expect(setAction).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    const on = (await menu(user, 1)).find((o) => o.textContent?.includes('Autopilot'))!;
+    expect(on).not.toHaveAttribute('aria-disabled', 'true');
   });
   // @req FR:reactor/board-page/act.comment.box
   it('offers Save, Cancel, and Clear in the open comment box', async () => {

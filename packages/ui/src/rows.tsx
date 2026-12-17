@@ -32,12 +32,11 @@ export const linkOpen = (url: string, open: Open) => ({
 const outside = (url: string, open: Open) => ({ onClick: (e: MouseEvent) => { e.preventDefault(); open(url, { external: true }); }, onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } } });
 
 /**
- * The choices of the action select: Autopilot is left out for a focus repo.
+ * The choices of the action select, every kind in order.
  * @req FR:reactor/board-page/act.select.kinds
  * @req FR:reactor/board-page/act.select.release
- * @req FR:reactor/board-page/act.select.focus
  */
-export const actionChoices = (focus: boolean): ActionKind[] => ACTION_KINDS.filter((k) => !(focus && k === 'autopilot'));
+export const actionChoices = (): ActionKind[] => [...ACTION_KINDS];
 
 /** The DOM id of a row's details, for `aria-controls`. */
 const detailId = (row: Pick<QueueRow, 'repo' | 'number'>) => `rx-dt-${row.repo.replace(/[^a-zA-Z0-9]+/g, '-')}-${row.number}`;
@@ -193,7 +192,7 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFoc
 }
 
 /** What the row does with the action menu. */
-export interface SelectProps { kind?: ActionKind; focus: boolean; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
+export interface SelectProps { kind?: ActionKind; /** The repo has no Autopilot label, so Autopilot shows off with the reason. */ autopilotOff?: boolean; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
 
 /**
  * The action menu: an emoji button, then each action with its name and its one-line description.
@@ -232,11 +231,12 @@ function MenuLine({ text, desc }: { text: string; desc?: string }) {
  * @req FR:reactor/sweep-driver/ai.menu.off
  * @req FR:reactor/sweep-driver/ai.menu.other
  * @req FR:reactor/sweep-driver/ai.menu.icons
+ * @req FR:reactor/board-page/act.select.autopilot
  */
-function ActionMenu({ kind, focus, flags = [], busy, hasComment, open, onOpen, onPick }: SelectProps) {
+function ActionMenu({ kind, autopilotOff, flags = [], busy, hasComment, open, onOpen, onPick }: SelectProps) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
-  const choices = actionChoices(focus).filter((k) => gate.ready || !AI_KINDS.includes(k));
+  const choices = actionChoices().filter((k) => gate.ready || !AI_KINDS.includes(k));
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
       <MenuTrigger disableButtonEnhancement>
@@ -246,7 +246,9 @@ function ActionMenu({ kind, focus, flags = [], busy, hasComment, open, onOpen, o
         <MenuList>
           {kind && <MenuItem key="clear" disabled={!!busy} onClick={() => onPick('')}><MenuLine text={t('act_clear', { icon: ACTION_ICON[kind] })} /></MenuItem>}
           {kind && <MenuDivider />}
-          {choices.map((k) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
+          {choices.map((k) => (k === 'autopilot' && autopilotOff
+            ? <MenuItem key={k} disabled className="rx-mi-off"><MenuLine text={actionWord(k)} desc={S.autopilotOff} /></MenuItem>
+            : (FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
             ? <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={t('act_remove', { name: actionWord(k) })} desc={actionHint(k)} /></MenuItem>
             : <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={actionWord(k)} desc={actionHint(k)} /></MenuItem>))}
           {gate.ready
