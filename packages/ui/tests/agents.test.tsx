@@ -407,6 +407,7 @@ describe('Catalyst', () => {
     await show(r);
     await user.click(await screen.findByRole('button', { name: 'Show Up to date' }));
     expect(screen.getAllByRole('button', { name: 'Upgrade via PR' })).toHaveLength(1);
+    // One out-of-date repo has its own button only. @req FR:reactor/board-page/settings.catalyst.all
     expect(screen.queryByRole('button', { name: /Upgrade all/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Upgrade via PR' }));
     const dlg = await screen.findByRole('alertdialog', { name: 'Upgrade Catalyst in acme / app to 0.4.2?' });
@@ -473,6 +474,52 @@ describe('Catalyst', () => {
     expect((await screen.findByRole('button', { name: 'Show Up to date' })).closest('.rx-srow')).toHaveTextContent('Up to date2');
     expect(screen.queryByText('Needs upgrade')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+  /**
+   * @req FR:reactor/board-page/settings.catalyst.all
+   * @req FR:reactor/board-page/settings.catalyst.all.pick
+   * @req FR:reactor/board-page/settings.catalyst.all.run
+   * @req FR:reactor/board-page/settings.catalyst.all.end
+   */
+  it('upgrades every picked out-of-date repo one at a time after one confirm, goes on past a failure, and names it at the end', async () => {
+    const user = userEvent.setup();
+    const repos = { 'acme/app': { catalyst: true, version: '0.4.1' }, 'acme/lib': { catalyst: true, version: '0.4.0' }, 'acme/web': { catalyst: true, version: '0.3.0' }, 'beta/tool': { catalyst: true, version: '0.4.2-dev' }, 'beta/new': { catalyst: true, version: '0.4.2' } };
+    let busy = 0;
+    let most = 0;
+    const upgradeCatalyst = vi.fn(async ({ repo }: { repo: string }) => {
+      most = Math.max(most, ++busy);
+      await new Promise((r) => setTimeout(r, 5));
+      busy--;
+      if (repo === 'acme/lib') throw Object.assign(new Error('Could not push to acme/lib.'), { details: 'denied' });
+      if (repo === 'acme/web') throw Object.assign(new Error('A PR is already open.'), { code: 'pr-open', branch: 'chore/upgrade-catalyst', pr: { number: 9, url: 'https://github.test/acme/web/pull/9' } });
+      return { number: 3, url: `https://github.test/${repo}/pull/3` };
+    });
+    await show(rig(START, { catalyst: async () => cat({ current: '0.4.2', repos }), upgradeCatalyst }));
+    await user.click(await screen.findByRole('button', { name: 'Upgrade all…' }));
+    const dlg = await screen.findByRole('alertdialog', { name: 'Upgrade Catalyst to 0.4.2 in 3 repos?' });
+    const boxes = within(dlg).getAllByRole('checkbox');
+    expect(boxes.map((b) => b.closest('label')!.textContent!.trim())).toEqual(['acme / app', 'acme / lib', 'acme / web']);
+    expect(boxes.every((b) => (b as HTMLInputElement).checked)).toBe(true);
+    expect(upgradeCatalyst).not.toHaveBeenCalled();
+    await user.click(await within(dlg).findByRole('button', { name: 'Upgrade' }));
+    expect(await screen.findByText('Upgraded 2 of 3 repos. Failed: acme / lib.', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(upgradeCatalyst.mock.calls.map(([i]) => i.repo)).toEqual(['acme/app', 'acme/lib', 'acme/web']);
+    expect(most).toBe(1);
+    expect(screen.getByRole('link', { name: 'PR #9' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show details' })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/settings.catalyst.all.pick */
+  it('upgrades only the repos left checked', async () => {
+    const user = userEvent.setup();
+    const upgradeCatalyst = vi.fn(async () => ({ number: 3, url: 'u' }));
+    await show(rig(START, { catalyst: async () => cat({ current: '0.4.2', repos: { 'acme/app': { catalyst: true, version: '0.4.1' }, 'acme/lib': { catalyst: true, version: '0.4.0' } } }), upgradeCatalyst }));
+    await user.click(await screen.findByRole('button', { name: 'Upgrade all…' }));
+    const dlg = await screen.findByRole('alertdialog');
+    await user.click(within(dlg).getByRole('checkbox', { name: 'acme / app' }));
+    await user.click(within(dlg).getByRole('button', { name: 'Upgrade' }));
+    await waitFor(() => expect(upgradeCatalyst).toHaveBeenCalledTimes(1));
+    expect(upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/lib', version: '0.4.2' });
+    expect(await screen.findByText('Upgraded 1 of 1 repo.')).toBeInTheDocument();
   });
 });
 

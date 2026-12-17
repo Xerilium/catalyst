@@ -394,6 +394,37 @@ function UpgradeDialog({ repo, version, onGo, onCancel }: { repo: string; versio
 /** A collection of the Settings list, in its order: its name, its icon, and its repos. */
 export interface CatalystGroup { name: string; icon?: string; repos: string[] }
 
+/**
+ * The confirm dialog of Upgrade all: each out-of-date repo with a check box, all checked. Nothing runs until the owner confirms.
+ * @req FR:reactor/board-page/settings.catalyst.all.pick
+ */
+function UpgradeAllDialog({ repos, version, onGo, onCancel }: { repos: { repo: string; name: string }[]; version: string; onGo: (repos: string[]) => void; onCancel: () => void }) {
+  const [picked, setPicked] = useState<string[]>(repos.map((r) => r.repo));
+  const go = useFirstFocus();
+  const title = t('sUpgradeAllTitle', { version, n: repos.length });
+  return (
+    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
+      <DialogSurface aria-label={title}>
+        <DialogBody>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogContent>
+            <p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sUpgradeAllDetail}</p>
+            <fieldset className="rx-instp">
+              <legend>{S.sUpgradeAllPick}</legend>
+              {repos.map((r) => <label key={r.repo} className="rx-instl"><input type="checkbox" checked={picked.includes(r.repo)} onChange={(e) => setPicked((c) => (e.target.checked ? [...c, r.repo] : c.filter((x) => x !== r.repo)))} /> {r.name}</label>)}
+            </fieldset>
+            {picked.length === 0 && <p className="rx-err" role="alert">{S.sUpgradeAllNone}</p>}
+          </DialogContent>
+          <DialogActions>
+            <Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(repos.map((r) => r.repo).filter((r) => picked.includes(r)))}>{S.sUpgradeGo}</Button>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
 /** One Catalyst repo row as the card lists it. */
 type CatRow = { repo: string; version?: string; behind: boolean; name: string; group: number };
 
@@ -417,23 +448,37 @@ export function CatalystCard({ host, cat, loading, names = {}, icons = {}, group
   const [open, setOpen] = useState({ needs: true, ok: false });
   const [runs, setRuns] = useState<Record<string, Run>>({});
   const [asking, setAsking] = useState<string | null>(null);
+  const [all, setAll] = useState<'ask' | 'busy' | { ok: number; n: number; failed: string[] } | null>(null);
   // Upgrade needs the same tools as an install. @req FR:reactor/board-page/settings.catalyst.upgrade.off
   const [can, setCan] = useState<{ ok: boolean; reason?: string }>({ ok: true });
   useEffect(() => { let live = true; if (host?.upgradeCatalyst) host.canInstallCatalyst?.().then((c) => { if (live) setCan(c); }).catch(() => undefined); return () => { live = false; }; }, [host]);
   if (!cat) return <div className="rx-card"><p className="rx-note rx-srow" role="status">{loading ? S.sCatalystLoading : S.sCatalystNone}</p></div>;
   const base = cleanVersion(cat.current) ?? cat.current;
   const groupOf = (repo: string) => { const i = groups.findIndex((g) => g.repos.some((r) => r.toLowerCase() === repo.toLowerCase())); return i < 0 ? groups.length : i; };
-  const all: CatRow[] = Object.entries(cat.repos).filter(([, v]) => v.catalyst).map(([repo, v]) => ({ repo, ...(v.version ? { version: v.version } : {}), behind: isBehind(v.version, cat.current), name: spaced(names[repo.toLowerCase()] ?? repo), group: groupOf(repo) }))
+  const all_: CatRow[] = Object.entries(cat.repos).filter(([, v]) => v.catalyst).map(([repo, v]) => ({ repo, ...(v.version ? { version: v.version } : {}), behind: isBehind(v.version, cat.current), name: spaced(names[repo.toLowerCase()] ?? repo), group: groupOf(repo) }))
     .sort((a, b) => a.group - b.group || a.name.localeCompare(b.name));
-  const behind = all.filter((r) => r.behind);
-  const current = all.filter((r) => !r.behind);
-  const upgrade = async (repo: string, branch?: BranchMode) => {
-    if (!host?.upgradeCatalyst) return;
+  const behind = all_.filter((r) => r.behind);
+  const current = all_.filter((r) => !r.behind);
+  /** One upgrade; true when it opened a PR or found one open. */
+  const upgrade = async (repo: string, branch?: BranchMode): Promise<boolean> => {
+    if (!host?.upgradeCatalyst) return false;
     setAsking(null);
     setRuns((m) => ({ ...m, [repo]: { state: 'busy' } }));
-    try { const pr = await host.upgradeCatalyst({ repo, version: base, ...(branch ? { branch } : {}) }); setRuns((m) => ({ ...m, [repo]: { state: 'done', pr } })); }
-    catch (e) { setRuns((m) => ({ ...m, [repo]: failed(e) })); }
+    try { const pr = await host.upgradeCatalyst({ repo, version: base, ...(branch ? { branch } : {}) }); setRuns((m) => ({ ...m, [repo]: { state: 'done', pr } })); return true; }
+    catch (e) { const run = failed(e); setRuns((m) => ({ ...m, [repo]: run })); return run.state === 'open'; }
   };
+  /**
+   * Upgrade all: the picked repos one at a time, past any failure, then a count and the repos that failed.
+   * @req FR:reactor/board-page/settings.catalyst.all.run
+   * @req FR:reactor/board-page/settings.catalyst.all.end
+   */
+  const upgradeAll = async (repos: string[]) => {
+    setAll('busy');
+    const bad: string[] = [];
+    for (const repo of repos) if (!(await upgrade(repo))) bad.push(repo);
+    setAll({ ok: repos.length - bad.length, n: repos.length, failed: bad });
+  };
+  const nameOf = (repo: string) => all_.find((r) => r.repo === repo)?.name ?? repo;
   const canUpgrade = !!host?.upgradeCatalyst && /^\d+\.\d+\.\d+$/.test(base);
   const rows = (list: CatRow[]) => list.map((r, i) => {
     const g = groups[r.group];
@@ -464,14 +509,18 @@ export function CatalystCard({ host, cat, loading, names = {}, icons = {}, group
         <button type="button" className="rx-chev2" aria-expanded={open[key]} aria-label={t(open[key] ? 'sCatalystGroupHide' : 'sCatalystGroupShow', { group: label })}><ChevronRight16Regular aria-hidden /></button>
         <span className="rx-grow" data-behind={(key === 'needs') || undefined}>{label}</span>
         <span className="rx-m rx-cnt">{list.length}</span>
+        {/* @req FR:reactor/board-page/settings.catalyst.all */}
+        {key === 'needs' && canUpgrade && can.ok && list.length > 1 && <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button>}
       </div>
+      {key === 'needs' && all && typeof all === 'object' && <p className="rx-srow rx-m rx-allend" role="status">{[t(all.n === 1 ? 'sUpgradeAllEndOne' : 'sUpgradeAllEnd', { ok: all.ok, n: all.n }), all.failed.length ? t('sUpgradeAllFailed', { repos: all.failed.map(nameOf).join(', ') }) : ''].filter(Boolean).join(' ')}</p>}
+      {key === 'needs' && all === 'ask' && <UpgradeAllDialog repos={list.map((r) => ({ repo: r.repo, name: spaced(r.repo) }))} version={base} onGo={(repos) => void upgradeAll(repos)} onCancel={() => setAll(null)} />}
       {open[key] && <div className="rx-kids" role="group" aria-label={label}>{rows(list)}</div>}
     </section>
   );
   return (
     <div className="rx-card rx-cat">
       {canUpgrade && !can.ok && behind.length > 0 && <p className="rx-m rx-srow rx-vbehind" role="status" data-testid="upgrade-off">{t('sUpgradeOff', { reason: can.reason ?? '' })}</p>}
-      {all.length === 0 && <p className="rx-note rx-srow" role="status">{S.sCatalystNone}</p>}
+      {all_.length === 0 && <p className="rx-note rx-srow" role="status">{S.sCatalystNone}</p>}
       {fold('needs', S.sCatalystNeeds, behind)}
       {fold('ok', S.sCatalystUpToDate, current)}
       {cat.reactor && <p className="rx-srow rx-vbehind" role="status">{t('sCatalystReactor', { version: cat.reactor.latest })}</p>}
