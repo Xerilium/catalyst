@@ -182,12 +182,20 @@ jobs:
           git add package*.json
           git diff --cached --quiet || git commit -m "Release v${{ needs.plan.outputs.tag }}"
           git push ${PUSH_FLAGS} origin HEAD:main
+      # The runner workspace persists, so an earlier rehearsal can leave this tag behind locally.
+      # Force it onto the commit just made; the remote check in plan stays the only "exists" test.
+      # @req FR:devops-release/tag.stale-local
       - name: Create tag
         if: needs.plan.outputs.exists != 'true'
-        run: git tag v${{ needs.plan.outputs.tag }}
+        run: git tag -f v${{ needs.plan.outputs.tag }}
       - name: Push tag
         if: needs.plan.outputs.exists != 'true'
         run: git push ${PUSH_FLAGS} origin v${{ needs.plan.outputs.tag }}
+      # A dry-run push publishes nothing, so drop the local tag too.
+      # @req FR:devops-release/release.rehearsal.clean
+      - name: Remove rehearsal tag
+        if: ${{ always() && inputs.rehearsal }}
+        run: git tag -d v${{ needs.plan.outputs.tag }} || true
       # @req FR:devops-release/tag.rerun
       - name: Create release
         if: ${{ !inputs.rehearsal }}
