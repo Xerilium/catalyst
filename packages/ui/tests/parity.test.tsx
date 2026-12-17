@@ -778,7 +778,7 @@ describe('marks move the row', () => {
     await pick(user, 1, /^🔍 Review/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
     await pick(user, 2, /^💬 Comment/);
-    await user.type(screen.getByPlaceholderText('Comment for AI on this PR'), 'hi');
+    await user.type(screen.getByPlaceholderText('Write a note for the AI on this PR'), 'hi');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
   });

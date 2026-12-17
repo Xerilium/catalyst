@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Input } from './genesis';
-import { CATEGORIES, findIcons } from './emojis';
+import { CATEGORIES, canDraw, findIcons } from './emojis';
 import { ICON_CATEGORIES } from './iconData';
 import { FLUENT_PREFIX, RepoIcon, findFluent, fluentName } from './icons';
 import { S, t } from './strings';
@@ -105,7 +105,7 @@ export function IconPicker({ repo, value, auto, onPick, openKey = 0 }: { repo: s
 
   const label = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
   const icell = (name: string) => <button key={name} type="button" data-cell title={label(name)} aria-label={label(name)} aria-pressed={value === `${FLUENT_PREFIX}${name}`} tabIndex={-1} onClick={() => pick(`${FLUENT_PREFIX}${name}`)}><RepoIcon value={`${FLUENT_PREFIX}${name}`} /></button>;
-  const cell = (e: string, w: string) => <button key={e} type="button" data-cell title={w.split(' ').slice(0, 4).join(' ')} aria-label={e} aria-pressed={e === value} tabIndex={-1} onClick={() => pick(e)}>{e}</button>;
+  const cell = (e: string, w: string) => !canDraw(e) ? null : <button key={e} type="button" data-cell title={w.split(' ').slice(0, 4).join(' ')} aria-label={e} aria-pressed={e === value} tabIndex={-1} onClick={() => pick(e)}>{e}</button>;
   const layer = on && at && (
     <div ref={box} className="rx-picker" role="dialog" aria-label={S.sPickTitle} style={{ top: at.top, left: at.left, width: WIDTH, maxHeight: HEIGHT }} onKeyDown={keys}>
       <Input ref={search} type="search" aria-label={S.sPickSearch} placeholder={S.sPickSearch} value={q} onChange={(_, d) => setQ(d.value)} />

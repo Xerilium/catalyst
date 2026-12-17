@@ -412,9 +412,9 @@ describe('actions', () => {
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      '✅ DoneDone: I did it, refresh the row', '🔍 ReviewReview: ask an agent to review it', '💤 SnoozeSnooze: pause until Monday', '👍 ApproveApprove: submit my approval', '🤖 AutopilotAutopilot: add the label, then ask for a sweep',
-      '🧹 SweepSweep: ask an agent to sweep it', '🔬 Live testNeeds live test: add or remove the label', '🔄 RefreshRefresh: read this PR again now', '⛔ Release: BlockerRelease blocker: add or remove the label',
-      '⭐ Release: PriorityRelease priority: add or remove the label', '🍒 Release: StretchRelease stretch: add or remove the label', '🪄 AssistAssist: ask an agent to move it forward', '💬 Comment…c',
+      '✅ DoneI did it, refresh the row', '🔍 ReviewAsk an agent to review it', '💤 SnoozePause until Monday', '👍 ApproveSubmit my approval', '🤖 AutopilotAdd the label, then ask for a sweep',
+      '🧹 SweepAsk an agent to sweep it', '🔬 Live testAdd or remove the label', '🔄 RefreshRead this PR again now', '⛔ Release: BlockerAdd or remove the label',
+      '⭐ Release: PriorityAdd or remove the label', '🍒 Release: StretchAdd or remove the label', '🪄 AssistAsk an agent to move it forward', '💬 Comment…Write a note for the AI on this PRc',
     ]);
     await user.keyboard('{Escape}');
     expect((await menu(user, 2)).map((o) => o.textContent).join('|')).not.toContain('Autopilot');
@@ -462,7 +462,7 @@ describe('actions', () => {
     await choose(user, 1, /^💬 Comment…/);
     const box = within(rowOf(1)).getByRole('textbox');
     expect(box).toHaveAttribute('rows', '3');
-    expect(box).toHaveAttribute('placeholder', 'Comment for AI on this PR');
+    expect(box).toHaveAttribute('placeholder', 'Write a note for the AI on this PR');
     await user.type(box, 'Looks odd');
     await act(async () => hh.fire());
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Looks odd');

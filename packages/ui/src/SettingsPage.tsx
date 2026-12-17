@@ -13,7 +13,7 @@ import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
 import { SweepCard } from './SweepCard';
 import { ReactorMark, Ribbons } from './mark';
-import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
+import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseEmoji, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { detectPlatform } from './platform';
 import { S, prs, t } from './strings';
 import { readTheme, saveTheme, type Theme } from './theme';
@@ -118,6 +118,7 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
   const word = search.trim().toLowerCase();
   const filtering = word !== '' || show !== 'all';
   const names = view ? Object.fromEntries(parseNames(view.values['queue.names']).map(([k, n]) => [k.toLowerCase(), n])) : {};
+  const icons = view ? Object.fromEntries(parseEmoji(view.values['queue.emoji']).map(([k, e]) => [k.toLowerCase(), e])) : {};
 
   return (
     <main className="rx-set" aria-label={S.settingsTitle}>
@@ -156,7 +157,7 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
                   open={opened.includes(b.name)} onOpen={() => toggleOpen(b.name)} editing={rename === b.name ? 1 : 0} onEdited={() => setRename(null)} />
               ))}
             </div>
-            <div className="rx-newp"><Button appearance="subtle" onClick={() => { const name = newCollectionName(view.values); setRename(name); if (!opened.includes(name)) toggleOpen(name); void save(addCollection(view.values, name), t('sToastNewCollection', { name })); }}>+ {S.sNewCollection}</Button></div>
+            <div className="rx-newp"><Button appearance="subtle" icon={<Add16Regular />} onClick={() => { const name = newCollectionName(view.values); setRename(name); if (!opened.includes(name)) toggleOpen(name); void save(addCollection(view.values, name), t('sToastNewCollection', { name })); }}>{S.sNewCollection}</Button></div>
             {onLayout && (
               <>
                 <Label>{S.sBoard}</Label>
@@ -169,7 +170,7 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
             <SweepCard host={host} values={view.values} save={save}>
               <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={blocks.flatMap((b) => b.repos.filter((l) => l.included).map((l) => l.repo))} />
             </SweepCard>
-            {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} names={names} /></>}
+            {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} names={names} icons={icons} /></>}
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
           </>

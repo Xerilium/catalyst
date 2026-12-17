@@ -209,7 +209,8 @@ describe('Catalyst', () => {
     expect(await screen.findByText('1 repo is out of date.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Catalyst' })).toBeInTheDocument();
     const row = screen.getByText('Apps', { selector: '.rx-grow' }).closest('.rx-srow')!;
-    expect(row).toHaveTextContent('On 0.4.1. Latest is 0.4.2.');
+    expect(row.querySelector('.rx-mono')).toHaveTextContent('0.4.1');
+    expect(row.querySelector('.rx-vst[data-tone=warn]')).toHaveTextContent('Latest is 0.4.2');
     expect(screen.queryByText('acme / lib')).toBeNull();
     expect(screen.getByText('Reactor 0.5.0 is available. Reactor offers the download when it starts.')).toBeInTheDocument();
   });
@@ -220,7 +221,8 @@ describe('Catalyst', () => {
     await screen.findByText('1 repo is out of date.');
     await user.click(screen.getByRole('button', { name: 'Show all 4 repos' }));
     expect([...document.querySelectorAll('.rx-cat .rx-srow .rx-grow')].map((e) => e.textContent).slice(1)).toEqual(['acme / app', 'acme / lib', 'acme / web', 'beta / tool']);
-    expect(screen.getAllByText('0.4.2. Up to date.')).toHaveLength(2);
+    expect(screen.getAllByText('Up to date')).toHaveLength(2);
+    expect(screen.getAllByText('0.4.2', { selector: '.rx-mono' })).toHaveLength(2);
     expect(screen.getByText('No version found')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Hide up-to-date repos' }));
     expect(screen.queryByText('acme / lib')).toBeNull();

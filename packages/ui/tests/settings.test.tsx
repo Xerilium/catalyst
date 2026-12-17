@@ -341,7 +341,7 @@ describe('collections', () => {
   it('adds a collection with no source, open, with its name ready to edit', async () => {
     const user = userEvent.setup();
     const r = await show();
-    await user.click(screen.getByRole('button', { name: '+ New collection' }));
+    await user.click(screen.getByRole('button', { name: 'New collection' }));
     expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'New collection=' });
     expect(await screen.findByRole('textbox', { name: 'Name of collection New collection' })).toHaveFocus();
     await user.keyboard('Tools{Enter}');

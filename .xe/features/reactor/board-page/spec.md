@@ -517,6 +517,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - ~~**FR:settings.repos.icon.all**~~: [deprecated: FR:settings.repos.icon.set] Picker MUST offer the whole emoji set in categories with a tab for each, and a search, with no Recent list and no paste field
     - **FR:settings.repos.icon.set** (P1): Picker MUST offer the Fluent icons first, in categories with a search, and the whole emoji set on a second tab; an icon MUST save as `fluent:Name` and an emoji as itself, so an emoji saved before still shows
     - **FR:settings.repos.icon.emoji** (P2): Picker MUST offer the emoji tab in categories with a tab for each and a search, with no Recent list and no paste field
+      - **FR:settings.repos.icon.emoji.drawable** (P3): Picker MUST hide an emoji that the system font cannot draw
     - **FR:settings.repos.icon.keys** (P3): Picker MUST enter the grid on `ArrowDown` from the search field, move with the arrow keys, pick on `Enter`, and close on `Esc`
     - **FR:settings.repos.icon.focus** (P3): Picker MUST show the focus ring of a cell whole, with no clipping
   - **FR:settings.repos.add** (P1): Page MUST add a repo from a search of GitHub or an `owner/repo` entry, into the collection the owner picks

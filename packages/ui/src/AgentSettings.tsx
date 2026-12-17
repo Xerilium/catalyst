@@ -2,12 +2,14 @@
  * The Settings cards that concern agents and Catalyst: the sweep manager, the commands of each repo that does not use Catalyst, and the Catalyst versions.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownload16Regular, Bot24Regular, Button, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Edit16Regular, Folder16Regular, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Option, Play16Regular, ProgressBar } from './genesis';
+import { ArrowDownload16Regular, Bot24Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Edit16Regular, Folder16Regular, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Option, Play16Regular, ProgressBar } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
 import type { CatalystView, ManagerView, QueueHost } from './host';
 import type { Values } from './policy';
 import { S, t } from './strings';
+import { Emo, RepoIcon } from './icons';
+import { repoIcon } from './emoji';
 
 type Save = (patch: Values, text: string) => Promise<void>;
 const STEP_LABEL: Record<CommandStep, 'sCmdSweep' | 'sCmdReview' | 'sCmdUpdate'> = { sweep: 'sCmdSweep', review: 'sCmdReview', update: 'sCmdUpdate' };
@@ -169,7 +171,7 @@ export function ManagerRows({ host, values, save }: { host: QueueHost; values: V
       <div className="rx-acrow">
         <span className="rx-av rx-mav" aria-hidden><Bot24Regular /></span>
         <div className="rx-aid">
-          <div className="rx-wn">{view?.sessionName ?? S.sManagerName}</div>
+          <div className="rx-wn"><Emo text={view?.sessionName ?? S.sManagerName} /></div>
           {view && <div className="rx-m">{live && view.session ? t('sManagerSession', { id: view.session.slice(0, 8) }) : S.sManagerNone}</div>}
         </div>
         <div className="rx-aact">
@@ -243,7 +245,7 @@ function InstallDialog({ repo, onGo, onCancel }: { repo: string; onGo: (platform
  * @req FR:reactor/board-page/settings.catalyst.reactor
  * @req FR:reactor/app/host.catalyst.latest
  */
-export function CatalystCard({ cat, loading, names = {} }: { cat: CatalystView | null; loading: boolean; /** Friendly repo names by lower-case `owner/repo`. */ names?: Record<string, string> }) {
+export function CatalystCard({ cat, loading, names = {}, icons = {} }: { cat: CatalystView | null; loading: boolean; /** Friendly repo names by lower-case `owner/repo`. */ names?: Record<string, string>; /** The icon the owner chose for each repo, by lower-case `owner/repo`. */ icons?: Record<string, string> }) {
   const [open, setOpen] = useState(false);
   if (!cat) return <div className="rx-card"><p className="rx-note rx-srow" role="status">{loading ? S.sCatalystLoading : S.sCatalystNone}</p></div>;
   const all = Object.entries(cat.repos).filter(([, v]) => v.catalyst).map(([repo, v]) => ({ repo, version: v.version, behind: isBehind(v.version, cat.current), name: spaced(names[repo.toLowerCase()] ?? repo) })).sort((a, b) => a.name.localeCompare(b.name));
@@ -260,11 +262,14 @@ export function CatalystCard({ cat, loading, names = {} }: { cat: CatalystView |
         {all.length > 0 && rest > 0 && <span className="rx-m" aria-hidden>{open ? S.sCatalystHide : t('sCatalystShow', { n: all.length })}</span>}
       </div>
       {shown.map((r) => (
-        <div className="rx-srow" key={r.repo}>
+        <div className="rx-srow rx-catr" key={r.repo}>
+          <span className="rx-cati" aria-hidden><RepoIcon value={icons[r.repo.toLowerCase()] ?? repoIcon(r.repo)} /></span>
           <span className="rx-grow" title={r.repo}>{r.name}</span>
-          {r.behind
-            ? <span className="rx-vbehind rx-mono">{t('sCatalystRepoBehind', { version: r.version ?? '', current: base })}</span>
-            : <span className="rx-m rx-mono">{r.version ? t('sCatalystRepoOk', { version: r.version }) : S.sCatalystNoVersion}</span>}
+          {r.version && <span className="rx-m rx-mono">{r.version}</span>}
+          <span className="rx-vst" data-tone={r.behind ? 'warn' : r.version ? 'ok' : undefined}>
+            {r.behind ? <Warning16Regular aria-hidden /> : r.version ? <CheckmarkCircle16Regular aria-hidden /> : <Circle16Regular aria-hidden />}
+            {r.behind ? t('sCatalystRepoLatest', { current: base }) : r.version ? S.sCatalystUpToDate : S.sCatalystNoVersion}
+          </span>
         </div>
       ))}
       {cat.reactor && <p className="rx-srow rx-vbehind" role="status">{t('sCatalystReactor', { version: cat.reactor.latest })}</p>}

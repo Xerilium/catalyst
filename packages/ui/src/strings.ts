@@ -241,7 +241,7 @@ export const EN = {
   actionTitle: 'Set an action on this PR',
   draftPrefix: 'Draft: ',
   commentLabel: 'Comment',
-  commentHint: 'Comment for AI on this PR',
+  commentHint: 'Write a note for the AI on this PR',
   edit: 'Edit',
   clear: 'Clear',
   agoM: '{{n}}m',
@@ -467,8 +467,7 @@ export const EN = {
   sCatalystBehindOne: '1 repo is out of date.',
   sCatalystBehind: '{{n}} repos are out of date.',
   sCatalystUpToDate: 'Up to date',
-  sCatalystRepoBehind: 'On {{version}}. Latest is {{current}}.',
-  sCatalystRepoOk: '{{version}}. Up to date.',
+  sCatalystRepoLatest: 'Latest is {{current}}',
   sCatalystNoVersion: 'No version found',
   sCatalystShow: 'Show all {{n}} repos',
   sCatalystHide: 'Hide up-to-date repos',
@@ -652,6 +651,8 @@ export const actionName = (kind: ActionKind): string => t(`act_${kind}`);
 export const actionWord = (kind: ActionKind): string => `${ACTION_ICON[kind]} ${actionName(kind)}`;
 /** The one-line description of an action kind. @req FR:reactor/board-page/act.select.words */
 export const actionText = (kind: ActionKind): string => ACTION_TEXT[kind];
+/** The description of an action kind under its name in the menu, with no second copy of the name. @req FR:reactor/board-page/act.select.words */
+export const actionHint = (kind: ActionKind): string => { const s = ACTION_TEXT[kind].replace(/^[^:]+:\s*/, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
 /** The name of a PR type, for its tooltip and accessible name. @req FR:reactor/board-page/open.rows.type.tip */
 export const typeName = (type: RowType): string => t(`type_${type}`);
 /**

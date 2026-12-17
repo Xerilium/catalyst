@@ -36,12 +36,14 @@
 .rx-pn { font-size: var(--gen-type-body1-size); }
 .rx-edi { min-width: 160px; }
 .rx-stag { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); padding: 0 6px; border-radius: 4px; background: var(--gen-color-brand-160); color: var(--gen-color-brand-50); }
-/* The tri-state switch of a collection. */
-.rx-tri { position: relative; flex: none; width: 40px; height: 20px; padding: 0; border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; background: var(--gen-color-surface-2); cursor: pointer; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
+/* The tri-state switch of a collection: the same track, fill, and thumb as the Fluent switch of its repos. Mixed centers the thumb on a lighter fill and adds a dash. */
+.rx-tri { position: relative; flex: none; box-sizing: border-box; width: 40px; height: 20px; padding: 0; border: 1px solid var(--gen-color-text-secondary); border-radius: 10px; background: transparent; cursor: pointer; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), border-color var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-tri i { position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--gen-color-text-secondary); transition: inset-inline-start var(--gen-duration-quick) var(--gen-ease-deliberate), background var(--gen-duration-quick) var(--gen-ease-deliberate); }
-.rx-tri[data-state=on] { background: var(--gen-color-brand-50); border-color: var(--gen-color-brand-50); }
-.rx-tri[data-state=on] i { inset-inline-start: 22px; background: var(--gen-color-surface-1); }
-.rx-tri[data-state=mixed] i { inset-inline-start: 12px; background: var(--gen-color-brand-50); }
+.rx-tri[data-state=on] { background: var(--gen-color-primary); border-color: transparent; }
+.rx-tri[data-state=on] i { inset-inline-start: 22px; background: var(--gen-color-text-on-brand); }
+.rx-tri[data-state=mixed] { background: color-mix(in srgb, var(--gen-color-primary) 45%, transparent); border-color: transparent; }
+.rx-tri[data-state=mixed] i { inset-inline-start: 12px; background: var(--gen-color-text-on-brand); }
+.rx-tri[data-state=mixed] i::after { content: ''; position: absolute; inset: 6px 3px; border-radius: 1px; background: var(--gen-color-primary); }
 .rx-newp { display: flex; justify-content: flex-end; margin-top: var(--gen-space-xs); }
 .rx-addrow { align-items: stretch; }
 .rx-addp { padding: var(--gen-space-m); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-1); }
@@ -86,12 +88,15 @@
 .rx-asrc .fui-Select { min-width: 180px; }
 .rx-acmore + .rx-err, .rx-acrow + .rx-err { margin: 0; padding: 0 var(--gen-space-l) var(--gen-space-m); }
 /* A repo row has columns that line up across the rows of a collection: icon, name, owner/repo, open count, switch, menu. */
-.rx-kids > .rx-srow { padding-inline-start: calc(var(--gen-space-m) + var(--gen-space-xxl) + var(--gen-space-s)); }
+/* A nested row starts one step in from the icon of its parent, so the nesting shows without the tint. */
+.rx-kids { --rx-kid: calc(var(--gen-space-m) + var(--gen-space-xxl) + var(--gen-space-s) + var(--gen-space-l)); }
+.rx-kids > .rx-srow { padding-inline-start: var(--rx-kid); }
 .rx-rr { display: grid; grid-template-columns: 28px minmax(120px, 1.2fr) minmax(0, 1.5fr) 72px 40px 32px; column-gap: var(--gen-space-s); align-items: center; }
 .rx-c1 { display: flex; align-items: center; gap: var(--gen-space-s); min-width: 0; }
 .rx-c2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-c3 { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rx-rr[data-off] .rx-ed, .rx-rr[data-off] .rx-icb { opacity: .55; }
+/* An excluded repo dims its icon only, so its name keeps AA contrast. */
+.rx-rr[data-off] .rx-icb { opacity: .55; }
 /* The switch and the menu of a collection row and a repo row share two right-hand columns. */
 .rx-mb.fui-Button { flex: none; width: 32px; min-width: 32px; padding: 0; }
 .rx-rr .rx-sw.fui-Switch { justify-self: end; padding: 0; width: 40px; }
@@ -142,6 +147,7 @@
   .rx-kids > .rx-hint.rx-srow + .rx-cmdrepo::before, .rx-kids > .rx-cmdrepo + .rx-cmdrepo::before { inset-inline-start: var(--gen-space-m); }
   .rx-rr { grid-template-columns: 28px minmax(0, 1fr) 72px 40px 32px; }
   .rx-c2 { display: none; }
+  .rx-srow.rx-wk { grid-template-columns: minmax(0, 1fr) 8rem 3.2em 5.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { .rx-set *, .rx-set *::before, .rx-set *::after, .rx-toast * { transition: none !important; animation: none !important; } }
 
@@ -160,29 +166,38 @@
 .rx-hint0 { margin-top: 0; }
 .rx-kids > .rx-hint.rx-srow::before { display: none; }
 /* Per-repo commands nest in a .rx-kids block at the same indent as the repo rows of a collection. */
-.rx-kids > .rx-cmdrepo { padding-inline-start: calc(var(--gen-space-m) + var(--gen-space-xxl) + var(--gen-space-s)); }
-.rx-kids > .rx-hint.rx-srow + .rx-cmdrepo::before, .rx-kids > .rx-cmdrepo + .rx-cmdrepo::before { inset-inline-start: calc(var(--gen-space-m) + var(--gen-space-xxl) + var(--gen-space-s)); }
+.rx-kids > .rx-cmdrepo { padding-inline-start: var(--rx-kid); }
+.rx-kids > .rx-hint.rx-srow + .rx-cmdrepo::before, .rx-kids > .rx-cmdrepo + .rx-cmdrepo::before { inset-inline-start: var(--rx-kid); }
 /* The Sweep Manager: status, folder, workers, Start. @req FR:reactor/board-page/settings.manager */
 .rx-acrow + .rx-srow::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
-.rx-mav { background: var(--gen-color-brand-160); color: var(--gen-color-brand-50); }
+.rx-mav { background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
 .rx-mst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); }
 .rx-mst i { width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
 .rx-mst[data-status=running] i { background: var(--gen-color-status-success-fg); }
-.rx-mst[data-status=idle] i { background: var(--gen-color-status-warning-fg); }
+/* Idle is a normal state, so its dot is neutral; amber is for held or stopped. */
+.rx-mst[data-status=idle] i { background: var(--gen-color-text-secondary); }
 .rx-mono, .rx-path { font-family: var(--gen-type-code-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: var(--gen-type-caption1-size); }
 .rx-path { flex: 0 1 22rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; color: var(--gen-color-text-secondary); }
 .rx-pathin { flex: 0 1 22rem; min-width: 10rem; }
 .rx-pathlink.fui-Link { display: inline-flex; align-items: center; gap: var(--gen-space-xs); direction: ltr; max-width: 22rem; }
 .rx-pathlink bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-num { width: 72px; flex: none; }
-.rx-wk { flex-wrap: wrap; }
-.rx-slw { position: relative; flex: 0 1 12rem; min-width: 8rem; }
+/* A limit row: label, slider, value, and a Custom cell, in the same columns on every row. */
+.rx-srow.rx-wk { display: grid; grid-template-columns: minmax(0, 1fr) 12rem 3.2em 5.5rem; column-gap: var(--gen-space-s); }
+.rx-wk > .rx-num, .rx-wk > .fui-Button { justify-self: start; }
+.rx-slw { position: relative; min-width: 0; }
 .rx-slw .fui-Slider { width: 100%; min-width: 0; }
 .rx-band { position: absolute; inset-inline: 0 auto; width: 44%; top: 50%; height: 8px; margin-top: -4px; border-radius: var(--gen-radius-s); background: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); pointer-events: none; }
 .rx-warn { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); color: var(--gen-color-status-warning-fg); }
 .rx-merr { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); }
 /* The Catalyst versions: a behind repo reads as a quiet warning. @req FR:reactor/board-page/settings.catalyst */
 .rx-vbehind { color: var(--gen-color-status-warning-fg); font-size: var(--gen-type-caption1-size); }
+/* A repo row: its icon, name, version in mono, and the status in body text with a tone icon. */
+.rx-cati { display: inline-grid; place-items: center; width: 28px; flex: none; font-size: 16px; color: var(--gen-color-text-secondary); }
+.rx-cath .rx-chev2 { margin-inline-end: 4px; }
+.rx-vst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); min-width: 8.5rem; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-vst[data-tone=ok] svg { color: var(--gen-color-status-success-fg); }
+.rx-vst[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
 .rx-cath [data-behind] { color: var(--gen-color-text-primary); }
 .rx-cath .rx-chev2:disabled { opacity: .4; cursor: default; }
 

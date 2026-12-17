@@ -92,6 +92,11 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-ms { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; }
 /* The action select: an emoji, 2rem wide, 24px tall at least, dim until hover, focus, or set. @req FR:reactor/board-page/act.select.shape */
 .rx-mn { display: block; }
+/* A leading emoji: its own box and a real gap, so it does not touch the word. */
+.rx-emo { display: inline-block; min-width: 1.25em; margin-inline-end: var(--gen-space-xxs); text-align: center; }
+/* A menu option: the icon column, then the name over its description. */
+.rx-mi { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--gen-space-s); align-items: start; }
+.rx-mi > .rx-emo { min-width: 0; margin: 0; line-height: var(--gen-type-body1-line-height); }
 .rx-md { display: block; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 .rx-menu { max-width: 360px; z-index: 30; box-shadow: var(--gen-elevation-shadow16); }
 /* The details: sub-rows nested under the row, on a 1px guide line, one field per line. @req FR:reactor/board-page/details.grid @req FR:reactor/board-page/details.indent */

@@ -7,8 +7,8 @@ import { Button, ChevronRight16Regular, ClockAlarm16Regular, Link, MoreHorizonta
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
-import { RepoIcon, TypeIcon } from './icons';
-import { S, actionName, actionText, actionWord, etaText, groupTitle, sinceText, stalledText, t, typeName } from './strings';
+import { Emo, RepoIcon, TypeIcon, splitEmoji } from './icons';
+import { S, actionHint, actionName, actionText, actionWord, etaText, groupTitle, sinceText, stalledText, t, typeName } from './strings';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
 export type Open = (url: string, options?: OpenOptions) => void;
@@ -212,6 +212,15 @@ export interface SelectProps { kind?: ActionKind; focus: boolean; /** The flags 
 /** True when Auto-run is off, so a mark queues and nothing runs it yet. @req FR:reactor/sweep-driver/queue.note */
 export const AutoOff = createContext(false);
 
+/**
+ * One menu option: the icon in a fixed column, then the name, and the description below it.
+ * @req FR:reactor/board-page/act.select.words
+ */
+function MenuLine({ text, desc }: { text: string; desc?: string }) {
+  const [e, rest] = splitEmoji(text);
+  return <span className="rx-mi"><span className="rx-emo">{e}</span> <span className="rx-mt"><span className="rx-mn">{rest}</span>{desc && <span className="rx-md">{desc}</span>}</span></span>;
+}
+
 function ActionMenu({ kind, focus, flags = [], busy, hasComment, open, onOpen, onPick }: SelectProps) {
   const column = useContext(BoardColumn);
   const off = useContext(AutoOff);
@@ -222,13 +231,13 @@ function ActionMenu({ kind, focus, flags = [], busy, hasComment, open, onOpen, o
       </MenuTrigger>
       <MenuPopover className="rx-menu">
         <MenuList>
-          {kind && <MenuItem key="clear" disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { icon: ACTION_ICON[kind] })}</MenuItem>}
+          {kind && <MenuItem key="clear" disabled={!!busy} onClick={() => onPick('')}><MenuLine text={t('act_clear', { icon: ACTION_ICON[kind] })} /></MenuItem>}
           {kind && <MenuDivider />}
           {actionChoices(focus).map((k) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
-            ? <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><span className="rx-mn">{t('act_remove', { name: actionWord(k) })}</span><span className="rx-md">{actionText(k)}</span></MenuItem>
-            : <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><span className="rx-mn">{actionWord(k)}</span><span className="rx-md">{actionText(k)}</span></MenuItem>))}
+            ? <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={t('act_remove', { name: actionWord(k) })} desc={actionHint(k)} /></MenuItem>
+            : <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={actionWord(k)} desc={actionHint(k)} /></MenuItem>))}
           {off && <p className="rx-m rx-mnote" role="note">{S.actAutoOff}</p>}
-          <MenuItem key="comment" secondaryContent="c" onClick={() => onPick('comment')}>💬 {hasComment ? S.act_editComment : S.act_comment}</MenuItem>
+          <MenuItem key="comment" secondaryContent="c" onClick={() => onPick('comment')}><MenuLine text={`💬 ${hasComment ? S.act_editComment : S.act_comment}`} desc={S.commentHint} /></MenuItem>
         </MenuList>
       </MenuPopover>
     </Menu>
@@ -340,7 +349,7 @@ export function GroupSection({ id, count, isOpen, onToggle, title, sub, parent, 
     <section className="rx-grp-sec" aria-label={name} data-group-id={id} data-sub={sub || undefined} data-parent={parent || undefined} data-needs={(needs ?? isNeedsMe(id as GroupId)) || undefined} data-open={isOpen || undefined}>
       <H className="rx-gt">
         <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} aria-controls={`rx-gb-${id}`} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
-          {name}<span className="rx-gc">{count}</span>
+          <Emo text={name} /><span className="rx-gc">{count}</span>
         </Button>
       </H>
       {parent ? isOpen && <div id={`rx-gb-${id}`} className="rx-subs">{children}</div>

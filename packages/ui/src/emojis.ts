@@ -14,6 +14,29 @@ export const CATEGORIES: readonly IconCategory[] = EMOJI_DATA.map(([name, lines]
   icons: lines.split('\n').map((l) => { const at = l.indexOf('|'); return [l.slice(0, at), l.slice(at + 1)] as const; }),
 }));
 
+/** One glyph drawn on a small canvas, as text, so two drawings compare. */
+let pad: CanvasRenderingContext2D | null | undefined;
+let missing: string | undefined;
+const shown = new Map<string, boolean>();
+const ink = (c: CanvasRenderingContext2D, s: string): string => { c.clearRect(0, 0, 24, 24); c.fillText(s, 0, 20); return Array.from(c.getImageData(0, 0, 24, 24).data).join(); };
+
+/**
+ * True when the system font draws the emoji. A code point the font lacks draws the same empty box as an unassigned one, so the picker hides it.
+ * With no canvas, as in tests, every emoji counts as drawable.
+ * @req FR:reactor/board-page/settings.repos.icon.emoji.drawable
+ */
+export function canDraw(e: string): boolean {
+  const known = shown.get(e);
+  if (known !== undefined) return known;
+  if (pad === undefined) {
+    try { pad = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d', { willReadFrequently: true }); } catch { pad = null; }
+    if (pad) { pad.canvas.width = 24; pad.canvas.height = 24; pad.font = '20px sans-serif'; pad.textBaseline = 'alphabetic'; missing = ink(pad, '\u{10FFFD}'); }
+  }
+  const ok = !pad || ink(pad, e) !== missing;
+  shown.set(e, ok);
+  return ok;
+}
+
 /** Icons whose name or words contain every word of the text, in the order of the categories. */
 export const findIcons = (q: string): readonly (readonly [string, string])[] => {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);

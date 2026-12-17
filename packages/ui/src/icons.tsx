@@ -16,6 +16,21 @@ export const fluentName = (value: string | undefined): string | null => (value?.
 /** A saved value as a name for screen readers and tips. */
 export const iconLabel = (value: string): string => fluentName(value) ?? value;
 
+/** A leading emoji, with its variation selector, joiners, and skin tone. */
+const LEAD = /^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u20E3|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*)\s*/u;
+
+/** The leading emoji of a text and the rest, or no emoji and the whole text. */
+export const splitEmoji = (text: string): [string, string] => { const m = LEAD.exec(text); return m ? [m[1]!, text.slice(m[0].length)] : ['', text]; };
+
+/**
+ * A text that may start with an emoji. The emoji gets its own box and gap, because a glyph sits tight against a plain space.
+ * The space stays in the text, so the accessible name does not change.
+ */
+export function Emo({ text }: { text: string }) {
+  const [e, rest] = splitEmoji(text);
+  return e ? <><span className="rx-emo">{e}</span> {rest}</> : <>{text}</>;
+}
+
 /** The icon of a value that is no known Fluent name. */
 const FALLBACK = 'Circle';
 
