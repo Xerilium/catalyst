@@ -96,6 +96,7 @@ See [customer-journey.md](customer-journey.md) for the product-level workflows s
 - **Creative Director** (`catalyst:creative-director`): Owns brand, visual design, UX, and creative direction.
 - **Engineer** (`catalyst:engineer`): Builds, tests, and fixes code to the feature spec and architecture.
 - **Product Manager** (`catalyst:product-manager`): Owns vision, scope, priority, and feature specs. Accepts results.
+- **Sweep Manager** (`catalyst:sweep-manager`): Runs the pull request sweep cycle. Dispatches workers and escalates only blockers.
 
 **AI platforms:**
 
