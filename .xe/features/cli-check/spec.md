@@ -1,7 +1,7 @@
 ---
 id: cli-check
 title: CLI Check
-description: CLI command that runs registered document-quality rules, including the PR title, and reports findings by severity.
+description: CLI command that runs registered document-quality rules and reports findings by configured severity.
 dependencies:
   - cli-engine
   - config-settings
@@ -119,14 +119,19 @@ Developer or AI Agent needs finished rollout plans caught mechanically so that w
 
 Developer or AI Agent needs the pull request title checked so that titles stay machine-readable and name a real feature.
 
-- **FR:pr-title.input** (P2): Title of the pull request attached to the current branch, read with `gh pr view`, and the feature IDs under `.xe/features`
-- **FR:pr-title.skip** (P2): Command MUST skip the rule, with no finding and no error, when the PR lookup fails or finds nothing
+- **FR:pr-title.input** (P2):
+  - Pull request title (string) — title of the pull request attached to the current branch, read with `gh pr view`
+  - Feature IDs (string[]) — every feature ID under `.xe/features`
+  - Allowed scopes (string[]) — optional `check.prTitleScopes` from `.xe/config/catalyst.json`; default `[]`
+- **FR:pr-title.skip** (P2): Command MUST skip the pull request rules, with no finding and no error, when the PR lookup fails or finds nothing
 - **FR:pr-title.filter** (P3): Command MUST leave the pull request title out of scope when a feature filter is given
-- **FR:pr-title.format** (P2): Rule `pr.title` MUST flag a title that is not `type(scope): subject` with a conventional commit `type`
-- **FR:pr-title.subject** (P3): Rule `pr.title` MUST flag a subject that does not start with an uppercase letter
-- **FR:pr-title.clean** (P3): Rule `pr.title` MUST flag a title carrying an emoji or an AI prefix such as `[AI]` or `[Catalyst]`
-- **FR:pr-title.scope** (P2): Rule `pr.title` MUST flag a scope that is not a feature ID
-  - **FR:pr-title.scope.strict** (P3): Rule `pr.title` MUST accept no scope outside the feature IDs, with no allowlist (`ci`, `deps`, and `docs` are types)
+- **FR:pr-title.format** (P2): Rule `pr.title-format` MUST flag a title that is not `type(scope): subject` with a conventional commit `type`
+- **FR:pr-title.subject** (P3): Rule `pr.title-subject` MUST flag a subject that does not start with an uppercase letter
+- **FR:pr-title.clean** (P3): Rule `pr.title-clean` MUST flag a title carrying an emoji or an AI prefix such as `[AI]` or `[Catalyst]`
+  - An AI prefix is not a `pr.title-format` finding, so one defect raises one finding
+- **FR:pr-title.scope** (P2): Rule `pr.title-scope` MUST flag a scope that is not a feature ID
+  - **FR:pr-title.scope.strict** (P3): Rule `pr.title-scope` MUST accept no scope outside the feature IDs by default (`ci`, `deps`, and `docs` are types)
+  - **FR:pr-title.scope.allow** (P3): Rule `pr.title-scope` MUST also accept each scope in `check.prTitleScopes`, for repos whose standards name extra scopes
 - **FR:pr-title.output** (P2): Finding (@req FR:$finding) — one per violation, with `file` `pull-request` and `line` 1
 
 ## Data Model

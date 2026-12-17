@@ -15,8 +15,8 @@ export interface Document {
   /** Repo-relative POSIX path */
   path: string;
   content: string;
-  /** Feature IDs in the repo; set on pull request documents so rules stay pure */
-  features?: string[];
+  /** Scopes a pull request title may use: feature IDs plus allowed scopes; set on pull request documents so rules stay pure */
+  scopes?: string[];
 }
 
 /** A violation as a rule reports it, before severity is applied. */

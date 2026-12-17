@@ -68,7 +68,7 @@ export function loadPullRequestTitle(root: string, gh = 'gh'): Document | undefi
       timeout: 15000,
     });
     const title = out.replace(/\r?\n$/, '');
-    return title ? { path: PULL_REQUEST_PATH, content: title, features: loadFeatureIds(root) } : undefined;
+    return title ? { path: PULL_REQUEST_PATH, content: title, scopes: loadFeatureIds(root) } : undefined;
   } catch {
     return undefined;
   }

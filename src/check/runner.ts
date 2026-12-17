@@ -6,6 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { loadPullRequestTitle, loadSpecs, loadTrackedRollouts } from './documents';
+import { loadConfig } from '../core/config';
 import { selectRules } from './registry';
 import { loadSeverityConfig, resolveSeverity } from './severity';
 import type { Document, Finding, Rule, Severity } from './types';
@@ -45,7 +46,12 @@ export async function runChecks({ root, feature, patterns, fix, loadPullRequest 
   // Only fetched when a selected rule needs it, and never under a feature filter.
   // @req FR:cli-check/pr-title.filter
   const needsPr = !feature && active.some((r) => r.rule.documents === 'pull-request');
-  const pullRequest = needsPr ? loadPullRequest(root) : undefined;
+  const loaded = needsPr ? loadPullRequest(root) : undefined;
+  // @req FR:cli-check/pr-title.scope.allow
+  const pullRequest = loaded && {
+    ...loaded,
+    scopes: [...(loaded.scopes ?? []), ...(needsPr ? (await loadConfig(root)).check.prTitleScopes : [])],
+  };
   const docsByKind = { spec: specs, rollout: rollouts, 'pull-request': pullRequest ? [pullRequest] : [] };
 
   if (fix) {

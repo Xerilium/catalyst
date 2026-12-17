@@ -73,6 +73,8 @@ File properties read from the working tree unless marked base branch.
 - **FR:$config-check** (P3): **`CheckConfig`** — Settings for `catalyst check`
   - `rules` (map<string, string>) — Rule ID or `{namespace}.*` to the rule's severity
     - Allowed values: `error`, `warning`, `disable`. Default: `{}`.
+  - `prTitleScopes` (string[]) — Pull request title scopes `catalyst check` accepts besides feature IDs
+    - Default: `[]`
 - **FR:$config-labels** (P3): **`LabelsConfig`** — Settings for the repository's label names
   - `style` (string) — Which label names Catalyst uses
     - Allowed: `key-value`, `simple`, `custom`. Default: empty, which uses the standard names.

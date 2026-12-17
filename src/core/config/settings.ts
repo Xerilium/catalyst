@@ -62,6 +62,11 @@ const FILE = {
   check: {
     // @req FR:config-settings/$config-check
     rules: obj("Rule ID or {namespace}.* to error, warning, or disable"),
+    // @req FR:config-settings/$config-check
+    prTitleScopes: strs(
+      [],
+      "Pull request title scopes allowed besides feature IDs",
+    ),
   },
   // @req FR:config-settings/$config-labels
   labels: {
