@@ -17,7 +17,7 @@ import { SettingsView } from './SettingsPage';
 import { MonitoringView } from './MonitoringView';
 import { useDriver } from './driver';
 import { STALE_MS, TopBar } from './topbar';
-import { BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
+import { AutoOff, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
 // The styles read Genesis `--gen-` values only.
@@ -553,7 +553,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => pane.wrap(
     <div className="rx-page" data-platform={platform}>
-      <BoardColumn.Provider value={column}><div className="rx-bd">{body}</div></BoardColumn.Provider>
+      <BoardColumn.Provider value={column}><AutoOff.Provider value={!!driver?.view && !driver.view.enabled}><div className="rx-bd">{body}</div></AutoOff.Provider></BoardColumn.Provider>
     </div>,
     setColumn, top, settingsOpen ? <SettingsView host={host} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} onDone={closeMonitoring} /> : undefined, side,
   );

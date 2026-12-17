@@ -511,3 +511,46 @@ describe('page entry points toggle', () => {
   });
 });
 
+describe('controls that cannot work are off with a reason', () => {
+  const settingsHost = (pf: Preflight) => ({
+    queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [], repos: [] }) as never),
+    subscribe: vi.fn(() => () => undefined), act: vi.fn(async () => undefined), open: vi.fn(),
+    policy: vi.fn(async () => ({ file: '/x', values: {}, repos: [] }) as PolicyView),
+    preflight: vi.fn(async () => pf),
+    manager: vi.fn(async () => ({ status: 'not-found' as const, folder: '/w', defaultFolder: '/w', maxWorkers: 3 })),
+    startManager: vi.fn(),
+  });
+  /** @req FR:reactor/sweep-driver/audit.disabled */
+  it('greys Start of the sweep manager while Claude Code is signed out, and says what unblocks it', async () => {
+    const h = settingsHost(SIGNED_OUT);
+    render(<SettingsView host={h as never} onDone={() => undefined} />);
+    const start = await screen.findByRole('button', { name: 'Start' });
+    await waitFor(() => expect(start).toBeDisabled());
+    expect(start).toHaveAttribute('title', "Can't start: You aren't signed in to Claude Code.");
+    expect(screen.getByText("Can't start: You aren't signed in to Claude Code.")).toBeTruthy();
+  });
+  /** @req FR:reactor/sweep-driver/audit.disabled */
+  it('keeps Start on when the checks pass', async () => {
+    const h = settingsHost(PASS);
+    render(<SettingsView host={h as never} onDone={() => undefined} />);
+    const start = await screen.findByRole('button', { name: 'Start' });
+    await waitFor(() => expect(h.preflight).toHaveBeenCalled());
+    expect(start).toBeEnabled();
+  });
+  /** @req FR:reactor/sweep-driver/audit.disabled */
+  it('greys Clear failed when no run failed', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    await page(drive(view(), [run('ok1', { status: 'done' })]));
+    expect(await screen.findByRole('button', { name: 'Clear failed' })).toBeDisabled();
+  });
+  /** @req FR:reactor/sweep-driver/queue.note */
+  it('tells the action menu that actions queue while Auto-run is off, ', async () => {
+    const user = userEvent.setup();
+    const d = drive(view({ enabled: false, state: 'off' }));
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, setAction: vi.fn(async () => undefined) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await user.click((await screen.findAllByRole('button', { name: /Action for the AI/ }))[0]!);
+    expect(await screen.findByText('Auto-run is off. These actions queue until you turn it on in Settings.')).toBeTruthy();
+  });
+});
+

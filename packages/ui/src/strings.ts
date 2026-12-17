@@ -523,6 +523,8 @@ export const EN = {
   monLoading: 'Reading the driver…',
   monEmpty: 'No runs yet',
   monStop: 'Stop',
+  actAutoOff: 'Auto-run is off. These actions queue until you turn it on in Settings.',
+  sManagerBlocked: "Can't start: {{reason}}",
   sSweep: 'Sweep and auto-run',
   sLimits: 'Limits',
   sLimitsShow: 'Show limits',

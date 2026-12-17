@@ -125,6 +125,13 @@ export function ManagerRows({ host, values, save }: { host: QueueHost; values: V
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  // Start needs Claude Code installed and signed in; without it the button is off and says why. @req FR:reactor/sweep-driver/audit.disabled
+  const [blocker, setBlocker] = useState('');
+  useEffect(() => {
+    let live = true;
+    host.preflight?.().then((p) => { const c = p.checks.find((x) => (x.id === 'claude' || x.id === 'auth') && !x.ok); if (live) setBlocker(c ? t('sManagerBlocked', { reason: c.id === 'claude' ? S.pfClaudeFail : S.pfAuthFail }) : ''); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [host]);
   const load = useCallback(() => { host.manager?.().then((v) => { setView(v); setError(''); }).catch((e: unknown) => setError(fail(e))); }, [host]);
   // The settings changed, so the folder or the pin may have too.
   useEffect(() => { load(); }, [load, values['queue.agent.manager.repo'], values['queue.agent.manager.session']]);
@@ -157,7 +164,8 @@ export function ManagerRows({ host, values, save }: { host: QueueHost; values: V
         </div>
         <div className="rx-aact">
           {view && live && <span className="rx-mst" data-status={view.status} role="status"><i aria-hidden />{status}</span>}
-          {view && !live && <Button size="small" appearance="primary" icon={<Play16Regular />} disabled={busy || !host.startManager} onClick={() => void start()}>{S.sManagerStart}</Button>}
+          {view && !live && <Button size="small" appearance="primary" icon={<Play16Regular />} disabled={busy || !host.startManager || !!blocker} title={blocker || undefined} onClick={() => void start()}>{S.sManagerStart}</Button>}
+          {view && !live && blocker && <span className="rx-m rx-err" role="status">{blocker}</span>}
         </div>
       </div>
       <div className="rx-srow">

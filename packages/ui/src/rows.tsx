@@ -209,8 +209,12 @@ export interface SelectProps { kind?: ActionKind; focus: boolean; /** The flags 
  * @req FR:reactor/board-page/act.now.busy
  * @req FR:reactor/board-page/act.now.flag
  */
+/** True when Auto-run is off, so a mark queues and nothing runs it yet. @req FR:reactor/sweep-driver/queue.note */
+export const AutoOff = createContext(false);
+
 function ActionMenu({ kind, focus, flags = [], busy, hasComment, open, onOpen, onPick }: SelectProps) {
   const column = useContext(BoardColumn);
+  const off = useContext(AutoOff);
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
       <MenuTrigger disableButtonEnhancement>
@@ -223,6 +227,7 @@ function ActionMenu({ kind, focus, flags = [], busy, hasComment, open, onOpen, o
           {actionChoices(focus).map((k) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
             ? <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><span className="rx-mn">{t('act_remove', { name: actionWord(k) })}</span><span className="rx-md">{actionText(k)}</span></MenuItem>
             : <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><span className="rx-mn">{actionWord(k)}</span><span className="rx-md">{actionText(k)}</span></MenuItem>))}
+          {off && <p className="rx-m rx-mnote" role="note">{S.actAutoOff}</p>}
           <MenuItem key="comment" secondaryContent="c" onClick={() => onPick('comment')}>💬 {hasComment ? S.act_editComment : S.act_comment}</MenuItem>
         </MenuList>
       </MenuPopover>

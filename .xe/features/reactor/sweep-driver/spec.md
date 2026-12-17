@@ -192,6 +192,13 @@ Project Maintainer needs the switch to refuse to turn on when runs cannot work, 
   - **FR:preflight.page.manager** (P2): Dialog MUST offer to confirm the Sweep Manager folder and start it, as an optional step
   - **FR:preflight.page.where** (P2): Card and popover MUST both use the same check and the same reason
 
+### FR:audit: Offer only what works
+
+Project Maintainer needs every control to work end to end or to be off with a reason, so that nothing silently does nothing.
+
+- **FR:audit.disabled** (P1): Page MUST grey a control that cannot work now and show the reason and what unblocks it, such as Start of the sweep manager while Claude Code is missing or signed out, the Auto-run switch while a check fails, Install Catalyst while Git, Node.js, or the GitHub CLI is missing, and Clear failed when no run failed
+- **FR:queue.note** (P2): Page MUST say in the action menu that actions queue until Auto-run is on, while Auto-run is off
+
 ### FR:arc: Swap in a playbook executor
 
 Project Maintainer needs the executor to be replaceable so that an Arc playbook can drive the sweep later.
