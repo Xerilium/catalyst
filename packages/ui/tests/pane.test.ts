@@ -1,21 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { addressParts, chipOf, crumbOf, prTitleOf, defaultPaneWidth, paneCovered, paneKey, paneLayout, prKeyOf, stepWidth, toolbarState } from '../src/pane';
+import { addressParts, chipOf, crumbOf, prTitleOf, defaultPaneWidth, paneKey, paneReserve, paneLayout, prKeyOf, stepWidth, toolbarState } from '../src/pane';
 
 describe('pane rules', () => {
   /**
    * @req FR:reactor/app/pane.layer
-   * @req FR:reactor/app/pane.layer.flyout
+   * @req FR:reactor/app/pane.layer.region
    */
-  it('hides the pane for a modal layer, and for a flyout only while the two overlap', () => {
-    const pane = { x: 720, y: 40, width: 700, height: 600 };
-    const fly = (x: number) => ({ modal: false, box: { x, y: 400, width: 340, height: 300 } });
-    expect(paneCovered(pane, [])).toBe(false);
-    expect(paneCovered(pane, [fly(60)])).toBe(false);
-    expect(paneCovered(pane, [fly(380)])).toBe(false);
-    expect(paneCovered(pane, [fly(381)])).toBe(true);
-    expect(paneCovered(pane, [{ modal: false, box: { x: 800, y: 0, width: 0, height: 0 } }])).toBe(false);
-    expect(paneCovered(pane, [{ modal: true, box: { x: 0, y: 0, width: 10, height: 10 } }])).toBe(true);
-    expect(paneCovered(null, [fly(800)])).toBe(false);
+  it('keeps the pane strip free of layers while the dock shows, and frees it when the pane closes or Settings shows', () => {
+    expect(paneReserve({ open: true, hidden: false, width: 691.4 })).toBe(691);
+    expect(paneReserve({ open: false, hidden: false, width: 691 })).toBe(0);
+    expect(paneReserve({ open: true, hidden: true, width: 691 })).toBe(0);
   });
   // @req FR:reactor/app/pane.layout.default
   it('opens at 48% of the window, between 480 and 760px', () => {

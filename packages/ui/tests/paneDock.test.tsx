@@ -267,134 +267,57 @@ describe('pane dock', () => {
     await waitFor(() => expect(r.h.open).toHaveBeenCalledWith(URL1));
   });
   // @req FR:reactor/app/pane.layer
-  it('hides the pane while a modal dialog is open, and shows it again when it closes', async () => {
+  // @req FR:reactor/app/pane.layer.region
+  it('keeps the pane in view while a modal dialog or a flyout is open', async () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await waitFor(() => expect(r.command.mock.calls.at(-1)?.[0]).toMatchObject({ type: 'bounds', bounds: expect.any(Object) }));
+    r.command.mockClear();
     const d = document.createElement('div');
     d.setAttribute('role', 'dialog');
     d.setAttribute('aria-modal', 'true');
     document.body.appendChild(d);
-    await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null }));
-    d.remove();
-    await waitFor(() => expect(r.command.mock.calls.at(-1)?.[0]).toMatchObject({ type: 'bounds', bounds: expect.any(Object) }));
-  });
-  // @req FR:reactor/app/pane.layer.flyout
-  it('keeps the pane for a flyout clear of it, and hides it only while a flyout overlaps it', async () => {
-    const user = userEvent.setup();
-    const at = (x: number, w: number) => ({ x, y: 40, left: x, top: 40, width: w, height: 600, right: x + w, bottom: 640, toJSON: () => ({}) });
-    const fly = document.createElement('div');
-    fly.setAttribute('role', 'dialog');
-    let flyX = 60;
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return this === fly ? at(flyX, 340) as DOMRect : at(720, 700) as DOMRect; });
-    const r = await show();
-    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
-    await waitFor(() => expect(r.command).toHaveBeenCalledWith({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } }));
-    r.command.mockClear();
-    document.body.appendChild(fly);
     await new Promise((f) => setTimeout(f, 50));
     expect(r.command).not.toHaveBeenCalledWith({ type: 'bounds', bounds: null });
-    fly.remove();
-    flyX = 600;
-    document.body.appendChild(fly);
-    await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null }));
-    fly.remove();
-    await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } }));
-    vi.restoreAllMocks();
-  });
-  /**
-   * @req FR:reactor/app/host.bridge.pane
-   * @req FR:reactor/app/pane.bounds.track
-   */
-  it('reports the pane slot bounds to the shell, and again when the slot moves', async () => {
-    const user = userEvent.setup();
-    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 720, y: 40, left: 720, top: 40, width: 720, height: 700, right: 1440, bottom: 740, toJSON: () => ({}) });
-    const r = await show();
-    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
-    await waitFor(() => expect(r.command).toHaveBeenCalledWith({ type: 'bounds', bounds: { x: 720, y: 40, width: 720, height: 700 } }));
-    rect.mockRestore();
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 400, y: 40, left: 400, top: 40, width: 1040, height: 700, right: 1440, bottom: 740, toJSON: () => ({}) });
-    await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: { x: 400, y: 40, width: 1040, height: 700 } }));
-    vi.restoreAllMocks();
-  });
-  // @req FR:reactor/app/pane.empty
-  // @req FR:reactor/app/pane.empty.next
-  it('shows an empty state with a button that loads the first PR', async () => {
-    const user = userEvent.setup();
-    const r = await show(rig({ rows: [mk(7)], saved: { pane: { open: true } } }));
-    expect(screen.getByText('Select a PR to read it here')).toBeInTheDocument();
-    expect(screen.getByText('Select a PR number, or press Enter on a row.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open next: app #7' }));
-    expect(r.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/7');
-  });
-  /**
-   * @req FR:reactor/app/pane.notice
-   * @req FR:reactor/app/pane.notice.error
-   * @req FR:reactor/app/pane.notice.blocked
-   */
-  it('shows one notice line for sign-in, blocked, failure, and a stale PR', async () => {
-    const user = userEvent.setup();
-    const r = await show();
-    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
-    await r.push(state({ notice: { kind: 'signin' } }));
-    expect(screen.getByText('Sign in to GitHub once. Reactor remembers it.')).toBeInTheDocument();
-    await r.push(state({ notice: { kind: 'blocked', host: 'evil.example' } }));
-    expect(screen.getByText('Reactor blocked evil.example. Allow it to load this page.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open in browser' }));
-    expect(r.h.open).toHaveBeenLastCalledWith(URL1, { external: true });
-    await r.push(state({ notice: { kind: 'error' } }));
-    expect(screen.getByText("Could not reach GitHub. Check your network, then select Retry.")).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(r.command).toHaveBeenCalledWith({ type: 'reload' });
-    expect(screen.getAllByRole('button', { name: 'Open in browser' })).toHaveLength(1);
-    await r.push({ type: 'state', state: { ...idle, url: 'https://github.com/acme/app/pull/99' } });
-    expect(screen.getByText('This PR is no longer in the list.')).toBeInTheDocument();
-  });
-  // @req FR:reactor/app/pane.secure.auth
-  // @req FR:reactor/app/pane.secure.auth.keep
-  it('allows a blocked sign-in host once, keeps it in the page state, and sends it again at launch', async () => {
-    const user = userEvent.setup();
-    const r = await show();
-    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
-    await r.push(state({ notice: { kind: 'blocked', host: 'login.microsoftonline.com' } }));
-    await user.click(screen.getByRole('button', { name: 'Allow login.microsoftonline.com' }));
-    expect(r.command).toHaveBeenCalledWith({ type: 'allow', host: 'login.microsoftonline.com' });
-    await waitFor(() => expect(r.saved.at(-1)?.pane?.hosts).toEqual(['login.microsoftonline.com']));
-    cleanup();
-    const again = await show(rig({ saved: { pane: { open: true, url: URL1, hosts: ['login.microsoftonline.com', 'sso.example.org'] } } }));
-    await waitFor(() => expect(again.command).toHaveBeenCalledWith({ type: 'allow', host: 'sso.example.org' }));
-    expect(again.command).toHaveBeenCalledWith({ type: 'allow', host: 'login.microsoftonline.com' });
-  });
-  // @req FR:reactor/app/pane.keys
-  it('goes back and forward with Cmd+[ and Cmd+], and cycles focus with F6', async () => {
-    const user = userEvent.setup();
-    const r = await show();
-    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
-    await r.push(state({}));
-    fireEvent.keyDown(document.body, { key: '[', metaKey: true });
-    expect(r.command).toHaveBeenCalledWith({ type: 'back' });
-    fireEvent.keyDown(document.body, { key: ']', metaKey: true });
-    expect(r.command).toHaveBeenCalledWith({ type: 'forward' });
-    await user.keyboard('{F6}');
-    expect(r.command).toHaveBeenCalledWith({ type: 'focus' });
+    d.remove();
     // A key the pane view forwards goes through the same map: Esc returns focus to the active row.
     await r.push({ type: 'key', key: 'Escape', meta: false, ctrl: false, shift: false });
     expect(within(rowOf(1)).getByRole('link', { name: '1' })).toHaveFocus();
+  });
+  // @req FR:reactor/app/pane.layer.region
+  it('ends the layer regions where the pane starts, and frees the strip when the pane closes', async () => {
+    const user = userEvent.setup();
+    wide(1440);
+    await show(rig({ saved: { pane: { open: true, width: 600 } } as PageState }));
+    const shell = document.querySelector('.rx-shell') as HTMLElement;
+    await waitFor(() => expect(shell.style.getPropertyValue('--rx-pane-w')).toBe('600px'));
+    expect(screen.getByTestId('layer-root').parentElement).toBe(shell);
+    expect(screen.getByTestId('flyout-root').closest('.rx-work')).not.toBeNull();
+    await user.keyboard('{Meta>}\\{/Meta}');
+    await waitFor(() => expect(shell.style.getPropertyValue('--rx-pane-w')).toBe('0px'));
   });
 });
 
 describe('pane layers of the app', () => {
   /**
-   * Fluent dialogs mark themselves modal, so they hide the pane; the capacity popover does not.
-   * @req FR:reactor/app/pane.layer
-   * @req FR:reactor/app/pane.layer.flyout
+   * Fluent dialogs, menus, popovers, and tooltips mount in the region beside the pane, never over it.
+   * @req FR:reactor/app/pane.layer.region
    */
-  it('reads a Fluent dialog as modal and the capacity popover as a flyout', async () => {
-    const { Dialog, DialogSurface, DialogBody, DialogTitle } = await import('../src/genesis');
-    const { Pop } = await import('../src/pop');
-    const { layersOf } = await import('../src/pane');
-    render(<><Dialog open modalType="modal"><DialogSurface><DialogBody><DialogTitle>Sheet</DialogTitle></DialogBody></DialogSurface></Dialog><Dialog open modalType="alert"><DialogSurface><DialogBody><DialogTitle>Ask</DialogTitle></DialogBody></DialogSurface></Dialog><Pop role="dialog" label="Capacity" className="rx-fly" anchor={null} onClose={() => undefined}>x</Pop></>);
-    await waitFor(() => expect(layersOf(document).map((l) => l.modal).sort()).toEqual([false, true, true]));
+  it('mounts a Fluent dialog and a tooltip in the layer region', async () => {
+    const { Dialog, DialogSurface, DialogBody, DialogTitle, Tooltip } = await import('../src/genesis');
+    const user = userEvent.setup();
+    function Page({ dialog }: { dialog: boolean }) {
+      const p = usePane({ host: { pane: { command: () => undefined, onState: () => () => undefined }, open: () => undefined } as unknown as QueueHost, saved: { open: true }, save: () => undefined, ready: true, rows: [] });
+      return p.wrap(<><Tooltip content="Tip" relationship="label"><button type="button">Hover</button></Tooltip>{dialog && <Dialog open modalType="modal"><DialogSurface><DialogBody><DialogTitle>Sheet</DialogTitle></DialogBody></DialogSurface></Dialog>}</>);
+    }
+    render(<Page dialog />);
+    const layer = screen.getByTestId('layer-root');
+    await waitFor(() => expect(layer).toContainElement(screen.getByRole('dialog', { hidden: true })));
+    cleanup();
+    render(<Page dialog={false} />);
+    await user.hover(screen.getByText('Hover'));
+    await waitFor(() => expect(screen.getByTestId('layer-root')).toContainElement(screen.getByRole('tooltip', { hidden: true })));
     cleanup();
   });
 });

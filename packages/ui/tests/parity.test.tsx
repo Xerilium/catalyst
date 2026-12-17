@@ -802,7 +802,7 @@ describe('keys', () => {
    * @req FR:reactor/board-page/keys.help.layer
    * @req FR:reactor/board-page/read.layer
    */
-  it('opens a cheat sheet on ?, hides the pane while it is open, and returns the focus to the row on Esc', async () => {
+  it('opens a cheat sheet on ? beside the pane, keeps the pane in view, and returns the focus to the row on Esc', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, pane: true, state: { pane: { open: true, url: 'https://github.com/acme/app/pull/1' } } }));
     await user.keyboard('j');
@@ -811,7 +811,8 @@ describe('keys', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(dialog).toHaveClass('rx-keys');
     for (const key of ['j', 'Enter', 'a', 'c', 'o', '/', 'g', 'Esc', '?']) expect(within(dialog).getAllByText(key).length).toBeGreaterThan(0);
-    await waitFor(() => expect(r.command).toHaveBeenCalledWith({ type: 'bounds', bounds: null }));
+    expect(screen.getByTestId('layer-root')).toContainElement(dialog);
+    expect(r.command).not.toHaveBeenCalledWith({ type: 'bounds', bounds: null });
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(focused()).toBe('acme/app#1'));

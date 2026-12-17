@@ -2,14 +2,15 @@
  * The PR pane beside the board: toolbar, divider, notice, empty state, and keys. The shell owns the browser view;
  * the page owns everything around it and tells the shell where the view goes.
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowLeft16Regular, ArrowRight16Regular, Button, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular, ProgressBar } from './genesis';
+import { ArrowLeft16Regular, ArrowRight16Regular, Button, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular, ProgressBar } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
-import { crumbOf, chipOf, layersOf, paneCovered, paneKey, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
+import { crumbOf, chipOf, paneKey, paneReserve, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
 import { repoName, rowKey } from './board';
+import { FlyoutRoot } from './flyout';
 import { S, t } from './strings';
 
 type SavedPane = NonNullable<PageState['pane']>;
@@ -53,6 +54,7 @@ interface PaneInput {
  * @req FR:reactor/app/pane.bounds
  * @req FR:reactor/app/pane.bounds.track
  * @req FR:reactor/app/pane.layer
+ * @req FR:reactor/app/pane.layer.region
  * @req FR:reactor/app/pane.notice.signin
  * @req FR:reactor/app/pane.notice.hidden
  * @req FR:reactor/app/pane.toolbar.menu.native
@@ -61,7 +63,8 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const pane = host.pane;
   const [state, setState] = useState<PaneState>(IDLE);
   const [win, setWin] = useState(() => window.innerWidth);
-  const [dialog, setDialog] = useState(false);
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
+  const [flyRoot, setFlyRoot] = useState<HTMLElement | null>(null);
   const [finding, setFinding] = useState(false);
   const [dismissed, setDismissed] = useState('');
   const slot = useRef<HTMLDivElement>(null);
@@ -73,7 +76,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const layout = paneLayout(win, saved.width, reserve);
   // A 404 swaps the view for the sign-in state, so no bare GitHub error page shows. @req FR:reactor/app/pane.notice.signin
   const missing = state.notice?.kind === 'hidden' || (state.notice?.kind === 'signin' && !!state.notice.missing);
-  const visible = open && !dialog && !hidden && !missing && !!url;
+  const visible = open && !hidden && !missing && !!url;
   const saveRef = useRef(save);
   saveRef.current = save;
   const patch = useCallback((p: Partial<SavedPane>) => saveRef.current({ ...savedRef.current, ...p }), []);
@@ -128,23 +131,6 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
     if (savedRef.current.url) host.open(savedRef.current.url);
   }, [pane, ready, host]);
 
-  // The view paints above the page: a modal dialog hides it, and a flyout hides it only while the two overlap.
-  // The shell only hides the view, so it comes back with its address, history, and scroll when the layer closes.
-  // @req FR:reactor/app/pane.layer
-  // @req FR:reactor/app/pane.layer.flyout
-  useEffect(() => {
-    if (!pane) return;
-    const look = () => {
-      const r = slot.current?.getBoundingClientRect();
-      setDialog(paneCovered(r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null, layersOf(document)));
-    };
-    const mo = new MutationObserver(look);
-    mo.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('resize', look);
-    look();
-    return () => { mo.disconnect(); window.removeEventListener('resize', look); };
-  }, [pane]);
-
   // The shell gets the slot's place in the window. It is sent when the slot resizes, when the window resizes, and when a frame finds the slot moved
   // (a divider drag, a layout change, or a page zoom), so the view never drifts from its slot. @req FR:reactor/app/host.bridge.pane
   const sentBounds = useRef('');
@@ -197,15 +183,32 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
     </>
   ) : null;
 
-  /** The top bar spans the window above the board and the pane. @req FR:reactor/board-page/look.titlebar */
+  /**
+   * The top bar spans the window above the board and the pane. Every layer opens beside the pane, never over it: Fluent popovers, menus,
+   * tooltips, and dialogs mount in `.rx-layer`, and flyouts in `.rx-flyroot`. Both end where the pane starts, and `.rx-layer` holds fixed
+   * layers too, so a dialog centers on, and its backdrop dims, the region beside the pane. The pane never hides for a layer.
+   * @req FR:reactor/board-page/look.titlebar
+   * @req FR:reactor/app/pane.layer
+   * @req FR:reactor/app/pane.layer.region
+   */
+  const reserved = paneReserve({ open: !!pane && open, hidden, width: layout.width });
   const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void, top?: ReactNode, over?: ReactNode, side?: ReactNode) => (
-    <div className="rx-shell">
-      {top}
-      <div className="rx-main">
-        {side}
-        <div className="rx-split" data-mode={pane ? layout.mode : 'solo'} data-hidden={hidden || undefined}><div className="rx-board" ref={ref}>{page}</div>{dock}</div>
-        {hidden && over && <div className="rx-over">{over}</div>}
-      </div>
+    <div className="rx-shell" style={{ '--rx-pane-w': `${reserved}px` } as CSSProperties}>
+      {/* The page waits one commit for the layer, so no portal opens on the body before it exists. */}
+      {layer && <PortalMountNodeProvider value={layer}>
+        <FlyoutRoot value={flyRoot}>
+          {top}
+          <div className="rx-main">
+            {side}
+            <div className="rx-work">
+              <div className="rx-split" data-mode={pane ? layout.mode : 'solo'} data-hidden={hidden || undefined}><div className="rx-board" ref={ref}>{page}</div>{dock}</div>
+              {hidden && over && <div className="rx-over">{over}</div>}
+              <div className="rx-flyroot" ref={setFlyRoot} data-testid="flyout-root" />
+            </div>
+          </div>
+        </FlyoutRoot>
+      </PortalMountNodeProvider>}
+      <div className="rx-layer" ref={setLayer} data-testid="layer-root" />
     </div>
   );
   const reload = () => pane?.command({ type: 'reload' });

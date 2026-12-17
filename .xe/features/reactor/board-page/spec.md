@@ -362,7 +362,7 @@ Project Maintainer needs a clicked PR to open beside the list so that they read 
 - **FR:read.web** (P2): Page MUST open the address in a new tab with `noopener` when the host has no pane
   - Page MUST NOT swallow the click
 - **FR:read.act** (P3): Page MUST reload the pane after an action that changes GitHub (Approve, a label, Autopilot) when the pane shows that PR
-- **FR:read.layer** (P1): Page MUST ask the host to hide the pane while the cheat sheet or a confirm list is open
+- **FR:read.layer** (P1): Page MUST keep the pane in view while the cheat sheet or a confirm list is open, and open them in the region beside the pane (`FR:reactor/app/pane.layer.region`)
   - **FR:read.layer.menu** (P2): Page MUST open every menu inside the board column
 
 ### FR:keys: Triage from the keyboard
@@ -390,7 +390,7 @@ Project Maintainer needs every board action on the keyboard so that they clear t
 - **FR:keys.help** (P2): `?` MUST open a cheat sheet that lists these keys
   - **FR:keys.help.size** (P3): Cheat sheet MUST be a dialog 480px wide
   - **FR:keys.help.close** (P2): `Esc` MUST close the cheat sheet and return the focus to the row
-  - **FR:keys.help.layer** (P1): Page MUST hide the pane while the cheat sheet is open
+  - **FR:keys.help.layer** (P1): Page MUST keep the pane in view while the cheat sheet is open, with the sheet centered on the region beside the pane
 - **FR:keys.settings** (P2): `Cmd+,` or `Ctrl+,` MUST open Settings
   - **FR:keys.settings.help** (P3): Cheat sheet MUST list that key
 - **FR:keys.names** (P2): Page MUST write each key beside its action in the menu it opens

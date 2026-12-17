@@ -157,30 +157,10 @@ export function paneKey(e: { key: string; meta: boolean; ctrl: boolean; shift: b
   return null;
 }
 
-/** A box on the page, in CSS pixels. */
-export interface Box { x: number; y: number; width: number; height: number }
-/** One layer above the board: a modal dialog, or a flyout that keeps the board live. */
-export interface Layer { modal: boolean; box: Box }
-
 /**
- * True when a layer must hide the pane view. The view paints above the page, so a modal dialog always hides it.
- * A flyout hides it only when the two boxes overlap; a flyout clear of the pane keeps the pane in view.
+ * The width the pane takes at the end of the window, which no layer may enter: the dock width while the dock shows, else 0.
+ * The pane view paints above the page, so a layer in this strip would sit under the view; layers stay beside it, and the pane never hides for one.
  * @req FR:reactor/app/pane.layer
- * @req FR:reactor/app/pane.layer.flyout
+ * @req FR:reactor/app/pane.layer.region
  */
-export function paneCovered(pane: Box | null, layers: Layer[]): boolean {
-  for (const l of layers) {
-    if (l.modal) return true;
-    if (!pane || l.box.width <= 0 || l.box.height <= 0) continue;
-    if (l.box.x < pane.x + pane.width && pane.x < l.box.x + l.box.width && l.box.y < pane.y + pane.height && pane.y < l.box.y + l.box.height) return true;
-  }
-  return false;
-}
-
-/** The layers of a page: each dialog, alert dialog, and flyout. A dialog without `aria-modal="true"` is a flyout. */
-export function layersOf(root: ParentNode): Layer[] {
-  return [...root.querySelectorAll('[role=dialog], [role=alertdialog]')].map((el) => {
-    const r = el.getBoundingClientRect();
-    return { modal: el.getAttribute('role') === 'alertdialog' || el.getAttribute('aria-modal') === 'true', box: { x: r.x, y: r.y, width: r.width, height: r.height } };
-  });
-}
+export const paneReserve = (dock: { open: boolean; hidden: boolean; width: number }): number => (dock.open && !dock.hidden ? Math.max(0, Math.round(dock.width)) : 0);

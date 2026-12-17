@@ -88,6 +88,7 @@ describe('flyout', () => {
     window.addEventListener('keydown', page);
     render(<Rig root />);
     await user.click(screen.getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Find' })).toHaveFocus());
     page.mockClear();
     await user.keyboard('{Escape}');
     expect(page.mock.calls.filter(([e]) => (e as KeyboardEvent).key === 'Escape')).toHaveLength(0);

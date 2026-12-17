@@ -235,7 +235,8 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-kbd { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); line-height: 16px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 4px; padding: 0 5px; color: var(--gen-color-text-secondary); }
 .rx-stale { font-size: var(--gen-type-caption1-size); color: var(--gen-color-status-warning-fg); white-space: nowrap; }
 .rx-hr { position: relative; }
-.rx-rfpop { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 240px; max-width: 360px; padding: var(--gen-space-s) var(--gen-space-m); display: grid; gap: var(--gen-space-xs); background: var(--gen-color-surface-2); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); box-shadow: 0 8px 24px color-mix(in srgb, black 30%, transparent); font-size: var(--gen-type-caption1-size); }
+/* The refresh panel opens at the end of the board, never over the pane. @req FR:reactor/app/pane.layer.region */
+.rx-rfpop { position: absolute; top: calc(100% + 4px); right: max(0px, calc(var(--rx-pane-w, 0px) - var(--gen-space-m))); z-index: 20; min-width: 240px; max-width: 360px; padding: var(--gen-space-s) var(--gen-space-m); display: grid; gap: var(--gen-space-xs); background: var(--gen-color-surface-2); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); box-shadow: 0 8px 24px color-mix(in srgb, black 30%, transparent); font-size: var(--gen-type-caption1-size); }
 .rx-rfpop p { margin: 0; }
 .rx-rferr2 { color: var(--gen-color-status-error-fg); }
 .rx-rfnote { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); white-space: nowrap; }

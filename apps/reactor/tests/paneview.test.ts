@@ -33,11 +33,10 @@ const URL1 = 'https://github.com/acme/app/pull/1';
 describe('pane view layer', () => {
   beforeEach(() => { views.length = 0; });
   /**
-   * A layer only hides the view. The view comes back in its place with the same page, so its address, history, and scroll stay.
+   * Settings or Monitoring only hides the view. The view comes back in its place with the same page, so its address, history, and scroll stay.
    * @req FR:reactor/app/pane.layer
-   * @req FR:reactor/app/pane.layer.flyout
    */
-  it('hides the view for a layer and shows the same page again, with no reload', () => {
+  it('hides the view for Settings and shows the same page again, with no reload', () => {
     const p = createPane(win(), () => undefined);
     p.load(URL1);
     const box = { x: 720, y: 40, width: 700, height: 600 };
