@@ -249,3 +249,5 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-val { flex: none; min-width: 3.2em; text-align: end; font-variant-numeric: tabular-nums; }
 .rx-fold { cursor: pointer; }
 .rx-fold .rx-chev2[aria-expanded=true] svg { transform: rotate(90deg); }
+/* The suggestions of a command field scroll, so a long list stays under its field. */
+.rx-cmdlb { max-height: min(320px, 50vh); overflow-y: auto; }

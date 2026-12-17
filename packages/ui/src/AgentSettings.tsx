@@ -16,7 +16,7 @@ const STEP_LABEL: Record<CommandStep, 'sCmdSweep' | 'sCmdReview' | 'sCmdUpdate'>
 const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** A name with spaces around each `/`. @req FR:reactor/board-page/settings.catalyst.align */
 export const spaced = (name: string): string => name.replaceAll(/\s*\/\s*/g, ' / ');
-const SUGGESTS = 40;
+const SUGGESTS = 200;
 
 /** The source headers, in the order they show. */
 const SOURCES: [CommandSource, 'sCmdGroupRepo' | 'sCmdGroupUser' | 'sCmdGroupPlugin' | 'sCmdGroupBuiltIn'][] = [['repo', 'sCmdGroupRepo'], ['user', 'sCmdGroupUser'], ['plugin', 'sCmdGroupPlugin'], ['builtin', 'sCmdGroupBuiltIn']];
@@ -49,7 +49,7 @@ function CommandField({ repo, step, saved, place, tip, groups, onSave }: { repo:
   return (
     <label className="rx-cmdf" title={tip} onBlur={() => onSave(now.current)}>
       <span className="rx-m">{S[STEP_LABEL[step]]}</span>
-      <Combobox freeform size="small" aria-label={`${S[STEP_LABEL[step]]}, ${repo}`} placeholder={place} value={text} selectedOptions={[]}
+      <Combobox freeform size="small" listbox={{ className: 'rx-cmdlb' }} aria-label={`${S[STEP_LABEL[step]]}, ${repo}`} placeholder={place} value={text} selectedOptions={[]}
         onChange={(e) => setText(e.target.value)}
         onOptionSelect={(e, d) => {
           // Fluent picks the highlighted option on Tab; a key other than Enter keeps the typed text.
@@ -366,6 +366,7 @@ export function CatalystCard({ host, cat, loading, names = {}, icons = {}, group
         <span className="rx-grow" role="status" data-behind={behind.length > 0 || undefined}>{summary}</span>
         {all.length > 0 && rest > 0 && <span className="rx-m" aria-hidden>{open ? S.sCatalystHide : t('sCatalystShow', { n: all.length })}</span>}
       </div>
+      {canUpgrade && !can.ok && behind.length > 0 && <p className="rx-m rx-srow rx-vbehind" role="status" data-testid="upgrade-off">{t('sUpgradeOff', { reason: can.reason ?? '' })}</p>}
       {shown.map((r, i) => {
         const g = groups[r.group];
         const head = i === 0 || shown[i - 1]!.group !== r.group;
@@ -385,7 +386,6 @@ export function CatalystCard({ host, cat, loading, names = {}, icons = {}, group
                 ? <Link href={st.pr.url} onClick={(e) => { e.preventDefault(); host!.open(st.pr.url, { external: true }); }}>{S.sInstalledLink}</Link>
                 : <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>)}
             </div>
-            {r.behind && canUpgrade && !can.ok && <p className="rx-m rx-srow rx-catn" role="status">{t('sUpgradeOff', { reason: can.reason ?? '' })}</p>}
             {asking === r.repo && <UpgradeDialog repo={r.name} version={base} onGo={() => void upgrade(r.repo)} onCancel={() => setAsking(null)} />}
             {st?.state === 'busy' && <div className="rx-srow rx-catn" role="status" aria-live="polite"><span className="rx-m">{t('sUpgrading', { repo: r.name })}</span><ProgressBar /></div>}
             {st?.state === 'done' && <p className="rx-m rx-srow rx-catn" role="status">{t('sUpgraded', { repo: r.name })}</p>}
