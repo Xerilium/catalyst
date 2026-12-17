@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView, type PolicyView, type QueueHost } from '../src';
+import { NotifyProvider, NotifyTray } from '../src/notify';
 
 const FILE = '/home/me/.xe/config/reactor.json';
 const START: Record<string, string> = { 'queue.owners': 'acme,beta/lib', 'queue.emoji': 'acme/app=🧊' };
@@ -134,6 +135,26 @@ describe('repos', () => {
     expect(screen.queryByText('hidden from board')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(r.puts.at(-1)).toMatchObject({ 'queue.owners': 'acme,beta/lib', 'queue.exclude-repos': 'acme/web' });
+    expect(await screen.findByText('Undone.')).toBeInTheDocument();
+  });
+  /**
+   * @req FR:reactor/board-page/settings.live.toast
+   * @req FR:reactor/board-page/settings.live.undo
+   */
+  it('puts each change in the Notifications tray, with Undo, and shows no toast of its own', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    localStorage.setItem('reactor.settings.open', JSON.stringify(['acme']));
+    render(<NotifyProvider><NotifyTray place="top" /><SettingsView host={r.h} onDone={done} /></NotifyProvider>);
+    await screen.findByRole('heading', { level: 2, name: 'Settings' });
+    await screen.findAllByRole('region');
+    await user.click(within(rowOf('acme/app')).getByRole('switch', { name: 'Include acme/app' }));
+    const toast = await screen.findByText('Excluded app. 2 PRs left the board.');
+    expect(toast.closest('.rx-ntoast')).not.toBeNull();
+    expect(document.querySelector('.rx-set .rx-toast')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Notifications/ })).toHaveAccessibleName(/1 unread/);
+    await user.click(within(toast.closest('.rx-ntoast') as HTMLElement).getByRole('button', { name: 'Undo' }));
+    expect(r.puts.at(-1)).toMatchObject({ 'queue.owners': 'acme,beta/lib' });
     expect(await screen.findByText('Undone.')).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/settings.live.toast

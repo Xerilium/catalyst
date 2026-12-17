@@ -604,8 +604,8 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits
 - **FR:settings.live** (P1): Page MUST apply each change to the board with no restart
   > - @req FR:reactor/queue-feed/edit.live
-  - **FR:settings.live.toast** (P2): Page MUST state the effect of each change in a status line for 8 seconds
-  - **FR:settings.live.undo** (P2): Page MUST restore the whole earlier policy when the owner picks Undo in that line
+  - **FR:settings.live.toast** (P2): Page MUST state the effect of each change as a notice in the Notifications tray (`FR:notify`), or in a status line for 8 seconds where the page has no tray
+  - **FR:settings.live.undo** (P2): Page MUST restore the whole earlier policy when the owner picks Undo on that notice or in that line
 - ~~**FR:settings.path**~~: [deprecated: FR:settings.about] Page MUST show the path of the policy file it writes
 - **FR:settings.about** (P2): Page MUST end with an About block with no section label: a dark navy hero card with a cyan-to-violet gradient border and rounded corners, holding the lockup (the logo at the left of `CATALYST` over `Reactor`, with the logo top level with the top of the `CATALYST` letters and the logo bottom level with the baseline of `Reactor`, and the Catalyst version as `v1.4.0` in monospace on that baseline without wrapping), the headline `Development in perpetual motion.`, the line `Autonomous engineering orchestration across your entire repository ecosystem.`, and `© {year} Xerilium LLC`; the About block holds no links, which live in the native Help menu, and names no file
   - ~~**FR:settings.about.mark**~~: [deprecated: FR:settings.about.logo] Page MUST draw the mark as an SVG of braces around an atom with an orbit ring, filled with a cyan-to-violet gradient, not as an emoji
