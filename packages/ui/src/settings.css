@@ -202,6 +202,14 @@
 .rx-vst[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
 .rx-cath [data-behind] { color: var(--gen-color-text-primary); }
 .rx-cath .rx-chev2:disabled { opacity: .4; cursor: default; }
+/* A collection header in the versions list, then a note under a row (progress, done, or why Upgrade is off). */
+.rx-catg { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-catn { gap: var(--gen-space-s); min-height: 0; padding-top: 0; padding-bottom: var(--gen-space-s); padding-inline-start: calc(var(--gen-space-m) + 28px + var(--gen-space-s)); }
+.rx-srow + .rx-catn::before { display: none; }
+.rx-catn .fui-ProgressBar { flex: 1 1 auto; }
+/* The label choice of the install dialog: the hint lines up with the checkbox text. */
+.rx-lblh { margin: 0; padding-inline-start: 32px; }
+.rx-lblf { margin: var(--gen-space-xs) 0 0; }
 
 /* Monitoring: the meters, the table of runs, and the governor log. @req FR:reactor/sweep-driver/monitor.page */
 .rx-monc { max-width: 880px; }

@@ -14,7 +14,7 @@ import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
 import { SweepCard } from './SweepCard';
 import { ReactorMark, Ribbons } from './mark';
-import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseEmoji, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
+import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, commandRepos, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseEmoji, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { detectPlatform } from './platform';
 import { S, prs, t } from './strings';
 import { readTheme, saveTheme, type Theme } from './theme';
@@ -56,6 +56,7 @@ export function SettingsView({ host, driver, onDone, search = '', layout = 'laye
   const [error, setError] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);
   const [read, setRead] = useState<{ repo: string }[]>([]);
+  const [known, setKnown] = useState<{ repo: string; collection?: string }[]>([]);
   const [user, setUser] = useState('');
   const [open, setOpen] = useState<Record<string, number>>({});
   const [opened, setOpened] = useState<string[]>(readOpen);
@@ -70,7 +71,7 @@ export function SettingsView({ host, driver, onDone, search = '', layout = 'laye
   done.current = onDone;
 
   const readQueue = useCallback(() => {
-    host.queue().then((l) => { setRead(withRowRepos(l)); setUser(l.user ?? ''); setOpen(l.rows.reduce<Record<string, number>>((m, r) => { m[r.repo] = (m[r.repo] ?? 0) + 1; return m; }, {})); }).catch(() => undefined);
+    host.queue().then((l) => { setRead(withRowRepos(l)); setKnown(l.repos ?? []); setUser(l.user ?? ''); setOpen(l.rows.reduce<Record<string, number>>((m, r) => { m[r.repo] = (m[r.repo] ?? 0) + 1; return m; }, {})); }).catch(() => undefined);
   }, [host]);
   useEffect(() => {
     host.policy?.().then(setView).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
@@ -169,9 +170,9 @@ export function SettingsView({ host, driver, onDone, search = '', layout = 'laye
             )}
             <Label>{S.sSweep}</Label>
             <SweepCard host={host} driver={driver} values={view.values} save={save}>
-              <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={blocks.flatMap((b) => b.repos.filter((l) => l.included).map((l) => l.repo))} />
+              <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={commandRepos(view.values, known)} file={view.file} />
             </SweepCard>
-            {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} names={names} icons={icons} /></>}
+            {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard host={host} cat={cat} loading={!catDone} names={names} icons={icons} groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} /></>}
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
           </>

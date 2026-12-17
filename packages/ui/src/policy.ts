@@ -338,3 +338,13 @@ export function isRead(v: Values, repo: string): boolean {
   const owners = csv(v['queue.owners']);
   return owners.some((o) => entryMatches(o, repo)) && !has(csv(v['queue.exclude-repos']), repo);
 }
+
+/**
+ * The repos that get a row in Commands for other repos: the repos the policy names in a collection (the board's known repos), that the board reads and does not exclude or ignore.
+ * A repo that only a row brings in, such as a fork under an owner entry, has none.
+ * @req FR:reactor/board-page/settings.commands.repos
+ */
+export function commandRepos(v: Values, known: { repo: string; collection?: string }[]): string[] {
+  const ignored = csv(v['queue.ignore']);
+  return [...new Set(known.filter((k) => !!k.collection && isRead(v, k.repo) && !has(ignored, k.repo)).map((k) => k.repo))];
+}
