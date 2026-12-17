@@ -438,7 +438,8 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.@view.done** (P1): Page MUST close Settings with a Done button, `Esc`, or `Cmd+,` or `Ctrl+,`, and show the board and the pane as they were
   - **FR:settings.@view.single** (P1): Page MUST show every setting on one scrolling page, with no tabs, no pages, and no setting outside the app
   - **FR:settings.@view.bar** (P2): Page MUST keep the top bar and the rail while Settings shows, with a Back button and the title `Settings` in the top bar, and the search box filtering the repos and collections
-  - **FR:settings.account** (P1): Page MUST show an Account card first in Settings, with the signed-in avatar and login, the source of the sign-in as `GITHUB_TOKEN`, `GitHub CLI`, or `Reactor sign-in`, the order in which sources are tried, a token source selector, and the actions Refresh, Sign in as a different account, and Sign out
+  - **FR:settings.account** (P1): Page MUST show the Account first in Settings as one container in one row: the signed-in avatar, the login over a one-line source of the sign-in (`GITHUB_TOKEN`, `GitHub CLI`, or `Reactor sign-in`), and the actions Switch account and Sign out, with no box inside the container
+    - **FR:settings.account.source** (P2): Page MUST keep the order in which sources are tried and the token source selector behind a quiet Token source disclosure, closed by default
     - **FR:settings.account.signout** (P2): Sign out MUST clear the sign-in the pane holds, and MUST say when the token comes from `GITHUB_TOKEN` or the GitHub CLI so the owner can end it there
 - ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
 - ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
@@ -453,7 +454,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     > - @req FR:reactor/queue/policy.projects.default
   - **FR:settings.structure.collapse** (P2): Page MUST show every collection collapsed with the emoji of its repos, expand a match of the search, and keep the open state
     - **FR:settings.structure.row** (P2): Page MUST open or close a collection on a click anywhere in its header row, and close its Includes editor when the collection closes
-    - **FR:settings.structure.strip** (P3): Page MUST show the repo icons of a collection as an overlapping stack (-4px overlap, 6px ring in the surface color), right-aligned on the collection row before the switch
+    - **FR:settings.structure.strip** (P3): Page MUST show the repo icons of a collection as an overlapping stack of bare icons (-4px overlap, no container, tile, or ring), right-aligned on the collection row before the switch
   - **FR:settings.structure.icon** (P2): Page MUST let the owner set a collection icon, kept in `queue.collection-icons`
   - **FR:settings.structure.show** (P2): Page MUST show a Show on board switch on each collection that sets all its repos, with a mixed state
   - **FR:settings.structure.order** (P3): Page MAY order the collections with move up and move down
@@ -507,28 +508,32 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
   - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
-- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of System, Light, and Dark as a segmented control with a label and a tip each, where the selected segment has a filled accent background, on-accent text, and a check icon, and the others are transparent and neutral; it sets the system theme of the window
+- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
+  - **FR:settings.appearance.contrast** (P2): Page MUST fill the selected segment with a brand shade darker than the page in dark mode, with text at WCAG AA contrast (4.5:1) in light and dark
   - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits
 - **FR:settings.live** (P1): Page MUST apply each change to the board with no restart
   > - @req FR:reactor/queue-feed/edit.live
   - **FR:settings.live.toast** (P2): Page MUST state the effect of each change in a status line for 8 seconds
   - **FR:settings.live.undo** (P2): Page MUST restore the whole earlier policy when the owner picks Undo in that line
 - ~~**FR:settings.path**~~: [deprecated: FR:settings.about] Page MUST show the path of the policy file it writes
-- **FR:settings.about** (P2): Page MUST end with an About block with no section label: a dark navy hero card with a cyan-to-violet gradient border and rounded corners, holding the lockup (the logo at the left of `CATALYST` over `Reactor`, with the logo top level with the top of `CATALYST` and the logo bottom level with the baseline of `Reactor`, and the Catalyst version as `v1.4.0` in monospace on that baseline without wrapping), the headline `Development in perpetual motion.`, the line `Autonomous engineering orchestration across your entire repository ecosystem.`, and `© {year} Xerilium LLC`; the About block holds no links, which live in the native Help menu, and names no file
+- **FR:settings.about** (P2): Page MUST end with an About block with no section label: a dark navy hero card with a cyan-to-violet gradient border and rounded corners, holding the lockup (the logo at the left of `CATALYST` over `Reactor`, with the logo top level with the top of the `CATALYST` letters and the logo bottom level with the baseline of `Reactor`, and the Catalyst version as `v1.4.0` in monospace on that baseline without wrapping), the headline `Development in perpetual motion.`, the line `Autonomous engineering orchestration across your entire repository ecosystem.`, and `© {year} Xerilium LLC`; the About block holds no links, which live in the native Help menu, and names no file
   - ~~**FR:settings.about.mark**~~: [deprecated: FR:settings.about.logo] Page MUST draw the mark as an SVG of braces around an atom with an orbit ring, filled with a cyan-to-violet gradient, not as an emoji
-  - **FR:settings.about.logo** (P2): Page MUST draw the logo as a custom SVG: geometric braces (a rounded 2.5px stroke with a pointed mid-notch) around an atom of a nucleus and three ellipses, with no orbit ring, in fixed brand colors that never read `currentColor`, so it looks the same in light and dark
+  - **FR:settings.about.logo** (P2): Page MUST draw the logo as a custom SVG: geometric braces (a rounded 2.5px stroke with a pointed mid-notch) around an atom of a nucleus and three ellipses, with no orbit ring, with a linear gradient of Genesis brand tokens from the light-mode ramp, fixed in both themes, that never reads `currentColor`, so it looks the same in light and dark; the braces have rounded corners and a cusp marked by one Genesis accent dot
   - ~~**FR:settings.about.glow**~~: [deprecated: FR:settings.about.ribbons] Page MUST draw the brand ribbons as generated SVG, no raster: three to four flowing cubic-bezier bands, each a linear gradient from transparent to a brand color to transparent, multiplied in light mode and screened in dark mode
   - **FR:settings.about.ribbons** (P2): Page MUST draw the brand ribbons on one canvas behind the About text
     - **FR:settings.about.ribbons.code** (P2): Page MUST generate the ribbons in code, with no raster image
     - **FR:settings.about.ribbons.silk** (P2): Page MUST shade each ribbon as a translucent twisting surface that is brightest where it turns edge-on to the viewer
     - **FR:settings.about.ribbons.blend** (P2): Page MUST add the light of overlapping ribbons on the dark card, and multiply their color into the light card
-    - **FR:settings.about.ribbons.clear** (P2): Page MUST fade each ribbon out before the left text column
+    - ~~**FR:settings.about.ribbons.clear**~~: [deprecated: FR:settings.about.ribbons.span] Page MUST fade each ribbon out before the left text column
+  - **FR:settings.about.ribbons.span** (P2): Page MUST run each ribbon across the whole width of the card, from its left edge to its right edge, fading only at the two ends
+  - **FR:settings.about.ribbons.count** (P2): Page MUST draw two ribbons in each of the two groups
     - **FR:settings.about.ribbons.motion** (P3): Page MUST move the ribbons in a slow continuous flow, at no more than 30 frames a second
     - **FR:settings.about.ribbons.pause** (P2): Page MUST stop drawing while the About block is off screen or the tab is hidden
     - **FR:settings.about.ribbons.still** (P2): Page MUST show one still frame, with no motion, when the owner prefers reduced motion
     - **FR:settings.about.ribbons.none** (P3): Page MUST leave the card with no ribbons when the browser has no WebGL
   - **FR:settings.about.version** (P2): Page MUST show the app version in monospace to the right of `Reactor`, on the same baseline
-  - **FR:settings.about.scale** (P2): Page MUST fill the content width with the card at the aspect of the brand mockup, and size its type, logo, spacing, and glow in container-relative units so it matches the mockup at any width
+  - **FR:settings.about.tone** (P2): Page MUST show the headline, the line, and the copyright in a semi-transparent text color, with the app name at full strength, and keep the gap between `Reactor` and the headline, and between the line and the copyright, small and equal to one step
+  - **FR:settings.about.scale** (P2): Page MUST fill the content width with a card as tall as its content plus even padding, and size its type, logo, spacing, and glow in container-relative units so it matches the mockup at any width
   - **FR:settings.about.align** (P2): Page MUST left-align all About text on one shared left edge: the lockup text, headline, line, and copyright all start at the left edge of the `CATALYST` and `Reactor` text, right of the logo; no About text is centered or right-aligned
   - ~~**FR:settings.about.links**~~: [deprecated: FR:settings.about] Page MUST show quiet links to GitHub, the docs, and Report an issue below the card, not inside it; the links live in the native Help menu
   - ~~**FR:settings.about.theme**~~: [deprecated: FR:settings.about.themed] Page MUST keep the About card dark in both themes

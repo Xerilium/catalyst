@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Ribbons } from '../src/mark';
-import { CLEAR_X, FRAME_MS, MAX_GAIN, RIBBONS, STRIDE, startRibbons, strip } from '../src/ribbons';
+import { FRAME_MS, MAX_GAIN, RIBBONS, STRIDE, startRibbons, strip } from '../src/ribbons';
 
 const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/about.css'), 'utf8') as string;
 const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/ribbons.ts'), 'utf8') as string;
@@ -75,12 +75,24 @@ describe('ribbon shape', () => {
     expect(src).toMatch(/float fill *=/);
     expect(src).toMatch(/float strands *=/);
   });
-  /** @req FR:reactor/board-page/settings.about.ribbons.clear */
-  it('fades every ribbon out before the left text column, at any time', () => {
-    for (const t of TIMES) RIBBONS.forEach((_, i) => {
-      for (const p of verts(i, t)) if ((p.x + 1) / 2 < CLEAR_X) expect(p.alpha, `ribbon ${i} at ${t}s`).toBe(0);
+  /** @req FR:reactor/board-page/settings.about.ribbons.span */
+  it('runs every ribbon across the whole card, from the left edge to the right edge, at any time', () => {
+    for (const t of TIMES) RIBBONS.forEach((r, i) => {
+      const v = verts(i, t), xs = v.map((p) => (p.x + 1) / 2);
+      expect(Math.min(...xs), `ribbon ${i} left at ${t}s`).toBeLessThanOrEqual(0);
+      expect(Math.max(...xs), `ribbon ${i} right at ${t}s`).toBeGreaterThanOrEqual(1);
+      const lit = v.filter((p) => p.alpha > 0.5 * r.power).map((p) => (p.x + 1) / 2);
+      expect(Math.min(...lit), `ribbon ${i} lit left at ${t}s`).toBeLessThan(0.2);
+      expect(Math.max(...lit), `ribbon ${i} lit right at ${t}s`).toBeGreaterThan(0.8);
+      expect(v[0]!.alpha).toBe(0);
+      expect(v.at(-1)!.alpha).toBe(0);
     });
-    expect(CLEAR_X).toBeGreaterThanOrEqual(0.26);
+    expect(src).not.toMatch(/CLEAR_X/);
+  });
+  /** @req FR:reactor/board-page/settings.about.ribbons.count */
+  it('draws two ribbons in each of the two groups', () => {
+    expect(RIBBONS).toHaveLength(4);
+    expect([0, 1].map((g) => RIBBONS.filter((r) => r.group === g).length)).toEqual([2, 2]);
   });
   /** @req FR:reactor/board-page/settings.about.ribbons.motion */
   it('moves with time, slowly', () => {

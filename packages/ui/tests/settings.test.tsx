@@ -492,13 +492,43 @@ describe('first run and sources', () => {
     const command = vi.fn();
     await show(rig(START, { account, pane: { command, onState: () => () => undefined } } as never));
     const card = screen.getByRole('region', { name: 'Account' });
-    expect(await within(card).findByText('GitHub CLI', { selector: '.rx-via' })).toBeInTheDocument();
+    expect(await within(card).findByText('Signed in via GitHub CLI')).toBeInTheDocument();
+    expect(within(card).queryByRole('combobox')).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'Token source' }));
     expect(card).toHaveTextContent('Tried in this order: GITHUB_TOKEN, GitHub CLI');
     expect(within(card).getByRole('option', { name: 'GITHUB_TOKEN' })).toBeDisabled();
     await user.selectOptions(within(card).getByRole('combobox'), 'gh');
     expect(account).toHaveBeenLastCalledWith('gh');
     await user.click(within(card).getByRole('button', { name: 'Sign out' }));
     expect(command).toHaveBeenCalledWith({ type: 'clear' });
+    await user.click(within(card).getByRole('button', { name: 'Switch account' }));
+    expect(command).toHaveBeenCalledWith({ type: 'signin' });
+  });
+  /** @req FR:reactor/board-page/settings.account */
+  it('is one container in one row of avatar, login over source, and actions, with no box inside it', async () => {
+    const view = { source: 'gh' as const, picked: 'auto' as const, order: ['gh'] as 'gh'[], sources: [{ id: 'gh' as const, label: 'GitHub CLI', has: true }] };
+    await show(rig(START, { account: async () => view, pane: { command: vi.fn(), onState: () => () => undefined } } as never));
+    const card = screen.getByRole('region', { name: 'Account' });
+    await within(card).findByText('Signed in via GitHub CLI');
+    expect(card.querySelectorAll('.rx-card, .rx-via, section, fieldset').length).toBe(0);
+    const row = card.querySelector('.rx-acrow')!;
+    expect([...row.children].map((c) => c.className)).toEqual(['rx-av', 'rx-aid', 'rx-aact']);
+    expect(within(row as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['Switch account', 'Sign out']);
+    expect(within(card).queryByRole('button', { name: 'Check sign-in' })).toBeNull();
+  });
+  /** @req FR:reactor/board-page/settings.account.source */
+  it('keeps the token source behind a Token source disclosure that starts closed', async () => {
+    const user = userEvent.setup();
+    const view = { source: 'gh' as const, picked: 'auto' as const, order: ['gh'] as 'gh'[], sources: [{ id: 'gh' as const, label: 'GitHub CLI', has: true }] };
+    await show(rig(START, { account: async () => view } as never));
+    const card = screen.getByRole('region', { name: 'Account' });
+    const more = await within(card).findByRole('button', { name: 'Token source' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card).getByRole('combobox')).toBeInTheDocument();
+    await user.click(more);
+    expect(within(card).queryByRole('combobox')).toBeNull();
   });
   /**
    * @req FR:reactor/board-page/settings.includes.add
@@ -542,16 +572,17 @@ describe('first run and sources', () => {
 
 describe('appearance', () => {
   /** @req FR:reactor/board-page/settings.appearance */
-  it('picks System, Light, or Dark in a segmented control, checks the selected one, keeps it in the window storage, and tells the shell', async () => {
+  it('picks System, Light, or Dark in a segmented control, keeps the icon of the selected one, keeps it in the window storage, and tells the shell', async () => {
     const user = userEvent.setup();
     const setTheme = vi.fn();
     await show(rig(START, { setTheme }));
     const group = screen.getByRole('group', { name: 'Theme' });
-    expect(within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Match system', 'Light', 'Dark']);
-    expect(within(group).getAllByRole('button').every((b) => b.querySelector('svg'))).toBe(true);
-    expect(within(group).getByRole('button', { name: 'Match system' }).querySelector('svg')).not.toBeNull();
-    expect(within(group).getByRole('button', { name: 'Match system' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['System', 'Light', 'Dark']);
+    const icons = () => within(group).getAllByRole('button').map((b) => b.querySelector('svg')?.parentElement?.getAttribute('data-icon'));
+    expect(icons()).toEqual(['system', 'light', 'dark']);
+    expect(within(group).getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(within(group).getByRole('button', { name: 'Dark' }));
+    expect(icons()).toEqual(['system', 'light', 'dark']);
     expect(setTheme).toHaveBeenCalledWith('dark');
     expect(localStorage.getItem('reactor.theme')).toBe('dark');
     expect(within(group).getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true');
@@ -614,7 +645,8 @@ describe('layout of the Settings rows', () => {
     const strip = screen.getByRole('region', { name: 'acme' }).querySelector('.rx-ph .rx-strip')!;
     expect(strip.querySelectorAll('svg, span').length).toBeGreaterThan(1);
     expect(css).toMatch(/\.rx-strip \{[^}]*justify-content: flex-end/);
-    expect(css).toMatch(/\.rx-sc1 \{[^}]*margin-inline-start: -4px[^}]*box-shadow: 0 0 0 3px var\(--gen-color-surface-1\)/);
+    expect(css).toMatch(/\.rx-sc1 \{[^}]*margin-inline-start: -4px/);
+    expect(css.match(/\.rx-sc1 \{[^}]*\}/)![0]).not.toMatch(/background|box-shadow|border/);
   });
   /** @req FR:reactor/board-page/settings.align */
   it('gives the switch and the menu of collection rows and repo rows the same right-hand columns', () => {
@@ -623,8 +655,19 @@ describe('layout of the Settings rows', () => {
     expect(css).toMatch(/\.rx-tri \{[^}]*width: 40px/);
   });
   /** @req FR:reactor/board-page/settings.appearance */
-  it('fills the selected theme segment with the accent and the on-accent text', () => {
-    expect(css).toMatch(/\.rx-segb\[aria-pressed=true\] \{ background: var\(--gen-color-brand-50\); color: var\(--gen-color-text-on-brand\)/);
+  it('fills the selected theme segment with a brand shade, on-brand text, and a brand outline', () => {
+    expect(css).toMatch(/\.rx-segb\[aria-pressed=true\] \{[^}]*background: var\(--rx-seg-fill\)[^}]*color: var\(--gen-color-text-on-brand\)[^}]*box-shadow: inset 0 0 0 1px/);
+  });
+  /** @req FR:reactor/board-page/settings.appearance.contrast */
+  it('gives the selected segment AA contrast with white text, in light and dark, from Genesis brand values', () => {
+    const lum = (hex: string) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!; };
+    const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+    const ramp = { 'brand-70': '#6f4bb2', 'brand-110': '#5c32a6' };
+    expect(css).toMatch(/--rx-seg-fill: var\(--gen-color-brand-70\)/);
+    expect(css).toMatch(/\[data-gen-mode=dark\][^{]*\{[^}]*--rx-seg-fill: var\(--gen-color-brand-110\)/);
+    for (const c of Object.values(ramp)) expect(ratio(c, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    // Genesis resolves brand-110 to the darker shade in dark mode, and brand-70 to the same shade in light.
+    expect(lum(ramp['brand-110'])).toBeLessThan(lum('#9a81ca'));
   });
 });
 
@@ -660,6 +703,10 @@ describe('about', () => {
     expect(lockup.firstElementChild!.tagName.toLowerCase()).toBe('svg');
     expect(lockup.querySelectorAll('svg ellipse')).toHaveLength(3);
     expect(lockup.querySelector('svg linearGradient')).not.toBeNull();
+    expect(lockup.querySelectorAll('svg linearGradient stop')).toHaveLength(2);
+    for (const stop of lockup.querySelectorAll('svg linearGradient stop')) expect(stop.getAttribute('style')).toMatch(/var\(--gen-color-brand-\d+\)/);
+    expect(lockup.querySelector('svg')!.outerHTML).not.toMatch(/#[0-9a-fA-F]{6}/);
+    expect(lockup.querySelector('svg')).toHaveAttribute('data-gen-mode', 'light');
     expect([...lockup.querySelectorAll('.rx-asuite, .rx-aname')].map((e) => e.textContent)).toEqual(['Catalyst', 'Reactor']);
     expect(card().querySelectorAll('.rx-acard > canvas[data-ribbons]')).toHaveLength(1);
     expect(card().querySelector('img')).toBeNull();
@@ -682,6 +729,21 @@ describe('about', () => {
     expect(rules('.rx-arow')).toMatch(/align-items: *baseline/);
     expect(c.querySelector('.rx-acard')).not.toHaveTextContent(/json|policy/i);
       });
+  /** @req FR:reactor/board-page/settings.about.tone */
+  it('shows the headline, the line, and the copyright semi-transparent, the name at full strength, with small gaps', () => {
+    for (const c of ['.rx-ahead', '.rx-atag', '.rx-acopy']) expect(rules(c), c).toMatch(/opacity: *\.\d+/);
+    for (const c of ['.rx-aname', '.rx-asuite']) expect(rules(c), c).not.toMatch(/opacity/);
+    expect(rules('.rx-ahead')).toMatch(/margin: *[1-2](\.\d+)?cqw 0 0 var\(--rx-tx\)/);
+    expect(rules('.rx-acopy')).toMatch(/margin: *[1-2](\.\d+)?cqw 0 0 var\(--rx-tx\)/);
+    expect(rules('.rx-acopy')).not.toMatch(/margin: *auto/);
+  });
+  /** @req FR:reactor/board-page/settings.about.align */
+  it('trims the lockup text to the CATALYST cap line and the Reactor baseline, and stretches the logo between them', () => {
+    expect(rules('.rx-asuite')).toMatch(/text-box: *trim-both cap alphabetic|text-box-trim: *trim-start/);
+    expect(rules('.rx-aname')).toMatch(/text-box: *trim-both cap alphabetic|text-box-trim: *trim-end/);
+    expect(rules('.rx-lockup')).toMatch(/align-items: *stretch/);
+    expect(rules('.rx-mark')).toMatch(/height: *100%/);
+  });
   it('shows no version when the shell has none', async () => {
     await show();
     expect(screen.queryByText(/^v\d/)).toBeNull();
@@ -695,7 +757,7 @@ describe('about', () => {
   /** @req FR:reactor/board-page/settings.about.scale */
   it('fills the width at the mockup aspect and sizes everything in container units', () => {
     expect(rules('.rx-about')).toMatch(/container-type: *inline-size/);
-    expect(rules('.rx-acard')).toMatch(/aspect-ratio: *1776 *\/ *732/);
+    expect(rules('.rx-acard')).not.toMatch(/aspect-ratio/);
     for (const c of ['.rx-aname', '.rx-ahead', '.rx-atag', '.rx-acopy', '.rx-asuite', '.rx-aver', '.rx-mark']) expect(rules(c), c).toMatch(/\dcqw/);
     expect(rules('.rx-aname')).not.toMatch(/\dpx/);
   });

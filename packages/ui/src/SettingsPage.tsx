@@ -4,7 +4,7 @@
  * and every change reaches the board through the policy file.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Desktop16Regular, Dismiss16Regular, ErrorCircle16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, Checkmark16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
+import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Desktop16Regular, Dismiss16Regular, ErrorCircle16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { PolicyView, QueueHost } from './host';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
@@ -158,16 +158,17 @@ function Label({ children, aside }: { children: string; aside?: React.ReactNode 
 }
 
 /**
- * The Theme choice: a segmented control; the selected segment is filled with the accent and shows a check.
+ * The Theme choice: a segmented control; the selected segment keeps its icon and shows a brand fill and outline.
  * @req FR:reactor/board-page/settings.appearance
+ * @req FR:reactor/board-page/settings.appearance.contrast
  */
 function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => void }) {
-  const items = [['system', S.sThemeSystem, <Desktop16Regular key="s" />], ['light', S.sThemeLight, <WeatherSunny16Regular key="l" />], ['dark', S.sThemeDark, <WeatherMoon16Regular key="d" />]] as const;
+  const items = [['system', S.sThemeSystem, <Desktop16Regular />], ['light', S.sThemeLight, <WeatherSunny16Regular />], ['dark', S.sThemeDark, <WeatherMoon16Regular />]] as const;
   return (
     <div className="rx-segc" role="group" aria-label={S.sTheme}>
       {items.map(([m, label, icon]) => (
         <button key={m} type="button" className="rx-segb" aria-pressed={theme === m} aria-label={label} title={label} onClick={() => onPick(m)}>
-          {theme === m ? <Checkmark16Regular aria-hidden /> : icon}<span>{label}</span>
+          <span className="rx-segi" data-icon={m} aria-hidden>{icon}</span><span>{label}</span>
         </button>
       ))}
     </div>
@@ -183,6 +184,7 @@ function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => vo
  * @req FR:reactor/board-page/settings.about.scale
  * @req FR:reactor/board-page/settings.about.align
  * @req FR:reactor/board-page/settings.about.themed
+ * @req FR:reactor/board-page/settings.about.tone
  */
 function About({ host }: { host: SettingsHost }) {
   return (

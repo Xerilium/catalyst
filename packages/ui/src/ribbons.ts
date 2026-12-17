@@ -7,6 +7,8 @@
 
 /** One ribbon. Points are fractions of the card (x right, y down); lengths are fractions of the card height. */
 export interface Ribbon {
+  /** The group: 0 is the bottom sweep, 1 the top sweep. */
+  group: 0 | 1;
   from: [number, number];
   to: [number, number];
   /** Sideways arc of the centerline. */
@@ -32,8 +34,6 @@ export const STRIDE = 10;
 const STEPS = 96;
 /** The limit of the edge-on brightness gain. */
 export const MAX_GAIN = 7;
-/** No ribbon shows left of this fraction of the card width. */
-export const CLEAR_X = 0.27;
 /** The shortest time between two frames: 30 frames a second. */
 export const FRAME_MS = 1000 / 30;
 /** The time of the still frame. */
@@ -43,15 +43,12 @@ const PERSPECTIVE = 0.9;
 const GLOW = 0.07;
 const TAU = Math.PI * 2;
 
-/** Two groups, each a fan of veils that cross at one knot: the bottom sweep, and the top right corner. */
+/** Two groups of two veils each, which cross at one knot: the bottom sweep, and the top sweep. Every ribbon runs past both edges of the card. */
 export const RIBBONS: Ribbon[] = [
-  { from: [0.20, 0.95], to: [1.08, 0.70], bend: 0.03, waves: [[0.05, 1.15, 0.1, 0.034], [0.016, 2.6, 0.4, -0.054]], width: 0.150, knot: 0.42, turns: 1.05, hue: -0.06, seed: 0.13, power: 1.0 },
-  { from: [0.26, 1.04], to: [1.08, 0.88], bend: -0.06, waves: [[0.06, 1, 0.62, 0.027], [0.014, 2.2, 0.15, 0.046]], width: 0.125, knot: 0.37, turns: 0.85, hue: 0.02, seed: 0.47, power: 0.85 },
-  { from: [0.34, 0.80], to: [1.08, 0.96], bend: 0.07, waves: [[0.045, 1.3, 0.35, -0.03], [0.012, 3, 0.7, 0.05]], width: 0.105, knot: 0.30, turns: 1.25, hue: 0.06, seed: 0.71, power: 0.7 },
-  { from: [0.62, 1.04], to: [1.10, 0.50], bend: 0.06, waves: [[0.04, 0.9, 0.8, 0.024]], width: 0.170, knot: 0.86, turns: 0.60, hue: 0.16, seed: 0.29, power: 0.55 },
-  { from: [0.60, 0.25], to: [1.08, 0.06], bend: 0.06, waves: [[0.03, 1.1, 0.25, 0.037], [0.01, 2.4, 0.55, -0.059]], width: 0.085, knot: 0.42, turns: 0.95, hue: 0.0, seed: 0.83, power: 0.9 },
-  { from: [0.64, 0.17], to: [1.10, 0.30], bend: -0.04, waves: [[0.028, 1, 0.7, -0.029]], width: 0.070, knot: 0.36, turns: 1.10, hue: 0.08, seed: 0.59, power: 0.7 },
-  { from: [0.74, 0.33], to: [1.06, -0.08], bend: 0.05, waves: [[0.022, 0.9, 0.05, 0.026]], width: 0.110, knot: 0.22, turns: 0.70, hue: 0.14, seed: 0.37, power: 0.5 },
+  { group: 0, from: [-0.08, 0.93], to: [1.08, 0.70], bend: 0.03, waves: [[0.05, 1.15, 0.1, 0.034], [0.016, 2.6, 0.4, -0.054]], width: 0.150, knot: 0.42, turns: 1.05, hue: -0.06, seed: 0.13, power: 1.0 },
+  { group: 0, from: [-0.08, 1.05], to: [1.08, 0.86], bend: -0.06, waves: [[0.06, 1, 0.62, 0.027], [0.014, 2.2, 0.15, 0.046]], width: 0.125, knot: 0.57, turns: 0.85, hue: 0.06, seed: 0.47, power: 0.85 },
+  { group: 1, from: [-0.08, 0.22], to: [1.08, 0.05], bend: 0.06, waves: [[0.03, 1.1, 0.25, 0.037], [0.01, 2.4, 0.55, -0.059]], width: 0.085, knot: 0.62, turns: 0.95, hue: 0.0, seed: 0.83, power: 0.9 },
+  { group: 1, from: [-0.08, 0.06], to: [1.08, 0.26], bend: -0.04, waves: [[0.028, 1, 0.7, -0.029]], width: 0.070, knot: 0.46, turns: 1.10, hue: 0.12, seed: 0.59, power: 0.7 },
 ];
 
 const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -60,7 +57,7 @@ const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math
  * The vertices of one ribbon at time `t` (seconds), as a triangle strip in clip space.
  * `aspect` is the card width over its height; `px` is the card height in device pixels.
  * @req FR:reactor/board-page/settings.about.ribbons.silk
- * @req FR:reactor/board-page/settings.about.ribbons.clear
+ * @req FR:reactor/board-page/settings.about.ribbons.span
  * @req FR:reactor/board-page/settings.about.ribbons.motion
  */
 export function strip(r: Ribbon, t: number, aspect: number, px: number, out = new Float32Array((STEPS + 1) * 2 * STRIDE), spread = 0): Float32Array {
@@ -87,14 +84,14 @@ export function strip(r: Ribbon, t: number, aspect: number, px: number, out = ne
     const facing = Math.max(-1, Math.min(1, (w * cos) / (minHalf * 4)));
     const near = Math.exp(-(((u - knot) / 0.13) ** 2));
     const gain = spread ? near : Math.min(MAX_GAIN, w / thin), half = thin + spread * Math.sin(Math.PI * u);
-    // The ends fade out, and so does all that is left of the clear line.
+    // The two ends fade out; they lie past the card edges, so the ribbon shows across the whole card.
     const alpha = r.power * smooth(0, 0.16, u) * smooth(1, 0.9, u);
     for (let e = 0; e < 2; e++) {
       const v = e ? 1 : -1, depth = 1 + v * w * sin * PERSPECTIVE;
       const ex = x + px_ * half * v * depth, ey = y + py_ * half * v * depth;
       const o = (i * 2 + e) * STRIDE, xf = ex / aspect;
       out[o] = xf * 2 - 1; out[o + 1] = 1 - ey * 2; out[o + 2] = u; out[o + 3] = v;
-      out[o + 4] = gain; out[o + 5] = alpha * smooth(CLEAR_X, CLEAR_X + 0.09, Math.min(xf, x / aspect));
+      out[o + 4] = gain; out[o + 5] = alpha;
       out[o + 6] = r.hue; out[o + 7] = r.seed; out[o + 8] = half * px; out[o + 9] = facing;
     }
   }
