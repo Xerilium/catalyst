@@ -858,15 +858,16 @@ describe('Playbook Orchestration', () => {
     });
 
     // @req FR:workflow-context/auq.unavailable
-    // @req FR:workflow-context/auq.unavailable.stop
-    // @req FR:workflow-context/auq.unavailable.stop.options
+    // @req FR:workflow-context/auq.unavailable.continue
+    // @req FR:workflow-context/auq.unavailable.record
+    // @req FR:workflow-context/auq.unavailable.pr
     // @req FR:workflow-context/auq.unavailable.no-workaround
-    it('AUQ action should stop with a clear message when the agent cannot ask', async () => {
+    it('AUQ action should fall back to checkpoint-review when the agent cannot ask', async () => {
       const content = await readFile(join(ACTIONS_DIR, 'auq.md'), 'utf-8');
       expect(content).toMatch(/AskUserQuestion[^\n]*(unavailable|not available)/i);
-      expect(content).toMatch(/STOP/);
-      expect(content).toMatch(/main session/);
-      expect(content).toMatch(/`final-review`|`autonomous`/);
+      expect(content).toMatch(/NEVER end the request/);
+      expect(content).toMatch(/`checkpoint-review`/);
+      expect(content).toMatch(/publish a PR/);
       expect(content).toMatch(/never skip|do not skip|NEVER skip/i);
     });
 
