@@ -355,10 +355,18 @@ describe("validated artifact", () => {
   /** @req FR:e2e-gate/gate.needs-based */
   it("plans without the gh CLI installed", () => {
     // CI runners may have no gh on PATH: spawnSync then returns a null stdout.
-    const noGh = (process.env.PATH ?? "")
-      .split(path.delimiter)
-      .filter((d) => !fs.existsSync(path.join(d, "gh")))
-      .join(path.delimiter);
+    // Link every other executable into a private bin dir. Filtering whole PATH
+    // directories breaks when gh shares one (e.g. /usr/bin) with sed and uname.
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "no-gh-bin-"));
+    for (const dir of (process.env.PATH ?? "").split(path.delimiter).filter(Boolean)) {
+      let names: string[] = [];
+      try { names = fs.readdirSync(dir); } catch { continue; }
+      for (const name of names) {
+        if (name === "gh" || name === "gh.exe") continue;
+        try { fs.symlinkSync(path.join(dir, name), path.join(bin, name)); } catch { /* first PATH entry wins */ }
+      }
+    }
+    const noGh = bin;
     const out = execFileSync("pnpm", ["exec", "tsx", "scripts/e2e/run.ts", "--plan", "--out", fs.mkdtempSync(path.join(os.tmpdir(), "e2e-plan-"))], {
       cwd: ROOT,
       encoding: "utf8",
