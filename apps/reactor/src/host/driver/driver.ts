@@ -10,7 +10,7 @@ import type { Work, SweepExecutor, Outcome } from './executor';
 import type { Governor } from './governor';
 import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
-import { isFailed, type DriverState, type DriverView, type Run, type RunKind, type RunStatus } from './types';
+import { isFailed, type DriverState, type DriverView, type Hold, type PausedBy, type Run, type RunKind, type RunStatus } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -123,6 +123,9 @@ export function fatalReason(error: string | undefined): string | undefined {
 /** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
 export const BACKOFF_MS = 30_000;
 
+/** Why no run starts after the driver stopped. */
+const STOP_REASON = 'Reactor is stopping its runs. Restart Reactor to run them again.';
+
 /** The server pattern of the settings, or the default. @req FR:reactor/sweep-driver/governor.tree.server */
 export function serverPattern(values: Record<string, string>): RegExp {
   const p = values['queue.agent.serverPattern']?.trim();
@@ -184,6 +187,8 @@ export function createDriver(d: DriverDeps): Driver {
   // Why the driver stopped itself; empty when the owner paused. @req FR:reactor/sweep-driver/breaker.reason
   let why = '';
   let trip: Trip | undefined;
+  // Who paused. @req FR:reactor/sweep-driver/switch.state.who
+  let by: PausedBy = 'unknown';
   let streak = 0;
   const tries = new Map<string, number>();
   const failedAt = new Map<string, number>();
@@ -192,9 +197,11 @@ export function createDriver(d: DriverDeps): Driver {
   // True from stop() to the next start(), so a run that ends at shutdown starts no other. @req FR:reactor/sweep-driver/run.stop
   let stopped = false;
   try {
-    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown };
+    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown };
     paused = j.paused === true;
     if (paused && typeof j.why === 'string') why = j.why;
+    // An older build saved no `by`: a reason means the driver paused, none means it is not known.
+    by = j.by === 'owner' || j.by === 'driver' ? j.by : why ? 'driver' : 'unknown';
     const tp = j.trip as Partial<Trip> | undefined;
     if (paused && why && tp && typeof tp.failures === 'number' && typeof tp.at === 'string') trip = { failures: tp.failures, at: tp.at, ...(typeof tp.error === 'string' ? { error: tp.error } : {}) };
     if (j.tries && typeof j.tries === 'object') for (const [k, v] of Object.entries(j.tries as Record<string, unknown>)) if (typeof v === 'number' && v > 0) tries.set(k, v);
@@ -202,7 +209,7 @@ export function createDriver(d: DriverDeps): Driver {
   } catch { /* not paused */ }
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
-  const save = () => { try { writeAtomic(file, { paused, ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { writeAtomic(file, { paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}) }); } catch { /* the flag lives until restart */ } };
   const limit = () => maxRetries(d.values()) + 1;
   let stops: (() => void)[] = [];
   let looking: Promise<void> | undefined;
@@ -216,20 +223,37 @@ export function createDriver(d: DriverDeps): Driver {
   };
   const enabled = () => isOn(d.values());
   const blocked = () => d.blocked?.();
-  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : blocked() || d.governor.held() ? 'held' : 'running');
+  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || d.governor.held() ? 'held' : 'running');
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
 
   /** The pending work, in order: sweep, review, assist, comment; oldest first. @req FR:reactor/sweep-driver/run.order */
   const pending = (): Work[] => {
-    const out: Work[] = d.dispatcher.list().filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), at: r.at }));
+    const requests = d.dispatcher.list();
+    tidy(requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id));
+    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), at: r.at }));
     const comments = d.comments.list();
-    // A stopped comment that the owner edited or cleared no longer needs its mark.
-    const live = new Set(comments.map((c) => `comment:${c.key}:${c.at}`));
-    for (const id of halted) if (!live.has(id)) { halted.delete(id); save(); }
     for (const c of comments) if (!halted.has(`comment:${c.key}:${c.at}`)) out.push({ id: `comment:${c.key}:${c.at}`, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at });
     // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
     const ready = out.filter((w) => (tries.get(w.id) ?? 0) < limit() && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS));
     return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.at.localeCompare(b.at));
+  };
+
+  /**
+   * Keeps the marks and the counts true to what is pending. A comment that used its tries stays stopped until the owner edits it,
+   * and a mark or a count of a request or a comment that is gone is dropped.
+   * @req FR:reactor/sweep-driver/run.retry.prune
+   * @req FR:reactor/sweep-driver/run.retry.giveup.comment
+   */
+  const tidy = (open: string[]) => {
+    const comments = new Set(d.comments.list().map((c) => `comment:${c.key}:${c.at}`));
+    const live = new Set([...open, ...comments]);
+    let changed = false;
+    for (const id of halted) if (!comments.has(id)) { halted.delete(id); changed = true; }
+    for (const [id, n] of tries) {
+      if (!live.has(id)) { tries.delete(id); failedAt.delete(id); changed = true; }
+      else if (comments.has(id) && n >= limit()) { halted.add(id); tries.delete(id); failedAt.delete(id); changed = true; }
+    }
+    if (changed) save();
   };
 
   /** Ends the run of a request the owner cleared. @req FR:reactor/sweep-driver/run.cancel */
@@ -245,7 +269,7 @@ export function createDriver(d: DriverDeps): Driver {
     const n = failed ? (tries.get(w.id) ?? 0) + 1 : (tries.get(w.id) ?? 0);
     const gaveUp = failed && n >= limit();
     if (failed) { tries.set(w.id, n); failedAt.set(w.id, clock.now()); } else if (status === 'done' || status === 'cancelled') { tries.delete(w.id); failedAt.delete(w.id); }
-    if (gaveUp && !comment) tries.delete(w.id);
+    if (gaveUp) { tries.delete(w.id); failedAt.delete(w.id); if (comment) halted.add(w.id); }
     if (comment && status === 'cancelled' && e.why === 'cancel') halted.add(w.id);
     save();
     const final = gaveUp ? 'gaveup' : status;
@@ -262,6 +286,7 @@ export function createDriver(d: DriverDeps): Driver {
       const fatal = fatalReason(error);
       if (!paused && (fatal || streak >= stopAfter(d.values()))) {
         paused = true;
+        by = 'driver';
         why = fatal ?? `${streak} runs failed. Fix the cause, then resume.`;
         // @req FR:reactor/sweep-driver/breaker.status
         trip = { failures: streak, at: new Date(clock.now()).toISOString(), ...(clip(error) ? { error: clip(error)! } : {}) };
@@ -367,10 +392,12 @@ export function createDriver(d: DriverDeps): Driver {
     },
     view() {
       const s = state();
-      const held = blocked() ?? d.governor.reason();
-      return { enabled: enabled(), state: s, ...(s === 'held' && held ? { reason: held } : s === 'paused' && why ? { reason: why, ...(trip ? { trip } : {}) } : {}), capacity: d.governor.capacity(usage()), history: d.governor.history(), events: d.governor.events() };
+      const lock = blocked();
+      const hold: Hold = stopped ? 'stop' : lock ? 'lock' : 'load';
+      const held = stopped ? STOP_REASON : lock ?? d.governor.reason();
+      return { enabled: enabled(), state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), history: d.governor.history(), events: d.governor.events() };
     },
-    pause() { paused = true; why = ''; trip = undefined; save(); emit(); },
+    pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
       // @req FR:reactor/sweep-driver/breaker.resume.audit
       log('driver.resume', { failures: trip?.failures ?? streak, ...(why ? { reason: why } : {}) });

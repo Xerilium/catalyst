@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Broom16Regular, Button, ErrorCircle16Regular, PauseCircle16Regular } from './genesis';
 import { cpuText, isActive, isFailed, memText, meterTone, newestFirst, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind } from './capacity';
 import type { Driver } from './driver';
-import { TripCard, stoppedByDriver } from './TripCard';
+import { StopCard } from './StopCard';
 import { S, ageText, t } from './strings';
 import './settings.css';
 
@@ -44,8 +44,9 @@ function MeterCard({ name, meter, history }: { name: string; meter: Meter; histo
  * @req FR:reactor/sweep-driver/monitor.clear
  * @req FR:reactor/sweep-driver/breaker.reason
  * @req FR:reactor/sweep-driver/breaker.page
+ * @req FR:reactor/sweep-driver/why.card
  */
-export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () => void }) {
+export function MonitoringView({ driver, onDone, onSettings }: { driver: Driver; onDone: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
@@ -63,7 +64,7 @@ export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () 
       <div className="rx-sc rx-monc">
         <h2 className="rx-st">{S.monTitle}</h2>
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
-        {stoppedByDriver(driver) && <div className="rx-card rx-stopped"><TripCard driver={driver} /></div>}
+        {driver.view && (driver.view.state !== 'running' || !driver.view.enabled) && <div className="rx-stopped"><StopCard driver={driver} offToo onSettings={onSettings} /></div>}
         <div className="rx-lab"><h3>{S.monMeters}</h3></div>
         <div className="rx-mgrid">
           {view ? KINDS.map(([k, w]) => { const m = view.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[w]} meter={m} history={history[k]} /> : null; }) : <p className="rx-note" role="status">{S.monLoading}</p>}

@@ -555,7 +555,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><AutoOff.Provider value={!!driver?.view && !driver.view.enabled}><div className="rx-bd">{body}</div></AutoOff.Provider></BoardColumn.Provider>
     </div>,
-    setColumn, top, settingsOpen ? <SettingsView host={host} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} onDone={closeMonitoring} /> : undefined, side,
+    setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side,
   );
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
     <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}

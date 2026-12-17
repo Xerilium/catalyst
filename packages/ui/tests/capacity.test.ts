@@ -36,12 +36,13 @@ describe('the capacity view model', () => {
   it('words the tip with the binding metric and the CPU, and the state when it does not run', () => {
     expect(tipOf(view())).toBe('Sessions: 2 of 3 · CPU 41%');
     expect(tipOf(view({}, view().capacity.meters, 'cpu'))).toBe('CPU 41%');
-    expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Auto-run off');
-    expect(tipOf(view({ state: 'paused' }))).toBe('Paused by you');
-    expect(tipOf(view({ state: 'held', reason: 'CPU 92% over 85%' }))).toBe('Paused: CPU 92% over 85%');
-    expect(tipOf(view({ state: 'held' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Paused: CPU 92% over 85%');
+    expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Auto-run off. Open to turn it on.');
+    expect(tipOf(view({ state: 'paused', pausedBy: 'owner' }))).toBe('Paused by you. Open to resume.');
+    expect(tipOf(view({ state: 'paused' }))).toBe('Auto-run is paused. Open to resume.');
+    expect(tipOf(view({ state: 'held', reason: 'CPU 92% over 85%' }))).toBe('Waiting: CPU 92% over 85%. Runs start again by themselves.');
+    expect(tipOf(view({ state: 'held' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Waiting: CPU 92% over 85%. Runs start again by themselves.');
     expect(labelOf(view())).toBe('Sessions: 2 of 3 · CPU 41%. Running');
-    expect(stateWord(view({ state: 'held' }))).toBe('Paused');
+    expect(stateWord(view({ state: 'held' }))).toBe('Waiting');
     expect(stateWord(view({ state: 'off', enabled: false }))).toBe('Off');
   });
 
@@ -49,7 +50,10 @@ describe('the capacity view model', () => {
   it('shortens the rail text', () => {
     expect(railText(view())).toBe('Capacity 2/3');
     expect(railText(view({}, view().capacity.meters, 'cpu'))).toBe('Capacity 41%');
-    expect(railText(view({ state: 'off', enabled: false }))).toBe('Capacity');
+    expect(railText(view({ state: 'off', enabled: false }))).toBe('Auto-run off');
+    // @req FR:reactor/sweep-driver/why.tip
+    expect(railText(view({ state: 'paused' }))).toBe('Paused');
+    expect(railText(view({ state: 'held' }))).toBe('Waiting');
   });
 
   /** @req FR:reactor/sweep-driver/monitor.meters */

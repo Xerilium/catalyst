@@ -232,7 +232,7 @@ export function Rail({ disabled, pins = [], onPins, settingsOn, capacity, lens, 
         </button>
       </Tooltip>
       <div className="rx-rsp" />
-      {capacity?.driver && <CapacityGauge driver={capacity.driver} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} />}
+      {capacity?.driver && <CapacityGauge driver={capacity.driver} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={onSettings} />}
       {onSettings && (
         <Tooltip relationship="description" positioning="after" withArrow content={S.settings}>
           <button type="button" className="rx-tile" data-tile data-gear tabIndex={-1} aria-label={S.settings} aria-pressed={settingsOn || false} onClick={onSettings}><span className="rx-tg"><Settings20Regular /></span><span className="rx-tl">{S.settings}</span></button>

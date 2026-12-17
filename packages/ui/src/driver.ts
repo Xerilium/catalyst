@@ -82,7 +82,8 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
     if (!host.preflight) { setResumeBlock(''); return; }
     try { const p = await host.preflight(); setResumeBlock(p.ok ? '' : p.checks.filter((c) => !c.ok && !c.optional).map((c) => c.reason).join(' ') || t('tripBlockedFallback')); } catch { setResumeBlock(''); }
   }, [host]);
-  const stoppedAt = view?.state === 'paused' && view.reason ? (view.trip?.at ?? view.reason) : '';
+  // Every pause offers Resume, so each one checks. @req FR:reactor/sweep-driver/why.card.paused
+  const stoppedAt = view?.state === 'paused' ? (view.trip?.at ?? view.reason ?? view.pausedBy ?? 'paused') : '';
   useEffect(() => { if (stoppedAt) void recheck(); else setResumeBlock(''); }, [stoppedAt, recheck]);
   const autoRun = useAutoRun(host, setEnabled);
   if (!has) return undefined;

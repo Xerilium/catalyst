@@ -34,7 +34,7 @@ const page = async (d = drive()) => {
   await ready();
   return { ...d, r };
 };
-const ring = () => screen.findByRole('button', { name: /Running|Auto-run off|Paused/ });
+const ring = () => screen.findByRole('button', { name: /Running|Auto-run off|Paused|Waiting/ });
 
 beforeEach(() => { localStorage.clear(); history.replaceState(null, '', '/'); });
 afterEach(() => { vi.useRealTimers(); });
@@ -64,13 +64,13 @@ describe('the capacity gauge', () => {
   it('draws a dashed ring when off, a pause glyph when paused or held, and says so in words', async () => {
     const off = await page(drive(view({ enabled: false, state: 'off' })));
     const b = await ring();
-    expect(b.getAttribute('aria-label')).toBe('Auto-run off');
+    expect(b.getAttribute('aria-label')).toBe('Auto-run off. Open to turn it on.');
     expect(b.querySelector('.rx-ring-t')?.getAttribute('stroke-dasharray')).toBeTruthy();
     expect(b.querySelector('.rx-ring-p')).toBeNull();
     off.s.view = view({ state: 'held', reason: 'CPU 92% over 85%' });
     fireEvent.click(await screen.findByRole('button', { name: /Auto-run off/ }));
     act(() => off.s.listeners.forEach((f) => f()));
-    const held = await screen.findByRole('button', { name: 'Paused: CPU 92% over 85%' });
+    const held = await screen.findByRole('button', { name: 'Waiting: CPU 92% over 85%. Runs start again by themselves.' });
     expect(held.querySelector('.rx-ring-p')).not.toBeNull();
     expect(held.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('held');
   });
@@ -530,10 +530,10 @@ describe('the stop card', () => {
     expect(within(mon).queryByText(/Cannot resume yet/)).toBeNull();
   });
   /** @req FR:reactor/sweep-driver/breaker.page */
-  it('shows no stop card while running or paused by the owner', async () => {
+  it('shows no stop card while running', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/monitoring');
-    const d = await page(drive(view({ state: 'paused' })));
+    const d = await page(drive(view()));
     const mon = await screen.findByRole('main', { name: 'Monitoring' });
     expect(within(mon).queryByText(/failed runs? in a row/)).toBeNull();
     expect(within(mon).queryByRole('button', { name: 'Recheck' })).toBeNull();
@@ -612,3 +612,109 @@ describe('controls that cannot work are off with a reason', () => {
   });
 });
 
+
+describe('why auto-run does not run', () => {
+  const pop = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await ring()); return screen.findByRole('dialog', { name: 'Auto-run' }); };
+  const mon = async () => { history.replaceState(null, '', '#/monitoring'); return screen.findByRole('main', { name: 'Monitoring' }); };
+  const card = (root: HTMLElement) => within(root).getByRole('region', { name: 'Why auto-run does not run' });
+  /**
+   * @req FR:reactor/sweep-driver/why.card
+   * @req FR:reactor/sweep-driver/why.card.paused
+   * @req FR:reactor/sweep-driver/why.card.one
+   * @req FR:reactor/sweep-driver/why.tip
+   */
+  it('offers one clear Resume for a pause by the owner, in the tip, the popover, and Monitoring', async () => {
+    const user = userEvent.setup();
+    const d = await page(drive(view({ state: 'paused', pausedBy: 'owner' })));
+    expect((await ring()).getAttribute('aria-label')).toBe('Paused by you. Open to resume.');
+    const p = await pop(user);
+    expect(within(card(p)).getByText('Paused by you. No new run starts until you resume.')).toBeTruthy();
+    expect(within(p).getAllByRole('button', { name: 'Resume' })).toHaveLength(1);
+    expect(within(p).queryByRole('button', { name: 'Pause all' })).toBeNull();
+    await waitFor(() => expect((within(card(p)).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(within(card(p)).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
+  });
+  /**
+   * @req FR:reactor/sweep-driver/why.card
+   * @req FR:reactor/sweep-driver/why.card.paused
+   */
+  it('offers Resume on Monitoring for a pause an older build saved with no reason, gated by the check', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/monitoring');
+    const d = drive(view({ state: 'paused', pausedBy: 'unknown' }));
+    d.s.pf = SIGNED_OUT;
+    await page(d);
+    const m = await mon();
+    expect(within(card(m)).getByText('Auto-run is paused. No new run starts until you resume.')).toBeTruthy();
+    expect(await within(m).findByText('Cannot resume yet: Claude Code is not signed in.')).toBeTruthy();
+    expect((within(card(m)).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(true);
+    d.s.pf = PASS;
+    await user.click(within(m).getByRole('button', { name: 'Recheck' }));
+    await waitFor(() => expect((within(card(m)).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(within(card(m)).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
+  });
+  /**
+   * @req FR:reactor/sweep-driver/why.card.held
+   * @req FR:reactor/sweep-driver/why.tip
+   */
+  it('says why a hold by load waits, and offers Check again and Change limits, never Resume', async () => {
+    const user = userEvent.setup();
+    const d = await page(drive(view({ state: 'held', hold: 'load', reason: 'CPU 92% over 85%' })));
+    expect((await ring()).getAttribute('aria-label')).toBe('Waiting: CPU 92% over 85%. Runs start again by themselves.');
+    const p = await pop(user);
+    const c = card(p);
+    expect(within(c).getByText('Waiting: CPU 92% over 85%. Runs start again by themselves.')).toBeTruthy();
+    expect(within(p).queryByRole('button', { name: 'Resume' })).toBeNull();
+    const calls = d.host.driver.mock.calls.length;
+    await user.click(within(c).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(d.host.driver.mock.calls.length).toBeGreaterThan(calls));
+    await user.click(within(c).getByRole('button', { name: 'Change limits' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
+  });
+  // @req FR:reactor/sweep-driver/why.card.held
+  it('says why a hold by another Reactor waits, on Monitoring, with Check again and no Change limits', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    await page(drive(view({ state: 'held', hold: 'lock', reason: 'Another Reactor (process 42) runs the sweep. Quit it to run the sweep here.' })));
+    const c = card(await mon());
+    expect(within(c).getByText('Waiting: Another Reactor (process 42) runs the sweep. Quit it to run the sweep here. Runs start again by themselves.')).toBeTruthy();
+    expect(within(c).getByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(within(c).queryByRole('button', { name: 'Change limits' })).toBeNull();
+    expect(within(c).queryByRole('button', { name: 'Resume' })).toBeNull();
+  });
+  /**
+   * @req FR:reactor/sweep-driver/why.card.off
+   * @req FR:reactor/sweep-driver/why.tip
+   */
+  it('offers Turn on auto-run on Monitoring while off, and only the switch in the popover', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/monitoring');
+    const d = await page(drive(view({ enabled: false, state: 'off' })));
+    expect((await ring()).getAttribute('aria-label')).toBe('Auto-run off. Open to turn it on.');
+    const c = card(await mon());
+    expect(within(c).getByText('Auto-run is off. Queued actions wait until you turn it on.')).toBeTruthy();
+    await user.click(within(c).getByRole('button', { name: 'Turn on auto-run' }));
+    await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
+  });
+  // @req FR:reactor/sweep-driver/why.card.off
+  it('shows no card in the popover while off, because the switch is the control', async () => {
+    const user = userEvent.setup();
+    await page(drive(view({ enabled: false, state: 'off' })));
+    const p = await pop(user);
+    expect(within(p).queryByRole('region', { name: 'Why auto-run does not run' })).toBeNull();
+    expect(within(p).getByRole('switch', { name: 'Auto-run' })).toBeTruthy();
+  });
+  // @req FR:reactor/sweep-driver/why.card
+  it('shows the same reason and Resume in the Sweep and Auto-run card of Settings', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/settings');
+    const d = await page(drive(view({ state: 'paused', pausedBy: 'owner' })));
+    const sweep = await screen.findByRole('region', { name: 'Sweep and Auto-run' });
+    const c = await within(sweep).findByRole('region', { name: 'Why auto-run does not run' });
+    expect(within(c).getByText('Paused by you. No new run starts until you resume.')).toBeTruthy();
+    await waitFor(() => expect((within(c).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(within(c).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
+  });
+});

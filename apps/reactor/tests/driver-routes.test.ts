@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,8 +17,9 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; });
 const empty: QueueList = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 };
 
-const start = async (values: Record<string, string> = { 'queue.agent.auto': 'true' }, preflight?: () => Promise<Preflight>) => {
+const start = async (values: Record<string, string> = { 'queue.agent.auto': 'true' }, preflight?: () => Promise<Preflight>, saved?: unknown) => {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-routes-'));
+  if (saved) writeFileSync(join(dir, 'driver.json'), JSON.stringify(saved));
   const registry = createRegistry({ file: join(dir, 'runs.json') });
   const governor = createGovernor({ limits: () => parseLimits(values) });
   const driver = createDriver({ executors: [], dispatcher: createDispatcher({ file: join(dir, 'd.json') }), comments: { list: () => [], consume: () => undefined }, registry, governor, sampler: { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() }, values: () => values, file: join(dir, 'driver.json') });
@@ -44,6 +45,23 @@ describe('driver routes', () => {
     expect((await (await fetch(url(host, '/api/driver'))).json()).state).toBe('paused');
     expect((await (await fetch(url(host, '/api/driver/resume'), { method: 'POST' })).json()).state).toBe('running');
     expect((await fetch(url(host, '/api/driver/pause'))).status).toBe(405);
+  });
+  /**
+   * A pause an older build saved, with no reason and no trip, still answers who paused and still resumes.
+   * @req FR:reactor/sweep-driver/switch.state.who
+   * @req FR:reactor/sweep-driver/breaker.resume
+   */
+  it('answers and resumes a pause an older build saved with no reason', async () => {
+    const ok = async (): Promise<Preflight> => ({ ok: true, checks: [] });
+    for (const saved of [{ paused: true }, { paused: true, why: '' }, { paused: true, why: '3 runs failed. Fix the cause, then resume.' }]) {
+      const { host } = await start(undefined, ok, saved);
+      const v = await (await fetch(url(host, '/api/driver'))).json();
+      expect(v).toMatchObject({ state: 'paused', pausedBy: saved.why ? 'driver' : 'unknown' });
+      const res = await fetch(url(host, '/api/driver/resume'), { method: 'POST' });
+      expect(res.status).toBe(200);
+      expect((await res.json()).state).toBe('running');
+      await host.close();
+    }
   });
   // @req FR:reactor/sweep-driver/registry.@http.list
   // @req FR:reactor/sweep-driver/registry.private.body

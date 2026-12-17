@@ -5,6 +5,8 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRight16Regular, InfoLabel, Link, Slider, Switch, Button, Input, Warning16Regular } from './genesis';
 import { ManagerRows } from './AgentSettings';
+import type { Driver } from './driver';
+import { StopCard } from './StopCard';
 import { useAutoRun } from './autoRun';
 import { autoOn, limitsOf, withHigh } from './capacity';
 import type { QueueHost } from './host';
@@ -59,7 +61,7 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', cu
  * @req FR:reactor/sweep-driver/settings.card.fold
  * @req FR:reactor/sweep-driver/preflight.page
  */
-export function SweepCard({ host, values, save, children }: { host: QueueHost; values: Values; save: Save; /** More folded blocks of the sweep config, after Limits. */ children?: ReactNode }) {
+export function SweepCard({ host, driver, values, save, children }: { host: QueueHost; /** The sweep driver: the card says why Auto-run does not run, with Resume. @req FR:reactor/sweep-driver/why.card */ driver?: Driver; values: Values; save: Save; /** More folded blocks of the sweep config, after Limits. */ children?: ReactNode }) {
   const lim = limitsOf(values);
   const put = (patch: Values) => void save(patch, S.sToastAuto);
   const auto = useAutoRun(host, (on) => save({ 'queue.agent.auto': on ? 'true' : 'false' }, S.sToastAuto));
@@ -72,6 +74,7 @@ export function SweepCard({ host, values, save, children }: { host: QueueHost; v
         <span className="rx-grow"><Labeled info={S.sAutoSwitchHint}>{S.sAutoSwitch}</Labeled>{auto.blocked && <span className="rx-err" role="status">{auto.blocked} <Link as="button" onClick={() => auto.view()}>{S.pfView}</Link></span>}</span>
         <Switch aria-label={S.sAutoSwitch} checked={autoOn(values)} disabled={!!auto.blocked} onChange={(_, d) => void auto.request(d.checked)} />
       </div>
+      {driver?.view?.enabled && driver.view.state !== 'running' && <div className="rx-srow rx-stopped"><StopCard driver={driver} /></div>}
       <div className="rx-srow rx-fold">
         <button type="button" className="rx-chev2" aria-expanded={open} aria-controls="rx-limits" aria-label={open ? S.sLimitsHide : S.sLimitsShow} onClick={() => setOpen(!open)}><ChevronRight16Regular aria-hidden /></button>
         <span className="rx-grow" onClick={() => setOpen(!open)}>{S.sLimits}</span>

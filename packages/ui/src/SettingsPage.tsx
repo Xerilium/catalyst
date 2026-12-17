@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, Target16Regular, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { CatalystView, PolicyView, QueueHost } from './host';
+import type { Driver } from './driver';
 import { CatalystCard, CommandsCard } from './AgentSettings';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
@@ -50,7 +51,7 @@ type SettingsHost = QueueHost & { setTheme?: (mode: Theme) => void };
  * @req FR:reactor/board-page/settings.layout.keep
  * @req FR:reactor/board-page/settings.order
  */
-export function SettingsView({ host, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; onDone: () => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
+export function SettingsView({ host, driver, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-run card says why it does not run. */ driver?: Driver; onDone: () => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
   const [view, setView] = useState<PolicyView | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);
@@ -167,7 +168,7 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
               </>
             )}
             <Label>{S.sSweep}</Label>
-            <SweepCard host={host} values={view.values} save={save}>
+            <SweepCard host={host} driver={driver} values={view.values} save={save}>
               <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={blocks.flatMap((b) => b.repos.filter((l) => l.included).map((l) => l.repo))} />
             </SweepCard>
             {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} names={names} icons={icons} /></>}

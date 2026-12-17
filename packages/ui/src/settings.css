@@ -236,10 +236,6 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-pfm { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); margin-top: var(--gen-space-xs); }
 .rx-pfa { display: inline-flex; gap: var(--gen-space-xs); flex: none; }
 
-.rx-stopped { display: block; padding: var(--gen-space-m); margin-bottom: var(--gen-space-m); color: var(--gen-color-status-warning-fg); }
-.rx-trip { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-xs); }
-.rx-trip-d { margin: 0; padding: 0; list-style: none; }
-.rx-trip-a { display: flex; gap: var(--gen-space-xs); margin-top: var(--gen-space-xs); }
 .rx-instp { border: 0; margin: var(--gen-space-m) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-xs); }
 .rx-instp legend { padding: 0; margin-bottom: var(--gen-space-xs); font-weight: var(--gen-type-weight-semibold); }
 .rx-val { flex: none; min-width: 3.2em; text-align: end; font-variant-numeric: tabular-nums; }

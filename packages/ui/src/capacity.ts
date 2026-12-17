@@ -6,7 +6,7 @@ import { t } from './strings';
 export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 export interface Meter { kind: MeterKind; used: number; limit: number }
 /** @req FR:reactor/sweep-driver/$driver-view */
-export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind } }
+export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind } }
 /** @req FR:reactor/sweep-driver/$run */
 export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
@@ -75,16 +75,34 @@ export function heldReason(v: DriverView): string {
   return over ? t('capOver', { name: t(over.kind === 'cpu' ? 'capCpuName' : 'capMemName'), used: pct(over.used), limit: pct(over.limit) }) : '';
 }
 
+/** A text that ends in one full stop. */
+const sentence = (s: string): string => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+
+/** Why runs wait while held, and that they start again by themselves. @req FR:reactor/sweep-driver/why.card.held */
+export const heldText = (v: DriverView): string => { const r = heldReason(v); return r ? t('whyHeld', { reason: sentence(r) }) : t('whyHeldNone'); };
+
+/**
+ * Why Auto-run does not run, as the stop card says it; empty while it runs.
+ * @req FR:reactor/sweep-driver/why.card
+ */
+export function whyText(v: DriverView): string {
+  if (!v.enabled || v.state === 'off') return t('whyOff');
+  if (v.state === 'paused') return v.reason ? t('capPausedGov', { reason: v.reason }) : t(v.pausedBy === 'owner' ? 'whyOwner' : 'whyUnknown');
+  if (v.state === 'held') return heldText(v);
+  return '';
+}
+
 /**
  * The tip: the binding metric and the CPU, such as `Sessions: 2 of 3 · CPU 41%`; the state when it is not running.
  * @req FR:reactor/sweep-driver/gauge.tip
  */
 export function tipOf(v: DriverView): string {
   switch (toneOf(v)) {
+    // The tip says why and names the action. @req FR:reactor/sweep-driver/why.tip
     case 'off': return t('capOff');
     // The driver stops itself on failures and says why. @req FR:reactor/sweep-driver/breaker.reason
-    case 'paused': return v.reason ? t('capPausedGov', { reason: v.reason }) : t('capPausedUser');
-    case 'held': return t('capPausedGov', { reason: heldReason(v) });
+    case 'paused': return v.reason ? t('capPausedGov', { reason: v.reason }) : t(v.pausedBy === 'owner' ? 'capTipOwner' : 'capTipUnknown');
+    case 'held': return heldText(v);
     default: {
       const b = binding(v);
       const cpu = meterOf(v, 'cpu');
@@ -94,7 +112,7 @@ export function tipOf(v: DriverView): string {
 }
 
 /** The word of the state, for the popover and the label. */
-export const stateWord = (v: DriverView): string => (toneOf(v) === 'off' ? t('capOffWord') : v.state === 'running' ? t('capRunning') : t('capPausedWord'));
+export const stateWord = (v: DriverView): string => (toneOf(v) === 'off' ? t('capOffWord') : v.state === 'running' ? t('capRunning') : v.state === 'held' ? t('capHeldWord') : t('capPausedWord'));
 
 /** The label of the ring button: the tip, then the state when the tip does not say it. @req FR:reactor/sweep-driver/gauge.ring.glyph */
 export const labelOf = (v: DriverView): string => (v.state === 'running' && v.enabled ? t('capState', { tip: tipOf(v), state: t('capRunning') }) : tipOf(v));
@@ -103,7 +121,12 @@ export const labelOf = (v: DriverView): string => (v.state === 'running' && v.en
 export function railText(v: DriverView): string {
   const b = binding(v);
   const word = t('capLabel');
-  if (!b || toneOf(v) === 'off') return word;
+  // The short text says the state when Auto-run does not run, so the reason is one hover away. @req FR:reactor/sweep-driver/why.tip
+  const tone = toneOf(v);
+  if (tone === 'off') return t('capOffShort');
+  if (tone === 'paused') return t('capPausedWord');
+  if (tone === 'held') return t('capHeldWord');
+  if (!b) return word;
   return `${word} ${b.kind === 'cpu' || b.kind === 'mem' ? `${pct(b.used)}%` : `${b.used}/${b.limit}`}`;
 }
 

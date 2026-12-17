@@ -106,7 +106,7 @@ describe('switch', () => {
     expect(r.fx.started).toHaveLength(1);
     expect(r.registry.active()).toHaveLength(1);
     expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
-    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toEqual({ paused: true, tries: {} });
+    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toEqual({ paused: true, by: 'owner', tries: {} });
     // A new driver on the same file starts paused.
     const again = rig();
     writeFileSync(join(again.dir, 'driver.json'), '{"paused":true}');
@@ -669,5 +669,97 @@ describe('the breaker', () => {
     expect(again.view().reason).toContain('not signed in');
     again.pause();
     expect(again.view().reason).toBeUndefined();
+  });
+});
+
+describe('why auto-run does not run', () => {
+  const at = (r: ReturnType<typeof rig>, json: unknown, extra: Partial<Parameters<typeof createDriver>[0]> = {}) => {
+    writeFileSync(join(r.dir, 'driver.json'), JSON.stringify(json));
+    return createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), log: (e, f) => r.logs.push([e, f]), ...extra });
+  };
+  /**
+   * @req FR:reactor/sweep-driver/switch.state.who
+   * @req FR:reactor/sweep-driver/switch.audit
+   */
+  it('answers who paused: the owner, the driver, or an older build that saved no reason', async () => {
+    const r = rig();
+    r.driver.pause();
+    expect(r.driver.view()).toMatchObject({ state: 'paused', pausedBy: 'owner' });
+    expect(r.driver.view().reason).toBeUndefined();
+    expect(r.logs.map(([e]) => e)).toContain('driver.pause');
+    expect(at(r, { paused: true }).view()).toMatchObject({ state: 'paused', pausedBy: 'unknown' });
+    expect(at(r, { paused: true, why: '' }).view()).toMatchObject({ state: 'paused', pausedBy: 'unknown' });
+    const legacy = at(r, { paused: true, why: '3 runs failed. Fix the cause, then resume.' }).view();
+    expect(legacy).toMatchObject({ state: 'paused', pausedBy: 'driver', reason: '3 runs failed. Fix the cause, then resume.' });
+    expect(legacy.trip).toBeUndefined();
+    expect(at(r, { paused: true, by: 'owner' }).view()).toMatchObject({ pausedBy: 'owner' });
+    const d = at(r, { paused: true });
+    expect(d.paused()).toBe(true);
+    d.resume();
+    expect(d.view().state).toBe('running');
+    expect(d.view().pausedBy).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/switch.state.who
+  it('answers the driver as the one that paused after the breaker trips', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Not logged in' });
+    await flush();
+    expect(r.driver.view()).toMatchObject({ state: 'paused', pausedBy: 'driver' });
+    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toMatchObject({ by: 'driver' });
+  });
+  // @req FR:reactor/sweep-driver/switch.state.who
+  it('answers what holds: the load, the lock, or a stop', async () => {
+    const r = rig();
+    for (let i = 0; i < 3; i++) r.governor.push({ cpu: 95, mem: 10 });
+    expect(r.driver.view()).toMatchObject({ state: 'held', hold: 'load' });
+    const lock = at(rig(), {}, { blocked: () => 'Another Reactor runs the sweep.' });
+    expect(lock.view()).toMatchObject({ state: 'held', hold: 'lock', reason: 'Another Reactor runs the sweep.' });
+    const s = rig();
+    s.driver.start();
+    await s.driver.stop();
+    expect(s.driver.view()).toMatchObject({ state: 'held', hold: 'stop', reason: expect.any(String) });
+    expect(s.driver.view().pausedBy).toBeUndefined();
+  });
+  /**
+   * The cap ends a loop, and a count of 200 that an older build left starts nothing and leaves the file.
+   * @req FR:reactor/sweep-driver/run.retry.prune
+   * @req FR:reactor/sweep-driver/run.retry.giveup.comment
+   */
+  it('keeps a comment that used its tries stopped, and drops stale counts from the file', async () => {
+    const id = 'comment:o/r#9:2026-12-17T09:00:00.000Z';
+    const r = rig({ comments: [{ key: 'o/r#9', text: 'again', at: '2026-12-17T09:00:00.000Z' }] });
+    const d = at(r, { paused: false, tries: { [id]: 200, 'gone-request': 3, 'comment:o/r#8:2026-12-01T00:00:00.000Z': 4 } });
+    await d.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(0);
+    const file = JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8')) as { tries: Record<string, number>; stopped?: string[] };
+    expect(file.tries).toEqual({});
+    expect(file.stopped).toEqual([id]);
+    // A higher limit does not start it again; an edit does.
+    r.values['queue.agent.maxRetries'] = '5';
+    await d.tick();
+    expect(r.fx.started).toHaveLength(0);
+    r.comments.list = [{ key: 'o/r#9', text: 'again, edited', at: '2026-12-17T10:00:00.000Z' }];
+    await d.tick();
+    expect(r.fx.started).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/run.retry.giveup.comment
+  it('stops a saved comment once it gives up, with no count left behind', async () => {
+    const id = 'comment:o/r#9:2026-12-17T09:00:00.000Z';
+    const r = rig({ values: { 'queue.agent.maxRetries': '0', 'queue.agent.stopAfter': '10' }, comments: [{ key: 'o/r#9', text: 'again', at: '2026-12-17T09:00:00.000Z' }] });
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    expect(r.registry.list()[0]!.status).toBe('gaveup');
+    const file = JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8')) as { tries: Record<string, number>; stopped?: string[] };
+    expect(file.tries[id]).toBeUndefined();
+    expect(file.stopped).toEqual([id]);
+    r.driver.clearFailed();
+    r.values['queue.agent.maxRetries'] = '5';
+    r.clock.fire(BACKOFF_MS * 2);
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
   });
 });

@@ -4,6 +4,8 @@
 
 /** @req FR:reactor/sweep-driver/switch.state */
 export type DriverState = 'off' | 'running' | 'paused' | 'held';
+export type PausedBy = 'owner' | 'driver' | 'unknown';
+export type Hold = 'load' | 'lock' | 'stop';
 export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 
 /** One metric against its limit. CPU and memory are percents of the machine. */
@@ -26,6 +28,10 @@ export interface DriverView {
   reason?: string;
   /** While the driver stopped itself: the failed runs in a row, the last error, and when. @req FR:reactor/sweep-driver/breaker.status */
   trip?: { failures: number; error?: string; at: string };
+  /** While paused: who paused. `unknown` is a pause an older build saved with no reason. @req FR:reactor/sweep-driver/switch.state.who */
+  pausedBy?: PausedBy;
+  /** While held: what holds. @req FR:reactor/sweep-driver/switch.state.who */
+  hold?: Hold;
   capacity: Capacity;
   /** The last samples, oldest first. */
   history: HistoryPoint[];

@@ -32,7 +32,8 @@ Project Maintainer needs one switch for "Run pending AI actions automatically" s
   - **FR:switch.config.file** (P1): Host MUST keep all driver settings in the user-level file `~/.xe/config/reactor.json`
     > - @req FR:reactor/queue-feed/fresh.config.user
 - **FR:switch.off** (P1): Host MUST only record requests while the switch is off
-- **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner), or `held` (by the governor, or while another host runs the driver)
+- **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner, or by the driver itself), or `held` (by the governor, or while another host runs the driver)
+  - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, `driver`, or `unknown` for a pause an older build saved with no reason) and what holds (`load`, `lock`, or `stop` while the host quits)
   - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
   - **FR:switch.state.pause** (P1): Host MUST start no new run while paused
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
@@ -52,7 +53,7 @@ Project Maintainer needs one switch for "Run pending AI actions automatically" s
   - **FR:merge.audit** (P2): Host MUST log each merge step with the request id
   - **FR:merge.allow** (P1): Host MUST read the allow and deny lists of a run from `queue.agent.allow` and `queue.agent.deny`, with `npx catalyst pr` in the default allow list
   - **FR:merge.noshim** (P1): Host MUST NOT block `gh` inside `npx catalyst pr` or the reconcile playbook, because the deny list covers only the tool calls an agent types
-- **FR:switch.audit** (P2): Host MUST log each claim, start, stop, retry, and failure with the request id
+- **FR:switch.audit** (P2): Host MUST log each claim, start, stop, retry, and failure with the request id, and each pause by the owner
   > - @req FR:reactor/queue-feed/fresh.log
 
 ### FR:run: Run the pending AI actions
@@ -83,6 +84,8 @@ Project Maintainer needs the queued Review, Sweep, Assist, and Autopilot request
 - **FR:run.retry** (P1): Host MUST retry a failed request at most `queue.agent.maxRetries` times (default 2, range 0-5), never forever
   - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
   - **FR:run.retry.giveup** (P1): Host MUST mark the last run `gaveup` once a request has failed `maxRetries + 1` times, mark a dispatch request `failed`, keep a saved comment, and start no run for it again
+    - **FR:run.retry.giveup.comment** (P1): Host MUST keep a saved comment that gave up stopped until the owner edits it, as for `FR:run.cancel.comment`, so no count, limit change, or cleared run starts it again
+  - **FR:run.retry.prune** (P2): Host MUST drop the count of a request or saved comment that is no longer pending, so `~/.xe/reactor/driver.json` keeps no stale count
   - **FR:run.retry.backoff** (P2): Host MUST wait 30 seconds before it retries a request
   - **FR:run.retry.reason** (P2): Host MUST record why a run failed: the agent's own message, trimmed to 200 characters, never a prompt or a token
 - **FR:run.cancel** (P1): Host MUST stop a run when the owner stops it or clears its request, with a polite stop first and a forced stop after 5 seconds, on every OS
@@ -186,6 +189,17 @@ Project Maintainer needs an Auto-run card in Settings so that the limits change 
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
   - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, retries 0-5, pause after failures 1-10, by the range of each slider
 
+### FR:why: See why auto-run does not run, and fix it
+
+Project Maintainer needs every place that shows Auto-run to say why no run starts and to offer the fix, so that a pause never hides its way out.
+
+- **FR:why.card** (P1): Page MUST show a stop card while Auto-run is on and not running, in the popover, on Monitoring, and in the Sweep and Auto-run card of Settings, with the reason and one primary action beside it
+  - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`), by the driver (`FR:breaker.page`), or by an older build
+  - **FR:why.card.held** (P1): Card MUST say why runs wait and that they start again by themselves, offer Check again, and offer Change limits for a hold by load, never Resume
+  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is off, with Turn on through the check of `FR:preflight.page`; the popover and Settings show the switch instead
+  - **FR:why.card.one** (P2): Popover MUST NOT show a second Resume or Pause beside the card
+- **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-run does not run and name the action, such as `Paused by you. Open to resume.`
+
 ### FR:breaker: Stop when runs fail
 
 Project Maintainer needs the driver to stop itself when runs keep failing, so that a broken setup never burns runs in a loop.
@@ -242,6 +256,8 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `enabled` (boolean) — The switch
   - `state` (string) — `off`, `running`, `paused`, or `held`
   - `reason` (string, optional) — Why the state is `held`, or `paused` by the driver itself
+  - `pausedBy` (string, optional) — While paused: `owner`, `driver`, or `unknown`
+  - `hold` (string, optional) — While held: `load`, `lock`, or `stop`
   - `trip` (object, optional) — While the driver stopped itself: `failures` (number), `error` (string, optional), `at` (ISO 8601)
   - `capacity` (@req FR:$capacity)
 - **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
