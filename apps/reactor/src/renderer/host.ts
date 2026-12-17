@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type CatalystPr, type CatalystView, type CommandsView, type DriverView, type Preflight, type Run, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type CatalystPr, type CatalystView, type CommandsView, type DriverView, type Preflight, type Run, type Usage, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 
 /** What the page asks the host to do. */
@@ -114,6 +114,7 @@ export function httpHost(): ReactorHost {
     // The sweep driver. @req FR:reactor/sweep-driver/switch.@http
     async driver() { const res = await fetch('/api/driver'); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async pauseDriver(paused) { const res = await fetch(`/api/driver/${paused ? 'pause' : 'resume'}`, { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
+    async driverUsage() { const res = await fetch('/api/driver/usage'); if (!res.ok) await fail(res); return (await res.json()) as Usage; },
     async runs() { const res = await fetch('/api/runs'); if (!res.ok) await fail(res); return (await res.json()) as Run[]; },
     async preflight() { const res = await fetch('/api/driver/preflight'); if (!res.ok) await fail(res); return (await res.json()) as Preflight; },
     async clearFailedRuns() { const res = await fetch('/api/runs/clear-failed', { method: 'POST' }); if (!res.ok) await fail(res); return ((await res.json()) as { cleared: number }).cleared; },

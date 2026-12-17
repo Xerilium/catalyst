@@ -3,13 +3,17 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAutoRun, type AutoRun } from './autoRun';
-import { emptyHistory, heldReason, pushHistory, type DriverView, type History, type Run } from './capacity';
+import { emptyHistory, heldReason, pushHistory, type DriverView, type History, type Run, type Usage } from './capacity';
 import type { QueueHost } from './host';
 import { t } from './strings';
 
 /** The poll, never faster than 5 seconds. @req FR:reactor/sweep-driver/gauge.live.rate */
 export const POLL_MS = 5000;
 const LOG_MAX = 50;
+
+/** One queued AI request or saved comment, which Monitoring lists with Cancel. @req FR:reactor/sweep-driver/monitor.queued */
+export interface Queued { key: string; kind: 'review' | 'sweep' | 'assist' | 'autopilot' | 'comment'; at: string }
+const AI_KINDS: readonly string[] = ['review', 'sweep', 'assist', 'autopilot'];
 
 /** One line of the governor log. */
 export interface LogLine { at: number; text: string }
@@ -36,6 +40,12 @@ export interface Driver {
   /** Runs the check again. */
   recheck: () => Promise<void>;
   stop: (id: string) => Promise<void>;
+  /** What uses the machine now, or null when the host cannot say. @req FR:reactor/sweep-driver/governor.top.@http */
+  readUsage: () => Promise<Usage | null>;
+  /** The queued AI requests and saved comments, oldest first. @req FR:reactor/sweep-driver/monitor.queued */
+  readQueued: () => Promise<Queued[]>;
+  /** Clears one queued request or saved comment. */
+  cancelQueued: (q: Queued) => Promise<void>;
 }
 
 /**
@@ -92,5 +102,15 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
     clearFailed: async () => { try { const n = (await host.clearFailedRuns?.()) ?? 0; refresh(); return n; } catch (e) { fail(e); return 0; } },
     setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); if (paused === false) void recheck(); } },
     stop: async (id) => { try { await host.stopRun?.(id); refresh(); } catch (e) { fail(e); } },
+    readUsage: async () => { if (!host.driverUsage) return null; try { return await host.driverUsage(); } catch { return null; } },
+    readQueued: async () => {
+      if (!host.actions) return [];
+      try {
+        const a = await host.actions();
+        const out: Queued[] = [...a.actions.filter((x) => AI_KINDS.includes(x.kind)).map((x) => ({ key: x.key, kind: x.kind as Queued['kind'], at: x.at })), ...a.comments.map((c) => ({ key: c.key, kind: 'comment' as const, at: c.at }))];
+        return out.sort((x, y) => x.at.localeCompare(y.at));
+      } catch (e) { fail(e); return []; }
+    },
+    cancelQueued: async (q) => { try { if (q.kind === 'comment') await host.setComment?.(q.key, null); else await host.setAction?.(q.key, null); refresh(); } catch (e) { fail(e); } },
   };
 }

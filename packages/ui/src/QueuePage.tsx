@@ -16,8 +16,9 @@ import { Rail, needsCount, scopeName, collectionTiles, useRail } from './rail';
 import { SettingsView } from './SettingsPage';
 import { MonitoringView } from './MonitoringView';
 import { useDriver } from './driver';
+import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
-import { AutoOff, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
+import { AI_KINDS, AiGateContext, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
 // The styles read Genesis `--gen-` values only.
@@ -224,6 +225,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const closeSettings = () => { setSettingsOpen(false); setSettingsSearch(''); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
   const openMonitoring = driver ? () => { setSettingsOpen(false); setMonitoringOpen(true); try { history.replaceState(null, '', '#/monitoring'); } catch { /* no history */ } } : undefined;
+  // The host says whether AI actions run; the menu offers the fix when they do not. @req FR:reactor/sweep-driver/ai.menu.off
+  const aiGate: AiGate = { ...gateOf(driver), onFix: (fix) => { if (fix === 'monitoring') openMonitoring?.(); else void driver?.autoRun.setup(); } };
   const closeMonitoring = () => { setMonitoringOpen(false); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
   const list = state.phase === 'ready' ? state.list : null;
@@ -403,6 +406,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   const pick = (row: QueueRow, v: ActionKind | 'comment' | '') => {
     const key = rowKey(row);
+    // An AI action that nothing would run is never started, by menu or by key. @req FR:reactor/sweep-driver/ai.menu
+    if (!aiGate.ready && (v === 'comment' || AI_KINDS.includes(v as ActionKind))) return;
     if (v === 'comment') { setCommentFocus(key); setDraft(key, drafts[key] ?? saved.comments[key]?.text ?? ''); return; }
     if (v === '') void clear(key); else void act(row, v);
   };
@@ -553,7 +558,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => pane.wrap(
     <div className="rx-page" data-platform={platform}>
-      <BoardColumn.Provider value={column}><AutoOff.Provider value={!!driver?.view && !driver.view.enabled}><div className="rx-bd">{body}</div></AutoOff.Provider></BoardColumn.Provider>
+      <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><div className="rx-bd">{body}</div></AiGateContext.Provider></BoardColumn.Provider>
     </div>,
     setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side,
   );

@@ -21,6 +21,8 @@ export interface AutoRun {
   request(on: boolean): Promise<void>;
   /** Opens the sheet again. */
   view(): void;
+  /** Runs the check and opens the sheet with its result, so the owner sees each check and turns Auto-run on from it. @req FR:reactor/sweep-driver/ai.menu.off */
+  setup(): Promise<void>;
   /** The sheet. Render it once. */
   sheet: ReactNode;
 }
@@ -52,6 +54,7 @@ export function useAutoRun(host: QueueHost, turn: (on: boolean) => Promise<void>
     blocked: result && !result.ok ? S.pfBlockedShort : '',
     request,
     view: () => setOpen(true),
+    setup: async () => { try { if (await check()) setOpen(true); } catch { /* the sheet keeps the last result */ } },
     sheet: open && result ? <PreflightSheet host={host} result={result} busy={busy} onRecheck={() => void recheck()} onEnable={() => void enable()} onClose={() => setOpen(false)} /> : null,
   };
 }

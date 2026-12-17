@@ -211,8 +211,12 @@ export interface SelectProps { kind?: ActionKind; focus: boolean; /** The flags 
  * @req FR:reactor/board-page/act.now.busy
  * @req FR:reactor/board-page/act.now.flag
  */
-/** True when Auto-run is off, so a mark queues and nothing runs it yet. @req FR:reactor/sweep-driver/queue.note */
-export const AutoOff = createContext(false);
+/** The AI actions, which only Auto-run runs. @req FR:reactor/sweep-driver/ai.menu */
+export const AI_KINDS: readonly ActionKind[] = ['review', 'sweep', 'assist', 'autopilot'];
+
+/** Whether the menu offers the AI actions, and the fix when it does not. @req FR:reactor/sweep-driver/ai.menu */
+export interface AiGate { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring'; onFix?: (fix: 'setup' | 'monitoring') => void }
+export const AiGateContext = createContext<AiGate>({ ready: true });
 
 /**
  * One menu option: the icon in a fixed column, then the name, and the description below it.
@@ -223,9 +227,16 @@ function MenuLine({ text, desc }: { text: string; desc?: string }) {
   return <span className="rx-mi"><span className="rx-emo">{e}</span> <span className="rx-mt"><span className="rx-mn">{rest}</span>{desc && <span className="rx-md">{desc}</span>}</span></span>;
 }
 
+/**
+ * @req FR:reactor/sweep-driver/ai.menu
+ * @req FR:reactor/sweep-driver/ai.menu.off
+ * @req FR:reactor/sweep-driver/ai.menu.other
+ * @req FR:reactor/sweep-driver/ai.menu.icons
+ */
 function ActionMenu({ kind, focus, flags = [], busy, hasComment, open, onOpen, onPick }: SelectProps) {
   const column = useContext(BoardColumn);
-  const off = useContext(AutoOff);
+  const gate = useContext(AiGateContext);
+  const choices = actionChoices(focus).filter((k) => gate.ready || !AI_KINDS.includes(k));
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
       <MenuTrigger disableButtonEnhancement>
@@ -235,11 +246,16 @@ function ActionMenu({ kind, focus, flags = [], busy, hasComment, open, onOpen, o
         <MenuList>
           {kind && <MenuItem key="clear" disabled={!!busy} onClick={() => onPick('')}><MenuLine text={t('act_clear', { icon: ACTION_ICON[kind] })} /></MenuItem>}
           {kind && <MenuDivider />}
-          {actionChoices(focus).map((k) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
+          {choices.map((k) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
             ? <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={t('act_remove', { name: actionWord(k) })} desc={actionHint(k)} /></MenuItem>
             : <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={actionWord(k)} desc={actionHint(k)} /></MenuItem>))}
-          {off && <p className="rx-m rx-mnote" role="note">{S.actAutoOff}</p>}
-          <MenuItem key="comment" secondaryContent="c" onClick={() => onPick('comment')}><MenuLine text={`💬 ${hasComment ? S.act_editComment : S.act_comment}`} desc={S.commentHint} /></MenuItem>
+          {gate.ready
+            ? <MenuItem key="comment" secondaryContent="c" onClick={() => onPick('comment')}><MenuLine text={`💬 ${hasComment ? S.act_editComment : S.act_comment}`} desc={S.commentHint} /></MenuItem>
+            : <>
+                <MenuDivider />
+                <MenuItem key="ai-off" disabled className="rx-mi-off"><MenuLine text={`🚫 ${t('aiOff', { reason: gate.reason ?? '' })}`} /></MenuItem>
+                {gate.fix && gate.onFix && <MenuItem key="ai-fix" onClick={() => gate.onFix!(gate.fix!)}><MenuLine text={gate.fix === 'setup' ? `⚙️ ${S.aiSetup}` : `📊 ${S.aiMonitoring}`} /></MenuItem>}
+              </>}
         </MenuList>
       </MenuPopover>
     </Menu>

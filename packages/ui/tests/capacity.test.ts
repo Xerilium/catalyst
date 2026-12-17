@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoOn, binding, emptyHistory, fillOf, labelOf, limitsOf, memText, meterTone, pushHistory, railText, sparkPoints, stateWord, tipOf, toneOf, wholeIn, withHigh, type DriverView } from '../src/capacity';
+import { autoOn, causeBrief, gateOf, binding, emptyHistory, fillOf, labelOf, limitsOf, memText, meterTone, pushHistory, railText, sparkPoints, stateWord, tipOf, toneOf, wholeIn, withHigh, type DriverView } from '../src/capacity';
 
 const view = (over: Partial<DriverView> = {}, meters = [{ kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 41, limit: 80 }, { kind: 'mem', used: 58, limit: 85 }] as DriverView['capacity']['meters'], bind: DriverView['capacity']['binding'] = 'sessions'): DriverView => ({ enabled: true, state: 'running', capacity: { meters, binding: bind }, ...over });
 
@@ -36,24 +36,26 @@ describe('the capacity view model', () => {
   it('words the tip with the binding metric and the CPU, and the state when it does not run', () => {
     expect(tipOf(view())).toBe('Sessions: 2 of 3 · CPU 41%');
     expect(tipOf(view({}, view().capacity.meters, 'cpu'))).toBe('CPU 41%');
-    expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Auto-run off. Open to turn it on.');
+    expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Auto-run is not set up. Open to set it up.');
     expect(tipOf(view({ state: 'paused', pausedBy: 'owner' }))).toBe('Paused by you. Open to resume.');
     expect(tipOf(view({ state: 'paused' }))).toBe('Auto-run is paused. Open to resume.');
-    expect(tipOf(view({ state: 'held', reason: 'CPU 92% over 85%' }))).toBe('Waiting: CPU 92% over 85%. Runs start again by themselves.');
-    expect(tipOf(view({ state: 'held' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Waiting: CPU 92% over 85%. Runs start again by themselves.');
+    expect(tipOf(view({ state: 'held', reason: 'CPU 92% over 85%' }))).toBe('Held: CPU 92% over 85%. Runs start again by themselves.');
+    expect(tipOf(view({ state: 'held' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Held: CPU 92% over 85%. Runs start again by themselves.');
     expect(labelOf(view())).toBe('Sessions: 2 of 3 · CPU 41%. Running');
-    expect(stateWord(view({ state: 'held' }))).toBe('Waiting');
-    expect(stateWord(view({ state: 'off', enabled: false }))).toBe('Off');
+    expect(stateWord(view({ state: 'held' }))).toBe('Held');
+    expect(stateWord(view({ state: 'off', enabled: false }))).toBe('Not set up');
+    // A failed check holds until it is fixed, so the tip names the fix, not a wait. @req FR:reactor/sweep-driver/switch.state.check
+    expect(tipOf(view({ state: 'held', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Held: Can't run: Claude Code is not signed in. Set up auto-run to fix it.");
   });
 
   /** @req FR:reactor/sweep-driver/gauge.ring */
   it('shortens the rail text', () => {
     expect(railText(view())).toBe('Capacity 2/3');
     expect(railText(view({}, view().capacity.meters, 'cpu'))).toBe('Capacity 41%');
-    expect(railText(view({ state: 'off', enabled: false }))).toBe('Auto-run off');
+    expect(railText(view({ state: 'off', enabled: false }))).toBe('Not set up');
     // @req FR:reactor/sweep-driver/why.tip
     expect(railText(view({ state: 'paused' }))).toBe('Paused');
-    expect(railText(view({ state: 'held' }))).toBe('Waiting');
+    expect(railText(view({ state: 'held' }))).toBe('Held');
   });
 
   /** @req FR:reactor/sweep-driver/monitor.meters */
@@ -93,5 +95,30 @@ describe('the capacity view model', () => {
     expect(wholeIn('0', 0, 16)).toBe(0);
     expect(withHigh([80, 60], 90)).toBe('90/60');
     expect(withHigh([80, 60], 50)).toBe('50/30');
+  });
+});
+
+describe('the cause line of the popover', () => {
+  const usage = { ok: true, mem: [{ label: 'Google Chrome', procs: 9, reactor: 0, memMB: 3174, memPct: 19 }, { label: 'Claude', procs: 4, reactor: 2, memMB: 2458, memPct: 15 }, { label: 'Docker', procs: 6, reactor: 0, memMB: 1946, memPct: 12 }], cpu: [{ label: 'Dev servers', stem: 'vite', procs: 1, reactor: 1, memMB: 300, memPct: 2, cpu: 9 }], servers: { reactor: 1, other: 2 }, sessions: { reactor: 2, other: 1 } };
+  /** @req FR:reactor/sweep-driver/gauge.popover.usage */
+  it('names the top consumers in one line, with no figures', () => {
+    expect(causeBrief({ kind: 'mem', used: 87.4, limit: 85, level: 'over', text: 'x', usage })).toBe('Memory 87%: Google Chrome, Claude, Docker');
+    expect(causeBrief({ kind: 'cpu', used: 72, limit: 80, level: 'near', text: 'x', usage })).toBe('CPU 72%: Dev servers (vite)');
+    expect(causeBrief({ kind: 'sessions', used: 3, limit: 3, level: 'over', text: 'x', usage })).toBe('Sessions 3 of 3: 2 started by Reactor, 1 outside');
+    expect(causeBrief({ kind: 'mem', used: 70, limit: 85, level: 'near', text: 'Memory 70%: Google Chrome 3.1 GB.' })).toBe('Memory 70%: Google Chrome 3.1 GB');
+  });
+});
+
+describe('the AI action gate', () => {
+  /**
+   * @req FR:reactor/sweep-driver/ai.menu
+   * @req FR:reactor/sweep-driver/ai.menu.host
+   */
+  it('follows the host, offers all with no driver, and none while the state is unknown', () => {
+    expect(gateOf(undefined)).toEqual({ ready: true });
+    expect(gateOf({ view: null, error: '' })).toEqual({ ready: false, reason: 'Checking auto-run…' });
+    expect(gateOf({ view: null, error: 'boom' })).toEqual({ ready: false, reason: 'Auto-run did not answer' });
+    expect(gateOf({ view: view({ aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), error: '' })).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
+    expect(gateOf({ view: view({ aiActions: { ready: true } }), error: '' })).toEqual({ ready: true });
   });
 });

@@ -7,7 +7,7 @@ import { cpuText, fillOf, isActive, labelOf, memText, newestFirst, statusText, m
 import type { Driver } from './driver';
 import { Pop } from './pop';
 import { StopCard } from './StopCard';
-import { UsageBlock } from './UsageBlock';
+import { CauseLines } from './UsageBlock';
 import { S, ageText, t } from './strings';
 
 const R = 8;
@@ -92,7 +92,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
           <StopCard driver={driver} onSettings={onSettings ? () => { setOpen(false); onSettings(); } : undefined} />
           {driver.autoRun.blocked && <p className="rx-err" role="status">{driver.autoRun.blocked} <Link as="button" onClick={() => { setOpen(false); driver.autoRun.view(); }}>{S.pfView}</Link></p>}
           <p className="rx-capm">{sessions}<br />{load}</p>
-          <UsageBlock view={view} />
+          <CauseLines view={view} />
           {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
           {active.length === 0
             ? <p className="rx-fe">{S.capNone}</p>

@@ -17,6 +17,7 @@ export const stoppedByDriver = (driver: Driver): boolean => driver.view?.state =
  * @req FR:reactor/sweep-driver/why.card.off
  * @req FR:reactor/sweep-driver/breaker.page
  * @req FR:reactor/sweep-driver/breaker.page.blocked
+ * @req FR:reactor/sweep-driver/switch.state.check
  */
 export function StopCard({ driver, offToo = false, onSettings }: {
   driver: Driver;
@@ -53,7 +54,10 @@ export function StopCard({ driver, offToo = false, onSettings }: {
                 <Button size="small" appearance="primary" disabled={!!resumeBlock} onClick={() => void driver.setPaused(false)}>{S.capResume}</Button>
                 {resumeBlock && <Button size="small" appearance="subtle" onClick={() => void driver.recheck()}>{S.tripRecheck}</Button>}
               </>
-            : <>
+            : view.hold === 'check'
+              // A failed check ends only when it is fixed, so the card offers the setup. @req FR:reactor/sweep-driver/switch.state.check
+              ? <Button size="small" appearance="primary" onClick={() => void driver.autoRun.setup()}>{S.aiSetup}</Button>
+              : <>
                 <Button size="small" onClick={() => driver.refresh()}>{S.whyCheck}</Button>
                 {view.hold !== 'lock' && view.hold !== 'stop' && onSettings && <Button size="small" appearance="subtle" onClick={onSettings}>{S.whyLimits}</Button>}
               </>}

@@ -7,12 +7,16 @@ export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 export interface Meter { kind: MeterKind; used: number; limit: number }
 /** One group of processes, by app. @req FR:reactor/sweep-driver/$usage */
 export interface Consumer { label: string; stem?: string; procs: number; /** The processes Reactor started. */ reactor: number; memMB: number; memPct: number; /** Percent of the machine; left out on Windows. */ cpu?: number }
+/** One session or server on the machine; its command has `…` for the arguments. @req FR:reactor/sweep-driver/governor.census.list */
+export interface Proc { pid: number; label: string; stem?: string; command: string; reactor: boolean; memMB: number; cpu?: number; /** The `owner/repo#n` of its run. */ run?: string }
 /** What uses the machine. @req FR:reactor/sweep-driver/$usage */
-export interface Usage { ok: boolean; memOnly?: boolean; mem: Consumer[]; cpu: Consumer[]; servers: { reactor: number; other: number }; sessions: { reactor: number; other: number } }
+export interface Usage { ok: boolean; memOnly?: boolean; mem: Consumer[]; cpu: Consumer[]; servers: { reactor: number; other: number }; sessions: { reactor: number; other: number }; serverList?: Proc[]; sessionList?: Proc[] }
+/** Whether the board may offer AI actions, and the fix when not. @req FR:reactor/sweep-driver/ai.view */
+export interface AiActions { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' }
 /** What pushes the most pressing metric. @req FR:reactor/sweep-driver/$cause */
 export interface Cause { kind: MeterKind; used: number; limit: number; level: 'near' | 'over'; text: string; usage?: Usage }
 /** @req FR:reactor/sweep-driver/$driver-view */
-export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause; /** Each metric near or over, the most pressing first. */ causes?: Cause[] }
+export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'check' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** Whether the board may offer AI actions; an older host leaves it out. */ aiActions?: AiActions; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause; /** Each metric near or over, the most pressing first. */ causes?: Cause[] }
 /** @req FR:reactor/sweep-driver/$run */
 export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
@@ -84,8 +88,12 @@ export function heldReason(v: DriverView): string {
 /** A text that ends in one full stop. */
 const sentence = (s: string): string => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
-/** Why runs wait while held, and that they start again by themselves. @req FR:reactor/sweep-driver/why.card.held */
-export const heldText = (v: DriverView): string => { const r = heldReason(v); return r ? t('whyHeld', { reason: sentence(r) }) : t('whyHeldNone'); };
+/**
+ * Why runs wait while held, and that they start again by themselves; a failed check names the fix instead.
+ * @req FR:reactor/sweep-driver/why.card.held
+ * @req FR:reactor/sweep-driver/switch.state.check
+ */
+export const heldText = (v: DriverView): string => { const r = heldReason(v); return v.hold === 'check' ? t('whyHeldCheck', { reason: sentence(r || t('whyHeldCheckNone')) }) : r ? t('whyHeld', { reason: sentence(r) }) : t('whyHeldNone'); };
 
 /**
  * Why Auto-run does not run, as the stop card says it; empty while it runs.
@@ -190,6 +198,37 @@ export function causeLine(c: Cause): string {
   if (c.kind === 'cpu' || c.kind === 'mem') return t('useLinePct', { name: t(c.kind === 'cpu' ? 'capCpuName' : 'capMemName'), used: pct(c.used), limit: pct(c.limit), level });
   // A count that meets its limit blocks a run, so it says At limit rather than Over.
   return t('useLineCount', { name: t(c.kind === 'sessions' ? 'useSessionsName' : 'useServersName'), used: c.used, limit: c.limit, level: c.level === 'over' && c.used === c.limit ? t('useAtLimit') : level });
+}
+
+/** A consumer as one name: `Dev servers (vite)`. */
+export const consumerName = (c: Pick<Consumer, 'label' | 'stem'>): string => (c.stem ? `${c.label} (${c.stem})` : c.label);
+
+/**
+ * The cause as one line for the popover: the metric and the names of its top consumers, with no figures, such as `Memory 87%: Chrome, Claude, Docker`.
+ * @req FR:reactor/sweep-driver/gauge.popover.usage
+ */
+export function causeBrief(c: Cause): string {
+  if (c.kind === 'sessions' || c.kind === 'servers') {
+    const s = c.usage?.[c.kind];
+    const head = t('useLineCountShort', { name: t(c.kind === 'sessions' ? 'useSessionsName' : 'useServersName'), used: c.used, limit: c.limit });
+    return s ? `${head}: ${t('procSplitShort', { r: s.reactor, o: s.other })}` : head;
+  }
+  const list = c.usage?.ok ? c.usage[c.kind] : [];
+  if (!list.length) return c.text.trim().replace(/\.$/, '');
+  return `${t(c.kind === 'cpu' ? 'capCpuName' : 'capMemName')} ${pct(c.used)}%: ${list.map(consumerName).join(', ')}`;
+}
+
+/** What the action menu may offer. @req FR:reactor/sweep-driver/ai.menu */
+export type Gate = AiActions;
+/**
+ * The gate of the AI actions, from the host: every action for a host with no driver, none while the state is unknown.
+ * @req FR:reactor/sweep-driver/ai.menu
+ * @req FR:reactor/sweep-driver/ai.menu.host
+ */
+export function gateOf(d: { view: DriverView | null; error: string } | undefined): Gate {
+  if (!d) return { ready: true };
+  if (!d.view) return { ready: false, reason: d.error ? t('aiNoAnswer') : t('aiChecking') };
+  return d.view.aiActions ?? { ready: true };
 }
 
 /** The history of one meter, newest last, kept for the sparkline. */
