@@ -225,6 +225,16 @@ describe('board', () => {
     expect(css).toMatch(/\.rx-grp-sec\[data-sub\] \.rx-gh\.fui-Button \{[^}]*color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-grp-sec\[data-sub\] \.rx-gh \.fui-Button__content \{[^}]*font-weight: var\(--gen-type-weight-semibold\)/);
   });
+  // @req FR:reactor/board-page/open.groups.info
+  it('keeps the info icon on the header line, after the title, in a sticky header row', () => {
+    const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
+    const rule = (sel: string) => css.split('\n').find((l) => l.startsWith(sel + ' {')) ?? '';
+    expect(rule('.rx-gt')).toContain('display: flex');
+    expect(rule('.rx-gt')).toContain('position: sticky');
+    expect(rule('.rx-gt > .rx-gh.fui-Button')).toContain('width: auto');
+    expect(rule('.rx-grp-sec[data-sub] .rx-gt')).toContain('top: 32px');
+    expect(css).not.toMatch(/\.rx-gt \{ display: contents/);
+  });
   // @req FR:reactor/board-page/open.groups.flat
   // @req FR:reactor/board-page/open.groups.layout
   it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {

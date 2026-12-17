@@ -408,7 +408,8 @@ export function GroupSection({ id, count, isOpen, onToggle, title, sub, parent, 
   const H = sub ? 'h4' : 'h3';
   return (
     <section className="rx-grp-sec" aria-label={name} data-group-id={id} data-sub={sub || undefined} data-parent={parent || undefined} data-needs={(needs ?? isNeedsMe(id as GroupId)) || undefined} data-open={isOpen || undefined}>
-      <H className="rx-gt">
+      {/* A click in the free part of the line toggles too; the keyboard uses the toggle. */}
+      <H className="rx-gt" onClick={(e) => { if (e.target === e.currentTarget) onToggle(); }}>
         <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} aria-controls={`rx-gb-${id}`} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
           <Emo text={name} /><span className="rx-gc">{count}</span>
         </Button>

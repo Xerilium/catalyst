@@ -352,7 +352,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ex [data-cell=agent] { font-size: var(--gen-type-caption1-size); }
 .rx-chip.fui-Button[aria-pressed=true] { background: var(--rx-sel); }
 .rx-v code { background: var(--rx-sel); }
-.rx-gh.fui-Button { position: sticky; top: 0; z-index: 3; height: 32px; min-height: 32px; border-bottom: 0; background: color-mix(in srgb, var(--gen-color-surface-1) 92%, transparent); backdrop-filter: blur(12px); font-size: var(--gen-type-body1-size); padding: 0 var(--gen-space-xs) 0 2px; cursor: default; }
+.rx-gh.fui-Button { height: 32px; min-height: 32px; border-bottom: 0; background: transparent; font-size: var(--gen-type-body1-size); padding: 0 var(--gen-space-xs) 0 2px; cursor: default; }
 .rx-gh .fui-Button__content { font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
 .rx-grp-sec { margin-top: var(--gen-space-m); }
 .rx-grp-sec:first-child { margin-top: 0; }
@@ -396,10 +396,13 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 }
 
 /* Layered groups: a parent over sub-groups. @req FR:reactor/board-page/open.groups.layered.style */
-.rx-gt { display: contents; }
+/* The header line sticks; the toggle fits its title, so the info icon sits right after it. @req FR:reactor/board-page/open.groups.info */
+.rx-gt { display: flex; align-items: center; margin: 0; position: sticky; top: 0; z-index: 3; height: 32px; background: color-mix(in srgb, var(--gen-color-surface-1) 92%, transparent); backdrop-filter: blur(12px); font-size: inherit; font-weight: inherit; }
+.rx-gt > .rx-gh.fui-Button { width: auto; flex: 0 1 auto; min-width: 0; }
+.rx-grp-sec[data-sub] .rx-gt { top: 32px; z-index: 2; height: 28px; }
 .rx-grp-sec[data-parent]:not(:first-child) { border-top: 1px solid var(--gen-color-surface-stroke); padding-top: var(--gen-space-xs); }
 .rx-grp-sec[data-sub] { margin-top: 0; margin-inline-start: 24px; }
-.rx-grp-sec[data-sub] .rx-gh.fui-Button { top: 32px; z-index: 2; height: 28px; min-height: 28px; color: var(--gen-color-text-secondary); }
+.rx-grp-sec[data-sub] .rx-gh.fui-Button { height: 28px; min-height: 28px; color: var(--gen-color-text-secondary); }
 .rx-grp-sec[data-sub] .rx-gh .fui-Button__content { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
 .rx-hint { display: block; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 @media (prefers-reduced-motion: reduce) { .rx-gchev { transition: none; } }

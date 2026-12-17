@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GROUP_ORDER, GROUP_TREE, PARENT_ORDER, isNeedsMe } from '@xerilium/catalyst-queue/schema';
 import { EN, groupDesc, groupTitle } from '../src/strings';
 import { GroupsGuideProvider, guideCounts, useGuide, useGuideCounts } from '../src/guide';
@@ -64,6 +64,20 @@ describe('group header info', () => {
     expect(mark).toHaveAttribute('aria-current', 'true');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PR groups' })).toBeNull());
+  });
+});
+
+describe('group header line', () => {
+  /** @req FR:reactor/board-page/open.groups.info */
+  it('toggles the group on a click in the free part of the header line, but not on the info icon', async () => {
+    const user = userEvent.setup();
+    const toggle = vi.fn();
+    wrap(<GroupSection id="changes" count={1} isOpen={false} onToggle={toggle}>{null}</GroupSection>);
+    const line = screen.getByRole('heading', { level: 3 });
+    await user.click(line);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'About this group' }));
+    expect(toggle).toHaveBeenCalledTimes(1);
   });
 });
 
