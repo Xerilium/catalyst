@@ -1,0 +1,203 @@
+---
+id: reactor/sweep-driver
+title: Reactor Sweep Driver
+description: Runs the pending AI actions on its own within a capacity budget, with a registry, a gauge, and a monitoring view.
+dependencies:
+  - reactor/actions
+  - reactor/app
+  - reactor/board-page
+  - reactor/queue-feed
+---
+
+<!-- markdownlint-disable single-title -->
+
+# Feature: Reactor Sweep Driver
+
+## Purpose
+
+Let Reactor run the sweep itself: it starts the agent work the owner queued, keeps that work inside a capacity budget, and shows what runs and where. The owner turns it on and can stop it at any time. A run never merges by hand, marks Ready, or adds Autopilot.
+
+## Scenarios
+
+### FR:switch: Turn automatic runs on or off
+
+Project Maintainer needs one switch for "Run pending AI actions automatically" so that nothing starts until the owner allows it.
+
+- **FR:switch.@http** (P1): Interface: HTTP on the loopback address
+  > - @req FR:reactor/queue-feed/fresh.@http
+  - **FR:switch.@http.get** (P1): `GET /api/driver` answers the switch, the run state, and the capacity (`FR:$driver-view`)
+  - **FR:switch.@http.pause** (P1): `POST /api/driver/pause` and `POST /api/driver/resume` set the run state
+- **FR:switch.config** (P1): Host MUST read the switch from the policy key `queue.agent.auto`
+  - **FR:switch.config.default** (P1): Host MUST treat a missing key as off
+  - **FR:switch.config.file** (P1): Host MUST keep all driver settings in the user-level file `~/.xe/config/reactor.json`
+    > - @req FR:reactor/queue-feed/fresh.config.user
+- **FR:switch.off** (P1): Host MUST only record requests while the switch is off
+- **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner), or `held` (by the governor)
+  - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
+  - **FR:switch.state.pause** (P1): Host MUST start no new run while paused
+    - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
+- **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, mark a PR Ready, close a PR, or add a label
+  - **FR:switch.never.prompt** (P1): Host MUST give every run a prompt that forbids those steps
+  - **FR:switch.never.tools** (P1): Host MUST pass every run a deny list for `gh pr merge`, `git push` to main, `gh pr ready`, `gh pr close`, and writes of the labels Autopilot, Ready, and `Needs: Review`
+  - **FR:switch.never.writer** (P1): Host MUST keep its own GitHub writer to approve and the labels of `FR:reactor/actions/label`
+- **FR:merge** (P1): Host MAY let a run end with `npx catalyst pr {number}` as the only way a PR merges
+  - **FR:merge.autopilot** (P1): Host MUST allow that step only for a PR with the Autopilot label
+  - **FR:merge.gates** (P1): Host MUST allow that step only when every gate is green and the PR is not a draft
+  - **FR:merge.hold** (P1): Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label
+  - **FR:merge.install** (P2): Host MUST set `NODE_AUTH_TOKEN` from `gh auth token` for that step when the install fails without it
+  - **FR:merge.audit** (P2): Host MUST log each merge step with the request id
+  - **FR:merge.allow** (P1): Host MUST read the allow and deny lists of a run from `queue.agent.allow` and `queue.agent.deny`, with `npx catalyst pr` in the default allow list
+- **FR:switch.audit** (P2): Host MUST log each claim, start, stop, retry, and failure with the request id
+  > - @req FR:reactor/queue-feed/fresh.log
+
+### FR:run: Run the pending AI actions
+
+Project Maintainer needs the queued Review, Sweep, Assist, and Autopilot requests and the saved comments to run on their own so that the sweep moves without a click.
+
+- **FR:run.@function** (P1): Interface: `SweepExecutor` with `name`, `canRun(work)`, and `run(work, ctx)`, where `ctx` has an abort signal and a spawn report
+  - **FR:run.@function.swap** (P1): Host MUST run work only through the executor interface, so another executor replaces the UI executor and nothing else changes
+- **FR:run.input** (P1): Pending work (@req FR:reactor/actions/$dispatch-request) — each queued request, and each saved comment (@req FR:reactor/actions/$pr-comment)
+- **FR:run.order** (P2): Host MUST take work in this order: sweep, review, assist, comment; oldest first in each
+- **FR:run.claim** (P1): Host MUST claim a request before it starts a run
+  - **FR:run.claim.once** (P1): Host MUST NOT start two runs for one PR and kind
+  - **FR:run.claim.reconcile** (P2): Host MUST return a claimed request that has no live run to queued at start
+- **FR:run.tick** (P2): Host MUST look for work every 10 seconds and when an action is saved
+  - **FR:run.tick.single** (P2): Host MUST NOT run two looks at once
+- **FR:run.backend** (P1): Host MUST try the backends in this order: the Sweep Manager session, the Agent SDK, `claude -p`
+  - **FR:run.backend.fallback** (P1): Host MUST try the next backend only when a launch fails
+    - **FR:run.backend.runfail** (P1): Host MUST NOT try the next backend when a run fails
+  - **FR:run.backend.manager** (P2): Host MUST use the manager only for a repo it covers
+- **FR:run.comment** (P2): Host MUST run a saved comment as an Assist request with the comment as context
+- **FR:run.worktree** (P2): Host MUST run each non-manager run in its own worktree
+  - **FR:run.worktree.owner** (P2): Host MUST NOT touch the owner's checkout in a run
+- **FR:run.timeout** (P1): Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
+- **FR:run.retry** (P2): Host MUST retry a retryable failure once, then mark the request `failed`
+- **FR:run.cancel** (P1): Host MUST stop a run when the owner stops it or clears its request, with a polite stop first and a forced stop after 5 seconds, on every OS
+- **FR:run.output** (P2): Request status (@req FR:reactor/actions/$dispatch-request) — `done`, `failed`, or `cancelled`, and a change signal to the page
+
+### FR:governor: Keep runs inside a capacity budget
+
+Project Maintainer needs a cap on sessions, servers, CPU, and memory so that automatic runs never bog the machine down.
+
+- **FR:governor.config** (P1): Host MUST read these keys, each with a default
+  - `queue.agent.maxSessions` — default 3; the old key `queue.agent.maxWorkers` is read when this is missing
+  - `queue.agent.maxServers` — default 2
+  - `queue.agent.cpu` — `high/low` percent, default `80/60`
+  - `queue.agent.mem` — `high/low` percent, default `85/70`
+- **FR:governor.sessions** (P1): Host MUST start no run while the active sessions equal or exceed the session limit
+- **FR:governor.servers** (P1): Host MUST start no run while the active servers equal or exceed the server limit
+- **FR:governor.hold** (P1): Host MUST hold new runs when CPU or memory rises above its high mark
+  - **FR:governor.hold.resume** (P1): Host MUST resume new runs only when both CPU and memory are below their low marks
+  - **FR:governor.hold.smooth** (P3): Host MUST average the last 3 samples before it compares them
+- **FR:governor.nokill** (P1): Host MUST NOT stop a run because of load
+- **FR:governor.sample** (P1): Host MUST sample every 5 seconds with `node:os` for machine CPU and memory, on macOS and Windows
+  - **FR:governor.sample.cpu** (P2): Host MUST compute CPU from the change in `os.cpus()` times between two samples
+  - **FR:governor.sample.mem** (P2): Host MUST compute memory as used over total, from `os.freemem()` and `os.totalmem()`
+- **FR:governor.tree** (P2): Host MUST measure CPU, memory, and server count of each run from the process tree under the run's pid
+  - **FR:governor.tree.mac** (P2): Host MUST read the tree with one `ps` call on macOS and Linux
+  - **FR:governor.tree.windows** (P2): Host MUST read the tree on Windows with a CIM query
+    - **FR:governor.tree.windows.mem** (P3): Host MAY show memory only on Windows
+  - **FR:governor.tree.fail** (P2): Host MUST show a run with no figures, not fail it, when the tree is unreadable
+  - **FR:governor.tree.server** (P3): Host MUST count a process in the tree as a server when its command matches `queue.agent.serverPattern`
+- **FR:governor.external** (P4): Host MAY list other Claude Code sessions and count their load
+  - **FR:governor.external.limit** (P3): Host MUST NOT count those sessions against the session limit
+- **FR:governor.output** (P2): Capacity (@req FR:$capacity) — each metric with `used` and `limit`, and the binding metric
+
+### FR:registry: Know what runs and where
+
+Project Maintainer needs a list of every session and server Reactor started so that nothing runs unseen.
+
+- **FR:registry.@http** (P1): Interface: HTTP on the loopback address
+  - **FR:registry.@http.list** (P1): `GET /api/runs` answers the runs (`FR:$run`)
+  - **FR:registry.@http.stop** (P1): `POST /api/runs/{id}/cancel` stops one run
+  - **FR:registry.@http.events** (P2): `GET /api/runs/events` streams a change signal when a run or the capacity changes
+    > - @req FR:reactor/queue-feed/fresh.@http
+- **FR:registry.record** (P1): Host MUST record each run with its PR, kind, backend, pid, start time, status, CPU, memory, and server count
+- **FR:registry.persist** (P2): Host MUST save the registry atomically to `~/.xe/reactor/runs.json`
+  - **FR:registry.persist.prune** (P3): Host MUST keep at most 200 finished runs
+- **FR:registry.private** (P1): Host MUST refuse a request from another origin
+  - **FR:registry.private.body** (P1): Host MUST NOT put a token or a prompt in an answer
+  > - @req FR:reactor/queue-feed/private.write
+
+### FR:gauge: See capacity at a glance
+
+Project Maintainer needs a capacity ring in the left nav so that the load and the state show without a click.
+
+- **FR:gauge.ring** (P1): Page MUST show a ring in the rail footer, filled by used over limit of the binding metric
+  - **FR:gauge.ring.tone** (P2): Page MUST color the ring by pressure: ok under 70%, warn from 70%, limit at 100%
+  - **FR:gauge.ring.state** (P1): Page MUST show a dashed ring when off and a pause glyph when paused or held
+  - **FR:gauge.ring.glyph** (P2): Page MUST NOT use color alone to show a state
+- **FR:gauge.tip** (P2): Page MUST label the ring with the binding metric and the CPU, such as `Sessions: 2 of 3 · CPU 41%`, and the state when it is not running
+- **FR:gauge.popover** (P1): Page MUST open a popover on a click of the ring
+  - **FR:gauge.popover.switch** (P1): Popover MUST hold the switch and the run state
+  - **FR:gauge.popover.list** (P1): Popover MUST list each active session and server with its PR, kind, short id, age, CPU, memory, and status
+  - **FR:gauge.popover.stop** (P1): Popover MUST offer Stop on each run and Pause all
+  - **FR:gauge.popover.open** (P2): Popover MUST offer `Open monitoring`
+  - **FR:gauge.popover.keys** (P2): Popover MUST close on Escape and return focus to the ring
+- **FR:gauge.live** (P2): Page MUST update the ring on the change signal
+  - **FR:gauge.live.rate** (P3): Page MUST NOT poll faster than every 5 seconds
+
+### FR:monitor: Watch the runs in detail
+
+Project Maintainer needs a Monitoring page so that the full list and the load history are one click away.
+
+- **FR:monitor.page** (P1): Page MUST open Monitoring in the window the way it opens Settings, with a Back button
+  > - @req FR:reactor/board-page/settings.@view
+- **FR:monitor.meters** (P2): Page MUST show a meter per metric with its value, its limit, and a short history line
+- **FR:monitor.table** (P1): Page MUST show a table of the active and the recent runs with Stop on each active run
+- **FR:monitor.log** (P3): Page MUST list each hold and resume with its time and reason
+
+### FR:settings: Set the limits
+
+Project Maintainer needs an Automation card in Settings so that the limits change without a file edit.
+
+- **FR:settings.card** (P1): Page MUST show an Automation card with the switch, max sessions, max servers, CPU limit, and memory limit
+  > - @req FR:reactor/board-page/settings.@view
+  - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
+  - **FR:settings.card.range** (P2): Page MUST refuse a limit that is not a whole number in its range: sessions 1-16, servers 0-16, percent 10-100
+
+### FR:arc: Swap in a playbook executor
+
+Project Maintainer needs the executor to be replaceable so that an Arc playbook can drive the sweep later.
+
+- **FR:arc.seam** (P2): Host MUST pick the executor by `canRun`, with the UI executor as the default
+  - **FR:arc.seam.same** (P2): Host MUST keep the governor, registry, and pages the same for any executor
+- **FR:arc.backend** (P3): Registry MUST accept any backend name, so a playbook run shows like any other run
+
+### Non-functional Requirements
+
+- **NFR:cost** (P3): Host MUST use no more than 1% of one CPU core on average for sampling and the tick while idle
+- **NFR:deps** (P3): Host MUST add no runtime dependency for sampling
+- **NFR:safe** (P1): Host MUST pass no GitHub write token to a run
+
+## Data Model
+
+- **FR:$driver-view** (P1): **`DriverView`** — The state of the driver.
+  - `enabled` (boolean) — The switch
+  - `state` (string) — `off`, `running`, `paused`, or `held`
+  - `reason` (string, optional) — Why the state is `held`
+  - `capacity` (@req FR:$capacity)
+- **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
+  - `meters` (Meter[]) — `kind` (`sessions`, `servers`, `cpu`, or `mem`), `used` (number), `limit` (number)
+  - `binding` (string) — The `kind` with the highest used over limit
+- **FR:$run** (P1): **`Run`** — One session or server Reactor started.
+  - `id` (string) — Unique
+  - `key` (string) — `owner/repo#n`
+  - `kind` (string) — `review`, `sweep`, `assist`, or `server`
+  - `backend` (string) — `manager`, `sdk`, `cli`, or another executor name
+  - `pid` (number, optional)
+  - `startedAt` (string) — ISO 8601
+  - `status` (string) — `starting`, `running`, `done`, `failed`, `cancelled`, or `timeout`
+  - `cpu` (number, optional) — Percent
+  - `memMB` (number, optional)
+  - `servers` (number) — Servers in its tree
+  - `attempt` (number) — 1 or 2
+
+## Architecture Constraints
+
+- Host MUST keep the driver in four parts with injected edges: executor, runner, sampler, and clock, so tests run with no real launch
+- Host MUST start no real agent from a test
+
+## External Dependencies
+
+None
