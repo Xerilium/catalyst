@@ -20,6 +20,7 @@ const PUBLISH_PATH = "./.github/workflows/publish.yml";
 interface Step {
   name?: string;
   run?: string;
+  if?: string;
   uses?: string;
   with?: Record<string, unknown>;
 }
@@ -377,7 +378,7 @@ describe("validated artifact", () => {
   it("commits the release version, tags it, and creates the GitHub release", () => {
     const runs = (release.jobs?.[CREATE_JOB]?.steps ?? []).map((s) => s.run ?? "").join("\n");
     expect(runs).toMatch(/git commit -m "Release v/);
-    expect(runs).toMatch(/git tag v/);
+    expect(runs).toMatch(/git tag -f v/);
     expect(runs).toMatch(/gh release create/);
   });
 
@@ -392,6 +393,19 @@ describe("validated artifact", () => {
   it("reuses an existing tag and GitHub release", () => {
     expect(releaseText).toMatch(/git ls-remote --exit-code --tags origin/);
     expect(releaseText).toMatch(/gh release view/);
+  });
+
+  /** @req FR:devops-release/tag.stale-local */
+  /** @req FR:devops-release/release.rehearsal.clean */
+  it("survives a stale local tag and drops the rehearsal tag", () => {
+    const steps = release.jobs?.[CREATE_JOB]?.steps ?? [];
+    const create = steps.find((s) => s.name === "Create tag");
+    expect(create?.run).toMatch(/git tag -f v/);
+    const cleanup = steps.find((s) => s.name === "Remove rehearsal tag");
+    expect(cleanup?.run).toMatch(/git tag -d v/);
+    expect(String(cleanup?.if)).toMatch(/always\(\)[\s\S]*inputs\.rehearsal/);
+    // the exists guard stays remote-only: a local-only tag must not send the build to a tag that is not published
+    expect(releaseText).toMatch(/git ls-remote --exit-code --tags origin/);
   });
 
   /** @req FR:devops-release/tag.bump */

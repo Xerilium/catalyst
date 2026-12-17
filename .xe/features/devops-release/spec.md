@@ -62,6 +62,7 @@ Maintainer needs the git side of a release to be repeatable so that a rerun afte
 
 - **FR:tag.create** (P1): Release MUST commit the release version, tag it, and create the GitHub release once validation passes
 - **FR:tag.rerun** (P1): Release MUST reuse an existing tag and GitHub release instead of failing on them
+  - **FR:tag.stale-local** (P1): Release MUST NOT fail on a local tag of the release version left in the runner workspace by an earlier run
 - **FR:tag.bump** (P1): Release MUST bump `package.json` to the next `-dev` version, skipping the bump when main is already past the release
 
 ### FR:npm: npm Publish
