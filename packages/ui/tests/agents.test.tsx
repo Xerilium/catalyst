@@ -22,8 +22,7 @@ function rig(values: Record<string, string> = START, extra: Record<string, unkno
 const show = async (r: ReturnType<typeof rig>) => { render(<SettingsView host={r.h} onDone={vi.fn()} />); await screen.findByRole('heading', { level: 2, name: 'Settings' }); };
 const cat = (over: Partial<CatalystView> = {}): CatalystView => ({ current: '0.4.2-dev', repos: { 'acme/app': { catalyst: true, version: '0.4.1' }, 'acme/web': { catalyst: false }, 'acme/lib': { catalyst: true, version: '0.4.2' } }, ...over });
 const found = (over: Partial<CommandsView> = {}): CommandsView => ({
-  platform: { id: 'claude', name: 'Claude Code', available: true },
-  platforms: [{ id: 'claude', name: 'Claude Code', available: true }, { id: 'cursor', name: 'Cursor', available: false, reason: 'Reactor runs sweeps with Claude Code only.' }, { id: 'copilot', name: 'GitHub Copilot', available: false, reason: 'Reactor runs sweeps with Claude Code only.' }],
+  platforms: [{ id: 'claude', name: 'Claude Code', runs: true }, { id: 'cursor', name: 'Cursor', runs: false, reason: 'Reactor cannot run Cursor yet.' }, { id: 'copilot', name: 'GitHub Copilot', runs: false, reason: 'Reactor cannot run GitHub Copilot yet.' }],
   commands: [{ name: '/ship', source: 'user' }, { name: '/tidy', source: 'user' }, { name: '/acme:review', source: 'plugin', plugin: 'acme' }, { name: '/review', source: 'builtin' }],
   repos: { 'acme/web': { path: '/code/web', commands: [{ name: '/deploy', source: 'repo' }, { name: '/ship', source: 'repo' }] } },
   ...over,
@@ -32,12 +31,12 @@ const mgr = (over: Partial<ManagerView> = {}): ManagerView => ({ status: 'not-fo
 
 beforeEach(() => localStorage.clear());
 
-/** Opens the folded Commands block of the Sweep section, then finds a repo block. */
-const openCommands = async () => { const b = await screen.findByRole('button', { name: 'Show commands for other repos' }); await userEvent.click(b); };
+/** Opens the folded Commands block of the Non-Catalyst repos section, then finds a repo block. */
+const openCommands = async () => { const b = await screen.findByRole('button', { name: 'Show commands for non-Catalyst repos' }); await userEvent.click(b); };
 const group = async (repo: string) => { await openCommands(); return screen.findByRole('group', { name: repo }); };
 const cmd = (repo: string, step: string) => screen.getByRole('combobox', { name: `${step}, ${repo}` });
 
-describe('commands for other repos', () => {
+describe('commands for non-Catalyst repos', () => {
   /**
    * @req FR:reactor/board-page/settings.commands.repos
    * @req FR:reactor/board-page/settings.commands.fallback
@@ -51,18 +50,23 @@ describe('commands for other repos', () => {
     expect(within(g).getAllByRole('combobox').map((x) => x.getAttribute('aria-label'))).toEqual(['Sweep, acme/web', 'Review, acme/web', 'Update, acme/web']);
     for (const step of ['Sweep', 'Review', 'Update']) { expect(cmd('acme/web', step)).toHaveValue(''); expect(cmd('acme/web', step)).toHaveAttribute('placeholder', 'Built-in guidance'); }
     expect(cmd('acme/web', 'Update').closest('label')).toHaveAttribute('title', expect.stringContaining('best interest of acme/web users'));
-    expect(screen.getByText(/Leave a field empty to run the built-in guidance/)).toBeInTheDocument();
-    expect(screen.getByText(/\{pr\} for the PR number/)).toBeInTheDocument();
+    // One short line across the width, and the full words in an info tooltip.
+    const hint = screen.getByText('Use {pr} and {repo} in a command. Separate steps with ;. Leave a field empty for built-in guidance.');
+    expect(hint).not.toHaveClass('rx-hint');
+    await userEvent.click(within(hint.closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i }));
+    expect(await screen.findByText(/\{pr\} is the PR number/)).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/settings.commands.repos */
-  it('folds the commands inside the Sweep card, shows the repo count, and nests the open repos like a collection', async () => {
+  it('folds the commands in a Non-Catalyst repos section right after Catalyst, shows the repo count, and nests the open repos like a collection', async () => {
     const user = userEvent.setup();
     await show(rig(START, { catalyst: async () => cat() }));
     await waitFor(() => expect(screen.getByTestId('commands-summary')).toHaveTextContent('1 repo'));
     expect(screen.queryByRole('group', { name: 'acme/web' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Show commands for other repos' }).closest('section')).toHaveAttribute('aria-label', 'Sweep and Auto-run');
-    await user.click(screen.getByRole('button', { name: 'Show commands for other repos' }));
-    expect(screen.getByRole('group', { name: 'Commands for other repos' })).toHaveClass('rx-kids');
+    expect(screen.getByRole('button', { name: 'Show commands for non-Catalyst repos' }).closest('section')).toHaveAttribute('aria-label', 'Non-Catalyst repos');
+    const heads = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(heads.slice(heads.indexOf('Sweep and Auto-run'), heads.indexOf('Sweep and Auto-run') + 3)).toEqual(['Sweep and Auto-run', 'Catalyst', 'Non-Catalyst repos']);
+    await user.click(screen.getByRole('button', { name: 'Show commands for non-Catalyst repos' }));
+    expect(screen.getByRole('group', { name: 'Commands for non-Catalyst repos' })).toHaveClass('rx-kids');
     expect(screen.queryByTestId('commands-summary')).toBeNull();
   });
   /** @req FR:reactor/sweep-driver/settings.card.fold */
@@ -74,7 +78,7 @@ describe('commands for other repos', () => {
   /** @req FR:reactor/board-page/settings.commands.repos */
   it('gives no row to a repo that the board leaves out', async () => {
     await show(rig({ ...START, 'queue.exclude-repos': 'acme/web' }, { catalyst: async () => cat() }));
-    await waitFor(() => expect(screen.getByTestId('commands-summary')).toHaveTextContent('No other repos'));
+    await waitFor(() => expect(screen.getByTestId('commands-summary')).toHaveTextContent('No repos'));
     await openCommands();
     expect(await screen.findByText('Every repo in your collections uses Catalyst, so no command is needed.')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'acme/web' })).toBeNull();
@@ -141,12 +145,18 @@ describe('commands for other repos', () => {
    * @req FR:reactor/board-page/settings.commands.suggest.platform
    * @req FR:reactor/board-page/settings.commands.suggest.clone
    */
-  it('says which platform the suggestions come from, which platforms have none and why, and which clone each repo reads', async () => {
-    const r = rig({ ...START, 'queue.collections': 'Acme=acme' }, { queue: vi.fn(async () => ({ v: 1, at: '', user: 'me', rows: [], repos: [{ repo: 'acme/web', collection: 'Acme' }, { repo: 'acme/doc', collection: 'Acme' }, { repo: 'acme/api', collection: 'Acme' }] })), catalyst: async () => cat({ repos: { 'acme/web': { catalyst: false }, 'acme/doc': { catalyst: false }, 'acme/api': { catalyst: false } } }), commands: async () => found({ repos: { ...found().repos, 'acme/doc': { clone: '/code/doc', commands: [] }, 'acme/api': { commands: [] } } }) });
+  it('names every platform the suggestions come from, tags an option Reactor cannot run yet, and says which clone each repo reads', async () => {
+    const user = userEvent.setup();
+    const r = rig({ ...START, 'queue.collections': 'Acme=acme' }, { queue: vi.fn(async () => ({ v: 1, at: '', user: 'me', rows: [], repos: [{ repo: 'acme/web', collection: 'Acme' }, { repo: 'acme/doc', collection: 'Acme' }, { repo: 'acme/api', collection: 'Acme' }] })), catalyst: async () => cat({ repos: { 'acme/web': { catalyst: false }, 'acme/doc': { catalyst: false }, 'acme/api': { catalyst: false } } }), commands: async () => found({ commands: [...found().commands, { name: '/polish', source: 'user', platform: 'cursor' }], repos: { ...found().repos, 'acme/doc': { clone: '/code/doc', commands: [] }, 'acme/api': { commands: [] } } }) });
     await show(r);
     const web = await group('acme/web');
-    expect(screen.getByTestId('commands-source')).toHaveTextContent('Suggestions come from Claude Code, which Reactor uses to run sweeps.');
-    expect(screen.getByTestId('commands-off')).toHaveTextContent('Not available for Cursor, GitHub Copilot. Reactor runs sweeps with Claude Code only');
+    expect(screen.getByTestId('commands-source')).toHaveTextContent('Suggestions from Claude Code, Cursor, and GitHub Copilot.');
+    expect(document.body.textContent).not.toMatch(/Claude Code only/);
+    await user.click(cmd('acme/web', 'Review'));
+    const polish = within(await screen.findByRole('listbox')).getByRole('option', { name: /\/polish/ });
+    expect(within(polish).getByText('Cannot run yet')).toHaveAttribute('title', 'Reactor cannot run Cursor yet, so this command may not work.');
+    expect(within(screen.getByRole('listbox')).getByRole('option', { name: '/tidy' })).not.toHaveTextContent('Cannot run yet');
+    await user.keyboard('{Escape}');
     expect(within(web).getByTestId('commands-clone')).toHaveTextContent('Reads commands from /code/web');
     expect(within(screen.getByRole('group', { name: 'acme/doc' })).getByTestId('commands-clone')).toHaveTextContent('No local clone of acme/doc found, so its own commands are not listed. Clone it to /code/doc.');
     expect(within(screen.getByRole('group', { name: 'acme/api' })).getByTestId('commands-clone')).toHaveTextContent('set queue.checkouts in /x');
@@ -268,15 +278,51 @@ describe('commands for other repos', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(installCatalyst).not.toHaveBeenCalled();
   });
-  it('shows why an install failed', async () => {
+  /** @req FR:reactor/board-page/settings.pr.error */
+  it('shows why an install failed in short words, with the raw output only behind Show details', async () => {
     const user = userEvent.setup();
-    const r = rig(START, { catalyst: async () => cat(), installCatalyst: async () => { throw new Error('Token has no write access.'); } });
+    const r = rig(START, { catalyst: async () => cat(), installCatalyst: async () => { throw Object.assign(new Error('Could not push to acme/web. Check that you can write to it, then retry.'), { details: 'remote: Permission denied (403)' }); } });
     await show(r);
     const g = await group('acme/web');
     await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Install' }));
-    expect(await within(g).findByRole('alert')).toHaveTextContent('Could not install Catalyst in acme/web. Token has no write access.');
+    expect(await within(g).findByRole('alert')).toHaveTextContent('Could not install Catalyst in acme/web. Could not push to acme/web. Check that you can write to it, then retry.');
+    expect(within(g).queryByText(/Permission denied/)).toBeNull();
+    await user.click(within(g).getByRole('button', { name: 'Show details' }));
+    expect(within(g).getByText('remote: Permission denied (403)')).toBeInTheDocument();
+    await user.click(within(g).getByRole('button', { name: 'Hide details' }));
+    expect(within(g).queryByText(/Permission denied/)).toBeNull();
+  });
+  /** @req FR:reactor/board-page/settings.pr.branch */
+  it('links the open PR of a leftover branch as the result, and offers to open a PR from a branch with none or start over', async () => {
+    const user = userEvent.setup();
+    const installCatalyst = vi.fn(async (i: { branch?: string }) => {
+      if (!i.branch) throw Object.assign(new Error('The branch feat/install-catalyst is already in acme/web, with no pull request.'), { code: 'branch-exists', branch: 'feat/install-catalyst' });
+      return { number: 15, url: 'https://github.test/acme/web/pull/15' };
+    });
+    const r = rig(START, { catalyst: async () => cat(), installCatalyst });
+    await show(r);
+    const g = await group('acme/web');
+    const go = async () => { await user.click(within(g).getByRole('button', { name: 'More for acme/web' })); await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }, { timeout: 5000 })); await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Install' })); };
+    await go();
+    expect(await within(g).findByText('The branch feat/install-catalyst is on GitHub with no PR.')).toBeInTheDocument();
+    expect(within(g).queryByText(/Look for its pull request/)).toBeNull();
+    await user.click(within(g).getByRole('button', { name: 'Open PR from branch' }));
+    expect(installCatalyst).toHaveBeenLastCalledWith({ repo: 'acme/web', platform: ['claude'], setup: 'auto', labels: true, branch: 'reuse' });
+    expect(await within(g).findByRole('link', { name: 'View PR' })).toBeInTheDocument();
+    // An open PR from the branch is the result.
+    installCatalyst.mockImplementationOnce(async () => { throw Object.assign(new Error('A PR is already open.'), { code: 'pr-open', branch: 'feat/install-catalyst', pr: { number: 12, url: 'https://github.test/acme/web/pull/12' } }); });
+    await go();
+    expect(await within(g).findByText('Already open:')).toBeInTheDocument();
+    await user.click(within(g).getByRole('link', { name: 'PR #12' }));
+    expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/web/pull/12', { external: true });
+    expect(within(g).queryByRole('alert')).toBeNull();
+    // Start over runs again on a new branch.
+    installCatalyst.mockImplementationOnce(async () => { throw Object.assign(new Error('x'), { code: 'branch-exists', branch: 'feat/install-catalyst' }); });
+    await go();
+    await user.click(await within(g).findByRole('button', { name: 'Start over on a new branch' }));
+    expect(installCatalyst).toHaveBeenLastCalledWith(expect.objectContaining({ branch: 'new' }));
   });
 });
 
@@ -306,10 +352,15 @@ describe('Catalyst', () => {
    * @req FR:reactor/board-page/settings.catalyst.reactor
    * @req FR:reactor/board-page/settings.catalyst.align
    */
-  it('is collapsed with the out-of-date repos in view, and a newer Reactor release', async () => {
+  it('opens Needs upgrade and folds Up to date, each with its count and chevron, with a newer Reactor release', async () => {
     const r = rig({ ...START, 'queue.names': 'acme/app=Apps' }, { catalyst: async () => dev({ reactor: { latest: '0.5.0', url: 'https://example.test/r' } }) });
     await show(r);
-    expect(await screen.findByText('1 repo is out of date.')).toBeInTheDocument();
+    const needs = await screen.findByRole('button', { name: 'Hide Needs upgrade' });
+    expect(needs).toHaveAttribute('aria-expanded', 'true');
+    expect(needs.closest('.rx-srow')).toHaveTextContent('Needs upgrade1');
+    const ok = screen.getByRole('button', { name: 'Show Up to date' });
+    expect(ok).toHaveAttribute('aria-expanded', 'false');
+    expect(ok.closest('.rx-srow')).toHaveTextContent('Up to date3');
     expect(screen.getByRole('heading', { level: 3, name: 'Catalyst' })).toBeInTheDocument();
     const row = screen.getByText('Apps', { selector: '.rx-grow' }).closest('.rx-srow')!;
     expect(row.querySelector('.rx-mono')).toHaveTextContent('0.4.1');
@@ -318,27 +369,30 @@ describe('Catalyst', () => {
     expect(screen.getByText('Reactor 0.5.0 is available. Reactor offers the download when it starts.')).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/settings.catalyst */
-  it('lists every repo when opened, with spaces around the slash and a quiet line for an unknown version', async () => {
+  it('lists the up-to-date repos when that group opens, with spaces around the slash and a quiet line for an unknown version, in a nested block', async () => {
     const user = userEvent.setup();
     await show(rig(START, { catalyst: async () => dev() }));
-    await screen.findByText('1 repo is out of date.');
-    await user.click(screen.getByRole('button', { name: 'Show all 4 repos' }));
-    expect([...document.querySelectorAll('.rx-cat .rx-srow .rx-grow')].map((e) => e.textContent).slice(1)).toEqual(['acme', 'acme / app', 'acme / lib', 'acme / web', 'Not in a collection', 'beta / tool']);
-    expect(screen.getAllByText('Up to date')).toHaveLength(2);
+    await user.click(await screen.findByRole('button', { name: 'Show Up to date' }));
+    expect([...document.querySelectorAll('.rx-cat .rx-srow .rx-grow')].map((e) => e.textContent)).toEqual(['Needs upgrade', 'acme', 'acme / app', 'Up to date', 'acme', 'acme / lib', 'acme / web', 'Not in a collection', 'beta / tool']);
+    expect(screen.getByRole('group', { name: 'Up to date' })).toHaveClass('rx-kids');
     expect(screen.getAllByText('0.4.2', { selector: '.rx-mono' })).toHaveLength(2);
     expect(screen.getByText('No version found')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Hide up-to-date repos' }));
+    await user.click(screen.getByRole('button', { name: 'Hide Up to date' }));
     expect(screen.queryByText('acme / lib')).toBeNull();
+    // Each group folds on its own.
+    await user.click(screen.getByRole('button', { name: 'Hide Needs upgrade' }));
+    expect(screen.queryByText('acme / app')).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.catalyst.group */
   it('sorts by collection in the order of the Collections list, then by friendly name, under a header for each', async () => {
     const user = userEvent.setup();
     const queue = vi.fn(async () => ({ v: 1, at: '', user: 'me', rows: [], repos: [{ repo: 'acme/app', collection: 'Zed' }, { repo: 'acme/lib', collection: 'Alpha' }, { repo: 'acme/web', collection: 'Zed' }] }) as never);
     await show(rig({ ...START, 'queue.collections': 'Zed=acme/app|acme/web;Alpha=acme/lib', 'queue.collection-icons': 'Zed=🦓', 'queue.names': 'acme/web=Aardvark' }, { queue, catalyst: async () => dev() }));
-    await user.click(await screen.findByRole('button', { name: 'Show all 4 repos' }));
-    expect([...document.querySelectorAll('.rx-cat .rx-srow .rx-grow')].map((e) => e.textContent).slice(1)).toEqual(['Zed', 'Aardvark', 'acme / app', 'Alpha', 'acme / lib', 'Not in a collection', 'beta / tool']);
-    expect(screen.getByRole('heading', { level: 3, name: /Zed/ })).toHaveTextContent('🦓');
-    expect(screen.getByRole('heading', { level: 3, name: /Alpha/ })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Show Up to date' }));
+    expect([...document.querySelectorAll('.rx-cat .rx-srow .rx-grow')].map((e) => e.textContent)).toEqual(['Needs upgrade', 'Zed', 'acme / app', 'Up to date', 'Zed', 'Aardvark', 'Alpha', 'acme / lib', 'Not in a collection', 'beta / tool']);
+    // A collection header sits under its group, one level below the section title.
+    expect(screen.getAllByRole('heading', { level: 4, name: /Zed/ })[0]).toHaveTextContent('🦓');
+    expect(screen.getByRole('heading', { level: 4, name: /Alpha/ })).toBeInTheDocument();
   });
   /**
    * @req FR:reactor/board-page/settings.catalyst.upgrade
@@ -350,7 +404,7 @@ describe('Catalyst', () => {
     const upgradeCatalyst = vi.fn(() => new Promise<{ number: number; url: string }>((ok) => { done = ok; }));
     const r = rig(START, { catalyst: async () => dev(), upgradeCatalyst });
     await show(r);
-    await user.click(await screen.findByRole('button', { name: 'Show all 4 repos' }));
+    await user.click(await screen.findByRole('button', { name: 'Show Up to date' }));
     expect(screen.getAllByRole('button', { name: 'Upgrade via PR' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /Upgrade all/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Upgrade via PR' }));
@@ -359,7 +413,10 @@ describe('Catalyst', () => {
     expect(dlg).toHaveTextContent('No AI is used');
     await user.click(within(dlg).getByRole('button', { name: 'Upgrade' }));
     expect(upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '0.4.2' });
-    expect(await screen.findByText('Upgrading Catalyst in acme / app…')).toBeInTheDocument();
+    // The text and the bar sit on their own lines, so the text never wraps beside the bar. @req FR:reactor/board-page/settings.pr
+    const busy = await screen.findByText('Upgrading Catalyst in acme / app…');
+    expect(busy.closest('.rx-prun')).not.toBeNull();
+    expect(busy.contains(within(busy.closest('.rx-prun') as HTMLElement).getByRole('progressbar'))).toBe(false);
     done({ number: 9, url: 'https://github.test/acme/app/pull/9' });
     await user.click(await screen.findByRole('link', { name: 'View PR' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/app/pull/9', { external: true });
@@ -374,12 +431,17 @@ describe('Catalyst', () => {
     expect(upgradeCatalyst).not.toHaveBeenCalled();
   });
   /** @req FR:reactor/board-page/settings.catalyst.upgrade */
-  it('shows why an upgrade failed, with Retry', async () => {
+  /** @req FR:reactor/board-page/settings.pr.error */
+  it('shows why an upgrade failed in short words, with Retry, and the raw output behind Show details', async () => {
     const user = userEvent.setup();
-    await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst: async () => { throw new Error('No write access.'); } }));
+    const raw = 'ERR_PNPM_NO_MATCHING_VERSION No matching version found for @xerilium/catalyst@0.4.2';
+    await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst: async () => { throw Object.assign(new Error('Catalyst 0.4.2 is not on npm yet. The GitHub release is out, but the package is not published. Try again later.'), { details: raw }); } }));
     await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Upgrade' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not upgrade Catalyst in acme / app. No write access.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not upgrade Catalyst in acme / app. Catalyst 0.4.2 is not on npm yet.');
+    expect(screen.queryByText(raw)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show details' }));
+    expect(screen.getByText(raw)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
   });
@@ -400,14 +462,16 @@ describe('Catalyst', () => {
   /** @req FR:reactor/board-page/settings.catalyst.dev */
   it('does not call a repo on the base of a -dev version out of date', async () => {
     await show(rig(START, { catalyst: async () => cat({ current: '0.4.2-dev', repos: { 'acme/app': { catalyst: true, version: '0.4.2' }, 'acme/lib': { catalyst: true, version: '0.4.3' } } }) }));
-    expect(await screen.findByText('All repos are up to date.')).toBeInTheDocument();
+    expect((await screen.findByRole('button', { name: 'Show Up to date' })).closest('.rx-srow')).toHaveTextContent('Up to date2');
+    expect(screen.queryByText('Needs upgrade')).toBeNull();
     expect(screen.queryByText(/Latest is/)).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.catalyst.quiet */
   it('says one quiet line when none is out of date, and shows no alert for an unknown version', async () => {
     await show(rig(START, { catalyst: async () => cat({ repos: { 'acme/app': { catalyst: true }, 'acme/lib': { catalyst: true, version: '0.4.2' } } }) }));
-    expect(await screen.findByText('All repos are up to date.')).toBeInTheDocument();
-    expect(screen.queryByText(/out of date/)).toBeNull();
+    expect((await screen.findByRole('button', { name: 'Show Up to date' })).closest('.rx-srow')).toHaveTextContent('Up to date2');
+    expect(screen.queryByText('Needs upgrade')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
@@ -417,14 +481,14 @@ describe('Sweep manager', () => {
    * @req FR:reactor/board-page/settings.manager.start
    */
   it('shows the session name and the Running chip with no Start button while it runs, above the commands', async () => {
-    await show(rig(START, { manager: async () => mgr({ status: 'running', session: 'abcdef123456', sessionName: 'Sweep Manager v7', maxWorkers: 4 }), pickFolder: async () => null }));
+    await show(rig(START, { catalyst: async () => cat(), manager: async () => mgr({ status: 'running', session: 'abcdef123456', sessionName: 'Sweep Manager v7', maxWorkers: 4 }), pickFolder: async () => null }));
     expect(await screen.findByText('Sweep Manager v7')).toBeInTheDocument();
     expect(screen.getByText('Running')).toBeInTheDocument();
     expect(screen.getByText('Session abcdef12')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-    // The commands are a folded block of the Sweep card, below the manager and the switch, and no section of their own.
-    expect(screen.queryByRole('heading', { level: 3, name: 'Commands for other repos' })).toBeNull();
-    expect(screen.getByText('Sweep Manager v7').compareDocumentPosition(screen.getByText('Commands for other repos'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The commands live in their own section after Catalyst, not in the Sweep card.
+    expect(screen.getByText('Sweep Manager v7').closest('section')).toHaveAttribute('aria-label', 'Sweep and Auto-run');
+    expect(screen.getByText('Sweep Manager v7').compareDocumentPosition(screen.getByRole('heading', { level: 3, name: 'Non-Catalyst repos' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.queryByText(/never starts/)).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.manager.start */
@@ -487,7 +551,7 @@ describe('Sweep manager', () => {
     await user.tab();
     await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.manager.repo': '/elsewhere' }));
   });
-  /** @req FR:reactor/sweep-driver/settings.card.slider */
+  /** @req FR:reactor/sweep-driver/settings.card.edit */
   it('sets sessions at once with a slider in the limits of the same card, saved when the owner lets go', async () => {
     const user = userEvent.setup();
     const r = rig(START, { manager: async () => mgr() });
@@ -502,17 +566,22 @@ describe('Sweep manager', () => {
     await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.maxSessions': '4' }));
     expect(screen.queryByText(/can slow your computer/)).toBeNull();
   });
-  /** @req FR:reactor/sweep-driver/settings.card.slider */
-  it('takes a higher number in a Custom field with a gentle warning and no block at 10', async () => {
+  /**
+   * @req FR:reactor/sweep-driver/settings.card.edit.field
+   * @req FR:reactor/sweep-driver/settings.card.edit.nest
+   */
+  it('takes a higher number in the value field, with a gentle warning nested under the limit and no block', async () => {
     const user = userEvent.setup();
     const r = rig(START, { manager: async () => mgr() });
     await show(r);
     await user.click(await screen.findByRole('button', { name: 'Show limits' }));
-    await user.click((await screen.findAllByRole('button', { name: 'Custom…' }))[0]!);
-    const n = screen.getByRole('spinbutton', { name: 'Custom Max sessions' });
+    expect(screen.queryByRole('button', { name: /Custom/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Edit Max sessions' }));
+    const n = screen.getByRole('spinbutton', { name: 'Max sessions' });
     await user.clear(n);
-    await user.type(n, '12');
-    await user.tab();
+    await user.type(n, '12{Enter}');
     await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.maxSessions': '12' }));
+    const warn = await screen.findByText(/sessions at once can slow your computer/);
+    expect(warn.closest('.rx-kids')).toHaveAttribute('aria-label', 'Limits');
   });
 });

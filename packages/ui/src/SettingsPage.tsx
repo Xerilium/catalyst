@@ -169,10 +169,10 @@ export function SettingsView({ host, driver, onDone, search = '', layout = 'laye
               </>
             )}
             <Label>{S.sSweep}</Label>
-            <SweepCard host={host} driver={driver} values={view.values} save={save}>
-              <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={commandRepos(view.values, known)} file={view.file} />
-            </SweepCard>
+            <SweepCard host={host} driver={driver} values={view.values} save={save} />
             {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard host={host} cat={cat} loading={!catDone} names={names} icons={icons} groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} /></>}
+            {/* Right after Catalyst, so "non-Catalyst" reads in context; it needs the Catalyst answer to know which repos it lists. @req FR:reactor/board-page/settings.order */}
+            {host.catalyst && <><Label>{S.sNonCatalyst}</Label><CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={commandRepos(view.values, known)} file={view.file} /></>}
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
           </>
@@ -449,7 +449,7 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
       <div className="rx-c1">
         <Editable value={name} allowEmpty label={t('sRepoName', { repo: l.repo })} buttonLabel={t('sRepoRename', { repo: l.repo })} startKey={nameKey}
           onCommit={(to) => void save(setName(values, l.repo, to || null), to ? t('sToastName', { repo: baseName(l.repo), name: to }) : t('sToastNameAuto', { repo: baseName(l.repo) }))} />
-        {l.focus && <span className="rx-stag">{S.sFocus}</span>}
+        {l.focus && <span className="rx-stag" title={S.sFocusTip}>{S.sFocusTag}</span>}
       </div>
       <span className="rx-m rx-c2" title={l.repo}>{l.repo}</span>
       <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}</span>

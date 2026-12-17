@@ -21,10 +21,11 @@ export interface AccountView { source: 'env' | 'gh' | null; picked: 'auto' | 'en
 /** Each repo's Catalyst class and installed version, and a newer Reactor release when there is one. @req FR:reactor/app/host.catalyst */
 /** Where a command suggestion comes from. @req FR:reactor/app/host.commands */
 export type CommandSource = 'repo' | 'user' | 'plugin' | 'builtin';
-export interface CommandSuggestion { name: string; source: CommandSource; plugin?: string }
-export interface CommandPlatform { id: string; name: string; available: boolean; reason?: string }
-/** The commands of the agent platform, and of each repo's local clone (no path when none was found). */
-export interface CommandsView { platform: CommandPlatform; platforms: CommandPlatform[]; commands: CommandSuggestion[]; repos: Record<string, { path?: string; clone?: string; commands: CommandSuggestion[] }> }
+export interface CommandSuggestion { name: string; source: CommandSource; plugin?: string; /** The id of the platform that has it. */ platform?: string }
+/** A platform found on the machine: whether Reactor can run it yet, and why not. @req FR:reactor/app/host.commands.platform */
+export interface CommandPlatform { id: string; name: string; runs: boolean; reason?: string }
+/** The commands of every agent platform found, Claude Code first, and of each repo's local clone (no path when none was found). */
+export interface CommandsView { platforms: CommandPlatform[]; commands: CommandSuggestion[]; repos: Record<string, { path?: string; clone?: string; commands: CommandSuggestion[] }> }
 /** What an install or upgrade opened; `labels` is set when the owner asked for them. */
 export interface CatalystPr { number: number; url: string; labels?: { applied: boolean; failed: { label: string; reason: string }[]; note?: string } }
 /**

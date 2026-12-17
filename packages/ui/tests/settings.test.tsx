@@ -60,11 +60,10 @@ describe('the page', () => {
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.order */
-  it('orders the sections Account, Appearance, Collections, Board, Sweep, Catalyst, Logs', async () => {
-    await show();
-    const heads = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(heads.slice(0, 3)).toEqual(['Account', 'Appearance', 'Collections']);
-    expect(heads).not.toContain('Commands for other repos');
+  it('orders the sections Account, Appearance, Collections, Sweep, Catalyst, Non-Catalyst repos, and Logs', async () => {
+    await show(rig(START, { catalyst: async () => ({ current: '1.0.0', repos: {} }), openLog: async () => undefined }));
+    await screen.findByRole('heading', { level: 3, name: 'Catalyst' });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep and Auto-run', 'Catalyst', 'Non-Catalyst repos', 'Logs']);
   });
   /**
    * @req FR:reactor/board-page/settings.structure.collapse
@@ -86,14 +85,14 @@ describe('the page', () => {
     expect(screen.queryByRole('region', { name: 'beta' })).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.repos.show */
-  it('filters by the views All, Included, Excluded, and Focus, with no Ignored view', async () => {
+  it('filters by the views All, Included, Excluded, and Review every PR, with no Ignored view', async () => {
     const user = userEvent.setup();
     await show(rig({ ...START, 'queue.exclude-repos': 'acme/web', 'queue.focus': 'acme/app' }));
     const names = () => [...document.querySelectorAll('.rx-rr .rx-c2')].map((e) => e.textContent);
     const view = async (name: string) => { await user.selectOptions(screen.getByRole('combobox', { name: 'Show' }), name); return names(); };
     expect(await view('Excluded')).toEqual(['acme/web']);
-    expect(await view('Focus')).toEqual(['acme/app']);
-    expect([...screen.getByRole('combobox', { name: 'Show' }).querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All', 'Included', 'Excluded', 'Focus']);
+    expect(await view('Review every PR')).toEqual(['acme/app']);
+    expect([...screen.getByRole('combobox', { name: 'Show' }).querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All', 'Included', 'Excluded', 'Review every PR']);
     expect(await view('Included')).toEqual(['acme/app', 'beta/lib']);
     expect((await view('All')).length).toBe(3);
   });
@@ -149,14 +148,18 @@ describe('repos', () => {
     expect(screen.queryByText(/Excluded app/)).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.repos.focus */
-  it('saves Focus in queue.focus from the menu, tags it when on, and offers no Ignore', async () => {
+  it('saves Review every PR in queue.focus from the menu, says what it means, tags it when on, and offers no Ignore', async () => {
     const user = userEvent.setup();
     const r = await show();
-    expect(within(rowOf('acme/app')).queryByText('Focus')).toBeNull();
-    await menu(user, 'acme/app', 'Focus', 'menuitemcheckbox');
+    expect(within(rowOf('acme/app')).queryByText('You review')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Review every PR' })).toHaveAttribute('title', 'Autopilot is off here. You review each PR yourself.');
+    await user.keyboard('{Escape}');
+    await menu(user, 'acme/app', 'Review every PR', 'menuitemcheckbox');
     await user.keyboard('{Escape}');
     expect(r.puts.at(-1)).toEqual({ 'queue.focus': 'acme/app' });
-    expect(within(rowOf('acme/app')).getByText('Focus', { selector: '.rx-stag' })).toBeInTheDocument();
+    const tag = within(rowOf('acme/app')).getByText('You review', { selector: '.rx-stag' });
+    expect(tag).toHaveAttribute('title', 'Autopilot is off here. You review each PR yourself.');
     await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: /Ignore/ })).toBeNull();
   });
@@ -806,5 +809,21 @@ describe('about', () => {
     expect(css).toMatch(/\[data-gen-mode=dark\]\) \.rx-about \{[^}]*color-scheme: *dark/);
     expect(rules('.rx-about')).toMatch(/--rx-surface: *linear-gradient\(135deg, *#fb/);
     expect(rules('.rx-acard')).toMatch(/background:/);
+  });
+});
+
+describe('nested blocks', () => {
+  /** @req FR:reactor/board-page/settings.nest */
+  it('indent every nested block by one shared token, to the text after the parent chevron', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(__dirname, '..', 'src', 'settings.css'), 'utf8');
+    // The chevron is 24px after the row padding, then one gap.
+    expect(css).toContain('--rx-indent: calc(var(--gen-space-m) + 24px + var(--gen-space-s));');
+    expect(css).not.toMatch(/--rx-kid\b/);
+    const nested = css.split('\n').filter((l) => /^\.rx-kids|^\.rx-rules \{|^\.rx-catn/.test(l) && /padding(-inline-start)?:/.test(l));
+    expect(nested.length).toBeGreaterThan(0);
+    for (const l of nested) expect(l, l).toMatch(/var\(--rx-indent\)/);
+    expect(css).toMatch(/\.rx-kids > \.rx-warn[^{]*\{[^}]*var\(--rx-indent\)/);
   });
 });
