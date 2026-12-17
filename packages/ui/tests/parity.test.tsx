@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -511,15 +511,46 @@ describe('drafts', () => {
     expect(r.saves.at(-1)!.drafts).toEqual({});
     expect(r.h.setComment).toHaveBeenCalledWith('acme/app#2', null);
   });
-  // @req FR:reactor/board-page/keep.defaults.write
-  // @req FR:reactor/board-page/keep.save
-  it('writes the open and closed groups to the saved state on first load', async () => {
+  /**
+   * @req FR:reactor/board-page/keep.owner.only
+   * @req FR:reactor/board-page/keep.defaults.sub
+   */
+  it('writes no defaults on first load, and opens a sub-group by default once its parent opens', async () => {
+    const user = userEvent.setup();
     const r = await show(rig({ rows: [mk(1, 'approval'), mk(2, 'paused')], state: {} }));
-    await waitFor(() => expect(r.saves.length).toBeGreaterThan(0));
-    const open = r.saves[0]!.open!;
-    expect(open.approval).toBe(true);
-    expect(open.paused).toBe(false);
-    expect(open.waiting).toBe(false);
+    await new Promise((f) => setTimeout(f, 50));
+    expect(r.saves.every((s) => Object.keys(s.open ?? {}).length === 0)).toBe(true);
+    expect(screen.queryByRole('link', { name: '2' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^⏸️ Paused/ }));
+    expect(await screen.findByRole('link', { name: '2' })).toBeInTheDocument();
+    expect(r.saves.at(-1)!.open).toEqual({ 'grp-paused': true });
+  });
+  /**
+   * @req FR:reactor/board-page/keep.owner.only
+   * @req FR:reactor/board-page/keep.owner.layout
+   */
+  it('keeps a sub-group the owner closed across a reload and a switch to Flat and back', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ rows: [mk(1, 'approval'), mk(2, 'paused')], state: { openV: 2, open: { 'grp-paused': true } } }));
+    await user.click(await screen.findByRole('button', { name: /^Paused by label/ }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: '2' })).toBeNull());
+    const saved = r.saves.at(-1)!;
+    expect(saved.open).toEqual({ 'grp-paused': true, paused: false });
+    cleanup();
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'paused')], state: { ...saved, layout: 'flat' } }));
+    expect(screen.queryByRole('link', { name: '2' })).toBeNull();
+    cleanup();
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'paused')], state: { ...saved, layout: 'layered' } }));
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '2' })).toBeNull();
+  });
+  // @req FR:reactor/board-page/keep.owner.migrate
+  it('drops once the defaults an older build wrote, so sub-groups open by default and owner choices stay', async () => {
+    const r = await show(rig({ rows: [mk(1, 'live'), mk(2, 'paused')], state: { open: { 'grp-paused': true, paused: false, live: false, approval: true } } }));
+    expect(await screen.findByRole('link', { name: '2' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '1' })).toBeNull();
+    await waitFor(() => expect(r.saves.at(-1)).toMatchObject({ openV: 2, open: { 'grp-paused': true, live: false } }));
+    expect(r.saves.at(-1)!.open).toEqual({ 'grp-paused': true, live: false });
   });
 });
 

@@ -438,8 +438,13 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
   - The comment drafts
   - The viewed PRs
 - **FR:keep.defaults** (P1): Page MUST open only the AI recommends approval, AI recommends changes, Needs decision, and Needs live test groups, and the parents that hold them, on first load
-  - **FR:keep.defaults.write** (P3): Page MUST write those defaults to the saved state on first load
+  - **FR:keep.defaults.top** (P1): Page MUST apply those defaults only to top-level groups: the parents and the groups with no parent in Layered, and every group in Flat
+  - **FR:keep.defaults.sub** (P1): Page MUST open each sub-group of a parent by default in Layered
+  - ~~**FR:keep.defaults.write**~~: [deprecated: FR:keep.owner.only] Page MUST write those defaults to the saved state on first load
 - **FR:keep.owner** (P1): Page MUST change an open or closed group only on the owner's own toggle
+  - **FR:keep.owner.only** (P1): Page MUST save the open state of a group, a sub-group included, only when the owner toggles it, by group id, and MUST use the default for each group the owner never toggled
+  - **FR:keep.owner.layout** (P1): Page MUST keep each toggle across a refresh, a restart, and a switch between Layered and Flat
+  - **FR:keep.owner.migrate** (P2): Page MUST drop once each saved open state that an older build wrote as a default, so only the owner's own toggles stay
   - A refresh, a filter, or a PR change never changes it
   - **FR:keep.filters** (P1): Page MUST keep every group as it was when the Needs me toggle, a repo, a milestone, or the search changes; a group with no row stays hidden, not collapsed
 - **FR:keep.restore** (P1): Page MUST restore the saved state on the next start

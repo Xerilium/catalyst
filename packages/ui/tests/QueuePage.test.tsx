@@ -81,8 +81,11 @@ describe('board', () => {
   it('opens and closes a group on the owner toggle only, even after a refresh', async () => {
     const user = userEvent.setup();
     const hh = await show();
+    // A sub-group opens by default once its parent opens. @req FR:reactor/board-page/keep.defaults.sub
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
-    expect(screen.queryByRole('link', { name: '6' })).toBeNull();
+    expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Pending review/ }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: '6' })).toBeNull());
     await user.click(screen.getByRole('button', { name: /Pending review/ }));
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
     await act(async () => hh.fire());
@@ -196,6 +199,9 @@ describe('board', () => {
     const subs = [...document.querySelectorAll('section[data-sub]')];
     expect(subs.map((x) => x.getAttribute('data-group-id'))).toEqual(['waiting', 'changes', 'waiting-draft']);
     expect(head.getAttribute('aria-controls')).toBe('rx-gb-grp-waiting');
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Pending merge/ }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: '1' })).toBeNull());
     await user.click(screen.getByRole('button', { name: /Pending merge/ }));
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
     await user.click(head);
@@ -614,7 +620,7 @@ describe('keep', () => {
   });
   // @req FR:reactor/board-page/keep.restore
   it('restores the saved state on start, and saves nothing for the restore', async () => {
-    const hh = stateHost({ open: { approval: false, fit: true }, details: { 'acme/app#1': true }, repos: ['acme/app'] });
+    const hh = stateHost({ openV: 2, open: { approval: false, fit: true }, details: { 'acme/app#1': true }, repos: ['acme/app'] });
     await show(hh);
     expect(screen.queryByRole('link', { name: '1' })).toBeNull();
     expect(screen.getByRole('link', { name: '2' })).toBeInTheDocument();

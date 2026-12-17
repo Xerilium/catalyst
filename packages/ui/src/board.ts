@@ -74,13 +74,25 @@ export const DEFAULT_OPEN: readonly (GroupId | ParentId)[] = ['approval', 'revie
  * @req FR:reactor/board-page/keep.owner
  * @req FR:reactor/board-page/keep.filters
  * @req FR:reactor/board-page/open.groups.layered.state
+ * @req FR:reactor/board-page/keep.defaults.top
+ * @req FR:reactor/board-page/keep.defaults.sub
+ * @req FR:reactor/board-page/keep.owner.only
+ * @req FR:reactor/board-page/keep.owner.layout
  */
-export const isOpen = (open: Record<string, boolean>, id: GroupId | ParentId): boolean => open[id] ?? DEFAULT_OPEN.includes(id);
+export const isOpen = (open: Record<string, boolean>, id: GroupId | ParentId, layout: 'layered' | 'flat' = 'flat'): boolean =>
+  open[id] ?? (layout === 'layered' && !!parentOf(id as GroupId) ? true : DEFAULT_OPEN.includes(id));
+
+/**
+ * The open states the owner chose: it drops each state an older build wrote as the default, as those were never a toggle.
+ * @req FR:reactor/board-page/keep.owner.migrate
+ */
+export const ownOpen = (open: Record<string, boolean>): Record<string, boolean> =>
+  Object.fromEntries(Object.entries(open).filter(([id, v]) => v !== DEFAULT_OPEN.includes(id as GroupId)));
 
 /** True when the rows of a group show: it is open, and in the Layered layout its parent is open too. */
 export const rowsShown = (open: Record<string, boolean>, id: GroupId, layout: 'layered' | 'flat'): boolean => {
   const p = parentOf(id);
-  return isOpen(open, id) && (layout === 'flat' || !p || isOpen(open, p));
+  return isOpen(open, id, layout) && (layout === 'flat' || !p || isOpen(open, p, layout));
 };
 
 const hasRepo = (s: Sel, r: QueueRow) => s.repos.length === 0 || s.repos.includes(r.repo);

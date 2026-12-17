@@ -99,7 +99,9 @@ export interface PrSavedComment { key: string; text: string; at: string }
 /** The saved actions and comments of every PR. */
 export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[] }
 /** The page state the owner keeps. @req FR:reactor/board-page/keep.save */
-export interface PageState { open?: Record<string, boolean>; details?: Record<string, boolean>; repos?: string[]; milestones?: string[];
+export interface PageState { /** The groups the owner opened or closed, by group id; a group not here takes its default. @req FR:reactor/board-page/keep.owner.only */ open?: Record<string, boolean>;
+  /** 2 once the open states an older build wrote as defaults were dropped. @req FR:reactor/board-page/keep.owner.migrate */
+  openV?: number; details?: Record<string, boolean>; repos?: string[]; milestones?: string[];
   /** Milestones pinned in the navigation, by name. @req FR:reactor/board-page/filter.milestone.pin */
   pins?: string[];
   /** The Needs me toggle. @req FR:reactor/board-page/filter.needs.keep */

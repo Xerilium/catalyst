@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { LATEST, NONE, PULLS, filteredLinks, footerColumns, groupRows, isOpen, latestTip, milestoneChips, milestoneMenu, needsMeCount, repoChips, rowKey, visible } from '../src/board';
+import { LATEST, NONE, PULLS, filteredLinks, footerColumns, groupRows, isOpen, latestTip, ownOpen, rowsShown, milestoneChips, milestoneMenu, needsMeCount, repoChips, rowKey, visible } from '../src/board';
 
 const row = (n: number, over: Partial<QueueRow> & { ms?: { name: string; dueOn?: string }; latest?: boolean } = {}): QueueRow => {
   const { ms, latest, ...rest } = over;
@@ -28,6 +28,28 @@ describe('board logic', () => {
     expect(isOpen({}, 'paused')).toBe(false);
     expect(isOpen({ review: false, paused: true }, 'review')).toBe(false);
     expect(isOpen({ paused: true }, 'paused')).toBe(true);
+  });
+  /**
+   * @req FR:reactor/board-page/keep.defaults.top
+   * @req FR:reactor/board-page/keep.defaults.sub
+   * @req FR:reactor/board-page/keep.owner.only
+   */
+  it('opens each sub-group by default in Layered, keeps the top-level defaults, and the owner choice wins', () => {
+    expect(isOpen({}, 'paused', 'layered')).toBe(true);
+    expect(isOpen({}, 'waiting', 'layered')).toBe(true);
+    expect(isOpen({}, 'grp-paused', 'layered')).toBe(false);
+    expect(isOpen({}, 'fit', 'layered')).toBe(false);
+    expect(isOpen({}, 'decision', 'layered')).toBe(true);
+    expect(isOpen({}, 'paused', 'flat')).toBe(false);
+    expect(isOpen({ paused: false }, 'paused', 'layered')).toBe(false);
+    expect(isOpen({ paused: true }, 'paused', 'flat')).toBe(true);
+    expect(rowsShown({}, 'paused', 'layered')).toBe(false);
+    expect(rowsShown({ 'grp-paused': true }, 'paused', 'layered')).toBe(true);
+  });
+  // @req FR:reactor/board-page/keep.owner.migrate
+  it('drops the open states an older build wrote as defaults, and keeps the owner choices', () => {
+    expect(ownOpen({ paused: false, autopilot: false, live: false, review: true, 'grp-paused': true, 'grp-waiting': false })).toEqual({ live: false, 'grp-paused': true });
+    expect(ownOpen({})).toEqual({});
   });
 
   // @req FR:reactor/board-page/filter.search

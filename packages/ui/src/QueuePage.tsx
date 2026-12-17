@@ -2,10 +2,10 @@
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { FLAG_KINDS, GROUP_ORDER, PARENT_ORDER, parentOf, type ActionKind, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { FLAG_KINDS, parentOf, type ActionKind, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import { DEFAULT_OPEN, PULLS, applyMarks, baseName, groupRows, isOpen, layers, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
+import { PULLS, applyMarks, baseName, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -284,11 +284,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [host]);
   const savePane = useCallback((pane: NonNullable<PageState['pane']>) => patch({ pane }), [patch]);
 
-  // The first load writes the open and closed groups, so a later change of the defaults never flips one: @req FR:reactor/board-page/keep.defaults.write
+  // Only the owner's toggles are saved. An older build wrote every default, so those go once. @req FR:reactor/board-page/keep.owner.migrate
   useEffect(() => {
     if (!host.state || !psReady || !list || wroteDefaults.current) return;
     wroteDefaults.current = true;
-    if (Object.keys(psRef.current.open ?? {}).length === 0) patch({ open: Object.fromEntries([...GROUP_ORDER, ...PARENT_ORDER].map((g) => [g, DEFAULT_OPEN.includes(g)])) });
+    if ((psRef.current.openV ?? 0) < 2) patch({ open: ownOpen(psRef.current.open ?? {}), openV: 2 });
   }, [host, psReady, list, patch]);
 
   const needsMe = !!ps.act;
@@ -576,8 +576,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
-    <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id)}
-      onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id) } })}>
+    <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+      onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {g.rows.map((r) => {
           const key = rowKey(r);
           const v = ps.viewed?.[key];
@@ -606,7 +606,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
               ? (
-                <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} isOpen={isOpen(ps.open ?? {}, l.id)} onToggle={() => patch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id) } })}>
+                <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => patch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}
