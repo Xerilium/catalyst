@@ -69,7 +69,11 @@ export function familyOf(cmd: string, pattern: RegExp): Family {
     // A runtime names its script: the first argument that is no flag, by file name.
     const c = cmd.trim();
     const rest = c.startsWith('"') ? c.slice(c.indexOf('"', 1) + 1) : c.slice(prog.length);
-    const arg = rest.trim().split(/\s+/).find((a) => a && !a.startsWith('-'));
+    const words = rest.trim().split(/\s+/);
+    const at = words.findIndex((a) => a && !a.startsWith('-'));
+    // A full path may hold spaces, so the script ends where the path ends.
+    const tail = at < 0 ? '' : words.slice(at).join(' ');
+    const arg = /^(?:[A-Za-z]:)?[/\\]/.test(tail) ? (SPACED_PATH.exec(tail)?.[0] ?? words[at]) : words[at];
     const stem = arg ? baseOf(arg) : '';
     return { label: known[1], ...(SAFE_STEM.test(stem) ? { stem } : {}), runtime: true };
   }

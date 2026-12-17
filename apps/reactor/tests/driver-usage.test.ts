@@ -37,6 +37,8 @@ describe('app family', () => {
     expect(familyOf('C:\\Windows\\System32\\svchost.exe -k netsvcs', P)).toEqual({ label: 'svchost' });
     expect(familyOf('python3.12 -m http.server', P)).toMatchObject({ label: 'Python', runtime: true });
     expect(familyOf('', P)).toEqual({ label: 'Unknown' });
+    // A script under a folder with a space keeps its file name.
+    expect(familyOf('/Users/me/Library/Application Support/deck/NodeJS/node --no-global-search-paths /Users/me/Library/Application Support/deck/bin/plugin.js -port 1', P)).toEqual({ label: 'Node.js', stem: 'plugin.js', runtime: true });
     // A stem that looks like a token is dropped.
     expect(familyOf('node eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9abcdef', P)).toEqual({ label: 'Node.js', runtime: true });
   });
