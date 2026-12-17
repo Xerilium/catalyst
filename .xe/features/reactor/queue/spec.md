@@ -107,7 +107,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.autopilot** (P1): Needs Autopilot: Queue MUST place the owner's PR in one of four leaves, tried in this order, when all of these hold:
   - It lacks the Autopilot label
   - It is not paused and not in live test
-  - Its repo supports Autopilot (`FR:groups.autopilot.repo`)
+  - **FR:groups.autopilot.off** (P1): Queue MUST place the owner's PR here also when its repo does not support Autopilot (`FR:groups.autopilot.repo`), and the row MUST carry the reason `Autopilot isn't available in this repo.`
   - **FR:groups.autopilot.draft** (P1): Draft: the PR is a draft
   - **FR:groups.autopilot.attention** (P1): Needs attention: the PR has an open thread the owner started, a failing check, or a merge conflict
     - The sweep resolves these once the PR has the Autopilot label
@@ -127,13 +127,12 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.snoozed.until** (P1): Row MUST carry the snooze end in `detail.snoozedUntil`, ISO 8601, so the page can title the group `Snoozed until {Mmm d}`
   - **FR:groups.snoozed.expire** (P1): Queue MUST place a PR whose snooze ended in its own group again
 - **FR:groups.others** (P1): Waiting on others: Queue MUST place a PR here in one of three leaves, when no group above takes it
-  - **FR:groups.others.merge** (P1): Pending merge: another person's non-draft PR the owner approved, and the owner's non-draft PR in a repo that does not support Autopilot
+  - **FR:groups.others.merge** (P1): Pending merge: another person's non-draft PR the owner approved
   - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
-  - **FR:groups.others.draft** (P1): Draft: another person's draft PR that concerns the owner, and the owner's draft PR in a repo that does not support Autopilot
-  - ~~**FR:groups.others.focus**~~: [deprecated: FR:groups.others.off] Queue MUST place the owner's PR in a focus repo here, draft or not, unless a rule above places it, and never when the PR has the Autopilot label
-  - **FR:groups.others.off** (P2): Queue MUST place the owner's PR here, draft or not, when its repo does not support Autopilot (`FR:groups.autopilot.repo`), unless a rule above places it, and never when the PR has the Autopilot label
-    - Staff merge this PR, so the owner takes no action and Autopilot is off
-    - Row MUST carry the reason `Staff merge this PR. Autopilot is off here.`
+  - **FR:groups.others.draft** (P1): Draft: another person's draft PR that concerns the owner
+  - ~~**FR:groups.others.focus**~~: [deprecated: FR:groups.autopilot.off] Queue MUST place the owner's PR in a focus repo here, draft or not, unless a rule above places it, and never when the PR has the Autopilot label
+  - ~~**FR:groups.others.off**~~: [deprecated: FR:groups.autopilot.off] Queue MUST place the owner's PR here, draft or not, when its repo does not support Autopilot, unless a rule above places it, and never when the PR has the Autopilot label
+  - **FR:groups.others.mine** (P1): Queue MUST NOT place the owner's own PR in any leaf of this group, in any repo, with or without the Autopilot label
   - **FR:groups.others.never** (P2): Queue MUST NOT place a PR here in an Autopilot group
   - **FR:groups.others.sort** (P2): Queue MUST sort each of the three leaves by changed lines, fewest first
 - ~~**FR:groups.unasked**~~: [deprecated: FR:groups.others] Others' PRs: Queue MUST place a PR here that no rule above places and that the policy would otherwise drop
@@ -142,7 +141,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - ~~**FR:groups.unasked.exclude**~~: [deprecated: FR:mine.excluded] Queue MUST NOT place a PR here that `queue.exclude` or `queue.exclude-repos` names; exclusions win
   - ~~**FR:groups.unasked.sort**~~: [deprecated: FR:groups.others.sort] Queue MUST sort this group by repo, then number
 - **FR:groups.fit** (P2): Does not fit: Queue MUST place a PR here only when the report forces this group; no rule places a PR here, so a row here is an error signal
-  - ~~**FR:groups.fit.focus**~~: [deprecated: FR:groups.others.off] Queue MUST place the owner's PR in a focus repo here
+  - ~~**FR:groups.fit.focus**~~: [deprecated: FR:groups.autopilot.off] Queue MUST place the owner's PR in a focus repo here
   - **FR:groups.fit.rare** (P2): Queue MUST place a PR here only when the report forces this group
   - **FR:groups.fit.reason** (P2): Row MUST carry in its details the reason it fits nowhere
     - Source: the report `why`, else the rule that placed it

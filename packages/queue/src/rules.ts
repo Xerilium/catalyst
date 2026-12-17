@@ -228,7 +228,8 @@ export function nextActionOf(pr: QueueFacts, ctx: RuleCtx, group: PrGroup): Acti
   const rv = pr.pendingReview;
   if (rv && (rv.body.trim() || rv.comments.length)) return 'publish';
   const ci = ciOf(pr.checks);
-  if (group === 'waiting' && !pr.draft && (ci === 'passing' || ci === 'none') && pr.mergeable !== 'CONFLICTING' && !approvedByMe(pr, ctx.user)) return 'approve';
+  // Only another person's PR waits for the owner's approval; the owner never approves their own. @req FR:reactor/queue/groups.others.mine
+  if (group === 'waiting' && !same(pr.author, ctx.user) && !pr.draft && (ci === 'passing' || ci === 'none') && pr.mergeable !== 'CONFLICTING' && !approvedByMe(pr, ctx.user)) return 'approve';
   if (same(pr.author, ctx.user) && !isAutopilot(pr, ctx.policy) && !hasLabel(pr, ctx.policy.labels.paused) && !pr.draft) {
     const open = unresolvedOf(pr);
     const only = open[0];

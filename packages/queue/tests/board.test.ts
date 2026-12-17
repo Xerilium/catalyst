@@ -333,17 +333,37 @@ describe('board scope and groups from the board', () => {
   // A repo without the Autopilot label, by lowercase name.
   const FOCUS = { noAutopilot: new Set(['acme/off']) };
   const fp = (o = {}) => pr({ repo: 'Acme/Off', url: 'https://github.com/Acme/Off/pull/77', number: 77, ...o });
-  // @req FR:reactor/queue/groups.others.off
+  // @req FR:reactor/queue/groups.autopilot.off
   // @req FR:reactor/queue/groups.autopilot.repo
-  // @req FR:reactor/queue/groups.others.merge
-  // @req FR:reactor/queue/groups.others.draft
-  it('puts the owner PR in a repo without the Autopilot label in Waiting on others, draft or not, with the reason', () => {
+  // @req FR:reactor/queue/groups.autopilot.draft
+  it('puts the owner PR in a repo without the Autopilot label in Needs Autopilot, draft or not, with the reason', () => {
     for (const draft of [false, true]) {
       const r = buildQueue([fp({ labels: [], draft })], ctx(FOCUS), none).rows[0]!;
-      expect(r.group).toBe(draft ? 'waiting-draft' : 'waiting');
-      expect(r.detail?.why).toBe('Staff merge this PR. Autopilot is off here.');
-      expect(r.detail?.needsMe).toBeUndefined();
+      expect(r.group).toBe(draft ? 'autopilot-draft' : 'autopilot');
+      expect(r.detail?.why).toBe("Autopilot isn't available in this repo.");
     }
+  });
+  /**
+   * Every own PR, in every state, stays out of Waiting on others.
+   * @req FR:reactor/queue/groups.others.mine
+   * @req FR:reactor/queue/groups.others.merge
+   * @req FR:reactor/queue/groups.others.draft
+   */
+  it('never puts an own PR in Waiting on others, whatever its repo, labels, draft state, approval, or checks', () => {
+    const states = [{ checks: [] }, { checks: [{ name: 'ci', state: 'pass' as const }] }, { checks: [{ name: 'ci', state: 'fail' as const }] }, { mergeable: 'CONFLICTING' as const }];
+    const reviews = [[], [{ author: 'boss', state: 'APPROVED' as const, body: '' }]];
+    let n = 0;
+    for (const repo of [{}, { repo: 'Acme/Off', url: 'https://github.com/Acme/Off/pull/77', number: 77 }])
+      for (const labels of [[], [AP]])
+        for (const draft of [false, true])
+          for (const st of states)
+            for (const rv of reviews)
+              for (const c of [ctx(), ctx(FOCUS)]) {
+                const g = buildQueue([pr({ ...repo, labels, draft, ...st, reviews: rv })], c, none).rows[0]!.group;
+                expect(['waiting', 'waiting-draft', 'changes']).not.toContain(g);
+                n++;
+              }
+    expect(n).toBe(128);
   });
   // @req FR:reactor/queue/groups.autopilot.repo
   it('puts the owner PR in Needs Autopilot when its repo has the label or the check gave no answer', () => {
@@ -357,7 +377,7 @@ describe('board scope and groups from the board', () => {
     expect(buildQueue([pr({ author: 'dev', reviews: [], requested: ['owner'] })], ctx(), none).rows[0]!.autopilotAvailable).toBe(true);
   });
   // PR 409 of Xerilium/catalyst: own, non-draft, Autopilot and Blocker labels, mergeable, all checks green.
-  // @req FR:reactor/queue/groups.others.off
+  // @req FR:reactor/queue/groups.others.mine
   it('puts a PR with the Autopilot label in a sweep leaf, never Pending merge', () => {
     const p = fp({ labels: [AP, 'Release: Blocker ⛔'], mergeable: 'MERGEABLE', checks: ['Verify', 'validate', 'Test', 'Lint (advisory)'].map((name) => ({ name, state: 'pass' as const })) });
     const r = buildQueue([p], ctx(FOCUS), none).rows[0]!;
@@ -367,7 +387,7 @@ describe('board scope and groups from the board', () => {
     const d = buildQueue([fp({ labels: [AP], draft: true })], ctx(FOCUS), none).rows[0]!;
     expect(d.group).toBe('sweep');
   });
-  // @req FR:reactor/queue/groups.others.off
+  // @req FR:reactor/queue/groups.autopilot.off
   it('still lets a rule above place the owner PR in a repo without Autopilot', () => {
     expect(buildQueue([fp({ labels: ['Status: ⏸️ Paused'] })], ctx(FOCUS), none).rows[0]!.group).toBe('paused');
   });

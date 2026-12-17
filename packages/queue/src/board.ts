@@ -111,7 +111,8 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_
  * @req FR:reactor/queue/overlay.answered
  * @req FR:reactor/queue/groups.others
  * @req FR:reactor/queue/groups.others.never
- * @req FR:reactor/queue/groups.others.off
+ * @req FR:reactor/queue/groups.others.mine
+ * @req FR:reactor/queue/groups.autopilot.off
  * @req FR:reactor/queue/groups.autopilot.repo
  * @req FR:reactor/queue/groups.fit.rare
  * @req FR:reactor/queue/overlay.group.any
@@ -146,9 +147,9 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
     // An earlier thread of the owner, once resolved, leaves the PR where it was. @req FR:reactor/queue/groups.review.approve
     return r?.verdict === 'approve' ? 'approval' : r?.verdict ? 'review' : 'unreviewed';
   }
-  // Staff merge a PR in a repo without the Autopilot label, so the owner waits on others. @req FR:reactor/queue/groups.others.off
-  // A PR with the label shows the repo has it, so it goes to a sweep leaf below.
-  if (!autopilotIn(pr.repo, ctx) && !isAutopilot(pr, p)) return pr.draft ? 'waiting-draft' : 'waiting';
+  // The owner's own PR never waits on others: a repo without the Autopilot label still lands in Needs Autopilot, with the reason on the row.
+  // @req FR:reactor/queue/groups.others.mine
+  // @req FR:reactor/queue/groups.autopilot.off
   if (!isAutopilot(pr, p)) {
     if (pr.draft) return 'autopilot-draft';
     // The sweep resolves these once the PR has the Autopilot label. @req FR:reactor/queue/groups.autopilot.attention
@@ -186,7 +187,8 @@ export function parseTitle(title: string): Pick<RowDetail, 'subject' | 'type' | 
   return { type: 'other', subject: title };
 }
 
-const STAFF_MERGE = 'Staff merge this PR. Autopilot is off here.';
+/** The reason on the owner's PR in a repo without the Autopilot label. @req FR:reactor/queue/groups.autopilot.off */
+const NO_AUTOPILOT = "Autopilot isn't available in this repo.";
 
 /** Why no group fits a PR: the report put it here, else no rule places it. @req FR:reactor/queue/groups.fit.reason */
 const fitWhy = (r: PrReport | undefined): string => (forcedGroup(r?.group) === 'fit' ? 'The AI review put it here.' : 'No group fits it.');
@@ -269,7 +271,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), updatedAt: pr.updatedAt, wipAt: pr.wipAt,
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
       milestone: pr.milestone,
-      verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : (group === 'waiting' || group === 'waiting-draft') && same(pr.author, ctx.user) ? STAFF_MERGE : undefined), 19), blocker,
+      verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : same(pr.author, ctx.user) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,
       stalled: st.stalled ? `${st.blocker.replace(/^No agent:\s*/, '')}. No agent works on it.` : undefined,
       items: r?.items?.map((i) => words(i, 9)),
       context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
