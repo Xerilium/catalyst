@@ -1871,3 +1871,38 @@ describe("pr-retarget command", () => {
     expect(out).toContain("PR 8: Would move onto main (was feature).");
   });
 });
+
+describe("autopilot local CI", () => {
+  const local = { labels: [AUTOPILOT], reviews: [approval], config: JSON.stringify({ pullRequests: { merge: { checks: "local" } } }), checks: [] as string[] };
+  const fetched = () => gh.filter((c) => c.startsWith("git fetch origin refs/pull/5/head"));
+
+  // @req FR:pull-request-workflow/autopilot.local-ci.run
+  it("runs local CI on the author's PR when the comment is missing", async () => {
+    github(local);
+    const result = await run(AUTOPILOT_PLAYBOOK);
+    if (result.status !== "completed") { throw new Error(JSON.stringify(result.error ?? result)); }
+    expect(fetched().length).toBe(1);
+  });
+
+  // @req FR:pull-request-workflow/autopilot.local-ci.run
+  it("does not run local CI on someone else's PR", async () => {
+    github({ ...local, author: "other" });
+    await run(AUTOPILOT_PLAYBOOK);
+    expect(fetched()).toEqual([]);
+  });
+
+  // @req FR:pull-request-workflow/autopilot.local-ci.dry-run
+  it("runs nothing on a dry run", async () => {
+    github(local);
+    const result = await run(AUTOPILOT_PLAYBOOK, { "pr-number": 5, "dry-run": true });
+    expect(result.status).toBe("completed");
+    expect(fetched()).toEqual([]);
+  });
+
+  // @req FR:pull-request-workflow/autopilot.local-ci.run
+  it("does not run local CI when GitHub checks decide", async () => {
+    github({ ...local, config: REMOTE, checks: ["SUCCESS"] });
+    await run(AUTOPILOT_PLAYBOOK);
+    expect(fetched()).toEqual([]);
+  });
+});

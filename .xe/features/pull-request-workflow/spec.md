@@ -602,7 +602,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:playbook-actions-git/github-pr-get.checks-passed
     - **FR:autopilot.gates.checks.named** (P1): Playbook MUST specify failed checks in return message
       > - @req FR:playbook-actions-git/github-pr-get.checks-blocking
-    - **FR:autopilot.gates.checks.local** (P1): Playbook MUST refuse a PR without a local CI pass comment when the check source is `local`, or `remote-local` with CI reporting nothing
+    - **FR:autopilot.gates.checks.local** (P1): Playbook MUST refuse a PR without a local CI pass comment when the check source is `local`, or `remote-local` with CI reporting nothing, and the comment can't be added
       > - @req FR:playbook-actions-git/github-pr-get.local-ci
   - **FR:autopilot.gates.changes-requested** (P1): Playbook MUST refuse a PR when a reviewer's latest review requests changes
     > - @req FR:playbook-actions-git/github-pr-get.changes-requested
@@ -640,6 +640,12 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
   - **FR:autopilot.gates.custom** (P2): [deferred] Playbook MUST refuse a PR that misses an extra gate the repository adds; none are added by default
 - **FR:autopilot.skip-checks** (P2): Playbook MUST ignore the checks named in Skip-Checks, in its own read and in the merge
   > - @req FR:merge.skip-checks
+- **FR:autopilot.local-ci** (P1): Playbook MUST add a missing local CI pass comment itself, by running the repository's CI locally, before it checks the gates
+  > - @req FR:playbook-actions-git/github-pr-local-ci.run
+  > - @req FR:playbook-actions-git/github-pr-local-ci.pass-comment
+  - **FR:autopilot.local-ci.run** (P1): Playbook MUST run the local CI action and read the PR again when the merge identity holds and the PR needs the comment
+  - **FR:autopilot.local-ci.dry-run** (P2): Playbook MUST NOT run CI or post the comment when Dry-Run is set
+    > - @req FR:playbook-actions-git/github-pr-local-ci.dry-run
 - **FR:autopilot.dry-run** (P2): Playbook MUST leave the PR's labels and merge state on GitHub as they are when Dry-Run is set
   > - @req FR:merge.dry-run
   - **FR:autopilot.dry-run.labels** (P2): Playbook MUST check the gates against Planned-Labels instead of the PR's labels when Dry-Run is set and Planned-Labels is given

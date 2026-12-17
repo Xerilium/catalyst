@@ -93,8 +93,8 @@ function filterPattern(pattern: string): RegExp {
 }
 
 /** The workflow `catalyst init` installs to run `catalyst pr` */
-const OWN_WORKFLOW = 'Catalyst PR';
-const OWN_WORKFLOW_PATH = '.github/workflows/catalyst-pr.yml';
+export const OWN_WORKFLOW = 'Catalyst PR';
+export const OWN_WORKFLOW_PATH = '.github/workflows/catalyst-pr.yml';
 
 /** Check runs the reconcile playbook writes; they never count as the PR's own checks */
 // @req FR:pull-request-workflow/reconcile.own-checks.check-runs

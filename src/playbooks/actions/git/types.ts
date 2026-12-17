@@ -556,3 +556,33 @@ export interface GitHubCheckRunConfig {
   dryRun?: boolean;
   repository?: string;
 }
+
+/** Configuration for running a PR's CI locally and posting the pass comment */
+export interface GitHubPRLocalCIConfig {
+  /** PR number (primary) */
+  pr: number;
+  /** Report whether it would run, without running or posting */
+  dryRun?: boolean;
+  repository?: string;
+}
+
+/**
+ * Outcome of a local CI run
+ * @req FR:playbook-actions-git/$pr-local-ci-result
+ */
+export interface PRLocalCIResult {
+  /** At least one step ran */
+  ran: boolean;
+  /** Every step that ran passed; set only when `ran` */
+  passed?: boolean;
+  /** Why nothing ran, or why a pass posted no comment */
+  reason?: string;
+  /** Job and step that failed */
+  failedStep?: string;
+  /** The end of the failed step's output */
+  outputTail?: string;
+  /** The comment posted; empty when none */
+  commentUrl?: string;
+  /** Each job and step not run, with why */
+  skipped: string[];
+}

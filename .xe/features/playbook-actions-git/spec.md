@@ -418,6 +418,33 @@ Playbook author needs the Autopilot merge policy checked from a pull request's n
 - **FR:github-pr-gates.refused** (P1): Action MUST return a failed gate as `Pass: false` with its Gate, Code, and Message, never throw
 - **FR:github-pr-gates.output** (P1): Gates result (@req FR:$pr-gates-result)
 
+### FR:github-pr-local-ci: Pull Request Local CI
+
+Playbook author needs the local CI pass comment added when a PR lacks it, so that a playbook resolves a missing comment itself instead of returning a failure.
+
+- **FR:github-pr-local-ci.@action** (P1): Interface: `github-pr-local-ci`
+- **FR:github-pr-local-ci.input** (P1):
+  - PR (number) — Required. PR number; primary property
+  - Dry-Run (bool?) — Report whether it would run, without running or posting; defaults to `false`
+  - Repository (string?) — Repository in 'owner/repo' format; defaults to the current repository
+- **FR:github-pr-local-ci.needed** (P1): Action MUST do nothing, and say why, unless the check source is `local`, or `remote-local` with CI reporting nothing, and the PR has no local CI pass comment
+  > - @req FR:github-pr-get.local-ci
+- **FR:github-pr-local-ci.author-only** (P1): Action MUST do nothing unless the signed-in user authored the PR
+- **FR:github-pr-local-ci.same-repo** (P1): Action MUST do nothing for a PR whose head is in a fork, so it never runs a fork's code
+- **FR:github-pr-local-ci.run** (P1): Action MUST run every `run` step of each CI workflow job that runs on the PR, in order, in a temporary worktree at the PR's head commit, and stop at the first failing step
+  - **FR:github-pr-local-ci.run.worktree** (P1): Action MUST remove the worktree when it finishes, whether or not a step failed
+  - **FR:github-pr-local-ci.run.step** (P1): Action MUST run each step with `bash -e -c` in the step's `working-directory`, with the workflow, job, and step `env`
+  - **FR:github-pr-local-ci.run.own-workflow** (P1): Action MUST NOT run the workflow that runs `catalyst pr`
+- **FR:github-pr-local-ci.skipped** (P1): Action MUST skip, and report as skipped, each job with `services` or a `strategy.matrix`, each `uses` step, and each step it can't resolve or run on its own
+  - **FR:github-pr-local-ci.skipped.expression** (P1): Action MUST skip a step whose `run` still contains `${{`
+  - **FR:github-pr-local-ci.skipped.none** (P1): Action MUST NOT post a pass comment when no step ran
+- **FR:github-pr-local-ci.pass-comment** (P1): Action MUST post a top-level PR comment that starts with `🤖 [AI] local CI passed` and names the full head SHA when every step that ran passed
+  - **FR:github-pr-local-ci.pass-comment.head-moved** (P1): Action MUST NOT post the comment when the PR head changed during the run
+- **FR:github-pr-local-ci.no-comment-on-fail** (P1): Action MUST NOT post the comment when a step failed, and MUST return the failed step and the tail of its output
+- **FR:github-pr-local-ci.dry-run** (P2): Action MUST return what it would run, instead of running or posting, when Dry-Run is set
+- **FR:github-pr-local-ci.no-shell** (P1): Action MUST run `gh` and `git` without a shell, for cross-platform support
+- **FR:github-pr-local-ci.output** (P1): Local CI result (@req FR:$pr-local-ci-result)
+
 ### FR:errors: Error Handling
 
 Playbook author needs graceful failure handling and actionable error messages so that GitHub operation failures are diagnosable and recoverable.
@@ -549,6 +576,15 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `code` (string?) — Why the merge was refused; set only when not merged
     - Allowed: `PullRequestNotOpen`, `PullRequestNotPublished`, `PullRequestHeadChanged`, `PullRequestChecksNotPassing`, `PullRequestNotCodeOwnerApproved`, `PullRequestChangesRequested`, `PullRequestHasUnresolvedThreads`, `PullRequestNotMergeable`, `PullRequestMergeFailed`, `PullRequestHeld`, `PullRequestWouldMerge`
   - `message` (string?) — Friendly explanation; set only when not merged
+
+- **FR:$pr-local-ci-result** (P1): **`PRLocalCIResult`** — The outcome of `github-pr-local-ci`
+  - `ran` (bool) — At least one step ran
+  - `passed` (bool?) — Every step that ran passed; set only when `ran`
+  - `reason` (string?) — Why nothing ran, or why a pass posted no comment
+  - `failedStep` (string?) — Job and step that failed
+  - `outputTail` (string?) — The end of the failed step's output
+  - `commentUrl` (string?) — The comment posted; empty when none
+  - `skipped` (string[]) — Each job and step not run, with why
 
 - **FR:$pr-gates-result** (P1): **`PRGatesResult`** — The outcome of `github-pr-gates`
   - `pass` (bool)

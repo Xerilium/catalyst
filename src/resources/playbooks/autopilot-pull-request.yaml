@@ -53,6 +53,25 @@ steps:
       || (get('autopilot-labeler') === 'github-actions[bot]' && !!get('author-autopilot')
       && !((get('pr').labelsRemovedAt[get('labels').autopilot] || '') > get('author-autopilot').at)))) }}
 
+  # A PR that needs the local CI pass comment gets it here, so a missing comment never
+  # returns a failure the playbook could resolve itself. The action runs the repository's CI
+  # on the PR's head and posts the comment only when every step passes; it runs only for
+  # the merge identity. On a dry run it reports, then the PR is read as is.
+  # @req FR:pull-request-workflow/autopilot.local-ci
+  # @req FR:pull-request-workflow/autopilot.local-ci.run
+  # @req FR:pull-request-workflow/autopilot.local-ci.dry-run
+  - if: "${{ get('merge-identity') && get('pr').checkSource !== 'remote' && !get('pr').checksPassed && get('pr').checksBlocking.length === 1 && get('pr').checksBlocking[0].startsWith('Local CI') }}"
+    then:
+      - name: local-ci
+        github-pr-local-ci: "{{pr-number}}"
+        dryRun: ${{ get('dry-run') === true }}
+      - display: "${{ 'PR ' + get('pr-number') + ' local CI: ' + (get('local-ci').reason || (get('local-ci').passed ? 'passed.' : 'failed at ' + get('local-ci').failedStep + '.')) }}"
+      - if: ${{ !!get('local-ci').commentUrl }}
+        then:
+          - name: pr
+            github-pr-get: "{{pr-number}}"
+            skipChecks: ${{ get('skip-checks') || [] }}
+
   # The labels the gates read: on a dry run, the ones the caller would leave
   # @req FR:pull-request-workflow/autopilot.dry-run.labels
   - var: pr-labels
@@ -85,7 +104,7 @@ steps:
   # - `checks`: `remote-local` (default) gates on GitHub checks, and needs the local CI comment only when CI reports
   #   nothing; `local` ignores GitHub checks and needs a top-level comment
   #   from the author or signed-in user that starts with `🤖 [AI] local CI passed` and
-  #   names the head SHA or is newer than the head commit; `remote` gates on GitHub checks only
+  #   names the head SHA or is newer than the head commit (the step above adds it when missing and CI passes locally); `remote` gates on GitHub checks only
   # A missing setting turns that rule off.
   # @req FR:pull-request-workflow/autopilot.gates.policy
   # @req FR:pull-request-workflow/autopilot.gates.policy.excluded
