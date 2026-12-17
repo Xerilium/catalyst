@@ -71,8 +71,7 @@ Developer needs a single command to initialize Catalyst in their project so that
   > - @req FR:init-agents/sync.@playbook
 - **FR:init.labels** (P2): Command MUST sync the repository's standard labels
   > - @req FR:repo-labels/sync.@playbook
-- **FR:init.loop** (P2): Command MUST ask whether to turn on `pullRequests.merge.loop` when the default branch needs no review
-  - No review is needed when the project has no `CODEOWNERS` file and the default branch requires 0 approvals
+- **FR:init.loop** (P2): Command MUST ask whether to turn on `pullRequests.merge.loop` when the default branch needs no human review, as `pullRequests.merge.loop` defines
   > - @req FR:config-settings/$config-merge
   > - @req FR:playbook-actions-git/repository.info.review-rules
   - **FR:init.loop.save** (P2): Command MUST write the answer to `pullRequests.merge.loop` in `.xe/config/catalyst.json`, keeping every other setting

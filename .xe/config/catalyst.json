@@ -44,7 +44,7 @@
   "labels": {
     "style": "key-value"
   },
-  "pull-requests": {
+  "pullRequests": {
     "merge": {
       "loop": true
     }
