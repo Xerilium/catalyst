@@ -12,9 +12,14 @@ import { execTool } from './proc';
 /** What the label sync did: applied, each label that failed with the reason, and a note when it did not run. */
 export interface LabelsResult { applied: boolean; failed: { label: string; reason: string }[]; note?: string }
 export interface InstallResult { number: number; url: string; branch: string; /** Set when the owner asked for the labels. */ labels?: LabelsResult }
+/**
+ * What to do with a branch that an earlier run left on GitHub with no pull request: open the pull request from it, or start over on a new branch.
+ * @req FR:reactor/app/host.install.branch
+ */
+export type BranchMode = 'reuse' | 'new';
 /** The inputs of `catalyst init`, and whether to sync the labels. @req FR:reactor/app/host.install.inputs */
-export interface InstallInput { repo: string; platform?: string[]; setup?: string; labels?: boolean }
-export interface UpgradeInput { repo: string; version: string }
+export interface InstallInput { repo: string; platform?: string[]; setup?: string; labels?: boolean; branch?: BranchMode }
+export interface UpgradeInput { repo: string; version: string; branch?: BranchMode }
 export interface InstallApi {
   install(input: InstallInput): Promise<InstallResult>;
   /** @req FR:reactor/app/host.upgrade */
@@ -64,7 +69,17 @@ export const upgradeBodyFor = (version: string, from?: string): string => `Upgra
 /** Through the launcher, so a `.cmd` tool starts on Windows and no argument splits. @req FR:reactor/app/host.launch */
 const real: Proc = (cmd, args, o) => execTool(cmd, args, { ...(o.cwd ? { cwd: o.cwd } : {}), env: o.env, maxBuffer: 16 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 const tail = (s: string) => s.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
+/** The raw output for the Details toggle: the last lines, never the whole log. */
+const details = (s: string) => s.trim().split(/\r?\n/).slice(-40).join('\n').slice(-4000);
 const REPO = /^[\w.-]+\/[\w.-]+$/;
+/** The answer of npm, pnpm, and yarn when the registry has no such version. */
+const NO_VERSION = /No matching version|ETARGET|NO_MATCHING_VERSION|notarget|Couldn't find any versions/i;
+
+/**
+ * A failure in short words (what failed, the cause, and what to do), with the raw output apart.
+ * @req FR:reactor/app/host.install.error
+ */
+const failure = (status: number, message: string, out: string, extra: Record<string, unknown> = {}) => new ActionError(status, message, { ...(out.trim() ? { details: details(out) } : {}), ...extra });
 
 /**
  * The label failures in the output of `catalyst run sync-repo-labels`, one for each label.
@@ -89,6 +104,8 @@ export function parseLabels(out: string): LabelsResult {
  * @req FR:reactor/app/host.install.labels
  * @req FR:reactor/app/host.upgrade
  * @req FR:reactor/app/host.upgrade.safe
+ * @req FR:reactor/app/host.install.branch
+ * @req FR:reactor/app/host.install.error
  * @req FR:reactor/app/host.launch.text
  */
 export function createInstall({ env, proc = real, token: tokenFn = () => getToken(env), make = () => mkdtempSync(join(tmpdir(), 'reactor-install-')), remove = (d: string) => rmSync(d, { recursive: true, force: true }), exists = existsSync, writeText = (f: string, t: string) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, t); }, readText = (f: string) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } } }: {
@@ -106,21 +123,64 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
 }): InstallApi {
   const signIn = async () => { try { return await tokenFn(); } catch (e) { throw new ActionError(401, e instanceof Error ? e.message : 'No GitHub sign-in.'); } };
 
-  /** The shared script: clone, branch, ignore, package, init, stage, commit, push, and pull request. `mid` runs in the clone after init and before the commit. */
-  const script = async (o: { repo: string; branch: string; title: string; spec: string; init: string[]; body: (from?: string) => string; check: (dir: string) => string | undefined; mid?: (run: (cmd: string, args: string[]) => Promise<{ code: number; out: string }>) => Promise<void> }): Promise<InstallResult> => {
+  /** The branches on GitHub whose name starts with `branch`. */
+  const refsOf = async (repo: string, branch: string): Promise<string[]> => {
+    const r = await proc('gh', ['api', `repos/${repo}/git/matching-refs/heads/${branch}`], { env }).catch(() => ({ code: 1, out: '' }));
+    if (r.code !== 0) return [];
+    try { return (JSON.parse(r.out) as { ref?: string }[]).map((x) => (x.ref ?? '').replace(/^refs\/heads\//, '')).filter(Boolean); } catch { return []; }
+  };
+  /** The open pull request from a branch, if any. */
+  const openPr = async (repo: string, branch: string): Promise<{ number: number; url: string } | undefined> => {
+    const r = await proc('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'open', '--json', 'number,url', '--limit', '1'], { env }).catch(() => ({ code: 1, out: '' }));
+    try { const [pr] = JSON.parse(r.out) as { number?: number; url?: string }[]; return pr?.number && pr.url ? { number: pr.number, url: pr.url } : undefined; } catch { return undefined; }
+  };
+  /** Opens the pull request from a branch that is already on GitHub. */
+  const openFrom = async (o: { repo: string; branch: string; title: string; body: string }): Promise<InstallResult> => {
+    const dir = make();
+    const bodyFile = `${dir}.body.md`;
+    try {
+      const base = (await proc('gh', ['repo', 'view', o.repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { env })).out.trim() || 'main';
+      writeText(bodyFile, o.body);
+      const pr = await proc('gh', ['pr', 'create', '--repo', o.repo, '--head', o.branch, '--base', base, '--title', o.title, '--body-file', bodyFile], { env });
+      const url = pr.code === 0 ? /https:\/\/\S+\/pull\/(\d+)/.exec(pr.out) : null;
+      if (!url) throw failure(502, `Could not open the PR from ${o.branch}. Retry, or open the PR on GitHub.`, pr.out);
+      return { number: Number(url[1]), url: url[0], branch: o.branch };
+    } finally {
+      for (const d of [dir, bodyFile]) { try { remove(d); } catch { /* a temp folder left behind is harmless */ } }
+    }
+  };
+
+  /**
+   * The shared script: branch check, clone, branch, ignore, package, init, stage, commit, push, and pull request. `mid` runs in the clone after init and before the commit.
+   * @req FR:reactor/app/host.install.branch
+   * @req FR:reactor/app/host.install.error
+   */
+  const script = async (o: { repo: string; branch: string; mode?: BranchMode; title: string; spec: string; init: string[]; body: (from?: string) => string; reuseBody: string; check: (dir: string) => string | undefined; mid?: (run: (cmd: string, args: string[]) => Promise<{ code: number; out: string }>) => Promise<void> }): Promise<InstallResult> => {
     const token = await signIn();
+    // An earlier run may have left the branch: never fail at a dead end. @req FR:reactor/app/host.install.branch
+    let branch = o.branch;
+    const taken = await refsOf(o.repo, o.branch);
+    if (taken.includes(o.branch)) {
+      const pr = await openPr(o.repo, o.branch);
+      if (pr) throw new ActionError(409, `A PR from ${o.branch} is already open in ${o.repo}.`, { code: 'pr-open', branch: o.branch, pr });
+      if (o.mode === 'reuse') return openFrom({ repo: o.repo, branch: o.branch, title: o.title, body: o.reuseBody });
+      if (o.mode !== 'new') throw new ActionError(409, `The branch ${o.branch} is already in ${o.repo}, with no pull request.`, { code: 'branch-exists', branch: o.branch });
+      let n = 2;
+      while (taken.includes(`${o.branch}-${n}`)) n++;
+      branch = `${o.branch}-${n}`;
+    }
     const dir = make();
     const bodyFile = `${dir}.body.md`;
     // gh reads this empty folder during init, so init has no GitHub sign-in and changes no label. @req FR:reactor/app/host.install.labels
     const ghOff = `${dir}.gh`;
     const run = async (cmd: string, args: string[], extra: NodeJS.ProcessEnv = {}) => proc(cmd, args, { cwd: dir, env: { ...env, ...extra } });
-    const must = async (cmd: string, args: string[], what: string, status = 502, extra: NodeJS.ProcessEnv = {}) => { const r = await run(cmd, args, extra); if (r.code !== 0) throw new ActionError(status, `${what} ${tail(r.out)}`.trim()); return r.out; };
+    const must = async (cmd: string, args: string[], what: string, status = 502, extra: NodeJS.ProcessEnv = {}) => { const r = await run(cmd, args, extra); if (r.code !== 0) throw failure(status, what, r.out); return r.out; };
     try {
       const cloned = await proc('gh', ['repo', 'clone', o.repo, dir, '--', '--depth', '1'], { env });
-      if (cloned.code !== 0) throw new ActionError(502, `Reactor could not clone ${o.repo}. ${tail(cloned.out)}`);
+      if (cloned.code !== 0) throw failure(502, `Could not clone ${o.repo}. Check your GitHub access, then retry.`, cloned.out);
       const from = o.check(dir);
-      const base = (await must('git', ['rev-parse', '--abbrev-ref', 'HEAD'], 'Reactor could not read the branch.')).trim() || 'main';
-      await must('git', ['checkout', '-b', o.branch], 'Reactor could not make the branch.');
+      const base = (await must('git', ['rev-parse', '--abbrev-ref', 'HEAD'], 'Could not read the default branch of the clone. Retry.')).trim() || 'main';
+      await must('git', ['checkout', '-b', branch], `Could not make the branch ${branch}. Retry.`);
       // Local only: the clone never stages these, and the repo's own rules stay as they are. @req FR:reactor/app/host.install.ignore
       const exclude = join(dir, '.git', 'info', 'exclude');
       const had = readText(exclude) ?? '';
@@ -132,23 +192,30 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       let pkg = await run(add[0], [...add[1]]);
       // The package registry may need the sign-in token. @req FR:reactor/app/host.install.token
       if (pkg.code !== 0) pkg = await run(add[0], [...add[1]], { NODE_AUTH_TOKEN: token });
-      if (pkg.code !== 0) throw new ActionError(502, `Reactor could not add the Catalyst package. ${tail(pkg.out)}`);
-      await must('npx', ['catalyst', 'init', ...o.init], '`catalyst init` failed.', 502, { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
+      if (pkg.code !== 0) {
+        const version = /@(\d+\.\d+\.\d+)$/.exec(o.spec)?.[1];
+        throw failure(502, version && NO_VERSION.test(pkg.out) ? `Catalyst ${version} is not on npm yet. The GitHub release is out, but the package is not published. Try again later.` : 'Could not add the Catalyst package. Check your network and npm access, then retry.', pkg.out);
+      }
+      await must('npx', ['catalyst', 'init', ...o.init], '`catalyst init` failed in the clone. Show the details to see why, then retry.', 502, { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
       if (o.mid) await o.mid((cmd, args) => run(cmd, args));
-      await must('git', ['add', '-A'], 'Reactor could not stage the changes.');
-      const staged = (await must('git', ['diff', '--cached', '--name-only'], 'Reactor could not read the changes.')).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      await must('git', ['add', '-A'], 'Could not stage the changes. Retry.');
+      const staged = (await must('git', ['diff', '--cached', '--name-only'], 'Could not read the changes. Retry.')).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
       if (staged.length === 0) throw new ActionError(409, '`catalyst init` changed nothing, so there is nothing to open.');
       const deps = staged.find((p) => /(^|\/)node_modules\//.test(p));
       if (deps) throw new ActionError(500, `Reactor stopped before the commit: it would commit ${deps}, and node_modules is never committed.`);
-      await must('git', ['commit', '-m', o.title], 'Reactor could not commit.');
-      const pushed = await run('git', ['push', '-u', 'origin', o.branch]);
-      if (pushed.code !== 0) throw new ActionError(/already exists|rejected/i.test(pushed.out) ? 409 : 502, /already exists|rejected/i.test(pushed.out) ? `The branch ${o.branch} is already in ${o.repo}. Look for its pull request.` : `Reactor could not push. ${tail(pushed.out)}`);
+      await must('git', ['commit', '-m', o.title], 'Could not commit the changes. Retry.');
+      const pushed = await run('git', ['push', '-u', 'origin', branch]);
+      if (pushed.code !== 0) {
+        // Another run pushed the branch since the check.
+        if (/already exists|rejected/i.test(pushed.out)) throw failure(409, `The branch ${branch} is already in ${o.repo}, with no pull request.`, pushed.out, { code: 'branch-exists', branch });
+        throw failure(502, `Could not push to ${o.repo}. Check that you can write to it, then retry.`, pushed.out);
+      }
       // The body has line breaks, so it goes in a file beside the clone, never as an argument.
       writeText(bodyFile, o.body(from));
-      const pr = await must('gh', ['pr', 'create', '--repo', o.repo, '--head', o.branch, '--base', base, '--title', o.title, '--body-file', bodyFile], 'Reactor could not open the pull request.');
+      const pr = await must('gh', ['pr', 'create', '--repo', o.repo, '--head', branch, '--base', base, '--title', o.title, '--body-file', bodyFile], `Pushed ${branch}, but could not open the PR. Retry, or open the PR on GitHub.`);
       const url = /https:\/\/\S+\/pull\/(\d+)/.exec(pr);
-      if (!url) throw new ActionError(502, 'GitHub did not answer the pull request.');
-      return { number: Number(url[1]), url: url[0], branch: o.branch };
+      if (!url) throw failure(502, `Pushed ${branch}, but GitHub did not answer the PR link. Look for the PR on GitHub.`, pr);
+      return { number: Number(url[1]), url: url[0], branch };
     } finally {
       for (const d of [dir, bodyFile, ghOff]) { try { remove(d); } catch { /* a temp folder left behind is harmless */ } }
     }
@@ -165,13 +232,13 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       for (const [cmd, args, reason] of probes) if ((await proc(cmd, args, { env }).catch(() => ({ code: 1, out: '' }))).code !== 0) return { ok: false, reason };
       return { ok: true };
     },
-    async install({ repo, platform = ['claude'], setup = 'auto', labels = true }) {
+    async install({ repo, platform = ['claude'], setup = 'auto', labels = true, branch }) {
       if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
       if (platform.length === 0 || platform.some((p) => !(PLATFORMS as readonly string[]).includes(p))) throw new ActionError(400, `Platforms are ${PLATFORMS.join(', ')}.`);
       if (!(SETUPS as readonly string[]).includes(setup)) throw new ActionError(400, `Setup is ${SETUPS.join(' or ')}.`);
       let synced: LabelsResult | undefined;
       const r = await script({
-        repo, branch: BRANCH, title: TITLE, spec: PACKAGE, init: ['--platform', platform.join(','), '--setup', setup], body: () => bodyFor(platform, setup, labels),
+        repo, branch: BRANCH, ...(branch ? { mode: branch } : {}), title: TITLE, spec: PACKAGE, init: ['--platform', platform.join(','), '--setup', setup], body: () => bodyFor(platform, setup, labels), reuseBody: bodyFor(platform, setup),
         check: (dir) => { if (exists(join(dir, '.xe', 'config', 'catalyst.json'))) throw new ActionError(409, `${repo} is a Catalyst repo already.`); return undefined; },
         // Catalyst's own label sync, with the owner's GitHub sign-in; a failure is reported and never stops the pull request. @req FR:reactor/app/host.install.labels
         mid: labels ? async (run) => {
@@ -181,11 +248,11 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       });
       return synced ? { ...r, labels: synced } : r;
     },
-    async upgrade({ repo, version }) {
+    async upgrade({ repo, version, branch }) {
       if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
       if (!/^\d+\.\d+\.\d+$/.test(version)) throw new ActionError(400, 'The version must be X.Y.Z.');
       return script({
-        repo, branch: upgradeBranch(version), title: upgradeTitle(version), spec: `${PACKAGE}@${version}`, init: ['--setup', 'manual'], body: (from) => upgradeBodyFor(version, from),
+        repo, branch: upgradeBranch(version), ...(branch ? { mode: branch } : {}), title: upgradeTitle(version), spec: `${PACKAGE}@${version}`, init: ['--setup', 'manual'], body: (from) => upgradeBodyFor(version, from), reuseBody: upgradeBodyFor(version),
         // @req FR:reactor/app/host.upgrade.safe
         check: (dir) => {
           if (!exists(join(dir, '.xe', 'config', 'catalyst.json'))) throw new ActionError(409, `${repo} does not use Catalyst yet. Install it first.`);

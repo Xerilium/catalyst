@@ -27,6 +27,14 @@ export interface CommandPlatform { id: string; name: string; available: boolean;
 export interface CommandsView { platform: CommandPlatform; platforms: CommandPlatform[]; commands: CommandSuggestion[]; repos: Record<string, { path?: string; clone?: string; commands: CommandSuggestion[] }> }
 /** What an install or upgrade opened; `labels` is set when the owner asked for them. */
 export interface CatalystPr { number: number; url: string; labels?: { applied: boolean; failed: { label: string; reason: string }[]; note?: string } }
+/**
+ * What a failed install or upgrade throws, beside its short message: the raw output, and for a branch an earlier run left, the code, the branch, and its open pull request.
+ * @req FR:reactor/app/host.install.error
+ * @req FR:reactor/app/host.install.branch
+ */
+export interface CatalystPrFailure { message: string; details?: string; code?: 'pr-open' | 'branch-exists'; branch?: string; pr?: { number: number; url: string } }
+/** What to do with a branch an earlier run left with no pull request. */
+export type BranchMode = 'reuse' | 'new';
 export interface CatalystView { current: string; repos: Record<string, { catalyst: boolean; version?: string }>; reactor?: { latest: string; url: string } }
 
 /** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */
@@ -106,11 +114,11 @@ export interface QueueHost {
   /** The commands and skills the owner has, with their source, and those of each named repo. @req FR:reactor/app/host.commands */
   commands?(repos: string[]): Promise<CommandsView>;
   /** Installs Catalyst in a repo by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.install */
-  installCatalyst?(input: { repo: string; platform: string[]; setup?: 'auto' | 'manual'; labels?: boolean }): Promise<CatalystPr>;
+  installCatalyst?(input: { repo: string; platform: string[]; setup?: 'auto' | 'manual'; labels?: boolean; branch?: BranchMode }): Promise<CatalystPr>;
   /** Whether an install or upgrade can run here, and why not. @req FR:reactor/app/host.install.can */
   canInstallCatalyst?(): Promise<{ ok: boolean; reason?: string }>;
   /** Upgrades Catalyst in a repo to a version by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.upgrade */
-  upgradeCatalyst?(input: { repo: string; version: string }): Promise<CatalystPr>;
+  upgradeCatalyst?(input: { repo: string; version: string; branch?: BranchMode }): Promise<CatalystPr>;
   /** Opens the working folder of the manager in the file manager, and makes it first when it is missing. */
   revealManager?(): Promise<void>;
   /** Asks the shell for a folder with a native picker; null when the owner cancels. The shell has none in a browser. */

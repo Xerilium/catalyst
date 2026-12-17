@@ -5,7 +5,7 @@ import { BRANCH, IGNORE, TITLE, bodyFor, createInstall, parseLabels, upgradeTitl
 type Call = { cmd: string; args: string[]; cwd?: string; env: NodeJS.ProcessEnv };
 
 /** A scripted shell: nothing starts. `fail` makes a command fail; `files` is what exists in the clone. */
-function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string } | undefined; files?: string[]; status?: string; texts?: Record<string, string>; labels?: string } = {}) {
+function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string } | undefined; files?: string[]; status?: string; texts?: Record<string, string>; labels?: string; /** Branches already on GitHub. */ refs?: string[]; /** Open pull requests by head branch. */ open?: Record<string, number> } = {}) {
   const calls: Call[] = [];
   const removed: string[] = [];
   const proc: Proc = async (cmd, args, e) => {
@@ -16,6 +16,9 @@ function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string }
     if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, out: 'main\n' };
     if (cmd === 'git' && args[0] === 'diff') return { code: 0, out: o.status ?? '.gitignore\npackage.json\n' };
     if (cmd === 'npx' && args[1] === 'run') return { code: 0, out: o.labels ?? '✅ Applied 3 label changes' };
+    if (cmd === 'gh' && args[0] === 'api') { const prefix = args[1]!.replace(/^repos\/[^/]+\/[^/]+\/git\/matching-refs\//, 'refs/'); return { code: 0, out: JSON.stringify((o.refs ?? []).map((b) => ({ ref: `refs/heads/${b}` })).filter((r) => r.ref.startsWith(prefix))) }; }
+    if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') { const head = args[args.indexOf('--head') + 1]!; const n = o.open?.[head]; return { code: 0, out: JSON.stringify(n ? [{ number: n, url: `https://github.test/acme/web/pull/${n}` }] : []) }; }
+    if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'view') return { code: 0, out: 'main\n' };
     if (cmd === 'gh' && args[0] === 'pr') return { code: 0, out: 'https://github.test/acme/web/pull/7\n' };
     return { code: 0, out: '' };
   };
@@ -24,7 +27,7 @@ function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string }
   const api = createInstall({ env: { PATH: 'x', GH_TOKEN: 'real' }, proc, token: async () => 'tok', make: () => '/tmp/clone', remove: (d) => { removed.push(d); }, exists: (p) => (o.files ?? []).some((f) => p.endsWith(f)), writeText: (f, t) => { written[f] = t; }, readText: (f) => { const k = Object.keys(texts).find((x) => f.endsWith(x)); return k === undefined ? undefined : texts[k]; } });
   return { api, calls, removed, written };
 }
-const names = (calls: Call[]) => calls.map((c) => `${c.cmd} ${c.args.slice(0, 2).join(' ')}`);
+const names = (calls: Call[]) => calls.filter((c) => !(c.cmd === 'gh' && c.args[0] === 'api')).map((c) => `${c.cmd} ${c.args.slice(0, 2).join(' ')}`);
 
 describe('install Catalyst', () => {
   // @req FR:reactor/app/host.install
@@ -69,7 +72,7 @@ describe('install Catalyst', () => {
     expect(npm[0]!.env.NODE_AUTH_TOKEN).toBeUndefined();
     expect(npm[1]!.env.NODE_AUTH_TOKEN).toBe('tok');
     const bad = shell({ fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'E401' } : undefined) });
-    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: expect.stringContaining('E401') });
+    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'Could not add the Catalyst package. Check your network and npm access, then retry.', detail: { details: expect.stringContaining('E401') } });
     expect(bad.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
   });
   it('uses the package manager of the repo', async () => {
@@ -87,13 +90,13 @@ describe('install Catalyst', () => {
   // @req FR:reactor/app/host.install.safe
   it('says when init fails, changes nothing, or the branch is there, and always cleans up', async () => {
     const init = shell({ fail: (c) => (c.args[1] === 'init' ? { code: 1, out: 'boom' } : undefined) });
-    await expect(init.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: expect.stringContaining('boom') });
+    await expect(init.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, detail: { details: expect.stringContaining('boom') } });
     expect(init.calls.some((c) => c.args[0] === 'commit' || c.args[0] === 'push')).toBe(false);
     const none = shell({ status: '' });
     await expect(none.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 409 });
     expect(none.calls.some((c) => c.args[0] === 'push')).toBe(false);
     const there = shell({ fail: (c) => (c.args[0] === 'push' ? { code: 1, out: 'rejected: already exists' } : undefined) });
-    await expect(there.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining(BRANCH) });
+    await expect(there.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 409, detail: { code: 'branch-exists', branch: BRANCH } });
     for (const x of [init, none, there]) expect(x.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
   });
   // @req FR:reactor/app/host.install.ignore
@@ -142,6 +145,57 @@ describe('install Catalyst', () => {
       expect(r.reason).toContain(word);
     }
     expect((await shell({ fail: (c) => (c.args[0] === 'auth' ? { code: 1, out: '' } : undefined) }).api.can()).reason).toContain('gh auth login');
+  });
+});
+
+describe('a branch left from an earlier run', () => {
+  // @req FR:reactor/app/host.install.branch
+  it('answers the open pull request of the branch before it clones, and changes nothing', async () => {
+    const { api, calls } = shell({ refs: [BRANCH], open: { [BRANCH]: 12 } });
+    await expect(api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 409, detail: { code: 'pr-open', branch: BRANCH, pr: { number: 12, url: 'https://github.test/acme/web/pull/12' } } });
+    expect(calls.some((c) => c.args[0] === 'clone' || c.args[1] === 'clone' || c.args[0] === 'push')).toBe(false);
+  });
+  // @req FR:reactor/app/host.install.branch
+  it('answers a branch with no pull request, then opens the pull request from it or starts over on the next free name', async () => {
+    const left = shell({ refs: [BRANCH] });
+    await expect(left.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('no pull request'), detail: { code: 'branch-exists', branch: BRANCH } });
+    expect(left.calls.some((c) => c.args[1] === 'clone')).toBe(false);
+    const reuse = shell({ refs: [BRANCH] });
+    expect(await reuse.api.install({ repo: 'acme/web', branch: 'reuse' })).toEqual({ number: 7, url: 'https://github.test/acme/web/pull/7', branch: BRANCH });
+    expect(names(reuse.calls)).toEqual(['gh pr list', 'gh repo view', 'gh pr create']);
+    expect(reuse.calls.at(-1)!.args).toEqual(expect.arrayContaining(['--head', BRANCH, '--base', 'main', '--title', TITLE]));
+    const fresh = shell({ refs: [BRANCH, `${BRANCH}-2`] });
+    expect((await fresh.api.install({ repo: 'acme/web', branch: 'new' })).branch).toBe(`${BRANCH}-3`);
+    expect(fresh.calls.find((c) => c.args[0] === 'checkout')!.args).toEqual(['checkout', '-b', `${BRANCH}-3`]);
+  });
+  // @req FR:reactor/app/host.install.branch
+  it('does the same for an upgrade branch', async () => {
+    const files = ['.xe/config/catalyst.json'];
+    const open = shell({ files, refs: ['chore/upgrade-catalyst-1.2.3'], open: { 'chore/upgrade-catalyst-1.2.3': 9 } });
+    await expect(open.api.upgrade({ repo: 'acme/web', version: '1.2.3' })).rejects.toMatchObject({ status: 409, detail: { code: 'pr-open', pr: { number: 9 } } });
+    const fresh = shell({ files, refs: ['chore/upgrade-catalyst-1.2.3'] });
+    expect((await fresh.api.upgrade({ repo: 'acme/web', version: '1.2.3', branch: 'new' })).branch).toBe('chore/upgrade-catalyst-1.2.3-2');
+  });
+});
+
+describe('a failure the owner can act on', () => {
+  // @req FR:reactor/app/host.install.error
+  it('says a version is not on npm yet when the registry does not have it, with the raw output as details', async () => {
+    const out = 'ERR_PNPM_NO_MATCHING_VERSION No matching version found for @xerilium/catalyst@0.4.2\nThe latest release of @xerilium/catalyst is "0.4.1".';
+    const { api } = shell({ files: ['.xe/config/catalyst.json', 'pnpm-lock.yaml'], fail: (c) => (c.cmd === 'pnpm' ? { code: 1, out } : undefined) });
+    const e = await api.upgrade({ repo: 'acme/web', version: '0.4.2' }).catch((x: unknown) => x as ActionError);
+    expect(e).toMatchObject({ status: 502, message: 'Catalyst 0.4.2 is not on npm yet. The GitHub release is out, but the package is not published. Try again later.' });
+    expect((e as ActionError).detail.details).toContain('ERR_PNPM_NO_MATCHING_VERSION');
+    expect((e as ActionError).message).not.toContain('pnpm view');
+  });
+  // @req FR:reactor/app/host.install.error
+  it('says what failed and what to do for a clone, a push, and a pull request, with the output apart', async () => {
+    const clone = shell({ fail: (c) => (c.args[1] === 'clone' ? { code: 1, out: 'HTTP 404' } : undefined) });
+    await expect(clone.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Could not clone acme/web. Check your GitHub access, then retry.', detail: { details: 'HTTP 404' } });
+    const push = shell({ fail: (c) => (c.args[0] === 'push' ? { code: 1, out: 'permission denied' } : undefined) });
+    await expect(push.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Could not push to acme/web. Check that you can write to it, then retry.', detail: { details: 'permission denied' } });
+    const pr = shell({ fail: (c) => (c.args[0] === 'pr' && c.args[1] === 'create' ? { code: 1, out: 'GraphQL error' } : undefined) });
+    await expect(pr.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: `Pushed ${BRANCH}, but could not open the PR. Retry, or open the PR on GitHub.`, detail: { details: 'GraphQL error' } });
   });
 });
 

@@ -19,10 +19,11 @@ export type ReactorHost = Omit<QueueHost, 'act'> & {
   saveState(state: PageState): Promise<void>;
 };
 
-/** Throws the host's plain message. */
+/** Throws the host's plain message, with the rest of the answer (such as `details`, `code`, and `pr`) on the error. */
 async function fail(res: Response): Promise<never> {
-  const body = (await res.json().catch(() => ({}))) as { message?: string };
-  throw new Error(body.message ?? 'That failed.');
+  const body = (await res.json().catch(() => ({}))) as { message?: string } & Record<string, unknown>;
+  const { message, ...rest } = body;
+  throw Object.assign(new Error(message ?? 'That failed.'), rest);
 }
 
 /** `owner/repo#n` as the route path. */

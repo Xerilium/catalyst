@@ -243,3 +243,25 @@ describe('account route', () => {
     expect(pick).toHaveBeenCalledWith('gh');
   });
 });
+
+describe('install and upgrade routes', () => {
+  /**
+   * @req FR:reactor/app/host.install.branch
+   * @req FR:reactor/app/host.install.error
+   */
+  it('passes the branch mode through, and gives the page the details, the code, and the open pull request of a failure', async () => {
+    const { ActionError } = await import('../src/host/actions');
+    const upgrade = vi.fn(async () => { throw new ActionError(409, 'A PR is already open.', { code: 'pr-open', branch: 'b', pr: { number: 9, url: 'https://x/pull/9' }, details: 'raw' }); });
+    const install = vi.fn(async () => ({ number: 7, url: 'https://x/pull/7', branch: 'b-2' }));
+    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { install: { install, upgrade, can: async () => ({ ok: true }) } } });
+    host = h;
+    const real = fetch;
+    vi.stubGlobal('fetch', (p: string, init?: RequestInit) => real(url(h, p), init));
+    const page = httpHost();
+    await page.installCatalyst!({ repo: 'acme/web', platform: ['claude'], branch: 'new' });
+    expect(install).toHaveBeenCalledWith(expect.objectContaining({ repo: 'acme/web', branch: 'new' }));
+    const e = await page.upgradeCatalyst!({ repo: 'acme/web', version: '1.2.3', branch: 'bogus' as never }).catch((x: unknown) => x);
+    expect(upgrade).toHaveBeenCalledWith({ repo: 'acme/web', version: '1.2.3' });
+    expect(e).toMatchObject({ message: 'A PR is already open.', code: 'pr-open', details: 'raw', pr: { number: 9 } });
+  });
+});

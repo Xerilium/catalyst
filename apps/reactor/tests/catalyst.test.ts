@@ -52,19 +52,20 @@ describe('Catalyst versions', () => {
     expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: same.f }).get([])).reactor).toBeUndefined();
   });
   // @req FR:reactor/app/host.catalyst.latest
-  it('compares repos to the latest release, not to a -dev Reactor, and offers no update from a -dev build', async () => {
-    const rel = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v0.5.0', html_url: 'https://x' } });
-    const v = await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.6.0-dev', fetch: rel.f }).get([]);
-    expect(v.current).toBe('0.5.0');
+  it('compares repos to the npm latest, which an upgrade can install, not to a GitHub release the registry does not have yet', async () => {
+    // The release v0.4.2 is out on GitHub, but npm still has 0.4.1: an upgrade to 0.4.2 would fail.
+    const both = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v0.4.2', html_url: 'https://x' }, 'https://registry.npmjs.org/@xerilium%2fcatalyst/latest': { version: '0.4.1' } });
+    const v = await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: both.f }).get([]);
+    expect(v.current).toBe('0.4.1');
     expect(v.reactor).toBeUndefined();
+    // The update offer of Reactor itself still reads the GitHub release.
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.1', fetch: both.f }).get([])).reactor).toEqual({ latest: '0.4.2', url: 'https://x' });
   });
   // @req FR:reactor/app/host.catalyst.latest
-  it('falls back to the npm registry when GitHub has no release, and never flags with none', async () => {
-    const npm = fake({ 'https://registry.npmjs.org/@xerilium%2fcatalyst/latest': { version: '0.4.9' } });
-    const v = await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: npm.f }).get([]);
-    expect(v.current).toBe('0.4.9');
-    const none = await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: fake({}).f }).get([]);
-    expect(none.current).toBe('');
+  it('flags nothing when the registry does not answer, and ignores a -dev Reactor', async () => {
+    const rel = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v0.5.0', html_url: 'https://x' } });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.6.0-dev', fetch: rel.f }).get([])).current).toBe('');
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: fake({}).f }).get([])).current).toBe('');
   });
   it('answers 401 with no sign-in', async () => {
     await expect(createCatalyst({ env: {}, current: '1.0.0', fetch: fake({}).f, token: async () => { throw new Error('No GitHub token.'); } }).get([])).rejects.toMatchObject({ status: 401 });
