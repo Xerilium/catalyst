@@ -275,9 +275,13 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-fold .rx-chev2[aria-expanded=true] svg { transform: rotate(90deg); }
 /* The suggestions of a command field scroll, so a long list stays under its field; Fluent sets an inline max-height, so this rule must win over it. */
 .rx-cmdlb { max-height: min(320px, 50vh) !important; overflow-y: auto; }
-/* A label with an info icon: the words show on hover and on keyboard focus. @req FR:reactor/board-page/look.controls.info */
-.rx-infol { display: inline-flex; align-items: center; gap: var(--gen-space-xxs); }
-.rx-infob { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--gen-radius-s); color: var(--gen-color-text-secondary); cursor: help; }
+/* A label with an info icon: the words show on hover and on keyboard focus. The label flows as text, and the icon sits on the line of its last word, centered on the text. @req FR:reactor/board-page/look.controls.info @req FR:reactor/board-page/look.controls.info.inline */
+.rx-infol { display: inline; }
+.rx-infow { display: inline; }
+.rx-infob { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-block: -4px; margin-inline-start: var(--gen-space-xxs); vertical-align: middle; border-radius: var(--gen-radius-s); color: var(--gen-color-text-secondary); cursor: help; }
+/* The top layer: balloons show over every card, flyout, and scroll area. @req FR:reactor/board-page/look.controls.info.layer */
+.rx-toplayer { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: 2147483000; }
+.rx-infotip, .rx-infop { z-index: 2147483000; }
 .rx-infob:hover { color: var(--gen-color-text-primary); background: var(--gen-color-surface-2); }
 .rx-infob:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
 /* Enable Autopilot: the label it adds, as name, color, and description rows. @req FR:reactor/board-page/settings.autopilot.enable.confirm */
@@ -285,10 +289,10 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-apl dt { color: var(--gen-color-text-secondary); }
 .rx-apl dd { margin: 0; }
 .rx-apsw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; border: 1px solid var(--gen-color-surface-stroke); }
-/* An info balloon with a link: short words, then the link on its own line. @req FR:reactor/board-page/open.groups.info */
+/* An info balloon with a link: short words, then the link at the end of the sentence. @req FR:reactor/board-page/open.groups.info @req FR:reactor/board-page/look.controls.info.more */
 .rx-infop { max-width: 280px; padding: var(--gen-space-s) var(--gen-space-m); font-size: var(--gen-type-caption1-size); }
-.rx-infot { margin: 0 0 var(--gen-space-xs); color: var(--gen-color-text-primary); }
-.rx-infom { all: unset; cursor: pointer; color: var(--gen-color-brand-60, var(--gen-color-brand-50)); }
+.rx-infot { margin: 0; color: var(--gen-color-text-primary); }
+.rx-infom { all: unset; display: inline; cursor: pointer; white-space: nowrap; color: var(--gen-color-brand-60, var(--gen-color-brand-50)); }
 .rx-infom:hover { text-decoration: underline; }
 .rx-infom:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; border-radius: 2px; }
 /* The groups guide: a doc-style list, each parent over its sub-groups, the opened group marked. @req FR:reactor/board-page/guide */
