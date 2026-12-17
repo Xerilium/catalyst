@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
 import { createDispatcher } from '../src/host/dispatch';
-import { BACKOFF_MS, createDriver, isOn, maxRetries, timeoutMs, type Clock } from '../src/host/driver/driver';
+import { BACKOFF_MS, createDriver, fatalReason, isOn, maxRetries, stopAfter, timeoutMs, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
@@ -419,7 +419,7 @@ describe('timeout, retry, cancel', () => {
       await r.driver.tick();
       await flush();
       expect(r.fx.started).toHaveLength(i + 1);
-      r.fx.started[i]!.finish({ status: 'failed', error: 'Not logged in' });
+      r.fx.started[i]!.finish({ status: 'failed', error: 'boom' });
       await flush();
       r.clock.fire(BACKOFF_MS);
     }
@@ -494,5 +494,83 @@ describe('timeout, retry, cancel', () => {
     await r.driver.idle();
     expect(r.registry.list()[0]!.status).toBe('cancelled');
     expect(r.dispatcher.reclaim(new Set())).toEqual([q.id]);
+  });
+});
+
+describe('the breaker', () => {
+  const cycle = async (r: ReturnType<typeof rig>, i: number, o: { status: 'failed' | 'done'; error?: string }) => {
+    r.clock.fire(BACKOFF_MS);
+    await r.driver.tick();
+    await flush();
+    r.fx.started[i]!.finish(o);
+    await flush();
+  };
+  // @req FR:reactor/sweep-driver/breaker.count
+  it('reads the stop count from the settings: default 3, range 1 to 10', () => {
+    expect([stopAfter({}), stopAfter({ 'queue.agent.stopAfter': '1' }), stopAfter({ 'queue.agent.stopAfter': '11' })]).toEqual([3, 1, 3]);
+  });
+  // @req FR:reactor/sweep-driver/breaker
+  // @req FR:reactor/sweep-driver/breaker.count
+  // @req FR:reactor/sweep-driver/breaker.reason
+  it('pauses after 3 failed runs in a row, says why, and never resumes by itself', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '5' } });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    await cycle(r, 1, { status: 'failed', error: 'boom' });
+    await cycle(r, 2, { status: 'failed', error: 'boom' });
+    expect(r.driver.view()).toMatchObject({ state: 'paused', reason: '3 runs failed. Fix the cause, then resume.' });
+    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toMatchObject({ paused: true, why: '3 runs failed. Fix the cause, then resume.' });
+    r.clock.fire(BACKOFF_MS * 20);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(3);
+    expect(r.logs.map(([e]) => e)).toContain('driver.trip');
+    r.driver.resume();
+    expect(r.driver.view().reason).toBeUndefined();
+    await flush();
+    expect(r.fx.started).toHaveLength(4);
+  });
+  // @req FR:reactor/sweep-driver/breaker.count
+  it('counts only failures in a row: a run that ends well resets the count', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '5' } });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    await cycle(r, 1, { status: 'failed', error: 'boom' });
+    await cycle(r, 2, { status: 'done' });
+    queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[3]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    expect(r.driver.view().state).toBe('running');
+  });
+  // @req FR:reactor/sweep-driver/breaker.fatal
+  it('pauses at once for a failure no retry can mend, and names the fix', async () => {
+    expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in, then resume.');
+    expect(fatalReason('Claude Code is not installed: the `claude` command was not found.')).toContain('not installed');
+    expect(fatalReason('No backend could start the run.')).toContain('Runs cannot start');
+    expect(fatalReason('Type error in tests')).toBeUndefined();
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: Not logged in' });
+    await flush();
+    expect(r.driver.view()).toMatchObject({ state: 'paused', reason: 'Claude Code is not signed in. Sign in, then resume.' });
+  });
+  // @req FR:reactor/sweep-driver/breaker.reason
+  it('keeps the reason across a restart, and a pause by the owner has none', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Not logged in' });
+    await flush();
+    const again = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json') });
+    expect(again.view().reason).toContain('not signed in');
+    again.pause();
+    expect(again.view().reason).toBeUndefined();
   });
 });

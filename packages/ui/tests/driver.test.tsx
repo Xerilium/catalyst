@@ -434,3 +434,30 @@ describe('the pane header look', () => {
   });
 });
 
+describe('a driver that stopped itself', () => {
+  const stopped = () => view({ state: 'paused', reason: '3 runs failed. Fix the cause, then resume.' });
+  /** @req FR:reactor/sweep-driver/breaker.reason */
+  it('shows the reason in the ring tip and the popover, and Resume asks the host', async () => {
+    const user = userEvent.setup();
+    const d = await page(drive(stopped()));
+    const b = await ring();
+    expect(b.getAttribute('aria-label')).toBe('Paused: 3 runs failed. Fix the cause, then resume.');
+    await user.click(b);
+    const pop = await screen.findByRole('dialog', { name: 'Auto-run' });
+    expect(within(pop).getByText('Paused: 3 runs failed. Fix the cause, then resume.')).toBeTruthy();
+    await user.click(within(pop).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
+  });
+  /** @req FR:reactor/sweep-driver/breaker.reason */
+  it('shows the reason on Monitoring with a Resume button, and the host refusal when the fix is not done', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/monitoring');
+    const d = await page(drive(stopped()));
+    const mon = await screen.findByRole('main', { name: 'Monitoring' });
+    expect(await within(mon).findByText('Paused: 3 runs failed. Fix the cause, then resume.')).toBeTruthy();
+    d.host.pauseDriver.mockRejectedValueOnce(new Error('Cannot resume yet: Claude Code is not signed in.'));
+    await user.click(within(mon).getByRole('button', { name: 'Resume' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Cannot resume yet');
+  });
+});
+

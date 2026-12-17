@@ -6,7 +6,7 @@ import { t } from './strings';
 export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 export interface Meter { kind: MeterKind; used: number; limit: number }
 /** @req FR:reactor/sweep-driver/$driver-view */
-export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; reason?: string; capacity: { meters: Meter[]; binding: MeterKind } }
+export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; capacity: { meters: Meter[]; binding: MeterKind } }
 /** @req FR:reactor/sweep-driver/$run */
 export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
@@ -74,7 +74,8 @@ export function heldReason(v: DriverView): string {
 export function tipOf(v: DriverView): string {
   switch (toneOf(v)) {
     case 'off': return t('capOff');
-    case 'paused': return t('capPausedUser');
+    // The driver stops itself on failures and says why. @req FR:reactor/sweep-driver/breaker.reason
+    case 'paused': return v.reason ? t('capPausedGov', { reason: v.reason }) : t('capPausedUser');
     case 'held': return t('capPausedGov', { reason: heldReason(v) });
     default: {
       const b = binding(v);

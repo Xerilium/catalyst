@@ -40,6 +40,7 @@ function MeterCard({ name, meter, history }: { name: string; meter: Meter; histo
  * @req FR:reactor/sweep-driver/monitor.table.order
  * @req FR:reactor/sweep-driver/monitor.table.gaveup
  * @req FR:reactor/sweep-driver/monitor.clear
+ * @req FR:reactor/sweep-driver/breaker.reason
  */
 export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () => void }) {
   const done = useRef(onDone);
@@ -59,6 +60,12 @@ export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () 
       <div className="rx-sc rx-monc">
         <h2 className="rx-st">{S.monTitle}</h2>
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
+        {view?.state === 'paused' && view.reason && (
+          <div className="rx-card rx-stopped" role="status">
+            <span className="rx-grow">{t('capPausedGov', { reason: view.reason })}</span>
+            <Button size="small" onClick={() => void driver.setPaused(false)}>{S.capResume}</Button>
+          </div>
+        )}
         <div className="rx-lab"><h3>{S.monMeters}</h3></div>
         <div className="rx-mgrid">
           {view ? KINDS.map(([k, w]) => { const m = view.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[w]} meter={m} history={history[k]} /> : null; }) : <p className="rx-note" role="status">{S.monLoading}</p>}

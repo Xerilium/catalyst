@@ -165,6 +165,16 @@ Project Maintainer needs an Auto-run card in Settings so that the limits change 
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
   - **FR:settings.card.range** (P2): Page MUST refuse a limit that is not a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, retries 0-5
 
+### FR:breaker: Stop when runs fail
+
+Project Maintainer needs the driver to stop itself when runs keep failing, so that a broken setup never burns runs in a loop.
+
+- **FR:breaker** (P1): Host MUST pause the driver and keep it paused until the owner resumes, never resuming by itself
+  - **FR:breaker.count** (P1): Host MUST pause after `queue.agent.stopAfter` failed runs in a row (default 3, range 1-10), and a run that ends well MUST reset the count
+  - **FR:breaker.fatal** (P1): Host MUST pause at the first failure that no retry can mend: Claude Code not signed in, not installed, or no backend that starts
+  - **FR:breaker.reason** (P1): Host MUST keep the reason in `~/.xe/reactor/driver.json`, answer it as `reason` of the paused state, and page MUST show it in the gauge, the popover, and Monitoring, such as `Paused: 3 runs failed. Fix the cause, then resume.`
+  - **FR:breaker.resume** (P1): Host MUST run the preflight on a resume and refuse it with the reasons while a required check fails
+
 ### FR:preflight: Turn on only what can work
 
 Project Maintainer needs the switch to refuse to turn on when runs cannot work, so that no run fails in a loop.
@@ -197,7 +207,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 - **FR:$driver-view** (P1): **`DriverView`** — The state of the driver.
   - `enabled` (boolean) — The switch
   - `state` (string) — `off`, `running`, `paused`, or `held`
-  - `reason` (string, optional) — Why the state is `held`
+  - `reason` (string, optional) — Why the state is `held`, or `paused` by the driver itself
   - `capacity` (@req FR:$capacity)
 - **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
   - `meters` (Meter[]) — `kind` (`sessions`, `servers`, `cpu`, or `mem`), `used` (number), `limit` (number)

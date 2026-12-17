@@ -22,6 +22,7 @@ export interface HoldEvent { at: string; event: 'hold' | 'resume'; reason: strin
 export interface DriverView {
   enabled: boolean;
   state: DriverState;
+  /** Why the state is `held`, or `paused` by the driver itself. */
   reason?: string;
   capacity: Capacity;
   /** The last samples, oldest first. */

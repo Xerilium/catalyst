@@ -62,6 +62,17 @@ describe('driver routes', () => {
     expect(await (await fetch(url(host, '/api/driver/preflight'))).json()).toEqual(pf);
     expect((await fetch(url(host, '/api/driver/preflight'), { method: 'POST' })).status).toBe(405);
   });
+  // @req FR:reactor/sweep-driver/breaker.resume
+  it('refuses a resume while a required check fails, and resumes when they pass', async () => {
+    let ok = false;
+    const { host } = await start(undefined, async () => ({ ok, checks: [{ id: 'auth', ok, reason: 'Claude Code is not signed in.' }] }));
+    await fetch(url(host, '/api/driver/pause'), { method: 'POST' });
+    const res = await fetch(url(host, '/api/driver/resume'), { method: 'POST' });
+    expect(res.status).toBe(409);
+    expect((await res.json()).message).toContain('not signed in');
+    ok = true;
+    expect((await (await fetch(url(host, '/api/driver/resume'), { method: 'POST' })).json()).state).toBe('running');
+  });
   // @req FR:reactor/sweep-driver/monitor.clear.@http
   it('clears the failed runs and answers the count', async () => {
     const { host, registry } = await start();

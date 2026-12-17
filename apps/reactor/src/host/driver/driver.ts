@@ -91,6 +91,25 @@ export function maxRetries(values: Record<string, string>): number {
   const n = Number(v);
   return v && Number.isInteger(n) && n >= 0 && n <= 5 ? n : 2;
 }
+/** The failed runs in a row that stop the driver: `queue.agent.stopAfter`, 1 to 10, default 3. @req FR:reactor/sweep-driver/breaker.count */
+export function stopAfter(values: Record<string, string>): number {
+  const v = values['queue.agent.stopAfter']?.trim();
+  const n = Number(v);
+  return v && Number.isInteger(n) && n >= 1 && n <= 10 ? n : 3;
+}
+
+/**
+ * A failure that no retry can mend, as the words the owner reads. Undefined for a failure that may pass.
+ * @req FR:reactor/sweep-driver/breaker.fatal
+ */
+export function fatalReason(error: string | undefined): string | undefined {
+  if (!error) return undefined;
+  if (/not logged in|\/login|not signed in|invalid api key|authentication|unauthorized/i.test(error)) return 'Claude Code is not signed in. Sign in, then resume.';
+  if (/not installed|command was not found|ENOENT/i.test(error)) return 'Claude Code is not installed. Install it, then resume.';
+  if (/no backend could start|did not start/i.test(error)) return `Runs cannot start: ${error.replace(/\.$/, '')}. Fix it, then resume.`;
+  return undefined;
+}
+
 /** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
 export const BACKOFF_MS = 30_000;
 
@@ -145,16 +164,20 @@ export function createDriver(d: DriverDeps): Driver {
   const inflight = new Map<string, Entry>();
   let paused = false;
   // The tries of each open request, kept across restarts. @req FR:reactor/sweep-driver/run.retry.count
+  // Why the driver stopped itself; empty when the owner paused. @req FR:reactor/sweep-driver/breaker.reason
+  let why = '';
+  let streak = 0;
   const tries = new Map<string, number>();
   const failedAt = new Map<string, number>();
   try {
-    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown };
+    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown };
     paused = j.paused === true;
+    if (paused && typeof j.why === 'string') why = j.why;
     if (j.tries && typeof j.tries === 'object') for (const [k, v] of Object.entries(j.tries as Record<string, unknown>)) if (typeof v === 'number' && v > 0) tries.set(k, v);
   } catch { /* not paused */ }
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
-  const save = () => { try { writeAtomic(file, { paused, tries: Object.fromEntries(tries) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { writeAtomic(file, { paused, ...(why ? { why } : {}), tries: Object.fromEntries(tries) }); } catch { /* the flag lives until restart */ } };
   const limit = () => maxRetries(d.values()) + 1;
   let stops: (() => void)[] = [];
   let looking: Promise<void> | undefined;
@@ -200,6 +223,18 @@ export function createDriver(d: DriverDeps): Driver {
       // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
       if (!comment) { if (failed && !gaveUp) d.dispatcher.release(w.id); else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed'); }
       else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === w.id); if (c) d.comments.consume(c); }
+    }
+    // The breaker: stop the driver on a failure no retry can mend, or after a run of failures. It never resumes by itself. @req FR:reactor/sweep-driver/breaker
+    if (status === 'done') streak = 0;
+    else if (failed) {
+      streak++;
+      const fatal = fatalReason(error);
+      if (!paused && (fatal || streak >= stopAfter(d.values()))) {
+        paused = true;
+        why = fatal ?? `${streak} runs failed. Fix the cause, then resume.`;
+        save();
+        log('driver.trip', { key: w.key, request: w.id, run: e.runId, reason: why });
+      }
     }
     if (failed && !gaveUp) log('driver.retry', { key: w.key, request: w.id, run: e.runId, attempt: n, ...(clip(error) ? { error: clip(error) } : {}) });
     log(status === 'done' ? 'driver.stop' : gaveUp ? 'driver.giveup' : failed ? 'driver.failure' : 'driver.stop', { key: w.key, request: w.id, run: e.runId, status: final, ...(clip(error) ? { error: clip(error) } : {}) });
@@ -293,10 +328,10 @@ export function createDriver(d: DriverDeps): Driver {
     },
     view() {
       const s = state();
-      return { enabled: enabled(), state: s, ...(s === 'held' && d.governor.reason() ? { reason: d.governor.reason()! } : {}), capacity: d.governor.capacity(usage()), history: d.governor.history(), events: d.governor.events() };
+      return { enabled: enabled(), state: s, ...(s === 'held' && d.governor.reason() ? { reason: d.governor.reason()! } : s === 'paused' && why ? { reason: why } : {}), capacity: d.governor.capacity(usage()), history: d.governor.history(), events: d.governor.events() };
     },
-    pause() { paused = true; save(); emit(); },
-    resume() { paused = false; save(); emit(); void api.tick(); },
+    pause() { paused = true; why = ''; save(); emit(); },
+    resume() { paused = false; why = ''; streak = 0; save(); emit(); void api.tick(); },
     cancel(runId) {
       const run = d.registry.get(runId);
       const e = entries.get(runId);

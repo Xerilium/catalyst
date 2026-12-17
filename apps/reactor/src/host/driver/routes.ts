@@ -28,6 +28,7 @@ export const publicRun = (r: Run): Run => ({
  * @req FR:reactor/sweep-driver/switch.@http
  * @req FR:reactor/sweep-driver/switch.@http.get
  * @req FR:reactor/sweep-driver/switch.@http.pause
+ * @req FR:reactor/sweep-driver/breaker.resume
  * @req FR:reactor/sweep-driver/registry.@http
  * @req FR:reactor/sweep-driver/registry.@http.list
  * @req FR:reactor/sweep-driver/registry.@http.stop
@@ -48,6 +49,11 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       }
       if (path === '/api/driver/pause' || path === '/api/driver/resume') {
         if (method !== 'POST') { no(res); return true; }
+        // A resume checks again, so the driver does not start only to stop. @req FR:reactor/sweep-driver/breaker.resume
+        if (path.endsWith('/resume') && preflight) {
+          const p = await preflight();
+          if (!p.ok) { json(res, 409, { message: `Cannot resume yet: ${p.checks.filter((c) => !c.ok && !c.optional).map((c) => c.reason).join(' ')}` }); return true; }
+        }
         if (path.endsWith('/pause')) driver.pause(); else driver.resume();
         json(res, 200, driver.view());
         return true;
