@@ -90,9 +90,9 @@ describe('ribbon shape', () => {
     expect(src).not.toMatch(/CLEAR_X/);
   });
   /** @req FR:reactor/board-page/settings.about.ribbons.count */
-  it('draws two ribbons in each of the two groups', () => {
-    expect(RIBBONS).toHaveLength(4);
-    expect([0, 1].map((g) => RIBBONS.filter((r) => r.group === g).length)).toEqual([2, 2]);
+  it('draws two ribbons along the bottom of the card, and none along the top', () => {
+    expect(RIBBONS).toHaveLength(2);
+    expect(RIBBONS.every((r) => r.group === 0 && Math.min(r.from[1], r.to[1]) > 0.5)).toBe(true);
   });
   /** @req FR:reactor/board-page/settings.about.ribbons.motion */
   it('moves with time, slowly', () => {

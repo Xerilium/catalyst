@@ -7,8 +7,8 @@
 
 /** One ribbon. Points are fractions of the card (x right, y down); lengths are fractions of the card height. */
 export interface Ribbon {
-  /** The group: 0 is the bottom sweep, 1 the top sweep. */
-  group: 0 | 1;
+  /** The group: 0 is the bottom sweep, the only one. */
+  group: 0;
   from: [number, number];
   to: [number, number];
   /** Sideways arc of the centerline. */
@@ -43,12 +43,10 @@ const PERSPECTIVE = 0.9;
 const GLOW = 0.07;
 const TAU = Math.PI * 2;
 
-/** Two groups of two veils each, which cross at one knot: the bottom sweep, and the top sweep. Every ribbon runs past both edges of the card. */
+/** Two veils along the bottom of the card, which cross at one knot. Every ribbon runs past both edges of the card. */
 export const RIBBONS: Ribbon[] = [
   { group: 0, from: [-0.08, 0.93], to: [1.08, 0.70], bend: 0.03, waves: [[0.05, 1.15, 0.1, 0.034], [0.016, 2.6, 0.4, -0.054]], width: 0.150, knot: 0.42, turns: 1.05, hue: -0.06, seed: 0.13, power: 1.0 },
   { group: 0, from: [-0.08, 1.05], to: [1.08, 0.86], bend: -0.06, waves: [[0.06, 1, 0.62, 0.027], [0.014, 2.2, 0.15, 0.046]], width: 0.125, knot: 0.57, turns: 0.85, hue: 0.06, seed: 0.47, power: 0.85 },
-  { group: 1, from: [-0.08, 0.22], to: [1.08, 0.05], bend: 0.06, waves: [[0.03, 1.1, 0.25, 0.037], [0.01, 2.4, 0.55, -0.059]], width: 0.085, knot: 0.62, turns: 0.95, hue: 0.0, seed: 0.83, power: 0.9 },
-  { group: 1, from: [-0.08, 0.06], to: [1.08, 0.26], bend: -0.04, waves: [[0.028, 1, 0.7, -0.029]], width: 0.070, knot: 0.46, turns: 1.10, hue: 0.12, seed: 0.59, power: 0.7 },
 ];
 
 const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
