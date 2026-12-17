@@ -5,65 +5,47 @@
 
 import type { Document, RawFinding, Rule } from '../types';
 
-/** Languages with `//` and `/* *\/` comments. */
-const SLASH_EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'cs', 'java', 'go', 'rs', 'kt', 'swift', 'c', 'h', 'cpp'];
-
-/** Languages with `#` comments. */
-const HASH_EXTENSIONS = ['py', 'sh', 'ps1', 'psm1', 'rb'];
-
-/** Every extension a code rule reads. */
-export const CODE_EXTENSIONS = [...SLASH_EXTENSIONS, ...HASH_EXTENSIONS];
-
 const REQ_TAG = /@req\b/;
 
 const SLASH_DECLARATION =
   /^(?:(?:export|default|declare|abstract|async)\s+)*(?:function|class|interface|type|enum|namespace|const|let|var|struct|record|func|fn|trait|impl)\b|^(?:public|private|protected|internal|pub|static|sealed|final|override)\b/;
-const HASH_DECLARATION = /^(?:async\s+)?(?:def|class|function|filter|module)\b|^[A-Za-z_][\w-]*\s*\(\)/i;
+const OTHER_DECLARATION = /^(?:async\s+)?(?:def|class|function|filter|module|create|defun|defn|sub|proc|local\s+function)\b|^[A-Za-z_][\w-]*\s*\(\)/i;
 
 interface Family {
-  extensions: string[];
+  /** Comment syntaxes the family reads: a line marker, or a block with its closing marker. */
+  markers: { open: string; close?: string }[];
   declaration: RegExp;
   /** Line is a decorator or attribute that belongs to the declaration below it. */
   decorator: RegExp;
-  /** Comment starting at `lines[i]`: its last line index, or undefined when `lines[i]` is code. */
-  comment(lines: string[], i: number): number | undefined;
 }
 
+/** Any language with `//` or `/* *\/` comments. */
 const SLASH: Family = {
-  extensions: SLASH_EXTENSIONS,
+  markers: [{ open: '//' }, { open: '/*', close: '*/' }],
   declaration: SLASH_DECLARATION,
   decorator: /^(?:@|\[)/,
-  comment(lines, i) {
-    const line = lines[i].trim();
-    if (line.startsWith('/*')) {
-      let end = i;
-      while (end < lines.length && !lines[end].includes('*/')) {end++;}
-      return Math.min(end, lines.length - 1);
-    }
-    if (!line.startsWith('//')) {return undefined;}
-    let end = i;
-    while (end + 1 < lines.length && lines[end + 1].trim().startsWith('//')) {end++;}
-    return end;
-  },
 };
 
-const HASH: Family = {
-  extensions: HASH_EXTENSIONS,
-  declaration: HASH_DECLARATION,
+/** Every other comment syntax: `#`, `--`, `;`, `%`, `<# #>`, and `<!-- -->`. */
+const OTHER: Family = {
+  markers: [{ open: '<#', close: '#>' }, { open: '<!--', close: '-->' }, { open: '#' }, { open: '--' }, { open: ';' }, { open: '%' }],
+  declaration: OTHER_DECLARATION,
   decorator: /^@/,
-  comment(lines, i) {
-    const line = lines[i].trim();
-    if (line.startsWith('<#')) {
-      let end = i;
-      while (end < lines.length && !lines[end].includes('#>')) {end++;}
-      return Math.min(end, lines.length - 1);
-    }
-    if (!line.startsWith('#')) {return undefined;}
-    let end = i;
-    while (end + 1 < lines.length && lines[end + 1].trim().startsWith('#')) {end++;}
-    return end;
-  },
 };
+
+/** Comment starting at `lines[i]`: its last line index, or undefined when `lines[i]` is code or a comment the family does not read. */
+function commentEnd(lines: string[], i: number, family: Family): number | undefined {
+  const line = lines[i].trim();
+  const marker = family.markers.find((m) => line.startsWith(m.open));
+  if (!marker) {return undefined;}
+  let end = i;
+  if (marker.close) {
+    while (end < lines.length && !lines[end].includes(marker.close)) {end++;}
+    return Math.min(end, lines.length - 1);
+  }
+  while (end + 1 < lines.length && lines[end + 1].trim().startsWith(marker.open)) {end++;}
+  return end;
+}
 
 /** True when the line after a comment, past any decorators, starts a declaration. */
 function sitsOnDeclaration(lines: string[], after: number, family: Family): boolean {
@@ -73,15 +55,13 @@ function sitsOnDeclaration(lines: string[], after: number, family: Family): bool
 }
 
 /** `@req` links in the file's opening comments that do not sit on a declaration. */
-function fileTopLinks({ path, content }: Document, family: Family): RawFinding[] {
-  const ext = path.split('.').pop()?.toLowerCase() ?? '';
-  if (!family.extensions.includes(ext)) {return [];}
+function fileTopLinks({ content }: Document, family: Family): RawFinding[] {
   const lines = content.split(/\r?\n/);
   const found: RawFinding[] = [];
   let i = lines[0]?.startsWith('#!') ? 1 : 0;
   while (i < lines.length) {
     if (lines[i].trim() === '') {i++; continue;}
-    const end = family.comment(lines, i);
+    const end = commentEnd(lines, i, family);
     if (end === undefined) {break;}
     if (!sitsOnDeclaration(lines, end, family)) {
       for (let n = i; n <= end; n++) {
@@ -105,11 +85,11 @@ export const CODE_RULES: Rule[] = [
   },
   {
     id: 'code.req-file-top-other',
-    description: 'An @req link goes on the lowest block it covers, never in the opening comment of a file (# comment languages)',
+    description: 'An @req link goes on the lowest block it covers, never in the opening comment of a file (every other comment syntax)',
     documents: 'code',
     // @req FR:cli-check/code.req-file-top-other
     // @req FR:cli-check/code.req-file-top-other.entity
     // @req FR:cli-check/code.output
-    check: (doc) => fileTopLinks(doc, HASH),
+    check: (doc) => fileTopLinks(doc, OTHER),
   },
 ];

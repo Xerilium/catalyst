@@ -49,9 +49,10 @@ describe('code.req-file-top', () => {
   });
 
   // @req FR:cli-check/code.req-file-top
-  it('applies to other slash-comment languages and skips other file types', () => {
+  it('applies to any slash-comment language and leaves other comment syntax to the other rule', () => {
     expect(run('code.req-file-top', 'src/A.cs', '// @req FR:a/b\n\nnamespace X {}\n')).toHaveLength(1);
-    expect(run('code.req-file-top', 'src/a.py', '// @req FR:a/b\n')).toEqual([]);
+    expect(run('code.req-file-top', 'src/a.zig', '// @req FR:a/b\n')).toHaveLength(1);
+    expect(run('code.req-file-top', 'src/a.py', '# @req FR:a/b\n')).toEqual([]);
   });
 
   // @req FR:cli-check/code.req-file-top.entity
@@ -92,7 +93,10 @@ describe('code.req-file-top-other', () => {
     for (const p of ['a.py', 'a.ps1', 'a.rb']) {
       expect(run('code.req-file-top-other', p, '# @req FR:a/b\n\nx = 1\n')).toHaveLength(1);
     }
-    expect(run('code.req-file-top-other', 'a.ts', '# @req FR:a/b\n')).toEqual([]);
+    expect(run('code.req-file-top-other', 'a.ts', '// @req FR:a/b\n')).toEqual([]);
+    for (const [p, body] of [['a.sql', '-- @req FR:a/b\nselect 1;\n'], ['a.lisp', '; @req FR:a/b\n(x)\n'], ['a.html', '<!-- @req FR:a/b -->\n<p></p>\n'], ['a.tex', '% @req FR:a/b\nx\n']]) {
+      expect(run('code.req-file-top-other', p, body)).toHaveLength(1);
+    }
   });
 
   // @req FR:cli-check/code.req-file-top-other

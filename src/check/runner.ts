@@ -45,7 +45,10 @@ export async function runChecks({ root, feature, patterns, fix, loadPullRequest 
 
   // Code files and the pull request title load only when a selected rule needs them, and never under a feature filter.
   // @req FR:cli-check/code.filter
-  const code = !feature && active.some((r) => r.rule.documents === 'code') ? loadTrackedCode(root) : [];
+  const code =
+    !feature && active.some((r) => r.rule.documents === 'code')
+      ? await loadTrackedCode(root, (await loadConfig(root)).traceability.paths)
+      : [];
 
   // @req FR:cli-check/pr-title.filter
   const needsPr = !feature && active.some((r) => r.rule.documents === 'pull-request');
