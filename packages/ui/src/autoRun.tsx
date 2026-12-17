@@ -136,9 +136,10 @@ function PreflightSheet({ host, result, busy, onRecheck, onEnable, onClose }: { 
     <Dialog open modalType="modal" onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
       <DialogSurface className="rx-pfsheet" aria-label={result.ok ? S.pfPassed : S.pfTitle}>
         <DialogBody>
-          <DialogTitle>{S.pfTitle}</DialogTitle>
+          {/* The title and the intro follow the result, so a sheet that passed never says it cannot turn on. */}
+          <DialogTitle>{result.ok ? S.pfReady : S.pfTitle}</DialogTitle>
           <DialogContent>
-            <p className="rx-m">{S.pfIntro}</p>
+            {!result.ok && <p className="rx-m">{S.pfIntro}</p>}
             <Checks host={host} result={result} onRecheck={onRecheck} />
             <div role="status" className="rx-m">{busy ? S.pfChecking : result.ok ? S.pfPassed : ''}</div>
           </DialogContent>

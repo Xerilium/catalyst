@@ -683,6 +683,7 @@ export const EN = {
   monClearedOne: 'Cleared 1 failed run',
   monClearNone: 'No failed runs to clear',
   pfTitle: 'Cannot turn on Auto-run yet',
+  pfReady: 'Auto-run is ready',
   pfIntro: 'Fix the items below, then select Recheck.',
   pfClaudeOk: 'Claude Code is installed',
   pfClaudeFail: 'Claude Code is not installed. Reactor did not find the `claude` command.',

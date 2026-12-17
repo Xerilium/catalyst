@@ -383,6 +383,10 @@ describe('the check before Auto-run turns on', () => {
     expect(screen.queryByRole('dialog', { name: 'Auto-run' })).toBeNull();
     await waitFor(() => expect(within(again).getByRole('button', { name: 'Recheck' })).toHaveFocus());
     await user.click(await within(again).findByRole('button', { name: 'Recheck' }));
+    // Once every check passes, the sheet no longer says it cannot turn on.
+    expect(await within(again).findByText('Auto-run is ready')).toBeTruthy();
+    expect(within(again).queryByText('Cannot turn on Auto-run yet')).toBeNull();
+    expect(within(again).queryByText('Fix the items below, then select Recheck.')).toBeNull();
     await user.click(await within(again).findByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
   });
@@ -764,11 +768,12 @@ describe('why auto-run does not run', () => {
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(true));
   });
   /** @req FR:reactor/sweep-driver/settings.card.live */
-  it('shows a hold by load as Running in Settings, with no stale resource reason', async () => {
+  it('shows a hold by load as Held in Settings, in the words of Monitoring, with no resource reason', async () => {
     history.replaceState(null, '', '#/settings');
     await page(drive(view({ state: 'held', hold: 'load', reason: 'Memory 92% over 85%' })));
     const sweep = await screen.findByRole('region', { name: 'Sweep and Auto-run' });
-    expect(await within(sweep).findByText('Running', { selector: '[role=status] *, [role=status]' })).toBeTruthy();
+    expect(await within(sweep).findByText('Held', { selector: '[role=status] *, [role=status]' })).toBeTruthy();
+    expect(within(sweep).getByRole('button', { name: 'Pause' })).toBeTruthy();
     expect(within(sweep).queryByText(/Memory 92%/)).toBeNull();
     expect(within(sweep).queryByRole('region', { name: 'Why auto-run does not run' })).toBeNull();
   });

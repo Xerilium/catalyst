@@ -220,7 +220,7 @@ Project Maintainer needs to see what uses the CPU, the memory, the sessions, and
 Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
 
 - **FR:settings.card** (P1): Page MUST show one card titled "Sweep and Auto-run" with the sweep manager rows first (when the host has a manager), then the Auto-run status row, then the limits: max sessions, max servers, CPU limit, memory limit, near mark, max retries, and pause after failures
-  - **FR:settings.card.status** (P1): Page MUST show Auto-run as a status row, never a switch, with an info icon whose tooltip says what Auto-run does: `Not set up` with a primary `Set up auto-run` while `queue.agent.auto` is off, `Running` with `Pause` while it is on and not paused, and `Paused` with the reason and a primary `Resume` while it is paused
+  - **FR:settings.card.status** (P1): Page MUST show Auto-run as a status row, never a switch, with an info icon whose tooltip says what Auto-run does: `Not set up` with a primary `Set up auto-run` while `queue.agent.auto` is off, `Running` with `Pause` while it runs, `Held` with `Pause` while a hold stops new runs, in the words Monitoring uses, and `Paused` with the reason and a primary `Resume` while it is paused
   - **FR:settings.card.setup** (P1): `Set up auto-run` MUST open the setup inline under the row: the Sweep Manager folder, then each check of `FR:preflight.page`, then a `Start auto-run` button that turns Auto-run on only once every required check passes
   - **FR:settings.card.live** (P2): Settings MUST NOT show resource use or the reason of a hold by load, because only Monitoring and the popover refresh it live
   - **FR:settings.card.merge** (P1): Page MUST NOT show the sweep manager and Auto-run as two sections, and MUST show no title twice
@@ -240,7 +240,7 @@ Project Maintainer needs every place that shows Auto-run to say why no run start
 - **FR:why.card** (P1): Page MUST show a stop card while Auto-run is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
   - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`), by the driver (`FR:breaker.page`), or by an older build
   - **FR:why.card.held** (P1): Card MUST say why runs wait and that they start again by themselves, offer Check again, and offer Change limits for a hold by load, never Resume
-  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is off, with Turn on through the check of `FR:preflight.page`; the popover shows the switch, and Settings shows `Set up auto-run` instead
+  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is not set up, with `Set up auto-run` through the check of `FR:preflight.page`; the popover shows the switch, and Settings shows `Set up auto-run` instead
   - **FR:why.card.one** (P2): Popover MUST NOT show a second Resume or Pause beside the card
 - **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-run does not run and name the action, such as `Paused by you. Open to resume.`
 
@@ -269,7 +269,7 @@ Project Maintainer needs the switch to refuse to turn on when runs cannot work, 
   - **FR:preflight.check.manager** (P2): Host MUST report the Sweep Manager as an optional check that never blocks the switch, because runs use `claude -p`
 - **FR:preflight.block** (P1): Host MUST refuse to save `queue.agent.auto` as on while a required check fails
 - **FR:preflight.page** (P1): Page MUST run the check when the owner turns the switch on, keep the switch off when it fails, and disable it with the reason until a recheck passes
-  - **FR:preflight.page.sheet** (P1): Page MUST open a dialog that lists each check with a fix hint, a Recheck button, and Turn on once every required check passes
+  - **FR:preflight.page.sheet** (P1): Page MUST open a dialog that lists each check with a fix hint, a Recheck button, and Turn on once every required check passes; its title says Auto-run is ready once they pass
   - **FR:preflight.page.manager** (P2): Dialog MUST offer to confirm the Sweep Manager folder and start it, as an optional step
   - **FR:preflight.page.where** (P2): The Settings setup and the popover MUST both use the same check and the same reason
 

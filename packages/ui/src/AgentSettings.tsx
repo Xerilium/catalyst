@@ -324,6 +324,16 @@ export function ManagerRows({ host, values, save }: { host: QueueHost; values: V
 const PLATFORM_LABEL = { claude: 'sInstallPlatformClaude', cursor: 'sInstallPlatformCursor', copilot: 'sInstallPlatformCopilot', other: 'sInstallPlatformOther' } as const;
 
 /**
+ * A ref for the main action of a confirm dialog that takes the focus once the dialog is in place.
+ * The focus trap shows a dialog to assistive technology only once the focus is inside it.
+ */
+function useFirstFocus() {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => { const id = requestAnimationFrame(() => ref.current?.focus()); return () => cancelAnimationFrame(id); }, []);
+  return ref;
+}
+
+/**
  * The confirm dialog of an install: what Reactor does, the platforms `catalyst init` sets up (Claude Code by default), and whether to apply the recommended labels (on by default). Nothing runs until the owner confirms.
  * @req FR:reactor/board-page/settings.commands.install
  * @req FR:reactor/board-page/settings.commands.install.labels
@@ -332,6 +342,7 @@ const PLATFORM_LABEL = { claude: 'sInstallPlatformClaude', cursor: 'sInstallPlat
 function InstallDialog({ repo, onGo, onCancel }: { repo: string; onGo: (platform: string[], labels: boolean) => void; onCancel: () => void }) {
   const [picked, setPicked] = useState<string[]>(['claude']);
   const [labels, setLabels] = useState(true);
+  const go = useFirstFocus();
   return (
     <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
       <DialogSurface aria-label={t('sInstallTitle', { repo })}>
@@ -352,7 +363,7 @@ function InstallDialog({ repo, onGo, onCancel }: { repo: string; onGo: (platform
             </div>
           </DialogContent>
           <DialogActions>
-            <Button appearance="primary" disabled={picked.length === 0} onClick={() => onGo(picked, labels)}>{S.sInstallGo}</Button>
+            <Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(picked, labels)}>{S.sInstallGo}</Button>
             <Button onClick={onCancel}>{S.sInstallCancel}</Button>
           </DialogActions>
         </DialogBody>
@@ -363,6 +374,7 @@ function InstallDialog({ repo, onGo, onCancel }: { repo: string; onGo: (platform
 
 /** The confirm dialog of an upgrade: what Reactor does and the pull request title. Nothing runs until the owner confirms. @req FR:reactor/board-page/settings.catalyst.upgrade */
 function UpgradeDialog({ repo, version, onGo, onCancel }: { repo: string; version: string; onGo: () => void; onCancel: () => void }) {
+  const go = useFirstFocus();
   return (
     <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
       <DialogSurface aria-label={t('sUpgradeTitle', { repo, version })}>
@@ -370,7 +382,7 @@ function UpgradeDialog({ repo, version, onGo, onCancel }: { repo: string; versio
           <DialogTitle>{t('sUpgradeTitle', { repo, version })}</DialogTitle>
           <DialogContent><p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{t('sUpgradeDetail', { version })}</p></DialogContent>
           <DialogActions>
-            <Button appearance="primary" onClick={onGo}>{S.sUpgradeGo}</Button>
+            <Button ref={go} appearance="primary" onClick={onGo}>{S.sUpgradeGo}</Button>
             <Button onClick={onCancel}>{S.sInstallCancel}</Button>
           </DialogActions>
         </DialogBody>

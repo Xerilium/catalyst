@@ -67,7 +67,7 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
 }
 
 /**
- * The Auto-run status row: Not set up with Set up auto-run, Running with Pause, or Paused with the reason and Resume. A hold by load reads as Running here, because only Monitoring and the popover show live use.
+ * The Auto-run status row: Not set up with Set up auto-run, Running or Held with Pause, or Paused with the reason and Resume. A hold reads as Held, in the words of Monitoring, with no resource reason, because only Monitoring and the popover show live use.
  * @req FR:reactor/sweep-driver/settings.card.status
  * @req FR:reactor/sweep-driver/settings.card.setup
  * @req FR:reactor/sweep-driver/settings.card.live
@@ -79,9 +79,9 @@ function AutoRunRow({ host, driver, values, save }: { host: QueueHost; driver?: 
   const v = driver?.view;
   // The driver knows best; the saved setting stands in until it answers.
   const on = v ? v.enabled && v.state !== 'off' : autoOn(values);
-  const status = !on ? 'off' : v?.state === 'paused' ? 'paused' : 'running';
+  const status = !on ? 'off' : v?.state === 'paused' ? 'paused' : v?.state === 'held' ? 'held' : 'running';
   const trip = status === 'paused' ? v?.trip : undefined;
-  const word = { off: S.sAutoNotSet, running: S.sAutoRunning, paused: S.sAutoPaused }[status];
+  const word = { off: S.sAutoNotSet, running: S.sAutoRunning, held: S.capHeldWord, paused: S.sAutoPaused }[status];
   const start = async () => { await save({ 'queue.agent.auto': 'true' }, S.sToastAuto); setSetup(false); driver?.refresh(); };
   return (
     <>
@@ -89,7 +89,7 @@ function AutoRunRow({ host, driver, values, save }: { host: QueueHost; driver?: 
         <span className="rx-grow rx-autol"><InfoLabel info={S.sAutoTip}>{S.sAutoRun}</InfoLabel></span>
         <span className="rx-mst" data-status={status} role="status"><i aria-hidden />{word}</span>
         {status === 'off' && !setup && <Button size="small" appearance="primary" onClick={() => setSetup(true)}>{S.sAutoSetUp}</Button>}
-        {status === 'running' && driver && <Button size="small" onClick={() => void driver.setPaused(true)}>{S.sAutoPause}</Button>}
+        {(status === 'running' || status === 'held') && driver && <Button size="small" onClick={() => void driver.setPaused(true)}>{S.sAutoPause}</Button>}
         {status === 'paused' && driver && <Button size="small" appearance="primary" disabled={!!driver.resumeBlock} onClick={() => void driver.setPaused(false)}>{S.sAutoResume}</Button>}
       </div>
       {status === 'paused' && v && (

@@ -181,7 +181,7 @@
 /* Idle is a normal state, so its dot is neutral; amber is for held or stopped. */
 .rx-mst[data-status=idle] i { background: var(--gen-color-text-secondary); }
 /* Auto-run: neutral while not set up, green while it runs, amber while paused. @req FR:reactor/sweep-driver/settings.card.status */
-.rx-mst[data-status=paused] i { background: var(--gen-color-status-warning-fg); }
+.rx-mst[data-status=paused] i, .rx-mst[data-status=held] i { background: var(--gen-color-status-warning-fg); }
 .rx-auto .rx-mst { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-autow > .rx-srow { min-height: 0; padding-block: var(--gen-space-xxs); }
 .rx-autow > .rx-srow:first-child { padding-top: 0; }

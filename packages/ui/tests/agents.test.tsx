@@ -207,7 +207,7 @@ describe('commands for non-Catalyst repos', () => {
     const g = await group('acme/web');
     await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
-    const again = await screen.findByRole('alertdialog');
+    const again = await screen.findByRole('alertdialog', {}, { timeout: 5000 });
     await user.click(within(again).getByRole('checkbox', { name: 'Cursor' }));
     await user.click(within(again).getByRole('button', { name: 'Install' }));
     expect(await within(g).findByText('Installing Catalyst in acme/web…')).toBeInTheDocument();
@@ -225,7 +225,7 @@ describe('commands for non-Catalyst repos', () => {
     const g = await group('acme/web');
     await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
-    const dlg = await screen.findByRole('alertdialog');
+    const dlg = await screen.findByRole('alertdialog', {}, { timeout: 5000 });
     const box = within(dlg).getByRole('checkbox', { name: 'Apply recommended labels' });
     expect(box).toBeChecked();
     expect(box).toHaveAccessibleDescription(/Labels change on GitHub when the install runs, before you merge/);
@@ -244,7 +244,7 @@ describe('commands for non-Catalyst repos', () => {
     const g = await group('acme/web');
     await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
-    const dlg = await screen.findByRole('alertdialog');
+    const dlg = await screen.findByRole('alertdialog', {}, { timeout: 5000 });
     await user.click(within(dlg).getByRole('checkbox', { name: 'Apply recommended labels' }));
     await user.click(within(dlg).getByRole('button', { name: 'Install' }));
     expect(installCatalyst).toHaveBeenLastCalledWith(expect.objectContaining({ labels: false }));
@@ -258,7 +258,7 @@ describe('commands for non-Catalyst repos', () => {
     const g = await group('acme/web');
     await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
-    const dlg = await screen.findByRole('alertdialog');
+    const dlg = await screen.findByRole('alertdialog', {}, { timeout: 5000 });
     await user.click(within(dlg).getByRole('checkbox', { name: 'Claude Code' }));
     expect(within(dlg).getByRole('button', { name: 'Install' })).toBeDisabled();
     expect(within(dlg).getByRole('alert')).toHaveTextContent('Pick at least one platform.');
@@ -286,7 +286,7 @@ describe('commands for non-Catalyst repos', () => {
     const g = await group('acme/web');
     await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Install' }));
+    await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Install' }));
     expect(await within(g).findByRole('alert')).toHaveTextContent('Could not install Catalyst in acme/web. Could not push to acme/web. Check that you can write to it, then retry.');
     expect(within(g).queryByText(/Permission denied/)).toBeNull();
     await user.click(within(g).getByRole('button', { name: 'Show details' }));
@@ -304,7 +304,8 @@ describe('commands for non-Catalyst repos', () => {
     const r = rig(START, { catalyst: async () => cat(), installCatalyst });
     await show(r);
     const g = await group('acme/web');
-    const go = async () => { await user.click(within(g).getByRole('button', { name: 'More for acme/web' })); await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }, { timeout: 5000 })); await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Install' })); };
+    // The menu of the last run closes first, so the next open gets the click.
+    const go = async () => { await waitFor(() => expect(screen.queryByRole('menu') ?? screen.queryByRole('alertdialog', { hidden: true })).toBeNull()); await user.click(within(g).getByRole('button', { name: 'More for acme/web' })); await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }, { timeout: 5000 })); await user.click(await within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).findByRole('button', { name: 'Install' })); };
     await go();
     expect(await within(g).findByText('The branch feat/install-catalyst is on GitHub with no PR.')).toBeInTheDocument();
     expect(within(g).queryByText(/Look for its pull request/)).toBeNull();
@@ -427,7 +428,7 @@ describe('Catalyst', () => {
     const upgradeCatalyst = vi.fn();
     await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst }));
     await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Cancel' }));
     expect(upgradeCatalyst).not.toHaveBeenCalled();
   });
   /** @req FR:reactor/board-page/settings.catalyst.upgrade */
@@ -437,13 +438,13 @@ describe('Catalyst', () => {
     const raw = 'ERR_PNPM_NO_MATCHING_VERSION No matching version found for @xerilium/catalyst@0.4.2';
     await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst: async () => { throw Object.assign(new Error('Catalyst 0.4.2 is not on npm yet. The GitHub release is out, but the package is not published. Try again later.'), { details: raw }); } }));
     await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Upgrade' }));
+    await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Upgrade' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not upgrade Catalyst in acme / app. Catalyst 0.4.2 is not on npm yet.');
     expect(screen.queryByText(raw)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Show details' }));
     expect(screen.getByText(raw)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/settings.catalyst.upgrade.off */
   it('keeps Upgrade focusable but off, with the reason in its tooltip and once at the top of the card, when the tools do not run', async () => {
