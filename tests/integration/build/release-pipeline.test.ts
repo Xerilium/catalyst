@@ -93,11 +93,45 @@ describe("release pipeline", () => {
   it("publishes the marketplace listing only after the npm publish", () => {
     const [publishJobName] = jobsUsing(release, PUBLISH_PATH)[0];
     const marketplace = Object.entries(release.jobs ?? {}).find(([, job]) =>
-      (job.steps ?? []).some((step) => (step.run ?? "").includes("--marketplace")),
+      (job.steps ?? []).some((step) => (step.run ?? "").includes("--publish")),
     );
 
     expect(marketplace).toBeDefined();
     expect(needsOf(marketplace![1])).toContain(publishJobName);
+  });
+
+  /** @req FR:ai-plugin/plugin.listing */
+  it("generates the portable payload with the listing", () => {
+    const run = Object.values(release.jobs ?? {})
+      .flatMap((job) => job.steps ?? [])
+      .map((step) => step.run ?? "")
+      .find((r) => r.includes("--publish"));
+    expect(run).toBeDefined();
+    expect(run).toContain("generate-plugin.ts --publish");
+  });
+
+  /** @req FR:ai-plugin/plugin.listing.concurrent */
+  it("retries the listing push from a fresh clone", () => {
+    const run = Object.values(release.jobs ?? {})
+      .flatMap((job) => job.steps ?? [])
+      .map((step) => step.run ?? "")
+      .find((r) => r.includes("--publish"))!;
+    expect(run).toMatch(/for attempt in/);
+    expect(run.indexOf("git clone")).toBeGreaterThan(run.indexOf("for attempt in"));
+    expect(run).toContain("--plugin catalyst");
+  });
+
+  /** @req FR:ai-plugin/plugin.listing.commit */
+  it("commits as Release Catalyst only when something changed and stages nothing outside catalyst/ and the listing", () => {
+    const run = Object.values(release.jobs ?? {})
+      .flatMap((job) => job.steps ?? [])
+      .map((step) => step.run ?? "")
+      .find((r) => r.includes("--publish"))!;
+    expect(run).toContain('git commit -m "Release Catalyst v${{ needs.plan.outputs.tag }}"');
+    expect(run).toContain("git status --porcelain");
+    expect(run).toContain("git add catalyst .claude-plugin/marketplace.json");
+    expect(run).not.toContain("git add -A");
+    expect(run).not.toContain("Update Catalyst listing");
   });
 });
 
@@ -577,11 +611,11 @@ describe("validated artifact", () => {
     expect(smoke).toBeDefined();
   });
 
-  /** @req FR:devops-release/listing.after-npm */
+  /** @req FR:devops-release/release.order.post */
   it("updates the listing only after the npm publish", () => {
     const [publishName] = jobsUsing(release, PUBLISH_PATH)[0];
     const marketplace = Object.values(release.jobs ?? {}).find((j) =>
-      (j.steps ?? []).some((s) => (s.run ?? "").includes("--marketplace")),
+      (j.steps ?? []).some((s) => (s.run ?? "").includes("--publish")),
     );
     expect(needsOf(marketplace!)).toContain(publishName);
   });

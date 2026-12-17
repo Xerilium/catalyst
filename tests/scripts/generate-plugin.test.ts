@@ -16,8 +16,8 @@ import {
   BOOTSTRAP_SCRIPT,
   PACKAGE_BOOTSTRAP_SCRIPT,
   CLAUDE_BOOTSTRAP_COMMAND,
-  CLAUDE_PLUGIN_DIR,
   PLUGIN_NAME,
+  assertPluginFolder,
   PORTABLE_BOOTSTRAP_COMMAND,
   PORTABLE_AGENTS_DIR,
   PORTABLE_DIR,
@@ -29,6 +29,7 @@ import {
   generatePortablePlugin,
   minCatalystVersion,
   parseFrontmatter,
+  publishListing,
   readPackageMeta,
   selfHost,
   type PackageMeta,
@@ -463,6 +464,126 @@ describe('marketplace', () => {
   it('declares no version on the entry', () => {
     expect(marketplace.plugins[0]).not.toHaveProperty('version');
     expect(buildClaudeManifest(meta)).toHaveProperty('version');
+  });
+});
+
+describe('ai-plugins listing', () => {
+  let repo: string;
+  const dir = () => path.join(repo, 'catalyst');
+  const marketplace = () => JSON.parse(fs.readFileSync(path.join(repo, '.claude-plugin/marketplace.json'), 'utf8'));
+  const readme = () => fs.readFileSync(path.join(dir(), 'README.md'), 'utf8');
+  const other = { name: 'other', source: { source: 'npm', package: '@xerilium/other' } };
+
+  beforeAll(() => {
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyst-listing-'));
+    // A repository holding another plugin, a root README, and a stale earlier Catalyst file
+    fs.mkdirSync(path.join(repo, '.claude-plugin'), { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, '.claude-plugin/marketplace.json'),
+      JSON.stringify({ name: 'xerilium', owner: { name: 'Owner' }, plugins: [other, { name: PLUGIN_NAME, old: true }] }),
+    );
+    fs.writeFileSync(path.join(repo, 'README.md'), 'hand-written');
+    fs.mkdirSync(path.join(repo, 'other'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'other/plugin.json'), 'other plugin');
+    fs.mkdirSync(path.join(dir(), 'skills/catalyst-retired'), { recursive: true });
+    fs.writeFileSync(path.join(dir(), 'skills/catalyst-retired/SKILL.md'), 'old');
+    publishListing({ sourceDir: SOURCE_DIR, repoDir: repo, meta });
+  });
+
+  // @req FR:ai-plugin/plugin.listing
+  // @req FR:ai-plugin/plugin.listing.payload
+  it('writes the portable payload to catalyst/', () => {
+    expect(listFiles(path.join(dir(), 'skills'))).toEqual(
+      templateNames.map((n) => `${PORTABLE_PREFIX}${n}/SKILL.md`).sort(),
+    );
+    expect(listFiles(path.join(dir(), PORTABLE_AGENTS_DIR))).toEqual(
+      agentNames.map((n) => `${PORTABLE_PREFIX}${n}.agent.md`).sort(),
+    );
+    expect(fs.existsSync(path.join(repo, 'plugin.json'))).toBe(false);
+  });
+
+  // @req FR:ai-plugin/plugin.listing.version
+  // @req FR:ai-plugin/plugin.valid
+  it('declares the released version in a schema-valid plugin.json', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir(), 'plugin.json'), 'utf8'));
+    const validate = new Ajv2020({ strict: false }).compile(
+      JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/agent-plugins/plugin.schema.json'), 'utf8')),
+    );
+    expect(validate(manifest)).toBe(true);
+    expect(manifest.version).toBe(meta.version);
+  });
+
+  // @req FR:ai-plugin/plugin.marketplace.upsert
+  it('replaces only the catalyst entry and keeps the name, owner, and other plugins', () => {
+    const m = marketplace();
+    expect(m.name).toBe('xerilium');
+    expect(m.owner).toEqual({ name: 'Owner' });
+    expect(m.plugins).toHaveLength(2);
+    expect(m.plugins[0]).toEqual(other);
+    expect(m.plugins[1]).toMatchObject({ name: PLUGIN_NAME, source: { source: 'npm', package: PACKAGE_JSON.name } });
+    expect(m.plugins[1]).not.toHaveProperty('old');
+  });
+
+  // @req FR:ai-plugin/plugin.marketplace.upsert
+  it('creates the listing when the repository has none', () => {
+    const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyst-listing-'));
+    publishListing({ sourceDir: SOURCE_DIR, repoDir: fresh, meta });
+    const m = JSON.parse(fs.readFileSync(path.join(fresh, '.claude-plugin/marketplace.json'), 'utf8'));
+    expect(m.name).toBe('xerilium');
+    expect(m.plugins.map((p: { name: string }) => p.name)).toEqual([PLUGIN_NAME]);
+  });
+
+  // @req FR:ai-plugin/plugin.marketplace.version
+  it('keeps the Claude entry version-less', () => {
+    expect(marketplace().plugins[1]).not.toHaveProperty('version');
+  });
+
+  // @req FR:ai-plugin/plugin.listing.replace
+  it('removes stale files from catalyst/', () => {
+    expect(fs.existsSync(path.join(dir(), 'skills/catalyst-retired'))).toBe(false);
+  });
+
+  // @req FR:ai-plugin/plugin.listing.scope
+  it('leaves the root README and other plugins untouched', () => {
+    expect(fs.readFileSync(path.join(repo, 'README.md'), 'utf8')).toBe('hand-written');
+    expect(fs.readFileSync(path.join(repo, 'other/plugin.json'), 'utf8')).toBe('other plugin');
+  });
+
+  // @req FR:ai-plugin/plugin.listing
+  // @req FR:ai-plugin/plugin.listing.scope
+  it('publishes a second plugin as a flat sibling without touching the first', () => {
+    const before = fs.readFileSync(path.join(dir(), 'plugin.json'), 'utf8');
+    publishListing({ sourceDir: SOURCE_DIR, repoDir: repo, meta, pluginName: 'catalyst-foo' });
+    expect(fs.readFileSync(path.join(dir(), 'plugin.json'), 'utf8')).toBe(before);
+    expect(fs.existsSync(path.join(repo, 'catalyst-foo/plugin.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir(), 'catalyst-foo'))).toBe(false);
+    expect(JSON.parse(fs.readFileSync(path.join(repo, 'catalyst-foo/plugin.json'), 'utf8')).name).toBe('catalyst-foo');
+    expect(marketplace().plugins.map((p: { name: string }) => p.name)).toEqual(['other', PLUGIN_NAME, 'catalyst-foo']);
+  });
+
+  // @req FR:ai-plugin/plugin.listing.name
+  it.each(['', '.', '..', 'a/b', '../x', '.claude-plugin', 'Catalyst'])('rejects the plugin name %j', (name) => {
+    expect(() => assertPluginFolder(name)).toThrow(/single folder name/);
+    expect(() => publishListing({ sourceDir: SOURCE_DIR, repoDir: repo, meta, pluginName: name })).toThrow();
+  });
+
+  // @req FR:ai-plugin/plugin.listing.readme
+  it('writes catalyst/README.md with the name and version', () => {
+    expect(readme()).toContain('Catalyst');
+    expect(readme()).toContain(meta.version);
+  });
+
+  // @req FR:ai-plugin/plugin.listing.readme.agent-plugins
+  it('gives Agent Plugins install steps', () => {
+    expect(readme()).toContain('Agent Plugins');
+    expect(readme()).toContain('xerilium/ai-plugins');
+  });
+
+  // @req FR:ai-plugin/plugin.listing.readme.claude
+  it('gives Claude Code install steps and says the listing has no version', () => {
+    expect(readme()).toContain(`claude plugin install ${PLUGIN_NAME}@xerilium`);
+    expect(readme()).toMatch(/no version/i);
+    expect(readme()).toContain(PACKAGE_JSON.name);
   });
 });
 

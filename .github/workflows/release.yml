@@ -265,7 +265,10 @@ jobs:
       version: ${{ needs.plan.outputs.release }}
 
   # @req FR:ai-plugin/plugin.marketplace
-  # @req FR:devops-release/listing.after-npm
+  # @req FR:ai-plugin/plugin.listing
+  # @req FR:ai-plugin/plugin.listing.commit
+  # @req FR:ai-plugin/plugin.listing.concurrent
+  # @req FR:devops-release/release.order.post
   marketplace:
     needs: [plan, publish]
     if: ${{ !inputs.rehearsal }}
@@ -281,7 +284,7 @@ jobs:
         with:
           node-version: '18'
       # @req FR:devops-release/listing.skip
-      - name: Publish marketplace listing
+      - name: Publish the Catalyst slice of ai-plugins
         env:
           AI_PLUGINS_TOKEN: ${{ secrets.AI_PLUGINS_TOKEN }}
         run: |
@@ -289,15 +292,25 @@ jobs:
             echo "::warning::AI_PLUGINS_TOKEN is not set; skipping the xerilium/ai-plugins marketplace update"
             exit 0
           fi
-          git clone --depth 1 "https://x-access-token:${AI_PLUGINS_TOKEN}@github.com/xerilium/ai-plugins.git" ../ai-plugins
-          pnpm dlx tsx scripts/generate-plugin.ts --marketplace ../ai-plugins/.claude-plugin/marketplace.json
-          cd ../ai-plugins
-          if git diff --quiet; then
-            echo "Marketplace listing is up to date"
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add .claude-plugin/marketplace.json
-          git commit -m "Update Catalyst listing for v${{ needs.plan.outputs.tag }}"
-          git push origin HEAD:main
+          # Publish only this plugin's slice: catalyst/ and its listing entry. Other plugins' slices
+          # and the root README stay. A push that loses a race re-runs from a fresh clone.
+          for attempt in 1 2 3; do
+            rm -rf ../ai-plugins
+            git clone --depth 1 "https://x-access-token:${AI_PLUGINS_TOKEN}@github.com/xerilium/ai-plugins.git" ../ai-plugins
+            pnpm dlx tsx scripts/generate-plugin.ts --publish ../ai-plugins --plugin catalyst
+            (
+              cd ../ai-plugins
+              if [ -z "$(git status --porcelain)" ]; then
+                echo "Catalyst slice is up to date"
+                exit 0
+              fi
+              git config user.name 'github-actions[bot]'
+              git config user.email 'github-actions[bot]@users.noreply.github.com'
+              git add catalyst .claude-plugin/marketplace.json
+              git commit -m "Release Catalyst v${{ needs.plan.outputs.tag }}"
+              git push origin HEAD:main
+            ) && exit 0
+            echo "::warning::Push to xerilium/ai-plugins failed (attempt $attempt); retrying from a fresh clone"
+          done
+          echo "::error::Could not publish the Catalyst listing to xerilium/ai-plugins"
+          exit 1
