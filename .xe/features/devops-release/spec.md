@@ -70,6 +70,9 @@ Maintainer needs the git side of a release to be repeatable so that a rerun afte
 Maintainer needs publishing to need no stored token so that nothing secret can leak from the repository.
 
 - **FR:npm.oidc** (P1): Publish MUST authenticate with npm trusted publishing, with no stored npm token
+  - **FR:npm.hosted-runner** (P1): Publish MUST run on a GitHub-hosted runner
+    > Rationale: npm provenance rejects self-hosted runners.
+    - **FR:npm.hosted-runner.rehearsal** (P2): Release tests MUST fail when the publish job is not on a GitHub-hosted runner, with no registry write
 - **FR:npm.idempotent** (P1): Publish MUST skip publishing when the version is already on npm
 - **FR:npm.verify** (P1): Publish MUST fail when the package is absent from npm at the released version, retrying while the registry catches up
 - **FR:npm.smoke** (P1): Release MUST install the published version from npm in a clean directory and run `catalyst check`

@@ -490,3 +490,41 @@ describe("release node setup", () => {
     }
   });
 });
+
+describe("npm provenance runner", () => {
+  const publish = load("publish.yml");
+  const release = load("release.yml");
+  const SELF_HOSTED = /self-hosted/;
+  const runsOnOf = (job: Job): string =>
+    JSON.stringify((job as { "runs-on"?: unknown })["runs-on"] ?? "");
+
+  /**
+   * npm trusted publishing attaches provenance, which sigstore rejects from a
+   * self-hosted runner. A rehearsal skips publish, so this check is how the
+   * mistake is caught before a real release. It reads workflow files only and
+   * never writes to the registry.
+   *
+   * @req FR:devops-release/npm.hosted-runner
+   * @req FR:devops-release/npm.hosted-runner.rehearsal
+   */
+  it("runs every OIDC publish job on a GitHub-hosted runner", () => {
+    const oidcJobs = Object.entries(publish.jobs ?? {}).filter(
+      ([, job]) =>
+        (job as { permissions?: Record<string, string> }).permissions?.["id-token"] === "write" ||
+        (job.steps ?? []).some((step) => /\bnpm publish\b/.test(step.run ?? "")),
+    );
+
+    expect(oidcJobs.length).toBeGreaterThan(0);
+    for (const [, job] of oidcJobs) {
+      expect(runsOnOf(job)).not.toMatch(SELF_HOSTED);
+      expect(runsOnOf(job)).toMatch(/ubuntu-/);
+    }
+  });
+
+  /** @req FR:devops-release/npm.hosted-runner */
+  it("does not run the publish caller job on a self-hosted runner", () => {
+    for (const [, job] of jobsUsing(release, PUBLISH_PATH)) {
+      expect(runsOnOf(job)).not.toMatch(SELF_HOSTED);
+    }
+  });
+});
