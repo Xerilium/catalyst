@@ -321,10 +321,10 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - **FR:act.comment.draft.restore** (P1): Page MUST reopen a row with a draft in edit mode after a refresh or a restart
     - **FR:act.comment.draft.drop** (P2): Page MUST discard the draft on Save, Cancel, and Clear
 - **FR:act.open** (P1): Page MUST open every PR link through the host, never through the page
-- **FR:act.mark** (P2): Page MUST confirm each mark in a status line under the header for 5 seconds
-  - **FR:act.mark.text** (P2): Line MUST say what the host did, such as `Added Release: Blocker ⛔ to {repo} #{n}.`, with an Undo button when the action can be undone
+- **FR:act.mark** (P2): Page MUST confirm each mark with a notice (`FR:notify`)
+  - **FR:act.mark.text** (P2): Notice MUST say what the host did, such as `Added Release: Blocker ⛔ to {repo} #{n}.`, with an Undo button when the action can be undone
   - **FR:act.mark.undo** (P2): Page MUST undo the action on Undo: it removes an added label, adds a removed one, and clears a snooze or a queued request
-  - **FR:act.mark.live** (P2): Line MUST be a status region that screen readers announce
+  - **FR:act.mark.live** (P2): Notice MUST show in a status region that screen readers announce, and an error notice in an alert region
   - **FR:act.mark.group** (P2): Page MUST move a row to Pending AI action as soon as the owner queues a request or a comment, and to Snoozed as soon as the owner snoozes it
 - **FR:act.nomerge** (P1): Page MUST NOT merge or close a PR itself in any host
 - **FR:act.now** (P1): Page MUST send an action to the host as soon as the owner picks it, and MUST NOT offer a Run button
@@ -634,14 +634,29 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
 - **FR:settings.first** (P2): Page MUST offer `Add an owner` and `Add a repo` buttons when the policy names no owner
 - **FR:settings.keys** (P3): `Esc` MUST close the icon picker and the add panel, and close Settings when neither is open
 
+### FR:notify: See what the page did, in one tray
+
+Project Maintainer needs every notice in one place so that a notice they missed stays there until they read it.
+
+- **FR:notify** (P2): Page MUST keep the notices of the session in a Notifications tray: a bell with the unread count, in the rail above the capacity gauge
+  - **FR:notify.place** (P2): The tray MUST work in each rail state: a tile in the expanded and the collapsed rail, and a top bar button when the rail is hidden or absent
+  - **FR:notify.list** (P2): The tray MUST open a list of the notices, newest first, each with an icon for its kind, its text, its time, and a Dismiss button, with `Mark all read` and `Clear all`
+  - **FR:notify.toast** (P2): Page MUST show each new notice next to the tray for 5 seconds, then keep it in the tray as unread until the owner opens the list or clears it
+  - **FR:notify.error** (P2): An error notice MUST stay next to the tray until the owner dismisses it or opens the list
+  - **FR:notify.keys** (P2): The tray MUST open on a click, `Enter`, or `Space`, take the focus, close on `Esc`, and give the focus back
+  - **FR:notify.session** (P3): Page MUST keep the notices for the session only, and forget them when the window closes
+
 ### FR:look: See the board in the Genesis look
 
 Project Maintainer needs the page to look like every Genesis app so that it follows their theme and reads the same in light and dark.
 
-- **FR:guide** (P2): Page MUST offer a groups guide: a light, doc-style flyout from the end edge that lists every group in board order, each parent with its sub-groups under it, each with its title and one-line description
+- **FR:guide** (P2): Page MUST offer a groups guide in a flyout (`FR:look.flyout`) that lists every group in board order, each parent as a heading with its board icon over its sub-groups, and each group with its title and its one-line description
   - **FR:guide.source** (P2): Page MUST take each title and description from one string for each group id of the group tree, so the guide, the balloons, and the board cannot differ
   - **FR:guide.target** (P3): A guide opened from one group MUST scroll to that group and mark it
   - **FR:guide.keys** (P2): The guide MUST open on a click or `Enter`, take the focus, close on `Esc` or its close button, and give the focus back
+  - **FR:guide.find** (P3): The guide MUST filter its groups by title and description as the owner types in its search box, and say so when no group matches
+  - **FR:guide.you** (P3): The guide MUST mark each group where the owner acts next with a `You act` tag in the brand color that the board uses for those counts
+  - **FR:guide.count** (P3): The guide MUST show, for each group, the number of PRs the board shows in it now
 - **FR:look.region** (P1): Page MUST render inside a Genesis theme region
   - **FR:look.region.theme** (P1): Page MUST follow the `ui.theme` setting, with `auto` as the default
 - **FR:look.values** (P1): Page MUST take every color, font, space, radius, and motion value from the Genesis `--gen-` values

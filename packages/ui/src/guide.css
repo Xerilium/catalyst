@@ -1,0 +1,21 @@
+/* The groups guide: one line of intro, a search box, then each parent over its sub-groups on a guide line, with the board's icons and needs-me color. @req FR:reactor/board-page/guide */
+.rx-gintro { margin: 0 0 var(--gen-space-s); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
+.rx-gfind { display: flex; align-items: center; gap: var(--gen-space-s); height: 32px; padding: 0 var(--gen-space-s); box-sizing: border-box; border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-1); color: var(--gen-color-text-secondary); }
+.rx-gfind:focus-within { border-color: var(--gen-color-brand-50); box-shadow: 0 0 0 1px var(--gen-color-brand-50); }
+.rx-gfind input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; box-shadow: none; appearance: none; background: none; color: var(--gen-color-text-primary); font: inherit; font-size: var(--gen-type-body1-size); }
+.rx-gpar { padding-block: var(--gen-space-s); }
+.rx-gpar + .rx-gpar { border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
+.rx-gitem { padding: 6px var(--gen-space-s); border-radius: var(--gen-radius-m); scroll-margin: var(--gen-space-xl); }
+.rx-gitem[aria-current] { background: var(--rx-sel); box-shadow: inset 3px 0 0 var(--gen-color-brand-50); }
+.rx-gline { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 22px; }
+.rx-gname { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--gen-color-text-primary); font-size: var(--gen-type-body1-size); line-height: 20px; font-weight: var(--gen-type-weight-semibold); }
+.rx-gico { display: inline-block; width: 20px; text-align: center; }
+.rx-gitem:not([data-sub]) .rx-gdesc { padding-inline-start: 24px; }
+.rx-gitem[data-sub] .rx-gname { font-size: var(--gen-type-caption1-size); line-height: 18px; }
+.rx-gdesc { margin: 2px 0 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
+.rx-gyou { flex: none; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); color: var(--gen-color-brand-50); font-size: 11px; line-height: 18px; font-weight: var(--gen-type-weight-semibold); white-space: nowrap; }
+.rx-gnum { flex: none; min-width: 20px; text-align: end; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); font-variant-numeric: tabular-nums; }
+.rx-gitem[data-you] .rx-gnum { color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
+.rx-gnum[data-zero] { opacity: .5; font-weight: var(--gen-type-weight-regular); }
+.rx-gkids { margin-block-start: 2px; margin-inline-start: 18px; padding-inline-start: 6px; border-inline-start: 1px solid var(--gen-color-surface-stroke); }
+.rx-gnone { margin: var(--gen-space-l) 0; color: var(--gen-color-text-secondary); text-align: center; }

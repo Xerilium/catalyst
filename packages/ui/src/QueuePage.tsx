@@ -25,7 +25,8 @@ import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, 
 // @req FR:reactor/board-page/look.values.none
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
-import { GroupsGuideProvider } from './guide';
+import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
+import { NotifyProvider, NotifyTray, useNotify } from './notify';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
 
@@ -128,7 +129,7 @@ export function QueuePage(props: { host: QueueHost; now?: () => number }) {
   return (
     <Region native={!!(props.host as { setTheme?: unknown }).setTheme}>
       {/* One groups guide for the board and Settings. @req FR:reactor/board-page/guide */}
-      <ErrorBoundary><GroupsGuideProvider><Board {...props} /></GroupsGuideProvider></ErrorBoundary>
+      <ErrorBoundary><NotifyProvider><GroupsGuideProvider><Board {...props} /></GroupsGuideProvider></NotifyProvider></ErrorBoundary>
     </Region>
   );
 }
@@ -179,8 +180,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [busy, setBusy] = useState<Record<string, ActionKind>>({});
   const [flagsNow, setFlagsNow] = useState<Record<string, { kind: FlagKind; on: boolean }>>({});
   const [banners, setBanners] = useState<Banner[]>([]);
-  const [mark, setMark] = useState<Mark | null>(null);
-  const markTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Each mark goes to the Notifications tray. @req FR:reactor/board-page/act.mark
+  const notify = useNotify();
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [column, setColumn] = useState<HTMLElement | null>(null);
@@ -273,7 +274,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The host signals a change: @req FR:reactor/board-page/state.live
   useEffect(() => { void load(); return host.subscribe(() => void load()); }, [host, load]);
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 10_000); return () => clearInterval(t); }, []);
-  useEffect(() => () => { clearTimeout(markTimer.current); clearTimeout(draftTimer.current); }, []);
+  useEffect(() => () => { clearTimeout(draftTimer.current); }, []);
   // The step, asked for once a second while the first queue loads: @req FR:reactor/board-page/state.loading.step.poll
   const loading = state.phase === 'loading' || !psReady;
   useEffect(() => {
@@ -332,12 +333,16 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const view = groups.flatMap((g) => (rowsShown(ps.open ?? {}, g.id, layout) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []));
   const savedFor = (key: string, _row: QueueRow): SavedFor => ({ action: saved.actions[key], comment: saved.comments[key], error: saved.errors[key] ?? rowErr[key] });
   const tabKey = view.some((v) => v.key === focusKey) ? focusKey : view[0]?.key ?? null;
+  // The guide shows the counts the board shows. @req FR:reactor/board-page/guide.count
+  const setGuideCounts = useGuideCounts();
+  const guideKey = groups.map((g) => `${g.id}:${g.rows.length}`).join(',');
+  useEffect(() => { setGuideCounts?.(guideCounts(groups)); }, [guideKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
 /**
  * @req FR:reactor/board-page/act.mark.text
  * @req FR:reactor/board-page/act.mark.live
  */
-  const flash = (m: Mark) => { clearTimeout(markTimer.current); setMark(m); markTimer.current = setTimeout(() => setMark(null), 5000); };
+  const flash = (m: Mark) => notify?.({ text: m.text, kind: m.error ? 'error' : 'done', ...(m.undo ? { undo: m.undo } : {}) });
 /**
  * @req FR:reactor/board-page/act.comment.draft.drop
  */
@@ -416,13 +421,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (!aiGate.ready && (v === 'comment' || AI_KINDS.includes(v as ActionKind))) return;
     if (v === 'comment') { setCommentFocus(key); setDraft(key, drafts[key] ?? saved.comments[key]?.text ?? ''); return; }
     if (v === '') void clear(key); else void act(row, v);
-  };
-  /** Undoes what the line says the host did. @req FR:reactor/board-page/act.mark.undo */
-  const undo = () => {
-    if (!mark?.undo) return;
-    clearTimeout(markTimer.current);
-    mark.undo();
-    setMark(null);
   };
 
   // Focus the page owes after a render: @req FR:reactor/board-page/keys.group.open
@@ -575,14 +573,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined}
       rail={list && list.rows.length > 0 ? { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits } : undefined}
       refresh={list ? { onClick: () => void refresh(), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined } : undefined}
-      pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} {...extra} />
+      pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={railOn && rail.shown ? undefined : <NotifyTray place="top" />} {...extra} />
   );
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar());
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar());
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
-  const side = railOn ? <Rail disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
@@ -610,7 +608,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <>
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <Banners banners={banners} open={open} />
-      <div className="rx-toast2" role={mark?.error ? 'alert' : 'status'}>{mark && <span className="rx-markin" data-error={mark.error || undefined}>{mark.text} {mark.undo && <Button size="small" appearance="transparent" onClick={undo}>{S.undo}</Button>}</span>}</div>
       {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups">

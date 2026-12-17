@@ -2,9 +2,9 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { describe, expect, it } from 'vitest';
-import { GROUP_ORDER, GROUP_TREE, PARENT_ORDER } from '@xerilium/catalyst-queue/schema';
+import { GROUP_ORDER, GROUP_TREE, PARENT_ORDER, isNeedsMe } from '@xerilium/catalyst-queue/schema';
 import { EN, groupDesc, groupTitle } from '../src/strings';
-import { GroupsGuideProvider } from '../src/guide';
+import { GroupsGuideProvider, guideCounts, useGuide, useGuideCounts } from '../src/guide';
 import { GroupSection } from '../src/rows';
 
 const ids = [...GROUP_ORDER, ...PARENT_ORDER];
@@ -64,5 +64,50 @@ describe('group header info', () => {
     expect(mark).toHaveAttribute('aria-current', 'true');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PR groups' })).toBeNull());
+  });
+});
+
+describe('groups guide list', () => {
+  const Opener = ({ counts }: { counts?: Record<string, number> }) => {
+    const open = useGuide();
+    const setCounts = useGuideCounts();
+    return <button type="button" onClick={() => { if (counts) setCounts?.(counts); open?.(); }}>Groups</button>;
+  };
+  /**
+   * @req FR:reactor/board-page/guide.find
+   * @req FR:reactor/board-page/look.flyout
+   */
+  it('filters the groups as the owner types, keeps a parent over a matching sub-group, and says when none match', async () => {
+    const user = userEvent.setup();
+    wrap(<Opener />);
+    await user.click(screen.getByRole('button', { name: 'Groups' }));
+    const guide = await screen.findByRole('dialog', { name: 'PR groups' });
+    const find = within(guide).getByRole('searchbox', { name: 'Find a group' });
+    await waitFor(() => expect(find).toHaveFocus());
+    await user.type(find, 'merge');
+    const heads = within(guide).getAllByRole('heading').map((h) => h.textContent);
+    expect(heads).toContain(groupTitle('grp-waiting'));
+    expect(heads).toContain(groupTitle('waiting'));
+    expect(heads).not.toContain(groupTitle('pending'));
+    await user.clear(find);
+    await user.type(find, 'zzzz');
+    expect(within(guide).getByRole('status')).toHaveTextContent('No group matches “zzzz”.');
+  });
+  /**
+   * @req FR:reactor/board-page/guide.you
+   * @req FR:reactor/board-page/guide.count
+   */
+  it('tags each group where the owner acts next, and shows the count the board shows', async () => {
+    const user = userEvent.setup();
+    const groups = [{ id: 'approval' as const, rows: [1, 2] }, { id: 'waiting' as const, rows: [1] }];
+    wrap(<Opener counts={guideCounts(groups)} />);
+    await user.click(screen.getByRole('button', { name: 'Groups' }));
+    const guide = await screen.findByRole('dialog', { name: 'PR groups' });
+    const item = (id: Parameters<typeof groupTitle>[0]) => within(guide).getByText(groupDesc(id)).closest('.rx-gitem') as HTMLElement;
+    for (const id of ids) expect(within(item(id)).queryByText('You act') !== null).toBe(id in GROUP_TREE ? GROUP_TREE[id as keyof typeof GROUP_TREE].some((g) => isNeedsMe(g)) : isNeedsMe(id as never));
+    expect(within(item('approval')).getByLabelText('PRs on the board now: 2')).toHaveTextContent('2');
+    expect(within(item('grp-review')).getByLabelText('PRs on the board now: 2')).toBeInTheDocument();
+    expect(within(item('grp-waiting')).getByLabelText('PRs on the board now: 1')).toBeInTheDocument();
+    expect(within(item('pending')).getByLabelText('PRs on the board now: 0')).toHaveAttribute('data-zero');
   });
 });

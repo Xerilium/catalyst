@@ -1,0 +1,45 @@
+/* The Notifications tray: toast and list beside the bell, inside the board region. @req FR:reactor/board-page/notify */
+.rx-ntoast { position: absolute; z-index: 60; pointer-events: none; max-width: min(440px, calc(100% - 16px)); }
+.rx-ntoast:not([style*=inset]) { position: fixed; inset-inline-start: calc(52px + var(--gen-space-m)); bottom: var(--gen-space-m); }
+.rx-ntoast[data-place=top]:not([style*=inset]) { top: calc(var(--rx-hh, 52px) + var(--gen-space-s)); bottom: auto; }
+.rx-ntoast:empty { display: none; }
+.rx-ntoast .rx-markin { position: relative; pointer-events: auto; display: inline-flex; align-items: center; gap: var(--gen-space-s); padding: 6px 6px 6px 10px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-body1-size); line-height: 20px; box-shadow: var(--gen-elevation-shadow16); animation: rx-nin var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-ntoast[data-place=top] .rx-markin { animation-name: rx-ndown; }
+.rx-ntoast .rx-markin[data-kind=error] { border-color: var(--gen-color-status-error-border, var(--gen-color-surface-stroke)); }
+.rx-narrow { position: absolute; inset-inline-start: -6px; width: 10px; height: 10px; background: inherit; border-inline-start: 1px solid var(--gen-color-surface-stroke); border-bottom: 1px solid var(--gen-color-surface-stroke); transform: rotate(45deg); }
+[dir=rtl] .rx-narrow { transform: rotate(-45deg); }
+.rx-ntoast .fui-Button { min-width: 0; height: 24px; padding: 0 6px; color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
+.rx-nx { all: unset; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--gen-radius-s, 4px); color: var(--gen-color-text-secondary); cursor: pointer; }
+.rx-nx:hover { background: var(--rx-hov); color: var(--gen-color-text-primary); }
+.rx-nx:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
+.rx-nico { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
+.rx-nico svg { width: 16px; height: 16px; }
+[data-kind=done] > .rx-nico { color: var(--gen-color-status-success-fg); }
+[data-kind=info] > .rx-nico { color: var(--gen-color-status-info-fg); }
+[data-kind=warning] > .rx-nico { color: var(--gen-color-status-warning-fg); }
+[data-kind=error] > .rx-nico { color: var(--gen-color-status-error-fg); }
+.rx-ntext { min-width: 0; overflow-wrap: anywhere; }
+
+.rx-npop { position: absolute; z-index: 60; width: 360px; max-width: calc(100% - 16px); display: flex; flex-direction: column; pointer-events: auto; background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; box-shadow: var(--gen-elevation-shadow16); overflow: hidden; animation: rx-rise var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-npanel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.rx-nhead { flex: none; display: flex; align-items: center; gap: var(--gen-space-xs); padding: 8px 8px 8px 14px; border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
+.rx-nhead h2 { flex: 1 1 auto; margin: 0; font-size: var(--gen-type-body1-size); line-height: 20px; font-weight: var(--gen-type-weight-semibold); }
+.rx-nhead .fui-Button { min-width: 0; }
+.rx-nlist { flex: 1 1 auto; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 4px; }
+.rx-nitem { position: relative; display: grid; grid-template-columns: 20px 1fr auto; align-items: start; gap: var(--gen-space-s); padding: 8px 4px 8px 12px; border-radius: var(--gen-radius-m); }
+.rx-nitem + .rx-nitem { margin-top: 1px; }
+.rx-nitem:hover { background: var(--rx-hov); }
+.rx-nitem[data-unread]::before { content: ''; position: absolute; inset-inline-start: 3px; top: 16px; width: 6px; height: 6px; border-radius: 50%; background: var(--gen-color-brand-50); }
+.rx-nbody { display: grid; gap: 2px; min-width: 0; font-size: var(--gen-type-body1-size); line-height: 20px; }
+.rx-nitem[data-unread] .rx-ntext { font-weight: var(--gen-type-weight-semibold); }
+.rx-nmeta { display: flex; align-items: center; gap: var(--gen-space-s); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: 16px; }
+.rx-nundo.fui-Button { min-width: 0; height: 16px; padding: 0; color: var(--gen-color-brand-50); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-ndis.fui-Button { min-width: 24px; width: 24px; height: 24px; opacity: .7; }
+.rx-nitem:hover .rx-ndis, .rx-ndis:focus-visible { opacity: 1; }
+.rx-nempty { display: grid; justify-items: center; gap: var(--gen-space-s); margin: 0; padding: var(--gen-space-xl) var(--gen-space-l); color: var(--gen-color-text-secondary); text-align: center; outline: none; }
+.rx-nempty svg { width: 24px; height: 24px; opacity: .6; }
+.rx-bell[data-place=top] { position: relative; }
+.rx-nbadge { position: absolute; top: 2px; inset-inline-end: 0; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); font-size: 10px; line-height: 16px; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
+@keyframes rx-nin { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes rx-ndown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rx-ntoast .rx-markin, .rx-npop { animation: none; } }

@@ -1,7 +1,7 @@
 /**
  * The top bar: one band across the window, with the rail toggle and title, the search box, and Refresh and the pane toggle.
  */
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowClockwise16Regular, ArrowLeft16Regular, Button, Dismiss16Regular, Filter16Regular, Navigation16Regular, PanelLeft16Regular, PanelRight16Regular, Search16Regular } from './genesis';
 import { S, t } from './strings';
 
@@ -45,6 +45,8 @@ interface Props {
   /** The title beside Back, when it is not Settings. */
   heading?: string;
   menu?: () => void;
+  /** The Notifications tray, when the rail does not hold it. @req FR:reactor/board-page/notify.place */
+  tray?: ReactNode;
   refresh?: { onClick: () => void; busy: boolean; tip: string; stale?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
 }
@@ -74,6 +76,7 @@ interface Props {
  * @req FR:reactor/app/native.titlebar.inset
  * @req FR:reactor/app/native.titlebar.full
  * @req FR:reactor/app/native.menu.windows.button
+ * @req FR:reactor/board-page/notify.place
  */
 export function TopBar(p: Props) {
   const [fly, setFly] = useState(false);
@@ -91,6 +94,7 @@ export function TopBar(p: Props) {
           ? <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={<ArrowLeft16Regular />} aria-label={S.settingsBack} title={S.settingsBack} onClick={p.back} />
           : p.rail && <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={p.rail.narrow ? <Filter16Regular /> : <PanelLeft16Regular />} aria-label={p.rail.narrow ? S.filters : S.toggleRail} aria-pressed={p.rail.on} title={p.rail.narrow ? S.filters : S.toggleRail} onClick={(e) => p.rail!.toggle(e)} />}
         {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation16Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
+        {p.tray}
         <div className="rx-ttl">
           {p.back ? <h1>{p.heading ?? S.settingsTitle}</h1> : <h1>{p.title}</h1>}
           {!p.back && p.subtitle && <span role="status">{p.subtitle}</span>}

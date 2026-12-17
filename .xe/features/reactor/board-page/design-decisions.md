@@ -265,3 +265,27 @@ All values come from Genesis `--gen-` names. The mockup names are aliases; the a
 - **Why**: All Xe apps keep configuration in `.xe/config`, and one file leaves no doubt which file Settings writes.
 - **Rejected**: `.catalyst` in the home folder (Catalyst does not use it), and the Electron user data folder (it has no place in the web shell).
 - **Evidence**: The owner's decision of 2026-12-17.
+
+## Every layer opens beside the PR pane
+
+- **Decision**: One rule for every layer: popovers, menus, tooltips, dialogs, flyouts, and toasts open in the region beside the PR pane and never enter its strip. Fluent layers mount in a layer region that ends where the pane starts and holds fixed layers, so a dialog centers on the board and its backdrop dims the board only. Flyouts open full height at the end edge of the board column. The pane hides only for Settings and Monitoring.
+- **Date**: 2026-12-17
+- **Why**: The pane is a native view that paints above the page, so any layer over it had to hide it. The owner saw the pane vanish each time the groups guide opened. A layer that never overlaps the pane needs no hide at all.
+- **Rejected**: Hiding the pane while a layer overlaps it (the old rule; the pane flashed away), and drawing each layer in the native view (no Fluent styling, no focus management).
+- **Evidence**: The owner's review of 2026-12-17.
+
+## The groups guide as a scannable list
+
+- **Decision**: The guide is a 400px flyout. A search box sits under the title. Each parent is a block with its board emoji, title, count, and sentence; its sub-groups sit under it on a 1px guide line, indented like the board, each with title, count, and sentence. A brand `You act` tag marks each group where the owner acts next, in the color of the board's needs-me counts. The group the guide opened at has the selection tint. No intro paragraph beyond one line.
+- **Date**: 2026-12-17
+- **Why**: The old drawer was a wall of equal-weight text that hid the board's hierarchy and its markers. The owner reads the guide to find one group fast; the board's own icons, colors, and nesting make the match instant.
+- **Rejected**: Cards per group (too much chrome for 26 short items), a two-column table (sentences wrap badly at 400px), and a modal dialog (covers the board the owner is trying to read).
+- **Evidence**: The owner's review of 2026-12-17.
+
+## Notifications tray above the capacity gauge
+
+- **Decision**: A bell tile sits in the rail above the capacity gauge, with the unread count in the rail's count pill. A new notice shows as a toast beside the bell, pointing at it, for 5 seconds; an error stays until dismissed. The bell opens a popover list beside the rail: newest first, a Fluent icon by kind, the text, the time, and a Dismiss button; `Mark all read` and `Clear all` in its header. When the rail is hidden, the bell moves to the start of the top bar and the toast shows under it. Notices last for the session only.
+- **Date**: 2026-12-17
+- **Why**: Toasts at the bottom-left corner were easy to miss and gone for good after 5 seconds. A tray keeps what the owner missed, and the toast beside the bell teaches where it went.
+- **Rejected**: A full-height flyout for the list (far from the bell that opened it), toasts at the top-right (over the pane), and a store across launches (old notices are noise).
+- **Evidence**: The owner's review of 2026-12-17.

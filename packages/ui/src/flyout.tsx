@@ -12,6 +12,8 @@ import './flyout.css';
 const Root = createContext<HTMLElement | null | undefined>(undefined);
 /** Gives the flyouts under it the region they open in. @req FR:reactor/app/pane.layer.region */
 export const FlyoutRoot = Root.Provider;
+/** The board region element, for a layer that places itself in it; undefined outside one. */
+export const useFlyoutRoot = () => useContext(Root);
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -39,7 +41,8 @@ export interface FlyoutProps {
  * @req FR:reactor/board-page/look.flyout.keys
  */
 export function Flyout({ open, onClose, title, label, width = 'md', actions, toolbar, className, children }: FlyoutProps) {
-  const root = useContext(Root);
+  // A flyout held above the board, such as the groups guide, finds the board region in the page.
+  const root = useContext(Root) ?? (typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.rx-flyroot'));
   const panel = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLElement | null>(null);
   const closeRef = useRef(onClose);
