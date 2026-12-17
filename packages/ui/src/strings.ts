@@ -683,6 +683,7 @@ export const EN = {
   histPauses: 'Pauses',
   histFailures: 'Failures',
   histRun: '{{kind}} on {{key}}',
+  histCleaned: '{{reason}} · {{kind}} on {{key}}',
   histOpen: 'Details of {{kind}} on {{key}}',
   runDetStatus: 'Status',
   runDetError: 'Error',

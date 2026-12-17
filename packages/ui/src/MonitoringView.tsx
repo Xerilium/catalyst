@@ -379,7 +379,7 @@ function RunFlyout({ run, onOpen, onClose }: { run: Run | null; onOpen: (url: st
 }
 
 type Chip = 'runs' | 'pauses' | 'failures';
-type Entry = { at: number; kind: 'run'; run: Run } | { at: number; kind: 'pause'; line: LogLine };
+type Entry = { at: number; kind: 'run'; run: Run } | { at: number; kind: 'pause'; line: LogLine } | { at: number; kind: 'clean'; line: LogLine };
 
 /**
  * History: the finished runs and the pause, resume, and hold events in one list, newest first, with filter chips and Clear failed runs.
@@ -402,8 +402,10 @@ function HistorySection({ driver }: { driver: Driver }) {
   const all: Entry[] = [
     ...driver.runs.filter((r) => !isActive(r)).map((run) => ({ at: Date.parse(run.endedAt ?? run.startedAt) || 0, kind: 'run' as const, run })),
     ...driver.log.map((line) => ({ at: line.at, kind: 'pause' as const, line })),
+    // Each request the host removed because it no longer applies. @req FR:reactor/sweep-driver/clean.log
+    ...(driver.view?.cleaned ?? []).map((c) => ({ at: Date.parse(c.at) || 0, kind: 'clean' as const, line: { at: Date.parse(c.at) || 0, text: t('histCleaned', { reason: c.reason, kind: kindWord(c.kind), key: shortKey(c.key) }) } })),
   ].sort((a, b) => b.at - a.at);
-  const shown = chips.size === 0 ? all : all.filter((e) => (e.kind === 'run' ? chips.has('runs') || (chips.has('failures') && isFailed(e.run)) : chips.has('pauses')));
+  const shown = chips.size === 0 ? all : all.filter((e) => (e.kind === 'run' ? chips.has('runs') || (chips.has('failures') && isFailed(e.run)) : e.kind === 'clean' ? chips.has('runs') : chips.has('pauses')));
   const flip = (c: Chip) => setChips((s) => { const n = new Set(s); if (n.has(c)) n.delete(c); else n.add(c); return n; });
   return (
     <section aria-labelledby="rx-mon-hist">
@@ -432,7 +434,7 @@ function HistorySection({ driver }: { driver: Driver }) {
                       <code className="rx-m rx-mono rx-hid">{shortId(e.run.id)}</code>
                     </button>
                   </li>
-                : <li key={`${e.at}-${i}`} className="rx-srow" data-kind="pause"><span className="rx-hico" /><time className="rx-m rx-mono">{clock(e.at)}</time><span className="rx-grow">{e.line.text}</span></li>)}
+                : <li key={`${e.at}-${i}`} className="rx-srow" data-kind={e.kind}><span className="rx-hico" /><time className="rx-m rx-mono">{clock(e.at)}</time><span className="rx-grow">{e.line.text}</span></li>)}
             </ul>}
       </div>
       <RunFlyout run={driver.runs.find((r) => r.id === open) ?? null} onOpen={(url) => driver.host.open(url, { external: true })} onClose={() => setOpen(null)} />
