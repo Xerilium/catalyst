@@ -222,7 +222,7 @@ describe('monitoring', () => {
     const d = await page(drive(view(), [run('abcdef123'), run('zzz999', { status: 'done', key: 'acme/app#9' })]));
     const ses = await screen.findByRole('region', { name: 'Sessions' });
     const table = within(ses).getByRole('table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Session', 'Kind', 'Started by', 'Age', 'CPU', 'Memory', 'Status', 'Stop']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Session', 'Folder', 'Kind', 'Started by', 'Age', 'CPU', 'Memory', 'Status', 'Stop']);
     expect(within(table).getAllByRole('columnheader').every((h) => h.getAttribute('scope') === 'col')).toBe(true);
     expect(within(table).getAllByRole('button', { name: /^Stop / })).toHaveLength(1);
     expect(table.textContent).not.toContain('app#9');
@@ -511,6 +511,18 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     expect(d.r.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/7', { external: true });
   });
 
+  /** @req FR:reactor/sweep-driver/monitor.table.detail */
+  it('leaves out the exit code when the host does not send one', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    const user = userEvent.setup();
+    await page(drive(view(), [run('f2abcdef', { status: 'failed', key: 'acme/app#8', startedAt: at(5), endedAt: at(3), error: 'Timed out' })]));
+    const hist = await screen.findByRole('list', { name: 'History' });
+    await user.click(within(hist).getByRole('button', { name: /Review on app#8/ }));
+    const fly = await screen.findByRole('dialog', { name: 'Review on acme/app#8' });
+    expect(fly.textContent).toContain('Timed out');
+    expect(within(fly).queryByText('Exit code')).toBeNull();
+  });
+
   /** @req FR:reactor/sweep-driver/monitor.clear */
   it('clears the failed runs, says how many, and leaves the rest', async () => {
     const user = userEvent.setup();
@@ -553,6 +565,24 @@ describe('the pane header look', () => {
   /** @req FR:reactor/app/pane.toolbar.address */
   it('puts space on both sides of each separator', () => {
     expect(rule('.rx-csep')).toMatch(/margin: 0 var\(--gen-space-xs\)/);
+  });
+});
+
+describe('the process tables look', () => {
+  const css = readFileSync(resolve(__dirname, '../src/page.css'), 'utf8');
+  const rule = (sel: string) => css.split('\n').find((l) => l.startsWith(sel + ' {')) ?? '';
+  /** @req FR:reactor/sweep-driver/monitor.procs.command */
+  it('gives the command column the width the other columns leave, sizes the rest to their content, and cuts the command only at the end', () => {
+    expect(rule('.rx-mtbl th, .rx-mtbl td')).toContain('white-space: nowrap');
+    expect(rule('.rx-mtbl th, .rx-mtbl td')).toContain('width: 1px');
+    const cell = rule('.rx-mtbl .rx-cmd');
+    expect(cell).toContain('width: 100%');
+    expect(cell).toContain('max-width: 0');
+    const code = rule('.rx-mtbl .rx-cmd code');
+    expect(code).toContain('display: block');
+    expect(code).toContain('overflow: hidden');
+    expect(code).toContain('text-overflow: ellipsis');
+    expect(code).toContain('min-width: 0');
   });
 });
 
@@ -846,9 +876,9 @@ describe("what's using it", () => {
     servers: { reactor: 1, other: 2 },
     sessions: { reactor: 2, other: 1 },
     sessionList: [
-      { pid: 101, label: 'Claude', command: 'claude …', reactor: true, memMB: 340, cpu: 4, run: 'acme/app#12' },
+      { pid: 101, label: 'Claude', command: 'claude …', reactor: true, memMB: 340, cpu: 4, run: 'acme/app#12', folder: 'app-12' },
       { pid: 102, label: 'Claude', command: 'claude …', reactor: true, memMB: 300, cpu: 3, run: 'acme/app#14' },
-      { pid: 400, label: 'Claude', command: 'claude …', reactor: false, memMB: 610, cpu: 1.5 },
+      { pid: 400, label: 'Claude', command: 'claude …', reactor: false, memMB: 610, cpu: 1.5, folder: 'catalyst' },
     ],
     serverList: [
       { pid: 201, label: 'Dev servers', stem: 'vite', command: 'node vite …', reactor: true, memMB: 210, cpu: 3, run: 'acme/app#12' },
@@ -979,6 +1009,7 @@ describe("what's using it", () => {
    * @req FR:reactor/sweep-driver/governor.census.list
    * @req FR:reactor/sweep-driver/usage.block.count
    */
+  // @req FR:reactor/sweep-driver/monitor.procs.folder
   it('shows Sessions and Servers with the split, the limit, and a row per session, a run once, Reactor first', async () => {
     history.replaceState(null, '', '#/monitoring');
     await page(withUsage(drive()));
@@ -989,12 +1020,18 @@ describe("what's using it", () => {
     // The run of app#12 shows once, with its process figures; app#14 has a Reactor process and no run here.
     await waitFor(() => expect(within(ses).getAllByRole('row')).toHaveLength(4));
     const rows = within(ses).getAllByRole('row').slice(1).map((r) => r.textContent);
-    expect(rows).toEqual(['app#12reviewReactor3 min ago12%340 MBRunningStop', 'Claudeclaude …Reactor app#14–3%300 MBRunning', 'Claudeclaude …Outside–2%610 MBRunning']);
+    expect(within(ses).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Session', 'Folder', 'Kind', 'Started by', 'Age', 'CPU', 'Memory', 'Status', 'Stop']);
+    expect(rows).toEqual(['app#12app-12reviewReactor3 min ago12%340 MBRunningStop', 'Claude–claude …Reactor app#14–3%300 MBRunning', 'Claudecatalystclaude …Outside–2%610 MBRunning']);
     const srv = within(m).getByRole('region', { name: 'Servers' });
     expect(within(srv).getByText('3 servers: 1 started by Reactor, 2 outside')).toBeTruthy();
     expect(within(srv).getByText('Reactor uses 1 of 2')).toBeTruthy();
     expect(within(srv).getAllByRole('row')).toHaveLength(4);
     expect(srv.textContent).not.toMatch(/--|\/Users/);
+    // The command cell takes the free width and keeps the full command on hover. @req FR:reactor/sweep-driver/monitor.procs.command
+    const cmds = [...srv.querySelectorAll('td.rx-cmd')];
+    expect(cmds).toHaveLength(3);
+    expect(cmds[0]!.querySelector('code')).toHaveAttribute('title', 'node vite …');
+    expect(ses.querySelectorAll('td.rx-cmd')).toHaveLength(3);
     // The order of the page: Capacity, Queued, Sessions, Servers, History.
     const heads = within(m).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(heads.filter((h) => ['Capacity', 'Queued', 'Sessions', 'Servers', 'History'].includes(h ?? ''))).toEqual(['Capacity', 'Queued', 'Sessions', 'Servers', 'History']);

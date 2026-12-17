@@ -42,6 +42,14 @@ describe('mock runner and sampler', () => {
     expect(u.mem).toHaveLength(3);
     expect(u.mem.some((c) => c.reactor > 0)).toBe(true);
     expect(u.servers.other).toBeGreaterThan(0);
+    expect(u.sessionList?.[0]?.folder).toBe('run-1');
+    expect(u.sessionList?.filter((p) => p.pid !== 90_001)).toHaveLength(u.sessions.other);
+  });
+  // @req FR:reactor/sweep-driver/governor.top
+  it('answers the usage from the real reader it is given', async () => {
+    const real = { ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 9 } };
+    const u = await mockSampler({ real: async () => real }).usage!({ runPids: [], pattern: /x/ });
+    expect(u).toBe(real);
   });
   // @req FR:reactor/sweep-driver/switch.off
   it('feeds demo requests into a file of its own', () => {

@@ -679,6 +679,7 @@ export const EN = {
   queuedYes: 'PR #{{n}} is still in {{group}}. This {{kind}} is still needed.',
   queuedYesAny: 'PR #{{n}} is still on the board. This {{kind}} is still needed.',
   sessColSession: 'Session',
+  sessColFolder: 'Folder',
   sessColKind: 'Kind',
   sessColBy: 'Started by',
   sessColAge: 'Age',

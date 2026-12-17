@@ -35,8 +35,11 @@ export function mockRunner({ after = (fn: () => void, ms: number) => { const t =
   };
 }
 
-/** A sampler whose load rises and falls in waves, so the ring, the hold, and the resume show. */
-export function mockSampler({ now = () => Date.now() }: { now?: () => number } = {}): Sampler {
+/**
+ * A sampler whose load rises and falls in waves, so the ring, the hold, and the resume show.
+ * With `real`, the usage comes from the process list of this machine, which is a read only.
+ */
+export function mockSampler({ now = () => Date.now(), real }: { now?: () => number; real?: Sampler['usage'] } = {}): Sampler {
   return {
     async machine() {
       const t = now() / 1000;
@@ -46,7 +49,9 @@ export function mockSampler({ now = () => Date.now() }: { now?: () => number } =
       const t = now() / 1000;
       return new Map<number, TreeStat>(pids.map((p) => [p, { cpu: Math.round((12 + 10 * Math.sin(t / 15 + p)) * 10) / 10 + 10, memMB: 300 + (p % 7) * 90, servers: p % 3 === 0 ? 1 : 0 }]));
     },
-    async usage({ runPids, runs = [] }) {
+    async usage(q) {
+      if (real) return real(q);
+      const { runPids, runs = [] } = q;
       const n = runPids.length;
       const mine = (i: number) => (runs[i] ? { reactor: true, run: runs[i]!.key } : { reactor: false });
       return {
@@ -62,10 +67,11 @@ export function mockSampler({ now = () => Date.now() }: { now?: () => number } =
           { label: 'Claude', procs: 2 + n * 2, reactor: n * 2, memMB: 1100 + n * 450, memPct: 9.5, cpu: 6 },
         ],
         servers: { reactor: Math.min(1, n), other: 2 },
-        sessions: { reactor: n, other: 1 },
+        sessions: { reactor: n, other: 2 },
         sessionList: [
-          ...runPids.map((pid, i) => ({ pid, label: 'Claude', command: 'claude …', memMB: 340 + i * 60, cpu: 4.2, ...mine(i) })),
-          { pid: 4242, label: 'Claude', command: 'claude …', reactor: false, memMB: 610, cpu: 1.4 },
+          ...runPids.map((pid, i) => ({ pid, label: 'Claude', command: 'claude …', memMB: 340 + i * 60, cpu: 4.2, ...mine(i), folder: `run-${i + 1}` })),
+          { pid: 4242, label: 'Claude', command: 'claude …', reactor: false, memMB: 610, cpu: 1.4, folder: 'catalyst' },
+          { pid: 4243, label: 'Claude', command: 'claude --resume …', reactor: false, memMB: 380, cpu: 0.6 },
         ],
         serverList: [
           ...(n ? [{ pid: 4300, label: 'Dev servers', stem: 'vite', command: 'node vite …', memMB: 210, cpu: 3.1, ...mine(0) }] : []),

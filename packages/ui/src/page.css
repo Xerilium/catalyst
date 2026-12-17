@@ -513,7 +513,11 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--gen-color-surface-2, var(--gen-color-surface-raised)); }
 .rx-seg .fui-ToggleButton[aria-pressed=true] { background: var(--gen-color-surface-1); color: var(--gen-color-text-primary); font-weight: var(--gen-type-weight-semibold); }
 .rx-mtbl .rx-num { text-align: end; font-variant-numeric: tabular-nums; }
-.rx-mtbl code.rx-mono { white-space: nowrap; }
+/* Each column of a process table fits its content; the command column takes the rest and cuts its text only when it does not fit. @req FR:reactor/sweep-driver/monitor.procs.command */
+.rx-mtbl th, .rx-mtbl td { white-space: nowrap; width: 1px; }
+.rx-mtbl .rx-cmd { width: 100%; max-width: 0; }
+.rx-mtbl .rx-cmd code { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-mtbl td.rx-note { white-space: normal; width: auto; }
 /* The menu says why AI actions are off; the item stays legible though disabled. @req FR:reactor/sweep-driver/ai.menu.off */
 .rx-mi-off.fui-MenuItem { color: var(--gen-color-text-secondary); }
 .rx-mi-off .rx-mn { white-space: normal; max-width: 280px; }

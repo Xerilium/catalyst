@@ -82,7 +82,7 @@ function CapacitySection({ driver, onMachine }: { driver: Driver; onMachine: () 
   );
 }
 
-/** One table of processes in the machine flyout, with the process id. */
+/** One table of processes in the machine flyout, with the process id. @req FR:reactor/sweep-driver/monitor.procs.command */
 function ProcTable({ id, title, list, usage, none }: { id: string; title: string; list: Proc[]; usage: Usage | null; none: string }) {
   const cols = [S.procColPid, S.procColApp, S.procColCommand, S.procColMem, S.procColCpu, S.procColBy];
   return (
@@ -99,7 +99,7 @@ function ProcTable({ id, title, list, usage, none }: { id: string; title: string
               <tr key={p.pid}>
                 <td className="rx-num rx-m">{p.pid}</td>
                 <th scope="row">{p.label}</th>
-                <td><code className="rx-mono" title={p.command}>{p.command}</code></td>
+                <td className="rx-cmd"><code className="rx-mono" title={p.command}>{p.command}</code></td>
                 <td className="rx-num">{memText(p.memMB)}</td>
                 <td className="rx-num">{cpuText(p.cpu)}</td>
                 <td><By p={p} /></td>
@@ -230,6 +230,8 @@ function QueuedSection({ items, rows, runs, now, onCancel }: { items: Queued[]; 
  * @req FR:reactor/sweep-driver/monitor.procs.active
  * @req FR:reactor/sweep-driver/monitor.procs.once
  * @req FR:reactor/sweep-driver/monitor.procs.empty
+ * @req FR:reactor/sweep-driver/monitor.procs.folder
+ * @req FR:reactor/sweep-driver/monitor.procs.command
  * @req FR:reactor/sweep-driver/governor.census.list
  * @req FR:reactor/sweep-driver/usage.block.count
  */
@@ -238,20 +240,23 @@ function SessionsSection({ driver, usage, meter }: { driver: Driver; usage: Usag
   const live = newestFirst(driver.runs.filter(isActive));
   const keys = new Set(live.map((r) => r.key));
   const others = (usage?.ok ? usage.sessionList : undefined)?.filter((p) => !(p.reactor && p.run && keys.has(p.run))) ?? [];
-  const cols = [S.sessColSession, S.sessColKind, S.sessColBy, S.sessColAge, S.procColCpu, S.procColMem, S.sessColStatus, S.sessColStop];
+  const cols = [S.sessColSession, S.sessColFolder, S.sessColKind, S.sessColBy, S.sessColAge, S.procColCpu, S.procColMem, S.sessColStatus, S.sessColStop];
+  // The folder of a run comes from its process in the census. @req FR:reactor/sweep-driver/monitor.procs.folder
+  const folderOf = (key: string) => (usage?.ok ? usage.sessionList : undefined)?.find((p) => p.reactor && p.run === key && p.folder)?.folder;
   const empty = !usage ? S.useLoading : !usage.ok ? t('useUnreadable') : S.procNoSessionsFound;
   return (
     <section aria-labelledby="rx-proc-sessions">
       <Lab id="rx-proc-sessions" title={S.procSessions}>{splitText('sessions', usage) && <span>{splitText('sessions', usage)}</span>}{meter && <span>{t('procLimit', { used: meter.used, limit: meter.limit })}</span>}</Lab>
       <div className="rx-card rx-tbl rx-mtbl">
         <table>
-          <thead><tr>{cols.map((h, i) => <th key={h} scope="col" className={i === 4 || i === 5 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
+          <thead><tr>{cols.map((h, i) => <th key={h} scope="col" className={i === 5 || i === 6 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
           <tbody>
-            {live.length === 0 && others.length === 0 && <tr><td colSpan={8} className="rx-note">{empty}</td></tr>}
+            {live.length === 0 && others.length === 0 && <tr><td colSpan={9} className="rx-note">{empty}</td></tr>}
             {live.map((r) => (
               <tr key={r.id}>
                 <th scope="row" title={r.key}>{shortKey(r.key)}</th>
-                <td>{r.kind}</td>
+                <td>{folderOf(r.key) ?? '–'}</td>
+                <td className="rx-cmd">{r.kind}</td>
                 <td><span className="rx-ubadge">{S.procReactor}</span></td>
                 <td>{age(now, r.startedAt)}</td>
                 <td className="rx-num">{cpuText(r.cpu)}</td>
@@ -263,7 +268,8 @@ function SessionsSection({ driver, usage, meter }: { driver: Driver; usage: Usag
             {others.map((p) => (
               <tr key={p.pid}>
                 <th scope="row">{p.label}</th>
-                <td><code className="rx-mono" title={p.command}>{p.command}</code></td>
+                <td>{p.folder ?? '–'}</td>
+                <td className="rx-cmd"><code className="rx-mono" title={p.command}>{p.command}</code></td>
                 <td><By p={p} /></td>
                 <td>–</td>
                 <td className="rx-num">{cpuText(p.cpu)}</td>
@@ -282,6 +288,7 @@ function SessionsSection({ driver, usage, meter }: { driver: Driver; usage: Usag
 /**
  * The dev servers: the split, the Reactor count against its limit, and a row per server, Reactor first.
  * @req FR:reactor/sweep-driver/monitor.procs
+ * @req FR:reactor/sweep-driver/monitor.procs.command
  * @req FR:reactor/sweep-driver/governor.census.list
  */
 function ServersSection({ usage, meter }: { usage: Usage | null; meter?: Meter }) {
@@ -299,7 +306,7 @@ function ServersSection({ usage, meter }: { usage: Usage | null; meter?: Meter }
             {list.map((p) => (
               <tr key={p.pid}>
                 <th scope="row">{p.label}</th>
-                <td><code className="rx-mono" title={p.command}>{p.command}</code></td>
+                <td className="rx-cmd"><code className="rx-mono" title={p.command}>{p.command}</code></td>
                 <td className="rx-num">{memText(p.memMB)}</td>
                 <td className="rx-num">{cpuText(p.cpu)}</td>
                 <td><By p={p} /></td>

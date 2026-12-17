@@ -214,6 +214,8 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.procs.active** (P1): Sessions MUST list only the active agent sessions: each active run of Reactor with its PR, kind, age, figures, status, and Stop, then each session outside Reactor, each with a started-by badge
   - **FR:monitor.procs.once** (P1): Page MUST show a run once: in Sessions while it runs, and in History once it ends
   - **FR:monitor.procs.empty** (P2): Sessions with no row MUST say what the host looks for: the Claude Code processes on this machine, started by Reactor or not
+  - **FR:monitor.procs.folder** (P2): Sessions MUST show the folder name of each session that the host names (`FR:governor.census.folder`), and a dash for a session with no folder
+  - **FR:monitor.procs.command** (P2): Each process table MUST give the command column all the width that the other columns leave, cut the command with an ellipsis only when it does not fit, and show the full command on hover
 - **FR:monitor.queued** (P1): Page MUST list each queued AI request and saved comment with its PR (repo, number, and title), its kind, and its age, so no request waits unseen
   - **FR:monitor.queued.card** (P2): Flyout MUST show a summary of the PR from the board row with no network read: title, author, state, reason, group, and last update
   - **FR:monitor.queued.detail** (P1): A request row MUST open its details flyout: the full text of a comment, or the command a request runs and why
