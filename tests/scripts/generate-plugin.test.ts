@@ -570,7 +570,8 @@ describe('ai-plugins listing', () => {
   // @req FR:ai-plugin/plugin.listing.readme
   it('writes catalyst/README.md with the name and version', () => {
     expect(readme()).toContain('Catalyst');
-    expect(readme()).toContain(meta.version);
+    expect(readme()).toContain(`Version ${meta.version}.`);
+    expect(readme()).not.toMatch(/no version|latest release/i);
   });
 
   // @req FR:ai-plugin/plugin.listing.readme.agent-plugins
@@ -580,10 +581,8 @@ describe('ai-plugins listing', () => {
   });
 
   // @req FR:ai-plugin/plugin.listing.readme.claude
-  it('gives Claude Code install steps and says the listing has no version', () => {
+  it('gives Claude Code install steps', () => {
     expect(readme()).toContain(`claude plugin install ${PLUGIN_NAME}@xerilium`);
-    expect(readme()).toMatch(/no version/i);
-    expect(readme()).toContain(PACKAGE_JSON.name);
   });
 });
 
