@@ -1,6 +1,6 @@
 /**
  * Turning Auto-run on: the check first, then the switch. A failed check keeps the switch off and opens a sheet that lists each check with its fix.
- * Settings sets it up inline instead, with the same checks.
+ * Settings turns it on with one button and says the first failed check in one line, with the same check.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, CheckmarkCircle16Regular, Circle16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle16Regular, Folder16Regular, Play16Regular } from './genesis';
@@ -58,6 +58,20 @@ export function useAutoRun(host: QueueHost, turn: (on: boolean) => Promise<void>
     setup: async () => { try { if (await check()) setOpen(true); } catch { /* the sheet keeps the last result */ } },
     sheet: open && result ? <PreflightSheet host={host} result={result} busy={busy} onRecheck={() => void recheck()} onEnable={() => void enable()} onClose={() => setOpen(false)} /> : null,
   };
+}
+
+/**
+ * The first required check that failed, with its fix, in one line: what Settings says when Turn on cannot turn Auto-run on.
+ * @req FR:reactor/sweep-driver/settings.card.on
+ * @req FR:reactor/sweep-driver/preflight.page.where
+ */
+export function firstFix(p: Preflight): string {
+  const c = p.checks.find((x) => !x.ok && !x.optional);
+  if (!c) return S.pfBlockedShort;
+  const w = WORDS[c.id];
+  const what = c.id === 'limits' && c.reason ? `${S[w.fail]} ${c.reason}` : S[w.fail];
+  const fix = ({ claude: S.sFixClaude, auth: S.sFixAuth, limits: S.sFixLimits, manager: '' } as const)[c.id];
+  return fix ? `${what} ${fix}` : what;
 }
 
 /** One check: a state icon and its words, then a fix hint when it did not pass. */
@@ -157,9 +171,10 @@ function PreflightSheet({ host, result, busy, onRecheck, onEnable, onClose }: { 
 }
 
 /**
- * The inline setup of Settings: the Sweep Manager step first, then the other checks, then Start auto-run once every required check passes.
- * A host with no check starts at once on Start auto-run.
- * @req FR:reactor/sweep-driver/settings.card.setup
+ * The inline setup of the gauge popover: the Sweep Manager step first, then the other checks, then Start auto-run once every required check passes.
+ * A host with no check starts at once on Start auto-run. Settings turns Auto-run on with one button instead.
+ * @req FR:reactor/sweep-driver/gauge.popover.setup
+ * @req FR:reactor/sweep-driver/preflight.page.manager
  * @req FR:reactor/sweep-driver/preflight.page.where
  */
 export function AutoSetup({ host, onStart, onCancel }: { host: QueueHost; onStart: () => Promise<void>; onCancel: () => void }) {

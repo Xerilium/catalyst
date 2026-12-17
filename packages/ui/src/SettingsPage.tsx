@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { CatalystView, PolicyView, QueueHost } from './host';
 import type { Driver } from './driver';
-import { CatalystCard, CommandsCard, EnableAutopilotItem, useAutopilot, type AutopilotHandle } from './AgentSettings';
+import { CatalystHealth, CommandsBlock, Fold, commandsSummary, plainRepos, useAutopilot } from './AgentSettings';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
@@ -117,7 +117,7 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
       say({ text, undo: () => { host.policy!(restore(before)).then((v) => { setView(v); say({ text: S.sToastUndone }); }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); } });
     } catch (e) { setError(t('sSaveFailed', { message: e instanceof Error ? e.message : String(e) })); }
   };
-  // Autopilot per repo, for the repo rows and the Commands block. @req FR:reactor/board-page/settings.repos.autopilot
+  // Autopilot per repo, for the Catalyst repo health block. @req FR:reactor/board-page/settings.health.autopilot
   const cmdRepos = view ? commandRepos(view.values, known) : [];
   const { handle: ap, dialog: apDialog } = useAutopilot(host, [...read.map((r) => r.repo), ...cmdRepos], { done: (text) => say({ text }), fail: (text) => { setError(text); } });
   /** @req FR:reactor/board-page/settings.appearance */
@@ -164,7 +164,7 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
             <div className="rx-card">
               {blocks.length === 0 && <p className="rx-note rx-srow">{S.sNoCollections}</p>}
               {blocks.map((b) => (
-                <Collection key={b.name} block={b} blocks={blocks} view={view} host={host} save={save} word={word} show={show} filtering={filtering} names={names} ap={ap}
+                <Collection key={b.name} block={b} blocks={blocks} view={view} host={host} save={save} word={word} show={show} filtering={filtering} names={names}
                   open={opened.includes(b.name)} onOpen={() => toggleOpen(b.name)} editing={rename === b.name ? 1 : 0} onEdited={() => setRename(null)} />
               ))}
             </div>
@@ -177,11 +177,14 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
                 </div>
               </>
             )}
+            {/* Catalyst repo health and Non-Catalyst repos are folds of the Sweep card, not sections. @req FR:reactor/board-page/settings.order */}
             <Label>{S.sSweep}</Label>
-            <SweepCard host={host} driver={driver} values={view.values} save={save} />
-            {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard host={host} cat={cat} loading={!catDone} names={names} icons={icons} groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} /></>}
-            {/* Right after Catalyst, so "non-Catalyst" reads in context; it needs the Catalyst answer to know which repos it lists. @req FR:reactor/board-page/settings.order */}
-            {host.catalyst && <><Label>{S.sNonCatalyst}</Label><CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={cmdRepos} file={view.file} ap={ap} /></>}
+            <SweepCard host={host} driver={driver} values={view.values} save={save}>
+              {host.catalyst && <CatalystHealth host={host} cat={cat} loading={!catDone} names={names} icons={icons} plain={plainRepos(cat, cmdRepos)} ap={ap} apRepos={[...read.map((r) => r.repo), ...cmdRepos]}
+                groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} />}
+              {/* After the health block, so "non-Catalyst" reads in context; it needs the Catalyst answer to know which repos it lists. */}
+              {host.catalyst && <Fold id="commands" label={S.sNonCatalyst} show={S.sCommandsShow} hide={S.sCommandsHide} summary={commandsSummary(cat, plainRepos(cat, cmdRepos).length)} testid="commands-summary"><CommandsBlock host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={cmdRepos} file={view.file} /></Fold>}
+            </SweepCard>
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
             {apDialog}
@@ -327,7 +330,7 @@ const displayName = (repo: string, names: Record<string, string>) => names[repo.
  * @req FR:reactor/board-page/settings.repos.order
  * @req FR:reactor/board-page/settings.edit
  */
-function Collection({ block, blocks, view, host, save, word, show, filtering, names, open, onOpen, editing, onEdited, ap }: { block: CollectionBlock; blocks: CollectionBlock[]; view: PolicyView; host: SettingsHost; save: Save; word: string; show: Show; filtering: boolean; names: Record<string, string>; open: boolean; onOpen: () => void; editing: number; onEdited: () => void; ap?: AutopilotHandle }) {
+function Collection({ block, blocks, view, host, save, word, show, filtering, names, open, onOpen, editing, onEdited }: { block: CollectionBlock; blocks: CollectionBlock[]; view: PolicyView; host: SettingsHost; save: Save; word: string; show: Show; filtering: boolean; names: Record<string, string>; open: boolean; onOpen: () => void; editing: number; onEdited: () => void }) {
   const [nameKey, setNameKey] = useState(0);
   const [iconKey, setIconKey] = useState(0);
   const [rules, setRules] = useState(false);
@@ -389,7 +392,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
       {rules && expanded && <Includes block={block} values={v} save={save} host={host} onClose={() => setRules(false)} />}
       {expanded && (
         <div className="rx-kids">
-          {shown.map((l) => <RepoRow key={l.repo} line={l} values={v} names={names} save={save} host={host} from={block.name} others={others} ap={ap} />)}
+          {shown.map((l) => <RepoRow key={l.repo} line={l} values={v} names={names} save={save} host={host} from={block.name} others={others} />)}
           {shown.length === 0 && <p className="rx-hint rx-srow">{block.sources.length ? S.sNoRepos : S.sIncludesEmpty}</p>}
         </div>
       )}
@@ -435,20 +438,19 @@ function Includes({ block, values, save, host, onClose }: { block: CollectionBlo
 }
 
 /**
- * One repo: icon, editable name, `owner/repo`, open count, Include, and a menu, each in its own column. A repo without the Autopilot label shows a quiet info icon.
+ * One repo: icon, editable name, `owner/repo`, open count, Include, and a menu, each in its own column. Autopilot lives in the Catalyst repo health block, not here.
  * @req FR:reactor/board-page/settings.repos
  * @req FR:reactor/board-page/settings.repos.columns
  * @req FR:reactor/board-page/settings.repos.name
  * @req FR:reactor/board-page/settings.repos.include
- * @req FR:reactor/board-page/settings.repos.autopilot
- * @req FR:reactor/board-page/settings.autopilot.enable
+ * @req FR:reactor/board-page/settings.health.autopilot
  * @req FR:reactor/board-page/settings.repos.count
  * @req FR:reactor/board-page/settings.repos.remove
  * @req FR:reactor/board-page/settings.repos.remove.owner
  * @req FR:reactor/board-page/settings.structure.move
  * @req FR:reactor/board-page/settings.menus
  */
-function RepoRow({ line: l, values, names, save, host, from, others, ap }: { line: RepoLine; values: Values; names: Record<string, string>; save: Save; host: SettingsHost; from: string; others: CollectionBlock[]; ap?: AutopilotHandle }) {
+function RepoRow({ line: l, values, names, save, host, from, others }: { line: RepoLine; values: Values; names: Record<string, string>; save: Save; host: SettingsHost; from: string; others: CollectionBlock[] }) {
   const [nameKey, setNameKey] = useState(0);
   const [iconKey, setIconKey] = useState(0);
   const name = displayName(l.repo, names);
@@ -459,7 +461,6 @@ function RepoRow({ line: l, values, names, save, host, from, others, ap }: { lin
       <div className="rx-c1">
         <Editable value={name} allowEmpty label={t('sRepoName', { repo: l.repo })} buttonLabel={t('sRepoRename', { repo: l.repo })} startKey={nameKey}
           onCommit={(to) => void save(setName(values, l.repo, to || null), to ? t('sToastName', { repo: baseName(l.repo), name: to }) : t('sToastNameAuto', { repo: baseName(l.repo) }))} />
-        {ap?.off(l.repo) && <InfoLabel className="rx-apoff" info={S.autopilotOff} />}
       </div>
       <span className="rx-m rx-c2" title={l.repo}>{l.repo}</span>
       <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}</span>
@@ -481,7 +482,6 @@ function RepoRow({ line: l, values, names, save, host, from, others, ap }: { lin
                 </MenuList>
               </MenuPopover>
             </Menu>
-            <EnableAutopilotItem repo={l.repo} ap={ap} />
             <MenuItem icon={<Open16Regular />} onClick={() => host.open(`https://github.com/${l.repo}`, { external: true })}>{S.sOpenOnGitHub}</MenuItem>
             <MenuDivider />
             <MenuItem icon={<Delete16Regular />} disabled={!l.byHand} onClick={() => { const patch = removeRepo(values, l.repo); if (patch) void save(patch, t('sToastRemoveRepo', { repo: name })); }}>{l.byHand ? S.sRemove : S.sRemoveAccount}</MenuItem>

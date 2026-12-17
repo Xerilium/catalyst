@@ -4,7 +4,7 @@
    @req FR:reactor/board-page/settings.@view.single */
 .rx-set { container: set / inline-size; height: 100%; overflow-y: auto; box-sizing: border-box; padding: var(--gen-space-xl) var(--gen-space-xl) 64px; background: var(--gen-color-surface-2); color: var(--gen-color-text-primary); }
 /* One indent for every nested block: the left edge of the text or icon after a parent's chevron (row padding, the 24px chevron, one gap). @req FR:reactor/board-page/settings.nest */
-.rx-sc { max-width: 680px; margin-inline: auto; --rx-indent: calc(var(--gen-space-m) + 24px + var(--gen-space-s)); }
+.rx-sc { max-width: 680px; margin-inline: auto; --rx-indent: calc(var(--gen-space-m) + 24px + var(--gen-space-s)); --rx-step: calc(24px + var(--gen-space-s)); }
 .rx-st { margin: 0; font-family: var(--gen-type-title3-family, var(--gen-type-family)); font-size: var(--gen-type-title3-size, 20px); line-height: var(--gen-type-title3-line-height, 28px); font-weight: var(--gen-type-weight-semibold); }
 .rx-saved { color: var(--gen-color-text-secondary); }
 .rx-serr { margin-top: var(--gen-space-m); }
@@ -211,7 +211,7 @@
 /* The Catalyst versions: a behind repo reads as a quiet warning. @req FR:reactor/board-page/settings.catalyst */
 .rx-vbehind { color: var(--gen-color-status-warning-fg); font-size: var(--gen-type-caption1-size); }
 /* A repo row: its icon, name, version in mono, and the status in body text with a tone icon. */
-.rx-cati { display: inline-grid; place-items: center; width: 28px; flex: none; font-size: 16px; color: var(--gen-color-text-secondary); }
+.rx-cati { display: inline-grid; place-items: center; width: 24px; flex: none; font-size: 16px; color: var(--gen-color-text-secondary); }
 .rx-vst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); min-width: 8.5rem; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-vst[data-tone=ok] svg { color: var(--gen-color-status-success-fg); }
 .rx-vst[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
@@ -223,7 +223,7 @@
 .rx-catg { min-height: 32px; font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-kids > .rx-catg::before { display: none; }
 /* A note under a repo row (progress, the PR, a leftover branch, or a failure), on the left edge of the repo name. */
-.rx-catn { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-s) calc(var(--rx-indent) + 28px + var(--gen-space-s)); }
+.rx-catn { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-s) calc(var(--rx-indent) + 24px + var(--gen-space-s)); }
 /* Progress: the text on its own line, which never wraps, and a full-width bar under it. @req FR:reactor/board-page/settings.pr */
 .rx-prun { display: flex; flex-direction: column; align-items: stretch; gap: var(--gen-space-xs); }
 .rx-progt { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -292,3 +292,48 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-infom { all: unset; display: inline; cursor: pointer; white-space: nowrap; color: var(--gen-color-brand-60, var(--gen-color-brand-50)); }
 .rx-infom:hover { text-decoration: underline; }
 .rx-infom:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; border-radius: 2px; }
+
+/* The Sweep card. @req FR:reactor/sweep-driver/settings.card */
+/* The runner: laid out like the Account. Its dot stays neutral until a test passes. @req FR:reactor/sweep-driver/settings.card.verify */
+.rx-runner .rx-mst { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-runner .rx-mst[data-status=running]:not([data-proven]) i { background: var(--gen-color-text-secondary); }
+.rx-runner .rx-aact { align-items: center; }
+/* The health line sits in the text column of the runner, as part of it, with no hairline. */
+.rx-srow.rx-vline { min-height: 0; padding: 0 var(--gen-space-l) var(--gen-space-m) calc(var(--gen-space-l) + 40px + var(--gen-space-m)); margin-top: calc(var(--gen-space-s) * -1); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
+.rx-acrow + .rx-srow.rx-vline::before, .rx-autow + .rx-srow.rx-vline::before { display: none; }
+.rx-vic { display: inline-flex; flex: none; color: var(--gen-color-status-warning-fg); }
+.rx-vline[data-health=ok] .rx-vic { color: var(--gen-color-status-success-fg); }
+.rx-vline[data-health=fail] .rx-vic, .rx-vline[data-health=fail] .rx-vtext { color: var(--gen-color-status-error-fg); }
+.rx-vline[data-health=busy] .rx-vic { color: var(--gen-color-text-secondary); }
+.rx-vnone { min-height: 0; margin: 0; padding: 0 var(--gen-space-l) var(--gen-space-m) calc(var(--gen-space-l) + 40px + var(--gen-space-m)); }
+.rx-vnone::before { display: none; }
+.rx-spin { animation: rx-spin 1s linear infinite; }
+@keyframes rx-spin { to { transform: rotate(360deg); } }
+.rx-autow { padding-inline-start: calc(var(--gen-space-l) + 40px + var(--gen-space-m) - var(--gen-space-m)); }
+.rx-autow > .rx-srow { min-height: 0; padding-block: 0 var(--gen-space-xs); }
+.rx-autow > .rx-srow::before { display: none; }
+/* A fold of the Sweep card: a hairline above each fold row, and a summary that never wraps. @req FR:reactor/sweep-driver/settings.card.fold */
+.rx-sfold > .rx-fold::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
+.rx-fsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
+.rx-mname { display: flex; align-items: baseline; gap: var(--gen-space-s); min-width: 0; }
+.rx-mname .rx-wn { font-size: var(--gen-type-body1-size); }
+/* The Catalyst repo health: each level steps in by the shared nest token, so a repo row starts at the left edge of its collection name. @req FR:reactor/board-page/settings.nest.group */
+.rx-health > .rx-srow, .rx-health .rx-catf { padding-inline-start: var(--rx-indent); }
+.rx-health .rx-catg { padding-inline-start: calc(var(--rx-indent) + var(--rx-step)); }
+.rx-health .rx-catr { padding-inline-start: calc(var(--rx-indent) + 2 * var(--rx-step)); }
+.rx-health .rx-catn { padding-inline-start: calc(var(--rx-indent) + 3 * var(--rx-step)); }
+.rx-health .rx-catset + .rx-catset { border-top: 0; }
+.rx-health .rx-catset + .rx-catset > .rx-catf::before, .rx-health > .rx-srow + .rx-catset > .rx-catf::before { content: ''; position: absolute; inset-inline: var(--rx-indent) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
+.rx-health .rx-catg::before, .rx-health .rx-catg + .rx-catr::before { display: none; }
+.rx-health .rx-catr::before { inset-inline-start: calc(var(--rx-indent) + 2 * var(--rx-step)); }
+/* While it reads, placeholder rows hold the size the block had with its rows. @req FR:reactor/board-page/settings.health.size */
+.rx-hskel { display: block; }
+.rx-srow.rx-hsk { padding-inline-start: var(--rx-indent); }
+.rx-srow.rx-hsk[data-level='2'] { padding-inline-start: calc(var(--rx-indent) + 2 * var(--rx-step)); }
+.rx-hsk::before { display: none; }
+.rx-hski { flex: none; }
+.rx-hskt { flex: none; }
+/* The package manager pick of an install or an upgrade. @req FR:reactor/board-page/settings.health.install.pm */
+.rx-pmr { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs) var(--gen-space-l); }
+.rx-lblh0 { margin: 0; min-height: var(--gen-type-caption1-line-height); }
+@container set (max-width: 560px) { .rx-sc { --rx-step: var(--gen-space-m); } }

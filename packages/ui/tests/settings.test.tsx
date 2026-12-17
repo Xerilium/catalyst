@@ -56,14 +56,16 @@ describe('the page', () => {
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
     expect(screen.queryByText(FILE)).toBeNull();
     expect(document.body).not.toHaveTextContent(/policy file|reactor\.json/i);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep and Auto-run']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep']);
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.order */
-  it('orders the sections Account, Appearance, Collections, Sweep, Catalyst, Non-Catalyst repos, and Logs', async () => {
+  it('orders the sections Account, Appearance, Collections, Sweep, and Logs, with Catalyst repo health and Non-Catalyst repos as folds of Sweep', async () => {
     await show(rig(START, { catalyst: async () => ({ current: '1.0.0', repos: {} }), openLog: async () => undefined }));
-    await screen.findByRole('heading', { level: 3, name: 'Catalyst' });
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep and Auto-run', 'Catalyst', 'Non-Catalyst repos', 'Logs']);
+    await screen.findByRole('heading', { level: 3, name: 'Logs' });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep', 'Logs']);
+    const sweep = screen.getByRole('region', { name: 'Sweep' });
+    expect([...sweep.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(['Limits', 'Catalyst repo health', 'Non-Catalyst repos']);
   });
   /**
    * @req FR:reactor/board-page/settings.structure.collapse

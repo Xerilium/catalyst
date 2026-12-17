@@ -197,7 +197,7 @@ describe('settings log', () => {
   it('shows no Log row when the host has no log', async () => {
     const { openLog: _o, revealLog: _r, ...bare } = view();
     render(<SettingsView host={bare} onDone={() => undefined} />);
-    await screen.findByRole('heading', { name: 'Sweep and Auto-run' });
+    await screen.findByRole('heading', { name: 'Sweep' });
     expect(screen.queryByText('Open log')).toBeNull();
   });
 });
