@@ -568,4 +568,54 @@ describe('StatePersistence', () => {
       expect(deleted).toBe(0);
     });
   });
+  describe('reserveRunId()', () => {
+    /**
+     * @req FR:playbook-definition/types.state.interface
+     */
+    it('should hand out distinct run IDs to concurrent callers in the same millisecond', async () => {
+      const now = new Date(2026, 11, 17, 9, 52, 59, 69);
+      const ids = await Promise.all(
+        Array.from({ length: 20 }, () => persistence.reserveRunId(now))
+      );
+
+      expect(new Set(ids).size).toBe(20);
+      for (const id of ids) {
+        expect(id).toMatch(/^\d{8}-\d{6}-\d{3}$/);
+      }
+      // First caller gets the exact timestamp; later callers move forward from it
+      expect(ids).toContain('20261217-095259-069');
+    });
+
+    /**
+     * @req FR:playbook-definition/types.state.interface
+     */
+    it('should keep the date part valid when the millisecond bump rolls past 999', async () => {
+      const now = new Date(2026, 11, 31, 23, 59, 59, 999);
+      const first = await persistence.reserveRunId(now);
+      const second = await persistence.reserveRunId(now);
+
+      expect(first).toBe('20261231-235959-999');
+      expect(second).toBe('20270101-000000-000');
+    });
+
+    /**
+     * @req FR:playbook-definition/types.state.interface
+     */
+    it('should let a released run ID be reserved again', async () => {
+      const now = new Date(2026, 11, 17, 9, 52, 59, 69);
+      const first = await persistence.reserveRunId(now);
+      await persistence.releaseRunId(first);
+
+      expect(await persistence.reserveRunId(now)).toBe(first);
+    });
+
+    /**
+     * @req FR:playbook-definition/persistence.active-runs
+     */
+    it('should not list reservations as active runs', async () => {
+      await persistence.reserveRunId(new Date(2026, 11, 17, 9, 52, 59, 69));
+
+      expect(await persistence.listActiveRuns()).toEqual([]);
+    });
+  });
 });
