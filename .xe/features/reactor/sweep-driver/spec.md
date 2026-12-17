@@ -320,7 +320,7 @@ Project Maintainer needs proof that a run starts and ends well on this machine s
 - **FR:verify.@http** (P1): `POST /api/driver/verify` runs the AI test and answers its result (`FR:$verification`)
 - **FR:verify.same** (P1): Host MUST run the test through the executor, the backends, the deny list, the hook, and the clean environment of a real run, in an empty folder with no repo, with one short prompt, one turn, and a limit of 90 seconds
   - **FR:verify.pass** (P1): Host MUST pass the test only when the run ends well and the agent answers `OK`
-  - **FR:verify.once** (P2): Host MUST run one test at a time, and a second request MUST get the result of the first
+  - **FR:verify.once** (P2): Host MUST run one test at a time and give a second request the result of the first
 - **FR:verify.persist** (P2): Host MUST keep the last result and the proof in `~/.xe/reactor/verify.json`, and answer the last result as `verify` in the view
 - **FR:verify.proof** (P1): Host MUST hold a proof for 24 hours after the last test that passed or the last real run that ended well
   - **FR:verify.proof.drop** (P1): Host MUST drop the proof on a later run failure that no retry can mend (`FR:breaker.fatal`), on a sign-out, or when the runner changes: the backends or the version of Claude Code

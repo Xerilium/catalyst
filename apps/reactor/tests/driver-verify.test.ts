@@ -199,7 +199,10 @@ describe('AI actions gate', () => {
 
 describe('verify route', () => {
   let host: RunningHost | undefined;
-  /** @req FR:reactor/sweep-driver/verify.@http */
+  /**
+   * @req FR:reactor/sweep-driver/verify.@http
+   * @req FR:reactor/sweep-driver/$verification
+   */
   it('runs the test on POST and refuses GET', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'reactor-vroute-'));
     const values = { 'queue.agent.auto': 'true' };
