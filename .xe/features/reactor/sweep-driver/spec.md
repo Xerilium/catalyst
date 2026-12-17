@@ -107,6 +107,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - `queue.agent.maxServers` — default 2
   - `queue.agent.cpu` — `high/low` percent, default `80/60`
   - `queue.agent.mem` — `high/low` percent, default `85/70`
+  - `queue.driver.nearPercent` — the share of each limit that counts as near, percent, default 80, range 50-99
 - **FR:governor.sessions** (P1): Host MUST start no run while the active sessions equal or exceed the session limit
 - **FR:governor.servers** (P1): Host MUST start no run while the active servers equal or exceed the server limit
 - **FR:governor.hold** (P1): Host MUST hold new runs when CPU or memory rises above its high mark
@@ -123,6 +124,21 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
     - **FR:governor.tree.windows.rate** (P3): Host MUST read the tree on Windows at most every 15 seconds, because each CIM query costs CPU
   - **FR:governor.tree.fail** (P2): Host MUST show a run with no figures, not fail it, when the tree is unreadable
   - **FR:governor.tree.server** (P3): Host MUST count a process in the tree as a server when its command matches `queue.agent.serverPattern`
+- **FR:governor.near** (P1): Host MUST call a metric near when its use reaches `queue.driver.nearPercent` percent of its current limit, and over when it passes the limit, at each sample, so a changed limit moves the near mark
+- **FR:governor.top** (P1): Host MUST find the top 3 consumers of memory and of CPU on the machine from the one process list read of `FR:governor.tree`, while any metric is near or over
+  - **FR:governor.top.group** (P1): Host MUST group the processes by app: Claude Code sessions, Docker, dev servers, the macOS app bundle, else a known program name such as Node.js, PostgreSQL, or Google Chrome, else the program file name
+  - **FR:governor.top.figures** (P1): Host MUST give each group its memory, its CPU as a share of the machine, its process count, and how many of its processes Reactor started: the tree of a run or of the host
+  - **FR:governor.top.private** (P1): Host MUST show only the app name and a short program stem, never the arguments of a command, so no token or path leaves the host
+  - **FR:governor.top.idle** (P2): Host MUST NOT read the process list for the top consumers while every metric is under its near mark
+  - **FR:governor.top.fail** (P2): Host MUST say `Can't read the process list.` when the read fails, and keep the driver going
+  - **FR:governor.top.windows** (P3): Host MUST rank by memory only on Windows, and say so
+- **FR:governor.census** (P2): Host MUST count the dev servers and the Claude Code sessions on the machine, split into those Reactor started and the others
+  - **FR:governor.census.server** (P2): Host MUST count a process as a dev server when its command matches `queue.agent.serverPattern`, or when a Node.js, Python, Ruby, Java, .NET, PHP, Bun, or Deno process listens on a TCP port, from one `lsof` (macOS, Linux) or `netstat` (Windows) read at most every 15 seconds
+  - **FR:governor.census.degrade** (P3): Host MUST count by the pattern alone when the port read fails
+  - **FR:governor.census.limit** (P2): Host MUST NOT count the servers and sessions that Reactor did not start against the limits
+- **FR:governor.cause** (P1): Host MUST answer `cause` in the view while any metric is near or over: the most pressing metric, its use and limit, `near` or `over`, the top consumers, and one text such as `Memory 87%: Google Chrome 3.1 GB, Claude Code sessions 2.4 GB, Docker 1.9 GB.`
+  - **FR:governor.cause.held** (P1): Host MUST name the top consumers in the reason while the governor holds for CPU or memory, such as `Memory 88% is over 85%: Google Chrome 3.1 GB, Docker 1.9 GB.`
+  - **FR:governor.cause.count** (P2): Host MUST name the split for sessions and servers, such as `Servers 2 of 2: 2 by Reactor, 3 other.`
 - **FR:governor.external** (P4): Host MAY list other Claude Code sessions and count their load
   - **FR:governor.external.limit** (P3): Host MUST NOT count those sessions against the session limit
 - **FR:governor.output** (P2): Capacity (@req FR:$capacity) — each metric with `used` and `limit`, and the binding metric
@@ -152,10 +168,12 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
   - **FR:gauge.ring.state** (P1): Page MUST show a dashed ring when off and a pause glyph when paused or held
   - **FR:gauge.ring.glyph** (P2): Page MUST NOT use color alone to show a state
 - **FR:gauge.tip** (P2): Page MUST label the ring with the binding metric and the CPU, such as `Sessions: 2 of 3 · CPU 41%`, and the state when it is not running
+  - **FR:gauge.tip.cause** (P1): Page MUST label the ring with the text of `cause` while a metric is near or over
 - **FR:gauge.popover** (P1): Page MUST open a popover on a click of the ring
   - **FR:gauge.popover.switch** (P1): Popover MUST hold the switch and the run state
   - **FR:gauge.popover.list** (P1): Popover MUST list each active session and server with its PR, kind, short id, age, CPU, memory, and status
   - **FR:gauge.popover.stop** (P1): Popover MUST offer Stop on each run and Pause all
+  - **FR:gauge.popover.usage** (P1): Popover MUST show What's using it (`FR:usage`) after the meters while a metric is near or over
   - **FR:gauge.popover.open** (P2): Popover MUST offer `Open monitoring`
   - **FR:gauge.popover.keys** (P2): Popover MUST close on Escape and return focus to the ring
 - **FR:gauge.toggle** (P1): Page MUST close Monitoring when the ring is clicked while Monitoring shows, the way the Settings gear closes Settings, and MUST open Monitoring and close Settings from their own buttons
@@ -175,19 +193,32 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.table.gaveup** (P1): Page MUST show a run that ran out of retries as `Gave up after {n} tries`, in a warning tone that is not red
   - **FR:monitor.clear** (P1): Page MUST offer Clear failed runs, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
     - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
+- **FR:monitor.usage** (P1): Page MUST show What's using it (`FR:usage`) after the meters while a metric is near or over
 - **FR:monitor.log** (P3): Page MUST list each hold and resume with its time and reason
+
+### FR:usage: See what uses the machine
+
+Project Maintainer needs to see what uses the CPU, the memory, the sessions, and the servers when one is near or over its limit, so that the owner knows what to close.
+
+- **FR:usage.block** (P1): Page MUST show the most pressing metric with `Near` or `Over` in words, then the top 3 consumers of that metric, each with its name, its figure, a bar of its share of the machine, its process count, and `By Reactor` or `Partly by Reactor` when Reactor started all or some of it
+  - **FR:usage.block.count** (P2): Page MUST show the dev servers and the Claude Code sessions, by Reactor and other
+  - **FR:usage.block.hide** (P1): Page MUST hide the block while every metric is under its near mark
+  - **FR:usage.block.fail** (P2): Page MUST show `Can't read the process list.` in place of the list when the host cannot read it
+  - **FR:usage.block.windows** (P3): Page MUST say that Windows shows memory only per process when CPU is the cause on Windows
+- **FR:usage.readonly** (P1): Page MUST NOT offer to stop or end a process from the block
+- **FR:usage.a11y** (P2): Page MUST show the block as a ranked list with a heading, with the bars hidden from assistive technology because the text says the same
 
 ### FR:settings: Set the limits
 
 Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
 
-- **FR:settings.card** (P1): Page MUST show one card titled "Sweep and Auto-run" with the sweep manager rows first (when the host has a manager), then the Auto-run switch, then the limits: max sessions, max servers, CPU limit, memory limit, max retries, and pause after failures
+- **FR:settings.card** (P1): Page MUST show one card titled "Sweep and Auto-run" with the sweep manager rows first (when the host has a manager), then the Auto-run switch, then the limits: max sessions, max servers, CPU limit, memory limit, near mark, max retries, and pause after failures
   - **FR:settings.card.merge** (P1): Page MUST NOT show the sweep manager and Auto-run as two sections, and MUST show no title twice
   - **FR:settings.card.fold** (P2): Page MUST fold the limits behind a toggle that shows a one-line summary while folded, and MUST show the open limits nested like the repos of a collection: indented, on the same tinted background
   - **FR:settings.card.slider** (P1): Page MUST show each limit as a slider with a value readout, add a Custom field to sessions and servers for the higher values up to 16, and show each helper as an info icon with a tooltip, never as text beside the control
   > - @req FR:reactor/board-page/settings.@view
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
-  - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, retries 0-5, pause after failures 1-10, by the range of each slider
+  - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, near mark 50-99, retries 0-5, pause after failures 1-10, by the range of each slider
 
 ### FR:why: See why auto-run does not run, and fix it
 
@@ -260,9 +291,21 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `hold` (string, optional) — While held: `load`, `lock`, or `stop`
   - `trip` (object, optional) — While the driver stopped itself: `failures` (number), `error` (string, optional), `at` (ISO 8601)
   - `capacity` (@req FR:$capacity)
+  - `cause` (@req FR:$cause, optional) — While a metric is near or over
 - **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
   - `meters` (Meter[]) — `kind` (`sessions`, `servers`, `cpu`, or `mem`), `used` (number), `limit` (number)
   - `binding` (string) — The `kind` with the highest used over limit
+- **FR:$cause** (P1): **`Cause`** — What pushes the most pressing metric.
+  - `kind` (string) — `sessions`, `servers`, `cpu`, or `mem`
+  - `used` (number), `limit` (number)
+  - `level` (string) — `near` or `over`
+  - `text` (string) — The metric and its top consumers in words
+  - `usage` (@req FR:$usage)
+- **FR:$usage** (P1): **`Usage`** — What uses the machine.
+  - `ok` (boolean) — False when the process list cannot be read
+  - `memOnly` (boolean, optional) — True on Windows
+  - `mem` (Consumer[]), `cpu` (Consumer[]) — The top 3 of each: `label`, `stem` (optional), `procs`, `reactor` (processes Reactor started), `memMB`, `memPct`, `cpu` (optional, percent of the machine)
+  - `servers`, `sessions` — `reactor` and `other` counts
 - **FR:$run** (P1): **`Run`** — One session or server Reactor started.
   - `id` (string) — Unique
   - `key` (string) — `owner/repo#n`
