@@ -56,7 +56,7 @@ describe('the page', () => {
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
     expect(screen.queryByText(FILE)).toBeNull();
     expect(document.body).not.toHaveTextContent(/policy file|reactor\.json/i);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Collections', 'Appearance', 'Automation', 'Agent commands']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Collections', 'Appearance', 'Automation', 'Commands for other repos']);
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /**
@@ -568,21 +568,24 @@ describe('appearance', () => {
    * @req FR:reactor/board-page/settings.layout
    * @req FR:reactor/board-page/settings.layout.keep
    */
-  it('offers Board groups as Layered or Flat under a Board section, in the same segmented control as Theme, with the hint, and reports the pick', async () => {
+  it('offers Groups as Layered or Flat under a Board section, in the same segmented control as Theme, with the hint in an info tip, and reports the pick', async () => {
     const user = userEvent.setup();
     const onLayout = vi.fn();
     const r = rig();
     render(<SettingsView host={r.h} onDone={done} layout="layered" onLayout={onLayout} />);
     await screen.findByRole('heading', { level: 2, name: 'Settings' });
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toContain('Board');
-    const group = await screen.findByRole('group', { name: 'Board groups' });
+    const group = await screen.findByRole('group', { name: 'Groups' });
     const theme = screen.getByRole('group', { name: 'Theme' });
     expect(group.className).toBe(theme.className);
     expect(group.parentElement!.className).toBe(theme.parentElement!.className);
     expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Layered', 'Flat']);
     expect(within(group).getByRole('button', { name: 'Layered' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Layered nests sub-groups under their parent. Flat lists every group on one level.')).toBeInTheDocument();
-    expect(screen.queryByText('Group layout')).toBeNull();
+    expect(screen.queryByText(/Layered: sub-groups sit under/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /information/i }));
+    expect(await screen.findByText('Layered: sub-groups sit under their parent. Flat: every group is on one level.')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText('Board groups')).toBeNull();
     await user.click(within(group).getByRole('button', { name: 'Flat' }));
     expect(onLayout).toHaveBeenCalledWith('flat');
   });

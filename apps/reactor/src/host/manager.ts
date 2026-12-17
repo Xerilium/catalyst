@@ -1,6 +1,6 @@
 /**
  * The Sweep Manager: whether one runs, where it works, and the one place that starts it.
- * Reactor starts it only on the owner's confirmed click, never by itself.
+ * Reactor starts it when the owner asks in Settings.
  */
 import { spawn as nodeSpawn, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +13,8 @@ import { reactorPath } from './userdir';
 
 export const MANAGER_KEYS = { folder: 'queue.agent.manager.repo', session: 'queue.agent.manager.session', workers: 'queue.agent.maxWorkers' } as const;
 export const DEFAULT_WORKERS = 3;
+/** The most the governor takes. */
+export const MAX_WORKERS = 16;
 const RUNNING_MS = 2 * 60_000;
 const IDLE_MS = 24 * 3_600_000;
 const CACHE_MS = 30_000;
@@ -24,6 +26,8 @@ export interface ManagerView {
   status: ManagerStatus;
   /** The session that answers as the manager. */
   session?: string;
+  /** The name of that session. */
+  sessionName?: string;
   /** The session the owner pinned. */
   pinned?: string;
   /** The working folder in use: the setting, else the default. */
@@ -35,7 +39,7 @@ export interface ManagerApi {
   get(): Promise<ManagerView>;
   /** Starts the manager. The page asks the owner first. */
   start(): Promise<ManagerView>;
-  /** Shows the folder in the file manager, or throws when the first start has not made it. */
+  /** Opens the folder in the file manager, and makes it first when it is missing. */
   reveal(): void;
 }
 
@@ -131,12 +135,12 @@ export function createManager({ values, save, sessions = () => readSessions(), r
     const fresh0 = !hit && !!pinned && started?.id === pinned && now() - started.at < RUNNING_MS;
     const status: ManagerStatus = fresh0 ? 'running' : !hit || age > IDLE_MS ? 'not-found' : age <= RUNNING_MS ? 'running' : 'idle';
     const n = Number(v[MANAGER_KEYS.workers]);
-    return { status, ...(hit && status !== 'not-found' ? { session: hit.id } : fresh0 ? { session: pinned } : {}), ...(pinned ? { pinned } : {}), folder: folderOf(v), defaultFolder, maxWorkers: Number.isInteger(n) && n >= 1 && n <= 10 ? n : DEFAULT_WORKERS };
+    return { status, ...(hit && status !== 'not-found' ? { session: hit.id, sessionName: hit.name } : fresh0 ? { session: pinned, sessionName: 'Sweep Manager' } : {}), ...(pinned ? { pinned } : {}), folder: folderOf(v), defaultFolder, maxWorkers: Number.isInteger(n) && n >= 1 && n <= MAX_WORKERS ? n : DEFAULT_WORKERS };
   };
   return {
     get: async () => view(),
     async start() {
-      if (view(true).status !== 'not-found') throw new ActionError(409, 'A Sweep Manager is already running. Reactor starts none beside it.');
+      if (view(true).status !== 'not-found') throw new ActionError(409, 'A sweep manager is already running. Reactor starts none beside it.');
       const folder = folderOf(values());
       try {
         // The folder and the agent definition are made on the first start, and a file already there stays. @req FR:reactor/app/host.manager.template
@@ -153,7 +157,7 @@ export function createManager({ values, save, sessions = () => readSessions(), r
     },
     reveal() {
       const f = folderOf(values());
-      if (!existsSync(f)) throw new ActionError(404, 'The folder is made when the Sweep Manager starts for the first time.');
+      try { mkdirSync(f, { recursive: true }); } catch (e) { throw new ActionError(500, `Reactor could not make ${f}: ${e instanceof Error ? e.message : String(e)}`); }
       open(f);
     },
   };

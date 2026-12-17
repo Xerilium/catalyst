@@ -83,12 +83,15 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.catalyst.cache** (P3): Host MUST keep each repo's answer for 10 minutes and read at most 4 repos at once
   - **FR:host.catalyst.private** (P1): Host MUST read only; no token or file body leaves the host
 - **FR:host.manager** (P2): Host MUST report the Sweep Manager over `GET /api/manager` and start it over `POST /api/manager/start`
-  - **FR:host.manager.discover** (P2): Host MUST find a manager as a Claude Code session whose name says Sweep Manager, `running` when it changed in the last 2 minutes and `idle` when it changed in the last 24 hours, and keep the answer 30 seconds; a pinned session id wins; no hardcoded path
-  - **FR:host.manager.folder** (P2): Host MUST default the working folder to `.xe/reactor/sweep-manager` in the user's home folder, let the setting `queue.agent.manager.repo` change it, and create the folder only when the owner starts the manager
+  - **FR:host.manager.discover** (P2): Host MUST find a manager as a Claude Code session whose name says Sweep Manager, `running` when it changed in the last 2 minutes and `idle` when it changed in the last 24 hours, and keep the answer 30 seconds; a pinned session id wins; no hardcoded path; the answer MUST carry the session name
+  - **FR:host.manager.folder** (P2): Host MUST default the working folder to `.xe/reactor/sweep-manager` in the user's home folder, let the setting `queue.agent.manager.repo` change it, and create the folder when the owner starts the manager or opens it
   - **FR:host.manager.start** (P1): Host MUST start the manager only on a start request the owner confirmed in the page, through the agent runner, and pin the new session id in `queue.agent.manager.session`
     - The runner is the only code that starts a process, and a test replaces it
   - **FR:host.manager.template** (P3): Host MUST write the manager agent definition from bundled data into the folder on the first start, and keep a file that is already there
-  - **FR:host.manager.workers** (P3): Host MUST keep `queue.agent.maxWorkers` as the most workers at once, 3 by default
+  - **FR:host.manager.workers** (P3): Host MUST keep `queue.agent.maxWorkers` as the most sessions at once, a whole number from 1 to 16, 3 by default; the capacity governor stays the real limit
+- **FR:host.commands** (P2): Host MUST list the commands and skills the owner has over `GET /api/commands`, read from `.claude/commands` and `.claude/skills` in the user's home folder (or `CLAUDE_CONFIG_DIR`) and the skills of installed plugins, by folder and file names only, and MUST NOT read a file body
+- **FR:host.install** (P2): Host MUST install Catalyst in a repo over `POST /api/catalyst/install` with no AI: it creates a branch, one commit with `.xe/config/catalyst.json`, a `.gitignore` line, and the Catalyst plugin entry in `.claude/settings.json` (keeping what is there), opens a pull request titled `chore: install Catalyst`, and answers its number and link
+  - **FR:host.install.safe** (P1): Host MUST refuse a repo that already has `.xe/config/catalyst.json`, and MUST send nothing to GitHub in a test
 
 ### FR:native: Feel like a native app
 

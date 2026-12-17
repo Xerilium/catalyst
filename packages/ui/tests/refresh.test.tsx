@@ -177,6 +177,9 @@ describe('settings log', () => {
     const h = view();
     render(<SettingsView host={h} onDone={() => undefined} />);
     await screen.findByText('Reads, rate limits, and actions the app took. It holds no token.');
+    // The section title is not repeated as the row label. @req FR:reactor/board-page/settings.log
+    expect(screen.getAllByText(/^Log$/)).toHaveLength(1);
+    expect(screen.getByText('Reactor log')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Log' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Open log' }));
     expect(h.openLog).toHaveBeenCalledOnce();
@@ -187,7 +190,7 @@ describe('settings log', () => {
   it('shows no Log row when the host has no log', async () => {
     const { openLog: _o, revealLog: _r, ...bare } = view();
     render(<SettingsView host={bare} onDone={() => undefined} />);
-    await screen.findByText('Agent commands');
+    await screen.findByText('Commands for other repos');
     expect(screen.queryByText('Open log')).toBeNull();
   });
 });

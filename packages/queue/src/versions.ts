@@ -48,5 +48,9 @@ export function installedVersion(files: VersionFiles): Installed | undefined {
   return undefined;
 }
 
-/** True when the installed version is older than the current one. An unknown version is never behind. */
+/**
+ * True when the installed version is older than the current one. An unknown version is never behind.
+ * Only base versions compare: `X.Y.Z-dev` is in progress toward `X.Y.Z`, so it is not older than `X.Y.Z`.
+ * @req FR:reactor/board-page/settings.catalyst.dev
+ */
 export const isBehind = (installed: string | undefined, current: string): boolean => !!installed && compareVersions(installed, current) < 0;

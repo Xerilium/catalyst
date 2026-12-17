@@ -10,10 +10,12 @@ import type { Store } from './store';
 import type { Log } from './log';
 import type { CatalystApi } from './catalyst';
 import type { ManagerApi } from './manager';
+import type { CommandsApi } from './commands';
+import type { InstallApi } from './install';
 import type { DriverRoutes } from './driver/routes';
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes }
+export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes }
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -89,6 +91,8 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/edit.search.private
  * @req FR:reactor/app/host.catalyst
  * @req FR:reactor/app/host.manager
+ * @req FR:reactor/app/host.commands
+ * @req FR:reactor/app/host.install
  * @req FR:reactor/sweep-driver/registry.private
  */
 export async function handleApi(req: IncomingMessage, res: ServerResponse, store: Store, own: (host: string) => boolean, extras: Extras = {}): Promise<boolean> {
@@ -152,6 +156,22 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
       const repos = (new URL(req.url ?? '', 'http://x').searchParams.get('repos') ?? '').split(',').filter(Boolean);
       json(res, 200, await extras.catalyst.get(repos));
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  if (path === '/api/commands' && extras.commands) {
+    if (method !== 'GET') json(res, 405, { message: 'Method not allowed.' });
+    else json(res, 200, { commands: extras.commands.list() });
+    return true;
+  }
+  if (path === '/api/catalyst/install' && extras.install) {
+    try {
+      if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+      const repo = (await readBody(req) as { repo?: unknown } | undefined)?.repo;
+      json(res, 200, await extras.install.install(typeof repo === 'string' ? repo : ''));
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });

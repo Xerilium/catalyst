@@ -27,4 +27,11 @@ describe('installed Catalyst version', () => {
     expect(isBehind('0.4.2', '0.4.2-dev')).toBe(false);
     expect(isBehind(undefined, '0.4.2')).toBe(false);
   });
+  // @req FR:reactor/board-page/settings.catalyst.dev
+  it('reads X.Y.Z-dev as in progress toward X.Y.Z, on either side', () => {
+    expect(isBehind('0.4.2-dev', '0.4.2')).toBe(false);
+    expect(isBehind('0.4.2-dev', '0.4.2-dev')).toBe(false);
+    expect(isBehind('0.5.0-dev', '0.4.2')).toBe(false);
+    expect(isBehind('0.4.1-dev', '0.4.2')).toBe(true);
+  });
 });

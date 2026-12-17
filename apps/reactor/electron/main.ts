@@ -19,6 +19,8 @@ import { parseWindowState, placeWindow, type WindowState } from './windowstate';
 import { createAccount } from '../src/host/account';
 import { createPolicy } from '../src/host/policy';
 import { createCatalyst } from '../src/host/catalyst';
+import { createCommands } from '../src/host/commands';
+import { createInstall } from '../src/host/install';
 import { createManager } from '../src/host/manager';
 import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
@@ -125,7 +127,7 @@ async function open() {
   const store = hostStore(__dirname, process.env, actions, log);
   const policy = createPolicy({ appDir: __dirname, env: process.env, store });
   const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log });
-  const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), manager: createManager({ values: () => policy.get().values, save: (p) => policy.put(p), log: (e, f) => log.write(e, f) }), stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
+  const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), commands: createCommands(), install: createInstall({ env: process.env }), manager: createManager({ values: () => policy.get().values, save: (p) => policy.put(p), log: (e, f) => log.write(e, f) }), stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));

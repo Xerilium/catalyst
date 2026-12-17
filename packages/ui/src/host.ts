@@ -22,7 +22,7 @@ export interface AccountView { source: 'env' | 'gh' | null; picked: 'auto' | 'en
 export interface CatalystView { current: string; repos: Record<string, { catalyst: boolean; version?: string }>; reactor?: { latest: string; url: string } }
 
 /** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */
-export interface ManagerView { status: 'running' | 'idle' | 'not-found'; session?: string; pinned?: string; folder: string; defaultFolder: string; maxWorkers: number }
+export interface ManagerView { status: 'running' | 'idle' | 'not-found'; session?: string; sessionName?: string; pinned?: string; folder: string; defaultFolder: string; maxWorkers: number }
 
 /** What the page asks of the host. Nothing here merges or closes a PR. */
 export type QueueAction = { type: 'refresh' };
@@ -95,7 +95,11 @@ export interface QueueHost {
   manager?(): Promise<ManagerView>;
   /** Starts the Sweep Manager; the page asks the owner first. @req FR:reactor/app/host.manager.start */
   startManager?(): Promise<ManagerView>;
-  /** Shows the working folder of the manager in the file manager. */
+  /** The commands and skills the owner has, as names with a leading slash. @req FR:reactor/app/host.commands */
+  commands?(): Promise<string[]>;
+  /** Installs Catalyst in a repo by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.install */
+  installCatalyst?(repo: string): Promise<{ number: number; url: string }>;
+  /** Opens the working folder of the manager in the file manager, and makes it first when it is missing. */
   revealManager?(): Promise<void>;
   /** Asks the shell for a folder with a native picker; null when the owner cancels. The shell has none in a browser. */
   pickFolder?(): Promise<string | null>;

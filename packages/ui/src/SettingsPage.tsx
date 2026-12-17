@@ -4,7 +4,7 @@
  * and every change reaches the board through the policy file.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Desktop16Regular, Dismiss16Regular, ErrorCircle16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
+import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, Target16Regular, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { CatalystView, PolicyView, QueueHost } from './host';
 import { CatalystCard, CommandsCard, ManagerCard } from './AgentSettings';
 import { IconPicker } from './IconPicker';
@@ -160,17 +160,16 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
               <>
                 <Label>{S.sBoard}</Label>
                 <div className="rx-card">
-                  <div className="rx-srow"><span className="rx-grow">{S.sLayout}</span><LayoutPicker layout={layout} onPick={onLayout} /></div>
+                  <div className="rx-srow"><span className="rx-grow"><InfoLabel info={S.sLayoutHint}>{S.sLayout}</InfoLabel></span><LayoutPicker layout={layout} onPick={onLayout} /></div>
                 </div>
-                <p className="rx-hint rx-below">{S.sLayoutHint}</p>
               </>
             )}
             <Label>{S.sAutomation}</Label>
             <AutomationCard values={view.values} save={save} />
-            <Label>{S.sCommands}</Label>
-            <CommandsCard values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} excluded={new Set(view.repos.filter((r) => r.excluded).map((r) => r.repo.toLowerCase()))} />
             {host.manager && <><Label>{S.sManager}</Label><ManagerCard host={host} values={view.values} save={save} /></>}
-            {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} /></>}
+            <Label>{S.sCommands}</Label>
+            <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={blocks.flatMap((b) => b.repos.filter((l) => l.included).map((l) => l.repo))} />
+            {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} names={names} /></>}
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
           </>
@@ -226,7 +225,7 @@ function LogCard({ host }: { host: SettingsHost }) {
   const where = (host.platform ?? detectPlatform()) === 'darwin' ? S.sLogFinder : (host.platform ?? detectPlatform()) === 'win32' ? S.sLogExplorer : S.sLogFolder;
   return (
     <div className="rx-card">
-      <div className="rx-srow"><span className="rx-grow">{S.sLog}<span className="rx-hint">{S.sLogHint}</span></span>
+      <div className="rx-srow"><span className="rx-grow">{S.sLogRow}<span className="rx-hint">{S.sLogHint}</span></span>
         {host.openLog && <Button size="small" onClick={() => void host.openLog?.()}>{S.sLogOpen}</Button>}
         {host.revealLog && <Button size="small" onClick={() => void host.revealLog?.()}>{t('sLogReveal', { where })}</Button>}
       </div>
@@ -361,15 +360,15 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
           <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: block.name })} /></MenuTrigger>
           <MenuPopover>
             <MenuList>
-              <MenuItem onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>
-              <MenuItem onClick={() => setIconKey((k) => k + 1)}>{S.sChangeIcon}</MenuItem>
-              {explicit && <MenuItem disabled={at <= 0} onClick={() => void save(moveCollection(v, block.name, -1), t('sToastMove', { name: block.name }))}>{S.sMoveUpItem}</MenuItem>}
-              {explicit && <MenuItem disabled={at < 0 || at >= named.length - 1} onClick={() => void save(moveCollection(v, block.name, 1), t('sToastMove', { name: block.name }))}>{S.sMoveDownItem}</MenuItem>}
-              <MenuItem onClick={edit}>{S.sIncludesEdit}</MenuItem>
+              <MenuItem icon={<Rename16Regular />} onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>
+              <MenuItem icon={<Emoji16Regular />} onClick={() => setIconKey((k) => k + 1)}>{S.sChangeIcon}</MenuItem>
+              {explicit && <MenuItem icon={<ArrowUp16Regular />} disabled={at <= 0} onClick={() => void save(moveCollection(v, block.name, -1), t('sToastMove', { name: block.name }))}>{S.sMoveUpItem}</MenuItem>}
+              {explicit && <MenuItem icon={<ArrowDown16Regular />} disabled={at < 0 || at >= named.length - 1} onClick={() => void save(moveCollection(v, block.name, 1), t('sToastMove', { name: block.name }))}>{S.sMoveDownItem}</MenuItem>}
+              <MenuItem icon={<TextBulletListLtr16Regular />} onClick={edit}>{S.sIncludesEdit}</MenuItem>
               <MenuDivider />
               {explicit
-                ? <MenuItem onClick={() => void save(removeCollection(v, block.name), t('sToastRemoveCollection', { name: block.name }))}>{S.sDeleteCollection}</MenuItem>
-                : <MenuItem disabled={block.sources.length === 0} onClick={() => void save(block.sources.reduce<Values>((p, s) => ({ ...p, ...dropSource({ ...v, ...p }, s) }), {}), t('sToastRemoveOwner', { name: block.name }))}>{S.sRemove}</MenuItem>}
+                ? <MenuItem icon={<Delete16Regular />} onClick={() => void save(removeCollection(v, block.name), t('sToastRemoveCollection', { name: block.name }))}>{S.sDeleteCollection}</MenuItem>
+                : <MenuItem icon={<Delete16Regular />} disabled={block.sources.length === 0} onClick={() => void save(block.sources.reduce<Values>((p, s) => ({ ...p, ...dropSource({ ...v, ...p }, s) }), {}), t('sToastRemoveOwner', { name: block.name }))}>{S.sRemove}</MenuItem>}
             </MenuList>
           </MenuPopover>
         </Menu>
@@ -433,6 +432,7 @@ function Includes({ block, values, save, host, onClose }: { block: CollectionBlo
  * @req FR:reactor/board-page/settings.repos.remove
  * @req FR:reactor/board-page/settings.repos.remove.owner
  * @req FR:reactor/board-page/settings.structure.move
+ * @req FR:reactor/board-page/settings.menus
  */
 function RepoRow({ line: l, values, names, save, host, from, others }: { line: RepoLine; values: Values; names: Record<string, string>; save: Save; host: SettingsHost; from: string; others: CollectionBlock[] }) {
   const [nameKey, setNameKey] = useState(0);
@@ -456,22 +456,22 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
         <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: l.repo })} /></MenuTrigger>
         <MenuPopover>
           <MenuList>
-            <MenuItem onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>
-            <MenuItem onClick={() => setIconKey((k) => k + 1)}>{S.sChangeIcon}</MenuItem>
-            <MenuItemCheckbox name="flags" value="focus" title={S.sFocusTip}>{S.sFocus}</MenuItemCheckbox>
+            <MenuItem icon={<Rename16Regular />} onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>
+            <MenuItem icon={<Emoji16Regular />} onClick={() => setIconKey((k) => k + 1)}>{S.sChangeIcon}</MenuItem>
+            <MenuItemCheckbox icon={<Target16Regular />} name="flags" value="focus" title={S.sFocusTip}>{S.sFocus}</MenuItemCheckbox>
             <Menu>
-              <MenuTrigger disableButtonEnhancement><MenuItem>{S.sMoveToCollection}</MenuItem></MenuTrigger>
+              <MenuTrigger disableButtonEnhancement><MenuItem icon={<FolderArrowRight16Regular />}>{S.sMoveToCollection}</MenuItem></MenuTrigger>
               <MenuPopover>
                 <MenuList>
-                  {others.map((b) => <MenuItem key={b.name} onClick={() => void save(moveSource(values, l.repo, from, b.name), t('sToastMoveSource', { src: name, collection: b.name }))}>{b.name}</MenuItem>)}
+                  {others.map((b) => <MenuItem key={b.name} icon={<Folder16Regular />} onClick={() => void save(moveSource(values, l.repo, from, b.name), t('sToastMoveSource', { src: name, collection: b.name }))}>{b.name}</MenuItem>)}
                   <MenuDivider />
-                  <MenuItem onClick={() => void save(moveToNewCollection(values, l.repo, from), t('sToastMoveSource', { src: name, collection: S.sNewCollection }))}>{S.sNewCollectionItem}</MenuItem>
+                  <MenuItem icon={<Add16Regular />} onClick={() => void save(moveToNewCollection(values, l.repo, from), t('sToastMoveSource', { src: name, collection: S.sNewCollection }))}>{S.sNewCollectionItem}</MenuItem>
                 </MenuList>
               </MenuPopover>
             </Menu>
-            <MenuItem onClick={() => host.open(`https://github.com/${l.repo}`, { external: true })}>{S.sOpenOnGitHub}</MenuItem>
+            <MenuItem icon={<Open16Regular />} onClick={() => host.open(`https://github.com/${l.repo}`, { external: true })}>{S.sOpenOnGitHub}</MenuItem>
             <MenuDivider />
-            <MenuItem disabled={!l.byHand} onClick={() => { const patch = removeRepo(values, l.repo); if (patch) void save(patch, t('sToastRemoveRepo', { repo: name })); }}>{l.byHand ? S.sRemove : S.sRemoveAccount}</MenuItem>
+            <MenuItem icon={<Delete16Regular />} disabled={!l.byHand} onClick={() => { const patch = removeRepo(values, l.repo); if (patch) void save(patch, t('sToastRemoveRepo', { repo: name })); }}>{l.byHand ? S.sRemove : S.sRemoveAccount}</MenuItem>
           </MenuList>
         </MenuPopover>
       </Menu>

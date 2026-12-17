@@ -45,3 +45,23 @@ describe('Sweep Manager routes', () => {
     expect(res.status).toBe(409);
   });
 });
+
+describe('Commands and install routes', () => {
+  // @req FR:reactor/app/host.commands
+  it('lists the commands on GET only', async () => {
+    const base = await up({ commands: { list: () => ['/a', '/b:c'] } });
+    expect(await (await fetch(`${base}/api/commands`)).json()).toEqual({ commands: ['/a', '/b:c'] });
+    expect((await fetch(`${base}/api/commands`, { method: 'POST' })).status).toBe(405);
+  });
+  // @req FR:reactor/app/host.install
+  it('installs on POST with the repo, and says why it refused', async () => {
+    const install = vi.fn(async (repo: string) => { if (repo === 'o/done') throw new ActionError(409, 'It is a Catalyst repo already.'); return { number: 3, url: 'https://x.test/3', branch: 'b' }; });
+    const base = await up({ install: { install } });
+    expect((await fetch(`${base}/api/catalyst/install`)).status).toBe(405);
+    expect(install).not.toHaveBeenCalled();
+    const ok = await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/a' }) });
+    expect(await ok.json()).toEqual({ number: 3, url: 'https://x.test/3', branch: 'b' });
+    const no = await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/done' }) });
+    expect(no.status).toBe(409);
+  });
+});

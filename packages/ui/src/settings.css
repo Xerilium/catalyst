@@ -149,23 +149,37 @@
 /* Agent commands: one block for each repo, with a Sweep, Review, and Update field. @req FR:reactor/board-page/settings.commands.repos */
 .rx-cmdrepo { position: relative; display: grid; gap: var(--gen-space-xs); padding: var(--gen-space-s) var(--gen-space-m) var(--gen-space-m); }
 .rx-hint.rx-srow + .rx-cmdrepo::before, .rx-cmdrepo + .rx-cmdrepo::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
-.rx-cmdname { font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
+.rx-cmdhead { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; }
+.rx-cmdname { flex: 1 1 auto; min-width: 0; font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-inst { display: grid; gap: var(--gen-space-xs); margin: 0; }
 .rx-cmdf { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: var(--gen-space-s); }
-.rx-cmdf .fui-Input { width: 100%; }
+.rx-cmdf .fui-Input, .rx-cmdf .fui-Combobox { width: 100%; min-width: 0; }
+.rx-cmdf .fui-Combobox { box-sizing: border-box; }
+@media (max-width: 480px) { .rx-cmdf { grid-template-columns: minmax(0, 1fr); } }
 .rx-hint0 { margin-top: 0; }
 /* The Sweep Manager: status, folder, workers, Start. @req FR:reactor/board-page/settings.manager */
+.rx-acrow + .rx-srow::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
+.rx-mav { background: var(--gen-color-brand-160); color: var(--gen-color-brand-50); }
 .rx-mst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); }
 .rx-mst i { width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
 .rx-mst[data-status=running] i { background: var(--gen-color-status-success-fg); }
 .rx-mst[data-status=idle] i { background: var(--gen-color-status-warning-fg); }
-.rx-mono, .rx-path { font-family: var(--gen-type-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: var(--gen-type-caption1-size); }
-.rx-path { flex: 0 1 22rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: start; color: var(--gen-color-text-secondary); }
+.rx-mono, .rx-path { font-family: var(--gen-type-code-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: var(--gen-type-caption1-size); }
+.rx-path { flex: 0 1 22rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; color: var(--gen-color-text-secondary); }
 .rx-pathin { flex: 0 1 22rem; min-width: 10rem; }
+.rx-pathlink.fui-Link { display: inline-flex; align-items: center; gap: var(--gen-space-xs); direction: ltr; max-width: 22rem; }
+.rx-pathlink bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-num { width: 72px; flex: none; }
+.rx-wk { flex-wrap: wrap; }
+.rx-slw { position: relative; flex: 0 1 12rem; min-width: 8rem; }
+.rx-slw .fui-Slider { width: 100%; min-width: 0; }
+.rx-band { position: absolute; inset-inline: 0 auto; width: 44%; top: 50%; height: 8px; margin-top: -4px; border-radius: var(--gen-radius-s); background: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); pointer-events: none; }
+.rx-warn { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); color: var(--gen-color-status-warning-fg); }
 .rx-merr { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); }
 /* The Catalyst versions: a behind repo reads as a quiet warning. @req FR:reactor/board-page/settings.catalyst */
 .rx-vbehind { color: var(--gen-color-status-warning-fg); font-size: var(--gen-type-caption1-size); }
-.rx-cat > p[data-behind] { color: var(--gen-color-text-primary); }
+.rx-cath [data-behind] { color: var(--gen-color-text-primary); }
+.rx-cath .rx-chev2:disabled { opacity: .4; cursor: default; }
 
 /* Monitoring: the meters, the table of runs, and the governor log. @req FR:reactor/sweep-driver/monitor.page */
 .rx-monc { max-width: 880px; }

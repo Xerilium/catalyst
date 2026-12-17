@@ -455,10 +455,10 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.@view.single** (P1): Page MUST show every setting on one scrolling page, with no tabs, no pages, and no setting outside the app
   - **FR:settings.@view.bar** (P2): Page MUST keep the top bar and the rail while Settings shows, with a Back button and the title `Settings` in the top bar, and the search box filtering the repos and collections
   - **FR:settings.account** (P1): Page MUST show the Account first in Settings as one container in one row: the signed-in avatar, the login over a one-line source of the sign-in (`GITHUB_TOKEN`, `GitHub CLI`, or `Reactor sign-in`), and one `⋯` menu button at the right edge, with no box inside the container
-    - **FR:settings.account.menu** (P1): The `⋯` menu MUST hold Switch account, Sign out, and a Token source item that opens a submenu
+    - **FR:settings.account.menu** (P1): The `⋯` menu MUST hold Switch account, Sign out, and a Token source item that opens a submenu, each with an icon
     - **FR:settings.account.source** (P2): The Token source submenu MUST list Automatic and each source, mark the current pick with a check, disable a source that holds no token, and say in one line the order in which sources are tried
     - **FR:settings.account.signout** (P2): Sign out MUST clear the sign-in the pane holds, and MUST say when the token comes from `GITHUB_TOKEN` or the GitHub CLI so the owner can end it there
-  - **FR:settings.log** (P3): Page MUST show one quiet Log row in Settings with an Open log button and a Reveal in Finder or Explorer button, and MUST NOT list log entries
+  - **FR:settings.log** (P3): Page MUST show one quiet Log row in Settings with an Open log button and a Reveal in Finder or Explorer button, MUST NOT repeat the section title as the row label, and MUST NOT list log entries
 - ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
 - ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
 - ~~**FR:settings.@page.close**~~: [deprecated: FR:settings.@view.done] `Cmd+W` and `Ctrl+W` MUST close the Settings window
@@ -526,25 +526,32 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
   - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
-- **FR:settings.layout** (P2): Page MUST offer a `Board groups` setting of `Layered` and `Flat` under its own `Board` section, as the same segmented control and row spacing as Theme, with the hint `Layered nests sub-groups under their parent. Flat lists every group on one level.`, defaulting to Layered; the choice applies to the board at once and persists
+- **FR:settings.layout** (P2): Page MUST offer a `Groups` setting of `Layered` and `Flat` under its own `Board` section, as the same segmented control and row spacing as Theme, with an info icon beside the label whose tooltip holds the description (reachable by keyboard), defaulting to Layered; the choice applies to the board at once and persists
   - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
+- **FR:settings.menus** (P2): Every menu in Settings MUST give each of its items an icon when any item has one
 - ~~**FR:settings.commands**~~: [deprecated: FR:settings.commands.repos] Page MUST offer an Agent commands setting with one text field for each of Review and Sweep in a Catalyst repo and in any other repo, with the default as the hint, and save them as `queue.cmd.{review,sweep}.{catalyst,other}`
-- **FR:settings.commands.repos** (P2): Page MUST offer an Agent commands table with one row for each repo that is not a Catalyst repo (one with no `.xe/config/catalyst.json`) and a Sweep, Review, and Update field in each row, and save them for that repo; a Catalyst repo has no row, because its commands are fixed
+- **FR:settings.commands.repos** (P2): Page MUST offer a `Commands for other repos` table with one row for each repo that is in a collection and shown on the board and is not a Catalyst repo (one with no `.xe/config/catalyst.json`), with a Sweep, Review, and Update field in each row, and save them for that repo; a Catalyst repo and a repo outside the collections have no row
   > - @req FR:reactor/actions/dispatch.command.repo
-  - **FR:settings.commands.fallback** (P2): Each empty field MUST show the command Reactor runs in its place as the placeholder: an empty Sweep runs Update on the owner's PRs and Review on the PRs of others, and an empty Review or Update runs the bundled generic guidance
+  - **FR:settings.commands.fallback** (P2): Each empty field MUST fill in no default command and MUST say that the built-in guidance runs in its place: an empty Sweep runs Update on the owner's PRs and Review on the PRs of others, and an empty Review or Update runs the bundled generic guidance
     > - @req FR:reactor/actions/dispatch.command.fallback
-  - **FR:settings.commands.hint** (P3): Page MUST say that `{pr}` stands for the PR number and `{repo}` for `owner/repo`, and that a field left empty uses the placeholder
-  - **FR:settings.commands.none** (P3): Page MUST say so in one line, with no table, when every repo is a Catalyst repo or none is read yet
-- **FR:settings.catalyst** (P2): Page MUST show a Catalyst versions card that lists each Catalyst repo with the Catalyst version it has installed, and calls out each repo that is not on the current version, the version Reactor shows in About, with the current version and the repo's own
+  - **FR:settings.commands.hint** (P3): Page MUST say that `{pr}` stands for the PR number and `{repo}` for `owner/repo`, and that a field left empty uses the built-in guidance
+  - **FR:settings.commands.none** (P3): Page MUST say so in one line, with no table, when no repo in a collection lacks Catalyst or none is read yet
+  - **FR:settings.commands.suggest** (P2): Each field MUST be a combobox that offers the commands and skills the owner has (found by the host) and still takes free text
+    > - @req FR:reactor/app/host.commands
+  - **FR:settings.commands.install** (P2): Each repo row MUST hold a `⋯` menu at its top right with `Install Catalyst…`, which asks the owner to confirm, shows progress, and then links to the pull request that the host opened
+    > - @req FR:reactor/app/host.install
+- **FR:settings.catalyst** (P2): Page MUST show a `Catalyst` card with one row for each Catalyst repo, named by its friendly name, with the version it has installed and whether it is up to date; the card is collapsed by default to a summary row, a repo that is out of date MUST stay visible when it is collapsed, and expanding it lists every repo
   > - @req FR:reactor/app/host.catalyst
-  - **FR:settings.catalyst.quiet** (P3): The card MUST say `All Catalyst repos are on {version}` in one quiet line when none is behind, and MUST NOT show an alert for an unknown version
+  - **FR:settings.catalyst.dev** (P2): Page MUST read `X.Y.Z-dev` as in progress toward `X.Y.Z` and compare only the base version, so a `-dev` repo at or above the current version is up to date
+  - **FR:settings.catalyst.align** (P3): The summary row and the repo rows MUST use the same padding and left edge as the rows of the other cards, and a repo name MUST show with spaces around each `/`
+  - **FR:settings.catalyst.quiet** (P3): The card MUST say in one quiet line when every repo is up to date, and MUST NOT show an alert for an unknown version
   - **FR:settings.catalyst.reactor** (P2): Page MUST say in the card when a newer Reactor release exists, with its version, and that the app offers the download
-- **FR:settings.manager** (P2): Page MUST show a Sweep Manager card beside Agent commands with its status (`Running`, `Idle`, or `Not found`), the working folder of the manager agent, the pinned session, the most workers at once, and a Start Sweep Manager button
+- **FR:settings.manager** (P2): Page MUST show a `Sweep manager` block above `Commands for other repos`, laid out like the Account: an icon tile, the name, the session name, and a status line, with a status chip when the manager runs and a Start button in its place when it does not
   > - @req FR:reactor/app/host.manager
-  - **FR:settings.manager.folder** (P2): Page MUST show the effective working folder read-only with a Reveal button, and let the owner change it with a folder picker (a path field only in a browser) and put it back to the default
+  - **FR:settings.manager.folder** (P2): Page MUST show the working folder as a link that opens it in the file manager, with a pencil button beside it to change it (a folder picker, or a path field only in a browser) and put it back to the default
     > - @req FR:reactor/app/host.manager.folder
-  - **FR:settings.manager.start** (P2): Page MUST ask the owner to confirm before it starts the manager, and MUST NOT start it at any other time
-  - **FR:settings.manager.workers** (P3): Page MUST save the most workers at once as a whole number from 1 to 10, with 3 as the default and the hint
+  - **FR:settings.manager.start** (P2): Page MUST show Start only when no manager runs, MUST ask the owner to confirm the first start, and MUST NOT start the manager at any other time
+  - **FR:settings.manager.workers** (P3): Page MUST say `Run up to {n} sessions at once` with a slider from 1 to 10 that defaults to 3 and marks 1 to 5 as the recommended range, and a `Custom…` number field that takes a higher whole number with a gentle resource warning and no hard block
 - **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
   - **FR:settings.appearance.contrast** (P2): Page MUST fill the selected segment with a brand shade darker than the page in dark mode, with text at WCAG AA contrast (4.5:1) in light and dark
   - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits

@@ -95,6 +95,12 @@ export function httpHost(): ReactorHost {
       const res = await fetch('/api/manager/reveal', { method: 'POST' });
       if (!res.ok) await fail(res);
     },
+    async commands() { const res = await fetch('/api/commands'); if (!res.ok) await fail(res); return ((await res.json()) as { commands: string[] }).commands; },
+    async installCatalyst(repo) {
+      const res = await fetch('/api/catalyst/install', { method: 'POST', body: JSON.stringify({ repo }) });
+      if (!res.ok) await fail(res);
+      return (await res.json()) as { number: number; url: string };
+    },
     // A browser has no folder picker, so the page shows a path field only.
     get pickFolder() { const r = bridge(); return r?.pickFolder ? () => r.pickFolder!() : undefined; },
     searchRepos: (q) => names(`/api/policy/search?q=${encodeURIComponent(q)}`),

@@ -2,7 +2,7 @@
  * The Account card: who the board reads as, where that sign-in comes from, and how to change or end it.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Person16Regular, PersonSwap16Regular } from './genesis';
+import { ArrowExit16Regular, ArrowSync16Regular, Button, Desktop16Regular, Info16Regular, Key16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Person16Regular, PersonSwap16Regular } from './genesis';
 import type { AccountView, QueueHost } from './host';
 import { S, t } from './strings';
 
@@ -23,6 +23,7 @@ function Avatar({ user }: { user: string }) {
  * @req FR:reactor/board-page/settings.account.menu
  * @req FR:reactor/board-page/settings.account.source
  * @req FR:reactor/board-page/settings.account.signout
+ * @req FR:reactor/board-page/settings.menus
  */
 export function AccountCard({ host, user, onDone }: { host: QueueHost; user: string; onDone: () => void }) {
   const [acct, setAcct] = useState<AccountView | null>(null);
@@ -51,18 +52,18 @@ export function AccountCard({ host, user, onDone }: { host: QueueHost; user: str
               <MenuPopover>
                 <MenuList>
                   <MenuItem icon={<PersonSwap16Regular />} disabled={!pane} title={none} onClick={() => { pane?.command({ type: 'signin' }); onDone(); }}>{S.sAcctSwitch}</MenuItem>
-                  <MenuItem disabled={!pane} title={source ? t('sAcctOutNote', { source: source.label }) : none} onClick={() => pane?.command({ type: 'clear' })}>{S.sAcctOut}</MenuItem>
+                  <MenuItem icon={<ArrowExit16Regular />} disabled={!pane} title={source ? t('sAcctOutNote', { source: source.label }) : none} onClick={() => pane?.command({ type: 'clear' })}>{S.sAcctOut}</MenuItem>
                   {acct && (
                     <>
                       <MenuDivider />
                       <Menu checkedValues={{ source: [acct.picked] }} onCheckedValueChange={(_, d) => { const v = d.checkedItems[0]; if (v) load(v as AccountView['picked']); }}>
-                        <MenuTrigger disableButtonEnhancement><MenuItem>{S.sAcctSource}</MenuItem></MenuTrigger>
+                        <MenuTrigger disableButtonEnhancement><MenuItem icon={<Key16Regular />}>{S.sAcctSource}</MenuItem></MenuTrigger>
                         <MenuPopover>
                           <MenuList>
-                            <MenuItemRadio name="source" value="auto">{S.sAcctAuto}</MenuItemRadio>
-                            {acct.sources.map((x) => <MenuItemRadio key={x.id} name="source" value={x.id} disabled={!x.has}>{x.label}</MenuItemRadio>)}
+                            <MenuItemRadio icon={<ArrowSync16Regular />} name="source" value="auto">{S.sAcctAuto}</MenuItemRadio>
+                            {acct.sources.map((x) => <MenuItemRadio key={x.id} icon={x.id === 'env' ? <Key16Regular /> : <Desktop16Regular />} name="source" value={x.id} disabled={!x.has}>{x.label}</MenuItemRadio>)}
                             <MenuDivider />
-                            <MenuItem disabled>{t('sAcctOrder', { order: acct.order.map((id) => acct.sources.find((x) => x.id === id)?.label ?? id).join(', ') })}</MenuItem>
+                            <MenuItem icon={<Info16Regular />} disabled>{t('sAcctOrder', { order: acct.order.map((id) => acct.sources.find((x) => x.id === id)?.label ?? id).join(', ') })}</MenuItem>
                           </MenuList>
                         </MenuPopover>
                       </Menu>

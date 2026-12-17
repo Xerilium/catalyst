@@ -44,6 +44,7 @@ describe('Sweep Manager status', () => {
   it('defaults the folder and the workers, and takes the settings', async () => {
     expect(await make().m.get()).toMatchObject({ folder: join(dir, 'default'), defaultFolder: join(dir, 'default'), maxWorkers: 3 });
     expect(await make({ values: { 'queue.agent.manager.repo': join(dir, 'mine'), 'queue.agent.maxWorkers': '5' } }).m.get()).toMatchObject({ folder: join(dir, 'mine'), maxWorkers: 5 });
+    expect((await make({ values: { 'queue.agent.maxWorkers': '14' } }).m.get()).maxWorkers).toBe(14);
     expect((await make({ values: { 'queue.agent.maxWorkers': '99' } }).m.get()).maxWorkers).toBe(3);
   });
 });
@@ -79,13 +80,18 @@ describe('Start Sweep Manager', () => {
     expect(saved).toEqual([]);
   });
   // @req FR:reactor/app/host.manager.folder
-  it('reveals the folder only after the first start made it', async () => {
+  it('makes the folder when the owner opens it before the first start', async () => {
     const folder = join(dir, 'start-5');
     const { m, opened } = make({ folder });
-    expect(() => m.reveal()).toThrow(/first time/);
-    await m.start();
+    expect(existsSync(folder)).toBe(false);
     m.reveal();
+    expect(existsSync(folder)).toBe(true);
     expect(opened).toEqual([folder]);
+  });
+  // @req FR:reactor/app/host.manager.discover
+  it('answers the session name', async () => {
+    expect((await make({ sessions: [{ id: 's1', name: 'Sweep Manager v7', updatedAt: NOW - 1000 }] }).m.get()).sessionName).toBe('Sweep Manager v7');
+    expect((await make().m.get()).sessionName).toBeUndefined();
   });
 });
 
