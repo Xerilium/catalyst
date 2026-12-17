@@ -1,13 +1,19 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { InfoLabel, ThemeRegion } from '../src/genesis';
+import { InfoLabel, PortalMountNodeProvider, ThemeRegion } from '../src/genesis';
 
+/** The layer of the page, where the shell mounts every Fluent layer. */
+const layer = document.createElement('div');
+layer.className = 'rx-layer';
+document.body.appendChild(layer);
 /** A label in a clipping card in a scroll area, as in Settings and the flyouts. */
 const inCard = (node: React.ReactNode) => render(
   <ThemeRegion themeId="genesis-light" className="rx-region">
-    <div style={{ overflow: 'hidden', height: 20 }}><div style={{ overflow: 'auto' }}>{node}</div></div>
-    <button type="button">After</button>
+    <PortalMountNodeProvider value={layer}>
+      <div className="rx-card" style={{ overflow: 'hidden', height: 20 }}><div style={{ overflow: 'auto' }}>{node}</div></div>
+      <button type="button">After</button>
+    </PortalMountNodeProvider>
   </ThemeRegion>,
 );
 
@@ -22,14 +28,13 @@ describe('info icon', () => {
   });
 
   /** @req FR:reactor/board-page/look.controls.info.layer */
-  it('shows its words on the top layer of the theme region, outside every card and scroll area', async () => {
+  it('shows its words in the layer of the page, outside every card and scroll area', async () => {
     const user = userEvent.setup();
     const { container } = inCard(<InfoLabel info="What it does.">Limits</InfoLabel>);
     await user.hover(screen.getByRole('button', { name: 'Information' }));
     const tip = await screen.findByText('What it does.');
-    const top = container.querySelector('.rx-region > .rx-toplayer');
-    expect(top).not.toBeNull();
-    expect(top!.contains(tip)).toBe(true);
+    expect(layer.contains(tip)).toBe(true);
+    expect(container.querySelector('.rx-card')!.contains(tip)).toBe(false);
   });
 
   /**
@@ -43,7 +48,8 @@ describe('info icon', () => {
     await user.tab();
     expect(screen.getByRole('button', { name: 'About groups' })).toHaveFocus();
     const balloon = await screen.findByRole('dialog', { name: 'About groups' });
-    expect(container.querySelector('.rx-toplayer')!.contains(balloon)).toBe(true);
+    expect(layer.contains(balloon)).toBe(true);
+    expect(container.querySelector('.rx-card')!.contains(balloon)).toBe(false);
     const line = balloon.querySelector('p')!;
     expect(line.textContent).toBe('Groups sort the board. Learn more');
     expect(within(line).getByRole('button', { name: 'Learn more' })).toBeInTheDocument();

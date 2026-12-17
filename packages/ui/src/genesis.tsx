@@ -4,7 +4,7 @@
  * @req FR:reactor/app/host.genesis
  */
 import '@xerilium/genesis-ui/values.css';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Popover, PopoverSurface, PopoverTrigger, Tooltip } from '@fluentui/react-components';
 import { Info16Regular } from '@fluentui/react-icons';
 
@@ -21,36 +21,18 @@ export { Copy16Regular, DataUsage16Regular } from '@fluentui/react-icons';
 const JOIN = '\u2060';
 
 /**
- * The top layer of the page: one fixed layer at the end of the theme region, so a balloon inherits the theme and shows over every card, flyout, and scroll area.
- * Outside a theme region (a test, a bare page) Fluent's own portal stands in.
- * @req FR:reactor/board-page/look.controls.info.layer
- */
-function useTopLayer(): [(el: HTMLElement | null) => void, HTMLElement | undefined] {
-  const [node, setNode] = useState<HTMLElement | undefined>(undefined);
-  const ref = useCallback((el: HTMLElement | null) => {
-    const root = el?.closest('.rx-region') ?? el?.closest('[data-gen-mode]');
-    if (!root) return;
-    let top = root.querySelector<HTMLElement>(':scope > .rx-toplayer');
-    if (!top) { top = el!.ownerDocument.createElement('div'); top.className = 'rx-toplayer'; root.appendChild(top); }
-    setNode(top);
-  }, []);
-  return [ref, node];
-}
-
-/**
  * A label with an info icon. The Fluent tooltip shows the words on hover and on keyboard focus, and `Esc` closes them; a click or tap focuses the icon, so it shows them too.
- * Fluent's InfoLabel shows them only on a click, so this one takes its place. The icon sits on the line of the last word, and the words show on the top layer.
+ * Fluent's InfoLabel shows them only on a click, so this one takes its place. The icon sits on the line of the last word, and the words show in the layer of the page (`PortalMountNodeProvider`), never inside a card.
  * @req FR:reactor/board-page/look.controls.info
  * @req FR:reactor/board-page/look.controls.info.inline
  * @req FR:reactor/board-page/look.controls.info.layer
  */
 export function InfoLabel({ info, children, className, more, label = 'Information' }: { info: string; children?: ReactNode; className?: string; /** A link in the balloon, which makes it a popover the owner can reach. */ more?: InfoMore; /** The name of the icon and of its balloon. */ label?: string }) {
-  const [ref, top] = useTopLayer();
   return (
-    <span ref={ref} className={className ? `rx-infol ${className}` : 'rx-infol'}>
+    <span className={className ? `rx-infol ${className}` : 'rx-infol'}>
       {children}{children != null && children !== '' ? JOIN : null}
       {more ? <InfoBalloon text={info} more={more} label={label} />
-        : <Tooltip content={{ children: info, className: 'rx-infotip' }} relationship="description" withArrow positioning={{ position: 'above', strategy: 'fixed' }} {...(top ? { mountNode: top } : {})}>
+        : <Tooltip content={{ children: info, className: 'rx-infotip' }} relationship="description" withArrow positioning="above">
             <button type="button" className="rx-infob" aria-label={label} onClick={(e) => e.currentTarget.focus()}><Info16Regular aria-hidden /></button>
           </Tooltip>}
     </span>
@@ -65,7 +47,7 @@ const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select
 
 /**
  * An info icon whose balloon holds words and a link at the end of the sentence. It opens on hover and on keyboard focus, and on a click or tap; `Esc` closes it.
- * The balloon shows on the top layer, so no card clips it; `Tab` from the icon goes to the link, and `Tab` from the link goes on past the icon.
+ * The balloon shows in the layer of the page, never inline, so no card clips it; `Tab` from the icon goes to the link, and `Tab` from the link goes on past the icon.
  * @req FR:reactor/board-page/look.controls.info
  * @req FR:reactor/board-page/look.controls.info.layer
  * @req FR:reactor/board-page/look.controls.info.more
@@ -73,7 +55,6 @@ const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select
  */
 export function InfoBalloon({ text, more, label }: { text: string; more: InfoMore; label: string }) {
   const [open, setOpen] = useState(false);
-  const [ref, top] = useTopLayer();
   const icon = useRef<HTMLButtonElement | null>(null);
   const link = useRef<HTMLButtonElement | null>(null);
   /** Moves the focus to the control after the icon, as `Tab` would with no balloon. */
@@ -85,8 +66,8 @@ export function InfoBalloon({ text, more, label }: { text: string; more: InfoMor
   };
   // A click on the icon opens the balloon and never closes it, since focus may have opened it a moment before.
   return (
-    <span ref={ref} className="rx-infow">
-      <Popover open={open} onOpenChange={(e, d) => { if (!d.open && e?.type === 'click' && (e.target as Element | null)?.closest?.('.rx-infob')) return; setOpen(d.open); }} openOnHover mouseLeaveDelay={300} withArrow positioning={{ position: 'above', strategy: 'fixed' }} {...(top ? { mountNode: top } : {})}>
+    <span className="rx-infow">
+      <Popover open={open} onOpenChange={(e, d) => { if (!d.open && e?.type === 'click' && (e.target as Element | null)?.closest?.('.rx-infob')) return; setOpen(d.open); }} openOnHover mouseLeaveDelay={300} withArrow positioning="above">
         <PopoverTrigger disableButtonEnhancement>
           <button ref={icon} type="button" className="rx-infob" aria-label={label} aria-expanded={open} onFocus={() => setOpen(true)}
             onKeyDown={(e) => { if (e.key === 'Tab' && !e.shiftKey && open && link.current) { e.preventDefault(); link.current.focus(); } }}><Info16Regular aria-hidden /></button>

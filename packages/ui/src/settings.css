@@ -279,9 +279,6 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-infol { display: inline; }
 .rx-infow { display: inline; }
 .rx-infob { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-block: -4px; margin-inline-start: var(--gen-space-xxs); vertical-align: middle; border-radius: var(--gen-radius-s); color: var(--gen-color-text-secondary); cursor: help; }
-/* The top layer: balloons show over every card, flyout, and scroll area. @req FR:reactor/board-page/look.controls.info.layer */
-.rx-toplayer { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: 2147483000; }
-.rx-infotip, .rx-infop { z-index: 2147483000; }
 .rx-infob:hover { color: var(--gen-color-text-primary); background: var(--gen-color-surface-2); }
 .rx-infob:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
 /* Enable Autopilot: the label it adds, as name, color, and description rows. @req FR:reactor/board-page/settings.autopilot.enable.confirm */
