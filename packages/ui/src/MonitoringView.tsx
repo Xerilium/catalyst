@@ -6,6 +6,7 @@ import { Broom16Regular, Button, ErrorCircle16Regular, PauseCircle16Regular } fr
 import { cpuText, isActive, isFailed, memText, meterTone, newestFirst, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind } from './capacity';
 import type { Driver } from './driver';
 import { StopCard } from './StopCard';
+import { UsageBlock } from './UsageBlock';
 import { S, ageText, t } from './strings';
 import './settings.css';
 
@@ -45,6 +46,7 @@ function MeterCard({ name, meter, history }: { name: string; meter: Meter; histo
  * @req FR:reactor/sweep-driver/breaker.reason
  * @req FR:reactor/sweep-driver/breaker.page
  * @req FR:reactor/sweep-driver/why.card
+ * @req FR:reactor/sweep-driver/monitor.usage
  */
 export function MonitoringView({ driver, onDone, onSettings }: { driver: Driver; onDone: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
   const done = useRef(onDone);
@@ -69,6 +71,7 @@ export function MonitoringView({ driver, onDone, onSettings }: { driver: Driver;
         <div className="rx-mgrid">
           {view ? KINDS.map(([k, w]) => { const m = view.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[w]} meter={m} history={history[k]} /> : null; }) : <p className="rx-note" role="status">{S.monLoading}</p>}
         </div>
+        <UsageBlock cause={view?.cause} className="rx-card" />
         <div className="rx-lab">
           <h3>{S.monActive}</h3>
           <span className="rx-labact">

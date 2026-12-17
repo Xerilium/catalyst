@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { QueuePage, SettingsView, type DriverView, type PolicyView, type Run } from '../src';
-import type { Preflight } from '../src/capacity';
+import type { Cause, Preflight, Usage } from '../src/capacity';
 import { mk, NOW, rig, ready } from './rig';
 
 const view = (over: Partial<DriverView> = {}): DriverView => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 41, limit: 80 }, { kind: 'mem', used: 58, limit: 85 }] }, ...over });
@@ -716,5 +716,124 @@ describe('why auto-run does not run', () => {
     await waitFor(() => expect((within(c).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
     await user.click(within(c).getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
+  });
+});
+
+describe("what's using it", () => {
+  const pop = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await ring()); return screen.findByRole('dialog', { name: 'Auto-run' }); };
+  const mon = async () => { history.replaceState(null, '', '#/monitoring'); return screen.findByRole('main', { name: 'Monitoring' }); };
+  const USAGE: Usage = {
+    ok: true,
+    mem: [
+      { label: 'Google Chrome', procs: 12, reactor: 0, memMB: 3174, memPct: 19.4, cpu: 20 },
+      { label: 'Claude Code sessions', procs: 4, reactor: 2, memMB: 2458, memPct: 15, cpu: 8 },
+      { label: 'Dev servers', stem: 'vite', procs: 1, reactor: 1, memMB: 300, memPct: 1.8, cpu: 12.5 },
+    ],
+    cpu: [{ label: 'Google Chrome', procs: 12, reactor: 0, memMB: 3174, memPct: 19.4, cpu: 20 }],
+    servers: { reactor: 1, other: 2 },
+    sessions: { reactor: 2, other: 1 },
+  };
+  const near = (over: Partial<Cause> = {}): DriverView => view({ cause: { kind: 'mem', used: 70, limit: 85, level: 'near', text: 'Memory 70%: Google Chrome 3.1 GB, Claude Code sessions 2.4 GB, Dev servers (vite) 300 MB.', usage: USAGE, ...over } });
+  const block = (root: HTMLElement) => within(root).queryByRole('region', { name: /^What's using|^Claude Code sessions$|^Dev servers$/ });
+
+  /**
+   * @req FR:reactor/sweep-driver/usage.block.hide
+   * @req FR:reactor/sweep-driver/gauge.popover.usage
+   */
+  it('hides the block while every metric is under its near mark', async () => {
+    const user = userEvent.setup();
+    await page();
+    expect(block(await pop(user))).toBeNull();
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/usage.block
+   * @req FR:reactor/sweep-driver/usage.block.count
+   * @req FR:reactor/sweep-driver/usage.readonly
+   * @req FR:reactor/sweep-driver/usage.a11y
+   * @req FR:reactor/sweep-driver/gauge.popover.usage
+   * @req FR:reactor/sweep-driver/gauge.tip.cause
+   */
+  it('names the top consumers with bars, Reactor badges, and the counts, read-only, in the popover', async () => {
+    const user = userEvent.setup();
+    await page(drive(near()));
+    expect((await ring()).getAttribute('aria-label')).toBe('Memory 70%: Google Chrome 3.1 GB, Claude Code sessions 2.4 GB, Dev servers (vite) 300 MB. Running');
+    const b = block(await pop(user))!;
+    expect(b).toBeTruthy();
+    expect(within(b).getByRole('heading', { name: "What's using memory" })).toBeTruthy();
+    expect(within(b).getByText('Memory 70% · limit 85% · Near')).toBeTruthy();
+    const items = within(within(b).getByRole('list')).getAllByRole('listitem');
+    expect(within(b).getByRole('list').tagName).toBe('OL');
+    expect(items.map((i) => i.textContent)).toEqual([
+      'Google Chrome3.1 GB12 processes · 19% of machine',
+      'Claude Code sessions2.4 GB4 processes · 15% of machine · Partly by Reactor',
+      'Dev servers (vite)300 MB1 process · 2% of machine · By Reactor',
+    ]);
+    for (const bar of b.querySelectorAll('.rx-ubar')) expect(bar.getAttribute('aria-hidden')).toBe('true');
+    expect((b.querySelector('.rx-ubar-f') as HTMLElement).style.width).toBe('19.4%');
+    expect(within(b).getByText('Dev servers: 1 by Reactor, 2 other · Claude Code sessions: 2 by Reactor, 1 other')).toBeTruthy();
+    expect(within(b).queryAllByRole('button')).toHaveLength(0);
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/monitor.usage
+   * @req FR:reactor/sweep-driver/usage.block
+   */
+  it('shows the block on Monitoring, ranked by CPU when CPU is the cause', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    await page(drive(near({ kind: 'cpu', used: 92, limit: 80, level: 'over', text: 'CPU 92%: Google Chrome 20%.' })));
+    const b = block(await mon())!;
+    expect(within(b).getByRole('heading', { name: "What's using CPU" })).toBeTruthy();
+    expect(within(b).getByText('CPU 92% · limit 80% · Over')).toBeTruthy();
+    expect(within(b).getAllByRole('listitem').map((i) => i.textContent)).toEqual(['Google Chrome20%12 processes · 20% of machine']);
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/usage.block.fail
+   * @req FR:reactor/sweep-driver/usage.block.windows
+   */
+  it("says when the list cannot be read, and that Windows shows memory only", async () => {
+    const user = userEvent.setup();
+    await page(drive(near({ usage: { ...USAGE, ok: false, mem: [], cpu: [] } })));
+    const b = block(await pop(user))!;
+    expect(within(b).getByText("Can't read the process list.")).toBeTruthy();
+    expect(within(b).queryByRole('list')).toBeNull();
+    cleanup();
+    await page(drive(near({ kind: 'cpu', used: 92, limit: 80, level: 'over', usage: { ...USAGE, memOnly: true, cpu: [] } })));
+    const w = block(await pop(user))!;
+    expect(within(w).getByText('Windows shows memory only per process.')).toBeTruthy();
+  });
+
+  /** @req FR:reactor/sweep-driver/usage.block.count */
+  it('shows the counts alone when sessions are the cause', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    await page(drive(near({ kind: 'sessions', used: 3, limit: 3, level: 'over', text: 'Sessions 3 of 3: 2 by Reactor, 1 other.' })));
+    const b = block(await mon())!;
+    expect(within(b).getByRole('heading', { name: 'Claude Code sessions' })).toBeTruthy();
+    expect(within(b).getByText('Sessions 3 of 3 · Over')).toBeTruthy();
+    expect(within(b).queryByRole('list')).toBeNull();
+    expect(within(b).getByText('Dev servers: 1 by Reactor, 2 other · Claude Code sessions: 2 by Reactor, 1 other')).toBeTruthy();
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/settings.card
+   * @req FR:reactor/sweep-driver/settings.card.range
+   * @req FR:reactor/sweep-driver/governor.near
+   */
+  it('sets the near mark in the Sweep card, from 50 to 99, with the host default', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/settings');
+    const d = await page(drive(view({ capacity: { ...view().capacity, near: 75 } })));
+    const sweep = await screen.findByRole('region', { name: 'Sweep and Auto-run' });
+    await user.click(within(sweep).getByRole('button', { name: 'Show limits' }));
+    const sl = await within(sweep).findByRole('slider', { name: 'Near mark' });
+    expect(sl).toHaveValue('75');
+    expect(sl).toHaveAttribute('min', '50');
+    expect(sl).toHaveAttribute('max', '99');
+    fireEvent.change(sl, { target: { value: '90' } }); fireEvent.keyUp(sl);
+    await waitFor(() => expect(d.s.policy).toMatchObject({ 'queue.driver.nearPercent': '90' }));
+    const row = sl.closest('.rx-srow') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /information/i }));
+    expect(await screen.findByText("Show what's using resources once usage reaches this share of a limit.")).toBeTruthy();
   });
 });

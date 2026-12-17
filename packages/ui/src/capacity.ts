@@ -5,8 +5,14 @@ import { t } from './strings';
 
 export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 export interface Meter { kind: MeterKind; used: number; limit: number }
+/** One group of processes, by app. @req FR:reactor/sweep-driver/$usage */
+export interface Consumer { label: string; stem?: string; procs: number; /** The processes Reactor started. */ reactor: number; memMB: number; memPct: number; /** Percent of the machine; left out on Windows. */ cpu?: number }
+/** What uses the machine. @req FR:reactor/sweep-driver/$usage */
+export interface Usage { ok: boolean; memOnly?: boolean; mem: Consumer[]; cpu: Consumer[]; servers: { reactor: number; other: number }; sessions: { reactor: number; other: number } }
+/** What pushes the most pressing metric. @req FR:reactor/sweep-driver/$cause */
+export interface Cause { kind: MeterKind; used: number; limit: number; level: 'near' | 'over'; text: string; usage?: Usage }
 /** @req FR:reactor/sweep-driver/$driver-view */
-export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind } }
+export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause }
 /** @req FR:reactor/sweep-driver/$run */
 export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
@@ -95,6 +101,7 @@ export function whyText(v: DriverView): string {
 /**
  * The tip: the binding metric and the CPU, such as `Sessions: 2 of 3 · CPU 41%`; the state when it is not running.
  * @req FR:reactor/sweep-driver/gauge.tip
+ * @req FR:reactor/sweep-driver/gauge.tip.cause
  */
 export function tipOf(v: DriverView): string {
   switch (toneOf(v)) {
@@ -104,6 +111,8 @@ export function tipOf(v: DriverView): string {
     case 'paused': return v.reason ? t('capPausedGov', { reason: v.reason }) : t(v.pausedBy === 'owner' ? 'capTipOwner' : 'capTipUnknown');
     case 'held': return heldText(v);
     default: {
+      // A metric near or over its limit names what uses it. @req FR:reactor/sweep-driver/gauge.tip.cause
+      if (v.cause) return v.cause.text.trim().replace(/\.$/, '');
       const b = binding(v);
       const cpu = meterOf(v, 'cpu');
       return [b ? meterTip(b) : '', cpu && b?.kind !== 'cpu' ? meterTip(cpu) : ''].filter(Boolean).join(' · ');
@@ -169,6 +178,19 @@ export const shortId = (id: string): string => id.slice(0, 6);
 export const memText = (mb?: number): string => (mb === undefined ? '–' : mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
 export const cpuText = (cpu?: number): string => (cpu === undefined ? '–' : `${pct(cpu)}%`);
 
+/** The figure of one consumer: memory, or CPU to one decimal. */
+export const consumerFigure = (c: Consumer, kind: 'cpu' | 'mem'): string => (kind === 'mem' ? memText(c.memMB) : `${Math.round((c.cpu ?? 0) * 10) / 10}%`);
+/** The share of the machine of one consumer, from 0 to 100. */
+export const consumerShare = (c: Consumer, kind: 'cpu' | 'mem'): number => Math.min(100, Math.max(0, kind === 'mem' ? c.memPct : (c.cpu ?? 0)));
+/** `By Reactor` when Reactor started all of it, `Partly by Reactor` when some, else empty. @req FR:reactor/sweep-driver/usage.block */
+export const byReactor = (c: Consumer): string => (c.reactor <= 0 ? '' : c.reactor >= c.procs ? t('useByReactor') : t('usePartly'));
+/** The cause line: `Memory 70% · limit 85% · Near`, or `Sessions 3 of 3 · Over`. */
+export function causeLine(c: Cause): string {
+  const level = t(c.level === 'over' ? 'useOver' : 'useNear');
+  if (c.kind === 'cpu' || c.kind === 'mem') return t('useLinePct', { name: t(c.kind === 'cpu' ? 'capCpuName' : 'capMemName'), used: pct(c.used), limit: pct(c.limit), level });
+  return t('useLineCount', { name: t(c.kind === 'sessions' ? 'useSessionsName' : 'useServersName'), used: c.used, limit: c.limit, level });
+}
+
 /** The history of one meter, newest last, kept for the sparkline. */
 export type History = Record<MeterKind, number[]>;
 export const HISTORY_MAX = 60;
@@ -191,7 +213,7 @@ export function sparkPoints(values: number[], w: number, h: number): string {
 }
 
 /** The limit settings, with the defaults of the host. @req FR:reactor/sweep-driver/governor.config */
-export interface Limits { sessions: number; servers: number; cpu: [number, number]; mem: [number, number]; retries: number; stopAfter: number }
+export interface Limits { sessions: number; servers: number; cpu: [number, number]; mem: [number, number]; retries: number; stopAfter: number; /** The near mark the owner saved; undefined when it is not set. */ near?: number }
 const pair = (raw: string | undefined, def: [number, number]): [number, number] => {
   const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(raw ?? '');
   return m ? [Number(m[1]), Number(m[2])] : def;
@@ -199,7 +221,8 @@ const pair = (raw: string | undefined, def: [number, number]): [number, number] 
 export function limitsOf(values: Record<string, string>): Limits {
   const whole = (raw: string | undefined, def: number) => (raw !== undefined && /^\d+$/.test(raw.trim()) ? Number(raw) : def);
   const sessions = whole(values['queue.agent.maxSessions'], whole(values['queue.agent.maxWorkers'], 3));
-  return { sessions, servers: whole(values['queue.agent.maxServers'], 2), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]), retries: Math.min(5, whole(values['queue.agent.maxRetries'], 2)), stopAfter: Math.min(10, Math.max(1, whole(values['queue.agent.stopAfter'], 3))) };
+  const near = wholeIn(values['queue.driver.nearPercent'] ?? '', 50, 99);
+  return { sessions, servers: whole(values['queue.agent.maxServers'], 2), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]), retries: Math.min(5, whole(values['queue.agent.maxRetries'], 2)), stopAfter: Math.min(10, Math.max(1, whole(values['queue.agent.stopAfter'], 3))), ...(near !== undefined ? { near } : {}) };
 }
 
 /** The switch, from the policy: a missing key is off. @req FR:reactor/sweep-driver/switch.config.default */

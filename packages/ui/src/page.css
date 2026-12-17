@@ -426,6 +426,24 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-capf { display: flex; justify-content: space-between; gap: var(--gen-space-s); padding: 6px 8px 2px; }
 @media (prefers-reduced-motion: reduce) { .rx-ring-f { transition: none; } }
 
+/* What's using it: the cause line takes the tone; the bars stay neutral, because the machine is over, not the group. @req FR:reactor/sweep-driver/usage.block */
+.rx-use { margin: 0 8px 6px; }
+.rx-use.rx-card { margin: 0 0 var(--gen-space-m); padding: var(--gen-space-m); }
+.rx-use-h { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
+.rx-use-l, .rx-use-c, .rx-use-x { margin: 2px 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
+.rx-use-l[data-level=near] { color: var(--gen-color-status-warning-fg); }
+.rx-use-l[data-level=over] { color: var(--gen-color-status-error-fg); }
+.rx-use-x { display: flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-ulist { list-style: none; margin: var(--gen-space-xs) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-s); }
+.rx-urow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rx-urow-h { display: flex; justify-content: space-between; gap: var(--gen-space-s); }
+.rx-urow-n { font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-urow-v { font-variant-numeric: tabular-nums; flex: none; }
+.rx-ubar { display: block; height: 4px; border-radius: 2px; background: var(--gen-color-surface-stroke); overflow: hidden; }
+.rx-ubar-f { display: block; height: 100%; border-radius: 2px; background: var(--gen-color-text-secondary); }
+.rx-urow-c { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-ubadge { display: inline-block; padding: 0 6px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 999px; color: var(--gen-color-text-primary); }
+
 /* The stop card: why Auto-run does not run, and the one action that fixes it. A pause is a warning; a hold or off is a note. */
 .rx-stopped { display: block; margin-bottom: var(--gen-space-m); }
 .rx-srow.rx-stopped { margin: 0; padding-top: 0; }

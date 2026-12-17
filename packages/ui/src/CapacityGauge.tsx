@@ -7,6 +7,7 @@ import { cpuText, fillOf, isActive, labelOf, memText, newestFirst, statusText, m
 import type { Driver } from './driver';
 import { Pop } from './pop';
 import { StopCard } from './StopCard';
+import { UsageBlock } from './UsageBlock';
 import { S, ageText, t } from './strings';
 
 const R = 8;
@@ -63,6 +64,7 @@ function RunRow({ run, now, onStop }: { run: Run; now: number; onStop: () => voi
  * @req FR:reactor/sweep-driver/why.card
  * @req FR:reactor/sweep-driver/why.card.one
  * @req FR:reactor/sweep-driver/why.tip
+ * @req FR:reactor/sweep-driver/gauge.popover.usage
  */
 export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonitoring, onSettings }: { driver: Driver; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
   const [open, setOpen] = useState(false);
@@ -90,6 +92,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
           <StopCard driver={driver} onSettings={onSettings ? () => { setOpen(false); onSettings(); } : undefined} />
           {driver.autoRun.blocked && <p className="rx-err" role="status">{driver.autoRun.blocked} <Link as="button" onClick={() => { setOpen(false); driver.autoRun.view(); }}>{S.pfView}</Link></p>}
           <p className="rx-capm">{sessions}<br />{load}</p>
+          <UsageBlock cause={view.cause} />
           {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
           {active.length === 0
             ? <p className="rx-fe">{S.capNone}</p>
