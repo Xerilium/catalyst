@@ -405,7 +405,7 @@ export const EN = {
   sLayoutLayered: 'Layered',
   sLayoutFlat: 'Flat',
   sLog: 'Logs',
-  sLogRow: 'Diagnostics',
+  sLogRow: 'Diagnostics and error history',
   sLogInfo: 'Reads, rate limits, and actions the app took.',
   sLogOpen: 'Open log',
   sLogReveal: 'Reveal in {{where}}',

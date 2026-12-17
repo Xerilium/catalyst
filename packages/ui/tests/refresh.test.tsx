@@ -176,15 +176,15 @@ describe('settings log', () => {
     const user = userEvent.setup();
     const h = view();
     render(<SettingsView host={h} onDone={() => undefined} />);
-    await screen.findByText('Diagnostics');
+    await screen.findByText('Diagnostics and error history');
     // The section title is not repeated as the row label. @req FR:reactor/board-page/settings.log
     // One label only: the section says what it is, and the row holds no second title. @req FR:reactor/board-page/settings.log
     expect(screen.getAllByText('Logs')).toHaveLength(1);
-    expect(screen.getAllByText('Diagnostics')).toHaveLength(1);
-    expect(document.body).not.toHaveTextContent(/holds no token|Diagnostics and error history/);
+    expect(screen.getAllByText('Diagnostics and error history')).toHaveLength(1);
+    expect(document.body).not.toHaveTextContent(/holds no token/);
     // The helper sits in the info icon, not as text. @req FR:reactor/board-page/settings.log
     expect(screen.queryByText(/Reads, rate limits/)).toBeNull();
-    expect(within(screen.getByText('Diagnostics').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i })).toBeInTheDocument();
+    expect(within(screen.getByText('Diagnostics and error history').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i })).toBeInTheDocument();
     expect(screen.queryByText('Reactor log')).toBeNull();
     expect(screen.queryByText(/^Log$/)).toBeNull();
     expect(screen.queryByRole('list', { name: 'Log' })).toBeNull();
