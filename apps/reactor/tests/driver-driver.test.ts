@@ -843,6 +843,17 @@ describe('AI actions offered only when they run', () => {
   });
 
   /**
+   * Runs need only Claude Code, so a missing sweep manager never turns AI actions off or holds runs.
+   * @req FR:reactor/sweep-driver/ai.view.reason
+   */
+  it('never blocks on a missing sweep manager', () => {
+    const noManager = { ok: false, checks: [...pass.checks, { id: 'manager' as const, ok: false, reason: 'No sweep manager.' }] };
+    const d = withCheck(rig(), () => noManager as never);
+    expect(d.view()).toMatchObject({ state: 'running', aiActions: { ready: true } });
+    expect(JSON.stringify(d.view())).not.toMatch(/sweep manager/i);
+  });
+
+  /**
    * @req FR:reactor/sweep-driver/switch.state.check
    * @req FR:reactor/sweep-driver/ai.queued
    */

@@ -34,6 +34,14 @@ export function policyFile(env: NodeJS.ProcessEnv, _appDir: string, home: string
 }
 
 /**
+ * The Autopilot label name: `queue.label.autopilot` of the policy file as it is now, else the policy default.
+ * @req FR:reactor/sweep-driver/merge
+ */
+export function autopilotLabelOf(env: NodeJS.ProcessEnv, appDir: string): string {
+  try { return loadPolicy(policyFile(env, appDir), { readFile: (p) => readFileSync(p, 'utf8') }).labels.autopilot; } catch { return loadPolicy(undefined, { readFile: () => '{}' }).labels.autopilot; }
+}
+
+/**
  * The reader: GitHub through the PR library, on the owner's own sign-in.
  * @req FR:reactor/github-connection/auth.token.private
  * @req FR:reactor/github-connection/auth.token
@@ -236,7 +244,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
   const store = createStore({ read: reader.read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: () => !policyFile(env, appDir) });
   const fetchFn = (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never;
   // The label name follows the policy file as it is now.
-  const label = () => { try { return loadPolicy(policyFile(env, appDir), { readFile: (p) => readFileSync(p, 'utf8') }).labels.autopilot; } catch { return loadPolicy(undefined, { readFile: () => '{}' }).labels.autopilot; } };
+  const label = () => autopilotLabelOf(env, appDir);
   const autopilot = createAutopilot({
     cache, label,
     reader: async () => new GitHub(await getToken(env), fetchFn),

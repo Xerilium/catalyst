@@ -6,7 +6,7 @@ import { execTool } from '../proc';
 import type { Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
-import { policyFile } from '../queue';
+import { autopilotLabelOf, policyFile } from '../queue';
 import type { Store } from '../store';
 import { reactorPath } from '../userdir';
 import { createDriver, realClock, type Driver } from './driver';
@@ -72,7 +72,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       merge: () => ({
         facts: ghFacts(gh),
         holders: async () => [(await store.get()).user, values()['queue.agent.chief'] ?? ''].filter(Boolean),
-        autopilotLabel: values()['queue.label.autopilot'] || 'Autopilot',
+        autopilotLabel: autopilotLabelOf(env, appDir),
         run: proc,
         log: write,
       }),

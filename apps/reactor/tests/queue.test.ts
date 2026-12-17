@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
-import { cacheFile, diskCache, exclusionGuard, policyFile } from '../src/host/queue';
+import { autopilotLabelOf, cacheFile, diskCache, exclusionGuard, policyFile } from '../src/host/queue';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 
 describe('diskCache', () => {
@@ -99,6 +99,21 @@ describe('policyFile', () => {
     const src = readFileSync(join(__dirname, '..', 'src', 'host', 'queue.ts'), 'utf8');
     const code = src.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(code).not.toMatch(/['"`]~|\+\s*['"`]\/|['"`]\\\\/);
+  });
+});
+
+describe('autopilotLabelOf', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rx-ap-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  /** @req FR:reactor/sweep-driver/merge */
+  it('reads queue.label.autopilot, else the policy default', () => {
+    const set = join(dir, 'set.json');
+    writeFileSync(set, JSON.stringify({ 'queue.label.autopilot': 'Ship it' }));
+    expect(autopilotLabelOf({ REACTOR_QUEUE_CONFIG: set }, dir)).toBe('Ship it');
+    expect(autopilotLabelOf({ REACTOR_QUEUE_CONFIG: join(dir, 'none.json') }, dir)).toBe('Status: 🤖 Autopilot');
+    const bad = join(dir, 'bad.json');
+    writeFileSync(bad, '{');
+    expect(autopilotLabelOf({ REACTOR_QUEUE_CONFIG: bad }, dir)).toBe('Status: 🤖 Autopilot');
   });
 });
 
