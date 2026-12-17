@@ -1,0 +1,638 @@
+---
+id: reactor/board-page
+title: Reactor Board Page
+description: Host-agnostic page that shows every PR in attention groups, with filters, row details, and one action per row.
+dependencies:
+  - reactor/actions
+  - reactor/queue
+  - reactor/queue-feed
+---
+
+<!-- markdownlint-disable single-title -->
+
+# Feature: Reactor Board Page
+
+## Purpose
+
+Replace the owner's PR board with one page that shows what to do next, in the same order and the same way in every host.
+
+## Scenarios
+
+### FR:open: Open the board and see what to do now
+
+Project Maintainer needs to open the page and see their PRs by group so that they know what to do first.
+
+- **FR:open.@page** (P1): Interface: `<QueuePage host={host} />`
+- **FR:open.input** (P1): Host (@req FR:$queue-host) — supplies the queue, actions, comments, saved page state, change events, and link-out
+- ~~**FR:open.count**~~: [deprecated: FR:open.title]
+  - ~~**FR:open.count.title**~~: [deprecated: FR:open.title.window]
+- ~~**FR:open.title**~~: [deprecated: FR:open.brand]
+  - ~~**FR:open.title.window**~~: [deprecated: FR:open.brand.window]
+- **FR:open.brand** (P1): Page MUST show the heading `Reactor`, with no count, at the left of the top bar
+  - ~~**FR:open.brand.eyebrow**~~: [deprecated: FR:look.titlebar.title] Page MUST show `Catalyst` above the heading, in muted small text
+  - ~~**FR:open.brand.maker**~~: [deprecated: FR:reactor/app/native.about.content] Page MUST show `Xerilium` only in the footer line and the About panel, never in the header
+  - **FR:open.brand.window** (P2): Page MUST set the window title to `Reactor (n need you)`, where n counts the rows in the Needs me groups
+    - Page MUST set the title to `Reactor` when n is zero
+- **FR:open.groups** (P1): Page MUST show one section per non-empty group, in group order, with its title and count only
+  > - @req FR:reactor/queue/groups.first
+  - **FR:open.groups.titles** (P2): Page MUST title the groups, in order, with the sub-groups under their parent:
+    - ⏳ Pending AI action
+    - 👀 Needs review: AI recommends approval, AI recommends changes, Pending AI review
+    - 🧭 Needs decision
+    - 🔬 Needs live test
+    - 🏷️ Needs Autopilot: Approved, Needs attention, Pending review, Draft
+    - 🤖 Autopilot: Sweep in progress, Pending sweep
+    - ⏸️ Paused
+    - ⌛ Waiting on others: Pending merge, Pending changes, Draft
+    - ❓ Does not fit a group
+  - **FR:open.groups.layered** (P1): Page MUST show a parent group as a header with the sum of its sub-groups' counts, and its non-empty sub-groups under it, in the order of `FR:reactor/queue/groups.tree`; a group with no sub-groups stays one header level
+    > - @req FR:reactor/queue/groups.tree
+    - **FR:open.groups.layered.style** (P3): Page MUST draw a sub-group header at 13px, weight 600, in the muted text color, 16px right of the parent header, with its own chevron and muted count, and its rows one more step right; the parent keeps its emoji and the sub-groups carry none
+    - **FR:open.groups.layered.aria** (P3): Page MUST set `aria-expanded` on both header levels, and `aria-controls` to the section each controls
+    - **FR:open.groups.layered.state** (P1): Page MUST save the open state of a parent and of each sub-group on its own, and a closed parent MUST keep the state of its sub-groups
+      - A parent opens by default when one of its sub-groups does
+    - **FR:open.groups.layered.count** (P2): Page MUST show the rolled-up count on a closed parent
+    - **FR:open.groups.layered.filtered** (P2): Page MUST drop a parent with no row after the filters, and MUST count only the rows left in a sub-group and its parent
+  - **FR:open.groups.flat** (P1): Page MUST show each sub-group as its own group, titled `Parent: Child` with the parent's emoji, when the owner sets the layout to Flat, and MUST reuse the saved open state of each sub-group
+    - A group with no sub-groups keeps its title
+  - **FR:open.groups.layout** (P1): Page MUST offer the layout in Settings (`FR:settings.layout`), keep it across visits, and default it to Layered
+  - ~~**FR:open.groups.unasked**~~: [deprecated: FR:reactor/queue/groups.others] Page MUST show Others' PRs as the last group, closed on first load, with its count, and MUST NOT count it in Needs me, the window title, or any badge
+    - ~~**FR:open.groups.unasked.flat**~~: [deprecated: FR:open.groups.layered] Page MUST keep this group and every other group flat, one header level, with no sub-header
+  - **FR:open.groups.title.style** (P3): Page MUST show the count in muted small text beside the group title
+  - **FR:open.groups.pad** (P3): Page MUST put 16px of space above the first group
+  - **FR:open.groups.none** (P3): Page MUST NOT show a group description
+  - **FR:open.groups.filtered** (P1): Page MUST hide a group that has no row after the filters, with its header and its count
+    - **FR:open.groups.filtered.kinds** (P1): Page MUST apply the rule to the Needs me toggle, repo, milestone, and search filters
+    - **FR:open.groups.filtered.keep** (P1): Page MUST keep the saved open or closed state and the order of a hidden group
+    - **FR:open.groups.filtered.back** (P2): Page MUST show the group again when a row matches again
+  - **FR:open.groups.snoozed** (P2): Page MUST show a snoozed PR in the Snoozed group under Paused, titled `Snoozed until {Mmm d}`, and move a row there as soon as the owner snoozes it
+    > - @req FR:reactor/queue/groups.snoozed
+- **FR:open.rows** (P1): Page MUST show one row per PR in the order of its group
+  > - @req FR:reactor/queue/list.order
+  - **FR:open.rows.fields** (P1): Row MUST show these, in order:
+    - Details chevron, in the first column, under the group chevron
+    - Owner agent link
+    - Repo emoji
+    - PR number link
+    - Type emoji (feature 💎, fix 🛠️, song 🎵, album 💿, AI 📋)
+    - Feature and subject
+    - Group extras
+    - Action select
+  - **FR:open.rows.link** (P1): Page MUST make the PR number a link to the PR
+  - **FR:open.rows.agent** (P3): Page MUST make the owner agent a link to its session, empty when none
+    - **FR:open.rows.agent.tip** (P3): Link MUST show `Owner session: {title}` on hover
+      > - @req FR:reactor/queue/rows.agent.title
+    - **FR:open.rows.agent.open** (P2): Page MUST open the session link through the host, outside the pane
+  - **FR:open.rows.emoji** (P3): Page MUST show the repo icon the row carries exactly as the owner chose it, emoji or Fluent icon, else a fixed Fluent icon from the repo name
+    - **FR:open.rows.emoji.tip** (P3): Emoji MUST show the repo name without the owner on hover
+  - **FR:open.rows.type** (P2): Page MUST show the type of the row as a flat monochrome Fluent icon, 16px, in the secondary text color, never an emoji; the icon table is owned by the page
+    - feature Sparkle, fix Bug, song MusicNote, album Library, AI Clipboard, FR Lightbulb, docs Document, chore Toolbox, CI Flow, refactor Layer, spec Notebook, perf Flash, test Beaker, build Box, style PaintBrush, revert Link, other Circle
+    - **FR:open.rows.type.tip** (P3): Icon MUST show the type name on hover
+  - **FR:open.rows.layout** (P2): Row MUST fill the width of the board as a grid of fixed regions: the details chevron, the repo icon, the PR number, the type icon, the feature, the subject (all the width the other regions leave), the other chips (right-aligned, only as wide as their content), the milestone, the lines, and the actions
+  - **FR:open.rows.pinned** (P2): Row MUST pin its right region as three fixed-width columns in this order, so they align down every row: milestone label, lines, actions; each column MUST use Genesis spacing tokens with no extra padding, and the actions column MUST fit only the agent link and the 24px select
+  - **FR:open.rows.lines.format** (P2): Row MUST show the line count as is under 1000, as `#.#K` from 1,000 to 9,999, as whole `K` from 10,000 to 999,499, then the same pattern in `M`; a `.0` MUST drop and rounding MUST carry to the next unit (999,500 shows `1M`, 9,950 shows `10K`)
+  - **FR:open.rows.draft** (P2): Page MUST start the subject of a draft PR with `Draft: `
+    > - @req FR:reactor/queue/rows.draft
+    - **FR:open.rows.draft.dim** (P3): Page MUST dim a draft row, and restore full strength on hover
+  - **FR:open.rows.widths** (P3): Row MUST give the feature column 9 characters and the subject the rest of the width
+    - **FR:open.rows.widths.grow** (P2): Subject MUST grow into every pixel the fixed regions leave, cut with an ellipsis, and the other chips MUST take no more width than their content
+  - **FR:open.rows.cap** (P2): Row MUST cut the feature and subject to fit and show the full text on hover
+  - **FR:open.rows.extras** (P2): Row MUST show the extras of its group, in this order:
+    - A server link in Needs live test, or a dash when no server runs
+    - Lines changed, or `.xe/` lines in the Needs Autopilot groups
+    - `.xe ?` when the `.xe/` lines are unknown
+    - Time since update in the two Autopilot groups
+    - The ETA in Pending AI review and AI recommends changes
+    - The ask tag in Needs decision
+    - The pending action tag
+    - The comment tag
+    - The milestone
+  - **FR:open.rows.extras.age** (P3): Row MUST round the time since update to the nearest minute, hour, or day
+  - **FR:open.rows.extras.eta** (P3): Row MUST show the ETA as `Mmm d hh:mm`, and drop it once a verdict exists
+  - **FR:open.rows.extras.ask** (P2): Row MUST show the ask tag in Needs decision only, as the report tag of one to three words
+    > - @req FR:reactor/queue/rows.tag
+    - Row MUST show the ask in full on hover
+  - **FR:open.rows.extras.action** (P3): Row MUST show the pending action tag as its emoji and age
+    - Tag MUST show the one-line description of the action on hover
+  - **FR:open.rows.extras.comment** (P3): Row MUST show the comment tag as `💬` and its age, with the comment text on hover
+  - **FR:open.rows.extras.server** (P2): Row MUST open the server link through the host, outside the pane
+  - **FR:open.rows.stalled** (P2): Row MUST show a flat, borderless `ClockAlarm` icon chip after the PR number cluster when the row is stalled, in the muted text color with no fill, as `role=img` with the label `Stalled: {reason}`, and the same text as its tooltip, and MUST NOT take a column
+    > - @req FR:reactor/queue/rows.stalled
+  - **FR:open.rows.extras.draft** (P3): Row MUST show a `Draft` chip on a draft PR in Waiting on others
+  - **FR:open.rows.extras.milestone** (P3): Row MUST show the milestone at no more than 9 characters, with `{repo name} · {milestone}` on hover
+  - ~~**FR:open.rows.extras.ignored**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Row MUST show `Ignored by the sweep` on hover of the `ignored` mark
+- **FR:open.shown** (P2): Page MUST show `n of N open PRs shown.` in the subtitle, with the filters applied to n
+  - **FR:open.shown.total** (P3): N MUST count every in-scope PR
+  - **FR:open.shown.count** (P3): n MUST count the rows in the groups the page shows
+- **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
+- **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row
+  - **FR:open.none.chips** (P3): Page MUST show one removable chip for each active filter beside that line
+  - **FR:open.none.clear** (P3): Page MUST offer a `Clear filters` button that drops every filter
+  - **FR:open.none.stay** (P3): Page MUST keep the filter bar, and keep the focus on the control the owner used
+- **FR:open.footer** (P2): Page MUST end with a footer that holds the could-not-read line when it is set
+  - ~~**FR:open.footer.live**~~: [deprecated: FR:reactor/queue/groups.live.checklist] The live validation line MUST link each PR by number, name the PRs as awaiting live validation with no `Needs: Live test` label, and explain on hover why they are not in Needs live test
+  - ~~**FR:open.footer.stalled**~~: [deprecated: FR:open.rows.stalled] The stalled line MUST show the count in `stalled`
+    - ~~**FR:open.footer.stalled.list**~~: [deprecated: FR:open.rows.stalled] The stalled line MUST be a toggle that opens the list of the stalled PRs, each linked by `repo#number`
+  - ~~**FR:open.footer.hidden**~~: [deprecated: FR:open.groups.unasked] The not-shown line MUST show the count in `hidden`
+    - ~~**FR:open.footer.hidden.why**~~: [deprecated: FR:open.groups.unasked] The not-shown line MUST be a toggle that opens the hidden PRs grouped by reason with a count each, every PR linked by `repo#number`
+  - **FR:open.footer.unread** (P2): The could-not-read line MUST show the count in `unread` when it is set
+    > - @req FR:reactor/queue/hidden.unread
+  - **FR:open.footer.quiet** (P3): Page MUST show the summary lines in muted small text
+  - ~~**FR:open.footer.repos**~~: [deprecated: FR:filter.scope.flyout] Page MUST show the repo links below the summary lines, one column per collection
+    - ~~**FR:open.footer.repos.sort**~~: [deprecated: FR:filter.scope.flyout] Page MUST sort repo names alphabetically, with no counts or icons
+    - ~~**FR:open.footer.repos.link**~~: [deprecated: FR:filter.scope.flyout] Each repo name MUST link to the open PR list of the repo, never the repo home
+    - ~~**FR:open.footer.repos.open**~~: [deprecated: FR:filter.scope.flyout] Page MUST open each repo link through the host, in the pane
+    - ~~**FR:open.footer.repos.wide**~~: [deprecated: FR:filter.scope.flyout] Page MUST give a collection with more than 8 repos two columns of names
+    - ~~**FR:open.footer.repos.known**~~: [deprecated: FR:filter.scope.flyout] Page MUST list every known repo of the queue, a repo with no open PR included
+      > - @req FR:reactor/queue/policy.repos
+    - ~~**FR:open.footer.repos.other**~~: [deprecated: FR:filter.scope.flyout] Page MUST list the repos of the `Other` collection under the collection before it, as `{collection} & other`
+  - ~~**FR:open.footer.filtered**~~: [deprecated: FR:filter.scope.flyout] Page MUST show a `Filtered` row of links above the repo links while a repo or milestone filter is on
+    - Each link names the repo, and the milestone when one is selected
+    - Each link opens the open PR list of the repo, narrowed to the milestone, or to no milestone
+
+### FR:details: Read a row's detail
+
+Project Maintainer needs the short text behind a row so that a one-line row stays one line.
+
+- **FR:details.toggle** (P1): Page MUST toggle a row's details on a click anywhere on the row
+  - **FR:details.toggle.controls** (P1): Page MUST leave a click on a link, the action select, or the chevron button to that control
+  - **FR:details.toggle.none** (P2): Page MUST show no chevron for a row with no details
+  - **FR:details.toggle.inside** (P2): Page MUST NOT toggle on a click inside open details, or on a click that ends a text selection
+- **FR:details.content** (P1): Details MUST show the fields the group carries, in this order:
+  - The failure of a saved action that did not run
+  - The pending action and its age
+  - Context, problem, and proposal
+  - The blocker, or the reason
+  - Numbered live test steps
+  - Status: the author of a PR the owner did not write, the draft state, the report items, and the age of the WIP label in the Autopilot groups
+  - **FR:details.grid** (P2): Page MUST lay the fields out in a grid of one label column and one value column
+    - Label: 11px, small caps, muted
+    - Value: at most 64 characters wide
+    - **FR:details.grid.rule** (P3): Page MUST draw a hairline between fields
+    - **FR:details.grid.narrow** (P3): Page MUST stack label above value when the board column is under 720px wide
+  - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in AI recommends changes, `Reason` in Does not fit a group, `Waiting on` in Pending merge, and `Why` elsewhere
+  - **FR:details.action** (P3): Page MUST word the action field as the one-line description of the action, then `· set {age} ago`
+  - **FR:details.status** (P2): Page MUST label the status list `Status`
+    - The list MUST start with the author of a PR the owner did not write
+  - **FR:details.format** (P2): Page MUST put each of these on its own line in a field text:
+    - Each option of `(a) (b) (c)`
+    - Each of `A:`, `B:`, and `C:`
+    - The text after `Options:`
+  - **FR:details.recommend** (P2): Page MUST show a sentence that starts with `Recommend` on its own line, in bold and the recommend color
+  - **FR:details.code** (P3): Page MUST show text in backticks as inline code
+  - **FR:details.indent** (P3): Page MUST nest the details under the row: indented 28px from the row, on a 1px guide line, one field per line
+  - **FR:details.groups** (P2): Page MUST group the fields it shows under these labels, in this order, and omit a group with nothing to show: Overview (state, author, milestone, size), Ask (context, problem, proposal, why, steps), Status (report items), Timing (updated, WIP age)
+
+### FR:filter: Narrow the board
+
+Project Maintainer needs to narrow the board to one repo, one milestone, or one search so that they work through one slice at a time.
+
+- **FR:filter.needs** (P1): Page MUST show one `Needs me` lens as the first item of the navigation, with the Needs me count in the accent color, and MUST show no Needs me or All control in the top bar; Needs me is a lens across every collection, not a collection
+  - **FR:filter.needs.groups** (P1): Page MUST show only the Needs me groups while it is on
+    - Groups: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot sub-groups
+  - **FR:filter.needs.tip** (P3): Lens MUST show `Only groups where the next move is yours: approve, decide, review, live test, Autopilot` on hover
+  - **FR:filter.needs.state** (P2): Lens MUST set `aria-pressed`, and a second click MUST clear it
+  - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
+- **FR:filter.repo** (P1): Page MUST show one row per repo in the collection flyout of the scope rail
+  - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
+  - **FR:filter.repo.sort** (P2): Page MUST sort each container by count, highest first
+  - **FR:filter.repo.tip** (P3): Chip MUST show the display name of the repo on hover, else the repo name without the owner
+    > - @req FR:reactor/queue/policy.names
+  - ~~**FR:filter.repo.label**~~: [deprecated: FR:filter.scope.flyout] Chip MUST show the emoji and the count, and cut the name at 14 characters
+  - **FR:filter.repo.ties** (P3): Page MUST break equal counts by the first repos of the policy, a repo that no first repo names first, then by name
+    > - @req FR:reactor/queue/policy.first-repos
+  - **FR:filter.repo.order** (P2): Page MUST order the containers as the queue lists the collections
+  - **FR:filter.repo.emoji** (P2): Chip MUST show the repo emoji its rows carry, else a fixed emoji from the repo name
+- **FR:filter.milestone** (P1): Page MUST show a Milestones group in the scope rail with a `Latest` tile, a tile for each pinned milestone, and a `More` tile that opens a popover with:
+  - A `Latest` item
+  - An item for each milestone
+  - **FR:filter.milestone.search** (P2): The popover MUST filter its milestone items by a search box, matching the milestone or the repo name
+  - **FR:filter.milestone.pin** (P1): Page MUST pin a milestone into the rail when the owner selects it in the popover, keep the pins in the saved page state, and list each pin under `Latest` as a tile with its count
+    - A pinned tile toggles the milestone filter like a popover item
+    - Deselecting a milestone in the popover MUST NOT unpin it
+    - **FR:filter.milestone.pin.closed** (P2): Page MUST drop a pin when the read data shows its milestone closed
+    - **FR:filter.milestone.pin.remove** (P2): A pinned tile MUST offer a remove button on hover and focus, in the count slot when expanded and on the icon's corner when collapsed, with the tooltip `Remove from navigation`, and `Delete` on the focused tile MUST remove it too
+    - Removing a pin MUST also clear its selection
+    - Collapsed pinned tile MUST show a short form of the milestone name as its icon
+  - **FR:filter.milestone.multi** (P1): Page MUST combine selected milestones with OR
+  - **FR:filter.milestone.sort** (P2): Page MUST sort milestones by earliest due date, undated by count, and `None` last
+  - ~~**FR:filter.milestone.expand**~~: [deprecated: FR:keep.filters] Page MUST expand every group when a milestone is selected
+  - **FR:filter.milestone.latest** (P2): The `Latest` chip MUST select the rows marked `latest`
+    > - @req FR:reactor/queue/rows.milestone.latest
+  - **FR:filter.milestone.menu** (P2): The menu MUST close on an outside click or `Escape`
+    - **FR:filter.milestone.menu.sort** (P2): The menu MUST sort milestones by repo name, then due date with undated last, then milestone name, with `None` last
+    - **FR:filter.milestone.menu.item** (P2): Each menu item MUST show the repo emoji, the repo name, the milestone, and its count
+  - **FR:filter.milestone.name** (P2): Page MUST treat milestones of one name in many repos as one chip
+    - The chip label MUST start with the emoji of each of those repos
+    - The chip MUST show its count and, on hover, the repos and the earliest due date
+  - **FR:filter.milestone.latest.tip** (P3): The `Latest` chip MUST show the latest milestone of each repo on hover
+    - The tip MUST end with `Repos without one: no-milestone PRs`
+  - **FR:filter.milestone.menu.zero** (P3): The menu MUST dim an item with a zero count
+  - **FR:filter.milestone.menu.stay** (P3): The menu MUST stay open when the owner picks an item
+- ~~**FR:filter.sidebar**~~: [deprecated: FR:filter.scope] Page MUST show the filters in a sidebar left of the board when the window is 1100px wide or more
+  - ~~**FR:filter.sidebar.items**~~: [deprecated: FR:filter.scope] Sidebar MUST list Needs me, the milestones, and the repos by collection, each with its count
+  - ~~**FR:filter.sidebar.same**~~: [deprecated: FR:filter.scope] Sidebar MUST apply the same filters and counts as the chips
+  - ~~**FR:filter.sidebar.size**~~: [deprecated: FR:filter.scope] Sidebar MUST be 208px wide, resizable from 180 to 280px, and collapse from the View menu
+  - ~~**FR:filter.sidebar.zero**~~: [deprecated: FR:filter.scope] Sidebar MUST show an item with a zero count in muted color
+  - ~~**FR:filter.sidebar.chips**~~: [deprecated: FR:filter.scope] Page MUST show the chip bar instead while the sidebar is hidden or the window is under 1100px wide
+- **FR:filter.scope** (P1): Page MUST show a scope rail at the left of the window, under the top bar, in place of the sidebar and the chip bars
+  - Where this scenario says chip, it means a rail tile, a flyout row, or an active-filter token.
+  - **FR:filter.scope.tiles** (P1): Rail MUST list the Needs me lens, one tile per collection, the Milestones tiles of `FR:filter.milestone`, each with its count, and Settings at its foot, and MUST NOT list All PRs
+    - **FR:filter.scope.tile** (P1): Collapsed tile MUST show a 24px icon with its count as a 16px pill on the icon's top-right corner, only when the count is above 0 and `99+` above 99, in a neutral tint, and in the accent while the collection has rows that need the owner
+    - **FR:filter.scope.tip** (P2): Every rail item, collapsed or expanded, MUST show a Fluent tooltip to the right of the item with its name and count, and its name in `aria-label`
+    - **FR:filter.scope.milestones.label** (P2): Milestones group MUST sit under a hairline, with the label `Milestones` when the rail is expanded; the `More` tile MUST show a flag icon, and the flyout MUST title itself with the same flag
+  - ~~**FR:filter.scope.width**~~: [deprecated: FR:filter.scope.state] Rail MUST be 56px wide, widen to 184px with labels and counts when the owner drags its edge or Alt-clicks the toggle, and keep the width
+  - **FR:filter.scope.state** (P1): Navigation MUST have three states, expanded (a 232px list of icon, name, and count, the default), collapsed (a 52px icon rail), and hidden (0px), and keep the state
+    - **FR:filter.scope.state.toggle** (P1): The top bar toggle and `Cmd+B` or `Ctrl+B` MUST cycle expanded, collapsed, hidden, and expanded again; `Alt+Cmd+B` or `Alt+Ctrl+B` and an Alt-click on the toggle MUST switch between collapsed and expanded
+    - **FR:filter.scope.state.menu** (P2): View menu MUST offer `Toggle Navigation` with `Cmd+B` or `Ctrl+B`, and `Expand or Collapse Navigation` with `Alt+Cmd+B` or `Alt+Ctrl+B`
+  - **FR:filter.scope.project** (P1): A collection tile MUST toggle all its repos on a click, add to the selection on a modified click, and open a 280px flyout of its repos on a right-click or the Right key
+    - **FR:filter.scope.flyout** (P1): Flyout MUST list each repo with a checkbox, its icon, its name, and its count, plus Select all and Select none
+  - **FR:filter.scope.keys** (P2): Rail MUST be one tab stop with roving arrow keys, toggle on `Space`, open the flyout on `Right`, and close it on `Esc` with the focus back on the tile
+  - **FR:filter.scope.zero** (P3): Rail MUST dim a tile or row with a zero count and keep it listed
+  - **FR:filter.scope.narrow** (P2): Window under 900px wide or with the rail hidden MUST offer one Filters button in the top bar that opens the same items in a popover
+  - **FR:filter.scope.active** (P1): Page MUST name the scope in force in the top bar title with a clear button while a filter is on, and MUST show no chip row
+  - **FR:filter.scope.space** (P1): Page MUST NOT list repos in the rail itself, and MUST NOT take board width for chip rows
+- **FR:filter.search** (P1): Page MUST filter by number, title, repo name, feature, and subject as the owner types, and MUST NOT match the type prefix of a title or the owner of a repo
+  - **FR:filter.search.place** (P1): Page MUST center the search box in the window, in the top bar
+  - **FR:filter.search.ring** (P1): Search box MUST draw its focus ring around the whole box, border included, and no ring on its inner field
+  - **FR:filter.search.keys** (P2): `/` and `Cmd+F` or `Ctrl+F` MUST focus the search box, and `Esc` MUST clear it, then leave it
+- **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
+- **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters and the search
+  - **FR:filter.counts.order** (P2): Chip order MUST use the unfiltered counts
+  - **FR:filter.counts.zero** (P2): Page MUST keep a zero-count chip visible, in muted color at full strength with a dashed border
+    - Page MUST NOT lower the opacity of the text
+
+### FR:act: Set an action on a PR
+
+Project Maintainer needs to pick what happens next on a PR in the row itself so that the board and the saved action never drift.
+
+- **FR:act.select** (P1): Row MUST offer one action select
+  > - @req FR:reactor/actions/set.kinds
+  - **FR:act.select.kinds** (P1): Select MUST offer these options:
+    - ✅ Done
+    - 🔍 Review
+    - 💤 Snooze
+    - 👍 Approve
+    - 🤖 Autopilot
+    - 🧹 Sweep
+    - 🔬 Live test
+    - 🔄 Refresh
+    - 🪄 Assist
+    - 💬 Comment
+  - **FR:act.select.release** (P2): Select MUST offer the release options in every repo, between Refresh and Assist
+    - Options: ⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch
+    > - @req FR:reactor/actions/label
+    - Options: ⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch
+  - **FR:act.select.shape** (P2): Select MUST show only an icon, with no border and no resting background, in a 24px column
+    - The icon is the set action emoji, or the horizontal ellipsis (Fluent MoreHorizontal) when none is set; hover and open show a subtle fill
+    - Settings row menus use the same borderless ellipsis button
+    - **FR:act.select.shape.target** (P2): Select MUST be at least 24px tall
+    - **FR:act.select.shape.dim** (P3): Select MUST show at 55% opacity until hover, focus, or an action or comment is set
+  - **FR:act.select.title** (P3): Select MUST show `Action for the AI: Done, Review, Snooze, Approve, Autopilot, Sweep, Comment` on hover
+  - **FR:act.select.words** (P2): Each menu option MUST show its full name, with the one-line description in muted 12px text below
+  - **FR:act.select.on** (P3): Row MUST highlight the select while an action or a comment is set
+  - **FR:act.select.focus** (P2): Select MUST leave out Autopilot for a PR in a focus repo
+    - Page MUST match the repo without regard to case
+  - **FR:act.select.clear** (P2): Select MUST show `✖ Clear` and the emoji of the set action as its first option while an action is set
+- **FR:act.comment** (P1): Page MUST open a comment box on Comment and save it on `Cmd+Enter` or `Ctrl+Enter`
+  > - @req FR:reactor/actions/comment.@http
+  - **FR:act.comment.edit** (P2): Row MUST show a saved comment with Edit and Clear
+  - **FR:act.comment.keep** (P2): Row MUST stay open while the owner types
+  - **FR:act.comment.box** (P2): The open comment box MUST fill the row width and offer Save, Cancel, and Clear
+    - **FR:act.comment.box.text** (P3): The box MUST show three lines and the hint `Comment for AI on this PR`
+    - **FR:act.comment.box.clear** (P3): The box MUST offer Clear only for a saved comment
+  - **FR:act.comment.label** (P3): The select MUST read `💬 Comment…`, or `💬 Edit comment` when a comment exists
+  - **FR:act.comment.coexist** (P2): Page MUST keep a saved comment when the owner picks an action
+    - Page MUST also keep an action when the owner saves a comment
+  - **FR:act.comment.draft** (P1): Page MUST save the draft of a comment on each keystroke, at most 400 ms later
+    - **FR:act.comment.draft.restore** (P1): Page MUST reopen a row with a draft in edit mode after a refresh or a restart
+    - **FR:act.comment.draft.drop** (P2): Page MUST discard the draft on Save, Cancel, and Clear
+- **FR:act.open** (P1): Page MUST open every PR link through the host, never through the page
+- **FR:act.mark** (P2): Page MUST confirm each mark in a status line under the header for 5 seconds
+  - **FR:act.mark.text** (P2): Line MUST say what the host did, such as `Added Release: Blocker ⛔ to {repo} #{n}.`, with an Undo button when the action can be undone
+  - **FR:act.mark.undo** (P2): Page MUST undo the action on Undo: it removes an added label, adds a removed one, and clears a snooze or a queued request
+  - **FR:act.mark.live** (P2): Line MUST be a status region that screen readers announce
+  - **FR:act.mark.group** (P2): Page MUST move a row to Pending AI action as soon as the owner queues a request or a comment, and to Snoozed as soon as the owner snoozes it
+- **FR:act.nomerge** (P1): Page MUST NOT merge or close a PR itself in any host
+- **FR:act.now** (P1): Page MUST send an action to the host as soon as the owner picks it, and MUST NOT offer a Run button
+  - **FR:act.now.busy** (P2): Page MUST show the row as working until the host answers, and MUST NOT send a second action for it meanwhile
+  - **FR:act.now.error** (P1): Page MUST show the host's message in an alert line when an action fails, and MUST put the row back as it was
+  - **FR:act.now.flag** (P2): Select MUST offer `Remove {name}` in place of the label action when the row has the flag
+  - **FR:act.now.approve** (P1): Page MUST ask the owner to confirm before it sends Approve
+    > - @req FR:reactor/actions/approve.review
+
+### FR:read: Read a PR beside the board
+
+Project Maintainer needs a clicked PR to open beside the list so that they read it without losing their place.
+
+- **FR:read.@host** (P1): Interface: `host.open(url, how)`, where `how` is `pane` or `external`
+  - `pane` loads a `github.com` address in the attached pane
+  - `external` opens the address in the default browser
+  - Allowed addresses: `github.com`, `claude:` session links, and loopback server links
+- **FR:read.input** (P1): Pane (@req FR:$queue-host) — the optional `pane` object of the host
+- **FR:read.click** (P1): Page MUST call `host.open` with `pane` when the owner clicks a PR number
+  - **FR:read.click.focus** (P2): Page MUST keep the focus on the board after the call
+  - **FR:read.click.external** (P1): Page MUST call `host.open` with `external` on `Cmd`-click, `Ctrl`-click, or middle-click
+  - **FR:read.click.row** (P2): Page MUST NOT toggle the row details on a PR number click
+- **FR:read.links** (P2): Page MUST open the repo links and the Filtered links the same way
+- **FR:read.toolbar** (P1): Page MUST draw the pane toolbar in the board window from the state of `host.pane`
+  - **FR:read.toolbar.bounds** (P1): Page MUST tell the host where the pane area is, on every resize and divider move
+    - Page MUST send the bounds at most once per animation frame
+- **FR:read.active** (P1): Page MUST mark the row of the PR the pane shows
+  - **FR:read.active.look** (P2): Row MUST show a 3px accent bar on its left edge and a tinted background
+  - **FR:read.active.aria** (P2): Row MUST set `aria-current`
+  - **FR:read.active.scroll** (P3): Page MUST scroll the row into view only after a keyboard move
+- **FR:read.viewed** (P3): Page MUST show the number of a PR it loaded in muted color until the PR updates
+  - **FR:read.viewed.dot** (P3): Page MUST show a 6px accent dot before the number once the PR updates after the view
+  - **FR:read.viewed.keep** (P3): Page MUST save each view as `owner/repo#n` with the update time
+- **FR:read.web** (P2): Page MUST open the address in a new tab with `noopener` when the host has no pane
+  - Page MUST NOT swallow the click
+- **FR:read.act** (P3): Page MUST reload the pane after an action that changes GitHub (Approve, a label, Autopilot) when the pane shows that PR
+- **FR:read.layer** (P1): Page MUST ask the host to hide the pane while the cheat sheet or a confirm list is open
+  - **FR:read.layer.menu** (P2): Page MUST open every menu inside the board column
+
+### FR:keys: Triage from the keyboard
+
+Project Maintainer needs every board action on the keyboard so that they clear the list without the pointer.
+
+- **FR:keys.@keys** (P1): Interface: single keys, active while no text field has the focus and no modifier is held
+- **FR:keys.rows** (P1): Page MUST keep one row in the tab order
+  - **FR:keys.rows.move** (P1): Page MUST move the focus between rows with `j` and `k`, or `Down` and `Up`
+  - **FR:keys.rows.closed** (P2): Page MUST skip the rows of a closed group
+  - **FR:keys.rows.ring** (P2): Row MUST show a 2px accent focus ring
+- **FR:keys.open** (P1): `Enter` MUST load the PR of the focused row in the pane
+  - **FR:keys.open.external** (P2): `o` MUST open the PR in the default browser
+- **FR:keys.details** (P1): `Space` and `Right` MUST open the details of the focused row
+  - **FR:keys.details.close** (P1): `Left` MUST close the details
+  - **FR:keys.details.toggle** (P2): `Space` MUST close open details
+- **FR:keys.action** (P1): `a` MUST open the action select of the focused row
+- **FR:keys.comment** (P1): `c` MUST open the comment box of the focused row
+- **FR:keys.search** (P1): `/` MUST focus the search field
+- **FR:keys.scope** (P2): `s` MUST focus the scope rail
+- **FR:keys.group** (P2): `g` then a digit from 1 to 6 MUST move the focus to the first row of that group, in Flat and in Layered
+  - Groups 1 to 6 are AI recommends approval, Needs decision, AI recommends changes, Needs live test, Needs Autopilot Approved, and Needs Autopilot Pending review
+  - **FR:keys.group.open** (P2): Page MUST open a closed group it jumps to
+- **FR:keys.escape** (P2): `Esc` MUST clear the search first, then close an open menu
+- **FR:keys.help** (P2): `?` MUST open a cheat sheet that lists these keys
+  - **FR:keys.help.size** (P3): Cheat sheet MUST be a dialog 480px wide
+  - **FR:keys.help.close** (P2): `Esc` MUST close the cheat sheet and return the focus to the row
+  - **FR:keys.help.layer** (P1): Page MUST hide the pane while the cheat sheet is open
+- **FR:keys.settings** (P2): `Cmd+,` or `Ctrl+,` MUST open Settings
+  - **FR:keys.settings.help** (P3): Cheat sheet MUST list that key
+- **FR:keys.names** (P2): Page MUST write each key beside its action in the menu it opens
+
+### FR:state: Know when the board is loading, failed, old, or limited
+
+Project Maintainer needs to see what the page is doing so that a slow or failed read never looks like an empty board.
+
+- **FR:state.loading** (P2): Page MUST show a loading line until the first queue arrives
+  - **FR:state.loading.step** (P1): Page MUST show the step the host reports in the loading line
+    - Steps: signing in, listing PRs for each owner (n of m), reading each PR (n of m), reading details
+    - **FR:state.loading.step.poll** (P2): Page MUST ask the host for the step once a second while it loads
+  - **FR:state.loading.own** (P1): Page MUST say that only the owner's own repos are read, when the host reports it
+    - **FR:state.loading.own.how** (P1): Page MUST say in that line how to add owners
+    - **FR:state.loading.own.states** (P1): Page MUST show that line in the loading, error, and empty states
+- **FR:state.limit** (P1): Page MUST show a banner when the queue carries a rate limit time
+  - **FR:state.limit.place** (P3): Page MUST put the banner under the header
+  - **FR:state.limit.text** (P1): Banner MUST read `Rate limited. Retry at HH:MM.`
+  - **FR:state.limit.queue** (P1): Page MUST keep showing the queue below the banner
+- **FR:state.error** (P2): Page MUST show the host's error message when the read fails
+  - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
+- **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
+- **FR:state.refresh** (P2): Page MUST offer a Refresh icon button in the top bar that asks the host to read GitHub again; its label never says Run
+  - **FR:state.refresh.tip** (P3): Button MUST show `Refresh from GitHub · updated {age} ago` on hover, and turn while the host reads
+- **FR:state.age** (P2): Page MUST show when the queue was last read, with its relative age
+  - **FR:state.age.place** (P2): Page MUST show the as-of text in the Refresh tooltip, and in the top bar, left of the Refresh button, only when the queue is more than 10 minutes old
+- **FR:state.crash** (P2): Page MUST show the Genesis error screen when it throws while it renders
+
+### FR:banner: See what needs attention before the list
+
+Project Maintainer needs a problem that affects many PRs to show above the list so that they see it before they work a row.
+
+- **FR:banner.input** (P2): Banners (@req FR:reactor/queue-feed/$banner) — from the host, none when the list is empty
+- **FR:banner.show** (P2): Page MUST show no banner when the host has none
+  - **FR:banner.show.place** (P3): Page MUST put the banner between the header and the subtitle, above the sticky bar
+  - **FR:banner.show.role** (P3): Banner MUST be a status region
+- **FR:banner.line** (P2): Banner MUST show one line with the first title cut to fit, and `+n more · details` for the rest
+- **FR:banner.toggle** (P2): Banner MUST open and close its body on a click, `Enter`, or `Space`
+  - **FR:banner.toggle.aria** (P2): Banner MUST set `aria-expanded`
+- **FR:banner.body** (P2): The open body MUST list each banner with its icon, title, detail paragraphs, and `Affected:` PR links
+  - **FR:banner.body.link** (P3): Page MUST open each affected PR through the host, in the pane
+- **FR:banner.severity** (P2): Banner MUST show 🛑 for critical, ⚠️ for warning, and ℹ️ for info, each in its own color
+  - **FR:banner.severity.color** (P3): Banner MUST take the colors from Genesis status values, in light and dark
+
+### FR:keep: Keep my place
+
+Project Maintainer needs the page to stay as they left it so that a refresh or a restart never undoes their view.
+
+- **FR:keep.save** (P1): Page MUST save the state of the board:
+  - Which groups are open
+  - Which rows show details
+  - The repo and milestone selections, and the pinned milestones
+  - The Needs me toggle
+  - The comment drafts
+  - The viewed PRs
+- **FR:keep.defaults** (P1): Page MUST open only the AI recommends approval, AI recommends changes, Needs decision, and Needs live test groups, and the parents that hold them, on first load
+  - **FR:keep.defaults.write** (P3): Page MUST write those defaults to the saved state on first load
+- **FR:keep.owner** (P1): Page MUST change an open or closed group only on the owner's own toggle
+  - A refresh, a filter, or a PR change never changes it
+  - **FR:keep.filters** (P1): Page MUST keep every group as it was when the Needs me toggle, a repo, a milestone, or the search changes; a group with no row stays hidden, not collapsed
+- **FR:keep.restore** (P1): Page MUST restore the saved state on the next start
+
+### FR:settings: Choose what the board reads and how it looks
+
+Project Maintainer needs to set up and change every collection, owner, repo, name, and icon from the app so that the board matches their work and they never edit the policy file by hand.
+
+- **FR:settings.@view** (P1): Interface: one Settings view inside the main window, in place of the board and the pane
+  - **FR:settings.@page.open** (P1): Page MUST open Settings from the top bar Settings button, the footer link, or the own-repos line
+  - **FR:settings.@page.keys** (P1): Shell MUST open Settings from the app menu and from `Cmd+,` or `Ctrl+,`
+  - **FR:settings.@view.done** (P1): Page MUST close Settings with a Done button, `Esc`, or `Cmd+,` or `Ctrl+,`, and show the board and the pane as they were
+  - **FR:settings.@view.single** (P1): Page MUST show every setting on one scrolling page, with no tabs, no pages, and no setting outside the app
+  - **FR:settings.@view.bar** (P2): Page MUST keep the top bar and the rail while Settings shows, with a Back button and the title `Settings` in the top bar, and the search box filtering the repos and collections
+  - **FR:settings.account** (P1): Page MUST show the Account first in Settings as one container in one row: the signed-in avatar, the login over a one-line source of the sign-in (`GITHUB_TOKEN`, `GitHub CLI`, or `Reactor sign-in`), and the actions Switch account and Sign out, with no box inside the container
+    - **FR:settings.account.source** (P2): Page MUST keep the order in which sources are tried and the token source selector behind a quiet Token source disclosure, closed by default
+    - **FR:settings.account.signout** (P2): Sign out MUST clear the sign-in the pane holds, and MUST say when the token comes from `GITHUB_TOKEN` or the GitHub CLI so the owner can end it there
+- ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
+- ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
+- ~~**FR:settings.@page.close**~~: [deprecated: FR:settings.@view.done] `Cmd+W` and `Ctrl+W` MUST close the Settings window
+- **FR:settings.input** (P1): Policy (@req FR:$queue-host) — the optional `policy` and `searchRepos` calls of the host
+  > - @req FR:reactor/queue-feed/edit.@http
+- **FR:settings.edit** (P1): Page MUST let the owner edit every value it shows: collection names, sources, repo names, icons, flags, and the order of the collections
+- **FR:settings.structure** (P1): Page MUST show the board's structure as collections holding repos; the Includes of a collection (owners, `owner/repo` entries, and wildcards) feed repos in
+  - Hierarchy: collection, then repo
+  - **FR:settings.structure.name** (P1): Page MUST let the owner rename a collection in place: click the name, `Enter` saves, `Esc` cancels, empty reverts
+    - A collection that the policy does not name shows under its owner's name; renaming it saves a named collection
+    > - @req FR:reactor/queue/policy.projects.default
+  - **FR:settings.structure.collapse** (P2): Page MUST show every collection collapsed with the emoji of its repos, expand a match of the search, and keep the open state
+    - **FR:settings.structure.row** (P2): Page MUST open or close a collection on a click anywhere in its header row, and close its Includes editor when the collection closes
+    - **FR:settings.structure.strip** (P3): Page MUST show the repo icons of a collection as an overlapping stack of bare icons (-4px overlap, no container, tile, or ring), right-aligned on the collection row before the switch
+  - **FR:settings.structure.icon** (P2): Page MUST let the owner set a collection icon, kept in `queue.collection-icons`
+  - **FR:settings.structure.show** (P2): Page MUST show a Show on board switch on each collection that sets all its repos, with a mixed state
+  - **FR:settings.structure.order** (P3): Page MAY order the collections with move up and move down
+    > - @req FR:reactor/queue/policy.projects
+  - **FR:settings.structure.new** (P2): Page MUST offer New collection, which adds a named collection with no source
+  - **FR:settings.structure.remove** (P2): Page MUST offer Delete collection, which returns its sources to the collection of their owner, with Undo
+  - **FR:settings.structure.move** (P2): Page MUST offer Move to collection on each repo
+  - ~~**FR:settings.structure.rules**~~: [deprecated: FR:settings.includes] Page MUST offer Edit match rules on each collection, as removable owner and `owner/repo` tokens
+  - ~~**FR:settings.structure.source**~~: [deprecated: FR:settings.includes.add] Page MUST list the GitHub sources in one card with one field that takes an account, an org, an `owner/repo`, or a search of GitHub, and a Remove for each source
+  - **FR:settings.structure.once** (P1): Page MUST list an owner, a repo, and a collection once
+- **FR:settings.includes** (P2): Page MUST offer Includes on each collection: the owners, `owner/repo` entries, and wildcard entries that feed it, saved in `queue.owners` and in the collection
+  > - @req FR:reactor/queue/policy.owners
+  - **FR:settings.includes.add** (P1): Page MUST add an entry from one field that takes an owner, an `owner/repo`, a wildcard, or a search of GitHub, and show who the board reads as
+  - **FR:settings.includes.wildcard** (P2): Page MUST accept `*` in an entry, and MUST say in the hint that an entry with `*` matches the repos the board already knows
+    > - @req FR:reactor/queue/policy.projects.wildcard
+    > - @req FR:reactor/queue/policy.owners.wildcard
+  - **FR:settings.includes.duplicate** (P2): Page MUST show `Already in this collection` under the field, with the field in the error state, for an entry the collection has, and save nothing
+  - **FR:settings.includes.edit** (P2): Page MUST edit an entry in place on a click: `Enter` saves, `Esc` cancels
+  - **FR:settings.includes.close** (P2): Page MUST put a Close button at the top right of the Includes editor, and close it on `Esc`
+  - **FR:settings.includes.remove** (P2): Page MUST remove an entry with its own button, with Undo
+- **FR:settings.repos** (P1): Page MUST list each repo under its collection, with its icon, its display name, its `owner/repo`, its open count, an Include switch, and a menu
+  - **FR:settings.repos.board** (P1): Page MUST list every repo that has a row on the board, in the collection of its row, even when no policy entry names the repo, so the owner can exclude a repo that an owner entry brings in, and a collection switch MUST cover all of them
+  - **FR:settings.repos.columns** (P2): Page MUST align the name, the `owner/repo`, and the open count in columns that line up across the rows of a collection
+  - **FR:settings.repos.order** (P2): Page MUST list shown repos before hidden repos, then by open count, highest first, then by display name, and MUST NOT move a repo while the collection is open; the list sorts again when the collection opens or the view changes
+  - **FR:settings.repos.count** (P2): Page MUST keep the open count visible on a repo that is hidden from the board
+  - **FR:settings.align** (P2): Page MUST right-align the switch and the menu of every collection row and repo row in the same columns
+  - **FR:settings.repos.name** (P1): Page MUST let the owner edit the display name of each repo, saved in `queue.names`, and restore the repo name when the field is empty
+    > - @req FR:reactor/queue/policy.names
+  - **FR:settings.repos.search** (P1): Page MUST filter the list by name as the owner types
+  - **FR:settings.repos.show** (P2): Page MUST offer the views All, Included, Excluded, and Focus
+  - **FR:settings.repos.include** (P1): Page MUST offer an Include switch for each repo
+    - Page MUST save a repo that the owner switches off in `queue.exclude-repos`
+    > - @req FR:reactor/queue/mine.excluded
+  - **FR:settings.repos.focus** (P2): Page MUST offer a Focus toggle that saves the repo in `queue.focus`
+  - ~~**FR:settings.repos.ignore**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST offer an Ignore toggle that saves the repo in `queue.ignore`
+  - ~~**FR:settings.repos.ignore.prs**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST list each PR in `queue.ignore` (an `owner/repo#n` key) in its own Ignored PRs list, not as a repo row
+  - **FR:settings.repos.icon** (P1): Page MUST offer an icon picker for each repo that saves the choice in `queue.emoji`
+    - ~~**FR:settings.repos.icon.paste**~~: [deprecated: FR:settings.repos.icon.all] Picker MUST accept any pasted emoji
+    - ~~**FR:settings.repos.icon.auto**~~: [deprecated: FR:settings.repos.icon.default] Picker MUST offer `Use automatic`, which removes the saved icon
+    - **FR:settings.repos.icon.default** (P2): Picker MUST offer `Use default`, which removes the saved icon
+    - ~~**FR:settings.repos.icon.all**~~: [deprecated: FR:settings.repos.icon.set] Picker MUST offer the whole emoji set in categories with a tab for each, and a search, with no Recent list and no paste field
+    - **FR:settings.repos.icon.set** (P1): Picker MUST offer the Fluent icons first, in categories with a search, and the whole emoji set on a second tab; an icon MUST save as `fluent:Name` and an emoji as itself, so an emoji saved before still shows
+    - **FR:settings.repos.icon.emoji** (P2): Picker MUST offer the emoji tab in categories with a tab for each and a search, with no Recent list and no paste field
+    - **FR:settings.repos.icon.keys** (P3): Picker MUST enter the grid on `ArrowDown` from the search field, move with the arrow keys, pick on `Enter`, and close on `Esc`
+    - **FR:settings.repos.icon.focus** (P3): Picker MUST show the focus ring of a cell whole, with no clipping
+  - **FR:settings.repos.add** (P1): Page MUST add a repo from a search of GitHub or an `owner/repo` entry, into the collection the owner picks
+    - Page MUST save the added repo in `queue.owners`
+  - **FR:settings.repos.remove** (P2): Page MUST offer Remove only for a repo the owner added by hand
+    - **FR:settings.repos.remove.owner** (P2): Page MUST offer Exclude, not Remove, for a repo that an owner entry brings in
+- ~~**FR:settings.owners**~~: [deprecated: FR:settings.structure.source] Page MUST list the owners with a count of their repos
+  - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
+  - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
+- ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
+- **FR:settings.layout** (P2): Page MUST offer a Group layout setting of `Layered` and `Flat` as a segmented control in a radio group, with the hint `Layered nests sub-groups under their parent.`, defaulting to Layered; the choice applies to the board at once and persists
+  - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
+- **FR:settings.commands** (P2): Page MUST offer an Agent commands setting with one text field for each of Review and Sweep in a Catalyst repo and in any other repo, with the default as the hint, and save them as `queue.cmd.{review,sweep}.{catalyst,other}`
+  > - @req FR:reactor/actions/dispatch.command.setting
+  - **FR:settings.commands.hint** (P3): Page MUST say that `{pr}` stands for the PR number and `{repo}` for `owner/repo`
+- **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
+  - **FR:settings.appearance.contrast** (P2): Page MUST fill the selected segment with a brand shade darker than the page in dark mode, with text at WCAG AA contrast (4.5:1) in light and dark
+  - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits
+- **FR:settings.live** (P1): Page MUST apply each change to the board with no restart
+  > - @req FR:reactor/queue-feed/edit.live
+  - **FR:settings.live.toast** (P2): Page MUST state the effect of each change in a status line for 8 seconds
+  - **FR:settings.live.undo** (P2): Page MUST restore the whole earlier policy when the owner picks Undo in that line
+- ~~**FR:settings.path**~~: [deprecated: FR:settings.about] Page MUST show the path of the policy file it writes
+- **FR:settings.about** (P2): Page MUST end with an About block with no section label: a dark navy hero card with a cyan-to-violet gradient border and rounded corners, holding the lockup (the logo at the left of `CATALYST` over `Reactor`, with the logo top level with the top of the `CATALYST` letters and the logo bottom level with the baseline of `Reactor`, and the Catalyst version as `v1.4.0` in monospace on that baseline without wrapping), the headline `Development in perpetual motion.`, the line `Autonomous engineering orchestration across your entire repository ecosystem.`, and `© {year} Xerilium LLC`; the About block holds no links, which live in the native Help menu, and names no file
+  - ~~**FR:settings.about.mark**~~: [deprecated: FR:settings.about.logo] Page MUST draw the mark as an SVG of braces around an atom with an orbit ring, filled with a cyan-to-violet gradient, not as an emoji
+  - **FR:settings.about.logo** (P2): Page MUST draw the logo as a custom SVG: geometric braces (a rounded 2.5px stroke with a pointed mid-notch) around an atom of a nucleus and three ellipses, with no orbit ring, with a linear gradient of Genesis brand tokens from the light-mode ramp, fixed in both themes, that never reads `currentColor`, so it looks the same in light and dark; the braces have rounded corners and a cusp marked by one Genesis accent dot
+  - ~~**FR:settings.about.glow**~~: [deprecated: FR:settings.about.ribbons] Page MUST draw the brand ribbons as generated SVG, no raster: three to four flowing cubic-bezier bands, each a linear gradient from transparent to a brand color to transparent, multiplied in light mode and screened in dark mode
+  - **FR:settings.about.ribbons** (P2): Page MUST draw the brand ribbons on one canvas behind the About text
+    - **FR:settings.about.ribbons.code** (P2): Page MUST generate the ribbons in code, with no raster image
+    - **FR:settings.about.ribbons.silk** (P2): Page MUST shade each ribbon as a translucent twisting surface that is brightest where it turns edge-on to the viewer
+    - **FR:settings.about.ribbons.blend** (P2): Page MUST add the light of overlapping ribbons on the dark card, and multiply their color into the light card
+    - ~~**FR:settings.about.ribbons.clear**~~: [deprecated: FR:settings.about.ribbons.span] Page MUST fade each ribbon out before the left text column
+  - **FR:settings.about.ribbons.span** (P2): Page MUST run each ribbon across the whole width of the card, from its left edge to its right edge, fading only at the two ends
+  - **FR:settings.about.ribbons.count** (P2): Page MUST draw two ribbons in each of the two groups
+    - **FR:settings.about.ribbons.motion** (P3): Page MUST move the ribbons in a slow continuous flow, at no more than 30 frames a second
+    - **FR:settings.about.ribbons.pause** (P2): Page MUST stop drawing while the About block is off screen or the tab is hidden
+    - **FR:settings.about.ribbons.still** (P2): Page MUST show one still frame, with no motion, when the owner prefers reduced motion
+    - **FR:settings.about.ribbons.none** (P3): Page MUST leave the card with no ribbons when the browser has no WebGL
+  - **FR:settings.about.tone** (P2): Page MUST show the headline, the line, and the copyright in a semi-transparent text color, with the app name at full strength, and keep the gap between `Reactor` and the headline, and between the line and the copyright, small and equal to one step
+  - **FR:settings.about.version** (P2): Page MUST show the app version in monospace to the right of `Reactor`, on the same baseline
+  - **FR:settings.about.scale** (P2): Page MUST fill the content width with a card as tall as its content plus even padding, and size its type, logo, spacing, and glow in container-relative units so it matches the mockup at any width
+  - **FR:settings.about.align** (P2): Page MUST left-align all About text on one shared left edge: the lockup text, headline, line, and copyright all start at the left edge of the `CATALYST` and `Reactor` text, right of the logo; no About text is centered or right-aligned
+  - ~~**FR:settings.about.links**~~: [deprecated: FR:settings.about] Page MUST show quiet links to GitHub, the docs, and Report an issue below the card, not inside it; the links live in the native Help menu
+  - ~~**FR:settings.about.theme**~~: [deprecated: FR:settings.about.themed] Page MUST keep the About card dark in both themes
+  - **FR:settings.about.themed** (P3): Page MUST follow the theme: the dark navy card of the brand mockup in dark mode, and a light navy-tinted surface in light mode with the same gradient border and glow, and text, logo, and glow tuned to read on it
+- **FR:settings.busy** (P2): Page MUST disable Refresh, Run, the pane toggle, and the rail except its Settings button while Settings shows, and keep the search box, which filters Settings
+- **FR:settings.gear** (P2): Page MUST leave Settings to the board as it was when the owner picks the Settings button while Settings shows, and mark the button as pressed while Settings shows
+- **FR:settings.first** (P2): Page MUST offer `Add an owner` and `Add a repo` buttons when the policy names no owner
+- **FR:settings.keys** (P3): `Esc` MUST close the icon picker and the add panel, and close Settings when neither is open
+
+### FR:look: See the board in the Genesis look
+
+Project Maintainer needs the page to look like every Genesis app so that it follows their theme and reads the same in light and dark.
+
+- **FR:look.region** (P1): Page MUST render inside a Genesis theme region
+  - **FR:look.region.theme** (P1): Page MUST follow the `ui.theme` setting, with `auto` as the default
+- **FR:look.values** (P1): Page MUST take every color, font, space, radius, and motion value from the Genesis `--gen-` values
+  - **FR:look.values.none** (P1): Page MUST NOT declare a color or font family of its own; the shell sets the families through Genesis values; the About card is the one exception, with its own brand gradients in `about.css`
+  - **FR:look.values.known** (P2): Page MUST use only `--gen-` names that Genesis declares
+- **FR:look.controls** (P1): Page MUST build its buttons, links, and banners from Fluent UI components
+- **FR:look.words** (P2): Page MUST read every word from the active Genesis i18n catalog, with English as the base
+- **FR:look.icon** (P2): Page MUST draw every collection and repo icon in the navigation, flyout, rows, and Settings through one component, as the owner chose it: the emoji, else the Fluent icon of that name, else a plain circle, with an emoji drawn in color
+- **FR:look.palette** (P2): Page MUST map each board role to a Genesis `--gen-` value, in light and dark
+  - Roles: page, surface, line, accent, chip, ask, recommend, warning
+  - **FR:look.palette.gap** (P3): Page MUST NOT declare a color for a role Genesis lacks; the gap goes to Genesis feedback
+- ~~**FR:look.width**~~: [deprecated: FR:look.fill]
+- **FR:look.fill** (P2): Page MUST fill the width of the window, with no centered column and no page-wide maximum width
+- **FR:look.type** (P2): Page MUST set the type scale from Genesis type values:
+  - Body 14px
+  - Extras and tags 12px
+  - Details labels 11px
+  - Group title 15px, bold
+  - **FR:look.type.min** (P2): Page MUST NOT set text under 12px, or uppercase labels under 11px
+- **FR:look.rows** (P3): Row MUST be at least 32px tall, with 6px and 4px padding, an 8px gap, and baseline alignment
+  - **FR:look.rows.narrow** (P3): Row MUST move the feature and extras to a second line when the board column is under 720px wide
+- **FR:look.chevron** (P3): Chevron MUST turn 90° when open, and be a 24px target
+  - **FR:look.chevron.place** (P2): Row chevron MUST sit in the first column of its row, and the rows of a group MUST sit one step right of the group chevron, so the row chevron lines up under the group title and rows read as children of the group
+  - **FR:look.rows.select** (P2): Row of the PR in the pane MUST show an inset rounded fill of the accent, not a bar, and a draft row MUST show secondary text and a Draft tag, not reduced opacity
+- **FR:look.names** (P2): Page MUST give each emoji cell an accessible name and a tooltip
+  - Names: the repo name, the type name, and `Owner session: {title}`
+  - **FR:look.names.chevron** (P2): Chevron MUST set `aria-expanded`, `aria-controls`, and the tooltip `Details`
+- **FR:look.contrast** (P2): Page MUST show every text at a contrast of at least 4.5 to 1
+- **FR:look.native** (P2): Page MUST look like a desktop app, not a web page
+  - **FR:look.native.scroll** (P3): Page MUST use thin overlay scrollbars in the board, Settings, and menus
+  - **FR:look.native.focus** (P2): Page MUST show a 2px accent focus ring on every focusable control
+  - **FR:look.native.links** (P3): Page MUST NOT style chrome controls as underlined links
+- **FR:look.motion** (P3): Page MUST use the Genesis motion values for expand, chevron, toggle, toast, and dialog changes
+  - **FR:look.motion.collapse** (P3): Page MUST fade a group's rows out when the group closes, then remove them
+  - **FR:look.motion.reduced** (P2): Page MUST turn every transition and animation off under `prefers-reduced-motion: reduce`
+- **FR:look.states** (P3): Page MUST show a skeleton of three groups while it loads
+  - **FR:look.states.empty** (P3): Page MUST show `Nothing waits on you.` with a Refresh button for an empty queue
+  - **FR:look.states.error** (P3): Page MUST offer Retry and Open Settings in the error state
+- ~~**FR:look.header**~~: [deprecated: FR:look.titlebar.controls] Page MUST make the Refresh and Run buttons 32px tall
+- **FR:look.titlebar** (P1): Page MUST draw one top bar across the full width of the window, above the scope picker, the board, and the pane
+  - **FR:look.titlebar.title** (P2): Top bar MUST show the scope in force as its title, such as `Needs me`, and under it `n of N open`, with no eyebrow and no count row on the board
+  - **FR:look.titlebar.layout** (P1): Top bar MUST hold the rail toggle and title at the left, the search box in the center, and Refresh, Run, and the pane toggle at the right
+  - **FR:look.titlebar.height** (P2): Top bar MUST be 52px tall on macOS and 48px tall on Windows, and a drag region whose controls are not
+  - **FR:look.titlebar.controls** (P3): Controls in the top bar MUST be 32px tall
+  - **FR:look.titlebar.toggle** (P1): Top bar MUST place the navigation toggle beside the traffic lights while they show, and at the left edge of the bar when they do not (full screen on macOS, and Windows), and on Windows MUST put it before the Menu button
+  - **FR:look.titlebar.windows** (P2): Top bar MUST end clear of the Windows window controls, and show no second title strip, with the traffic lights centered in it
+
+## Data Model
+
+- **FR:$queue-host** (P1): **`QueueHost`** — What a shell gives the page.
+  - `queue` (function) — Returns the queue (@req FR:reactor/queue/$queue-list)
+  - `subscribe` (function) — Takes a callback, returns an unsubscribe function
+  - `act` (function) — Takes an action (`refresh`) and resolves when done
+  - `open` (function) — Takes a url and `how` (`pane` or `external`), and shows it there (@req FR:read.@host)
+  - `pane` (object, optional) — The attached pane: `state` (address, title, history flags, loading, notice), `subscribe`, `back`, `forward`, `reload`, `stop`, `close`, `bounds` (sets the pane area), and `hide`
+  - `banners` (function, optional) — Returns the banners (@req FR:reactor/queue-feed/$banner)
+  - `actions` (function, optional) — Returns the saved actions and comments (@req FR:reactor/actions/$pr-action)
+  - `setAction` (function, optional) — Saves or clears the action of one PR
+  - `setComment` (function, optional) — Saves or clears the comment of one PR
+  - `state` (function, optional) — Reads and saves the page state of `FR:keep.save`
+  - `policy` (function, optional) — Reads and saves the repo rules of `FR:settings.repos` (@req FR:reactor/queue-feed/edit.@http)
+  - `searchRepos` (function, optional) — Takes a text and returns matching `owner/repo` names
+  - `status` (function, optional) — Returns the read step and the own-repos flag (@req FR:reactor/queue-feed/fresh.@http.status)
+
+## Architecture Constraints
+
+None
+
+## External Dependencies
+
+- `@xerilium/genesis-ui` — values, themes, and the theme region, through the adapter file
+- `@xerilium/genesis-core` — config, errors, and i18n, through the adapter file
+- `@fluentui/react-components` — buttons, links, and banners

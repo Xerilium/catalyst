@@ -1,0 +1,239 @@
+/**
+ * The desktop shell (Reactor): starts the local host, opens one window on it, and loads PR links in the pane beside the board.
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session, shell } from 'electron';
+import { autoUpdater } from 'electron-updater';
+import { startHost } from '../src/host/serve';
+import { hostActions, hostStore } from '../src/host/queue';
+import { stateFile } from '../src/host/actions';
+import { shouldOffer, updateEnabled } from './update';
+import { allowedAgent, allowedExternal, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
+import { parsePaneCommand } from './pane';
+import { createPane } from './paneview';
+import { CATALYST_VERSION } from '../src/version';
+import { aboutOptions, HELP_LINKS, menuTemplate, OVERLAY_HEIGHT, overlayColors, parseCommand, windowOptions, type ShellCommand } from './chrome';
+import { confirmOptions, parseTheme } from './bridge';
+import { parseWindowState, placeWindow, type WindowState } from './windowstate';
+import { createAccount } from '../src/host/account';
+import { createPolicy } from '../src/host/policy';
+
+// An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
+app.setName('Reactor');
+
+/** Origin of the one window; the bridge answers only to pages from it. */
+let trusted = '';
+let pane: ReturnType<typeof createPane> | null = null;
+let board: BrowserWindow | null = null;
+/** @req FR:reactor/app/native.paths */
+const preload = () => join(__dirname, 'preload.cjs');
+
+/**
+ * The window opens no new window of its own.
+ * @req FR:reactor/app/host.navigate.popup
+ */
+function denyNewWindows(win: BrowserWindow) {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+
+/**
+ * The window never leaves the host's own address, by navigation or redirect.
+ * @req FR:reactor/app/host.navigate
+ */
+function pinToOrigin(win: BrowserWindow, origin: string) {
+  const guard = (e: { preventDefault(): void }, url: string) => { if (!allowedNavigation(url, origin)) e.preventDefault(); };
+  win.webContents.on('will-navigate', guard);
+  win.webContents.on('will-redirect', guard);
+}
+
+/**
+ * The page title ends in `(n)`; that one number becomes the dock badge.
+ * @req FR:reactor/app/host.badge
+ */
+function badgeFromTitle(win: BrowserWindow) {
+  win.on('page-title-updated', (_e, title) => { app.setBadgeCount(badgeOf(title)); });
+}
+
+/**
+ * A second launch focuses the one window.
+ * @req FR:reactor/app/host.single
+ * @req FR:reactor/app/host.config
+ */
+function focusExistingWindow() {
+  const w = board;
+  if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.focus(); }
+}
+
+/**
+ * Checks for a newer release. Asks before it downloads, and again before it restarts.
+ * @req FR:reactor/app/install.update
+ */
+function offerUpdates(win: BrowserWindow) {
+  if (!updateEnabled(app.isPackaged, process.env)) return;
+  autoUpdater.autoDownload = false;
+  autoUpdater.on('update-available', async (info) => {
+    if (!shouldOffer(app.getVersion(), info.version)) return;
+    const { response } = await dialog.showMessageBox(win, { type: 'info', message: `Reactor ${info.version} is available.`, detail: 'Download it now? Reactor offers to restart when it is ready.', buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1 });
+    if (response === 0) void autoUpdater.downloadUpdate().catch(console.error);
+  });
+  autoUpdater.on('update-downloaded', async () => {
+    const { response } = await dialog.showMessageBox(win, { type: 'info', message: 'The update is ready.', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1 });
+    if (response === 0) autoUpdater.quitAndInstall();
+  });
+  autoUpdater.on('error', (e) => console.error('update check failed', e));
+  void autoUpdater.checkForUpdates().catch(console.error);
+}
+
+/** The file that keeps the window's place. */
+const stateFilePath = () => join(app.getPath('userData'), 'window.json');
+const readState = (): WindowState | null => { try { return parseWindowState(readFileSync(stateFilePath(), 'utf8')); } catch { return null; } };
+
+/**
+ * Saves the window's bounds and maximized state as the owner changes them, and on close.
+ * @req FR:reactor/app/native.window
+ */
+function keepState(win: BrowserWindow) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const save = () => {
+    if (win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+    const b = win.getNormalBounds();
+    try { writeFileSync(stateFilePath(), JSON.stringify({ ...b, maximized: win.isMaximized() })); } catch { /* the place is not kept this time */ }
+  };
+  const later = () => { clearTimeout(timer); timer = setTimeout(save, 400); };
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', later);
+  win.on('close', () => { clearTimeout(timer); save(); });
+}
+
+/**
+ * Starts the host and opens the one window on it.
+ * @req FR:reactor/app/host.window
+ */
+async function open() {
+  const actions = hostActions(__dirname);
+  const store = hostStore(__dirname, process.env, actions);
+  const policy = createPolicy({ appDir: __dirname, env: process.env, store });
+  const host = await startHost({ store, extras: { actions, policy, account: createAccount({ env: process.env, store }), stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
+  const origin = host.origin;
+  trusted = origin;
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
+  app.setAboutPanelOptions(aboutOptions(CATALYST_VERSION));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ platform: process.platform, packaged: app.isPackaged, run: runCommand }) as Electron.MenuItemConstructorOptions[]));
+  const saved = placeWindow(readState(), screen.getAllDisplays().map((d) => d.workArea));
+  const win = new BrowserWindow({ ...windowOptions(process.platform, nativeTheme.shouldUseDarkColors), width: saved.width, height: saved.height, ...(saved.x !== undefined && saved.y !== undefined ? { x: saved.x, y: saved.y } : {}), webPreferences: windowPrefs(preload()) });
+  if (saved.maximized) win.maximize();
+  keepState(win);
+  board = win;
+  denyNewWindows(win);
+  pinToOrigin(win, origin);
+  badgeFromTitle(win);
+  followTheme();
+  // The page moves its toggle when the traffic lights go: @req FR:reactor/app/native.titlebar.lights
+  const tell = (on: boolean) => { if (!win.isDestroyed()) win.webContents.send('reactor:fullscreen', on); };
+  win.on('enter-full-screen', () => tell(true));
+  win.on('leave-full-screen', () => tell(false));
+  win.on('closed', () => { board = null; });
+  pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
+  await win.loadURL(origin);
+  offerUpdates(win);
+  app.on('before-quit', () => void host.close());
+}
+
+/**
+ * The title bar overlay of the window follows the system light or dark appearance.
+ * @req FR:reactor/app/native.theme
+ * @req FR:reactor/app/native.titlebar.windows
+ */
+function followTheme() {
+  nativeTheme.on('updated', () => {
+    if (process.platform !== 'win32') return;
+    const overlay = { ...overlayColors(nativeTheme.shouldUseDarkColors), height: OVERLAY_HEIGHT };
+    if (board && !board.isDestroyed()) board.setTitleBarOverlay(overlay);
+  });
+}
+
+/**
+ * A menu item runs here. The shell handles `about` and `toggle-pane`; the page hears the rest, `settings` included: Settings shows in the board window.
+ * @req FR:reactor/app/native.menu
+ * @req FR:reactor/app/native.menu.settings
+ * @req FR:reactor/board-page/settings.@page.keys
+ */
+function runCommand(command: ShellCommand) {
+  if (command === 'about') return app.showAboutPanel();
+  if (command in HELP_LINKS) return void shell.openExternal(HELP_LINKS[command as keyof typeof HELP_LINKS]);
+  if (!board || board.isDestroyed()) return;
+  if (command === 'toggle-pane') {
+    // The page owns Cmd/Ctrl+\, so the menu replays that key to it.
+    const modifiers: ('meta' | 'control')[] = [process.platform === 'darwin' ? 'meta' : 'control'];
+    for (const type of ['keyDown', 'keyUp'] as const) board.webContents.sendInputEvent({ type, keyCode: '\\', modifiers });
+    return;
+  }
+  const c = parseCommand(command);
+  if (c) board.webContents.send('reactor:command', c);
+}
+
+/** True when the call comes from the board page. */
+const fromPage = (e: { senderFrame?: { url: string } | null }) => trustedSender(e.senderFrame?.url ?? '', trusted);
+
+/**
+ * A GitHub address loads in the pane, or opens in the default browser when asked; a `claude://` address opens in its app.
+ * @req FR:reactor/app/host.bridge.open
+ * @req FR:reactor/app/host.bridge.external
+ * @req FR:reactor/app/host.bridge.agent
+ */
+function handleOpen(e: Parameters<typeof fromPage>[0], url: unknown, options: unknown) {
+  if (!fromPage(e)) return;
+  const external = !!options && typeof options === 'object' && (options as { external?: unknown }).external === true;
+  if (allowedExternal(url)) { if (external) return shell.openExternal(url as string); pane?.load(url as string); return; }
+  if (allowedAgent(url)) return shell.openExternal(url as string);
+}
+ipcMain.handle('reactor:open', handleOpen);
+
+/**
+ * Runs a page command on the pane, for the board page only.
+ * @req FR:reactor/app/host.bridge.pane
+ */
+function handlePane(e: Parameters<typeof fromPage>[0], command: unknown) {
+  const c = fromPage(e) ? parsePaneCommand(command) : null;
+  if (c) pane?.run(c);
+}
+ipcMain.handle('reactor:pane', handlePane);
+
+/**
+ * The page asks for a native confirmation sheet, for the Run gate.
+ * @req FR:reactor/app/host.bridge
+ */
+ipcMain.handle('reactor:confirm', async (e, options: unknown) => {
+  const o = confirmOptions(options);
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!fromPage(e) || !o || !win) return false;
+  const { response } = await dialog.showMessageBox(win, { type: 'question', message: o.message, ...(o.detail ? { detail: o.detail } : {}), buttons: [o.confirm, o.cancel], defaultId: 0, cancelId: 1 });
+  return response === 0;
+});
+
+/**
+ * The page sets the theme source, so the window follows the `ui.theme` setting.
+ * @req FR:reactor/app/native.theme
+ */
+ipcMain.handle('reactor:theme', (e, value: unknown) => { const v = parseTheme(value); if (fromPage(e) && v) nativeTheme.themeSource = v; });
+/** @req FR:reactor/app/native.titlebar.lights */
+ipcMain.handle('reactor:fullscreen', (e) => (fromPage(e) ? !!BrowserWindow.fromWebContents(e.sender)?.isFullScreen() : false));
+/** @req FR:reactor/app/host.bridge.version */
+ipcMain.on('reactor:version', (e) => { e.returnValue = app.getVersion(); });
+ipcMain.handle('reactor:about', (e) => { if (fromPage(e)) app.showAboutPanel(); });
+
+/**
+ * The page asks for the app menu under its Menu button, where the menu bar hides.
+ * @req FR:reactor/app/native.menu.windows.button
+ */
+ipcMain.handle('reactor:menu', (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (fromPage(e) && win) Menu.getApplicationMenu()?.popup({ window: win, x: 8, y: 44 });
+});
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', focusExistingWindow);
+  app.whenReady().then(open).catch((e) => { console.error(e); app.quit(); });
+  app.on('window-all-closed', () => app.quit());
+}

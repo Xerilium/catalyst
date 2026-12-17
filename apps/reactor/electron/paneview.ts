@@ -1,0 +1,202 @@
+/**
+ * The PR pane's browser view. The main process owns it; the page sets where it sits and what it shows.
+ */
+import { app, BrowserWindow, clipboard, dialog, Menu, shell, WebContentsView, session } from 'electron';
+import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/catalyst-ui';
+import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
+import { allowedExternal } from './policy';
+import { MAX_HOSTS, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, signinUrl } from './pane';
+
+const ZOOM_STEP = 0.5;
+/** Keys the page keeps for the pane: it gets them back, so one key map serves both. */
+const FORWARDED = (i: { key: string; meta: boolean; control: boolean }) => i.key === 'Escape' || i.key === 'F6' || ((i.meta || i.control) && ['\\', '[', ']'].includes(i.key));
+
+/**
+ * Locks the pane's session down: no permission, no download, and no insecure or off-site frame.
+ * @req FR:reactor/app/pane.secure.permissions
+ * @req FR:reactor/app/pane.secure.auth
+ * @req FR:reactor/app/pane.secure.auth.keep
+ * @req FR:reactor/app/pane.secure.sub
+ */
+function lockSession(extra: ReadonlySet<string>) {
+  const ses = session.fromPartition(PANE_PARTITION);
+  ses.setPermissionRequestHandler((_wc, _p, done) => done(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.on('will-download', (e) => e.preventDefault());
+  ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !paneRequestAllowed(d.url, d.resourceType ?? '', extra) }));
+  return ses;
+}
+
+/**
+ * Makes the pane. It creates the view on the first load, so a closed pane costs nothing.
+ * @req FR:reactor/app/pane.@view
+ * @req FR:reactor/app/host.bridge.state
+ * @req FR:reactor/app/pane.secure.isolation
+ * @req FR:reactor/app/pane.secure.allow
+ * @req FR:reactor/app/pane.secure.popup
+ * @req FR:reactor/app/pane.secure.tools
+ * @req FR:reactor/app/pane.session.clear
+ * @req FR:reactor/app/pane.load
+ * @req FR:reactor/app/pane.load.same
+ * @req FR:reactor/app/pane.load.history
+ * @req FR:reactor/app/host.bridge.pane
+ * @req FR:reactor/app/pane.bounds
+ * @req FR:reactor/app/pane.bounds.track
+ * @req FR:reactor/app/pane.bounds.scale
+ * @req FR:reactor/app/pane.toolbar.menu.native
+ * @req FR:reactor/app/pane.notice.signin
+ * @req FR:reactor/app/pane.notice.hidden
+ */
+export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
+  // The sign-in hosts the owner confirmed. The page sends the kept ones again at launch.
+  const extra = new Set<string>();
+  let blocked = '';
+  const ses = lockSession(extra);
+  let view: WebContentsView | null = null;
+  let notice: PaneNotice | undefined;
+  let zoom = 0;
+  // The page's last rectangle, in CSS pixels, so a window change can place the view again.
+  let last: { x: number; y: number; width: number; height: number } | null = null;
+  // The PR address the owner left to sign in, so the pane returns to it.
+  let returnTo = '';
+  const place = () => { if (view && last) view.setBounds(scaleBounds(last, win.webContents.getZoomFactor())); };
+  for (const ev of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', place);
+
+  const state = (): PaneState => {
+    const wc = view!.webContents;
+    return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), ...(notice ? { notice } : {}) };
+  };
+  const emit = () => { if (view && !win.isDestroyed()) send({ type: 'state', state: state() }); };
+
+  function ensure(): WebContentsView {
+    if (view) return view;
+    view = new WebContentsView({ webPreferences: { ...paneWebPrefs } });
+    view.setVisible(false);
+    win.contentView.addChildView(view);
+    const wc = view.webContents;
+    const guard = (e: { preventDefault(): void }, url: string) => {
+      if (paneNavAllowed(url, extra)) return;
+      e.preventDefault();
+      blocked = url;
+      let host = '';
+      try { host = new URL(url).host; } catch { /* not an address */ }
+      notice = { kind: 'blocked', host: host || url.slice(0, 40) };
+      emit();
+    };
+    wc.on('will-navigate', (d) => guard(d, d.url));
+    wc.on('will-redirect', (d) => guard(d, d.url));
+    wc.on('will-frame-navigate', (d) => guard(d, d.url));
+    wc.setWindowOpenHandler(({ url }) => { if (paneWindowOpen(url, extra) === 'pane') void wc.loadURL(url); return { action: 'deny' }; });
+    // A later load on the sign-in page keeps its notice.
+    wc.on('did-start-loading', () => { notice = noticeFor(wc.getURL()); emit(); });
+    wc.on('did-navigate', (_e, url, code) => {
+      notice = noticeFor(wc.getURL()) ?? notice;
+      // A 404 on a PR address is a sign-in problem unless GitHub knows the owner.
+      if (code === 404) {
+        void ses.cookies.get({ url: 'https://github.com', name: 'logged_in' }).then((c) => {
+          notice = missingNotice(url, code, c.some((x) => x.value === 'yes')) ?? notice;
+          if (notice && (notice.kind === 'signin' && notice.missing)) returnTo = url;
+          emit();
+        }).catch(() => undefined);
+      } else if (returnTo && url === returnTo) {
+        returnTo = '';
+      } else if (returnTo && url !== returnTo && /^https:\/\/github\.com\/(?!login|session)/.test(url) && !noticeFor(url)) {
+        // Sign-in finished and GitHub left the login pages: go back to the PR.
+        const to = returnTo;
+        returnTo = '';
+        void wc.loadURL(to).catch(() => undefined);
+        return;
+      }
+      emit();
+    });
+    for (const ev of ['did-stop-loading', 'did-navigate-in-page', 'page-title-updated'] as const) wc.on(ev as 'did-stop-loading', emit);
+    // Error -3 is a load the page cancelled.
+    wc.on('did-fail-load', (_e, code, _d, _u, main) => { if (main && code !== -3) { notice = { kind: 'error' }; emit(); } });
+    wc.on('context-menu', () => {
+      Menu.buildFromTemplate(contextMenuTemplate({ canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), run: exec })).popup({ window: win });
+    });
+    if (app.isPackaged) wc.on('devtools-opened', () => wc.closeDevTools());
+    wc.on('before-input-event', (e, i) => {
+      const short = i.type === 'keyDown' ? paneShortcut(i, process.platform === 'darwin') : null;
+      if (short) { e.preventDefault(); exec(short); return; }
+      if (i.type !== 'keyDown' || !FORWARDED(i)) return;
+      e.preventDefault();
+      send({ type: 'key', key: i.key, meta: i.meta, ctrl: i.control, shift: i.shift });
+    });
+    return view;
+  }
+
+  /** One command of the pane menus. @req FR:reactor/app/pane.toolbar.menu */
+  function exec(c: PaneMenuCommand) {
+    if (!view) return;
+    const wc = view.webContents;
+    const zoomBy = (d: number | null) => { zoom = d === null ? 0 : Math.max(-3, Math.min(5, zoom + d)); wc.setZoomLevel(zoom); };
+    switch (c) {
+      case 'copy': clipboard.writeText(wc.getURL()); break;
+      case 'browser': if (allowedExternal(wc.getURL())) void shell.openExternal(wc.getURL()); break;
+      case 'find': if (!win.isDestroyed()) send({ type: 'find' }); break;
+      case 'zoom-in': zoomBy(ZOOM_STEP); break;
+      case 'zoom-out': zoomBy(-ZOOM_STEP); break;
+      case 'zoom-reset': zoomBy(null); break;
+      case 'sites': if (!win.isDestroyed()) send({ type: 'sites' }); break;
+      case 'back': wc.navigationHistory.goBack(); break;
+      case 'forward': wc.navigationHistory.goForward(); break;
+      case 'reload': notice = undefined; wc.reload(); break;
+      case 'signout': void signOut(); break;
+    }
+  }
+  /** Asks in a native sheet, then clears the sign-in. @req FR:reactor/app/pane.session.clear */
+  async function signOut() {
+    const { response } = await dialog.showMessageBox(win, { type: 'warning', message: 'Sign out of GitHub?', detail: 'Reactor forgets your GitHub sign-in and the sites you allowed. You sign in again to read private PRs.', buttons: ['Sign out', 'Cancel'], defaultId: 1, cancelId: 1 });
+    if (response === 0) void api.run({ type: 'clear' });
+  }
+  /** The pane's three-dot menu, native so it paints over the view. @req FR:reactor/app/pane.toolbar.menu.native */
+  function popup(x: number, y: number) {
+    if (!view) return;
+    const f = win.webContents.getZoomFactor();
+    Menu.buildFromTemplate(paneMenuTemplate({ run: exec })).popup({ window: win, x: Math.round(x * f), y: Math.round(y * f) });
+  }
+
+  const api = {
+    /** Loads an address; one the pane already shows keeps its history. */
+    load(url: string) {
+      const v = ensure();
+      if (sameAddress(v.webContents.getURL(), url)) { emit(); return; }
+      notice = undefined;
+      void v.webContents.loadURL(url).catch(() => undefined);
+    },
+    /** Runs one page command. */
+    run(c: PaneCommand) {
+      if (c.type === 'bounds') {
+        if (!c.bounds) { last = null; view?.setVisible(false); return; }
+        const v = ensure();
+        last = c.bounds;
+        place();
+        v.setVisible(true);
+        return;
+      }
+      if (c.type === 'allow') {
+        if (extra.size < MAX_HOSTS) extra.add(c.host);
+        // The blocked address loads once its host is allowed.
+        try { if (view && blocked && new URL(blocked).hostname === c.host) { const u = blocked; blocked = ''; notice = undefined; void view.webContents.loadURL(u).catch(() => undefined); } } catch { /* not an address */ }
+        return;
+      }
+      if (!view) return;
+      const wc = view.webContents;
+      if (c.type === 'menu') { popup(c.x, c.y); return; }
+      switch (c.type) {
+        case 'back': wc.navigationHistory.goBack(); break;
+        case 'forward': wc.navigationHistory.goForward(); break;
+        case 'reload': notice = undefined; wc.reload(); break;
+        case 'signin': returnTo = wc.getURL(); notice = undefined; void wc.loadURL(signinUrl(returnTo)).catch(() => undefined); break;
+        case 'stop': wc.stop(); break;
+        case 'close': view.setVisible(false); break;
+        case 'focus': wc.focus(); break;
+        case 'zoom': zoom = c.value === 'reset' ? 0 : Math.max(-3, Math.min(5, zoom + (c.value === 'in' ? ZOOM_STEP : -ZOOM_STEP))); wc.setZoomLevel(zoom); break;
+        case 'find': if (c.text) wc.findInPage(c.text, { forward: c.forward ?? true }); else wc.stopFindInPage('clearSelection'); break;
+        case 'clear': void Promise.all([ses.clearStorageData(), ses.clearCache()]).then(() => { notice = undefined; return wc.loadURL('https://github.com/login'); }).catch(() => undefined); break;
+      }
+    },
+  };
+  return api;
+}

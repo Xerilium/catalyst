@@ -1,0 +1,16 @@
+/* About: the one place with brand colors and images of its own. It follows the theme: a light navy-tinted surface by default, the dark navy of the brand mockup in dark mode. Every size is in cqw of the block, so it matches the mockup at any width. */
+.rx-about { container-type: inline-size; margin: calc(var(--gen-space-xxxl) * 2) auto var(--gen-space-xxl); max-width: 1100px; text-align: start; --rx-surface: linear-gradient(135deg, #fbfcff, #eef2ff 60%, #f1ecff); --rx-ink: #0b1330; --rx-eyebrow: #4558b8; --rx-ver: #4558b8; --rx-bar-glow: rgba(79, 140, 255, .22); --rx-blend: multiply; --rx-rib-mode: multiply; --rx-rib-a: #38bdf8; --rx-rib-b: #4f6bff; --rx-rib-c: #9b5cf6; --rx-rib-o: 1; --rx-logo-glow: none; }
+:is([data-gen-mode=dark]) .rx-about { color-scheme: dark; --rx-surface: linear-gradient(135deg, #040813, #070c1c 60%, #0a0d24); --rx-ink: #fff; --rx-eyebrow: #9fb2ff; --rx-ver: #8fa4ee; --rx-bar-glow: rgba(79, 140, 255, .28); --rx-blend: screen; --rx-rib-mode: add; --rx-rib-a: #22d3ee; --rx-rib-b: #2f6bff; --rx-rib-c: #9d4dff; --rx-rib-o: 1; --rx-logo-glow: none; }
+:where(.rx-about) p { margin: 0; }
+.rx-acard { --rx-lw: 11.6cqw; --rx-gap: 2cqw; --rx-tx: calc(var(--rx-lw) + var(--rx-gap)); position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; align-items: flex-start; padding: 4.1cqw; border: 2px solid transparent; border-radius: 1.6cqw; color: var(--rx-ink); background: var(--rx-surface) padding-box, linear-gradient(100deg, #22d3ee 0%, #4f8cff 45%, #a855f7 100%) border-box; box-shadow: 0 0 2cqw var(--rx-bar-glow), 0 0 6cqw rgba(139, 92, 246, .12); }
+.rx-rib { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; mix-blend-mode: var(--rx-blend); opacity: var(--rx-rib-o); pointer-events: none; }
+.rx-lockup { display: grid; grid-template-columns: var(--rx-lw) auto; column-gap: var(--rx-gap); align-items: stretch; }
+.rx-mark { display: block; width: 11.6cqw; height: 100%; contain: size; overflow: visible; filter: var(--rx-logo-glow); }
+.rx-lt { display: grid; justify-items: start; }
+.rx-asuite { font-size: 2.5cqw; line-height: 1.2; letter-spacing: .34em; text-transform: uppercase; font-weight: 600; color: var(--rx-eyebrow); text-box: trim-both cap alphabetic; }
+.rx-arow { margin-top: 1.4cqw; display: flex; flex-wrap: nowrap; align-items: baseline; gap: 2.4cqw; white-space: nowrap; }
+.rx-aname { font-size: 8.2cqw; line-height: 1.05; font-weight: 300; letter-spacing: -.01em; color: var(--rx-ink); text-box: trim-both cap alphabetic; }
+.rx-aver { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 2.5cqw; color: var(--rx-ver); text-box: trim-both cap alphabetic; }
+.rx-ahead { margin: 1.8cqw 0 0 var(--rx-tx); font-size: 3.3cqw; line-height: 1.2; font-weight: 400; color: var(--rx-ink); opacity: .78; }
+.rx-atag { margin: .8cqw 0 0 var(--rx-tx); font-size: 2.15cqw; line-height: 1.3; color: var(--rx-ink); opacity: .68; }
+.rx-acopy { margin: 1.6cqw 0 0 var(--rx-tx); font-size: 1.85cqw; color: var(--rx-ink); opacity: .58; }

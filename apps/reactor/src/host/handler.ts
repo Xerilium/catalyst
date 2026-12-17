@@ -1,0 +1,198 @@
+/**
+ * The host routes. A route writes to GitHub only for an owner action (an approval or a label), through one module, and no response carries a credential.
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { ActionError, readState, writeAtomic, type Actions } from './actions';
+import { bannersFile, readBanners } from './banners';
+import type { AccountApi } from './account';
+import type { PolicyApi } from './policy';
+import type { Store } from './store';
+
+/** What the action and state routes need; a host without it answers 404 on those routes. */
+export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.catalyst/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi }
+
+/** The most bytes of JSON a route reads. */
+const MAX_BODY = 64 * 1024;
+
+/** The JSON body, or an error with a status when it is too big or not JSON. */
+async function readBody(req: IncomingMessage): Promise<unknown> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > MAX_BODY) throw new ActionError(413, 'That is too big.');
+    parts.push(c as Buffer);
+  }
+  if (!size) return undefined;
+  try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { throw new ActionError(400, 'That is not JSON.'); }
+}
+
+/** `owner/repo#n` from the three path parts, or undefined. */
+function prKey(parts: string[]): string | undefined {
+  if (parts.length !== 3) return undefined;
+  try {
+    const [o, r, n] = parts.map(decodeURIComponent) as [string, string, string];
+    return /^\d+$/.test(n) && o && r ? `${o}/${r}#${n}` : undefined;
+  } catch { return undefined; }
+}
+
+const json = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+
+/**
+ * True when Host (and Origin, if sent) name the host's own address. Stops DNS rebinding and cross-site reads.
+ * @req FR:reactor/queue-feed/private.origin
+ */
+export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean): boolean {
+  if (!own(req.headers.host ?? '')) return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return own(new URL(origin).host); } catch { return false; }
+}
+
+/**
+ * Returns true when it handled the request.
+ * @req FR:reactor/queue-feed/fresh.@http
+ * @req FR:reactor/queue-feed/fresh.@http.queue
+ * @req FR:reactor/queue-feed/fresh.@http.refresh
+ * @req FR:reactor/queue-feed/fresh.@http.events
+ * @req FR:reactor/queue-feed/fresh.@http.status
+ * @req FR:reactor/queue-feed/fresh.output
+ * @req FR:reactor/queue-feed/private.token
+ * @req FR:reactor/queue-feed/fresh.events
+ * @req FR:reactor/queue-feed/fresh.error
+ * @req FR:reactor/queue-feed/private.write
+ * @req FR:reactor/app/host.focus.@http
+ * @req FR:reactor/actions/set.@http
+ * @req FR:reactor/actions/set.@http.list
+ * @req FR:reactor/actions/set.@http.put
+ * @req FR:reactor/actions/set.@http.clear
+ * @req FR:reactor/actions/comment.input
+ * @req FR:reactor/actions/comment.@http
+ * @req FR:reactor/queue-feed/fresh.@http.state
+ * @req FR:reactor/queue-feed/fresh.@http.state.store
+ * @req FR:reactor/queue-feed/banners
+ * @req FR:reactor/queue-feed/banners.@http
+ * @req FR:reactor/queue-feed/banners.store
+ * @req FR:reactor/queue-feed/edit.@http
+ * @req FR:reactor/queue-feed/edit.@http.get
+ * @req FR:reactor/queue-feed/edit.@http.put
+ * @req FR:reactor/queue-feed/edit.@http.search
+ * @req FR:reactor/queue-feed/edit.keys.reject
+ * @req FR:reactor/queue-feed/edit.search.private
+ */
+export async function handleApi(req: IncomingMessage, res: ServerResponse, store: Store, own: (host: string) => boolean, extras: Extras = {}): Promise<boolean> {
+  const path = (req.url ?? '').split('?')[0] ?? '';
+  if (!path.startsWith('/api/')) return false;
+  if (!sameOrigin(req, own)) { json(res, 403, { message: 'Forbidden.' }); return true; }
+  const method = req.method ?? 'GET';
+
+  if (path === '/api/queue') {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    try { json(res, 200, await store.get()); } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.' }); }
+    return true;
+  }
+  if (path === '/api/refresh') {
+    if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    try { await store.refresh(); res.writeHead(204).end(); } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.' }); }
+    return true;
+  }
+  if (path === '/api/status') {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    json(res, 200, store.status());
+    return true;
+  }
+  if (path === '/api/events') {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+    res.write(': ready\n\n');
+    const off = store.subscribe(() => res.write('event: change\ndata: {}\n\n'));
+    req.on('close', off);
+    return true;
+  }
+  if (path === '/api/banners') {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    json(res, 200, readBanners(extras.bannersFile ?? bannersFile()));
+    return true;
+  }
+  if (path === '/api/account' && extras.account) {
+    try {
+      if (method === 'GET') json(res, 200, await extras.account.get());
+      else if (method === 'PUT') json(res, 200, await extras.account.pick((await readBody(req) as { source?: unknown } | undefined)?.source));
+      else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  const { policy } = extras;
+  if ((path === '/api/policy' || path === '/api/policy/search') && policy) {
+    try {
+      if (path === '/api/policy/search') {
+        if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+        json(res, 200, await policy.search(new URL(req.url ?? '', 'http://x').searchParams.get('q') ?? ''));
+      } else if (method === 'GET') json(res, 200, policy.get());
+      else if (method === 'PUT') json(res, 200, policy.put(await readBody(req)));
+      else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  const { actions } = extras;
+  if (path === '/api/focus') {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    json(res, 200, actions?.focus() ?? []);
+    return true;
+  }
+  const sub = path.match(/^\/api\/(actions|comments)\/(.+)$/);
+  if ((sub || path === '/api/actions') && actions) {
+    try {
+      if (path === '/api/actions') {
+        if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+        json(res, 200, actions.get());
+        return true;
+      }
+      const key = prKey((sub?.[2] ?? '').split('/'));
+      if (!sub || !key) { json(res, 404, { message: 'Not found.' }); return true; }
+      const kind = sub[1];
+      if (method === 'PUT') {
+        const body = await readBody(req);
+        // An action acts before the host answers; the answer says what happened. @req FR:reactor/actions/set.result
+        const done = kind === 'actions' ? await actions.act(key, body) : actions.setComment(key, body);
+        await store.relist();
+        json(res, 200, done);
+      } else if (method === 'DELETE') {
+        if (kind === 'actions') actions.clearAction(key); else actions.clearComment(key);
+        await store.relist();
+        res.writeHead(204).end();
+      } else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message, ...e.detail });
+      else json(res, 500, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  if (path === '/api/state' && extras.stateFile) {
+    const f = extras.stateFile;
+    try {
+      if (method === 'GET') json(res, 200, readState(f));
+      else if (method === 'PUT') {
+        const body = await readBody(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ActionError(400, 'The state must be an object.');
+        writeAtomic(f, body);
+        res.writeHead(204).end();
+      } else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 500, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  json(res, 404, { message: 'Not found.' });
+  return true;
+}

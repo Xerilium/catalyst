@@ -1,0 +1,365 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { GitHubWriter, WriteError } from '@xerilium/catalyst-queue/write';
+import { ActionError, createActions, nextMonday } from '../src/host/actions';
+import { readBanners } from '../src/host/banners';
+import { createDispatcher } from '../src/host/dispatch';
+import { startHost, type RunningHost } from '../src/host/serve';
+import { createStore } from '../src/host/store';
+
+const tmp = () => mkdtempSync(join(tmpdir(), 'reactor-act-'));
+const list: QueueList = { v: 1, at: 'x', user: 'u', rows: [], pendingLive: [], stalled: 0, hidden: 0 };
+let host: RunningHost | undefined;
+afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
+
+/** A writer that never reaches GitHub: every call is a spy. */
+const stubWriter = (over: Partial<Record<'approve' | 'setLabel' | 'repoInfo', unknown>> = {}) => {
+  const w = {
+    approve: vi.fn(async () => undefined),
+    setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
+    repoInfo: vi.fn(async () => ({ catalyst: true, labels: {} })),
+    ...over,
+  };
+  return w as typeof w & GitHubWriter;
+};
+
+const make = (over: Partial<Parameters<typeof createActions>[0]> = {}) => {
+  const dir = tmp();
+  const file = join(dir, 'actions.json');
+  const writer = stubWriter();
+  const refreshed: string[] = [];
+  const relists = { n: 0 };
+  const dispatcher = createDispatcher({ file: join(dir, 'd.json'), now: () => new Date(2026, 11, 9, 10) });
+  return { dir, file, writer, refreshed, relists, dispatcher, a: createActions({ file, now: () => new Date(2026, 11, 9, 10), writer: async () => writer, dispatcher, refresh: async (k) => { refreshed.push(k); }, relist: () => { relists.n++; }, ...over }) };
+};
+
+describe('nextMonday', () => {
+  // @req FR:reactor/actions/set.kinds
+  it('is the coming Monday at local midnight, never today', () => {
+    expect(nextMonday(new Date(2026, 11, 9, 10))).toEqual(new Date(2026, 11, 14));
+    expect(nextMonday(new Date(2026, 11, 14, 0, 0))).toEqual(new Date(2026, 11, 21));
+    expect(nextMonday(new Date(2026, 11, 13, 23))).toEqual(new Date(2026, 11, 14));
+  });
+});
+
+describe('actions store', () => {
+  /**
+   * @req FR:reactor/actions/set.input
+   * @req FR:reactor/actions/$pr-action
+   * @req FR:reactor/actions/set.one
+   * @req FR:reactor/actions/set.store
+   * @req FR:reactor/actions/set.store.atomic
+   */
+  it('keeps one saved action per PR in the file, and leaves no temp file', async () => {
+    const { a, file, dir } = make();
+    await a.act('o/r#1', { kind: 'review' });
+    await a.act('o/r#1', { kind: 'snooze' });
+    expect(a.get().actions.map((x) => x.kind)).toEqual(['snooze']);
+    expect(JSON.parse(readFileSync(file, 'utf8')).actions).toHaveLength(1);
+    expect(existsSync(join(dir, `actions.json.${process.pid}.tmp`))).toBe(false);
+    a.clearAction('o/r#1');
+    expect(a.get().actions).toEqual([]);
+  });
+  // @req FR:reactor/actions/set.store.shape
+  // @req FR:reactor/actions/$pr-comment
+  it('ignores a saved action that is not an action', () => {
+    const { a, file } = make();
+    writeFileSync(file, JSON.stringify({ actions: [{ key: 'o/r#1', kind: 'nuke', at: 'x' }, { key: 'o/r#2', kind: 'done', at: 'x' }, 5], comments: 'x' }));
+    expect(a.get().actions.map((x) => x.key)).toEqual(['o/r#2']);
+    writeFileSync(file, 'not json');
+    expect(a.get()).toEqual({ actions: [], comments: [] });
+  });
+  // @req FR:reactor/actions/comment.coexist
+  // @req FR:reactor/actions/comment.instruction
+  it('keeps a comment and a saved action on one PR together', async () => {
+    const { a } = make();
+    a.setComment('o/r#1', { text: 'note' });
+    await a.act('o/r#1', { kind: 'review' });
+    expect(a.get().comments).toHaveLength(1);
+    expect(a.get().actions).toHaveLength(1);
+    a.setComment('o/r#1', { text: 'note 2' });
+    expect(a.get().actions).toHaveLength(1);
+  });
+  it('refuses an unknown kind and a bad key', async () => {
+    const { a } = make();
+    await expect(a.act('o/r#1', { kind: 'merge' })).rejects.toThrow(/not an action/);
+    await expect(a.act('nope', { kind: 'done' })).rejects.toThrow(/not a PR/);
+  });
+  // @req FR:reactor/actions/comment.input
+  // @req FR:reactor/actions/comment.edit
+  it('replaces a comment on a second put and removes it on delete', () => {
+    const { a } = make();
+    a.setComment('o/r#1', { text: 'one' });
+    a.setComment('o/r#1', { text: ' two ' });
+    expect(a.get().comments.map((c) => c.text)).toEqual(['two']);
+    expect(() => a.setComment('o/r#1', { text: '  ' })).toThrow();
+    a.clearComment('o/r#1');
+    expect(a.get().comments).toEqual([]);
+  });
+});
+
+describe('act', () => {
+  // @req FR:reactor/actions/snooze.until
+  it('saves a snooze until the coming Monday and ignores a client until', async () => {
+    const { a } = make();
+    const r = await a.act('o/r#1', { kind: 'snooze', until: '2000-01-01' });
+    expect(new Date(r.until!)).toEqual(new Date(2026, 11, 14));
+    expect(r.message).toBe('Snoozed o/r #1 until Dec 14.');
+    expect(a.get().actions[0]).toMatchObject({ key: 'o/r#1', kind: 'snooze', until: r.until });
+  });
+  // @req FR:reactor/actions/snooze.until.expire
+  it('expires a snooze on read and tells the page when it ends', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 9, 10) });
+    let t = new Date(2026, 11, 9, 10);
+    const { a, relists } = make({ now: () => t });
+    await a.act('o/r#1', { kind: 'snooze' });
+    expect(a.get().actions).toHaveLength(1);
+    t = new Date(2026, 11, 14, 0, 0, 1);
+    expect(a.get().actions).toEqual([]);
+    const before = relists.n;
+    await vi.advanceTimersByTimeAsync(5 * 86_400_000);
+    expect(relists.n).toBe(before + 1);
+  });
+  // @req FR:reactor/actions/refresh.one
+  it('reads one PR again for Done and for Refresh, and saves nothing', async () => {
+    const { a, refreshed, writer } = make();
+    expect((await a.act('o/r#2', { kind: 'done' })).message).toBe('Refreshed o/r #2.');
+    await a.act('o/r#3', { kind: 'refresh' });
+    expect(refreshed).toEqual(['o/r#2', 'o/r#3']);
+    expect(a.get().actions).toEqual([]);
+    expect(writer.approve).not.toHaveBeenCalled();
+  });
+  // @req FR:reactor/actions/set.result.error
+  it('answers a failed read with a message', async () => {
+    const { a } = make({ refresh: async () => { throw new Error('GitHub rate limit reached. Retry at 10:15.'); } });
+    await expect(a.act('o/r#2', { kind: 'refresh' })).rejects.toMatchObject({ status: 502, message: expect.stringContaining('rate limit') });
+  });
+  // @req FR:reactor/actions/approve.review
+  it('approves through the writer, reads the PR again, and saves nothing', async () => {
+    const { a, writer, refreshed } = make();
+    const r = await a.act('o/r#4', { kind: 'approve' });
+    expect(writer.approve).toHaveBeenCalledWith('o/r', 4);
+    expect(r.message).toBe('Approved o/r #4.');
+    expect(refreshed).toEqual(['o/r#4']);
+    expect(a.get().actions).toEqual([]);
+  });
+  // @req FR:reactor/actions/approve.review.own
+  it('passes on the reason GitHub gives, and changes nothing', async () => {
+    const writer = stubWriter({ approve: vi.fn(async () => { throw new WriteError(422, 'Can not approve your own pull request'); }) });
+    const { a, refreshed } = make({ writer: async () => writer });
+    await expect(a.act('o/r#4', { kind: 'approve' })).rejects.toMatchObject({ status: 409, message: 'Can not approve your own pull request' });
+    expect(refreshed).toEqual([]);
+    expect(a.get().actions).toEqual([]);
+  });
+  // @req FR:reactor/actions/label.toggle
+  // @req FR:reactor/actions/label.undo
+  it('sets the label of each flag kind, with the op the page sends', async () => {
+    const { a, writer, refreshed } = make();
+    for (const kind of ['live', 'blocker', 'priority', 'stretch']) {
+      const r = await a.act('o/r#6', { kind, op: 'add' });
+      expect(r).toMatchObject({ label: `L-${kind}`, added: true, message: `Added L-${kind} to o/r #6.` });
+    }
+    const r = await a.act('o/r#6', { kind: 'blocker', op: 'remove' });
+    expect(r).toMatchObject({ added: false, message: 'Removed L-blocker from o/r #6.' });
+    expect(writer.setLabel).toHaveBeenLastCalledWith('o/r', 6, 'blocker', 'remove');
+    await a.act('o/r#6', { kind: 'live', op: 'sideways' });
+    expect(writer.setLabel).toHaveBeenLastCalledWith('o/r', 6, 'live', undefined);
+    expect(refreshed).toHaveLength(6);
+    expect(a.get().actions).toEqual([]);
+  });
+  // @req FR:reactor/actions/label.name.missing
+  it('shows why a label cannot be set, and does not read or save', async () => {
+    const writer = stubWriter({ setLabel: vi.fn(async () => { throw new WriteError(404, 'o/r has no label "Release: Blocker ⛔". Add the label to the repo first.'); }) });
+    const { a, refreshed } = make({ writer: async () => writer });
+    await expect(a.act('o/r#6', { kind: 'blocker' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('has no label') });
+    expect(refreshed).toEqual([]);
+  });
+  it('keeps a step that worked when the read after it fails', async () => {
+    const { a, writer } = make({ refresh: async () => { throw new Error('down'); } });
+    expect((await a.act('o/r#6', { kind: 'stretch' })).added).toBe(true);
+    expect(writer.setLabel).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/actions/dispatch.record
+  // @req FR:reactor/actions/dispatch.command
+  it('records a request for review, sweep, and assist, with the command of the repo class', async () => {
+    const { a, dispatcher, writer } = make({ settings: () => ({ 'queue.cmd.review.catalyst': '/mine {pr}' }) });
+    const r = await a.act('o/r#7', { kind: 'review' });
+    expect(r.message).toBe('Queued a review of o/r #7.');
+    expect(r.request).toMatchObject({ kind: 'review', repoClass: 'catalyst', command: '/mine 7', status: 'queued' });
+    await a.act('o/r#8', { kind: 'sweep' });
+    (writer.repoInfo as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ catalyst: false, labels: {} });
+    await a.act('o/x#9', { kind: 'sweep' });
+    await a.act('o/r#10', { kind: 'assist' });
+    expect(dispatcher.list().map((q) => [q.key, q.kind, q.repoClass, q.command])).toEqual([
+      ['o/r#7', 'review', 'catalyst', '/mine 7'], ['o/r#8', 'sweep', 'catalyst', '/catalyst:pr-sweep 8'], ['o/x#9', 'sweep', 'other', '/pr-update 9; /pr-review 9'], ['o/r#10', 'assist', 'catalyst', undefined],
+    ]);
+    expect(a.get().actions.map((x) => [x.key, x.kind])).toEqual([['o/r#7', 'review'], ['o/r#8', 'sweep'], ['o/x#9', 'sweep'], ['o/r#10', 'assist']]);
+  });
+  it('does not queue a second request, and cancels the open one when the mark is cleared', async () => {
+    const { a, dispatcher } = make();
+    await a.act('o/r#7', { kind: 'review' });
+    await a.act('o/r#7', { kind: 'review' });
+    expect(dispatcher.list()).toHaveLength(1);
+    a.clearAction('o/r#7');
+    expect(dispatcher.list()[0]?.status).toBe('cancelled');
+    expect(a.get().actions).toEqual([]);
+  });
+  it('adds the Autopilot label, then queues a sweep', async () => {
+    const { a, writer, dispatcher } = make({ autopilotLabel: () => 'Custom AP' });
+    const r = await a.act('o/r#11', { kind: 'autopilot' });
+    expect(writer.setLabel).toHaveBeenCalledWith('o/r', 11, 'autopilot', 'add', 'Custom AP');
+    expect(r.message).toBe('Added L-autopilot to o/r #11 and queued a sweep.');
+    expect(dispatcher.list().map((q) => q.kind)).toEqual(['sweep']);
+  });
+  // @req FR:reactor/actions/set.kinds.focus
+  it('refuses autopilot in a focus repo, and no other kind', async () => {
+    const { a } = make({ focus: () => ['Xerilium/Focus'] });
+    await expect(a.act('xerilium/focus#3', { kind: 'autopilot' })).rejects.toBeInstanceOf(ActionError);
+    await expect(a.act('xerilium/focus#3', { kind: 'approve' })).resolves.toBeTruthy();
+  });
+  it('refuses a second action on a PR while the first runs', async () => {
+    let free!: () => void;
+    const writer = stubWriter({ approve: vi.fn(() => new Promise<void>((ok) => { free = ok; })) });
+    const { a } = make({ writer: async () => writer });
+    const first = a.act('o/r#4', { kind: 'approve' });
+    await vi.waitFor(() => expect(writer.approve).toHaveBeenCalled());
+    await expect(a.act('o/r#4', { kind: 'stretch' })).rejects.toMatchObject({ status: 409 });
+    free();
+    await first;
+    await expect(a.act('o/r#4', { kind: 'stretch' })).resolves.toBeTruthy();
+  });
+  it('answers a plain message when there is no sign-in', async () => {
+    const { a } = make({ writer: async () => { throw new Error('No GitHub token. Set GITHUB_TOKEN or run `gh auth login`.'); } });
+    await expect(a.act('o/r#4', { kind: 'approve' })).rejects.toMatchObject({ status: 401, message: expect.stringContaining('No GitHub token') });
+  });
+  // @req FR:reactor/actions/approve.nomerge
+  it('writes to GitHub only through the writer, and only the two steps it offers', async () => {
+    const calls: string[] = [];
+    const real = new GitHubWriter('tok', async (url, init) => {
+      calls.push(`${init.method} ${url.replace('https://api.github.com', '')}`);
+      const ok = (x: unknown) => ({ ok: true, status: 200, json: async () => x });
+      if (url.endsWith('/labels?per_page=100')) return ok([]);
+      if (url.includes('/labels/')) return ok({ name: 'Release: Blocker ⛔' });
+      return init.method === 'GET' ? { ok: false, status: 404, json: async () => ({}) } : ok({});
+    });
+    const { a } = make({ writer: async () => real });
+    await a.act('o/r#4', { kind: 'approve' });
+    await a.act('o/r#4', { kind: 'blocker' });
+    const writes = calls.filter((c) => !c.startsWith('GET '));
+    expect(writes).toEqual(['POST /repos/o/r/pulls/4/reviews', 'POST /repos/o/r/issues/4/labels']);
+    expect(writes.join(' ')).not.toMatch(/merge|close|comments/);
+  });
+});
+
+describe('routes', () => {
+  const start = async (over: Partial<Parameters<typeof createActions>[0]> = {}) => {
+    const dir = tmp();
+    const m = make({ focus: () => ['o/focus'], ...over });
+    let relists = 0;
+    const store = { ...createStore({ read: async () => list, ttlMs: 60_000, now: Date.now }) };
+    store.relist = async () => { relists++; };
+    host = await startHost({ store, extras: { actions: m.a, stateFile: join(dir, 's.json'), bannersFile: join(dir, 'b.json') }, port: 0 });
+    const u = (p: string) => `${host!.origin}${p}`;
+    return { ...m, u, dir, relistCount: () => relists };
+  };
+  const put = (url: string, body: unknown) => fetch(url, { method: 'PUT', body: JSON.stringify(body) });
+  /**
+   * @req FR:reactor/actions/set.@http
+   * @req FR:reactor/actions/set.@http.list
+   * @req FR:reactor/actions/set.@http.put
+   * @req FR:reactor/actions/set.@http.clear
+   */
+  it('puts a snooze, lists it, and clears it, and rebuilds the queue each time', async () => {
+    const { u, relistCount } = await start();
+    const r = await put(u('/api/actions/o/r/5'), { kind: 'snooze' });
+    expect(r.status).toBe(200);
+    expect((await r.json()).message).toMatch(/^Snoozed o\/r #5 until /);
+    expect((await (await fetch(u('/api/actions'))).json()).actions).toHaveLength(1);
+    expect((await fetch(u('/api/actions/o/r/5'), { method: 'DELETE' })).status).toBe(204);
+    expect((await (await fetch(u('/api/actions'))).json()).actions).toEqual([]);
+    expect(relistCount()).toBe(2);
+  });
+  // @req FR:reactor/actions/set.result
+  it('answers the result of a label action', async () => {
+    const { u, writer } = await start();
+    const r = await put(u('/api/actions/o/r/6'), { kind: 'priority', op: 'add' });
+    expect(await r.json()).toMatchObject({ key: 'o/r#6', kind: 'priority', label: 'L-priority', added: true });
+    expect(writer.setLabel).toHaveBeenCalledWith('o/r', 6, 'priority', 'add');
+  });
+  // @req FR:reactor/actions/set.result.error
+  it('answers 409 with a plain message when the step is refused, and 400 for a bad kind', async () => {
+    const { u } = await start();
+    const r = await put(u('/api/actions/o/focus/5'), { kind: 'autopilot' });
+    expect(r.status).toBe(409);
+    expect((await r.json()).message).toMatch(/Autopilot is off/);
+    expect((await put(u('/api/actions/o/r/5'), { kind: 'x' })).status).toBe(400);
+    expect((await put(u('/api/actions/o/r/abc'), { kind: 'done' })).status).toBe(404);
+  });
+  it('has no run route, since every action acts when it is picked', async () => {
+    const { u } = await start();
+    expect((await fetch(u('/api/actions/run'), { method: 'POST' })).status).toBe(404);
+  });
+  it('caps the body size and rejects bad JSON', async () => {
+    const { u } = await start();
+    expect((await put(u('/api/comments/o/r/1'), { text: 'x'.repeat(70_000) })).status).toBe(413);
+    expect((await fetch(u('/api/comments/o/r/1'), { method: 'PUT', body: '{' })).status).toBe(400);
+  });
+  // @req FR:reactor/actions/comment.@http
+  it('puts and deletes a comment', async () => {
+    const { u } = await start();
+    expect((await put(u('/api/comments/o/r/1'), { text: 'do it' })).status).toBe(200);
+    expect((await (await fetch(u('/api/actions'))).json()).comments[0].text).toBe('do it');
+    expect((await fetch(u('/api/comments/o/r/1'), { method: 'DELETE' })).status).toBe(204);
+  });
+  /**
+   * @req FR:reactor/queue-feed/banners
+   * @req FR:reactor/queue-feed/banners.@http
+   * @req FR:reactor/queue-feed/banners.store
+   */
+  it('serves the banners of the file on each request', async () => {
+    const { u, dir } = await start();
+    expect(await (await fetch(u('/api/banners'))).json()).toEqual([]);
+    writeFileSync(join(dir, 'b.json'), JSON.stringify([{ sev: 'warning', title: 'CI is down', detail: ['Runners fail.'], prs: ['o/r#1'] }]));
+    expect(await (await fetch(u('/api/banners'))).json()).toEqual([{ sev: 'warning', title: 'CI is down', detail: ['Runners fail.'], prs: ['o/r#1'] }]);
+    writeFileSync(join(dir, 'b.json'), '[]');
+    expect(await (await fetch(u('/api/banners'))).json()).toEqual([]);
+    expect((await fetch(u('/api/banners'), { method: 'POST' })).status).toBe(405);
+  });
+  it('rejects a foreign origin', async () => {
+    const { u } = await start();
+    expect((await fetch(u('/api/actions'), { headers: { Origin: 'http://evil.test' } })).status).toBe(403);
+  });
+  /**
+   * @req FR:reactor/queue-feed/fresh.@http.state
+   * @req FR:reactor/queue-feed/fresh.@http.state.store
+   * @req FR:reactor/queue-feed/fresh.@http.state.shape
+   */
+  it('saves and returns the page state, and answers {} when it is missing or not an object', async () => {
+    const { u, dir } = await start();
+    expect(await (await fetch(u('/api/state'))).json()).toEqual({});
+    expect((await put(u('/api/state'), { open: { a: true } })).status).toBe(204);
+    expect(await (await fetch(u('/api/state'))).json()).toEqual({ open: { a: true } });
+    expect((await put(u('/api/state'), [1])).status).toBe(400);
+    writeFileSync(join(dir, 's.json'), '[1]');
+    expect(await (await fetch(u('/api/state'))).json()).toEqual({});
+  });
+});
+
+describe('banners file', () => {
+  const read = (v: unknown) => { const f = join(tmp(), 'b.json'); writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); return readBanners(f); };
+  // @req FR:reactor/queue-feed/banners.empty
+  it('answers an empty array when the file is missing or not an array', () => {
+    expect(readBanners(join(tmp(), 'none.json'))).toEqual([]);
+    expect(read({ sev: 'info', title: 'x' })).toEqual([]);
+    expect(read('not json')).toEqual([]);
+  });
+  // @req FR:reactor/queue-feed/banners.shape
+  // @req FR:reactor/queue-feed/$banner
+  it('ignores an entry with no title or no known severity', () => {
+    expect(read([{ sev: 'info' }, { title: 'x' }, { sev: 'loud', title: 'y' }, { sev: 'critical', title: 'ok', detail: ['a', 3], prs: ['o/r#1', 2] }, 4, null]))
+      .toEqual([{ sev: 'critical', title: 'ok', detail: ['a'], prs: ['o/r#1'] }]);
+  });
+});

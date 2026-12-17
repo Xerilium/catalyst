@@ -1,0 +1,103 @@
+/**
+ * The queue: which PRs wait on the owner, in one order, one action each.
+ */
+import { GROUP_ORDER, type GroupId, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
+import { actionOfGroup, boardGroupOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop } from './board';
+import { ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
+import { reasonOf } from './strings';
+import { repoExcluded } from './exclude';
+
+/**
+ * An agent reviewed the current head: a prefixed review on the head commit, or a report record for the head.
+ * @req FR:reactor/queue/mine.reviewed
+ * @req FR:reactor/queue/mine.reviewed.match
+ * @req FR:reactor/queue/mine.reviewed.report
+ */
+export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
+  const head = pr.headOid.toLowerCase();
+  if (!head) return false;
+  // Only the owner's login (agents post under it) counts, never a dismissed review.
+  if (pr.reviews.some((v) => same(v.author, ctx.user) && v.state !== 'DISMISSED' && v.body && isAgentText(v.body, ctx.policy) && v.commitOid?.toLowerCase() === head)) return true;
+  return shaAtHead(ctx.reports?.get(pr.url.toLowerCase())?.headSha, head);
+}
+
+/**
+ * Facts and the owner's saved actions to the board. Pure.
+ * @req FR:reactor/queue/list.group
+ * @req FR:reactor/queue/list.order
+ * @req FR:reactor/queue/list.order.tie
+ * @req FR:reactor/queue/list.reason
+ * @req FR:reactor/queue/list.reason.once
+ * @req FR:reactor/queue/list.action.set
+ * @req FR:reactor/queue/list.action.only
+ * @req FR:reactor/queue/groups.tree
+ * @req FR:reactor/queue/mine.waiting.unasked
+ * @req FR:reactor/queue/rows.stalled
+ * @req FR:reactor/queue/hidden.count
+ * @req FR:reactor/queue/hidden.unread
+ * @req FR:reactor/queue/policy.projects.order
+ * @req FR:reactor/queue/policy.first-repos
+ * @req FR:reactor/queue/mine.excluded
+ */
+export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedActions = { actions: [], comments: [] }): QueueList {
+  const seen = new Set<string>();
+  type Built = { row: QueueRow; key: (number | string)[]; score: number; createdAt: string };
+  const built: Built[] = [];
+  const hiddenPrs: { url: string; why: HiddenWhy }[] = [];
+  const latest = latestMilestones(facts, ctx.now);
+  let stalled = 0, unread = 0;
+  for (const pr of facts) {
+    const url = pr.url.toLowerCase();
+    if (seen.has(url)) continue;
+    seen.add(url);
+    if (pr.unread) unread++;
+    const drop = scopeDrop(pr, ctx);
+    if (drop === 'excluded') { hiddenPrs.push({ url: pr.url, why: drop }); continue; }
+    const mine = same(pr.author, ctx.user);
+    const waiting = !mine && (pr.requested.some((l) => same(l, ctx.user)) || ownsRepo(pr.repo, ctx));
+    // A PR that does not ask the owner stays off the board. @req FR:reactor/queue/mine.waiting.unasked
+    const unasked = drop ?? (!mine && !waiting && !isAutopilot(pr, ctx.policy) ? 'others' : undefined);
+    if (unasked) { hiddenPrs.push({ url: pr.url, why: unasked }); continue; }
+    const st = stateOf(pr, ctx);
+    const s = savedFor(pr, saved, ctx.now);
+    if (st.stalled) stalled++;
+    const group = boardGroupOf(pr, ctx, s);
+    const d = detailOf(pr, ctx, group, s);
+    const action = actionOfGroup(group);
+    const lines = specLinesOf(pr);
+    const m = pr.milestone?.name;
+    const isLatest = m ? latest.get(pr.repo) === m : !latest.has(pr.repo);
+    built.push({
+      key: groupKey(group, pr, d, s, ctx), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
+      row: {
+        url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy),
+        reason: reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
+        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(isLatest ? { latest: true } : {}) },
+      },
+    });
+  }
+  const known = ctx.policy.known.filter((r) => !repoExcluded(r, ctx.policy.excludeRepos)).map((repo) => ({ repo, collection: collectionOf(repo, ctx.policy) }));
+  const rank = (g?: string) => GROUP_ORDER.indexOf(g as GroupId);
+  const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, collection: x.row.collection, createdAt: x.createdAt, url: x.row.url });
+  built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));
+  return {
+    v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row), ...(built.length ? { collections: collectionsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
+    ...(Object.keys(ctx.policy.names).length ? { names: ctx.policy.names } : {}), ...(known.length ? { repos: known } : {}),
+    stalled, hidden: hiddenPrs.length, ...(hiddenPrs.length ? { hiddenPrs } : {}), ...(unread ? { unread } : {}),
+  };
+}
+
+const cmpKey = (a: (number | string)[], b: (number | string)[]): number => {
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!, y = b[i]!;
+    const d = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y)) : x === y ? 0 : x < y ? -1 : 1;
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return 0;
+};
+
+/** Collection names: policy order first, then the rest as they appear. */
+const collectionsOf = (rows: QueueRow[], ctx: RuleCtx): string[] => {
+  const named = ctx.policy.collections.map((p) => p.name);
+  return [...new Set([...named, ...rows.map((r) => r.collection)])].filter((n) => rows.some((r) => r.collection === n));
+};

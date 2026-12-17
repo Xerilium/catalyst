@@ -1,0 +1,364 @@
+/* Page styles read Genesis `--gen-` values only: no color or font family of its own.
+   @req FR:reactor/board-page/look.values
+   @req FR:reactor/board-page/look.values.none
+   @req FR:reactor/board-page/look.values.known
+   @req FR:reactor/board-page/look.palette
+   @req FR:reactor/board-page/look.type */
+body { margin: 0; background: var(--gen-color-surface-1); }
+/* The chrome band is 52px on macOS, and 48px on Windows under a 40px title bar. The page sets data-platform on the root. */
+html { --rx-hh: 52px; --rx-tb: 0px; --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); --rx-press: color-mix(in srgb, var(--gen-color-text-primary) 10%, transparent); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); --rx-chrome: color-mix(in srgb, var(--gen-color-surface-2) 80%, var(--gen-color-surface-1)); }
+html[data-platform=win32] { --rx-hh: 48px; }
+[data-gen-mode=dark] { --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); }
+.rx-region { min-height: 100vh; background: var(--gen-color-surface-1); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); -webkit-font-smoothing: antialiased; }
+.rx-solo { min-height: 100vh; }
+/* Focus: a 2px accent ring on every control; macOS draws a soft 3px ring. @req FR:reactor/board-page/look.native.focus */
+/* Scrollbars: macOS keeps the system overlay bars; the others get thin neutral bars. @req FR:reactor/board-page/look.native.scroll */
+html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gen-color-text-secondary) 55%, transparent) transparent; }
+/* Links: chrome controls take no underline rule here; only the PR number link underlines on hover. @req FR:reactor/board-page/look.native.links */
+/* The page fills the window; no centered column. @req FR:reactor/board-page/look.fill */
+.rx-page { container: board / inline-size; min-height: 100%; }
+.rx-bd { padding: 0 6px 24px; }
+/* The header is the fixed toolbar and a drag region; its controls are not. @req FR:reactor/app/native.titlebar.drag @req FR:reactor/app/native.titlebar.inset */
+/* The subtitle and the mark line share one row, so a mark never moves the list. @req FR:reactor/board-page/act.mark */
+@keyframes rx-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.rx-banner { margin-top: var(--gen-space-m); }
+/* The banner: severity colors from the Genesis status values. @req FR:reactor/board-page/banner.severity.color */
+.rx-bn { margin-top: var(--gen-space-m); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
+.rx-bn .rx-bnbar { border: 1px solid var(--gen-color-status-info-border); background: var(--gen-color-status-info-bg); color: var(--gen-color-status-info-fg); display: block; padding: 0; }
+.rx-bn[data-sev=critical] .rx-bnbar { border-color: var(--gen-color-status-error-border); background: var(--gen-color-status-error-bg); color: var(--gen-color-status-error-fg); }
+.rx-bn[data-sev=warning] .rx-bnbar { border-color: var(--gen-color-status-warning-border); background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); }
+.rx-bn .fui-MessageBar__icon { display: none; }
+.rx-bn .fui-MessageBarBody { width: 100%; padding: 0; display: block; }
+.rx-bl { all: unset; box-sizing: border-box; display: flex; gap: var(--gen-space-s); width: 100%; min-height: 32px; align-items: center; padding: 6px var(--gen-space-m); cursor: pointer; }
+.rx-bl:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
+.rx-bt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gen-type-weight-semibold); }
+.rx-bm { white-space: nowrap; }
+.rx-bf { padding: var(--gen-space-xxs) var(--gen-space-m) 10px 32px; color: inherit; font-size: inherit; }
+.rx-bf h3 { font-size: inherit; line-height: inherit; margin: var(--gen-space-s) 0 var(--gen-space-xxs); }
+.rx-bf p { margin: var(--gen-space-xxs) 0; }
+/* A container has no box; a hairline separates containers. */
+.rx-chip.fui-Button { height: 26px; min-height: 26px; padding: 0 10px; white-space: nowrap; min-width: 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), border-color var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-chip.fui-Button[aria-pressed=true] { color: var(--gen-color-brand-50); border-color: var(--gen-color-brand-50); }
+.rx-nm { font-weight: var(--gen-type-weight-semibold); }
+/* A zero chip: muted color at full strength with a dashed border. @req FR:reactor/board-page/filter.counts.zero */
+.rx-chip[data-zero] { color: var(--gen-color-text-secondary); border-style: dashed; }
+.rx-mi { display: flex; gap: var(--gen-space-m); min-width: 220px; white-space: nowrap; }
+.rx-mc { margin-inline-start: auto; color: var(--gen-color-text-secondary); }
+.rx-mz { color: var(--gen-color-text-secondary); }
+/* Filtered-none: the line, one chip for each active filter, and Clear filters. */
+.rx-none { display: grid; justify-items: center; gap: var(--gen-space-s); padding: var(--gen-space-xxxl) var(--gen-space-l); }
+.rx-none .rx-note { padding: 0; }
+.rx-nc { display: flex; gap: var(--gen-space-s); flex-wrap: wrap; justify-content: center; }
+/* Groups: flat sections, a hairline header, no card. @req FR:reactor/board-page/open.groups.title.style */
+.rx-grp-sec { margin-top: var(--gen-space-l); }
+.rx-grp-sec:first-child { margin-top: var(--gen-space-m); }
+.rx-gh.fui-Button { width: 100%; height: 36px; min-height: 36px; justify-content: flex-start; text-align: start; font-weight: var(--gen-type-weight-bold); font-size: var(--gen-type-body1-size); padding: 0 var(--gen-space-xs); border: 0; border-bottom: 1px solid var(--gen-color-surface-stroke); border-radius: 0; color: var(--gen-color-text-secondary); }
+.rx-grp-sec[data-needs] .rx-gh.fui-Button { color: var(--gen-color-text-primary); }
+.rx-gh .fui-Button__content { font-family: var(--gen-type-subtitle2-family); font-size: 15px; }
+.rx-gh .fui-Button__icon { margin-inline-end: var(--gen-space-s); }
+.rx-gc { font-weight: var(--gen-type-weight-regular); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); margin-inline-start: var(--gen-space-s); font-variant-numeric: tabular-nums; }
+.rx-grp-sec[data-needs] .rx-gc { color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
+.rx-gchev, .rx-chev svg { transition: transform var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-gchev[data-open], .rx-chev[data-open] svg { transform: rotate(90deg); }
+.rx-rows { list-style: none; margin: 0; padding: 0; animation: rx-open var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-rows[data-closing] { animation: rx-close var(--gen-duration-quick) var(--gen-ease-deliberate) forwards; pointer-events: none; }
+@keyframes rx-close { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes rx-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.rx-row { border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); position: relative; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-row:last-child { border-bottom: 0; }
+.rx-row:hover { background: color-mix(in srgb, var(--gen-color-surface-2) 75%, transparent); }
+.rx-row[data-more] .rx-rl { cursor: pointer; }
+/* The focus ring of a row: @req FR:reactor/board-page/keys.rows.ring */
+.rx-row:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
+/* The row of the PR in the pane: @req FR:reactor/board-page/read.active.look */
+/* A draft row: dim at rest, full strength on hover. @req FR:reactor/board-page/open.rows.draft.dim */
+/* An icon: an emoji draws as a color emoji, never the text glyph; a Fluent icon takes the text color. @req FR:reactor/board-page/look.icon */
+.rx-em { font-variant-emoji: emoji; font-family: var(--gen-type-family), "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.rx-fi { display: inline-flex; align-items: center; justify-content: center; }
+.rx-fi svg { width: 1.25em; height: 1.25em; }
+/* The row line: baseline alignment, 32px minimum. @req FR:reactor/board-page/look.rows */
+.rx-rl { box-sizing: border-box; display: grid; grid-template-columns: 1.6rem 1.6rem 3.6rem 1.5rem minmax(0, 9ch) minmax(0, 1fr) auto 2rem 1.1rem; gap: var(--gen-space-s); padding: 6px var(--gen-space-xs); min-height: 32px; align-items: baseline; }
+.rx-rl > * { min-width: 0; }
+.rx-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-feat { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
+.rx-rl a { text-decoration: none; }
+.rx-rl [data-cell=number] a { font-variant-numeric: tabular-nums; font-weight: var(--gen-type-weight-semibold); }
+.rx-rl [data-cell=number] a:hover { text-decoration: underline; }
+.rx-rl [data-cell=number] a[data-viewed=viewed] { color: var(--gen-color-text-secondary); }
+.rx-rl [data-cell=number] a[data-viewed=updated]::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--gen-color-brand-50); margin-inline-end: var(--gen-space-xs); vertical-align: middle; }
+.rx-ex { display: flex; gap: var(--gen-space-s); justify-content: flex-end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); align-items: baseline; }
+.rx-ex > * { flex: none; }
+.rx-ask { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); font-weight: var(--gen-type-weight-semibold); }
+.rx-ms { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; }
+/* The action select: an emoji, 2rem wide, 24px tall at least, dim until hover, focus, or set. @req FR:reactor/board-page/act.select.shape */
+.rx-mn { display: block; }
+.rx-md { display: block; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
+.rx-menu { max-width: 360px; z-index: 30; box-shadow: var(--gen-elevation-shadow16); }
+/* The details: sub-rows nested under the row, on a 1px guide line, one field per line. @req FR:reactor/board-page/details.grid @req FR:reactor/board-page/details.indent */
+.rx-dt { margin-inline-start: 28px; padding: 0 var(--gen-space-s) 10px 0; cursor: auto; font-size: var(--gen-type-body1-size); }
+.rx-dti { padding-inline-start: var(--gen-space-m); border-inline-start: 1px solid var(--gen-color-surface-stroke); }
+.rx-kv { display: grid; grid-template-columns: 6.5rem minmax(0, 64ch); gap: var(--gen-space-xs) 14px; padding: 5px 8px; border-radius: var(--gen-radius-s); }
+.rx-kv:hover { background: var(--rx-hov); }
+.rx-k { font-size: 11px; line-height: 20px; text-transform: uppercase; letter-spacing: .06em; font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-v { min-width: 0; overflow-wrap: anywhere; }
+.rx-v ul, .rx-v ol { margin: 0; padding-inline-start: 1.2rem; }
+.rx-ln { display: block; }
+.rx-ln + .rx-ln { margin-top: var(--gen-space-xxs); }
+.rx-ln[data-rec] { font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-status-success-fg); }
+.rx-v code { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); background: var(--gen-color-brand-160); padding: 0 var(--gen-space-xs); border-radius: 4px; }
+.rx-pre { white-space: pre-wrap; }
+.rx-cm { display: flex; gap: var(--gen-space-s); align-items: flex-start; padding: 0 var(--gen-space-s) var(--gen-space-s) 2.2rem; }
+.rx-cm[data-editing] { display: grid; }
+.rx-cm textarea { width: 100%; min-width: 100%; box-sizing: border-box; }
+.rx-cm .fui-Textarea { width: 100%; }
+.rx-cb { display: flex; gap: var(--gen-space-s); }
+.rx-cm-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--gen-type-body1-size); }
+/* The footer: quiet, small, muted. @req FR:reactor/board-page/open.footer.quiet */
+.rx-foot { margin-top: var(--gen-space-xxl); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); display: grid; gap: var(--gen-space-xs); }
+.rx-foot a { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
+.rx-foot a:hover { color: var(--gen-color-brand-50); }
+.rx-sum { display: grid; gap: var(--gen-space-xs); }
+/* The stalled chip: flat, no fill, muted. @req FR:reactor/board-page/open.rows.stalled */
+.rx-stall { display: inline-flex; align-items: center; color: var(--gen-color-text-secondary); cursor: default; border-radius: var(--gen-radius-s); }
+.rx-stall:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
+.rx-note { padding: var(--gen-space-l); color: var(--gen-color-text-secondary); }
+.rx-own { margin: var(--gen-space-s) auto 0; max-width: 60ch; text-align: center; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.rx-own .fui-Link { font-size: inherit; }
+/* States: loading skeleton, empty, first run, and error. @req FR:reactor/board-page/look.states */
+.rx-hero { display: grid; justify-items: center; gap: var(--gen-space-s); text-align: center; padding: 72px var(--gen-space-l) var(--gen-space-xxxl); }
+.rx-hero h2 { margin: 0; font-family: var(--gen-type-subtitle2-family); font-size: 18px; line-height: 24px; font-weight: var(--gen-type-weight-bold); }
+.rx-hero p { margin: 0; max-width: 44ch; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); overflow-wrap: anywhere; }
+.rx-big { width: 40px; height: 40px; color: var(--gen-color-text-secondary); }
+.rx-err .rx-big { color: var(--gen-color-status-error-fg); }
+.rx-acts { display: flex; gap: var(--gen-space-s); margin-top: var(--gen-space-s); flex-wrap: wrap; justify-content: center; }
+.rx-loading { padding: 0 var(--gen-space-l); }
+.rx-prog { margin-top: var(--gen-space-m); }
+.rx-prog .fui-ProgressBar__bar, .rx-prog { height: 2px; }
+.rx-step { margin: var(--gen-space-s) 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.rx-skgrp { margin-top: var(--gen-space-l); }
+.rx-skh { height: 36px; border-bottom: 1px solid var(--gen-color-surface-stroke); display: flex; align-items: center; padding: 0 var(--gen-space-xs); }
+.rx-sk { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--gen-color-surface-2) 0, color-mix(in srgb, var(--gen-color-surface-2) 55%, var(--gen-color-surface-stroke)) 50%, var(--gen-color-surface-2) 100%); background-size: 200% 100%; animation: rx-shimmer 1.4s linear infinite; }
+@keyframes rx-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.rx-skr { display: grid; grid-template-columns: 24px 1.6rem 3.6rem 1.5rem 9ch 1fr 80px; gap: var(--gen-space-s); padding: 11px var(--gen-space-s); align-items: center; border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); }
+/* The cheat sheet: a dialog 480px wide. @req FR:reactor/board-page/keys.help.size */
+.rx-keys.fui-DialogSurface { width: 480px; max-width: calc(100vw - 32px); }
+.rx-keys dl { display: grid; gap: var(--gen-space-xs) 14px; margin: 0; }
+.rx-keyrow { display: grid; grid-template-columns: 140px 1fr; gap: 14px; }
+.rx-keys dt { white-space: nowrap; }
+.rx-keys dd { margin: 0; color: var(--gen-color-text-secondary); }
+.rx-keys kbd { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); border: 1px solid var(--gen-color-surface-stroke); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--gen-color-surface-1); }
+
+/* The window: the sidebar, the board, and the PR pane, side by side. The shell's view sits over .rx-slot.
+   @req FR:reactor/app/pane.@view */
+.rx-shell { display: flex; flex-direction: column; height: 100vh; }
+.rx-main { display: flex; flex: 1 1 0; min-height: 0; position: relative; }
+.rx-split { display: flex; flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; }
+.rx-board { flex: 1 1 0; min-width: 0; overflow-y: auto; }
+.rx-dock { position: relative; flex: none; display: flex; flex-direction: column; background: var(--gen-color-surface-1); border-inline-start: 1px solid var(--gen-color-surface-stroke); }
+.rx-split[data-mode=overlay] .rx-dock { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 20; box-shadow: var(--gen-elevation-shadow16); }
+.rx-scrim { position: absolute; inset: 0; z-index: 10; background: var(--gen-color-text-primary); opacity: .35; }
+.rx-div { position: absolute; inset-block: 0; inset-inline-start: -4px; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
+.rx-div:hover, .rx-div:focus-visible { background: linear-gradient(to right, transparent 3px, var(--gen-color-brand-50) 3px, var(--gen-color-brand-50) 5px, transparent 5px); outline: none; }
+.rx-tb-wrap { position: relative; flex: none; border-bottom: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
+.rx-tb { display: flex; align-items: center; gap: var(--gen-space-xs); height: 36px; padding: 0 var(--gen-space-s); box-sizing: border-box; }
+.rx-tbb.fui-Button { flex: none; width: 28px; min-width: 28px; height: 28px; padding: 0; }
+.rx-pill { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); height: 26px; padding: 0 2px 0 10px; border-radius: var(--gen-radius-m); background: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); font-size: var(--gen-type-caption1-size); }
+.rx-lock { flex: none; width: 12px; height: 12px; color: var(--gen-color-text-secondary); }
+.rx-pdiv { flex: none; width: 1px; height: 14px; background: var(--gen-color-surface-stroke); }
+.rx-pillb.fui-Button { flex: none; width: 22px; min-width: 22px; height: 22px; padding: 0; }
+.rx-addr { flex: 1 1 0; min-width: 0; display: flex; white-space: nowrap; overflow: hidden; }
+.rx-addr [data-part=host] { flex: none; }
+.rx-addr [data-part=path] { color: var(--gen-color-text-secondary); overflow: hidden; text-overflow: ellipsis; }
+.rx-pchip { flex: none; font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
+.rx-load { position: absolute; inset-inline: 0; bottom: 0; height: 2px; }
+.rx-find { flex: none; padding: var(--gen-space-xs) var(--gen-space-s); border-bottom: 1px solid var(--gen-color-surface-stroke); }
+.rx-pnote { flex: none; display: flex; align-items: center; gap: var(--gen-space-s); min-height: 36px; padding: 0 var(--gen-space-s); box-sizing: border-box; background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); font-size: var(--gen-type-caption1-size); }
+.rx-pnote > span { flex: 1 1 0; min-width: 0; }
+.rx-slot { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; }
+.rx-slotin { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.rx-slotin > * { pointer-events: auto; }
+.rx-over { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.rx-split[data-hidden] { display: none; }
+.rx-empty { max-width: 320px; text-align: center; display: grid; gap: var(--gen-space-s); justify-items: center; }
+.rx-empty h2 { margin: 0; font-size: var(--gen-type-subtitle2-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-empty p { margin: 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
+/* Motion off: transitions and animations stop, and the loading bar and skeleton stay still. @req FR:reactor/board-page/look.motion.reduced */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* The top bar: one band across the window, three columns, the search centered. @req FR:reactor/board-page/look.titlebar */
+:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--gen-color-brand-50) 25%, transparent); }
+.rx-head { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--gen-space-m); height: var(--rx-hh); box-sizing: border-box; padding: 0 var(--gen-space-m); background: var(--rx-chrome); border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); -webkit-app-region: drag; user-select: none; position: relative; z-index: 6; }
+/* The toggle sits beside the traffic lights while they show (they end at x=70), and at the left edge of the bar when they do not. @req FR:reactor/board-page/look.titlebar.toggle */
+.rx-hl { transition: padding-inline-start var(--gen-duration-quick) var(--gen-ease-deliberate); }
+html[data-lights=on] .rx-hl { padding-inline-start: 66px; }
+html[data-platform=win32] .rx-hr { padding-inline-end: calc(100vw - env(titlebar-area-width, 100vw) + var(--gen-space-s)); }
+html[data-shell=native][data-platform=darwin] .rx-head, html[data-shell=native][data-platform=darwin] .rx-rail { background: transparent; }
+html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data-platform=darwin] .rx-region { background: transparent; }
+.rx-board, .rx-dock, .rx-over { background: var(--gen-color-surface-1); }
+.rx-hl, .rx-hr { display: flex; align-items: center; gap: var(--gen-space-s); min-width: 0; }
+.rx-hr { justify-content: flex-end; }
+.rx-head button, .rx-head a, .rx-head input, .rx-head label, .rx-rail, .rx-tb-wrap button { -webkit-app-region: no-drag; }
+.rx-hb.fui-Button { height: 32px; min-height: 32px; cursor: default; }
+.rx-hi.fui-Button { width: 32px; min-width: 32px; padding: 0; }
+.rx-hb.fui-Button[aria-pressed=true] { color: var(--gen-color-brand-50); }
+.rx-xs.fui-Button { width: 24px; min-width: 24px; height: 24px; }
+.rx-ttl { display: grid; min-width: 0; line-height: 16px; }
+.rx-ttl h1 { margin: 0; font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: 18px; font-weight: var(--gen-type-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rx-ttl span { font-size: var(--gen-type-caption1-size); line-height: 16px; color: var(--gen-color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rx-search { display: flex; align-items: center; gap: var(--gen-space-s); height: 32px; box-sizing: border-box; width: clamp(260px, 30vw, 440px); padding: 0 10px; border: 1px solid transparent; border-radius: var(--gen-radius-m); background: var(--rx-hov); color: var(--gen-color-text-secondary); transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), box-shadow var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-search:focus-within { background: var(--gen-color-surface-1); border-color: var(--gen-color-brand-50); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gen-color-brand-50) 30%, transparent); color: var(--gen-color-text-primary); }
+.rx-search input { flex: 1; min-width: 0; border: 0; outline: none; box-shadow: none; background: none; font-family: var(--gen-type-family); font-size: inherit; line-height: inherit; color: var(--gen-color-text-primary); }
+.rx-search input:focus-visible { outline: none; box-shadow: none; }
+.rx-search input::placeholder { color: var(--gen-color-text-secondary); }
+.rx-search input::-webkit-search-cancel-button { display: none; }
+.rx-search:focus-within .rx-kbd { display: none; }
+.rx-sx { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 4px; background: none; color: inherit; padding: 0; }
+.rx-sx:hover { background: var(--rx-press); }
+.rx-kbd { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); line-height: 16px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 4px; padding: 0 5px; color: var(--gen-color-text-secondary); }
+.rx-stale { font-size: var(--gen-type-caption1-size); color: var(--gen-color-status-warning-fg); white-space: nowrap; }
+.rx-run.fui-Button { animation: rx-rise var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-rf[data-busy] svg { animation: rx-spin 900ms linear infinite; }
+@keyframes rx-spin { to { transform: rotate(360deg); } }
+@media (max-width: 899px) { .rx-search { width: 200px; } }
+/* The navigation: expanded (232px, the default), collapsed (52px), or hidden. @req FR:reactor/board-page/filter.scope @req FR:reactor/board-page/filter.scope.state */
+.rx-rail { position: relative; flex: none; width: 52px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; background: var(--rx-chrome); border-inline-end: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); transition: width var(--gen-duration-normal) var(--gen-ease-deliberate); z-index: 4; }
+.rx-rail[data-wide] { width: 232px; align-items: stretch; padding: 10px 8px; }
+.rx-rail[data-over] { position: absolute; inset-block: 0; inset-inline-start: 0; width: 232px; align-items: stretch; padding: 10px 8px; box-shadow: var(--gen-elevation-shadow16); z-index: 25; background: var(--gen-color-surface-2); }
+/* Collapsed, a tile is a 40px square: a 24px icon, with its count as a pill on the icon's top-right corner. @req FR:reactor/board-page/filter.scope.tile */
+.rx-tile { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; width: 40px; height: 40px; flex: none; box-sizing: border-box; padding: 0; border: 0; border-radius: var(--gen-radius-m); background: none; color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: 20px; text-align: start; cursor: default; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), color var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-tile:hover { background: var(--rx-hov); }
+.rx-tile:active { background: var(--rx-press); }
+.rx-tile[aria-pressed=true] { background: var(--rx-sel); color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
+.rx-tile[aria-pressed=true]::before { content: ""; position: absolute; inset-inline-start: -6px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: var(--gen-color-brand-50); }
+.rx-rail[data-wide] .rx-tile[aria-pressed=true]::before, .rx-rail[data-over] .rx-tile[aria-pressed=true]::before { inset-inline-start: -8px; top: 10px; bottom: 10px; }
+.rx-tile[data-partial] { box-shadow: inset 0 0 0 1px var(--gen-color-brand-50); }
+.rx-tile[data-zero] { color: var(--gen-color-text-secondary); }
+.rx-tile[data-zero][aria-pressed=true] { color: var(--gen-color-brand-50); }
+.rx-tg { display: grid; place-items: center; flex: none; width: 24px; height: 24px; font-size: 20px; line-height: 1; }
+.rx-tg .rx-fi svg { width: 24px; height: 24px; }
+.rx-tg > svg { width: 22px; height: 22px; }
+.rx-tl, .rx-rsh { display: none; }
+.rx-tc { position: absolute; top: -1px; inset-inline-end: -3px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--gen-color-text-secondary) 28%, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); box-shadow: 0 0 0 2px var(--rx-chrome); font-size: 11px; line-height: 16px; text-align: center; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
+.rx-tc[data-needs] { background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); }
+.rx-tc[data-empty] { display: none; }
+/* Expanded, a tile is a 36px row: icon, name with an ellipsis, and a right-aligned count. @req FR:reactor/board-page/filter.scope.state */
+.rx-rail[data-wide] .rx-tile, .rx-rail[data-over] .rx-tile { width: 100%; justify-content: flex-start; height: 36px; padding: 0 10px; }
+.rx-rail[data-wide] .rx-tg, .rx-rail[data-over] .rx-tg { width: 20px; height: 20px; font-size: 18px; }
+.rx-rail[data-wide] .rx-tg .rx-fi svg, .rx-rail[data-over] .rx-tg .rx-fi svg, .rx-rail[data-wide] .rx-tg > svg, .rx-rail[data-over] .rx-tg > svg { width: 20px; height: 20px; }
+.rx-rail[data-wide] .rx-tl, .rx-rail[data-over] .rx-tl { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-rail[data-wide] .rx-tc, .rx-rail[data-over] .rx-tc { position: static; min-width: 0; height: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: 16px; font-weight: var(--gen-type-weight-regular); }
+.rx-rail[data-wide] .rx-tc[data-needs], .rx-rail[data-over] .rx-tc[data-needs] { background: none; color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
+.rx-rail[data-wide] .rx-tc[data-empty], .rx-rail[data-over] .rx-tc[data-empty] { display: block; opacity: .5; }
+.rx-rail[data-wide] .rx-rsh, .rx-rail[data-over] .rx-rsh { display: block; margin: 8px 10px 2px; font-size: var(--gen-type-caption1-size); line-height: 16px; font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-rs { align-self: stretch; height: 1px; margin: 6px 4px; background: color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); }
+.rx-rsp { flex: 1; }
+.rx-fly { position: absolute; inset-inline-start: calc(100% + 6px); top: 120px; width: 280px; max-height: 70vh; overflow: auto; box-sizing: border-box; padding: 6px; background: var(--gen-color-surface-raised); border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; box-shadow: var(--gen-elevation-shadow16); z-index: 30; animation: rx-rise var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-fh { display: inline-flex; align-items: center; gap: 6px; }
+.rx-fri { margin-inline-end: 0; font-size: 16px; }
+.rx-fly h4 { display: flex; justify-content: space-between; align-items: center; margin: 4px 8px 6px; font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-fa2 { display: flex; gap: var(--gen-space-s); }
+.rx-fa2 button { border: 0; background: none; padding: 0; font-family: var(--gen-type-family); font-size: inherit; line-height: inherit; color: var(--gen-color-brand-50); cursor: default; }
+.rx-fr { display: flex; align-items: center; border-radius: 6px; }
+.rx-fr:hover { background: var(--rx-hov); }
+.rx-fr[data-zero] { color: var(--gen-color-text-secondary); }
+.rx-frb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 0; background: none; color: inherit; font-family: var(--gen-type-family); font-size: inherit; line-height: inherit; text-align: start; cursor: default; }
+.rx-frb em { margin-inline-start: auto; font-style: normal; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
+.rx-frn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-ck { width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--gen-color-text-secondary); border-radius: 3px; flex: none; }
+.rx-ck[data-on] { background: var(--gen-color-brand-50); border-color: var(--gen-color-brand-50); }
+/* A pinned milestone: the remove button takes the count's place on hover and focus. @req FR:reactor/board-page/filter.milestone.pin.remove */
+.rx-pw { position: relative; display: flex; flex: none; }
+.rx-rail[data-wide] .rx-pw, .rx-rail[data-over] .rx-pw { align-self: stretch; }
+.rx-pg { font-size: 11px; line-height: 1; font-weight: var(--gen-type-weight-semibold); letter-spacing: -.02em; white-space: nowrap; }
+.rx-pf { display: none; }
+.rx-rail[data-wide] .rx-pf, .rx-rail[data-over] .rx-pf { display: block; }
+.rx-rail[data-wide] .rx-pg, .rx-rail[data-over] .rx-pg { display: none; }
+.rx-px { position: absolute; top: -1px; inset-inline-end: -3px; width: 16px; height: 16px; display: none; place-items: center; padding: 0; border: 0; border-radius: 8px; background: var(--gen-color-surface-raised); color: var(--gen-color-text-primary); box-shadow: 0 0 0 1px var(--gen-color-surface-stroke); cursor: default; }
+.rx-px:hover { background: var(--rx-press); }
+.rx-rail[data-wide] .rx-px, .rx-rail[data-over] .rx-px { top: 6px; inset-inline-end: 6px; width: 24px; height: 24px; border-radius: 4px; background: none; box-shadow: none; }
+.rx-rail[data-wide] .rx-px:hover, .rx-rail[data-over] .rx-px:hover { background: var(--rx-press); }
+.rx-pw:hover .rx-px, .rx-pw:focus-within .rx-px { display: grid; }
+.rx-pw:hover .rx-tc, .rx-pw:focus-within .rx-tc { visibility: hidden; }
+.rx-px:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 0; }
+.rx-fs { display: flex; align-items: center; gap: 6px; margin: 0 4px 6px; padding: 0 8px; height: 28px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 6px; color: var(--gen-color-text-secondary); }
+.rx-fs input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; }
+.rx-fs:focus-within { border-color: var(--gen-color-brand-50); }
+.rx-fe { padding: 6px 8px; color: var(--gen-color-text-secondary); }
+.rx-fo { visibility: hidden; border: 0; background: none; color: var(--gen-color-text-secondary); padding: 0 8px; cursor: default; }
+.rx-fr:hover .rx-fo, .rx-fo:focus-visible { visibility: visible; }
+/* Rows: chevron first, an inset rounded selection, no opacity dimming. @req FR:reactor/board-page/look.chevron.place @req FR:reactor/board-page/look.rows.select */
+.rx-chev.fui-Button { min-width: 0; padding: 0; width: 24px; height: 24px; color: var(--gen-color-text-secondary); }
+.rx-chev.fui-Button svg { width: 12px; height: 12px; }
+.rx-row { margin-block: 0; border-radius: var(--gen-radius-m); border-bottom: 0; }
+.rx-row:hover { background: var(--rx-hov); }
+.rx-row[data-active] { background: var(--rx-sel); box-shadow: none; }
+.rx-row:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; box-shadow: none; }
+.rx-row + .rx-row::before { content: ""; position: absolute; inset-inline: 34px 8px; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); }
+.rx-row:hover::before, .rx-row:hover + .rx-row::before, .rx-row[data-active]::before, .rx-row[data-active] + .rx-row::before { border-color: transparent; }
+.rx-row[data-draft] .rx-rl [data-cell=subject] { color: var(--gen-color-text-secondary); }
+.rx-tag { font-size: var(--gen-type-caption1-size); line-height: 18px; padding: 0 6px; border-radius: var(--gen-radius-s); background: var(--rx-sel); color: var(--gen-color-brand-50); }
+/* The rows of a group sit one step right of the group chevron, so the row chevron lines up under the group title. @req FR:reactor/board-page/look.chevron.place */
+.rx-rows { margin-inline-start: calc(var(--gen-space-l) + var(--gen-space-xxs)); }
+/* The row: fixed regions across every row, so chips and actions line up on the right edge. @req FR:reactor/board-page/open.rows.layout */
+.rx-rl { grid-template-columns: 24px 24px 3.6rem 20px minmax(0, 9ch) minmax(0, 1fr) auto 10ch 8ch calc(24px + 16px + var(--gen-space-xs)); align-items: center; column-gap: var(--gen-space-s); padding: 3px 8px 3px 2px; }
+.rx-rl [data-cell=type] { display: grid; place-items: center; color: var(--gen-color-text-secondary); }
+.rx-rl [data-cell=type] .rx-fi svg { width: 16px; height: 16px; }
+.rx-rl [data-cell=repo] { display: grid; place-items: center; }
+.rx-rl [data-cell=action] { display: flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-xs); }
+.rx-chips { display: contents; }
+/* The right region: milestone, lines, and actions have fixed widths that align down every row; the other chips take only their own width, so the subject gets the rest. @req FR:reactor/board-page/open.rows.pinned @req FR:reactor/board-page/open.rows.widths.grow */
+.rx-rl [data-cell=extras] { min-width: 0; justify-self: end; }
+.rx-rl [data-cell=milestone] { display: flex; justify-content: flex-end; }
+.rx-rl [data-cell=lines] { text-align: end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
+.rx-act.fui-Button { width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--gen-color-text-secondary); }
+.rx-act.fui-Button:hover, .rx-act.fui-Button[data-on], .rx-act.fui-Button[aria-expanded=true] { color: var(--gen-color-text-primary); background: var(--rx-press); }
+.rx-ex [data-cell=agent] { font-size: var(--gen-type-caption1-size); }
+.rx-chip.fui-Button[aria-pressed=true] { background: var(--rx-sel); }
+.rx-v code { background: var(--rx-sel); }
+.rx-gh.fui-Button { position: sticky; top: 0; z-index: 3; height: 32px; min-height: 32px; border-bottom: 0; background: color-mix(in srgb, var(--gen-color-surface-1) 92%, transparent); backdrop-filter: blur(12px); font-size: var(--gen-type-body1-size); padding: 0 var(--gen-space-xs) 0 2px; cursor: default; }
+.rx-gh .fui-Button__content { font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-grp-sec { margin-top: var(--gen-space-m); }
+.rx-grp-sec:first-child { margin-top: 0; }
+/* 16px of space above the first group. @req FR:reactor/board-page/open.groups.pad */
+.rx-groups { padding-top: var(--gen-space-l); }
+.rx-gh .fui-Button__icon { width: 24px; height: 24px; display: grid; place-items: center; margin-inline-end: 0; }
+.rx-gh .fui-Button__icon svg { width: 12px; height: 12px; }
+.rx-toast2 { position: fixed; inset-inline-start: calc(var(--gen-space-m) + 52px); bottom: var(--gen-space-m); z-index: 40; pointer-events: none; }
+.rx-toast2:empty { display: none; }
+.rx-toast2 .rx-markin { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--gen-space-s); padding: 6px 6px 6px 14px; border-radius: var(--gen-radius-m); background: var(--gen-color-text-primary); color: var(--gen-color-surface-1); font-size: var(--gen-type-caption1-size); box-shadow: var(--gen-elevation-shadow16); animation: rx-rise var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-toast2 .fui-Button { color: inherit; font-weight: var(--gen-type-weight-semibold); text-decoration: underline; min-width: 0; height: 20px; }
+@keyframes rx-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.rx-foot { margin: var(--gen-space-xl) var(--gen-space-s) 0; }
+.rx-rail[data-disabled] .rx-tile:not([data-gear]) { opacity: .4; }
+/* Narrow board column: the feature and extras go to a second line. @req FR:reactor/board-page/look.rows.narrow @req FR:reactor/board-page/details.grid.narrow */
+@container board (max-width: 719px) {
+  .rx-bd { padding-inline: var(--gen-space-m); }
+  .rx-rl { grid-template-columns: 24px 24px 3.6rem 20px minmax(0, 1fr) calc(24px + 16px + var(--gen-space-xs)); }
+  .rx-rl > [data-cell=chevron] { grid-column: 1; grid-row: 1; }
+  .rx-rl > [data-cell=subject] { grid-column: 5; grid-row: 1; }
+  .rx-rl > [data-cell=action] { grid-column: 6; grid-row: 1; }
+  .rx-rl > [data-cell=repo], .rx-rl > [data-cell=number], .rx-rl > [data-cell=type] { grid-row: 1; }
+  .rx-rl > [data-cell=feature] { grid-column: 3 / 5; grid-row: 2; }
+  .rx-rl > .rx-chips { display: flex; align-items: center; gap: var(--gen-space-xs); grid-column: 5 / -1; grid-row: 2; justify-content: flex-start; }
+  .rx-rl > .rx-chips > [data-cell=extras] { flex: 0 1 auto; }
+  .rx-rl > .rx-chips > [data-cell=milestone], .rx-rl > .rx-chips > [data-cell=lines] { width: auto; }
+    .rx-cm { padding-inline-start: var(--gen-space-l); }
+  .rx-dt { margin-inline-start: 16px; }
+  .rx-kv { grid-template-columns: 1fr; gap: var(--gen-space-xxs); }
+  .rx-fcols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rx-search { flex: 1 1 100%; }
+  .rx-asof { display: none; }
+  .rx-skr { grid-template-columns: 1.6rem 1.6rem 3.6rem 1fr; }
+  .rx-skr .rx-sk:nth-child(n+5) { display: none; }
+}
+
+/* Layered groups: a parent over sub-groups. @req FR:reactor/board-page/open.groups.layered.style */
+.rx-gt { display: contents; }
+.rx-grp-sec[data-parent]:not(:first-child) { border-top: 1px solid var(--gen-color-surface-stroke); padding-top: var(--gen-space-xs); }
+.rx-grp-sec[data-sub] { margin-top: 0; margin-inline-start: 24px; }
+.rx-grp-sec[data-sub] .rx-gh.fui-Button { top: 32px; z-index: 2; height: 28px; min-height: 28px; color: var(--gen-color-text-secondary); }
+.rx-grp-sec[data-sub] .rx-gh .fui-Button__content { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-hint { display: block; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+@media (prefers-reduced-motion: reduce) { .rx-gchev { transition: none; } }

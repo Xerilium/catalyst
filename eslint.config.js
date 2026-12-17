@@ -7,6 +7,8 @@ module.exports = [
   {
     ignores: [
       '**/node_modules/**',
+      'packages/**', // Separate pnpm workspace (see .xe/features/reactor/app)
+      'apps/**',
       '**/dist/**',
       '**/build/**',
       '**/.tmp-test-*/**',

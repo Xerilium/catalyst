@@ -1,0 +1,255 @@
+/**
+ * Data shapes of the PR library: GitHub facts in, the queue out.
+ */
+export type CiState = 'passing' | 'failing' | 'pending' | 'none';
+export type Owner = 'me' | 'reviewer' | 'ci' | 'runner' | 'none';
+export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' | 'validate' | 'review' | 'sweep' | 'wait';
+
+/**
+ * Board groups (leaves), in attention order.
+ * @req FR:reactor/queue/groups.first
+ * @req FR:reactor/queue/groups.tree
+ * @req FR:reactor/queue/groups.tree.id
+ */
+export const GROUP_ORDER = [
+  'pending', 'approval', 'review', 'unreviewed', 'decision', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
+  'sweep-active', 'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'waiting-draft', 'fit',
+] as const;
+export type GroupId = (typeof GROUP_ORDER)[number];
+
+/** The parents of the group tree. @req FR:reactor/queue/groups.tree */
+export const PARENT_ORDER = ['grp-review', 'grp-needs-autopilot', 'grp-autopilot', 'grp-paused', 'grp-waiting'] as const;
+export type ParentId = (typeof PARENT_ORDER)[number];
+
+/**
+ * The sub-groups of each parent, in order. A group in no parent stands alone.
+ * @req FR:reactor/queue/groups.tree
+ */
+export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
+  'grp-review': ['approval', 'review', 'unreviewed'],
+  'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
+  'grp-autopilot': ['sweep-active', 'sweep'],
+  'grp-paused': ['paused', 'snoozed'],
+  'grp-waiting': ['waiting', 'changes', 'waiting-draft'],
+};
+/** The parent of a leaf group, or undefined for a group that stands alone. */
+export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
+
+/**
+ * The groups where the next move is the owner's: approve, decide, review, live test, Autopilot.
+ * @req FR:reactor/board-page/filter.needs.groups
+ * @req FR:reactor/queue/groups.tree.needs
+ */
+export const NEEDS_ME_GROUPS: readonly GroupId[] = ['approval', 'review', 'decision', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'];
+/** True when the group is a Needs me group. */
+export const isNeedsMe = (g: GroupId | undefined): boolean => !!g && NEEDS_ME_GROUPS.includes(g);
+
+/** Title types a row carries. @req FR:reactor/queue/rows.type */
+export const ROW_TYPES = ['feat', 'fix', 'song', 'album', 'AI', 'FR', 'docs', 'chore', 'CI', 'refactor', 'spec', 'perf', 'test', 'build', 'style', 'revert', 'other'] as const;
+export type RowType = (typeof ROW_TYPES)[number];
+/** The emoji of each type. @req FR:reactor/queue/rows.type */
+export const TYPE_EMOJI: Record<RowType, string> = {
+  feat: '💎', fix: '🛠️', song: '🎵', album: '💿', AI: '📋', FR: '💡', docs: '📝', chore: '🧹', CI: '⚙️', refactor: '♻️', spec: '📐', perf: '⚡', test: '🧪', build: '📦', style: '🎨', revert: '⏪', other: '•',
+};
+/** The tooltip name of each type. @req FR:reactor/queue/rows.type */
+export const TYPE_NAME: Record<RowType, string> = {
+  feat: 'Feature', fix: 'Fix', song: 'Song', album: 'Album', AI: 'Action item', FR: 'Feature request', docs: 'Docs', chore: 'Chore', CI: 'CI', refactor: 'Refactor', spec: 'Spec', perf: 'Performance', test: 'Test', build: 'Build', style: 'Style', revert: 'Revert', other: 'Other',
+};
+
+/** The kinds of saved action. @req FR:reactor/actions/set.kinds */
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist'] as const;
+export type ActionKind = (typeof ACTION_KINDS)[number];
+/** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
+export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
+export type FlagKind = (typeof FLAG_KINDS)[number];
+/** The kinds an agent does; the host records a request for each. @req FR:reactor/actions/dispatch.record */
+export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
+export type DispatchKind = (typeof DISPATCH_KINDS)[number];
+/** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
+export const ACTION_ICON: Record<ActionKind, string> = {
+  done: '✅', review: '🔍', snooze: '💤', approve: '👍', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
+};
+
+/** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
+export const ACTION_TEXT: Record<ActionKind, string> = {
+  done: 'Done: I did it, refresh the row',
+  review: 'Review: ask an agent to review it',
+  snooze: 'Snooze: pause until Monday',
+  approve: 'Approve: submit my approval',
+  autopilot: 'Autopilot: add the label, then ask for a sweep',
+  sweep: 'Sweep: ask an agent to sweep it',
+  live: 'Needs live test: add or remove the label',
+  refresh: 'Refresh: read this PR again now',
+  assist: 'Assist: ask an agent to move it forward',
+  blocker: 'Release blocker: add or remove the label',
+  priority: 'Release priority: add or remove the label',
+  stretch: 'Release stretch: add or remove the label',
+};
+/** @req FR:reactor/actions/$dispatch-request */
+export interface DispatchRequest { id: string; key: string; kind: DispatchKind; repoClass: 'catalyst' | 'other'; command?: string; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
+/**
+ * What the host answers to an action: one plain line, and the details that apply.
+ * @req FR:reactor/actions/set.result
+ */
+export interface ActResult { key: string; kind: ActionKind; message: string; label?: string; added?: boolean; request?: DispatchRequest; until?: string }
+/** @req FR:reactor/actions/$pr-action */
+export interface PrAction { key: string; kind: ActionKind; at: string; until?: string; error?: string }
+/** @req FR:reactor/actions/$pr-comment */
+export interface PrSavedComment { key: string; text: string; at: string }
+/** The saved actions and comments of every PR. */
+export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[] }
+/** The page state the owner keeps. @req FR:reactor/board-page/keep.save */
+export interface PageState { open?: Record<string, boolean>; details?: Record<string, boolean>; repos?: string[]; milestones?: string[];
+  /** Milestones pinned in the navigation, by name. @req FR:reactor/board-page/filter.milestone.pin */
+  pins?: string[];
+  /** The Needs me toggle. @req FR:reactor/board-page/filter.needs.keep */
+  act?: boolean;
+  /** How the board draws groups; Layered when unset. @req FR:reactor/board-page/open.groups.layout */
+  layout?: 'layered' | 'flat';
+  /** Comment drafts by `owner/repo#n`. @req FR:reactor/board-page/keep.save */
+  drafts?: Record<string, string>;
+  /** Update time (ISO 8601) of each PR when the page loaded it, by `owner/repo#n`. @req FR:reactor/board-page/read.viewed.keep */
+  viewed?: Record<string, string>;
+  /** The pane state; `hosts` are the extra sign-in hosts the owner confirmed. @req FR:reactor/app/pane.secure.auth.keep */
+  pane?: { open?: boolean; width?: number; url?: string; hosts?: string[] } }
+
+export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean }
+export interface PrComment { author: string; body: string; url?: string; at?: string }
+export interface PrThread { resolved: boolean; lastAuthor: string; lastBody: string; url?: string; id?: number; comments?: PrComment[] }
+export interface PrFile { path: string; additions: number; deletions: number }
+export interface PrReview { author: string; state: string; body?: string; /** Head commit the review covers. */ commitOid?: string }
+/** The owner's pending (not submitted) review. */
+export interface PrPendingReview { url: string; body: string; comments: { path: string; body: string }[] }
+
+/**
+ * What GitHub says about one open PR, normalized.
+ * @req FR:reactor/queue/$queue-facts
+ */
+export interface QueueFacts {
+  milestone?: { name: string; dueOn?: string; /** GitHub reports the milestone closed. @req FR:reactor/queue/rows.milestone */ closed?: boolean };
+  /** When the WIP label was added. */
+  wipAt?: string;
+  url: string; repo: string; number: number; title: string; author: string; draft: boolean;
+  createdAt: string; updatedAt: string; headOid: string; headAt?: string; body: string;
+  labels: string[]; assignees: string[]; requested: string[]; reviews: PrReview[];
+  mergeable: string; checks: PrCheck[];
+  threads?: PrThread[]; comments?: PrComment[]; files?: PrFile[]; pendingReview?: PrPendingReview;
+  /** Set when the head read failed, so the PR is hidden for that reason. */
+  unread?: boolean;
+}
+
+/** A report record an agent writes about one PR. */
+export interface PrReport {
+  state?: string; blocker?: string; nextAction?: string; owner: string; headSha?: string; link?: string;
+  verdict?: string; why?: string; items?: string[]; context?: string; problem?: string; proposal?: string; ask?: string;
+  steps?: string[]; server?: string; eta?: string; holder?: string;
+  /** A group the report forces. @req FR:reactor/queue/overlay.group */
+  group?: string;
+  /** The owner answered the ask. @req FR:reactor/queue/overlay.answered */
+  answered?: boolean;
+  /** The agent sessions of the PR. @req FR:reactor/queue/rows.agent.source */
+  sessions?: { url: string; title?: string; archived?: boolean }[];
+  /** The ask tag, one to three words. @req FR:reactor/queue/rows.tag.source */
+  tag?: string;
+}
+
+/**
+ * One problem that touches many PRs; `GET /api/banners` answers a list of these.
+ * @req FR:reactor/queue-feed/$banner
+ */
+export interface Banner { sev: 'critical' | 'warning' | 'info'; title: string; detail?: string[]; prs?: string[] }
+
+export interface PrState { owner: Owner; login?: string; blocker: string; link: string; stalled: boolean; source: 'report' | 'rule'; /** The attention label with no written ask. */ noAsk?: boolean }
+
+/**
+ * What a read is doing now, for a caller that shows progress.
+ * @req FR:reactor/github-connection/step.report
+ */
+export type ReadStep =
+  | { step: 'signin' }
+  | { step: 'list'; owner: string; n: number; of: number }
+  | { step: 'read'; n: number; of: number }
+  | { step: 'detail'; of: number };
+
+/**
+ * @req FR:reactor/queue/$queue-row
+ */
+export interface QueueRow {
+  url: string; repo: string; number: number; title: string; action: Action;
+  /** Rendered text, one locale. Readers print it as is. */
+  reason: string; minutes: number; collection: string;
+  /** Board group; always set by the queue. */
+  group?: GroupId;
+  detail?: RowDetail;
+}
+
+/**
+ * What the board shows beyond the row line.
+ * @req FR:reactor/queue/rows.fields
+ * @req FR:reactor/queue/overlay.fields
+ */
+export interface RowDetail {
+  /** Title after its type and scope. */
+  subject: string;
+  type?: RowType;
+  /** The owner's own draft PR. @req FR:reactor/queue/rows.draft */
+  draft?: boolean;
+  /** One to three words that name the ask. @req FR:reactor/queue/rows.tag */
+  tag?: string;
+  /** Title of the session that owns the PR. @req FR:reactor/queue/rows.agent.title */
+  agentTitle?: string;
+  /** True in a Needs me group. @req FR:reactor/board-page/filter.needs.groups */
+  needsMe?: boolean;
+  feature?: string;
+  /** Set when the owner did not write the PR. */
+  author?: string;
+  lines?: number; xeLines?: number;
+  updatedAt?: string; wipAt?: string;
+  milestone?: { name: string; dueOn?: string; /** GitHub reports the milestone closed. @req FR:reactor/queue/rows.milestone */ closed?: boolean };
+  latest?: boolean;
+  /** The flags the PR's labels set. @req FR:reactor/queue/rows.fields.flags */
+  flags?: FlagKind[];
+  /** When the owner's snooze ends, ISO 8601. @req FR:reactor/queue/groups.snoozed.until */
+  snoozedUntil?: string;
+  agent?: string;
+  /** The emoji policy sets for the repo. @req FR:reactor/queue/rows.emoji */
+  emoji?: string;
+  verdict?: string; why?: string; blocker?: string; items?: string[];
+  context?: string; problem?: string; proposal?: string; ask?: string;
+  steps?: string[]; server?: string; holder?: string; eta?: string;
+  /** Why the row is stalled: no agent works on it. Set only on the owner's own PRs. @req FR:reactor/queue/rows.stalled */
+  stalled?: string;
+  /** The saved action or comment that put the row in Pending AI action. */
+  pending?: { kind: string; at: string };
+}
+/** Why a read PR is not shown: a PR named in `queue.exclude`, a focus-repo PR the owner did not write or review, or a PR that does not ask the owner. `draft` and `approved` appear only in older saved lists. */
+export type HiddenWhy = 'draft' | 'approved' | 'focus' | 'excluded' | 'others';
+
+/**
+ * @req FR:reactor/queue/$queue-list
+ */
+export interface QueueList {
+  v: 1; at: string; user: string; rows: QueueRow[];
+  /** Collection names in policy order. @req FR:reactor/queue/policy.projects.order */
+  collections?: string[];
+  /** Display name by `owner/repo`; omitted when none. @req FR:reactor/queue/policy.names */
+  names?: Record<string, string>;
+  /** Known repos, rows or not; omitted when none. @req FR:reactor/queue/policy.repos */
+  repos?: { repo: string; collection: string }[];
+  /** Repo names (no owner) that sort first within a collection, in policy order; omitted when none. @req FR:reactor/queue/policy.first-repos */
+  firstRepos?: string[];
+  /** @deprecated Older saved lists only; live validation PRs are rows of Needs live test. */
+  pendingLive?: string[];
+  /** Rows flagged stalled. @req FR:reactor/queue/rows.stalled */
+  stalled: number;
+  /** @deprecated Older saved lists only; each stalled row carries `detail.stalled`. */
+  stalledPrs?: string[];
+  /** Open PRs read and kept off the list: excluded, or not asking the owner. @req FR:reactor/queue/hidden.count */
+  hidden: number;
+  /** The hidden PRs with the reason each is hidden; omitted when none. @req FR:reactor/queue/hidden.why */
+  hiddenPrs?: { url: string; why: HiddenWhy }[];
+  /** Of those, PRs whose head read failed; omitted when none. */
+  unread?: number;
+  /** Set by a host while GitHub's rate limit holds reads: when reads resume. */
+  limitedUntil?: string;
+}

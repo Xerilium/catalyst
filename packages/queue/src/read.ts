@@ -1,0 +1,86 @@
+/**
+ * Read the queue from GitHub: token, policy, facts, then the gate. One call for every host.
+ */
+import { Config } from './genesis';
+import { GitHub, RateLimitError, getToken, readFactsLight, type EtagCache, type Fetch } from './github';
+import { buildQueue } from './queue';
+import { collectionOf } from './rules';
+import { inScope } from './board';
+import { repoExcluded } from './exclude';
+import { policyFromConfig } from './policy';
+import { parseReports, parseTags } from './reports';
+import type { QueueFacts, QueueList, ReadStep, SavedActions } from './schema';
+import type { RuleCtx } from './rules';
+import type { PrPolicy } from './policy';
+
+
+export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number }
+
+/** Policy from an optional JSON file of flat `queue.*` keys over the defaults. */
+export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile'>): PrPolicy {
+  Config.load([file ? (JSON.parse(io.readFile(file)) as Record<string, string>) : {}]);
+  return policyFromConfig();
+}
+
+/**
+ * The known repos with their collection, and whether the owner excluded each.
+ * @req FR:reactor/queue/policy.repos
+ */
+export function repoList(p: PrPolicy): { repo: string; collection: string; excluded: boolean }[] {
+  const seen = new Set<string>();
+  return [...p.known, ...p.excludeRepos.filter((r) => !r.includes('*'))]
+    .filter((r) => !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()))
+    .map((repo) => ({ repo, collection: collectionOf(repo, p), excluded: repoExcluded(repo, p.excludeRepos) }));
+}
+
+/**
+ * Up to 20 `owner/repo` names that match `q`, on the owner's sign-in. One GET; the token never leaves the library.
+ * @req FR:reactor/queue-feed/edit.search.private
+ */
+export async function searchRepos(io: Pick<ReadEnv, 'fetch' | 'env'>, q: string): Promise<string[]> {
+  if (!q.trim()) return [];
+  const gh = new GitHub(await getToken(io.env), io.fetch);
+  return gh.searchRepos(q.trim());
+}
+
+/** Read the queue from GitHub: token, policy, facts, then the gate. One call for every host. */
+/** What a read keeps, so one PR can be read again and the list rebuilt. @req FR:reactor/actions/refresh.one */
+export interface ReadState { facts: QueueFacts[]; ctx: RuleCtx }
+
+export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions): Promise<{ list: QueueList; policy: PrPolicy; state: ReadState }> {
+  onStep({ step: 'signin' });
+  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs);
+  const user = policy.user || (await gh.login());
+  const reports = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
+  let tags: Map<string, string> | undefined;
+  // A missing or bad tags file only costs the tags: the fallback is Decide.
+  try { tags = policy.tagsFile ? parseTags(JSON.parse(io.readFile(policy.tagsFile))) : undefined; } catch { tags = undefined; }
+  const ctx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports, tags };
+  const tracked = [...(reports?.keys() ?? [])];
+  const facts = await readFactsLight(gh, user, policy.owners, (f) => inScope(f, ctx), onStep, { focus: policy.focus, milestones: policy.focusMilestones, tracked, exclude: policy.excludeRepos });
+  return { list: buildQueue(facts, ctx, saved), policy, state: { facts, ctx } };
+}
+
+/**
+ * Reads one PR again and rebuilds the list from the facts of the last read with that PR swapped in.
+ * A PR that is no longer open leaves the list.
+ * @req FR:reactor/actions/refresh.one
+ * @req FR:reactor/actions/refresh.one.closed
+ */
+export async function readOnePr(io: ReadEnv, state: ReadState, repo: string, number: number, saved?: SavedActions): Promise<{ list: QueueList; state: ReadState }> {
+  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs);
+  const url = `https://github.com/${repo}/pull/${number}`.toLowerCase();
+  const rest = state.facts.filter((f) => f.url.toLowerCase() !== url);
+  const light = await gh.pullLight(repo, number);
+  let facts = rest;
+  if (light) {
+    const d = await gh.detail(light);
+    const full = (await gh.hydrate([light.nodeId])).get(d.url.toLowerCase());
+    // Keep the REST head and reviews, as the full read does.
+    const f: QueueFacts = full ? { ...d, ...full, headOid: d.headOid, reviews: d.reviews, requested: d.requested, mergeable: d.mergeable } : d;
+    f.checks = await gh.checks(f.repo, f.headOid).catch((e: unknown) => { if (e instanceof RateLimitError) throw e; return [{ name: 'CI read failed', state: 'pending' as const }]; });
+    facts = [...rest, f];
+  }
+  const next: ReadState = { facts, ctx: { ...state.ctx, now: io.now() } };
+  return { list: buildQueue(facts, next.ctx, saved), state: next };
+}

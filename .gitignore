@@ -32,3 +32,6 @@ e2e-results
 
 # Catalyst
 .xe/runs/
+
+# Reactor workspace: lockfile pins local Genesis links until Genesis publishes
+/pnpm-lock.yaml

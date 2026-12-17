@@ -1,0 +1,133 @@
+/**
+ * The PR pane's rules and the shapes the shell and the page share. Pure.
+ */
+
+/** Where the pane's page sits in the window, in CSS pixels. */
+export interface PaneBounds { x: number; y: number; width: number; height: number }
+
+/** One line above the pane. */
+export type PaneNotice = { kind: 'signin'; /** The PR address answered 404 and no GitHub sign-in exists. */ missing?: boolean } | { kind: 'hidden' } | { kind: 'blocked'; host: string } | { kind: 'error' };
+
+/** What the shell reports of the pane. @req FR:reactor/app/host.bridge.state */
+export interface PaneState { url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; notice?: PaneNotice }
+
+/** What the page may ask of the pane. @req FR:reactor/app/host.bridge.pane */
+export type PaneCommand =
+  | { type: 'back' | 'forward' | 'reload' | 'stop' | 'close' | 'clear' | 'focus' }
+  | { type: 'allow'; host: string }
+  | { type: 'signin' }
+  /** Opens the native pane menu at a point of the page, in CSS pixels. @req FR:reactor/app/pane.toolbar.menu.native */
+  | { type: 'menu'; x: number; y: number }
+  | { type: 'zoom'; value: 'in' | 'out' | 'reset' }
+  | { type: 'find'; text: string; forward?: boolean }
+  | { type: 'bounds'; bounds: PaneBounds | null };
+
+/** A key pressed while the pane has focus, sent back so the page keeps one key map. */
+export interface PaneKeyEvent { type: 'key'; key: string; meta: boolean; ctrl: boolean; shift: boolean }
+
+/** The owner picked Find in page in the native menu. */
+export interface PaneFindEvent { type: 'find' }
+
+/** The owner picked Allowed sign-in sites in the native menu. */
+export interface PaneSitesEvent { type: 'sites' }
+
+export type PaneEvent = { type: 'state'; state: PaneState } | PaneKeyEvent | PaneFindEvent | PaneSitesEvent;
+
+/** What a shell with a pane gives the page. */
+export interface PaneHost {
+  command(c: PaneCommand): void;
+  /** Returns the unsubscribe. */
+  onState(fn: (e: PaneEvent) => void): () => void;
+}
+
+/** The open options: `external` goes to the default browser. */
+export interface OpenOptions { external?: boolean }
+
+const BOARD_MIN = 640;
+const PANE_MIN = 420;
+const OVERLAY_BELOW = 1100;
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+
+/**
+ * 48% of the window, between 480 and 760px.
+ * @req FR:reactor/app/pane.layout.default
+ */
+export const defaultPaneWidth = (win: number): number => clamp(Math.round(win * 0.48), 480, 760);
+
+/** The most a pane may take: the board keeps 640px, and the pane stays under 70%. */
+const paneMax = (win: number) => Math.max(PANE_MIN, Math.min(win - BOARD_MIN, Math.floor(win * 0.7)));
+
+/**
+ * The board and pane split, or the overlay below 1100px. `reserve` is the width the sidebar takes from the split.
+ * @req FR:reactor/app/pane.layout.min
+ * @req FR:reactor/app/pane.layout.min.pane
+ * @req FR:reactor/app/pane.layout.overlay
+ */
+export function paneLayout(win: number, want?: number, reserve = 0): { mode: 'split' | 'overlay'; width: number } {
+  if (win < OVERLAY_BELOW) return { mode: 'overlay', width: Math.min(win, Math.max(PANE_MIN, Math.round(win * 0.85))) };
+  return { mode: 'split', width: clamp(want ?? defaultPaneWidth(win - reserve), PANE_MIN, paneMax(win - reserve)) };
+}
+
+/**
+ * The width after a divider key: arrows move 16px (64 with Shift), Home and End go to the limits.
+ * Left makes the pane wider, as the divider moves left.
+ * @req FR:reactor/app/pane.layout.divider
+ */
+export function stepWidth(win: number, cur: number, key: string, shift: boolean): number | null {
+  const step = shift ? 64 : 16;
+  const max = paneMax(win);
+  if (key === 'ArrowLeft') return clamp(cur + step, PANE_MIN, max);
+  if (key === 'ArrowRight') return clamp(cur - step, PANE_MIN, max);
+  if (key === 'Home') return PANE_MIN;
+  if (key === 'End') return max;
+  return null;
+}
+
+/**
+ * The address as the host and the path, so the page mutes the path.
+ * @req FR:reactor/app/pane.toolbar.address
+ */
+export function addressParts(url: string): { host: string; path: string } {
+  if (!url) return { host: '', path: '' };
+  try { const u = new URL(url); return { host: u.host, path: u.pathname + u.search + u.hash }; } catch { return { host: '', path: url }; }
+}
+
+const PR = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:\/|$)/;
+function prOf(url: string) {
+  try { const u = new URL(url); return u.hostname === 'github.com' ? PR.exec(u.pathname) : null; } catch { return null; }
+}
+
+/**
+ * `repo #n` for a PR address.
+ * @req FR:reactor/app/pane.toolbar.chip
+ */
+export function chipOf(url: string): string | null { const m = prOf(url); return m ? `${m[2]} #${m[3]}` : null; }
+
+/**
+ * `owner/repo#n` for a PR address, as a row key.
+ * @req FR:reactor/app/pane.active
+ */
+export function prKeyOf(url: string): string | null { const m = prOf(url); return m ? `${m[1]}/${m[2]}#${m[3]}` : null; }
+
+/**
+ * What the toolbar shows of the pane state.
+ * @req FR:reactor/app/pane.toolbar.history
+ * @req FR:reactor/app/pane.toolbar.loading
+ */
+export function toolbarState(s: PaneState): { backDisabled: boolean; forwardDisabled: boolean; reload: 'reload' | 'stop'; bar: boolean } {
+  return { backDisabled: !s.canBack, forwardDisabled: !s.canForward, reload: s.loading ? 'stop' : 'reload', bar: s.loading };
+}
+
+/**
+ * The page's key map, for the page and for keys the pane view sends back.
+ * @req FR:reactor/app/pane.keys
+ */
+export function paneKey(e: { key: string; meta: boolean; ctrl: boolean; shift: boolean }): 'toggle' | 'back' | 'forward' | 'cycle' | 'escape' | null {
+  const mod = e.meta || e.ctrl;
+  if (mod && e.key === '\\') return 'toggle';
+  if (mod && e.key === '[') return 'back';
+  if (mod && e.key === ']') return 'forward';
+  if (!mod && e.key === 'F6') return 'cycle';
+  if (!mod && e.key === 'Escape') return 'escape';
+  return null;
+}
