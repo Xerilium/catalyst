@@ -1,7 +1,7 @@
 /**
  * Turning Auto-run on: the check first, then the switch. A failed check keeps the switch off and opens a sheet that lists each check with its fix.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, CheckmarkCircle16Regular, Circle16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle16Regular, Folder16Regular, Play16Regular } from './genesis';
 import type { Preflight, PreflightCheck } from './capacity';
 import type { ManagerView, QueueHost } from './host';
@@ -81,6 +81,9 @@ function PreflightSheet({ host, result, busy, onRecheck, onEnable, onClose }: { 
   const [mgr, setMgr] = useState<ManagerView | null>(null);
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
+  // The focus goes to the main action once the dialog is in place. A focus inside the dialog also makes the focus trap show it to assistive technology.
+  const primary = useRef<HTMLButtonElement>(null);
+  useEffect(() => { const id = requestAnimationFrame(() => primary.current?.focus()); return () => cancelAnimationFrame(id); }, []);
   useEffect(() => { host.manager?.().then(setMgr).catch(() => undefined); }, [host, result]);
   const folder = async () => {
     try { const p = host.pickFolder ? await host.pickFolder() : null; if (p) { await host.policy?.({ 'queue.agent.manager.repo': p }); setMgr(await host.manager!()); } } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -125,8 +128,8 @@ function PreflightSheet({ host, result, busy, onRecheck, onEnable, onClose }: { 
           </DialogContent>
           <DialogActions>
             {result.ok
-              ? <Button appearance="primary" onClick={onEnable}>{S.pfTurnOn}</Button>
-              : <Button appearance="primary" disabled={busy} onClick={onRecheck}>{S.pfRecheck}</Button>}
+              ? <Button ref={primary} appearance="primary" onClick={onEnable}>{S.pfTurnOn}</Button>
+              : <Button ref={primary} appearance="primary" disabled={busy} onClick={onRecheck}>{S.pfRecheck}</Button>}
             {result.ok && <Button disabled={busy} onClick={onRecheck}>{S.pfRecheck}</Button>}
             <Button onClick={onClose}>{S.pfClose}</Button>
           </DialogActions>

@@ -339,8 +339,9 @@ describe('the check before Auto-run turns on', () => {
     d.s.pf = PASS;
     await user.click(within(pop).getByRole('button', { name: 'View checks' }));
     const again = await screen.findByRole('dialog', { name: "Cannot turn on Auto-run yet" });
-    // The sheet replaces the popover, so the focus moves into one dialog only.
+    // The sheet replaces the popover, and the focus goes to its main action.
     expect(screen.queryByRole('dialog', { name: 'Auto-run' })).toBeNull();
+    await waitFor(() => expect(within(again).getByRole('button', { name: 'Recheck' })).toHaveFocus());
     await user.click(await within(again).findByRole('button', { name: 'Recheck' }));
     await user.click(await within(again).findByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
