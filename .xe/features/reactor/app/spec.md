@@ -28,10 +28,11 @@ Project Maintainer needs to install Reactor like any desktop app so that they ne
 - **FR:install.signed** (P1): Installer MUST be signed for its platform
 - **FR:install.start** (P1): Installed app MUST start from the platform's usual launcher
 - **FR:install.update** (P2): App MUST offer to update itself when a newer version exists
-  - **FR:install.update.feed** (P2): Shell MUST NOT run its own update check until Reactor has a release feed apart from the Catalyst CLI releases, and MUST log why it skipped the check
+  - **FR:install.update.feed** (P2): Shell MUST NOT run its own update check until Reactor has a release feed apart from the Catalyst CLI releases
+    - The shell logs why it skipped the check
     - Reactor releases MUST use the tag prefix `reactor-v`, so they never take a CLI tag
   - **FR:install.update.check** (P2): Host MUST read the latest release of the Catalyst repository on GitHub and tell the page when it is newer than the running version, so Settings can say so; the shell's own updater offers the download and the restart
-- **FR:install.fuses** (P1): Installed app MUST turn off running as plain Node, `NODE_OPTIONS`, and the inspect flags, MUST check the integrity of its app archive and load only from it, and MUST encrypt its cookies
+- **FR:install.fuses** (P1): Installed app MUST set the Electron fuses that turn off running as plain Node, `NODE_OPTIONS`, and the inspect flags, check its app archive, load only from it, and encrypt its cookies
 - **FR:install.standalone** (P1): Installed app MUST run with no checkout, package manager, or Node install on the computer
 
 ### FR:host: Host Reactor in a window
@@ -42,7 +43,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   > - @req FR:reactor/board-page/open.@page
   > - @req FR:reactor/queue-feed/fresh.@http
 - **FR:host.config** (P1): Shell MUST give the host its own folder as the start of the policy file search
-  > - @req FR:reactor/queue-feed/fresh.config.walk
+  > - @req FR:reactor/queue-feed/fresh.config
 - **FR:host.genesis** (P1): Window MUST load the Genesis values, config, and i18n before it mounts the page
   - **FR:host.genesis.theme** (P1): Window MUST read the `ui.theme` setting from the address query, then the app default
 - **FR:host.path** (P1): Shell MUST add the PATH of the owner's login shell before the host starts, else the usual tool folders, so an app started from the Dock, Finder, or Start menu finds `gh`, `claude`, `git`, and `npx`
@@ -86,19 +87,24 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.csp.other** (P2): Policy MUST NOT allow any other source
 
 - **FR:host.catalyst** (P2): Host MUST answer, for each repo the board reads, whether it is a Catalyst repo (it has `.xe/config/catalyst.json`) and the Catalyst version it has installed, and the version to compare against, over `GET /api/catalyst`
+  > - @req FR:reactor/board-page/settings.catalyst
   - **FR:host.catalyst.latest** (P1): Host MUST take that version from the latest GitHub release of `Xerilium/catalyst`, else from the npm registry for `@xerilium/catalyst`, and MUST ignore the running version of Reactor when it ends in `-dev` or has no release; with no release found it MUST answer none, so no repo is flagged
   - **FR:host.catalyst.version** (P2): Host MUST read the installed version from the `@xerilium/catalyst` entry of the repo's `package-lock.json`, else `pnpm-lock.yaml`, else the lower bound of its `package.json` range, through the GitHub contents API, and answer none when no file names it
   - **FR:host.catalyst.cache** (P3): Host MUST keep each repo's answer for 10 minutes and read at most 4 repos at once
   - **FR:host.catalyst.private** (P1): Host MUST read only; no token or file body leaves the host
 - **FR:host.manager** (P2): Host MUST report the Sweep Manager over `GET /api/manager` and start it over `POST /api/manager/start`
+  > - @req FR:reactor/board-page/settings.manager
   - **FR:host.manager.discover** (P2): Host MUST find a manager as a Claude Code session whose name says Sweep Manager, `running` when it changed in the last 2 minutes and `idle` when it changed in the last 24 hours, and keep the answer 30 seconds; a pinned session id wins; no hardcoded path; the answer MUST carry the session name
   - **FR:host.manager.folder** (P2): Host MUST default the working folder to `.xe/reactor/sweep-manager` in the user's home folder, let the setting `queue.agent.manager.repo` change it, and create the folder when the owner starts the manager or opens it
+    > - @req FR:reactor/board-page/settings.manager.folder
   - **FR:host.manager.start** (P1): Host MUST start the manager only on a start request the owner confirmed in the page, through the agent runner, and keep the new session id in `~/.xe/reactor/manager.json`; `queue.agent.manager.session` stays the owner's own pin
     - The runner is the only code that starts a process, and a test replaces it
   - **FR:host.manager.template** (P3): Host MUST write the manager agent definition from bundled data into the folder on the first start, and keep a file that is already there
   - **FR:host.manager.workers** (P3): Host MUST keep `queue.agent.maxWorkers` as the most sessions at once, a whole number from 1 to 16, 3 by default; the capacity governor stays the real limit
 - **FR:host.commands** (P2): Host MUST list the commands and skills the owner has over `GET /api/commands`, read from `.claude/commands` and `.claude/skills` in the user's home folder (or `CLAUDE_CONFIG_DIR`) and the skills of installed plugins, by folder and file names only, and MUST NOT read a file body
+  > - @req FR:reactor/board-page/settings.commands.suggest
 - **FR:host.install** (P2): Host MUST install Catalyst in a repo over `POST /api/catalyst/install` with no AI: it clones the repo to a temp folder, installs the `@xerilium/catalyst` package, runs `npx catalyst init` with the chosen platforms and setup mode, commits what init changed, pushes a branch, opens a pull request, answers its number and link, and removes the temp folder
+  > - @req FR:reactor/board-page/settings.commands.install
   - **FR:host.install.inputs** (P2): Host MUST pass the inputs of `catalyst init`: `platform` (any of `claude`, `cursor`, `copilot`, `other`; default `claude`) and `setup` (`auto` or `manual`; default `auto`), and refuse any other value
   - **FR:host.install.title** (P1): Host MUST title the commit and the pull request as a plain conventional commit with a capital first word after the colon: `feat(init): Install Catalyst`
   - **FR:host.install.token** (P2): Host MUST retry the package install once with `NODE_AUTH_TOKEN` set from `gh auth token` when it fails without it

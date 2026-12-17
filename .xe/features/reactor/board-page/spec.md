@@ -24,8 +24,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
 
 - **FR:open.@page** (P1): Interface: `<QueuePage host={host} />`
 - **FR:open.input** (P1): Host (@req FR:$queue-host) — supplies the queue, actions, comments, saved page state, change events, and link-out
-- ~~**FR:open.count**~~: [deprecated: FR:open.title]
-  - ~~**FR:open.count.title**~~: [deprecated: FR:open.title.window]
+- ~~**FR:open.count**~~: [deprecated: FR:open.brand]
+  - ~~**FR:open.count.title**~~: [deprecated: FR:open.brand.window]
 - ~~**FR:open.title**~~: [deprecated: FR:open.brand]
   - ~~**FR:open.title.window**~~: [deprecated: FR:open.brand.window]
 - **FR:open.brand** (P1): Page MUST show the heading `Reactor`, with no count, at the left of the top bar
@@ -133,8 +133,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - ~~**FR:open.footer.live**~~: [deprecated: FR:reactor/queue/groups.live.checklist] The live validation line MUST link each PR by number, name the PRs as awaiting live validation with no `Needs: Live test` label, and explain on hover why they are not in Needs live test
   - ~~**FR:open.footer.stalled**~~: [deprecated: FR:open.rows.stalled] The stalled line MUST show the count in `stalled`
     - ~~**FR:open.footer.stalled.list**~~: [deprecated: FR:open.rows.stalled] The stalled line MUST be a toggle that opens the list of the stalled PRs, each linked by `repo#number`
-  - ~~**FR:open.footer.hidden**~~: [deprecated: FR:open.groups.unasked] The not-shown line MUST show the count in `hidden`
-    - ~~**FR:open.footer.hidden.why**~~: [deprecated: FR:open.groups.unasked] The not-shown line MUST be a toggle that opens the hidden PRs grouped by reason with a count each, every PR linked by `repo#number`
+  - ~~**FR:open.footer.hidden**~~: [deprecated: FR:reactor/queue/groups.others] The not-shown line MUST show the count in `hidden`
+    - ~~**FR:open.footer.hidden.why**~~: [deprecated: FR:reactor/queue/groups.others] The not-shown line MUST be a toggle that opens the hidden PRs grouped by reason with a count each, every PR linked by `repo#number`
   - **FR:open.footer.unread** (P2): The could-not-read line MUST show the count in `unread` when it is set
     > - @req FR:reactor/queue/hidden.unread
   - **FR:open.footer.quiet** (P3): Page MUST show the summary lines in muted small text
@@ -511,7 +511,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - ~~**FR:settings.repos.ignore**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST offer an Ignore toggle that saves the repo in `queue.ignore`
   - ~~**FR:settings.repos.ignore.prs**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST list each PR in `queue.ignore` (an `owner/repo#n` key) in its own Ignored PRs list, not as a repo row
   - **FR:settings.repos.icon** (P1): Page MUST offer an icon picker for each repo that saves the choice in `queue.emoji`
-    - ~~**FR:settings.repos.icon.paste**~~: [deprecated: FR:settings.repos.icon.all] Picker MUST accept any pasted emoji
+    - ~~**FR:settings.repos.icon.paste**~~: [deprecated: FR:settings.repos.icon.set] Picker MUST accept any pasted emoji
     - ~~**FR:settings.repos.icon.auto**~~: [deprecated: FR:settings.repos.icon.default] Picker MUST offer `Use automatic`, which removes the saved icon
     - **FR:settings.repos.icon.default** (P2): Picker MUST offer `Use default`, which removes the saved icon
     - ~~**FR:settings.repos.icon.all**~~: [deprecated: FR:settings.repos.icon.set] Picker MUST offer the whole emoji set in categories with a tab for each, and a search, with no Recent list and no paste field
@@ -523,9 +523,9 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - Page MUST save the added repo in `queue.owners`
   - **FR:settings.repos.remove** (P2): Page MUST offer Remove only for a repo the owner added by hand
     - **FR:settings.repos.remove.owner** (P2): Page MUST offer Exclude, not Remove, for a repo that an owner entry brings in
-- ~~**FR:settings.owners**~~: [deprecated: FR:settings.structure.source] Page MUST list the owners with a count of their repos
-  - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
-  - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
+- ~~**FR:settings.owners**~~: [deprecated: FR:settings.includes.add] Page MUST list the owners with a count of their repos
+  - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.includes.add] Page MUST add an owner from one field
+  - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.includes.add] Page MUST remove an owner, which takes its repos off the board
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
 - **FR:settings.layout** (P2): Page MUST offer a `Groups` setting of `Layered` and `Flat` under its own `Board` section, as the same segmented control and row spacing as Theme, with an info icon beside the label whose tooltip holds the description (reachable by keyboard), defaulting to Layered; the choice applies to the board at once and persists
   - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
@@ -538,19 +538,14 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.commands.hint** (P3): Page MUST say that `{pr}` stands for the PR number and `{repo}` for `owner/repo`, and that a field left empty uses the built-in guidance
   - **FR:settings.commands.none** (P3): Page MUST say so in one line, with no table, when no repo in a collection lacks Catalyst or none is read yet
   - **FR:settings.commands.suggest** (P2): Each field MUST be a combobox that offers the commands and skills the owner has (found by the host) and still takes free text
-    > - @req FR:reactor/app/host.commands
   - **FR:settings.commands.install** (P2): Each repo row MUST hold a `⋯` menu at its top right with `Install Catalyst…`, which asks the owner to confirm, shows progress, and then links to the pull request that the host opened
-    > - @req FR:reactor/app/host.install
 - **FR:settings.catalyst** (P2): Page MUST show a `Catalyst` card with one row for each Catalyst repo, named by its friendly name, with the version it has installed and whether it is up to date; the card is collapsed by default to a summary row, a repo that is out of date MUST stay visible when it is collapsed, and expanding it lists every repo
-  > - @req FR:reactor/app/host.catalyst
   - **FR:settings.catalyst.dev** (P2): Page MUST read `X.Y.Z-dev` as in progress toward `X.Y.Z` and compare only the base version, so a `-dev` repo at or above the current version is up to date
   - **FR:settings.catalyst.align** (P3): The summary row and the repo rows MUST use the same padding and left edge as the rows of the other cards, and a repo name MUST show with spaces around each `/`
   - **FR:settings.catalyst.quiet** (P3): The card MUST say in one quiet line when every repo is up to date, and MUST NOT show an alert for an unknown version
   - **FR:settings.catalyst.reactor** (P2): Page MUST say in the card when a newer Reactor release exists, with its version, and that the app offers the download
 - **FR:settings.manager** (P2): Page MUST show the sweep manager as the first rows of the `Sweep and Auto-run` card, above the folded `Commands for other repos` block, laid out like the Account: an icon tile, the name, the session name, and a status line, with a status chip when the manager runs and a Start button in its place when it does not
-  > - @req FR:reactor/app/host.manager
   - **FR:settings.manager.folder** (P2): Page MUST show the working folder as a link that opens it in the file manager, with a pencil button beside it to change it (a folder picker, or a path field only in a browser) and put it back to the default
-    > - @req FR:reactor/app/host.manager.folder
   - **FR:settings.manager.start** (P2): Page MUST show Start only when no manager runs, MUST ask the owner to confirm the first start, and MUST NOT start the manager at any other time
   - ~~**FR:settings.manager.workers**~~: [deprecated: FR:reactor/sweep-driver/settings.card.slider] Page MUST say how many sessions run at once with a slider; the Max sessions limit of the `Sweep and auto-run` card replaces it
 - **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
@@ -578,11 +573,11 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - **FR:settings.about.ribbons.none** (P3): Page MUST leave the card with no ribbons when the browser has no WebGL
   - **FR:settings.about.tone** (P2): Page MUST show the headline, the line, and the copyright in a semi-transparent text color, with the app name at full strength, and keep the gap between `Reactor` and the headline, and between the line and the copyright, small and equal to one step
   - **FR:settings.about.version** (P2): Page MUST show the app version in monospace to the right of `Reactor`, on the same baseline
-  - **FR:settings.about.scale** (P2): Page MUST fill the content width with a card as tall as its content plus even padding, and size its type, logo, spacing, and glow in container-relative units so it matches the mockup at any width
+  - **FR:settings.about.scale** (P2): Page MUST fill the content width with a card as tall as its content plus even padding, and size its type, logo, spacing, and ribbons in container-relative units so it matches the mockup at any width
   - **FR:settings.about.align** (P2): Page MUST left-align all About text on one shared left edge: the lockup text, headline, line, and copyright all start at the left edge of the `CATALYST` and `Reactor` text, right of the logo; no About text is centered or right-aligned
   - ~~**FR:settings.about.links**~~: [deprecated: FR:settings.about] Page MUST show quiet links to GitHub, the docs, and Report an issue below the card, not inside it; the links live in the native Help menu
   - ~~**FR:settings.about.theme**~~: [deprecated: FR:settings.about.themed] Page MUST keep the About card dark in both themes
-  - **FR:settings.about.themed** (P3): Page MUST follow the theme: the dark navy card of the brand mockup in dark mode, and a light navy-tinted surface in light mode with the same gradient border and glow, and text, logo, and glow tuned to read on it
+  - **FR:settings.about.themed** (P3): Page MUST follow the theme: the dark navy card of the brand mockup in dark mode, and a light navy-tinted surface in light mode with the same gradient border and ribbons, and text, logo, and ribbons tuned to read on it
 - **FR:settings.busy** (P2): Page MUST disable Refresh, Run, the pane toggle, and the rail except its Settings button while Settings shows, and keep the search box, which filters Settings
 - **FR:settings.gear** (P2): Page MUST leave Settings to the board as it was when the owner picks the Settings button while Settings shows, and mark the button as pressed while Settings shows
 - **FR:settings.first** (P2): Page MUST offer `Add an owner` and `Add a repo` buttons when the policy names no owner

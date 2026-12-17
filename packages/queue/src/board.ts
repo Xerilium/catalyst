@@ -119,7 +119,6 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_
  * @req FR:reactor/queue/groups.autopilot
  * @req FR:reactor/queue/groups.autopilot-approved
  * @req FR:reactor/queue/groups.sweep
- * @req FR:reactor/queue/groups.autopilot-review
  * @req FR:reactor/queue/groups.fit
  * @req FR:reactor/queue/groups.approved
  * @req FR:reactor/queue/overlay.group

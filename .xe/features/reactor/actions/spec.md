@@ -1,7 +1,7 @@
 ---
 id: reactor/actions
 title: Reactor Actions
-description: Acts on a PR the moment the owner picks an action, with GitHub for the plain steps and a recorded request for the steps an agent does.
+description: Acts on a PR the moment the owner picks an action, through GitHub or a recorded request for an agent.
 dependencies:
   - cli-pr-actions
   - reactor/queue-feed
@@ -49,7 +49,7 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
 
 ### FR:refresh: Read one PR now
 
-Project Maintainer needs to fix one stale row without waiting for a full read.
+Project Maintainer needs to read one stale row again so that it is right without a full read.
 
 - **FR:refresh.one** (P1): Host MUST read the PR from GitHub again, rebuild the list with that PR's new facts, and tell the page
   - **FR:refresh.one.closed** (P2): Host MUST drop the row when the PR is no longer open
@@ -66,7 +66,7 @@ Project Maintainer needs one click to approve so that no agent is needed.
 
 ### FR:label: Set a label on a PR
 
-Project Maintainer needs to flag a PR as a live test, blocker, priority, or stretch with one click.
+Project Maintainer needs to flag a PR as a live test, blocker, priority, or stretch with one click so that the queue sorts it.
 
 - **FR:label.toggle** (P1): Host MUST add the label when the PR lacks it and remove it when the PR has it, or follow an explicit `op` of `add` or `remove` in the request
   - **FR:label.toggle.idempotent** (P2): Host MUST treat adding a label the PR has, or removing one it lacks, as done
@@ -77,7 +77,7 @@ Project Maintainer needs to flag a PR as a live test, blocker, priority, or stre
 
 ### FR:snooze: Snooze a PR
 
-Project Maintainer needs to park a PR until Monday and still see where it went.
+Project Maintainer needs to park a PR until Monday so that it leaves the work groups and still shows where it went.
 
 - **FR:snooze.until** (P1): Host MUST save the snooze with its end time and keep it until then
   - **FR:snooze.until.expire** (P1): Host MUST end a snooze at its end time, with no owner step, and tell the page
@@ -85,7 +85,7 @@ Project Maintainer needs to park a PR until Monday and still see where it went.
 
 ### FR:dispatch: Ask an agent
 
-Project Maintainer needs to hand a step to an agent with one click, and to tell each kind of repo what to run.
+Project Maintainer needs to hand a step to an agent with one click so that each kind of repo runs the right command.
 
 - **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in `.xe/reactor` of the user's home folder; the host starts an agent only when the owner turns on automatic runs
   - **FR:dispatch.record.once** (P2): Host MUST keep one open request per PR and kind, so a second click does not queue it twice

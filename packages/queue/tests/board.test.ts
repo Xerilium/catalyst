@@ -245,7 +245,6 @@ describe('group keys', () => {
     expect(groupKey('live', p, d({ server: 'http://x', lines: 99 }), s0)).toEqual([0, 99]);
     expect(groupKey('live', p, d({ lines: 1 }), s0)).toEqual([1, 1]);
   });
-  // @req FR:reactor/queue/groups.autopilot-approved.sort
   // @req FR:reactor/queue/groups.autopilot.sort
   it('sorts the Autopilot groups by fewest .xe/ lines', () => {
     for (const g of ['autopilot', 'autopilot-approved'] as const) expect(groupKey(g, p, d({ xeLines: 2 }), s0)[0]! < groupKey(g, p, d({ xeLines: 8 }), s0)[0]!).toBe(true);

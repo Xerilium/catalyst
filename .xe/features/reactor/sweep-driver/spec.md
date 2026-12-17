@@ -43,7 +43,7 @@ Project Maintainer needs one switch for "Run pending AI actions automatically" s
   - **FR:switch.never.manager** (P1): Host MUST start the Sweep Manager with the same clean environment, deny list, and hook as a run
     > - @req FR:reactor/app/host.manager.start
   - **FR:switch.never.writer** (P1): Host MUST keep its own GitHub writer to approve and the labels of `FR:reactor/actions/label`
-- **FR:merge** (P1): Host MAY end a sweep run with `npx catalyst pr {number}`, and MUST NOT merge a PR any other way: no `gh pr merge`, no merge through the GitHub API, and no merge playbook run on its own
+- **FR:merge** (P1): Host MUST merge a PR only with `npx catalyst pr {number}` at the end of a sweep run: no `gh pr merge`, no merge through the GitHub API, and no merge playbook run on its own
   > - @req FR:reactor/queue-feed/private.write
   - **FR:merge.autopilot** (P1): Host MUST allow that step only for a PR with the Autopilot label
   - **FR:merge.gates** (P1): Host MUST allow that step only when every gate is green and the PR is not a draft
@@ -86,7 +86,7 @@ Project Maintainer needs the queued Review, Sweep, Assist, and Autopilot request
   - **FR:run.retry.backoff** (P2): Host MUST wait 30 seconds before it retries a request
   - **FR:run.retry.reason** (P2): Host MUST record why a run failed: the agent's own message, trimmed to 200 characters, never a prompt or a token
 - **FR:run.cancel** (P1): Host MUST stop a run when the owner stops it or clears its request, with a polite stop first and a forced stop after 5 seconds, on every OS
-  - **FR:run.cancel.comment** (P1): Host MUST NOT start a saved comment again after the owner stops its run, until the owner edits the comment, and MUST keep that across restarts
+  - **FR:run.cancel.comment** (P1): Host MUST NOT start a saved comment again after the owner stops its run, until the owner edits the comment, across restarts too
 - **FR:run.stop** (P1): Host MUST start no new run after the driver stops
   - **FR:run.stop.quit** (P1): App MUST stop the driver and wait for its runs to end, up to 8 seconds, before it quits
   - **FR:run.stop.orphan** (P2): Host MUST stop a live run that an earlier host left, found by the pid in the registry and a `claude` command, before it returns its request to queued
