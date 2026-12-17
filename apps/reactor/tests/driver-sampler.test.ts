@@ -100,7 +100,7 @@ describe('what uses the machine', () => {
   it('reuses the one ps read of the tree and reads the ports at most every 15 seconds', async () => {
     const calls: string[] = [];
     let t = 0;
-    const s = createSampler({ os, platform: 'darwin', now: () => t, exec: async (c) => { calls.push(c); return c === 'ps' ? PS : 'p101\n'; } });
+    const s = createSampler({ os, platform: 'darwin', now: () => t, exec: async (c, args) => { if (args.includes('cwd')) return ''; calls.push(c); return c === 'ps' ? PS : 'p101\n'; } });
     await s.tree([100], DEFAULT_SERVER_PATTERN);
     const u = await s.usage!({ runPids: [100], pattern: DEFAULT_SERVER_PATTERN });
     expect(calls).toEqual(['ps', 'lsof']);
@@ -149,5 +149,28 @@ describe('cost', () => {
     for (let i = 0; i < 100; i++) await s.machine();
     // 5 seconds between real samples; 1% of a core is 50 ms of work in that time.
     expect((performance.now() - began) / 100).toBeLessThan(5);
+  });
+});
+
+describe('session folders', () => {
+  const os = { cpus: () => [{ times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } }], freemem: () => 0, totalmem: () => 4 * 1024 * 1048576 };
+  const SESS = `
+  400     1  10.0  524288 /Users/me/.local/bin/claude --resume abc
+  410     1  10.0  524288 /Users/me/.local/bin/claude
+`;
+  /** @req FR:reactor/sweep-driver/governor.census.folder */
+  it('reads the folders of the sessions with one lsof call on macOS', async () => {
+    const calls: string[][] = [];
+    const s = createSampler({ os, platform: 'darwin', exec: async (c, a) => { calls.push([c, ...a]); if (c === 'ps') return SESS; if (a.includes('cwd')) return 'p400\nfcwd\nn/Users/me/dev/alpha\np410\nfcwd\nn/Users/me/dev/beta\n'; return ''; } });
+    const u = await s.usage!({ runPids: [], pattern: DEFAULT_SERVER_PATTERN });
+    expect(u.sessionList!.map((p) => p.folder)).toEqual(['alpha', 'beta']);
+    expect(calls.filter((c) => c.includes('cwd'))).toEqual([['lsof', '-a', '-d', 'cwd', '-Fpn', '-p', '400,410']]);
+  });
+  /** @req FR:reactor/sweep-driver/governor.census.folder */
+  it('reads /proc on Linux and leaves the folder out on Windows or when the read fails', async () => {
+    const s = createSampler({ os, platform: 'linux', exec: async (c) => (c === 'ps' ? SESS : ''), cwdOf: (pid) => (pid === 400 ? '/home/me/gamma' : undefined) });
+    expect((await s.usage!({ runPids: [], pattern: DEFAULT_SERVER_PATTERN })).sessionList!.map((p) => p.folder)).toEqual(['gamma', undefined]);
+    const bad = createSampler({ os, platform: 'darwin', exec: async (c, a) => { if (c === 'ps') return SESS; if (a.includes('cwd')) throw new Error('no lsof'); return ''; } });
+    expect((await bad.usage!({ runPids: [], pattern: DEFAULT_SERVER_PATTERN })).sessionList!.map((p) => p.folder)).toEqual([undefined, undefined]);
   });
 });

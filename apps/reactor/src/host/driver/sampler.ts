@@ -2,9 +2,10 @@
  * The sampler: machine load from `node:os`, and the process tree of each run from one `ps` call (macOS, Linux) or one CIM query (Windows).
  */
 import { execFile } from 'node:child_process';
+import { readlinkSync } from 'node:fs';
 import * as nodeOs from 'node:os';
 import type { Usage } from './types';
-import { parseLsof, parseNetstat, summarize, UNREADABLE } from './usage';
+import { familyOf, parseLsof, parseNetstat, summarize, UNREADABLE } from './usage';
 
 /** @req FR:reactor/sweep-driver/governor.sample */
 export interface Sampler {
@@ -85,6 +86,19 @@ const timesOf = (os: OsLike): CpuTimes => os.cpus().map((c) => ({ idle: c.times.
 export const WIN_TREE_MS = 15_000;
 /** The port list costs more than `ps`, so it is read at most every 15 seconds. @req FR:reactor/sweep-driver/governor.census.server */
 export const PORTS_MS = 15_000;
+/** The working folder of each pid, from `lsof -Fpn`. @req FR:reactor/sweep-driver/governor.census.folder */
+export function parseCwd(text: string): Map<number, string> {
+  const out = new Map<number, string>();
+  let pid: number | undefined;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1)) || undefined;
+    else if (line.startsWith('n') && pid !== undefined) out.set(pid, line.slice(1));
+  }
+  return out;
+}
+/** The working folder of a pid on Linux, or undefined. */
+const procCwd = (pid: number): string | undefined => { try { return readlinkSync(`/proc/${pid}/cwd`); } catch { return undefined; } };
+
 /** The tree and the usage of one sample share one process list read. */
 const ROWS_MS = 1_000;
 
@@ -98,8 +112,9 @@ const ROWS_MS = 1_000;
  * @req FR:reactor/sweep-driver/governor.top.windows
  * @req FR:reactor/sweep-driver/governor.census.server
  * @req FR:reactor/sweep-driver/governor.census.degrade
+ * @req FR:reactor/sweep-driver/governor.census.folder
  */
-export function createSampler({ os = nodeOs, exec = realExec, platform = process.platform, now = Date.now }: { os?: OsLike; exec?: Exec; platform?: NodeJS.Platform; now?: () => number } = {}): Sampler {
+export function createSampler({ os = nodeOs, exec = realExec, platform = process.platform, now = Date.now, cwdOf = procCwd }: { os?: OsLike; exec?: Exec; platform?: NodeJS.Platform; now?: () => number; /** The working folder of a pid on Linux. */ cwdOf?: (pid: number) => string | undefined } = {}): Sampler {
   let prev: CpuTimes = [];
   // One CIM query costs about a second of CPU, so Windows reads the tree at most every 15 seconds. @req FR:reactor/sweep-driver/governor.tree.windows.rate
   let win: { at: number; rows: ReturnType<typeof parseWin> } | undefined;
@@ -128,6 +143,16 @@ export function createSampler({ os = nodeOs, exec = realExec, platform = process
     ports = { at: now(), pids };
     return pids;
   };
+  /**
+   * The working folder of each session: one `lsof` call on macOS, `/proc` on Linux, none on Windows. A failed read names no folder.
+   * @req FR:reactor/sweep-driver/governor.census.folder
+   */
+  const folders = async (list: ProcRow[], pattern: RegExp): Promise<Map<number, string>> => {
+    const pids = list.filter((r) => familyOf(r.cmd, pattern).claude).map((r) => r.pid);
+    if (!pids.length || platform === 'win32') return new Map();
+    if (platform !== 'darwin') return new Map(pids.flatMap((p) => { const c = cwdOf(p); return c ? [[p, c] as [number, string]] : []; }));
+    try { return parseCwd(await exec('lsof', ['-a', '-d', 'cwd', '-Fpn', '-p', pids.join(',')])); } catch { return new Map(); }
+  };
   return {
     async machine() {
       const next = timesOf(os);
@@ -149,7 +174,7 @@ export function createSampler({ os = nodeOs, exec = realExec, platform = process
       let list: ProcRow[];
       try { list = await rows(); } catch { return UNREADABLE; }
       if (!list.length) return UNREADABLE;
-      return summarize(list, { pattern: q.pattern, listening: await listening(), cores: os.cpus().length, totalMB: os.totalmem() / 1048576, runPids: q.runPids, ...(q.top ? { top: q.top } : {}), ...(q.runs ? { runs: q.runs } : {}), ...(q.hostPid !== undefined ? { hostPid: q.hostPid } : {}), ...(platform === 'win32' ? { memOnly: true } : {}) });
+      return summarize(list, { pattern: q.pattern, listening: await listening(), cores: os.cpus().length, totalMB: os.totalmem() / 1048576, runPids: q.runPids, ...(q.top ? { top: q.top } : {}), ...(q.runs ? { runs: q.runs } : {}), ...(q.hostPid !== undefined ? { hostPid: q.hostPid } : {}), ...(platform === 'win32' ? { memOnly: true } : {}), folders: await folders(list, q.pattern) });
     },
   };
 }

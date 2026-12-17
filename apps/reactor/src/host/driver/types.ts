@@ -51,6 +51,8 @@ export interface Proc {
   cpu?: number;
   /** The `owner/repo#n` of the run that started it. */
   run?: string;
+  /** The last folder name of where a session works; never the full path. @req FR:reactor/sweep-driver/governor.census.folder */
+  folder?: string;
 }
 
 /** What uses the machine. @req FR:reactor/sweep-driver/$usage */

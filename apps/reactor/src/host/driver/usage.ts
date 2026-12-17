@@ -22,14 +22,26 @@ const KNOWN: [RegExp, string, boolean?][] = [
 ];
 const DOCKER = /(^|[/\\])(com\.docker\.[\w.-]+|docker[\w.-]*|vpnkit[\w.-]*|containerd[\w.-]*)$/i;
 const CLAUDE_CODE = /@anthropic-ai[/\\]claude-code|claude-code[/\\]cli\.js/;
+/** The npm command run by Node.js or Bun, such as `node /opt/homebrew/bin/claude`. */
+const CLAUDE_SCRIPT = /^\S*[/\\]?(node|bun)(\.exe)?\s+(\S*[/\\])?claude(\.js|\.cmd)?(\s|$)/i;
 /** A stem is a plain file name; a longer word can be a token, so it is dropped. */
 const SAFE_STEM = /^[\w.@-]{1,24}$/;
 
-/** The program of a command line: the first word, or the quoted path on Windows. */
+/**
+ * A full path whose folders may hold spaces, such as `/Users/me/Library/Application Support/x/claude`: each folder ends at a slash,
+ * and the file name ends at the first space. A word after a space that starts with `-` or a slash is an argument, not a folder.
+ */
+const SPACED_PATH = /^(?:[A-Za-z]:)?(?:[/\\](?:[^\s/\\]+(?: [^\s/\\-][^\s/\\]*)*))*[/\\][^\s/\\]+(?=\s|$)/;
+
+/**
+ * The program of a command line: the quoted path on Windows, a full path that may hold spaces, else the first word.
+ * @req FR:reactor/sweep-driver/governor.census.session
+ */
 function programOf(cmd: string): string {
   const c = cmd.trim();
   if (c.startsWith('"')) { const end = c.indexOf('"', 1); return end > 0 ? c.slice(1, end) : c.slice(1); }
-  return c.split(/\s+/)[0] ?? '';
+  const spaced = /^(?:[A-Za-z]:)?[/\\]/.test(c) ? SPACED_PATH.exec(c)?.[0] : undefined;
+  return spaced ?? c.split(/\s+/)[0] ?? '';
 }
 const baseOf = (path: string): string => path.split(/[/\\]/).pop()!.replace(/\.exe$/i, '');
 
@@ -42,8 +54,9 @@ export function familyOf(cmd: string, pattern: RegExp): Family {
   const prog = programOf(cmd);
   const base = baseOf(prog);
   if (!base) return { label: 'Unknown' };
-  // The Claude app and the Claude Code command are one family; only the command is a session.
-  if (base === 'claude' || CLAUDE_CODE.test(cmd)) return { label: 'Claude', claude: true };
+  // The Claude app and the Claude Code command are one family; only the command is a session. @req FR:reactor/sweep-driver/governor.census.session
+  if (base === 'claude' || CLAUDE_CODE.test(cmd) || CLAUDE_SCRIPT.test(cmd)) return { label: 'Claude', claude: true };
+  if (/^claude\b/i.test(base) || /[/\\]Claude\.app[/\\]/.test(cmd)) return { label: 'Claude' };
   if (DOCKER.test(base) || /Docker\.app[/\\]|Docker Desktop/i.test(cmd)) return { label: 'Docker' };
   const served = pattern.exec(cmd);
   if (served) { const stem = served[0].split(/\s+/)[0]!; return { label: 'Dev servers', ...(SAFE_STEM.test(stem) ? { stem } : {}) }; }
@@ -103,6 +116,14 @@ export interface SummaryInput {
   top?: number;
   /** The root pid and the PR key of each run, to name the run of a session or a server. */
   runs?: { pid: number; key: string }[];
+  /** The working folder of each session, by pid, as read; only its last name is answered. @req FR:reactor/sweep-driver/governor.census.folder */
+  folders?: Map<number, string>;
+}
+
+/** The last folder name of a path, or undefined. It never answers the rest of the path. @req FR:reactor/sweep-driver/governor.census.folder */
+export function folderName(path: string | undefined): string | undefined {
+  const name = path?.replace(/[/\\]+$/, '').split(/[/\\]/).pop()?.trim();
+  return name ? name.slice(0, 64) : undefined;
 }
 
 /** The friendlier of two names of one group: a name with capitals wins over one without. @req FR:reactor/sweep-driver/governor.top.group.case */
@@ -130,6 +151,8 @@ const round = (n: number) => Math.round(n * 10) / 10;
  * @req FR:reactor/sweep-driver/governor.census.server
  * @req FR:reactor/sweep-driver/governor.census.degrade
  * @req FR:reactor/sweep-driver/governor.census.list
+ * @req FR:reactor/sweep-driver/governor.census.session
+ * @req FR:reactor/sweep-driver/governor.census.folder
  * @req FR:reactor/sweep-driver/governor.top.group.case
  * @req FR:reactor/sweep-driver/governor.top.group.reactor
  */
@@ -187,7 +210,8 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
       if (mine) split.reactor++; else split.other++;
       const f = fam.get(r.pid)!;
       const run = runOf(r.pid);
-      list.push({ pid: r.pid, label: f.label, ...(f.stem ? { stem: f.stem } : {}), command: commandText(r.cmd, f), reactor: mine, memMB: r.memMB ?? 0, ...(r.cpu !== undefined && !o.memOnly ? { cpu: round(r.cpu / Math.max(1, o.cores)) } : {}), ...(run ? { run } : {}) });
+      const folder = f.claude ? folderName(o.folders?.get(r.pid)) : undefined;
+      list.push({ pid: r.pid, label: f.label, ...(f.stem ? { stem: f.stem } : {}), command: commandText(r.cmd, f), reactor: mine, memMB: r.memMB ?? 0, ...(r.cpu !== undefined && !o.memOnly ? { cpu: round(r.cpu / Math.max(1, o.cores)) } : {}), ...(run ? { run } : {}), ...(folder ? { folder } : {}) });
     }
     // Reactor first, then the most memory.
     list.sort((a, b) => Number(b.reactor) - Number(a.reactor) || b.memMB - a.memMB);

@@ -161,3 +161,42 @@ describe('own processes', () => {
     expect(u.sessions).toEqual({ reactor: 1, other: 0 });
   });
 });
+
+describe('Claude Code sessions', () => {
+  // Real shapes from a Mac: the Claude desktop app starts each session through a launcher, from a folder whose path has a space.
+  const DESK = `
+ 2110     1   2.6  854128 /Applications/Claude.app/Contents/MacOS/Claude
+ 2114  2110   7.2  199920 /Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper --type=gpu-process
+ 4726  2110   0.0     672 /Applications/Claude.app/Contents/Helpers/disclaimer --pgroup -- /Users/me/Library/Application Support/Claude/claude-code/2.1.0/claude.app/Contents/MacOS/claude --output-format stream-json
+ 4727  4726   0.1  281504 /Users/me/Library/Application Support/Claude/claude-code/2.1.0/claude.app/Contents/MacOS/claude --output-format stream-json --verbose
+ 4800  4727   0.0   65536 node /Users/me/.npm/_npx/x/node_modules/.bin/some-mcp
+ 7370  2110   0.0  293424 /Users/me/Library/Application Support/Claude/claude-code/2.1.0/claude.app/Contents/MacOS/claude --resume abc
+ 8000     1   1.0  131072 node /opt/homebrew/bin/claude --continue
+ 8100     1   0.0       0 (claude)
+`;
+  const desk = parsePs(DESK);
+  /** @req FR:reactor/sweep-driver/governor.census.session */
+  it('counts the sessions of the Claude desktop app, whose path has a space, and the npm command run by Node.js', () => {
+    expect(familyOf(desk.find((r) => r.pid === 4727)!.cmd, P)).toEqual({ label: 'Claude', claude: true });
+    expect(familyOf('node /opt/homebrew/bin/claude --continue', P)).toEqual({ label: 'Claude', claude: true });
+    const u = summarize(desk, { ...base, listening: new Set<number>(), runPids: [], hostPid: undefined });
+    expect(u.sessions).toEqual({ reactor: 0, other: 3 });
+    expect(u.sessionList!.map((s) => s.pid).sort()).toEqual([4727, 7370, 8000]);
+    // The command never shows the path or the arguments.
+    expect(u.sessionList!.find((s) => s.pid === 4727)!.command).toBe('claude …');
+  });
+  /** @req FR:reactor/sweep-driver/governor.census.session */
+  it('never counts the Claude app, its helpers, the launcher, or an ended process as a session', () => {
+    for (const pid of [2110, 2114, 4726, 8100]) expect(familyOf(desk.find((r) => r.pid === pid)!.cmd, P).claude).toBeUndefined();
+    // The app and its helpers still group as Claude.
+    expect(familyOf(desk.find((r) => r.pid === 2114)!.cmd, P).label).toBe('Claude');
+  });
+  /** @req FR:reactor/sweep-driver/governor.census.folder */
+  it('names the folder of a session by its last folder name only', () => {
+    const u = summarize(desk, { ...base, listening: new Set<number>(), runPids: [], hostPid: undefined, folders: new Map([[4727, '/Users/me/dev/acme.worktrees/fix-login'], [8000, '/Users/me/dev/My Project']]) });
+    expect(u.sessionList!.find((s) => s.pid === 4727)!.folder).toBe('fix-login');
+    expect(u.sessionList!.find((s) => s.pid === 8000)!.folder).toBe('My Project');
+    expect(u.sessionList!.find((s) => s.pid === 7370)!.folder).toBeUndefined();
+    expect(JSON.stringify(u)).not.toContain('/Users/me');
+  });
+});
