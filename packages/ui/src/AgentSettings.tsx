@@ -19,9 +19,9 @@ const STEP_LABEL: Record<CommandStep, 'sCmdSweep' | 'sCmdReview' | 'sCmdUpdate'>
  * @req FR:reactor/board-page/settings.commands.hint
  * @req FR:reactor/board-page/settings.commands.none
  */
-export function CommandsCard({ values, save, cat, loading }: { values: Values; save: Save; cat: CatalystView | null; loading: boolean }) {
+export function CommandsCard({ values, save, cat, loading, excluded = new Set() }: { values: Values; save: Save; cat: CatalystView | null; loading: boolean; /** Lower-case repos the board leaves out; they get no row. */ excluded?: Set<string> }) {
   const saved = parseRepoCommands(values[REPO_COMMANDS_KEY]);
-  const others = cat ? Object.entries(cat.repos).filter(([, v]) => !v.catalyst).map(([r]) => r).sort((a, b) => a.localeCompare(b)) : [];
+  const others = cat ? Object.entries(cat.repos).filter(([r, v]) => !v.catalyst && !excluded.has(r.toLowerCase())).map(([r]) => r).sort((a, b) => a.localeCompare(b)) : [];
   const edit = (repo: string, step: CommandStep, text: string) => {
     const now = parseRepoCommands(values[REPO_COMMANDS_KEY]);
     const key = repo.toLowerCase();

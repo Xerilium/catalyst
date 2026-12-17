@@ -168,7 +168,7 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
             <Label>{S.sAutomation}</Label>
             <AutomationCard values={view.values} save={save} />
             <Label>{S.sCommands}</Label>
-            <CommandsCard values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} />
+            <CommandsCard values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} excluded={new Set(view.repos.filter((r) => r.excluded).map((r) => r.repo.toLowerCase()))} />
             {host.manager && <><Label>{S.sManager}</Label><ManagerCard host={host} values={view.values} save={save} /></>}
             {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} /></>}
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
