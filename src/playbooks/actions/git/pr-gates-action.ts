@@ -193,7 +193,7 @@ export class GitHubPRGatesAction extends GitHubActionBase<
       }
     }
 
-    // In local mode, GitHub's required checks never run, so they don't gate
+    // GitHub's required checks gate unless the mode is local, where they never run
     // @req FR:playbook-actions-git/github-pr-gates.required-checks.local
     const checks =
       policy.checks === "local" ? [] : this.requiredChecks(repository, config.pr);

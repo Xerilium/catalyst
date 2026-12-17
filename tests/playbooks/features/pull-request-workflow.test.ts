@@ -1384,7 +1384,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.route.update.local-ci.no-remote */
     it(
       "should not wait for or fix GitHub checks in local CI mode",
-      matches(/ignore GitHub checks\. Never wait for or fix them/),
+      matches(/ignores GitHub checks, so never wait for or fix them/),
     );
 
     /** @req FR:pull-request-workflow/sweep.route.update.checks.boy-scout */

@@ -12,6 +12,7 @@
 // @req FR:playbook-actions-git/issues.comment
 // @req FR:playbook-actions-git/pull-requests.create
 // @req FR:playbook-actions-git/pull-requests.comment
+// @req FR:playbook-actions-git/github-pr-local-ci.@action
 // @req FR:playbook-actions-git/repository.info
 // @req FR:playbook-actions-git/gitignore-edit.@action
 // @req FR:playbook-actions-git/labels.list
@@ -36,6 +37,7 @@ export { GitHubLabelMergeAction } from './label-merge-action';
 export { GitHubPRGetAction } from './pr-get-action';
 export { GitHubPREditAction } from './pr-edit-action';
 export { GitHubPRMergeAction } from './pr-merge-action';
+export { GitHubPRLocalCIAction } from './pr-local-ci-action';
 export { GitHubPRGatesAction } from './pr-gates-action';
 export { GitHubPRListAction } from './pr-list-action';
 export { GitHubCheckRunAction } from './check-run-action';
@@ -58,12 +60,14 @@ export type {
   GitHubPRGetConfig,
   GitHubPREditConfig,
   GitHubPRMergeConfig,
+  GitHubPRLocalCIConfig,
   GitHubPRGatesConfig,
   GitHubPRListConfig,
   GitHubCheckRunConfig,
   PRListItem,
   PRSnapshot,
   PRMergeResult,
+  PRLocalCIResult,
   PRGatesResult,
 } from './types';
 

@@ -282,9 +282,9 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
     - **FR:sweep.route.update.push-first** (P1): Command MUST push the fix for a thread before resolving that thread
     - **FR:sweep.route.update.checks** (P2): Command MUST fix only code the PR touches when checks fail
       - **FR:sweep.route.update.checks.boy-scout** (P3): Command MAY fix code outside the PR when a human reviewer explicitly asks
-    - **FR:sweep.route.update.local-ci** (P1): Command MUST, when the check source is `local`, run the repository's CI steps locally on the head of a PR the user authored and post a local CI pass comment that names the head SHA only when every step passes
+    - **FR:sweep.route.update.local-ci** (P1): Command MUST, when the check source is `local`, or `remote-local` with CI reporting nothing, run the repository's CI steps locally on the head of a PR the user authored and post a local CI pass comment that names the head SHA only when every step passes
       > - @req FR:playbook-actions-git/github-pr-get.local-ci
-      - **FR:sweep.route.update.local-ci.no-remote** (P1): Command MUST NOT wait for or fix GitHub checks when the check source is `local`
+      - **FR:sweep.route.update.local-ci.no-remote** (P1): Command MUST NOT wait for or fix GitHub checks when the check source is `local`, or `remote-local` with CI reporting nothing
   - **FR:sweep.route.review** (P1): Command MUST run the review workflow on PRs awaiting the user's review
     - **FR:sweep.route.review.post** (P1): Command MUST post one `COMMENT` review per reviewed PR, with findings as line-level or file-level comments
     - **FR:sweep.route.review.no-body-comments** (P1): Command MUST NOT post findings as PR comments
@@ -611,7 +611,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:playbook-actions-git/github-pr-get.checks-passed
     - **FR:autopilot.gates.checks.named** (P1): Playbook MUST specify failed checks in return message
       > - @req FR:playbook-actions-git/github-pr-get.checks-blocking
-    - **FR:autopilot.gates.checks.local** (P1): Playbook MUST refuse a PR without a local CI pass comment when the check source is `local`
+    - **FR:autopilot.gates.checks.local** (P1): Playbook MUST refuse a PR without a local CI pass comment when the check source is `local`, or `remote-local` with CI reporting nothing, and the comment can't be added
       > - @req FR:playbook-actions-git/github-pr-get.local-ci
   - **FR:autopilot.gates.changes-requested** (P1): Playbook MUST refuse a PR when a reviewer's latest review requests changes
     > - @req FR:playbook-actions-git/github-pr-get.changes-requested
@@ -649,6 +649,12 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
   - **FR:autopilot.gates.custom** (P2): [deferred] Playbook MUST refuse a PR that misses an extra gate the repository adds; none are added by default
 - **FR:autopilot.skip-checks** (P2): Playbook MUST ignore the checks named in Skip-Checks, in its own read and in the merge
   > - @req FR:merge.skip-checks
+- **FR:autopilot.local-ci** (P1): Playbook MUST add a missing local CI pass comment itself, by running the repository's CI locally, before it checks the gates
+  > - @req FR:playbook-actions-git/github-pr-local-ci.run
+  > - @req FR:playbook-actions-git/github-pr-local-ci.pass-comment
+  - **FR:autopilot.local-ci.run** (P1): Playbook MUST run the local CI action and read the PR again when the merge identity holds and the PR needs the comment
+  - **FR:autopilot.local-ci.dry-run** (P2): Playbook MUST NOT run CI or post the comment when Dry-Run is set
+    > - @req FR:playbook-actions-git/github-pr-local-ci.dry-run
 - **FR:autopilot.dry-run** (P2): Playbook MUST leave the PR's labels and merge state on GitHub as they are when Dry-Run is set
   > - @req FR:merge.dry-run
   - **FR:autopilot.dry-run.labels** (P2): Playbook MUST check the gates against Planned-Labels instead of the PR's labels when Dry-Run is set and Planned-Labels is given

@@ -44,6 +44,7 @@ interface Said { comments?: object[]; reviews?: object[]; events?: object[]; inl
 /** Answer `gh` as GitHub would for a PR; `extra` overrides a path's answer */
 /** Config that gates on GitHub checks, as most tests here expect */
 const REMOTE = JSON.stringify({ 'pull-requests': { merge: { checks: 'remote' } } });
+const LOCAL = JSON.stringify({ 'pull-requests': { merge: { checks: 'local' } } });
 
 const github = (opts: { view?: object; codeowners?: string | null; merge?: () => string; said?: Said; config?: string | null; headAt?: string } = {}) => {
   gh.mockImplementation(((_: string, args: string[]) => {
@@ -888,6 +889,14 @@ describe('mergeRefusal', () => {
     expect(code({ checkSource: 'local', checks: [{ name: 'Local CI', state: 'pass' }], checksPassed: true })).toBeUndefined();
   });
 
+  // @req FR:playbook-actions-git/github-pr-merge.gates.checks.local
+  it('says what comment to post in remote-local mode when CI reported nothing, and lets real checks decide otherwise', () => {
+    const fallback = { checkSource: 'remote-local' as const, checks: [{ name: 'Local CI', state: 'pending' as const }], checksPassed: false };
+    expect(mergeRefusal(snap(fallback))?.message).toMatch(/^No local CI pass for head abc1234/);
+    const running = { checkSource: 'remote-local' as const, checks: [{ name: 'build', state: 'pending' as const }], checksPassed: false };
+    expect(mergeRefusal(snap(running))?.message).toBe("Some checks haven't passed: build (running).");
+  });
+
   // @req FR:playbook-actions-git/github-pr-merge.head-sha
   it('refuses when the head is not the one the caller expects', () => {
     expect(code({}, 'def5678')).toBe('PullRequestHeadChanged');
@@ -1067,6 +1076,7 @@ describe('github-pr-gates waiver', () => {
 
 describe('local CI mode', () => {
   const rollup = { ...view, headRefOid: '4f12ddea9f345618bd0afd102f05d374a8abc4b0' };
+  const quiet = { ...rollup, statusCheckRollup: [] };
   const me = { login: 'me', type: 'User' };
   const pass = (body: string, at: string, user = me) => ({ user, body, created_at: at, html_url: 'https://x/c1' });
   const read = async () => (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
@@ -1076,33 +1086,56 @@ describe('local CI mode', () => {
   // @req FR:playbook-actions-git/github-pr-get.local-ci.no-fail
   // @req FR:playbook-actions-git/github-pr-get.local-ci.output
   // @req FR:config-settings/$config-merge
-  it('ignores every GitHub check, and holds the PR until a local CI pass comment exists', async () => {
-    github({ view: rollup, config: null });
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.fallback
+  it('holds the PR until a local CI pass comment exists when CI reports nothing', async () => {
+    github({ view: quiet, config: null });
     const snap = await read();
     expect(snap).toMatchObject({
-      checkSource: 'local', localCiUrl: '', checksPassed: false, checksFailed: false, skippedChecks: [],
+      checkSource: 'remote-local', localCiUrl: '', checksPassed: false, checksFailed: false, skippedChecks: [],
       checks: [{ name: 'Local CI', state: 'pending' }],
     });
     expect(snap.checksBlocking).toEqual(['Local CI (no "🤖 [AI] local CI passed" comment for 4f12dde)']);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.remote-local
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.no-override
+  it('lets real GitHub checks decide, and never lets a local pass comment override them', async () => {
+    const comment = { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z')] };
+    github({ view: rollup, config: null, headAt: '2026-11-26T06:51:51Z', said: comment });
+    const snap = await read();
+    expect(snap).toMatchObject({ checkSource: 'remote-local', localCiUrl: '', checksPassed: false });
+    expect(snap.checks.map((c) => c.name)).toEqual(['ci', 'lint', 'legacy']);
+    expect(snap.checksBlocking).toEqual(['lint (running)']);
+
+    const cancelled = { ...rollup, statusCheckRollup: [{ name: 'ci', workflowName: 'CI', status: 'COMPLETED', conclusion: 'CANCELLED' }] };
+    github({ view: cancelled, config: null, headAt: '2026-11-26T06:51:51Z', said: comment });
+    expect((await read()).checksPassed).toBe(false);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.local-ci
+  it('ignores every GitHub check in local mode, and holds the PR until a local CI pass comment exists', async () => {
+    github({ view: rollup, config: LOCAL });
+    const snap = await read();
+    expect(snap).toMatchObject({ checkSource: 'local', checksPassed: false, checks: [{ name: 'Local CI', state: 'pending' }] });
     expect(calls().some((c) => c.includes('actions/runs') || c.includes('actions/workflows'))).toBe(false);
   });
 
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
-  it('passes checks on a pass comment posted after the head commit, or naming the head SHA', async () => {
-    github({ view: rollup, config: null, headAt: '2026-11-26T06:51:51Z', said: { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z')] } });
+  it('passes checks on a pass comment posted after the head commit, or naming the head SHA, when CI reports nothing', async () => {
+    github({ view: quiet, config: null, headAt: '2026-11-26T06:51:51Z', said: { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z')] } });
     expect(await read()).toMatchObject({ checksPassed: true, checksBlocking: [], localCiUrl: 'https://x/c1', checks: [{ name: 'Local CI', state: 'pass' }] });
     expect(calls()).toContain('api repos/o/r/commits/4f12ddea9f345618bd0afd102f05d374a8abc4b0 --jq .commit.committer.date');
 
-    github({ view: rollup, config: null, headAt: '2026-11-26T06:51:51Z', said: { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T06:00:00Z')] } });
+    github({ view: quiet, config: null, headAt: '2026-11-26T06:51:51Z', said: { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T06:00:00Z')] } });
     expect((await read()).checksPassed).toBe(false);
 
-    github({ view: rollup, config: null, said: { reviews: [{ ...pass('🤖 [AI] local CI passed on 4f12ddea', '2026-11-26T06:00:00Z'), state: 'COMMENTED', submitted_at: '2026-11-26T06:00:00Z' }] } });
+    github({ view: quiet, config: null, said: { reviews: [{ ...pass('🤖 [AI] local CI passed on 4f12ddea', '2026-11-26T06:00:00Z'), state: 'COMMENTED', submitted_at: '2026-11-26T06:00:00Z' }] } });
     expect((await read()).checksPassed).toBe(true);
   });
 
   // @req FR:playbook-actions-git/github-pr-get.local-ci.author
   it("ignores a pass comment from anyone but the author or the signed-in user", async () => {
-    github({ view: rollup, config: null, headAt: '2026-11-26T06:51:51Z', said: { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z', { login: 'other', type: 'User' })] } });
+    github({ view: quiet, config: null, headAt: '2026-11-26T06:51:51Z', said: { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z', { login: 'other', type: 'User' })] } });
     expect((await read()).checksPassed).toBe(false);
   });
 
@@ -1113,9 +1146,9 @@ describe('local CI mode', () => {
   });
 
   // @req FR:playbook-actions-git/github-pr-gates.required-checks.local
-  it('skips the required-checks gate in local mode', async () => {
+  it('skips the required-checks gate in local mode, and applies it in remote-local mode', async () => {
     const { GitHubPRGatesAction } = await import('@playbooks/actions/git/pr-gates-action');
-    github({ view: rollup, config: null });
+    github({ view: rollup, config: LOCAL });
     const base = gh.getMockImplementation()!;
     gh.mockImplementation(((file: string, args: string[]) => {
       if (args.join(' ').startsWith('pr checks')) { return JSON.stringify([{ name: 'ci', bucket: 'fail' }]); }
@@ -1124,7 +1157,7 @@ describe('local CI mode', () => {
     expect((await new GitHubPRGatesAction().execute({ pr: 5, repository: 'o/r' })).value).toMatchObject({ pass: false, gate: 'verified' });
     expect(calls().some((c) => c.startsWith('pr checks'))).toBe(false);
 
-    github({ view: rollup });
+    github({ view: rollup, config: null });
     const remote = gh.getMockImplementation()!;
     gh.mockImplementation(((file: string, args: string[]) => {
       if (args.join(' ').startsWith('pr checks')) { return JSON.stringify([{ name: 'ci', bucket: 'fail' }]); }

@@ -63,7 +63,7 @@ const github = (fake: Fake = {}) => {
     if (a.includes('graphql')) { return noThreads; }
     if (a.includes('/files')) { return JSON.stringify([[{ filename: 'a.ts' }]]); }
     if (a.includes('contents/.xe/config/catalyst.json')) {
-      // Most tests here gate on GitHub checks; null is no config file, which is local CI mode
+      // Most tests here gate on GitHub checks; null is no config file, which is remote-local mode
       if (fake.config === undefined) { return REMOTE; }
       if (fake.config === null) { throw new Error('HTTP 404'); }
       return fake.config;
@@ -212,8 +212,8 @@ describe('github-pr-get: skip checks', () => {
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.config
   it('ignores a config file that is not valid JSON instead of failing the read', async () => {
     github({ views: [failing], config: 'not json' });
-    // The defaults hold, so the read falls back to local CI mode
-    expect((await read()).checks).toMatchObject([{ name: 'Local CI', state: 'pending' }]);
+    // The defaults hold (remote-local mode), and the failing GitHub check still decides
+    expect((await read()).checksFailed).toBe(true);
   });
 
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.no-steps
@@ -229,6 +229,21 @@ describe('github-pr-get: skip checks', () => {
     const snap = await read();
     expect(snap.checks.map((c) => c.name)).toEqual(['real-failure']);
     expect(snap.checksFailed).toBe(true);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.unstarted
+  it('holds for a local CI pass comment when every reported job failed before it started', async () => {
+    const jobs = {
+      ...baseView,
+      statusCheckRollup: [{ name: 'never-started', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/o/r/actions/runs/9/job/101' }],
+    };
+    github({ views: [jobs], steps: { '101': 0 }, config: null });
+    const snap = await read();
+    expect(snap.checksPassed).toBe(false);
+    expect(snap.checks).toEqual([{ name: 'Local CI', workflow: '', state: 'pending' }]);
+
+    github({ views: [jobs], steps: { '101': 0 } });
+    expect((await read()).checksPassed).toBe(true);
   });
 
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.no-steps

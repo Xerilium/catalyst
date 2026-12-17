@@ -190,7 +190,6 @@ Playbook author needs a pull request's live state from its number alone so that 
   - **FR:github-pr-get.checks-blocking** (P1): Action MUST list each check that failed or is running by its workflow and name
     - **FR:github-pr-get.checks-blocking.awaited** (P1): Action MUST list each workflow that would run on the PR but has no check yet
   - **FR:github-pr-get.local-ci** (P1): Action MUST ignore every GitHub check when `pullRequests.merge.checks` is `local`, and report checks as passed only when a local CI pass comment exists
-    > - @req FR:config-settings/$config-merge
     - A local CI pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] local CI passed`, ignoring case and leading space
     - **FR:github-pr-get.local-ci.author** (P1): Action MUST count only a comment by the PR author or the signed-in user, ignoring case
     - **FR:github-pr-get.local-ci.fresh** (P1): Action MUST count only a comment that names the head SHA, by at least its first 7 characters, or was posted after the head commit
@@ -199,6 +198,12 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.local-ci.blocking** (P1): Action MUST list the missing local CI pass comment, with the short head SHA, as the one blocking check
     - **FR:github-pr-get.local-ci.no-fail** (P1): Action MUST NOT report a check as failed in local mode, since a missing comment is not a failure
     - **FR:github-pr-get.local-ci.output** (P1): Action MUST report the check source and the URL of the comment it counted
+  - **FR:github-pr-get.remote-local** (P1): Action MUST let GitHub checks decide when `pullRequests.merge.checks` is `remote-local` (the default) and any check reported or any workflow is awaited
+    > - @req FR:github-pr-get.local-ci
+    > - @req FR:config-settings/$config-merge
+    - **FR:github-pr-get.remote-local.fallback** (P1): Action MUST count a local CI pass comment only when no check reported and no workflow is awaited
+    - **FR:github-pr-get.remote-local.unstarted** (P1): Action MUST require a local CI pass comment when no check counts and a job was left out because it ran no steps, since CI never ran
+    - **FR:github-pr-get.remote-local.no-override** (P1): Action MUST NOT let a local CI pass comment override a failed, cancelled, or running check
   - **FR:github-pr-get.code-owner-approved** (P1): Action MUST report code-owner approval when every changed file owned by a non-author user has an owner's approval
   - **FR:github-pr-get.changes-requested** (P1): Action MUST report changes as requested when any reviewer's latest review requests changes
   - **FR:github-pr-get.awaiting-author** (P1): Action MUST count an unresolved thread as waiting on the author when its last comment isn't the author's
@@ -283,7 +288,7 @@ Playbook author needs to merge a pull request from its number alone, under the s
   - **FR:github-pr-merge.gates.open** (P1): Action MUST refuse a PR that isn't open
   - **FR:github-pr-merge.gates.draft** (P1): Action MUST refuse a draft PR
   - **FR:github-pr-merge.gates.checks** (P1): Action MUST refuse a PR unless every check passes or is skipped
-    - **FR:github-pr-merge.gates.checks.local** (P1): Action MUST refuse a PR without a local CI pass comment when the check source is `local`, and say what comment to post
+    - **FR:github-pr-merge.gates.checks.local** (P1): Action MUST refuse a PR without a local CI pass comment when the check source is `local`, or `remote-local` with CI reporting nothing, and say what comment to post
       > - @req FR:github-pr-get.local-ci
   - **FR:github-pr-merge.gates.code-owners** (P1): Action MUST refuse a PR without code-owner approval when code owners are configured for files changed in the PR
     > - @req FR:github-pr-get.code-owner-approved
@@ -416,6 +421,37 @@ Playbook author needs the Autopilot merge policy checked from a pull request's n
 - **FR:github-pr-gates.refused** (P1): Action MUST return a failed gate as `Pass: false` with its Gate, Code, and Message, never throw
 - **FR:github-pr-gates.output** (P1): Gates result (@req FR:$pr-gates-result)
 
+### FR:github-pr-local-ci: Pull Request Local CI
+
+Playbook author needs the local CI pass comment added when a PR lacks it, so that a playbook resolves a missing comment itself instead of returning a failure.
+
+- **FR:github-pr-local-ci.@action** (P1): Interface: `github-pr-local-ci`
+- **FR:github-pr-local-ci.input** (P1):
+  - PR (number) — Required. PR number; primary property
+  - Dry-Run (bool?) — Report whether it would run, without running or posting; defaults to `false`
+  - Repository (string?) — Repository in 'owner/repo' format; defaults to the current repository
+- **FR:github-pr-local-ci.needed** (P1): Action MUST do nothing, and say why, unless the check source is `local`, or `remote-local` with CI reporting nothing, and the PR has no local CI pass comment
+  > - @req FR:github-pr-get.local-ci
+- **FR:github-pr-local-ci.author-only** (P1): Action MUST do nothing unless the signed-in user authored the PR
+- **FR:github-pr-local-ci.same-repo** (P1): Action MUST do nothing for a PR whose head is in a fork, so it never runs a fork's code
+- **FR:github-pr-local-ci.run** (P1): Action MUST run every `run` step of each CI workflow job that runs on the PR, in order, in a temporary worktree at the PR's head commit, and stop at the first failing step
+  - **FR:github-pr-local-ci.run.worktree** (P1): Action MUST remove the worktree when it finishes, whether or not a step failed
+  - **FR:github-pr-local-ci.run.step** (P1): Action MUST run each step with `bash -e -c` in the step's `working-directory`, with the workflow, job, and step `env`
+  - **FR:github-pr-local-ci.run.own-workflow** (P1): Action MUST NOT run the workflow that runs `catalyst pr`
+- **FR:github-pr-local-ci.skipped** (P1): Action MUST skip, and report as skipped, each job that calls another workflow, runs on Windows, or has a `container`, `services`, a `strategy.matrix`, or an `if`, each `uses` step, and each step it can't resolve or run on its own
+  - **FR:github-pr-local-ci.skipped.expression** (P1): Action MUST skip a step whose `run` still contains `${{`
+  - **FR:github-pr-local-ci.skipped.none** (P1): Action MUST NOT post a pass comment when no step ran, unless no CI workflow runs on the PR
+    - **FR:github-pr-local-ci.skipped.none.no-workflow** (P1): Action MUST post a pass comment that says no CI workflow runs on the PR when no workflow job applies to it, so a PR that CI ignores never waits for a comment
+  - **FR:github-pr-local-ci.skipped.job** (P1): Action MUST NOT post a pass comment when it skipped a whole job
+    - **FR:github-pr-local-ci.skipped.job.empty** (P1): Action MUST treat a job with no step it can run as a skipped job
+    - **FR:github-pr-local-ci.skipped.job.report** (P1): Action MUST name each skipped job that kept it from posting the pass comment
+- **FR:github-pr-local-ci.pass-comment** (P1): Action MUST post a top-level PR comment that starts with `🤖 [AI] local CI passed` and names the full head SHA when every step that ran passed
+  - **FR:github-pr-local-ci.pass-comment.head-moved** (P1): Action MUST NOT post the comment when the PR head changed during the run
+- **FR:github-pr-local-ci.no-comment-on-fail** (P1): Action MUST NOT post the comment when a step failed, and MUST return the failed step and the tail of its output
+- **FR:github-pr-local-ci.dry-run** (P2): Action MUST return what it would run, instead of running or posting, when Dry-Run is set
+- **FR:github-pr-local-ci.no-shell** (P1): Action MUST run `gh` and `git` without a shell, for cross-platform support
+- **FR:github-pr-local-ci.output** (P1): Local CI result (@req FR:$pr-local-ci-result)
+
 ### FR:errors: Error Handling
 
 Playbook author needs graceful failure handling and actionable error messages so that GitHub operation failures are diagnosable and recoverable.
@@ -547,6 +583,15 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `code` (string?) — Why the merge was refused; set only when not merged
     - Allowed: `PullRequestNotOpen`, `PullRequestNotPublished`, `PullRequestHeadChanged`, `PullRequestChecksNotPassing`, `PullRequestNotCodeOwnerApproved`, `PullRequestChangesRequested`, `PullRequestHasUnresolvedThreads`, `PullRequestNotMergeable`, `PullRequestMergeFailed`, `PullRequestHeld`, `PullRequestWouldMerge`
   - `message` (string?) — Friendly explanation; set only when not merged
+
+- **FR:$pr-local-ci-result** (P1): **`PRLocalCIResult`** — The outcome of `github-pr-local-ci`
+  - `ran` (bool) — At least one step ran
+  - `passed` (bool?) — Every step that ran passed; set only when `ran`
+  - `reason` (string?) — Why nothing ran, or why a pass posted no comment
+  - `failedStep` (string?) — Job and step that failed
+  - `outputTail` (string?) — The end of the failed step's output
+  - `commentUrl` (string?) — The comment posted; empty when none
+  - `skipped` (string[]) — Each job and step not run, with why
 
 - **FR:$pr-gates-result** (P1): **`PRGatesResult`** — The outcome of `github-pr-gates`
   - `pass` (bool)

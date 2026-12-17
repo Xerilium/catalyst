@@ -26,7 +26,7 @@ describe("parseMergePolicy", () => {
     expect(parseMergePolicy("{}")).toEqual(DEFAULT_POLICY);
     expect(parseMergePolicy('{"labels":{}}')).toEqual(DEFAULT_POLICY);
     expect(DEFAULT_POLICY.strictCheck).toBe(false);
-    expect(DEFAULT_POLICY.checks).toBe("local");
+    expect(DEFAULT_POLICY.checks).toBe("remote-local");
   });
 
   // @req FR:playbook-actions-git/github-pr-gates.config.keys
@@ -450,5 +450,17 @@ describe("localCiComment", () => {
   // @req FR:playbook-actions-git/github-pr-get.local-ci.output
   it("returns the latest counted comment", () => {
     expect(localCiComment([c("me", "🤖 [AI] local CI passed", after, "a"), c("me", "🤖 [AI] local CI passed", "2026-11-26T08:00:00Z", "b")], head)).toBe("b");
+  });
+});
+
+describe('checkSource', () => {
+  // @req FR:config-settings/$config-merge
+  it('defaults to remote-local and accepts only remote and local besides it', async () => {
+    const { checkSource } = await import('@playbooks/actions/git/merge-policy');
+    expect(checkSource(undefined)).toBe('remote-local');
+    expect(checkSource('remote-local')).toBe('remote-local');
+    expect(checkSource('remote')).toBe('remote');
+    expect(checkSource('local')).toBe('local');
+    expect(checkSource('nonsense')).toBe('remote-local');
   });
 });

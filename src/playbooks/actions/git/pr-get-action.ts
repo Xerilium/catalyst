@@ -93,8 +93,8 @@ function filterPattern(pattern: string): RegExp {
 }
 
 /** The workflow `catalyst init` installs to run `catalyst pr` */
-const OWN_WORKFLOW = 'Catalyst PR';
-const OWN_WORKFLOW_PATH = '.github/workflows/catalyst-pr.yml';
+export const OWN_WORKFLOW = 'Catalyst PR';
+export const OWN_WORKFLOW_PATH = '.github/workflows/catalyst-pr.yml';
 
 /** Check runs the reconcile playbook writes; they never count as the PR's own checks */
 // @req FR:pull-request-workflow/reconcile.own-checks.check-runs
@@ -386,7 +386,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // only the workflow, so the head's runs say whether another workflow file took that name; if one
   // did, or the runs can't be read, no check is skipped
   // @req FR:pull-request-workflow/reconcile.own-checks
-  // In local mode no GitHub check counts, so none is read
+  // In local mode no GitHub check counts, so none is read; remote-local reads them and falls back to the comment
   // @req FR:playbook-actions-git/github-pr-get.local-ci
   const local = settings.checks === 'local';
   let nameTaken = false;
@@ -401,14 +401,21 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   const skipped = new Set([...skipChecks, ...settings.skipChecks].map((n) => n.toLowerCase()));
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.report
   const skippedChecks: string[] = [];
+  // Jobs that failed before any step ran, as when CI has no runner or minutes left
+  let unstarted = 0;
   for (const c of local ? [] : (view.statusCheckRollup ?? []).filter((x) => nameTaken || x.workflowName !== OWN_WORKFLOW)) {
     const result = String(c.conclusion || c.state || '').toUpperCase();
     const done = c.status ? c.status === 'COMPLETED' : !['PENDING', 'EXPECTED'].includes(result);
     const checkName = (c.name || c.context) as string;
     if (!c.workflowName && OWN_CHECK_RUNS.includes(checkName)) {continue;}
     const state = !done ? 'pending' : FAIL.includes(result) ? 'fail' : SKIP.includes(result) ? 'skip' : 'pass';
-    if (skipped.has(checkName.toLowerCase()) || (state === 'fail' && neverStarted(gh, repository, c.detailsUrl))) {
+    if (skipped.has(checkName.toLowerCase())) {
       skippedChecks.push(checkName);
+      continue;
+    }
+    if (state === 'fail' && neverStarted(gh, repository, c.detailsUrl)) {
+      skippedChecks.push(checkName);
+      unstarted++;
       continue;
     }
     checks.set(`${c.workflowName ?? ''}\u0000${checkName}`, {
@@ -542,12 +549,18 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   });
   const awaitingChecks = awaitedWorkflows.length > 0;
 
-  // The local CI pass comment stands in for every GitHub check
+  // Local mode: the comment stands in for every GitHub check. Remote-local: it counts only when CI reports
+  // nothing, meaning no check ran and no workflow is expected, or every reported job failed before it started
+  // @req FR:playbook-actions-git/github-pr-get.remote-local
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.fallback
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.no-override
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.unstarted
+  const useLocal = local || (settings.checks === 'remote-local' && !states.length && (unstarted > 0 || (!skippedChecks.length && !awaitingChecks)));
   // @req FR:playbook-actions-git/github-pr-get.local-ci
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh.unread
   let localCiUrl = '';
-  if (local) {
+  if (useLocal) {
     let headAt = '';
     try {
       headAt = gh(['api', `repos/${repository}/commits/${view.headRefOid}`, '--jq', '.commit.committer.date']).trim();
@@ -563,7 +576,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   }
   // @req FR:playbook-actions-git/github-pr-get.checks-blocking
   // @req FR:playbook-actions-git/github-pr-get.local-ci.blocking
-  const checksBlocking = local ? (localCiUrl ? [] : [`${LOCAL_CI_CHECK} (no "${LOCAL_CI_PREFIX}" comment for ${view.headRefOid.slice(0, 7)})`]) : [
+  const checksBlocking = useLocal ? (localCiUrl ? [] : [`${LOCAL_CI_CHECK} (no "${LOCAL_CI_PREFIX}" comment for ${view.headRefOid.slice(0, 7)})`]) : [
     ...[...checks.values()].filter((c) => c.state === 'fail' || c.state === 'pending').map((c) => `${c.workflow ? `${c.workflow} / ` : ''}${c.name} (${c.state === 'fail' ? 'failed' : 'running'})`),
     ...awaitedWorkflows.map((p) => `${p.split('/').pop()} (no check reported yet)`),
   ];
