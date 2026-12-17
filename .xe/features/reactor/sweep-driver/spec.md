@@ -141,6 +141,8 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - **FR:governor.census.degrade** (P3): Host MUST count by the pattern alone when the port read fails
   - **FR:governor.census.list** (P1): Host MUST list each session and server it counts with its pid, app, command stem with the arguments left out, memory, CPU, whether Reactor started it, and the PR of its run
   - **FR:governor.census.limit** (P2): Host MUST NOT count the servers and sessions that Reactor did not start against the limits
+  - **FR:governor.census.session** (P1): Host MUST count as a Claude Code session each process whose program is `claude`, by file name, also when its folder path has spaces, such as a session of the Claude desktop app, and each Node.js process that runs the Claude Code script; never the Claude app, its helpers, a launcher that wraps a session, or a process that has ended
+  - **FR:governor.census.folder** (P2): Host MUST name the working folder of each session by its last folder name only, from one `lsof` read on macOS and from `/proc` on Linux, and leave it out on Windows, where no list gives it
 - **FR:governor.cause** (P1): Host MUST answer `causes` in the view while any metric is near or over: each such metric, the most pressing first, with its use and limit, `near` or `over`, the top consumers, and one text such as `Memory 87%: Google Chrome 3.1 GB, Claude Code sessions 2.4 GB, Docker 1.9 GB.`, and `cause`, the first of them
   - **FR:governor.cause.held** (P1): Host MUST name the top consumers in the reason while the governor holds for CPU or memory, such as `Memory 88% is over 85%: Google Chrome 3.1 GB, Docker 1.9 GB.`
   - **FR:governor.cause.count** (P2): Host MUST name the split for sessions and servers, such as `Servers 2 of 2: 2 by Reactor, 3 other.`
@@ -197,7 +199,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.meters.tone** (P2): Page MUST color each meter value by pressure with the thresholds of the ring
 - **FR:monitor.order** (P1): Page MUST show, in order: the stop card, Capacity (the meters with no card around them), Queued, Sessions, Servers, and History
 - **FR:monitor.flyout** (P1): Page MUST show each detail in a full-height flyout from the right of the board region that never covers the browser pane, opened by a click or Enter anywhere on its row, with no underlined text on the row
-- **FR:monitor.table** (P1): Page MUST show History: the finished runs and the pause, resume, and hold events in one list, newest first
+- **FR:monitor.table** (P1): Page MUST show History: the finished runs, the pause, resume, and hold events, and the cleanups of `FR:clean.log` in one list, newest first
   - **FR:monitor.table.order** (P1): Page MUST list the runs newest first, here and in the popover
   - **FR:monitor.table.chips** (P2): History MUST offer the filter chips Runs, Pauses, and Failures; no chip on shows all
   - **FR:monitor.table.gaveup** (P1): Page MUST show a run that ran out of retries as `Gave up after {n} tries`, in a warning tone that is not red
@@ -301,15 +303,40 @@ Project Maintainer needs every control to work end to end or to be off with a re
 
 Project Maintainer needs the board to offer an AI action only when Auto-run runs it, now or on Resume, so that no request waits in a void.
 
-- **FR:ai.view** (P1): Host MUST answer `aiActions` in the view, with `ready`, and a `reason` and a `fix` (`setup` or `monitoring`) while not ready
-  - **FR:ai.view.ready** (P1): Host MUST answer ready only while Auto-run runs, is paused by the owner, or is held by load, another Reactor, or a stop
-  - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, `Auto-run is not set up`, or `Auto-run paused after failed runs`
+- **FR:ai.view** (P1): Host MUST answer `aiActions` in the view, with `ready`, and a `reason` and a `fix` (`setup`, `monitoring`, or `verify`) while not ready
+  - **FR:ai.view.ready** (P1): Host MUST answer ready only while Auto-run runs, is paused by the owner, or is held by load, another Reactor, or a stop, and a proof of `FR:verify.proof` holds
+  - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, `Auto-run is not set up`, `Auto-run paused after failed runs`, then `Run a test to confirm AI actions work` or `The AI test failed: {error}` with the fix `verify`
 - **FR:ai.menu** (P1): Action menu MUST offer Review, Sweep, Assist, Autopilot, and Comment only while `aiActions` is ready, and the page MUST NOT start a comment by key otherwise
-  - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix: `Set up auto-run` opens the check dialog of `FR:preflight.page.sheet`, and `Open monitoring` opens Monitoring
+  - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix: `Set up auto-run` opens the check dialog of `FR:preflight.page.sheet`, `Open monitoring` opens Monitoring, and `Run a test` runs the test of `FR:verify`
   - **FR:ai.menu.other** (P1): Menu MUST keep Done, Refresh, Snooze, Approve, the labels, and Clear in every state
   - **FR:ai.menu.icons** (P2): Menu MUST show an icon on every item
   - **FR:ai.menu.host** (P2): Menu MUST offer every action for a host with no driver, because such a host runs its actions itself
 - **FR:ai.queued** (P1): Host MUST keep the requests queued before Auto-run turned off, for a run on Resume or a Cancel in Monitoring (`FR:monitor.queued`)
+
+### FR:verify: Prove that AI actions run
+
+Project Maintainer needs proof that a run starts and ends well on this machine so that the board never offers an AI action that only waits in a queue.
+
+- **FR:verify.@http** (P1): `POST /api/driver/verify` runs the AI test and answers its result (`FR:$verification`)
+- **FR:verify.same** (P1): Host MUST run the test through the executor, the backends, the deny list, the hook, and the clean environment of a real run, in an empty folder with no repo, with one short prompt, one turn, and a limit of 90 seconds
+  - **FR:verify.pass** (P1): Host MUST pass the test only when the run ends well and the agent answers `OK`
+  - **FR:verify.once** (P2): Host MUST run one test at a time, and a second request MUST get the result of the first
+- **FR:verify.persist** (P2): Host MUST keep the last result and the proof in `~/.xe/reactor/verify.json`, and answer the last result as `verify` in the view
+- **FR:verify.proof** (P1): Host MUST hold a proof for 24 hours after the last test that passed or the last real run that ended well
+  - **FR:verify.proof.drop** (P1): Host MUST drop the proof on a later run failure that no retry can mend (`FR:breaker.fatal`), on a sign-out, or when the runner changes: the backends or the version of Claude Code
+  - **FR:verify.proof.renew** (P2): Host MUST run the test again by itself, at most once an hour, while Auto-run is on, every required check passes, and the proof ended by time alone
+- **FR:verify.page** (P1): Page MUST run the test from the fix of `FR:ai.menu.off`, say that it runs, and read the state again when it ends
+
+### FR:clean: Drop requests that no longer apply
+
+Project Maintainer needs the queue to drop the requests that no longer apply so that no run works on a PR that is gone, done, or already worked on.
+
+- **FR:clean.tick** (P1): Host MUST check each queued AI request and saved comment at each tick and each board change, and remove each one that no longer applies
+  - **FR:clean.merged** (P1): A request or a comment no longer applies when its PR is merged or closed: the last board read lists no PR of that number in a repo it read, and a read of the PR confirms it
+  - **FR:clean.done** (P1): A request no longer applies when a request of the same PR and kind ended well after it was queued
+  - **FR:clean.busy** (P1): A request no longer applies when an agent session works on its PR: an active run of Reactor of another kind, or the agent the board shows on the PR
+- **FR:clean.keep** (P1): Host MUST NOT remove a request or a comment that is less than 2 minutes old, whose own run goes, or that the last board read is older than
+- **FR:clean.log** (P1): Host MUST record each removal with its PR, its kind, and the reason, such as `Cleaned up: PR merged`, keep the last 50 in `~/.xe/reactor/driver.json`, and answer them as `cleaned` in the view
 
 ### FR:arc: Swap in a playbook executor
 
@@ -333,7 +360,9 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `reason` (string, optional) — Why the state is `held`, or `paused` by the driver itself
   - `pausedBy` (string, optional) — While paused: `owner`, `driver`, or `unknown`
   - `hold` (string, optional) — While held: `load`, `check`, `lock`, or `stop`
-  - `aiActions` (object) — `ready` (boolean), `reason` (string, optional), `fix` (`setup` or `monitoring`, optional) (@req FR:ai.view)
+  - `aiActions` (object) — `ready` (boolean), `reason` (string, optional), `fix` (`setup`, `monitoring`, or `verify`, optional) (@req FR:ai.view)
+  - `verify` (@req FR:$verification, optional) — The last AI test, and `running` while one runs (@req FR:verify.persist)
+  - `cleaned` (object[], optional) — The last cleanups, oldest first: `at` (ISO 8601), `key`, `kind`, and `reason` (@req FR:clean.log)
   - `trip` (object, optional) — While the driver stopped itself: `failures` (number), `error` (string, optional), `at` (ISO 8601)
   - `capacity` (@req FR:$capacity)
   - `causes` (Cause[], optional) — Each metric near or over, the most pressing first (@req FR:$cause)
@@ -353,7 +382,13 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `memOnly` (boolean, optional) — True on Windows
   - `mem` (Consumer[]), `cpu` (Consumer[]) — The top of each, 3 in a cause and 8 on request: `label`, `stem` (optional), `procs`, `reactor` (processes Reactor started), `memMB`, `memPct`, `cpu` (optional, percent of the machine)
   - `servers`, `sessions` — `reactor` and `other` counts
-  - `serverList`, `sessionList` (Proc[], optional) — `pid`, `label`, `stem` (optional), `command` (the program and stem, with `…` for the arguments), `reactor` (boolean), `memMB`, `cpu` (optional), `run` (optional, the `key` of its run) (@req FR:governor.census.list)
+  - `serverList`, `sessionList` (Proc[], optional) — `pid`, `label`, `stem` (optional), `command` (the program and stem, with `…` for the arguments), `reactor` (boolean), `memMB`, `cpu` (optional), `run` (optional, the `key` of its run), `folder` (optional, the last folder name of a session) (@req FR:governor.census.list)
+- **FR:$verification** (P1): **`Verification`** — The result of one AI test.
+  - `ok` (boolean) — True when the test passed
+  - `at` (string) — ISO 8601, when it ended
+  - `durationMs` (number)
+  - `error` (string, optional) — Why it failed, in plain words
+  - `backend` (string, optional) — The backend that ran it
 - **FR:$run** (P1): **`Run`** — One session or server Reactor started.
   - `id` (string) — Unique
   - `key` (string) — `owner/repo#n`
