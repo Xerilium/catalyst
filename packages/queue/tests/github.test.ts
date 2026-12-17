@@ -294,6 +294,25 @@ describe('readFactsLight', () => {
     expect(await new GitHub('t', f, 0, etags).login()).toBe('me');
     expect(sent).toEqual([undefined, '"v1"']);
   });
+  // @req FR:reactor/github-connection/read.cond.account
+  it('never sends one sign-in\'s ETag with another sign-in\'s read', async () => {
+    const sent: (string | undefined)[] = [];
+    const f: Fetch = async (_u, i) => { sent.push(i.headers['If-None-Match']); return { ok: true, status: 200, headers: hdr({ etag: '"v1"' }), json: async () => ({ login: 'me' }) }; };
+    const etags = new Map();
+    await new GitHub('token-a', f, 0, etags).login();
+    await new GitHub('token-b', f, 0, etags).login();
+    await new GitHub('token-a', f, 0, etags).login();
+    expect(sent).toEqual([undefined, undefined, '"v1"']);
+  });
+  // @req FR:reactor/github-connection/read.cond.count
+  it('counts its requests and those answered 304', async () => {
+    const f: Fetch = async (_u, i) => (i.headers['If-None-Match'] ? { ok: false, status: 304, headers: hdr({}), json: async () => ({}) } : { ok: true, status: 200, headers: hdr({ etag: '"v1"' }), json: async () => ({ login: 'me' }) });
+    const etags = new Map();
+    const stats = { requests: 0, notModified: 0 };
+    await new GitHub('t', f, 0, etags, 0, stats).login();
+    await new GitHub('t', f, 0, etags, 0, stats).login();
+    expect(stats).toEqual({ requests: 2, notModified: 1 });
+  });
   // @req FR:reactor/github-connection/read.cond
   it('sends no ETag for a read it never made and none for GraphQL', async () => {
     const seen: Record<string, string>[] = [];
@@ -311,7 +330,7 @@ describe('readFactsLight', () => {
     const gh = new GitHub('t', f, 0, etags);
     for (let i = 0; i < 5002; i++) await (gh as unknown as { call(u: string): Promise<unknown> }).call(`https://api.github.com/x/${i}`);
     expect(etags.size).toBe(5000);
-    expect(etags.has('https://api.github.com/x/0')).toBe(false);
+    expect([...etags.keys()].some((k) => k.endsWith(' https://api.github.com/x/0'))).toBe(false);
   });
   // @req FR:reactor/github-connection/read.cond
   it('still reports a rate limit on a conditional read', async () => {

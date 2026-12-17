@@ -17,7 +17,7 @@ const rows = [
 beforeEach(() => { history.replaceState(null, '', '#'); localStorage.clear(); wide(1440); delete document.documentElement.dataset.platform; });
 
 /** A host with a policy, that also records the menu commands of the shell. */
-const policy = vi.fn(async () => ({ file: '/home/me/.catalyst/reactor.json', values: { 'queue.owners': 'acme' }, repos: [{ repo: 'acme/app', collection: 'Core', excluded: false }] }));
+const policy = vi.fn(async () => ({ file: '/home/me/.xe/config/reactor.json', values: { 'queue.owners': 'acme' }, repos: [{ repo: 'acme/app', collection: 'Core', excluded: false }] }));
 function shell(over: Partial<QueueHost> = {}, r = rig(rows)) {
   let send: (c: ShellCommand) => void = () => undefined;
   const h = { ...r.h, policy, about: vi.fn(), onCommand: vi.fn((fn: (c: ShellCommand) => void) => { send = fn; return () => undefined; }), ...over };

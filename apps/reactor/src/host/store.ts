@@ -1,13 +1,27 @@
 /**
  * The list cache: answers from the last good list, refreshes in the background, keeps the last good list on a failed read.
  */
-import type { QueueList, ReadStep } from '@xerilium/catalyst-queue/schema';
+import type { QueueList, QueueRow, ReadStep, RefreshResult } from '@xerilium/catalyst-queue/schema';
+import { noLog, type Log } from './log';
+
+/** The rows that are new, gone, or changed between two lists. A row's estimate and its age never count as a change. */
+function diff(before: QueueList | undefined, after: QueueList): { added: number; changed: number; removed: number } {
+  const key = (r: QueueRow) => JSON.stringify({ ...r, minutes: 0 });
+  const was = new Map((before?.rows ?? []).map((r) => [r.url, key(r)]));
+  let added = 0, changed = 0;
+  for (const r of after.rows) { const k = was.get(r.url); if (k === undefined) added++; else if (k !== key(r)) changed++; was.delete(r.url); }
+  return { added: before ? added : 0, changed, removed: was.size };
+}
 
 export interface Store {
   /** The cached list; waits for the first read when there is none. */
   get(): Promise<QueueList>;
   /** Reads now and resolves with the new list; rejects when the read fails. */
   refresh(): Promise<QueueList>;
+  /**
+   * One manual refresh: reads unless the cap or a rate limit says not to, and answers what happened. Rejects when the read fails, with `resetAt` set when GitHub rate limited it.
+   */
+  refreshed(): Promise<RefreshResult>;
   /** Reads now, ignoring the refresh cap, and always calls the subscribers after: used when saved actions change. */
   rebuild(): Promise<void>;
   /** Puts a list the host built from one new read in place of the cached list, and tells the subscribers. The list keeps its age. */
@@ -37,13 +51,17 @@ export interface Store {
  * @req FR:reactor/queue-feed/fresh.@http.refresh.now
  * @req FR:reactor/queue-feed/fresh.@http.refresh.cap
  * @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer
+ * @req FR:reactor/queue-feed/fresh.@http.refresh.result
+ * @req FR:reactor/queue-feed/fresh.@http.refresh.limited
+ * @req FR:reactor/queue-feed/fresh.@http.refresh.error
+ * @req FR:reactor/queue-feed/fresh.log.events
  * @req FR:reactor/queue-feed/fresh.@http.status.step
  * @req FR:reactor/queue-feed/fresh.@http.status.own
  * @req FR:reactor/queue-feed/fresh.exclude
  * @req FR:reactor/queue-feed/fresh.exclude.saved
  * @req FR:reactor/queue-feed/fresh.exclude.save
  */
-export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false, guard = (l) => l }: { /** A list rebuilt from the last read with the saved actions, or undefined when there is no read yet. */ relistFn?: () => QueueList | undefined; /** Applied to every list the store answers, so a list built under an older policy never shows an excluded PR. */ guard?: (list: QueueList) => QueueList; read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. */ ownOnly?: boolean; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
+export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false, guard = (l) => l, log = noLog }: { /** The app log. */ log?: Log; /** A list rebuilt from the last read with the saved actions, or undefined when there is no read yet. */ relistFn?: () => QueueList | undefined; /** Applied to every list the store answers, so a list built under an older policy never shows an excluded PR. */ guard?: (list: QueueList) => QueueList; read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. */ ownOnly?: boolean; ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
   let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;
   let inflight: Promise<QueueList> | undefined;
   /** When the last read began. */
@@ -53,6 +71,8 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
   // A saved list that carries a reset time in the future keeps the hold across a restart.
   const savedUntil = seed?.limitedUntil ? Date.parse(seed.limitedUntil) : NaN;
   let limit: { until: number; message: string } | undefined = savedUntil > now() ? { until: savedUntil, message: 'Rate limited.' } : undefined;
+  /** The failure of the last read, so a refresh inside the cap repeats it instead of hiding it. */
+  let lastError: Error | undefined;
   let step: ReadStep | undefined;
   const subs = new Set<() => void>();
   const limited = () => (limit && now() < limit.until ? limit : undefined);
@@ -62,12 +82,13 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
   const run = (): Promise<QueueList> => (inflight ??= (async () => {
     // Never read before the reset time.
     const k = limited();
-    if (k) { if (last) return view(last.list); throw new Error(k.message); }
+    if (k) { if (last) return view(last.list); throw Object.assign(new Error(k.message), { resetAt: new Date(k.until) }); }
     readAt = now();
     try {
       const list = await read((s) => { step = s; });
       const wasLimited = !!limit;
       limit = undefined;
+      lastError = undefined;
       failedAt = Number.NEGATIVE_INFINITY;
       const changed = !last || JSON.stringify({ ...last.list, at: '', limitedUntil: '' }) !== JSON.stringify({ ...list, at: '', limitedUntil: '' }) || wasLimited;
       last = { list, at: now() };
@@ -79,10 +100,13 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
       if (reset instanceof Date) {
         limit = { until: reset.getTime(), message: e instanceof Error ? e.message : 'Rate limited.' };
         failedAt = now();
+        lastError = undefined;
+        log.write('rate-limit', { until: reset.toISOString(), kept: !!last });
         for (const fn of subs) fn();
         if (last) { try { save?.(view(last.list)); } catch { /* the hold stays in memory */ } return view(last.list); }
       }
       failedAt = now();
+      lastError = e instanceof Error ? e : new Error(String(e));
       throw e;
     }
   })().finally(() => { inflight = undefined; step = undefined; }));
@@ -92,6 +116,27 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
       if (!last) return run();
       if (now() - last.at > ttlMs && now() - failedAt > ttlMs) run().catch(() => undefined);
       return view(last.list);
+    },
+    async refreshed() {
+      const t = now();
+      const iso = (ms: number) => new Date(ms).toISOString();
+      const none = { added: 0, changed: 0, removed: 0 };
+      if (last && !inflight && t - readAt < refreshCapMs) {
+        const k = limited();
+        if (lastError && !k) { log.write('refresh', { outcome: 'capped-error', ageMs: t - readAt, error: lastError.message }); throw lastError; }
+        const r: RefreshResult = k ? { state: 'limited', readAt: last.list.at, limitedUntil: iso(k.until), ...none } : { state: 'capped', readAt: iso(readAt), ageMs: t - readAt, ...none };
+        log.write('refresh', { outcome: r.state, ageMs: t - readAt });
+        return r;
+      }
+      const before = last?.list;
+      let list: QueueList;
+      try { list = await run(); } catch (e) { log.write('refresh', { outcome: 'failed', error: e instanceof Error ? e.message : String(e) }); throw e; }
+      const k = limited();
+      if (k) { log.write('refresh', { outcome: 'limited', until: iso(k.until) }); return { state: 'limited', readAt: list.at, limitedUntil: iso(k.until), ...none }; }
+      const d = diff(before, list);
+      const state = d.added + d.changed + d.removed > 0 ? 'updated' : 'current';
+      log.write('refresh', { outcome: state, ...d });
+      return { state, readAt: iso(readAt), ...d };
     },
     refresh() {
       if (last && !inflight && now() - readAt < refreshCapMs) return Promise.resolve(view(last.list));

@@ -76,28 +76,33 @@ describe('PUT /api/policy', () => {
   });
   // @req FR:reactor/queue-feed/edit.store.new
   // @req FR:reactor/queue-feed/edit.store.path
-  it('creates reactor.json in the Catalyst folder of the user when no file exists', async () => {
+  it('creates .xe/config/reactor.json in the home folder of the user when no file exists', async () => {
     const dir = tmp();
     const store = createStore({ read: async () => list, ttlMs: 60_000, now: Date.now });
     host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: join(dir, 'app'), env: {}, home: dir, store }) } });
     const res = await put(`http://127.0.0.1:${host.port}`, { 'queue.focus': 'a/b' });
     expect(res.status).toBe(200);
-    const want = join(dir, '.catalyst', 'reactor.json');
+    const want = join(dir, '.xe', 'config', 'reactor.json');
     expect(JSON.parse(readFileSync(want, 'utf8'))).toEqual({ 'queue.focus': 'a/b' });
     expect((await res.json()).file).toBe(want);
   });
   // @req FR:reactor/queue-feed/edit.store
-  it('writes the .xe/config/reactor.json that the walk finds', async () => {
+  it('writes the one user-level .xe/config/reactor.json, and leaves a project file alone', async () => {
     const dir = tmp();
-    const f = join(dir, '.xe', 'config', 'reactor.json');
-    mkdirSync(join(dir, '.xe', 'config'), { recursive: true });
+    const home = tmp();
+    const f = join(home, '.xe', 'config', 'reactor.json');
+    mkdirSync(join(home, '.xe', 'config'), { recursive: true });
     writeFileSync(f, '{"keep":"me"}');
+    const proj = join(dir, '.xe', 'config', 'reactor.json');
+    mkdirSync(join(dir, '.xe', 'config'), { recursive: true });
+    writeFileSync(proj, '{"project":1}');
     const app = join(dir, 'apps', 'reactor');
     mkdirSync(app, { recursive: true });
     const store = createStore({ read: async () => list, ttlMs: 60_000, now: Date.now });
-    host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: app, env: {}, home: tmp(), store }) } });
+    host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: app, env: {}, home, store }) } });
     await put(`http://127.0.0.1:${host.port}`, { 'queue.focus': 'a/b' });
     expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual({ keep: 'me', 'queue.focus': 'a/b' });
+    expect(readFileSync(proj, 'utf8')).toBe('{"project":1}');
   });
   // @req FR:reactor/queue-feed/edit.keys.legacy
   it('answers the old project keys as collection keys, and drops them when it saves the new ones', async () => {

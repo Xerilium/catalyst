@@ -1,0 +1,129 @@
+/**
+ * The runners: the only code that starts an agent process. A test replaces every one of them.
+ */
+import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import type { Work } from './executor';
+
+/** What a runner needs to start one run. The prompt never leaves the process. */
+export interface LaunchSpec { prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work }
+export interface RunResult { ok: boolean; cancelled?: boolean; error?: string; retryable?: boolean }
+export interface RunHandle {
+  pid?: number;
+  /** Settles when the run ends. It never rejects. */
+  done: Promise<RunResult>;
+  /** Stops the run: a polite stop first, then a forced stop. Safe to call twice. @req FR:reactor/sweep-driver/run.cancel */
+  cancel(): void;
+}
+export interface Runner {
+  name: string;
+  /** True when the runner starts its run in a working folder of its own, so the host makes none. */
+  ownFolder: boolean;
+  canLaunch(w: Work): boolean;
+  /** Rejects with a `LaunchError` when the run did not start. A failed run is a result, never a rejection. */
+  launch(spec: LaunchSpec): Promise<RunHandle>;
+}
+
+/** The run did not start, so the next backend may try. @req FR:reactor/sweep-driver/run.backend.fallback */
+export class LaunchError extends Error {}
+
+type Spawn = (cmd: string, args: string[], opts: SpawnOptions) => ChildProcess;
+type Timer = (fn: () => void, ms: number) => { unref?: () => void } | undefined;
+type Kill = (pid: number, signal: NodeJS.Signals) => void;
+
+/**
+ * Stops a process tree: a polite stop now and a forced stop after the grace time, on every OS.
+ * Returns a function that drops the forced stop, for a run that ended in time.
+ * @req FR:reactor/sweep-driver/run.cancel
+ */
+export function killTree({ pid, platform = process.platform, kill = (p, s) => process.kill(p, s), taskkill = (args) => { nodeSpawn('taskkill', args, { stdio: 'ignore', windowsHide: true }).on('error', () => undefined); }, timer = (fn, ms) => setTimeout(fn, ms), graceMs = 5000, alive = () => true }: { pid: number; platform?: NodeJS.Platform; kill?: Kill; taskkill?: (args: string[]) => void; timer?: Timer; graceMs?: number; /** False once the process is gone. */ alive?: () => boolean }): () => void {
+  let live = true;
+  if (platform === 'win32') {
+    taskkill(['/PID', String(pid), '/T']);
+    timer(() => { if (live && alive()) taskkill(['/PID', String(pid), '/T', '/F']); }, graceMs)?.unref?.();
+  } else {
+    // The run leads its own group, so a negative pid reaches the whole tree.
+    const send = (s: NodeJS.Signals) => { try { kill(-pid, s); } catch { try { kill(pid, s); } catch { /* gone already */ } } };
+    send('SIGTERM');
+    timer(() => { if (live && alive()) send('SIGKILL'); }, graceMs)?.unref?.();
+  }
+  return () => { live = false; };
+}
+
+/**
+ * `claude -p` with stream-json output. The prompt goes in on stdin, so it shows in no process list.
+ * @req FR:reactor/sweep-driver/run.backend
+ * @req FR:reactor/sweep-driver/switch.never.tools
+ * @req NFR:reactor/sweep-driver/safe
+ */
+export function cliRunner({ spawn = nodeSpawn as Spawn, command = 'claude', platform = process.platform, timer, kill, taskkill, graceMs }: { spawn?: Spawn; command?: string; platform?: NodeJS.Platform; timer?: Timer; kill?: Kill; taskkill?: (args: string[]) => void; graceMs?: number } = {}): Runner {
+  return {
+    name: 'cli',
+    ownFolder: false,
+    canLaunch: () => true,
+    launch: (spec) => new Promise<RunHandle>((ok, no) => {
+      const args = ['-p', '--output-format', 'stream-json', '--verbose'];
+      if (spec.allow.length) args.push('--allowedTools', spec.allow.join(','));
+      if (spec.deny.length) args.push('--disallowedTools', spec.deny.join(','));
+      let child: ChildProcess;
+      try { child = spawn(command, args, { cwd: spec.cwd, env: spec.env, detached: platform !== 'win32', stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); } catch (e) { no(new LaunchError(e instanceof Error ? e.message : String(e))); return; }
+      let started = false;
+      let cancelled = false;
+      let exited = false;
+      let isError: boolean | undefined;
+      let drop: (() => void) | undefined;
+      let settle: (r: RunResult) => void = () => undefined;
+      const done = new Promise<RunResult>((r) => { settle = r; });
+      let buf = '';
+      child.stdout?.on('data', (d: Buffer | string) => {
+        buf += String(d);
+        const lines = buf.split('\n');
+        buf = lines.pop() ?? '';
+        for (const l of lines) { try { const j = JSON.parse(l) as { type?: string; is_error?: boolean }; if (j.type === 'result') isError = !!j.is_error; } catch { /* not a JSON line */ } }
+      });
+      child.once('error', (e: NodeJS.ErrnoException) => {
+        if (!started) { no(new LaunchError(e.code === 'ENOENT' ? 'Claude Code is not installed: the `claude` command was not found.' : `The run did not start: ${e.message}`)); return; }
+        exited = true;
+        settle({ ok: false, error: `The run failed: ${e.message}`, retryable: false });
+      });
+      child.once('spawn', () => {
+        started = true;
+        try { child.stdin?.on('error', () => undefined); child.stdin?.end(spec.prompt); } catch { /* the run reads its prompt or fails */ }
+        ok({
+          ...(child.pid !== undefined ? { pid: child.pid } : {}),
+          done,
+          cancel() {
+            if (cancelled || exited || child.pid === undefined) return;
+            cancelled = true;
+            drop = killTree({ pid: child.pid, platform, alive: () => !exited, ...(kill ? { kill } : {}), ...(taskkill ? { taskkill } : {}), ...(timer ? { timer } : {}), ...(graceMs !== undefined ? { graceMs } : {}) });
+          },
+        });
+      });
+      child.once('close', (code: number | null) => {
+        exited = true;
+        drop?.();
+        if (cancelled) settle({ ok: false, cancelled: true });
+        else if (code === 0 && isError !== true) settle({ ok: true });
+        // A run that said it failed is a plain failure; a crash or a signal is worth one retry.
+        else settle({ ok: false, error: isError ? 'The agent reported an error.' : `The agent stopped with code ${code ?? 'none'}.`, retryable: isError !== true });
+      });
+    }),
+  };
+}
+
+/** The Agent SDK backend. Not built yet: it reports it cannot launch, so the next backend runs. */
+export function sdkRunner(): Runner {
+  return { name: 'sdk', ownFolder: false, canLaunch: () => false, launch: () => Promise.reject(new LaunchError('The Agent SDK backend is not available.')) };
+}
+
+/**
+ * The Sweep Manager backend. A live interactive session takes no message from outside yet, so without `send` it never launches.
+ * @req FR:reactor/sweep-driver/run.backend.manager
+ */
+export function managerRunner({ covers = () => false, send }: { covers?: (w: Work) => boolean; send?: (spec: LaunchSpec) => Promise<RunHandle> } = {}): Runner {
+  return {
+    name: 'manager',
+    ownFolder: true,
+    canLaunch: (w) => !!send && covers(w),
+    launch: (spec) => (send ? send(spec) : Promise.reject(new LaunchError('The Sweep Manager cannot take work yet.'))),
+  };
+}

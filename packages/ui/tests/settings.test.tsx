@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView, type PolicyView, type QueueHost } from '../src';
 
-const FILE = '/home/me/.catalyst/reactor.json';
+const FILE = '/home/me/.xe/config/reactor.json';
 const START: Record<string, string> = { 'queue.owners': 'acme,beta/lib', 'queue.emoji': 'acme/app=🧊' };
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -38,24 +38,6 @@ const menu = async (user: User, name: string, item: string | RegExp, role = 'men
 beforeEach(() => { localStorage.clear(); done.mockClear(); });
 afterEach(() => { vi.useRealTimers(); });
 
-describe('agent commands', () => {
-  /**
-   * @req FR:reactor/board-page/settings.commands
-   * @req FR:reactor/board-page/settings.commands.hint
-   */
-  it('shows the four commands with their defaults as hints, and saves an edited one', async () => {
-    const user = userEvent.setup();
-    const r = await show(rig({ ...START, 'queue.cmd.sweep.other': 'old' }));
-    expect(screen.getByText(/Empty uses the default/)).toBeInTheDocument();
-    const field = screen.getByRole('textbox', { name: 'Review, Catalyst repo' });
-    expect(field).toHaveAttribute('placeholder', '/catalyst:pr-review {pr}');
-    expect(screen.getByRole('textbox', { name: 'Sweep, other repo' })).toHaveValue('old');
-    await user.type(field, '/my-review');
-    await user.tab();
-    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.cmd.review.catalyst': '/my-review' }));
-  });
-});
-
 describe('the page', () => {
   /**
    * @req FR:reactor/board-page/settings.@view
@@ -74,7 +56,7 @@ describe('the page', () => {
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
     expect(screen.queryByText(FILE)).toBeNull();
     expect(document.body).not.toHaveTextContent(/policy file|reactor\.json/i);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Collections', 'Appearance', 'Agent commands']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Collections', 'Appearance', 'Automation', 'Agent commands']);
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /**
@@ -501,9 +483,11 @@ describe('first run and sources', () => {
   });
   /**
    * @req FR:reactor/board-page/settings.account
+   * @req FR:reactor/board-page/settings.account.menu
+   * @req FR:reactor/board-page/settings.account.source
    * @req FR:reactor/board-page/settings.account.signout
    */
-  it('shows where the sign-in comes from, picks a source, and signs out through the pane', async () => {
+  it('puts Switch account, Sign out, and a Token source submenu with a check behind one ⋯ menu', async () => {
     const user = userEvent.setup();
     const view = { source: 'gh' as const, picked: 'auto' as const, order: ['env', 'gh'] as ('env' | 'gh')[], sources: [{ id: 'env' as const, label: 'GITHUB_TOKEN', has: false }, { id: 'gh' as const, label: 'GitHub CLI', has: true }] };
     const account = vi.fn(async (pick?: string) => ({ ...view, picked: (pick ?? 'auto') as 'auto' }));
@@ -511,19 +495,23 @@ describe('first run and sources', () => {
     await show(rig(START, { account, pane: { command, onState: () => () => undefined } } as never));
     const card = screen.getByRole('region', { name: 'Account' });
     expect(await within(card).findByText('Signed in via GitHub CLI')).toBeInTheDocument();
-    expect(within(card).queryByRole('combobox')).toBeNull();
-    await user.click(within(card).getByRole('button', { name: 'Token source' }));
-    expect(card).toHaveTextContent('Tried in this order: GITHUB_TOKEN, GitHub CLI');
-    expect(within(card).getByRole('option', { name: 'GITHUB_TOKEN' })).toBeDisabled();
-    await user.selectOptions(within(card).getByRole('combobox'), 'gh');
+    expect(within(card).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['More for account']);
+    await user.click(within(card).getByRole('button', { name: 'More for account' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Token source' }));
+    expect(await screen.findByRole('menuitemradio', { name: 'Automatic' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemradio', { name: 'GITHUB_TOKEN' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Tried in this order: GITHUB_TOKEN, GitHub CLI' })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitemradio', { name: 'GitHub CLI' }));
     expect(account).toHaveBeenLastCalledWith('gh');
-    await user.click(within(card).getByRole('button', { name: 'Sign out' }));
+    await user.click(within(card).getByRole('button', { name: 'More for account' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(command).toHaveBeenCalledWith({ type: 'clear' });
-    await user.click(within(card).getByRole('button', { name: 'Switch account' }));
+    await user.click(within(card).getByRole('button', { name: 'More for account' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Switch account' }));
     expect(command).toHaveBeenCalledWith({ type: 'signin' });
   });
   /** @req FR:reactor/board-page/settings.account */
-  it('is one container in one row of avatar, login over source, and actions, with no box inside it', async () => {
+  it('is one container in one row of avatar, login over source, and one menu button, with no box inside it', async () => {
     const view = { source: 'gh' as const, picked: 'auto' as const, order: ['gh'] as 'gh'[], sources: [{ id: 'gh' as const, label: 'GitHub CLI', has: true }] };
     await show(rig(START, { account: async () => view, pane: { command: vi.fn(), onState: () => () => undefined } } as never));
     const card = screen.getByRole('region', { name: 'Account' });
@@ -531,22 +519,9 @@ describe('first run and sources', () => {
     expect(card.querySelectorAll('.rx-card, .rx-via, section, fieldset').length).toBe(0);
     const row = card.querySelector('.rx-acrow')!;
     expect([...row.children].map((c) => c.className)).toEqual(['rx-av', 'rx-aid', 'rx-aact']);
-    expect(within(row as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['Switch account', 'Sign out']);
+    expect(row.querySelector('.rx-aact')!.querySelectorAll('button')).toHaveLength(1);
     expect(within(card).queryByRole('button', { name: 'Check sign-in' })).toBeNull();
-  });
-  /** @req FR:reactor/board-page/settings.account.source */
-  it('keeps the token source behind a Token source disclosure that starts closed', async () => {
-    const user = userEvent.setup();
-    const view = { source: 'gh' as const, picked: 'auto' as const, order: ['gh'] as 'gh'[], sources: [{ id: 'gh' as const, label: 'GitHub CLI', has: true }] };
-    await show(rig(START, { account: async () => view } as never));
-    const card = screen.getByRole('region', { name: 'Account' });
-    const more = await within(card).findByRole('button', { name: 'Token source' });
-    expect(more).toHaveAttribute('aria-expanded', 'false');
-    await user.click(more);
-    expect(more).toHaveAttribute('aria-expanded', 'true');
-    expect(within(card).getByRole('combobox')).toBeInTheDocument();
-    await user.click(more);
-    expect(within(card).queryByRole('combobox')).toBeNull();
+    expect(within(card).queryByRole('button', { name: 'Token source' })).toBeNull();
   });
   /**
    * @req FR:reactor/board-page/settings.includes.add
@@ -593,17 +568,22 @@ describe('appearance', () => {
    * @req FR:reactor/board-page/settings.layout
    * @req FR:reactor/board-page/settings.layout.keep
    */
-  it('offers Group layout as Layered or Flat in a radio group, with the hint, and reports the pick', async () => {
+  it('offers Board groups as Layered or Flat under a Board section, in the same segmented control as Theme, with the hint, and reports the pick', async () => {
     const user = userEvent.setup();
     const onLayout = vi.fn();
     const r = rig();
     render(<SettingsView host={r.h} onDone={done} layout="layered" onLayout={onLayout} />);
     await screen.findByRole('heading', { level: 2, name: 'Settings' });
-    const group = await screen.findByRole('radiogroup', { name: 'Group layout' });
-    expect(within(group).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Layered', 'Flat']);
-    expect(within(group).getByRole('radio', { name: 'Layered' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Layered nests sub-groups under their parent.')).toBeInTheDocument();
-    await user.click(within(group).getByRole('radio', { name: 'Flat' }));
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toContain('Board');
+    const group = await screen.findByRole('group', { name: 'Board groups' });
+    const theme = screen.getByRole('group', { name: 'Theme' });
+    expect(group.className).toBe(theme.className);
+    expect(group.parentElement!.className).toBe(theme.parentElement!.className);
+    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Layered', 'Flat']);
+    expect(within(group).getByRole('button', { name: 'Layered' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Layered nests sub-groups under their parent. Flat lists every group on one level.')).toBeInTheDocument();
+    expect(screen.queryByText('Group layout')).toBeNull();
+    await user.click(within(group).getByRole('button', { name: 'Flat' }));
     expect(onLayout).toHaveBeenCalledWith('flat');
   });
   /** @req FR:reactor/board-page/settings.appearance */
@@ -738,8 +718,10 @@ describe('about', () => {
     expect(lockup.firstElementChild!.tagName.toLowerCase()).toBe('svg');
     expect(lockup.querySelectorAll('svg ellipse')).toHaveLength(3);
     expect(lockup.querySelector('svg linearGradient')).not.toBeNull();
-    expect(lockup.querySelectorAll('svg linearGradient stop')).toHaveLength(2);
-    for (const stop of lockup.querySelectorAll('svg linearGradient stop')) expect(stop.getAttribute('style')).toMatch(/var\(--gen-color-brand-\d+\)/);
+    // One left-to-right ramp over the whole mark: Genesis accent (cyan) to Genesis brand (violet). @req FR:reactor/board-page/settings.about.logo
+    const grad = lockup.querySelector('svg linearGradient')!;
+    expect([grad.getAttribute('x1'), grad.getAttribute('y1'), grad.getAttribute('x2'), grad.getAttribute('y2'), grad.getAttribute('gradientUnits')]).toEqual(['5.5', '0', '114.5', '0', 'userSpaceOnUse']);
+    expect([...grad.querySelectorAll('stop')].map((x) => x.getAttribute('style'))).toEqual(['stop-color: var(--gen-color-accent-80);', 'stop-color: var(--gen-color-brand-80);']);
     expect(lockup.querySelector('svg')!.outerHTML).not.toMatch(/#[0-9a-fA-F]{6}/);
     expect(lockup.querySelector('svg')).toHaveAttribute('data-gen-mode', 'light');
     expect([...lockup.querySelectorAll('.rx-asuite, .rx-aname')].map((e) => e.textContent)).toEqual(['Catalyst', 'Reactor']);

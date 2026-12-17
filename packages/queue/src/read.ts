@@ -2,7 +2,7 @@
  * Read the queue from GitHub: token, policy, facts, then the gate. One call for every host.
  */
 import { Config } from './genesis';
-import { GitHub, RateLimitError, getToken, readFactsLight, type EtagCache, type Fetch } from './github';
+import { GitHub, RateLimitError, getToken, readFactsLight, type EtagCache, type Fetch, type ReadStats } from './github';
 import { buildQueue } from './queue';
 import { collectionOf } from './rules';
 import { inScope } from './board';
@@ -14,7 +14,7 @@ import type { RuleCtx } from './rules';
 import type { PrPolicy } from './policy';
 
 
-export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number }
+export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number; /** Filled with the request counts of each read. */ stats?: ReadStats }
 
 /** Policy from an optional JSON file of flat `queue.*` keys over the defaults. */
 export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile'>): PrPolicy {
@@ -49,7 +49,7 @@ export interface ReadState { facts: QueueFacts[]; ctx: RuleCtx }
 
 export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions): Promise<{ list: QueueList; policy: PrPolicy; state: ReadState }> {
   onStep({ step: 'signin' });
-  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs);
+  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs, io.stats);
   const user = policy.user || (await gh.login());
   const reports = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
   let tags: Map<string, string> | undefined;
@@ -68,7 +68,7 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
  * @req FR:reactor/actions/refresh.one.closed
  */
 export async function readOnePr(io: ReadEnv, state: ReadState, repo: string, number: number, saved?: SavedActions): Promise<{ list: QueueList; state: ReadState }> {
-  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs);
+  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs, io.stats);
   const url = `https://github.com/${repo}/pull/${number}`.toLowerCase();
   const rest = state.facts.filter((f) => f.url.toLowerCase() !== url);
   const light = await gh.pullLight(repo, number);

@@ -8,6 +8,7 @@ import { loadPolicy, repoList, searchRepos } from '@xerilium/catalyst-queue/read
 import { ActionError } from './actions';
 import { plainError } from './plain';
 import { policyFile } from './queue';
+import { userPolicyFile } from './userdir';
 import type { Store } from './store';
 
 /**
@@ -15,7 +16,7 @@ import type { Store } from './store';
  * @req FR:reactor/queue-feed/edit.keys
  * @req FR:reactor/queue-feed/edit.keys.ignore
  */
-export const POLICY_KEYS = ['queue.owners', 'queue.focus', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.cmd.review.catalyst', 'queue.cmd.sweep.catalyst', 'queue.cmd.review.other', 'queue.cmd.sweep.other'] as const;
+export const POLICY_KEYS = ['queue.owners', 'queue.focus', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.repo-commands', 'queue.agent.manager.repo', 'queue.agent.manager.session', 'queue.agent.maxWorkers'] as const;
 
 /** The old key of each renamed key. */
 const LEGACY: Record<string, string> = { 'queue.collections': 'queue.projects', 'queue.collection-icons': 'queue.project-icons' };
@@ -43,7 +44,7 @@ type Fetch = Parameters<typeof searchRepos>[0]['fetch'];
  */
 export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetchFn }: { appDir: string; env: NodeJS.ProcessEnv; store: Store; home?: string; fetch?: Fetch }): PolicyApi {
   // The file of FR:fresh.config; a new one goes to the Catalyst folder of the user.
-  const file = () => policyFile(env, appDir, home) ?? join(home, '.catalyst', 'reactor.json');
+  const file = () => policyFile(env, appDir, home) ?? userPolicyFile(home);
   const readJson = (f: string): Record<string, unknown> => {
     if (!existsSync(f)) return {};
     const x: unknown = JSON.parse(readFileSync(f, 'utf8'));

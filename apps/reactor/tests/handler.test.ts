@@ -120,13 +120,59 @@ describe('host', () => {
     expect((await res.json() as { message: string }).message).toContain('gh auth login');
   });
   // @req FR:reactor/queue-feed/fresh.@http.refresh
-  it('refreshes on POST /api/refresh and says 204', async () => {
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.result
+  it('refreshes on POST /api/refresh and answers what the read did', async () => {
     let n = 0;
     const h = await start(async () => { n++; return golden; });
     await fetch(url(h, '/api/queue'));
     const res = await fetch(url(h, '/api/refresh'), { method: 'POST' });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ state: 'current', added: 0, changed: 0, removed: 0 });
     expect(n).toBe(2);
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer
+  it('answers capped with the age of the last read when a refresh comes too soon', async () => {
+    let n = 0;
+    host = await startHost({ store: createStore({ read: async () => { n++; return golden; }, ttlMs: 60_000, now: Date.now, refreshCapMs: 60_000 }), port: 0 });
+    await fetch(url(host, '/api/queue'));
+    const body = await (await fetch(url(host, '/api/refresh'), { method: 'POST' })).json() as { state: string; ageMs: number };
+    expect(body.state).toBe('capped');
+    expect(body.ageMs).toBeGreaterThanOrEqual(0);
+    expect(n).toBe(1);
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.limited
+  it('answers limited with the reset time while a rate limit holds, and does not hide it as a 204', async () => {
+    let n = 0;
+    const reset = new Date(Date.now() + 600_000);
+    host = await startHost({ store: createStore({ read: async () => { if (++n > 1) throw Object.assign(new Error('GitHub rate limit reached.'), { resetAt: reset }); return golden; }, ttlMs: 60_000, now: Date.now }), port: 0 });
+    await fetch(url(host, '/api/queue'));
+    const res = await fetch(url(host, '/api/refresh'), { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ state: 'limited', limitedUntil: reset.toISOString() });
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.error
+  it('answers a failed refresh with 502, the message, and the reset time of a rate limit', async () => {
+    const reset = new Date(Date.now() + 600_000);
+    host = await startHost({ store: createStore({ read: async () => { throw Object.assign(new Error('GitHub rate limit reached.'), { resetAt: reset }); }, ttlMs: 60_000, now: Date.now }), port: 0 });
+    const res = await fetch(url(host, '/api/refresh'), { method: 'POST' });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ message: 'GitHub rate limit reached.', resetAt: reset.toISOString() });
+    host = await (async () => { await host!.close(); return startHost({ store: createStore({ read: async () => { throw new Error('GitHub rejected your sign-in.'); }, ttlMs: 60_000, now: Date.now }), port: 0 }); })();
+    const bad = await fetch(url(host, '/api/refresh'), { method: 'POST' });
+    expect(bad.status).toBe(502);
+    expect((await bad.json() as { message: string }).message).toContain('sign-in');
+  });
+  // @req FR:reactor/queue-feed/fresh.log.@http
+  it('opens and reveals the log on POST, and takes no other method', async () => {
+    const reveal = vi.fn(); const open = vi.fn();
+    const log = { write: () => undefined, path: '/home/me/.xe/reactor/logs/reactor.log', reveal, open };
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { log } });
+    expect((await fetch(url(host, '/api/log/open'), { method: 'POST' })).status).toBe(204);
+    expect((await fetch(url(host, '/api/log/reveal'), { method: 'POST' })).status).toBe(204);
+    expect(open).toHaveBeenCalledOnce();
+    expect(reveal).toHaveBeenCalledOnce();
+    expect((await fetch(url(host, '/api/log/reveal'))).status).toBe(405);
+    expect((await fetch(url(host, '/api/log'))).status).toBe(404);
   });
   // @req FR:reactor/queue-feed/private.origin
   it('rejects a foreign Host header', async () => {

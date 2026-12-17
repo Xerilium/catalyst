@@ -222,6 +222,22 @@ export interface RowDetail {
   /** The saved action or comment that put the row in Pending AI action. */
   pending?: { kind: string; at: string };
 }
+/**
+ * What the host did for one refresh request.
+ * @req FR:reactor/queue-feed/fresh.@http.refresh.result
+ */
+export interface RefreshResult {
+  /** `updated`: a read changed the queue. `current`: a read changed nothing. `capped`: no read, the last one is too new. `limited`: no read, a rate limit holds. */
+  state: 'updated' | 'current' | 'capped' | 'limited';
+  /** When the read the answer rests on began. */
+  readAt: string;
+  added: number; changed: number; removed: number;
+  /** Set while a rate limit holds reads. */
+  limitedUntil?: string;
+  /** Set for `capped`: the age of the last read. */
+  ageMs?: number;
+}
+
 /** Why a read PR is not shown: a PR named in `queue.exclude`, a focus-repo PR the owner did not write or review, or a PR that does not ask the owner. `draft` and `approved` appear only in older saved lists. */
 export type HiddenWhy = 'draft' | 'approved' | 'focus' | 'excluded' | 'others';
 

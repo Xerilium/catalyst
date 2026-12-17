@@ -43,7 +43,7 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
   - **FR:set.result.error** (P1): Host MUST answer a failed action with a status and a plain message, and MUST leave the PR as it was
 - **FR:set.one** (P1): Host MUST keep at most one saved action per PR
   - Only `snooze` and a queued request are saved; every other action is done when the host answers
-- **FR:set.store** (P1): Host MUST save every saved action to a file in the user's Catalyst folder
+- **FR:set.store** (P1): Host MUST save every saved action to a file in `.xe/reactor` of the user's home folder
   - **FR:set.store.atomic** (P2): Host MUST write the file atomically
   - **FR:set.store.shape** (P2): Host MUST ignore a saved action that is not an action
 
@@ -86,14 +86,18 @@ Project Maintainer needs to park a PR until Monday and still see where it went.
 
 Project Maintainer needs to hand a step to an agent with one click, and to tell each kind of repo what to run.
 
-- **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in the user's Catalyst folder, and MUST NOT start an agent
+- **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in `.xe/reactor` of the user's home folder; the host starts an agent only when the owner turns on automatic runs (`FR:reactor/sweep-driver/switch`)
   - **FR:dispatch.record.once** (P2): Host MUST keep one open request per PR and kind, so a second click does not queue it twice
   - **FR:dispatch.record.atomic** (P2): Host MUST write the file atomically
 - **FR:dispatch.command** (P1): Host MUST name the command of a `review` or `sweep` request by the repo's class
   - **FR:dispatch.command.catalyst** (P1): A Catalyst repo (one with `.xe/config/catalyst.json`) MUST default to `/catalyst:pr-review {pr}` and `/catalyst:pr-sweep {pr}`
-  - **FR:dispatch.command.other** (P1): Any other repo MUST default to `/pr-review {pr}` for review, and `/pr-update {pr}` then `/pr-review {pr}` for sweep
-  - **FR:dispatch.command.setting** (P1): The owner MUST be able to set the command of each class and kind with the keys `queue.cmd.review.catalyst`, `queue.cmd.sweep.catalyst`, `queue.cmd.review.other`, and `queue.cmd.sweep.other`
+  - **FR:dispatch.command.catalyst.fixed** (P2): A Catalyst repo's commands MUST stay fixed: no setting changes them
+  - ~~**FR:dispatch.command.other**~~: [deprecated: FR:dispatch.command.repo] Any other repo MUST default to `/pr-review {pr}` for review, and `/pr-update {pr}` then `/pr-review {pr}` for sweep
+  - ~~**FR:dispatch.command.setting**~~: [deprecated: FR:dispatch.command.repo] The owner MUST be able to set the command of each class and kind with the keys `queue.cmd.review.catalyst`, `queue.cmd.sweep.catalyst`, `queue.cmd.review.other`, and `queue.cmd.sweep.other`
+  - **FR:dispatch.command.repo** (P1): The owner MUST be able to set a Sweep, Review, and Update command for each repo that is not a Catalyst repo, saved as JSON text in the key `queue.repo-commands`
     - `{pr}` stands for the PR number and `{repo}` for `owner/repo`
+  - **FR:dispatch.command.sweep** (P1): With no Sweep command for the repo, a sweep MUST run the Update command on a PR the signed-in owner authored and the Review command on any other PR
+  - **FR:dispatch.command.fallback** (P1): With no Review or Update command for the repo, the command MUST be the bundled generic guidance, copied word for word from the owner's own PR sweep worker for a non-Catalyst repo; the data MUST name its source and each change made to it, and Reactor MUST NOT read it from any path at run time
 - **FR:dispatch.assist** (P2): An `assist` request MUST carry no command; the agent that takes it decides what the PR needs
 
 ### FR:comment: Leave an instruction on a PR

@@ -26,29 +26,32 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.@http.refresh** (P1): `POST /api/refresh`
     - **FR:fresh.@http.refresh.now** (P2): Host MUST read at once on this call, whatever the age of the queue, unless a rate limit holds
     - **FR:fresh.@http.refresh.cap** (P2): Host MUST read for a manual refresh at most once every 10 seconds
-      - **FR:fresh.@http.refresh.cap.answer** (P2): Host MUST answer a refresh inside that time with status 204 and leave the queue as it is
+      - **FR:fresh.@http.refresh.cap.answer** (P2): Host MUST answer a refresh inside that time with status 200 and `state: "capped"` and the age of the last read, and leave the queue as it is
+    - **FR:fresh.@http.refresh.result** (P1): Host MUST answer a refresh with status 200 and `{ state, readAt, added, changed, removed, limitedUntil?, ageMs? }`, where `state` is `updated` (a read changed the queue), `current` (a read changed nothing), `capped`, or `limited`
+    - **FR:fresh.@http.refresh.limited** (P1): Host MUST answer `state: "limited"` with `limitedUntil` when a rate limit holds and a last good queue exists, and MUST NOT read
+    - **FR:fresh.@http.refresh.error** (P1): Host MUST answer a refresh whose read failed with status 502, the plain message, and `resetAt` when GitHub rate limited the read; a refresh inside the cap after a failed read MUST repeat that failure
   - **FR:fresh.@http.events** (P2): `GET /api/events`, a server-sent event stream
   - **FR:fresh.@http.status** (P1): `GET /api/status`, answers `{ step?, ownOnly? }`
     - **FR:fresh.@http.status.step** (P1): Host MUST give the step of the read in flight, and none when no read runs
       > - @req FR:reactor/github-connection/step.report
     - **FR:fresh.@http.status.own** (P1): Host MUST set `ownOnly` when no policy file is found
   - **FR:fresh.@http.state** (P1): `GET /api/state` and `PUT /api/state`, the page state of `FR:reactor/board-page/keep.save` as one JSON object
-    - **FR:fresh.@http.state.store** (P1): Host MUST save the state to a file in the user's Catalyst folder, atomically
+    - **FR:fresh.@http.state.store** (P1): Host MUST save the state to a file in `.xe/reactor` of the user's home folder, atomically
     - **FR:fresh.@http.state.shape** (P2): Host MUST answer an empty object when the saved file is missing or not an object
 - **FR:banners** (P2): Host MUST serve banners that the owner or an agent writes to a file
   - **FR:banners.@http** (P2): Interface: `GET /api/banners`, answers an array of banners (@req FR:$banner)
-  - **FR:banners.store** (P2): Host MUST read `banners.json` from the user's Catalyst folder on each request
+  - **FR:banners.store** (P2): Host MUST read `banners.json` from `.xe/reactor` of the user's home folder on each request
   - **FR:banners.empty** (P2): Host MUST answer an empty array when the file is missing or not an array
   - **FR:banners.shape** (P3): Host MUST ignore an entry that has no title or severity
 - **FR:sessions** (P3): Host MAY match open Claude sessions to PRs by PR number and checkout folder, and give them to the queue
-  - **FR:sessions.file** (P3): Host MUST read the sessions from `sessions.json` in the user's Catalyst folder, each `{url, title?, archived?, prNumber, cwd}`
+  - **FR:sessions.file** (P3): Host MUST read the sessions from `sessions.json` in `.xe/reactor` of the user's home folder, each `{url, title?, archived?, prNumber, cwd}`
   - **FR:sessions.skip** (P3): Host MUST skip archived sessions
 - **FR:fresh.output** (P1): `GET /api/queue` answers with the queue (@req FR:reactor/queue/$queue-list)
 - **FR:fresh.cache** (P1): Host MUST answer from the last good queue and refresh it in the background
   - **FR:fresh.cache.stale** (P2): Host MUST refresh in the background only when the queue is older than 60 seconds
   - **FR:fresh.cache.first** (P2): Host MUST wait for the first read when it has no queue
   - **FR:fresh.cache.keep** (P2): Host MUST keep the last good queue when a read fails
-  - **FR:fresh.cache.disk** (P1): Host MUST save each good queue to a file in the user's Catalyst folder
+  - **FR:fresh.cache.disk** (P1): Host MUST save each good queue to a file in `.xe/reactor` of the user's home folder
     - **FR:fresh.cache.disk.start** (P1): Host MUST show the saved queue at once, in under one second, on the next start
     - **FR:fresh.cache.disk.token** (P2): The saved file MUST hold no token
     - **FR:fresh.cache.disk.shape** (P2): Host MUST ignore a saved file that is not a queue
@@ -60,10 +63,19 @@ Project Maintainer needs the queue to appear at once and stay current so that th
 - **FR:fresh.limit** (P1): Host MUST keep serving the last good queue when GitHub rate limits a read
   - **FR:fresh.limit.time** (P1): Host MUST serve the reset time with that queue
   - **FR:fresh.limit.hold** (P1): Host MUST NOT read GitHub again before the reset time
+- **FR:fresh.log** (P2): Host MUST write an app log of plain JSON lines, one per event, in `~/.xe/reactor/logs`, built with `node:path`
+  - **FR:fresh.log.events** (P2): Host MUST log each read (start, duration, rows, requests, and requests GitHub answered 304), each rate limit with its reset time, each failed read, each refresh request including one the cap answered, and each PR action, one-PR refresh, and agent dispatch record
+  - **FR:fresh.log.private** (P1): Log MUST hold no token, credential, or request header
+  - **FR:fresh.log.rotate** (P2): Host MUST keep the log to at most five files of 2 MB each, moving each file one place older when the newest is full and dropping the oldest
+  - **FR:fresh.log.@http** (P2): `POST /api/log/open` opens the log in the system's default app, and `POST /api/log/reveal` shows it in the system file manager; the host answers 204 and no route returns log entries
+  - **FR:fresh.log.swap** (P3): Host MUST write the log through one small module, so a later logger replaces it with no other change
 - **FR:fresh.events** (P2): Host MUST send a change event after each refresh that changes the queue
-- **FR:fresh.config** (P1): Host MUST read the policy from the file in `REACTOR_QUEUE_CONFIG`, else from the first `.xe/config/reactor.json` found
-  - **FR:fresh.config.walk** (P1): Host MUST search from the app's own folder up to the root, never from the working folder
-  - **FR:fresh.config.user** (P2): Host MUST use `reactor.json` in the user's Catalyst folder when the search finds none
+- **FR:fresh.config** (P1): Host MUST keep every setting in one config file: the file in `REACTOR_QUEUE_CONFIG`, else `.xe/config/reactor.json` in the user's home folder, and MUST keep runtime state (the queue cache, saved actions, banners, dispatch records, the log, and the Sweep Manager folder) apart from it, under `.xe/reactor` in the home folder
+  - **FR:fresh.userdir** (P2): Host MUST build the home folder paths with `os.homedir()` and `node:path`, so they hold on every OS
+  - **FR:fresh.userdir.migrate** (P2): Host MUST move each file an earlier build kept in `.catalyst` of the home folder to its new place once, copy then remove, never over a file that is there, log each move, and leave a file whose `REACTOR_*_FILE` override is set
+  - ~~**FR:fresh.config.walk**~~: [deprecated: FR:fresh.config] Host MUST search from the app's own folder up to the root, never from the working folder
+  - **FR:fresh.config.import** (P2): Host MUST copy the first `.xe/config/reactor.json` found from the app's own folder up (else `.catalyst/reactor.json` of the home folder) to the user-level file once when that file does not exist, never overwrite it, and never change or remove the original
+  - **FR:fresh.config.user** (P2): Host MUST read and write only the user-level file; a project `.xe/config/reactor.json` is not looked up
   - **FR:fresh.config.path** (P2): Host MUST build every path with `node:path`, with no fixed separator and no `~`
 - **FR:fresh.error** (P1): Host MUST answer a failed first read with a status 502 and the readable message
   > - @req FR:reactor/queue/list.exit
@@ -78,12 +90,12 @@ Project Maintainer needs to change which repos the board includes, and how they 
   - **FR:edit.@http.get** (P1): `GET /api/policy`, answers `{ file, values, repos }`, where `values` holds the `queue.*` strings and `repos` lists `{ repo, collection, excluded }`
   - **FR:edit.@http.put** (P1): `PUT /api/policy`, takes an object of `queue.*` strings and answers the same shape
   - **FR:edit.@http.search** (P2): `GET /api/policy/search?q=`, answers up to 20 `owner/repo` names from GitHub that match q
-- **FR:edit.keys** (P1): Host MUST accept only these keys: `queue.owners`, `queue.focus`, `queue.exclude-repos`, `queue.emoji`, `queue.names`, `queue.collections`, `queue.collection-icons`, `queue.first-repos`, `queue.cmd.review.catalyst`, `queue.cmd.sweep.catalyst`, `queue.cmd.review.other`, `queue.cmd.sweep.other`
+- **FR:edit.keys** (P1): Host MUST accept only these keys: `queue.owners`, `queue.focus`, `queue.exclude-repos`, `queue.emoji`, `queue.names`, `queue.collections`, `queue.collection-icons`, `queue.first-repos`, `queue.repo-commands`, `queue.agent.manager.repo`, `queue.agent.manager.session`, `queue.agent.maxWorkers`
   - **FR:edit.keys.reject** (P1): Host MUST answer status 400 for an unknown key or a value that is not a string
   - **FR:edit.keys.legacy** (P2): Host MUST answer an old `queue.projects` and `queue.project-icons` as `queue.collections` and `queue.collection-icons` when the new key is not set, and drop the old key when it saves the new one
   - **FR:edit.keys.ignore** (P2): Host MUST keep a `queue.ignore` key it finds in the file, MUST NOT show it, and MUST NOT accept it in a save
 - **FR:edit.store** (P1): Host MUST write the keys to the policy file of `FR:fresh.config`, and keep every other key in it
-  - **FR:edit.store.new** (P2): Host MUST create `reactor.json` in the user's Catalyst folder when no policy file exists
+  - **FR:edit.store.new** (P2): Host MUST create `.xe/config/reactor.json` in the user's home folder when it does not exist
   - **FR:edit.store.atomic** (P2): Host MUST write the file atomically
   - **FR:edit.store.path** (P2): Host MUST build every path with `node:path`, with no fixed separator and no `~`
 - **FR:edit.live** (P1): Host MUST apply a saved policy to the next read with no restart

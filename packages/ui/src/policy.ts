@@ -5,7 +5,7 @@ import type { PolicyView } from './host';
 
 export type Values = Record<string, string>;
 /** The keys the policy route accepts. @req FR:reactor/queue-feed/edit.keys */
-export const KEYS = ['queue.owners', 'queue.focus', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.cmd.review.catalyst', 'queue.cmd.sweep.catalyst', 'queue.cmd.review.other', 'queue.cmd.sweep.other'] as const;
+export const KEYS = ['queue.owners', 'queue.focus', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.repo-commands', 'queue.agent.manager.repo', 'queue.agent.manager.session', 'queue.agent.maxWorkers'] as const;
 
 const csv = (s = ''): string[] => s.split(',').map((x) => x.trim()).filter(Boolean);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();

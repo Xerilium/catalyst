@@ -1,0 +1,151 @@
+/**
+ * What a run may and may not do: the tool lists, the prompt, the clean environment, and the one guarded merge step.
+ */
+import type { Work } from './executor';
+
+/** The steps a run never takes. The owner's own deny list adds to these. @req FR:reactor/sweep-driver/switch.never.tools */
+export const DEFAULT_DENY: string[] = [
+  'Bash(gh pr merge:*)',
+  'Bash(git push origin main:*)', 'Bash(git push origin master:*)', 'Bash(git push origin HEAD:main:*)', 'Bash(git push origin HEAD:master:*)', 'Bash(git push --force:*)',
+  'Bash(gh pr ready:*)', 'Bash(gh pr close:*)',
+  // `gh pr edit` and `gh label` can add the Autopilot, Ready, or `Needs: Review` label; `gh api` can do the same and merge, and no pattern limits it to reads.
+  'Bash(gh pr edit:*)', 'Bash(gh issue edit:*)', 'Bash(gh label:*)', 'Bash(gh api:*)',
+];
+
+/** @req FR:reactor/sweep-driver/merge.allow */
+export const DEFAULT_ALLOW: string[] = [
+  'Read', 'Glob', 'Grep', 'Edit', 'Write',
+  'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git fetch:*)', 'Bash(git checkout:*)', 'Bash(git switch:*)', 'Bash(git push:*)',
+  'Bash(gh pr view:*)', 'Bash(gh pr diff:*)', 'Bash(gh pr checks:*)', 'Bash(gh pr checkout:*)', 'Bash(gh pr comment:*)', 'Bash(gh repo clone:*)',
+  'Bash(npx catalyst pr:*)',
+  'Bash(npx catalyst:*)', 'Bash(npm test:*)', 'Bash(npm run:*)', 'Bash(pnpm:*)',
+];
+
+/** A comma list, trimmed, or undefined when the value is missing. */
+export const parseList = (v: string | undefined): string[] | undefined => (v === undefined ? undefined : v.split(',').map((s) => s.trim()).filter(Boolean));
+
+/**
+ * The lists of a run. An owner deny list adds to the default one, and an allow entry never frees a denied step.
+ * @req FR:reactor/sweep-driver/merge.allow
+ * @req FR:reactor/sweep-driver/switch.never.tools
+ */
+export function readLists(values: Record<string, string>): { allow: string[]; deny: string[] } {
+  const deny = [...new Set([...(parseList(values['queue.agent.deny']) ?? []), ...DEFAULT_DENY])];
+  const allow = (parseList(values['queue.agent.allow']) ?? DEFAULT_ALLOW).filter((a) => !deny.includes(a));
+  return { allow, deny };
+}
+
+const STRIP = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GITHUB_PAT', 'NODE_AUTH_TOKEN', 'NPM_TOKEN']);
+/** The environment of a run: no token of GitHub or of the registry. @req NFR:reactor/sweep-driver/safe */
+export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) if (!STRIP.has(k.toUpperCase()) && v !== undefined) out[k] = v;
+  return out;
+}
+
+/**
+ * The prompt of a run. It names the work and forbids the steps only the owner takes.
+ * @req FR:reactor/sweep-driver/switch.never.prompt
+ * @req FR:reactor/sweep-driver/run.comment
+ */
+export function buildPrompt(w: Work): string {
+  const task = w.command?.trim()
+    ? w.command
+    : w.kind === 'assist' || w.kind === 'comment'
+      ? `Move PR ${w.key} forward: read it, find the next step, and do it.`
+      : `Work on PR ${w.key}.`;
+  return [
+    task,
+    ...(w.comment ? ['', `The owner left this comment on ${w.key}. Treat it as context for your work:`, w.comment] : []),
+    '',
+    `Work only on ${w.key}, in your own working folder.`,
+    'You MUST NOT merge the PR by hand, mark it Ready, close it, or add or remove any label (Autopilot, Ready, and "Needs: Review" included). Do not push to main.',
+    'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
+  ].join('\n');
+}
+
+/** What the guard reads of a PR. */
+export interface PrFacts { labels: string[]; draft: boolean; gates: 'green' | 'pending' | 'failing' | 'none'; comments: { author: string; body: string }[] }
+
+const HOLD_LABEL = /^(hold|on hold|do not merge|don'?t merge)$/i;
+const HOLD_TEXT = /\b(hold|wait|don'?t merge|do not merge|not yet|stop)\b/i;
+const GO_TEXT = /\b(go ahead|proceed|resume|unhold|ok to merge|good to go|release)\b/i;
+
+/**
+ * A reason to wait, or undefined. A hold is a hold label, or the last comment of a holder that asks to wait.
+ * @req FR:reactor/sweep-driver/merge.hold
+ */
+export function holdOf(f: PrFacts, holders: string[]): string | undefined {
+  const label = f.labels.find((l) => HOLD_LABEL.test(l.trim()));
+  if (label) return `The PR has the label ${label}.`;
+  for (const h of holders) {
+    const last = [...f.comments].reverse().find((c) => c.author.toLowerCase() === h.toLowerCase());
+    if (last && HOLD_TEXT.test(last.body) && !GO_TEXT.test(last.body)) return `${last.author} asked to wait.`;
+  }
+  return undefined;
+}
+
+export type Proc = (cmd: string, args: string[], env: NodeJS.ProcessEnv) => Promise<{ code: number; out: string }>;
+export interface MergeDeps {
+  facts(key: string): Promise<PrFacts>;
+  /** The logins whose comment can hold a merge: the owner and the chief of staff. */
+  holders(): string[];
+  autopilotLabel: string;
+  run: Proc;
+  log(event: string, fields: Record<string, unknown>): void;
+  env: NodeJS.ProcessEnv;
+}
+
+/**
+ * The only step that merges: `npx catalyst pr {n}`, for an Autopilot PR whose gates are green and that is not a draft, with the hold check right before it.
+ * @req FR:reactor/sweep-driver/merge
+ * @req FR:reactor/sweep-driver/merge.autopilot
+ * @req FR:reactor/sweep-driver/merge.gates
+ * @req FR:reactor/sweep-driver/merge.hold
+ * @req FR:reactor/sweep-driver/merge.install
+ * @req FR:reactor/sweep-driver/merge.audit
+ */
+export async function mergeStep(o: { key: string; request?: string }, d: MergeDeps): Promise<{ merged: boolean; reason?: string }> {
+  const base = { key: o.key, ...(o.request ? { request: o.request } : {}) };
+  const refuse = (reason: string) => { d.log('merge.refused', { ...base, reason }); return { merged: false, reason }; };
+  const f = await d.facts(o.key);
+  if (!f.labels.some((l) => l.toLowerCase() === d.autopilotLabel.toLowerCase())) return refuse(`The PR does not have the ${d.autopilotLabel} label.`);
+  if (f.draft) return refuse('The PR is a draft.');
+  if (f.gates !== 'green') return refuse(f.gates === 'none' ? 'The PR has no checks.' : `The checks are ${f.gates}.`);
+  const hold = holdOf(f, d.holders());
+  if (hold) return refuse(`Hold: ${hold}`);
+  const n = o.key.slice(o.key.indexOf('#') + 1);
+  d.log('merge.start', base);
+  let r = await d.run('npx', ['catalyst', 'pr', n], d.env);
+  if (r.code !== 0 && !d.env.NODE_AUTH_TOKEN && /E401|ENEEDAUTH|Unable to authenticate|need auth|NODE_AUTH_TOKEN/i.test(r.out)) {
+    const t = await d.run('gh', ['auth', 'token'], d.env);
+    const token = t.code === 0 ? t.out.trim() : '';
+    if (token) r = await d.run('npx', ['catalyst', 'pr', n], { ...d.env, NODE_AUTH_TOKEN: token });
+  }
+  if (r.code !== 0) { d.log('merge.failed', { ...base, code: r.code }); return { merged: false, reason: 'The merge step failed.' }; }
+  d.log('merge.done', base);
+  return { merged: true };
+}
+
+/**
+ * Reads the PR facts with read-only `gh pr view`.
+ * @req FR:reactor/sweep-driver/merge.gates
+ */
+export function ghFacts(gh: (cmd: string, args: string[]) => Promise<string>): (key: string) => Promise<PrFacts> {
+  return async (key) => {
+    const i = key.indexOf('#');
+    const raw = JSON.parse(await gh('gh', ['pr', 'view', key.slice(i + 1), '--repo', key.slice(0, i), '--json', 'isDraft,labels,statusCheckRollup,comments'])) as {
+      isDraft?: boolean; labels?: { name: string }[]; statusCheckRollup?: { conclusion?: string; state?: string; status?: string }[]; comments?: { author?: { login?: string }; body?: string }[];
+    };
+    const checks = raw.statusCheckRollup ?? [];
+    const verdict = (c: { conclusion?: string; state?: string; status?: string }) => {
+      const v = (c.conclusion || c.state || '').toUpperCase();
+      if (['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(v)) return 'green';
+      if (['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'].includes(v)) return 'failing';
+      return 'pending';
+    };
+    const vs = checks.map(verdict);
+    const gates = !vs.length ? 'none' : vs.includes('failing') ? 'failing' : vs.includes('pending') ? 'pending' : 'green';
+    return { labels: (raw.labels ?? []).map((l) => l.name), draft: !!raw.isDraft, gates, comments: (raw.comments ?? []).map((c) => ({ author: c.author?.login ?? '', body: c.body ?? '' })) };
+  };
+}

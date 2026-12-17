@@ -28,6 +28,7 @@ Project Maintainer needs to install Reactor like any desktop app so that they ne
 - **FR:install.signed** (P1): Installer MUST be signed for its platform
 - **FR:install.start** (P1): Installed app MUST start from the platform's usual launcher
 - **FR:install.update** (P2): App MUST offer to update itself when a newer version exists
+  - **FR:install.update.check** (P2): Host MUST read the latest release of the Catalyst repository on GitHub and tell the page when it is newer than the running version, so Settings can say so; the shell's own updater offers the download and the restart
 - **FR:install.standalone** (P1): Installed app MUST run with no checkout, package manager, or Node install on the computer
 
 ### FR:host: Host Reactor in a window
@@ -76,6 +77,18 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
     - Fluent UI sets inline styles on its controls.
   - **FR:host.csp.scripts** (P2): Policy MUST NOT allow inline scripts or `eval`
   - **FR:host.csp.other** (P2): Policy MUST NOT allow any other source
+
+- **FR:host.catalyst** (P2): Host MUST answer, for each repo the board reads, whether it is a Catalyst repo (it has `.xe/config/catalyst.json`) and the Catalyst version it has installed, and the current Catalyst version of Reactor, over `GET /api/catalyst`
+  - **FR:host.catalyst.version** (P2): Host MUST read the installed version from the `@xerilium/catalyst` entry of the repo's `package-lock.json`, else `pnpm-lock.yaml`, else the lower bound of its `package.json` range, through the GitHub contents API, and answer none when no file names it
+  - **FR:host.catalyst.cache** (P3): Host MUST keep each repo's answer for 10 minutes and read at most 4 repos at once
+  - **FR:host.catalyst.private** (P1): Host MUST read only; no token or file body leaves the host
+- **FR:host.manager** (P2): Host MUST report the Sweep Manager over `GET /api/manager` and start it over `POST /api/manager/start`
+  - **FR:host.manager.discover** (P2): Host MUST find a manager as a Claude Code session whose name says Sweep Manager, `running` when it changed in the last 2 minutes and `idle` when it changed in the last 24 hours, and keep the answer 30 seconds; a pinned session id wins; no hardcoded path
+  - **FR:host.manager.folder** (P2): Host MUST default the working folder to `.xe/reactor/sweep-manager` in the user's home folder, let the setting `queue.agent.manager.repo` change it, and create the folder only when the owner starts the manager
+  - **FR:host.manager.start** (P1): Host MUST start the manager only on a start request the owner confirmed in the page, through the agent runner, and pin the new session id in `queue.agent.manager.session`
+    - The runner is the only code that starts a process, and a test replaces it
+  - **FR:host.manager.template** (P3): Host MUST write the manager agent definition from bundled data into the folder on the first start, and keep a file that is already there
+  - **FR:host.manager.workers** (P3): Host MUST keep `queue.agent.maxWorkers` as the most workers at once, 3 by default
 
 ### FR:native: Feel like a native app
 

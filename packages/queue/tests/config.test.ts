@@ -6,7 +6,7 @@ import { collectionOf } from '../src/rules';
 import { buildQueue } from '../src/queue';
 import { ctx, pr } from './helpers';
 
-const file = join(import.meta.dirname, '..', '..', '..', '.xe', 'config', 'reactor.json');
+const file = join(import.meta.dirname, 'fixtures', 'board.reactor.json');
 const policy = loadPolicy(file, { readFile: (p) => readFileSync(p, 'utf8') });
 /** Repo, collection, and emoji of every repo the PR board shows. */
 const BOARD: [string, string, string][] = [
@@ -18,7 +18,7 @@ const BOARD: [string, string, string][] = [
   ['TheFlantastic4/music', 'F4', '🎧'], ['flanakin/todo', 'Other', '🗒️'], ['microsoft/finops-toolkit', 'Other', '🧰'],
 ];
 
-describe('shipped reactor.json', () => {
+describe('a board config (fixture)', () => {
   // @req FR:reactor/queue/policy.projects
   it('groups every board repo in the board collection', () => {
     for (const [repo, collection] of BOARD) expect(collectionOf(repo, policy), repo).toBe(collection);

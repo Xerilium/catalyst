@@ -18,6 +18,27 @@ describe('httpHost', () => {
     await httpHost().act({ type: 'refresh' });
     expect(f).toHaveBeenCalledWith('/api/refresh', { method: 'POST' });
   });
+  // @req FR:reactor/board-page/state.refresh.result
+  it('gives the page what the host did for a refresh', async () => {
+    const body = { state: 'updated', readAt: '2026-12-17T10:00:00Z', added: 2, changed: 3, removed: 0 };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => body })));
+    expect(await httpHost().act({ type: 'refresh' })).toEqual(body);
+  });
+  // @req FR:reactor/board-page/state.refresh.error
+  it('rejects a failed refresh with the host message and the reset time', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 502, json: async () => ({ message: 'GitHub rate limit reached.', resetAt: '2026-12-17T10:00:00Z' }) })));
+    await expect(httpHost().act({ type: 'refresh' })).rejects.toMatchObject({ message: 'GitHub rate limit reached.', resetAt: '2026-12-17T10:00:00Z' });
+  });
+  // @req FR:reactor/board-page/settings.log
+  it('asks the host to open and to reveal the log', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 204, json: async () => ({}) }));
+    vi.stubGlobal('fetch', f);
+    const h = httpHost();
+    await h.openLog!();
+    await h.revealLog!();
+    expect(f).toHaveBeenCalledWith('/api/log/open', { method: 'POST' });
+    expect(f).toHaveBeenCalledWith('/api/log/reveal', { method: 'POST' });
+  });
   // @req FR:reactor/queue-feed/fresh.@http.status
   it('reads the read status from /api/status', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ ownOnly: true }) })));

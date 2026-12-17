@@ -1,0 +1,169 @@
+/**
+ * The view model of the capacity gauge, the popover, and Monitoring: the binding metric, the tone, the tip, and the limit settings. Pure.
+ */
+import { t } from './strings';
+
+export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
+export interface Meter { kind: MeterKind; used: number; limit: number }
+/** @req FR:reactor/sweep-driver/$driver-view */
+export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; reason?: string; capacity: { meters: Meter[]; binding: MeterKind } }
+/** @req FR:reactor/sweep-driver/$run */
+export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number }
+/** The look of the ring: `ok`, `warn`, and `limit` follow the pressure. */
+export type Tone = 'off' | 'ok' | 'warn' | 'limit' | 'paused' | 'held';
+
+/** Used over limit, from 0 to 1. A limit of 0 is full once anything uses it. */
+export const ratio = (m: Meter): number => (m.limit > 0 ? Math.min(1, Math.max(0, m.used / m.limit)) : m.used > 0 ? 1 : 0);
+
+/** The meter of one kind. */
+export const meterOf = (v: DriverView, kind: MeterKind): Meter | undefined => v.capacity.meters.find((m) => m.kind === kind);
+
+/**
+ * The binding metric: the one the host names, else the highest used over limit.
+ * @req FR:reactor/sweep-driver/gauge.ring
+ */
+export function binding(v: DriverView): Meter | undefined {
+  const named = meterOf(v, v.capacity.binding);
+  if (named) return named;
+  return [...v.capacity.meters].sort((a, b) => ratio(b) - ratio(a))[0];
+}
+
+/**
+ * The tone: off, paused, held, or the pressure of the binding metric (ok under 70%, warn from 70%, limit at 100%).
+ * @req FR:reactor/sweep-driver/gauge.ring.tone
+ * @req FR:reactor/sweep-driver/gauge.ring.state
+ */
+export function toneOf(v: DriverView): Tone {
+  if (v.state === 'off' || !v.enabled) return 'off';
+  if (v.state === 'paused') return 'paused';
+  if (v.state === 'held') return 'held';
+  const m = binding(v);
+  const r = m ? ratio(m) : 0;
+  return r >= 1 ? 'limit' : r >= 0.7 ? 'warn' : 'ok';
+}
+
+/** The fill of the ring, from 0 to 1. */
+export const fillOf = (v: DriverView): number => { const m = binding(v); return m ? ratio(m) : 0; };
+
+const pct = (n: number) => Math.round(n);
+
+/** One metric as words: `Sessions: 2 of 3`, `CPU 41%`. */
+export function meterTip(m: Meter): string {
+  switch (m.kind) {
+    case 'sessions': return t('capSessionsTip', { used: m.used, limit: m.limit });
+    case 'servers': return t('capServersTip', { used: m.used, limit: m.limit });
+    case 'cpu': return t('capCpuTip', { used: pct(m.used) });
+    case 'mem': return t('capMemTip', { used: pct(m.used) });
+  }
+}
+
+/** Why the governor holds: the host's reason, else the CPU or memory meter over its limit. */
+export function heldReason(v: DriverView): string {
+  if (v.reason) return v.reason;
+  const over = v.capacity.meters.filter((m) => (m.kind === 'cpu' || m.kind === 'mem') && m.used > m.limit)[0];
+  return over ? t('capOver', { name: t(over.kind === 'cpu' ? 'capCpuName' : 'capMemName'), used: pct(over.used), limit: pct(over.limit) }) : '';
+}
+
+/**
+ * The tip: the binding metric and the CPU, such as `Sessions: 2 of 3 · CPU 41%`; the state when it is not running.
+ * @req FR:reactor/sweep-driver/gauge.tip
+ */
+export function tipOf(v: DriverView): string {
+  switch (toneOf(v)) {
+    case 'off': return t('capOff');
+    case 'paused': return t('capPausedUser');
+    case 'held': return t('capPausedGov', { reason: heldReason(v) });
+    default: {
+      const b = binding(v);
+      const cpu = meterOf(v, 'cpu');
+      return [b ? meterTip(b) : '', cpu && b?.kind !== 'cpu' ? meterTip(cpu) : ''].filter(Boolean).join(' · ');
+    }
+  }
+}
+
+/** The word of the state, for the popover and the label. */
+export const stateWord = (v: DriverView): string => (toneOf(v) === 'off' ? t('capOffWord') : v.state === 'running' ? t('capRunning') : t('capPausedWord'));
+
+/** The label of the ring button: the tip, then the state when the tip does not say it. @req FR:reactor/sweep-driver/gauge.ring.glyph */
+export const labelOf = (v: DriverView): string => (v.state === 'running' && v.enabled ? t('capState', { tip: tipOf(v), state: t('capRunning') }) : tipOf(v));
+
+/** The short text beside the ring in a wide rail: `Capacity 2/3`. */
+export function railText(v: DriverView): string {
+  const b = binding(v);
+  const word = t('capLabel');
+  if (!b || toneOf(v) === 'off') return word;
+  return `${word} ${b.kind === 'cpu' || b.kind === 'mem' ? `${pct(b.used)}%` : `${b.used}/${b.limit}`}`;
+}
+
+/** The two lines of the popover meters. */
+export function meterLines(v: DriverView): [string, string] {
+  const get = (k: MeterKind) => meterOf(v, k);
+  const pair = (m?: Meter) => (m ? `${m.used}/${m.limit}` : '0/0');
+  return [t('capMeters', { sessions: pair(get('sessions')), servers: pair(get('servers')) }), t('capLoad', { cpu: pct(get('cpu')?.used ?? 0), mem: pct(get('mem')?.used ?? 0) })];
+}
+
+/** A run is active while it starts or runs. */
+export const isActive = (r: Run): boolean => r.status === 'starting' || r.status === 'running';
+
+/** `repo#12` from `owner/repo#12`. */
+export const shortKey = (key: string): string => key.replace(/^[^/]*\//, '');
+
+/** The first characters of a run id. */
+export const shortId = (id: string): string => id.slice(0, 6);
+
+/** `340 MB`, or `1.2 GB`; a dash when unknown. */
+export const memText = (mb?: number): string => (mb === undefined ? '–' : mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
+export const cpuText = (cpu?: number): string => (cpu === undefined ? '–' : `${pct(cpu)}%`);
+
+/** The history of one meter, newest last, kept for the sparkline. */
+export type History = Record<MeterKind, number[]>;
+export const HISTORY_MAX = 60;
+export const emptyHistory = (): History => ({ sessions: [], servers: [], cpu: [], mem: [] });
+/**
+ * Adds one poll to the history, as used over limit, and keeps the last 60.
+ * @req FR:reactor/sweep-driver/monitor.meters
+ */
+export function pushHistory(h: History, v: DriverView): History {
+  const next = { ...h };
+  for (const m of v.capacity.meters) next[m.kind] = [...(h[m.kind] ?? []), m.limit > 0 ? m.used / m.limit : 0].slice(-HISTORY_MAX);
+  return next;
+}
+
+/** The points of a sparkline in a `w` by `h` box, as a polyline `points` value, with values from 0 to 1. */
+export function sparkPoints(values: number[], w: number, h: number): string {
+  if (values.length === 0) return '';
+  const step = values.length > 1 ? w / (values.length - 1) : 0;
+  return values.map((x, i) => `${Math.round(i * step * 10) / 10},${Math.round((h - Math.min(1, Math.max(0, x)) * h) * 10) / 10}`).join(' ');
+}
+
+/** The limit settings, with the defaults of the host. @req FR:reactor/sweep-driver/governor.config */
+export interface Limits { sessions: number; servers: number; cpu: [number, number]; mem: [number, number] }
+const pair = (raw: string | undefined, def: [number, number]): [number, number] => {
+  const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(raw ?? '');
+  return m ? [Number(m[1]), Number(m[2])] : def;
+};
+export function limitsOf(values: Record<string, string>): Limits {
+  const whole = (raw: string | undefined, def: number) => (raw !== undefined && /^\d+$/.test(raw.trim()) ? Number(raw) : def);
+  const sessions = whole(values['queue.agent.maxSessions'], whole(values['queue.agent.maxWorkers'], 3));
+  return { sessions, servers: whole(values['queue.agent.maxServers'], 2), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]) };
+}
+
+/** The switch, from the policy: a missing key is off. @req FR:reactor/sweep-driver/switch.config.default */
+export const autoOn = (values: Record<string, string>): boolean => values['queue.agent.auto']?.trim().toLowerCase() === 'true';
+
+/**
+ * A whole number in its range, else undefined.
+ * @req FR:reactor/sweep-driver/settings.card.range
+ */
+export function wholeIn(text: string, min: number, max: number): number | undefined {
+  const s = text.trim();
+  if (!/^\d+$/.test(s)) return undefined;
+  const n = Number(s);
+  return n >= min && n <= max ? n : undefined;
+}
+
+/** The `high/low` text after a new high mark: the low mark stays when it is under the high mark, else it drops 20 points (at least 1). */
+export function withHigh(current: [number, number], high: number): string {
+  const low = current[1] < high ? current[1] : Math.max(1, high - 20);
+  return `${high}/${low}`;
+}

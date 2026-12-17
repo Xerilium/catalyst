@@ -14,6 +14,8 @@ import { CheatSheet, keyAction } from './keys';
 import { detectPlatform, type Platform } from './platform';
 import { Rail, needsCount, scopeName, collectionTiles, useRail } from './rail';
 import { SettingsView } from './SettingsPage';
+import { MonitoringView } from './MonitoringView';
+import { useDriver } from './driver';
 import { STALE_MS, TopBar } from './topbar';
 import { BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
@@ -190,7 +192,18 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const rail = useRail();
   const [settingsOpen, setSettingsOpen] = useState(() => location.hash.replace(/^#\/?/, '').startsWith('settings'));
   const [settingsSearch, setSettingsSearch] = useState('');
+  // Monitoring is a view in this window too, beside Settings: @req FR:reactor/sweep-driver/monitor.page
+  const [monitoringOpen, setMonitoringOpen] = useState(() => location.hash.replace(/^#\/?/, '').startsWith('monitoring'));
+  const driver = useDriver(host, now);
   const [refreshing, setRefreshing] = useState(false);
+  /** What the last refresh did or why it failed; a result fades, an error stays until the next refresh. @req FR:reactor/board-page/state.refresh.result */
+  const [note, setNote] = useState<{ text: string; error: boolean } | undefined>();
+  /** When the host last read GitHub, which a read that changed nothing moves and the list alone does not. */
+  const [readAt, setReadAt] = useState<number | undefined>();
+  /** The last refresh of this session, kept for the status flyout after its note fades. @req FR:reactor/board-page/state.refresh.panel */
+  const [last, setLast] = useState<{ at: number; text: string; error: boolean } | undefined>();
+  useEffect(() => { if (note) setLast({ at: now(), text: note.text, error: note.error }); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!note || note.error) return; const id = setTimeout(() => setNote(undefined), 8000); return () => clearTimeout(id); }, [note]);
   const [icons, setIcons] = useState<Record<string, string>>({});
   // The platform on the root, so the styles pick the band height, the focus ring, and the scrollbars. @req FR:reactor/app/native.titlebar.inset
   useEffect(() => { document.documentElement.dataset.platform = platform; document.documentElement.dataset.shell = host.pane ? 'native' : 'web'; }, [platform, host]);
@@ -207,8 +220,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Settings is a view in this window, in place of the board and the pane: @req FR:reactor/board-page/settings.@view
   // @req FR:reactor/board-page/settings.@page.open
   // @req FR:reactor/board-page/keys.scope
-  const openSettings = host.policy ? () => { setSettingsOpen(true); try { history.replaceState(null, '', '#/settings'); } catch { /* no history */ } } : undefined;
+  const openSettings = host.policy ? () => { setMonitoringOpen(false); setSettingsOpen(true); try { history.replaceState(null, '', '#/settings'); } catch { /* no history */ } } : undefined;
   const closeSettings = () => { setSettingsOpen(false); setSettingsSearch(''); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
+
+  const openMonitoring = driver ? () => { setSettingsOpen(false); setMonitoringOpen(true); try { history.replaceState(null, '', '#/monitoring'); } catch { /* no history */ } } : undefined;
+  const closeMonitoring = () => { setMonitoringOpen(false); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
   const list = state.phase === 'ready' ? state.list : null;
   setRepoNames(list?.names);
@@ -287,7 +303,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const groups = groupRows(shown, needsMe);
   const layout = ps.layout ?? 'layered';
   const nextRow = groups[0]?.rows[0];
-  const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings });
+  const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings });
 
   /** A plain click loads the PR; the page keeps the number so a later update shows. @req FR:reactor/board-page/read.viewed.keep */
   const open: Open = (url, o) => {
@@ -413,13 +429,36 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return () => document.removeEventListener('focusin', seen);
   }, []);
 
+  /**
+   * Asks the host to read, then says what happened: new, updated, and gone rows; a read too soon after the last; a rate limit; or the failure.
+   * @req FR:reactor/board-page/state.refresh.result
+   * @req FR:reactor/board-page/state.refresh.error
+   */
+  const refresh = async () => {
+    setRefreshing(true); setNote(undefined);
+    const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    try {
+      const r = await host.act({ type: 'refresh' });
+      if (!r) return;
+      if (r.state === 'limited') { setNote({ text: t('refreshLimited', { time: clock(r.limitedUntil ?? r.readAt) }), error: true }); return; }
+      setReadAt(Date.parse(r.readAt));
+      const age = r.state === 'capped' ? now() - Date.parse(r.readAt) : 0;
+      if (r.state === 'capped' || r.state === 'current') { setNote({ text: t('refreshCurrent', { age: age < 3000 ? S.ageNow : ageText(age) }), error: false }); return; }
+      const parts = [r.added && t('refreshNew', { n: r.added }), r.changed && t('refreshChanged', { n: r.changed }), r.removed && t('refreshGone', { n: r.removed })].filter(Boolean).join(', ');
+      setNote({ text: parts ? t('refreshChanges', { time: clock(r.readAt), changes: parts }) : t('refreshUpdated', { time: clock(r.readAt) }), error: false });
+    } catch (e) {
+      const reset = (e as { resetAt?: unknown }).resetAt;
+      setNote({ text: typeof reset === 'string' ? t('refreshLimited', { time: clock(reset) }) : t('refreshFailed', { message: e instanceof Error ? e.message : String(e) }), error: true });
+    } finally { setRefreshing(false); }
+  };
+
   // The menu commands of the shell, and Cmd+, or Ctrl+, for Settings: @req FR:reactor/board-page/keys.settings
   const cmd = useRef<(c: string) => void>(undefined);
   cmd.current = (c) => {
     if (c === 'settings') { if (settingsOpen) closeSettings(); else openSettings?.(); }
     else if (c === 'scope') document.querySelector<HTMLElement>('.rx-rail [data-tile]')?.focus();
     else if (c === 'shortcuts') setHelpOpen(true);
-    else if (c === 'refresh') void host.act({ type: 'refresh' });
+    else if (c === 'refresh') void refresh();
     else if (c === 'nav') rail.toggle();
     else if (c === 'nav-size') rail.resize();
   };
@@ -501,8 +540,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   const shownCount = groups.reduce((n, g) => n + g.rows.length, 0);
   const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); };
-  const refresh = async () => { setRefreshing(true); try { await host.act({ type: 'refresh' }); } finally { setRefreshing(false); } };
-  const ageMs = list ? now() - Date.parse(list.at) : 0;
+  const ageMs = list ? now() - Math.max(Date.parse(list.at), readAt ?? 0) : 0;
+  const refreshPanel = { lines: last ? [t('refreshLast', { time: new Date(last.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
   const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const tiles = list ? collectionTiles(rowsNow, sel, list.collections, list.firstRepos, icons) : [];
   const filtered = needsMe || sel.repos.length > 0 || sel.milestones.length > 0;
@@ -516,15 +555,15 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><div className="rx-bd">{body}</div></BoardColumn.Provider>
     </div>,
-    setColumn, top, settingsOpen ? <SettingsView host={host} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : undefined, side,
+    setColumn, top, settingsOpen ? <SettingsView host={host} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} onDone={closeMonitoring} /> : undefined, side,
   );
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
     <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
       filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : setSearch} searchRef={searchRef}
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
-      menu={openMenu} back={settingsOpen ? closeSettings : undefined}
+      menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined}
       rail={list && list.rows.length > 0 ? { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits } : undefined}
-      refresh={list ? { onClick: () => void refresh(), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined } : undefined}
+      refresh={list ? { onClick: () => void refresh(), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} {...extra} />
   );
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar());
@@ -532,7 +571,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
-  const side = railOn ? <Rail disabled={settingsOpen} settingsOn={settingsOpen} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <Rail disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
@@ -561,7 +600,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <Banners banners={banners} open={open} />
       <div className="rx-toast2" role={mark?.error ? 'alert' : 'status'}>{mark && <span className="rx-markin" data-error={mark.error || undefined}>{mark.text} {mark.undo && <Button size="small" appearance="transparent" onClick={undo}>{S.undo}</Button>}</span>}</div>
-      {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void host.act({ type: 'refresh' })} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
+      {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups">
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSearch={setSearch} onClear={clearAll} />}

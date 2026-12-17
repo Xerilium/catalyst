@@ -38,6 +38,8 @@
     "./read": "./src/read.ts",
     "./write": "./src/write.ts",
     "./github": "./src/github.ts",
-    "./render": "./src/render.ts"
+    "./render": "./src/render.ts",
+    "./commands": "./src/commands.ts",
+    "./versions": "./src/versions.ts"
   }
 }

@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { cpuPercent, createSampler, DEFAULT_SERVER_PATTERN, parsePs, parseWin, treeStats, type CpuTimes } from '../src/host/driver/sampler';
+
+const times = (idle: number, busy: number): CpuTimes => [{ idle, total: idle + busy }];
+const PS = `
+    1     0   0.0   1200 /sbin/launchd
+  100     1   1.5  51200 /usr/local/bin/claude -p
+  101   100  20.0 204800 node /x/vite/bin/vite.js --port 5173
+  102   100   3.0  10240 git status
+  103   101   5.5  20480 /bin/esbuild --service
+  200     1  99.0 999999 /other/thing
+garbage line
+`;
+const WIN = JSON.stringify([
+  { ProcessId: 10, ParentProcessId: 1, WorkingSetSize: 104857600, CommandLine: 'claude.exe -p' },
+  { ProcessId: 11, ParentProcessId: 10, WorkingSetSize: 52428800, CommandLine: 'node vite.js' },
+  { ProcessId: 12, ParentProcessId: 10, WorkingSetSize: 1048576, CommandLine: null },
+]);
+
+describe('machine sample', () => {
+  // @req FR:reactor/sweep-driver/governor.sample.cpu
+  it('computes CPU from the change in times', () => {
+    expect(cpuPercent(times(100, 100), times(150, 250))).toBe(75);
+    expect(cpuPercent(times(100, 100), times(100, 100))).toBe(0);
+    expect(cpuPercent([{ idle: 0, total: 0 }], [{ idle: 10, total: 20 }, { idle: 0, total: 0 }])).toBe(50);
+  });
+  // @req FR:reactor/sweep-driver/governor.sample
+  // @req FR:reactor/sweep-driver/governor.sample.mem
+  // @req FR:reactor/sweep-driver/governor.sample.cpu
+  it('reads node:os for CPU and memory', async () => {
+    let n = 0;
+    const s = createSampler({ os: { cpus: () => (n++ === 0 ? [{ times: { user: 50, nice: 0, sys: 0, idle: 50, irq: 0 } }] : [{ times: { user: 150, nice: 0, sys: 0, idle: 100, irq: 0 } }]), freemem: () => 300, totalmem: () => 1000 }, exec: async () => '', platform: 'darwin' });
+    expect((await s.machine()).cpu).toBe(50);
+    const m = await s.machine();
+    expect(m).toEqual({ cpu: 66.7, mem: 70 });
+  });
+});
+
+describe('process tree', () => {
+  // @req FR:reactor/sweep-driver/governor.tree.mac
+  it('parses one ps listing', () => {
+    const rows = parsePs(PS);
+    expect(rows).toHaveLength(6);
+    expect(rows.find((r) => r.pid === 101)).toEqual({ pid: 101, ppid: 100, cpu: 20, memMB: 200, cmd: 'node /x/vite/bin/vite.js --port 5173' });
+  });
+  // @req FR:reactor/sweep-driver/governor.tree
+  // @req FR:reactor/sweep-driver/governor.tree.server
+  it('sums the tree under a pid and counts servers by pattern', () => {
+    const t = treeStats(parsePs(PS), 100, DEFAULT_SERVER_PATTERN);
+    expect(t).toEqual({ cpu: 30, memMB: 280, servers: 1 });
+    expect(treeStats(parsePs(PS), 100, /esbuild|vite/)?.servers).toBe(2);
+    expect(treeStats(parsePs(PS), 9999, DEFAULT_SERVER_PATTERN)).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/governor.tree.windows
+  // @req FR:reactor/sweep-driver/governor.tree.windows.mem
+  it('parses the Windows CIM answer with memory only', () => {
+    const rows = parseWin(WIN);
+    expect(rows).toHaveLength(3);
+    expect(treeStats(rows, 10, DEFAULT_SERVER_PATTERN)).toEqual({ memMB: 151, servers: 1 });
+    expect(parseWin(JSON.stringify(JSON.parse(WIN)[0]))).toHaveLength(1);
+    expect(parseWin('not json')).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/governor.tree.mac
+  // @req FR:reactor/sweep-driver/governor.tree.windows
+  it('picks the command by platform', async () => {
+    const calls: [string, string[]][] = [];
+    const mk = (platform: NodeJS.Platform, out: string) => createSampler({ os: { cpus: () => [], freemem: () => 1, totalmem: () => 2 }, exec: async (c, a) => { calls.push([c, a]); return out; }, platform });
+    const mac = await mk('darwin', PS).tree([100], DEFAULT_SERVER_PATTERN);
+    expect(calls[0]![0]).toBe('ps');
+    expect(calls[0]![1].join(' ')).toContain('pid=,ppid=,pcpu=,rss=');
+    expect(mac.get(100)).toEqual({ cpu: 30, memMB: 280, servers: 1 });
+    const win = await mk('win32', WIN).tree([10], DEFAULT_SERVER_PATTERN);
+    expect(calls[1]![0]).toMatch(/powershell/i);
+    expect(calls[1]![1].join(' ')).toContain('Get-CimInstance Win32_Process');
+    expect(win.get(10)).toEqual({ memMB: 151, servers: 1 });
+  });
+  // @req FR:reactor/sweep-driver/governor.tree.fail
+  it('answers no figures when the tree is unreadable', async () => {
+    const s = createSampler({ os: { cpus: () => [], freemem: () => 1, totalmem: () => 2 }, exec: async () => { throw new Error('no ps'); }, platform: 'linux' });
+    expect((await s.tree([1], DEFAULT_SERVER_PATTERN)).size).toBe(0);
+  });
+});

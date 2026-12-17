@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from '../src/github';
+import { FALLBACK, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands } from '../src/commands';
 import { GitHubWriter, WriteError, commandFor, labelNames, repoClassOf } from '../src/write';
 
 /** A fake GitHub: no request leaves the process. Records each one. */
@@ -29,18 +30,37 @@ describe('label names', () => {
 
 describe('repo class and commands', () => {
   // @req FR:reactor/actions/dispatch.command.catalyst
-  // @req FR:reactor/actions/dispatch.command.other
-  it('defaults a command by the class of the repo', () => {
-    expect(commandFor('review', 'catalyst', 'o/r', 5, {})).toBe('/catalyst:pr-review 5');
-    expect(commandFor('sweep', 'catalyst', 'o/r', 5, {})).toBe('/catalyst:pr-sweep 5');
-    expect(commandFor('review', 'other', 'o/r', 5, {})).toBe('/pr-review 5');
-    expect(commandFor('sweep', 'other', 'o/r', 5, {})).toBe('/pr-update 5; /pr-review 5');
-  });
-  // @req FR:reactor/actions/dispatch.command.setting
-  it('takes the setting of the class and kind, with the PR and repo filled in', () => {
-    const v = { 'queue.cmd.review.other': '/my-review {repo}#{pr}', 'queue.cmd.sweep.catalyst': '  ' };
-    expect(commandFor('review', 'other', 'o/r', 5, v)).toBe('/my-review o/r#5');
+  // @req FR:reactor/actions/dispatch.command.catalyst.fixed
+  it('keeps the commands of a Catalyst repo fixed', () => {
+    const v = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'o/r': { review: '/mine', sweep: '/mine' } }) };
+    expect(commandFor('review', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-review 5');
     expect(commandFor('sweep', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-sweep 5');
+  });
+  // @req FR:reactor/actions/dispatch.command.repo
+  it('takes the commands of the repo, with the PR and repo filled in', () => {
+    const v = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'O/R': { review: '/my-review {repo}#{pr}', sweep: '/my-sweep {pr}' } }) };
+    expect(commandFor('review', 'other', 'o/r', 5, v)).toBe('/my-review o/r#5');
+    expect(commandFor('sweep', 'other', 'o/r', 5, v, true)).toBe('/my-sweep 5');
+    expect(commandFor('review', 'other', 'o/other', 5, v)).toContain('/pr-review 5 autonomous');
+  });
+  // @req FR:reactor/actions/dispatch.command.sweep
+  it('sweeps with Update on an authored PR and Review on any other when the repo has no Sweep', () => {
+    const v = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'o/r': { update: '/my-update {pr}' } }) };
+    expect(commandFor('sweep', 'other', 'o/r', 5, v, true)).toBe('/my-update 5');
+    expect(commandFor('sweep', 'other', 'o/r', 5, v, false)).toContain('/pr-review 5 autonomous, escalate anything that changes UX/API or product quality');
+  });
+  // @req FR:reactor/actions/dispatch.command.fallback
+  it('falls back to the bundled guidance, word for word, for the repo', () => {
+    expect(commandFor('review', 'other', 'o/r', 5, {})).toBe('/pr-review 5 autonomous, escalate anything that changes UX/API or product quality');
+    expect(commandFor('sweep', 'other', 'o/r', 5, {}, true)).toBe("/pr-update 5 autonomous, validate feedback, don't guess; research-analyze-act unbiased in best interest of o/r users; escalate anything that changes UX/API or risks negative impact to product quality for human review");
+    expect(fallbackCommand('update')).toContain('{repo} users');
+    expect(FALLBACK.source).toContain('sweep-ftk.md');
+  });
+  it('reads bad command text as no commands', () => {
+    expect(parseRepoCommands('not json')).toEqual({});
+    expect(parseRepoCommands('[]')).toEqual({});
+    expect(stringifyRepoCommands({ 'o/r': { sweep: ' ' } })).toBe('');
+    expect(parseRepoCommands(stringifyRepoCommands({ 'O/R': { update: ' /u ' } }))).toEqual({ 'o/r': { update: '/u' } });
   });
   it('is Catalyst when the repo has a Catalyst config', () => {
     expect(repoClassOf({ catalyst: true, labels: {} })).toBe('catalyst');
@@ -50,6 +70,16 @@ describe('repo class and commands', () => {
 
 describe('GitHubWriter', () => {
   const make = (routes: Parameters<typeof fake>[0], audit: unknown[] = []) => { const x = fake(routes); return { ...x, w: new GitHubWriter('tok', x.f, { audit: (e) => audit.push(e) }), audit }; };
+
+  // @req FR:reactor/actions/dispatch.command.sweep
+  it('says whether the owner authored the PR, with reads only, and false when a read fails', async () => {
+    const yes = make({ 'GET /repos/o/r/pulls/5': { json: { user: { login: 'Me' } } }, 'GET /user': { json: { login: 'me' } } });
+    expect(await yes.w.authored('o/r', 5)).toBe(true);
+    expect(yes.calls.every((c) => c.method === 'GET')).toBe(true);
+    const no = make({ 'GET /repos/o/r/pulls/5': { json: { user: { login: 'x' } } }, 'GET /user': { json: { login: 'me' } } });
+    expect(await no.w.authored('o/r', 5)).toBe(false);
+    expect(await make({}).w.authored('o/r', 5)).toBe(false);
+  });
 
   // @req FR:reactor/actions/approve.review
   // @req FR:reactor/queue-feed/private.write.allow

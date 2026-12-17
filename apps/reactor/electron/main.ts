@@ -7,7 +7,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session
 import { autoUpdater } from 'electron-updater';
 import { startHost } from '../src/host/serve';
 import { hostActions, hostStore } from '../src/host/queue';
-import { stateFile } from '../src/host/actions';
+import { stateFile, withLog } from '../src/host/actions';
 import { shouldOffer, updateEnabled } from './update';
 import { allowedAgent, allowedExternal, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
 import { parsePaneCommand } from './pane';
@@ -18,6 +18,10 @@ import { confirmOptions, parseTheme } from './bridge';
 import { parseWindowState, placeWindow, type WindowState } from './windowstate';
 import { createAccount } from '../src/host/account';
 import { createPolicy } from '../src/host/policy';
+import { createCatalyst } from '../src/host/catalyst';
+import { createManager } from '../src/host/manager';
+import { importPolicy, migrateLegacy } from '../src/host/userdir';
+import { createLog } from '../src/host/log';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
 app.setName('Reactor');
@@ -110,10 +114,16 @@ function keepState(win: BrowserWindow) {
  * @req FR:reactor/app/host.window
  */
 async function open() {
-  const actions = hostActions(__dirname);
-  const store = hostStore(__dirname, process.env, actions);
+  // Files an earlier build kept in the old folder move to the Reactor folder once. @req FR:reactor/queue-feed/fresh.userdir.migrate
+  const moved: [string, Record<string, unknown>][] = [];
+  migrateLegacy({ log: (e, fields) => moved.push([e, fields]) });
+  importPolicy({ appDir: __dirname, log: (e, fields) => moved.push([e, fields]) });
+  const log = createLog();
+  for (const [e, fields] of moved) log.write(e, fields);
+  const actions = withLog(hostActions(__dirname), log);
+  const store = hostStore(__dirname, process.env, actions, log);
   const policy = createPolicy({ appDir: __dirname, env: process.env, store });
-  const host = await startHost({ store, extras: { actions, policy, account: createAccount({ env: process.env, store }), stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
+  const host = await startHost({ store, extras: { actions, log, policy, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), manager: createManager({ values: () => policy.get().values, save: (p) => policy.put(p), log: (e, f) => log.write(e, f) }), stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
@@ -198,6 +208,17 @@ function handlePane(e: Parameters<typeof fromPage>[0], command: unknown) {
   if (c) pane?.run(c);
 }
 ipcMain.handle('reactor:pane', handlePane);
+
+/**
+ * The page asks for a folder with the native picker.
+ * @req FR:reactor/board-page/settings.manager.folder
+ */
+ipcMain.handle('reactor:pick-folder', async (e) => {
+  if (!fromPage(e)) return null;
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+});
 
 /**
  * The page asks for a native confirmation sheet, for the Run gate.

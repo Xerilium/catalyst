@@ -21,3 +21,14 @@
   - **Why**: It resolves to `brand-120` (`#4c2a86`) on `surface-1` (`#1f1f1f`), a ratio of 1.5 to 1. The page uses `--gen-color-brand-50`, which reads in both modes, until Genesis fixes the role.
 - Genesis feedback: no 13px body size
   - **Why**: The board banner text is 13.6px. The page uses body1 minus 1px.
+
+- About ribbons: a visible artifact where ribbons line up on the same pixels
+  - **Why**: Two ribbons that cross or overlap on the same pixels flicker or show a hard edge. It looks like depth ordering (z-fighting) between translucent surfaces. The owner likes the ribbons as they are, so the render is not changed. To fix later, give each ribbon its own depth offset or sort and blend them with depth write off. Dropping the two top ribbons is an option that removes most overlaps.
+- Repo-specific config over the user file
+  - **Why**: A project `.xe/config/reactor.json` could layer over `.xe/config/reactor.json` in the home folder: project over user, per key, and Settings still writes only the user file. Not built: Reactor reads one file today.
+- Sweep Manager agent definition is the owner's own
+  - **Why**: The bundled manager and worker definitions are copied word for word from the owner's PR sweep and point to files and a comms standard of that setup. A generic manager agent from Catalyst would replace them.
+- Sweep Manager limit and the sweep driver limits overlap
+  - **Why**: `queue.agent.maxWorkers` and the driver keys `queue.agent.maxSessions` and `queue.agent.maxServers` all cap concurrent work. One key should win.
+- The Sweep Manager start runs `claude --agent` with no terminal
+  - **Why**: `claude` without `-p` is interactive. It starts detached with no terminal, so the session may end at once. A live check of the first start is open.

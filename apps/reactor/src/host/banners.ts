@@ -2,13 +2,13 @@
  * The banners an owner or an agent writes to a file, read on each request.
  */
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Banner } from '@xerilium/catalyst-queue/schema';
+import { reactorPath } from './userdir';
 
-/** The banners file: `REACTOR_BANNERS_FILE`, else `~/.catalyst/banners.json`. @req FR:reactor/queue-feed/banners.store */
+/** The banners file: `REACTOR_BANNERS_FILE`, else `~/.xe/reactor/banners.json`. @req FR:reactor/queue-feed/banners.store */
 export function bannersFile(env: NodeJS.ProcessEnv = process.env): string {
-  return env.REACTOR_BANNERS_FILE || join(homedir(), '.catalyst', 'banners.json');
+  return env.REACTOR_BANNERS_FILE || reactorPath('banners.json');
 }
 
 const SEVERITIES: readonly string[] = ['critical', 'warning', 'info'];

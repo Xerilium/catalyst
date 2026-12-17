@@ -47,3 +47,20 @@
 - **Why**: A native view paints above page HTML, so a page menu had to hide the view. Zoom scaled the page's pixel rectangle, so the view floated off its slot.
 - **Rejected**: Hiding the view for each page menu, and a one-line notice over a bare GitHub 404 page.
 - **Evidence**: Owner feedback of 2026-12-15.
+
+## Catalyst updates come from an automated pull request, with no AI
+
+- **Decision**: Reactor detects which repos run an old Catalyst and says so in Settings. It does not change a repo. The update itself is design only: a scheduled workflow or a Dependabot or Renovate rule bumps `@xerilium/catalyst` in the repo's `package.json` and lock file in a pull request, and one workflow step runs `npx catalyst init` on that branch, so files the package generates (commands, standards, workflows) refresh in the same pull request. A person reviews and merges it like any other.
+- **Date**: 2026-12-17
+- **Why**: Catalyst already ships as an npm package, and `catalyst init` is safe to run again (`FR:cli-init/init.idempotent`). No Catalyst command upgrades a repo, so a bot pull request needs no new mechanism. Reactor's version read (`FR:host.catalyst`) and the Settings callout tell the owner which repos still wait for that pull request.
+- **Rejected**: An AI agent that edits each repo (slow, costly, and needs review for a version bump), and Reactor writing to repos (its writer may only approve and label).
+- **Evidence**: `.xe/features/cli-init/spec.md`, `.github/dependabot.yml` of this repo, and the `@xerilium/catalyst` entry in a Catalyst repo's `package.json`.
+- **Open**: The repo has no Dependabot or Renovate template to hand out. A template and an `init` step would be a Catalyst change, not a Reactor change.
+
+## Reactor updates itself through the shell, and Settings only says when
+
+- **Decision**: The shell already checks GitHub releases of `Xerilium/catalyst` through `electron-updater` at start, and asks before it downloads and before it restarts (`FR:install.update`). The host reads the same release (`FR:install.update.check`) so Settings can say `Reactor {version} is available` in a browser too. No new download path.
+- **Date**: 2026-12-17
+- **Why**: The updater and the release feed exist (`apps/reactor/electron/main.ts`, `electron/release.ts`). A second path would split what the owner sees.
+- **Rejected**: A Settings button that starts the download, which needs a new bridge call for one extra click.
+- **Evidence**: `apps/reactor/electron/update.ts` and `release.ts`.

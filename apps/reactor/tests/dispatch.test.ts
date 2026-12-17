@@ -49,6 +49,6 @@ describe('dispatcher', () => {
   });
   it('reads the file name from the environment', () => {
     expect(dispatchFile({ REACTOR_DISPATCH_FILE: '/x/d.json' })).toBe('/x/d.json');
-    expect(dispatchFile({})).toMatch(/\.catalyst[\\/]dispatches\.json$/);
+    expect(dispatchFile({})).toMatch(/\.xe[\\/]reactor[\\/]dispatches\.json$/);
   });
 });

@@ -1,0 +1,47 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { ActionError } from '../src/host/actions';
+import { startHost, type RunningHost } from '../src/host/serve';
+import { createStore } from '../src/host/store';
+
+const empty: QueueList = { v: 1, at: '2026-12-17T10:00:00Z', user: 'me', rows: [], stalled: 0, hidden: 0 } as never;
+let host: RunningHost | undefined;
+afterEach(async () => { await host?.close(); host = undefined; });
+const up = async (extras: Parameters<typeof startHost>[0]['extras']) => { host = await startHost({ store: createStore({ read: async () => empty, ttlMs: 60_000, now: Date.now }), port: 0, extras }); return `http://127.0.0.1:${host.port}`; };
+
+describe('Catalyst route', () => {
+  // @req FR:reactor/app/host.catalyst
+  it('answers the repos asked for, and refuses a write method', async () => {
+    const get = vi.fn(async (repos: string[]) => ({ current: '0.4.2', repos: Object.fromEntries(repos.map((r) => [r, { catalyst: true, version: '0.4.1' }])) }));
+    const base = await up({ catalyst: { get } });
+    expect(await (await fetch(`${base}/api/catalyst?repos=o/a,o/b`)).json()).toEqual({ current: '0.4.2', repos: { 'o/a': { catalyst: true, version: '0.4.1' }, 'o/b': { catalyst: true, version: '0.4.1' } } });
+    expect(get).toHaveBeenCalledWith(['o/a', 'o/b']);
+    expect((await fetch(`${base}/api/catalyst`, { method: 'POST' })).status).toBe(405);
+  });
+  it('shows the status and message of a refusal', async () => {
+    const base = await up({ catalyst: { get: async () => { throw new ActionError(401, 'No GitHub token.'); } } });
+    const res = await fetch(`${base}/api/catalyst`);
+    expect(res.status).toBe(401);
+    expect((await res.json() as { message: string }).message).toBe('No GitHub token.');
+  });
+});
+
+describe('Sweep Manager routes', () => {
+  const view = { status: 'not-found', folder: '/f', defaultFolder: '/f', maxWorkers: 3 };
+  // @req FR:reactor/app/host.manager
+  it('reads on GET, starts only on POST, and reveals on POST', async () => {
+    const manager = { get: vi.fn(async () => view), start: vi.fn(async () => ({ ...view, status: 'running' })), reveal: vi.fn() };
+    const base = await up({ manager: manager as never });
+    expect(await (await fetch(`${base}/api/manager`)).json()).toEqual(view);
+    expect((await fetch(`${base}/api/manager/start`)).status).toBe(405);
+    expect(manager.start).not.toHaveBeenCalled();
+    expect((await (await fetch(`${base}/api/manager/start`, { method: 'POST' })).json() as { status: string }).status).toBe('running');
+    expect((await fetch(`${base}/api/manager/reveal`, { method: 'POST' })).status).toBe(204);
+    expect(manager.reveal).toHaveBeenCalledOnce();
+  });
+  it('says why a start is refused', async () => {
+    const base = await up({ manager: { get: async () => view as never, start: async () => { throw new ActionError(409, 'A Sweep Manager is already running.'); }, reveal: () => undefined } });
+    const res = await fetch(`${base}/api/manager/start`, { method: 'POST' });
+    expect(res.status).toBe(409);
+  });
+});

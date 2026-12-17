@@ -1,0 +1,193 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RefreshResult } from '@xerilium/catalyst-queue/schema';
+import { SettingsView, type QueueHost } from '../src';
+import { NOW, mk, rig, show, wide } from './rig';
+
+beforeEach(() => { history.replaceState(null, '', '#'); localStorage.clear(); wide(1440); });
+
+const result = (over: Partial<RefreshResult>): RefreshResult => ({ state: 'updated', readAt: new Date(NOW).toISOString(), added: 0, changed: 0, removed: 0, ...over });
+const clickRefresh = async () => { await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh' })); };
+
+describe('refresh result', () => {
+  // @req FR:reactor/board-page/state.refresh.result
+  it('says what changed: new, updated, and gone rows', async () => {
+    await show(rig([mk(1, 'approval')], {}, {}, { act: vi.fn(async () => result({ added: 2, changed: 3 })) }));
+    await clickRefresh();
+    expect(await screen.findByText(/Updated .*\+2 new, 3 updated/)).toBeInTheDocument();
+    expect(screen.getByText(/Updated .*\+2 new, 3 updated/).textContent).not.toMatch(/gone/);
+  });
+  // @req FR:reactor/board-page/state.refresh.result
+  it('says Updated with the time when the host read and found a change it cannot count', async () => {
+    await show(rig([mk(1, 'approval')], {}, {}, { act: vi.fn(async () => result({ removed: 1 })) }));
+    await clickRefresh();
+    expect(await screen.findByText(/Updated .*1 gone/)).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/state.refresh.result
+  it('says Already up to date with the age of the read when the cap answered', async () => {
+    await show(rig([mk(1, 'approval')], {}, {}, { act: vi.fn(async () => result({ state: 'capped', readAt: new Date(NOW - 4000).toISOString(), ageMs: 4000 })) }));
+    await clickRefresh();
+    expect(await screen.findByText('Already up to date (read 4 s ago)')).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/state.refresh.result
+  it('says Already up to date after a read that changed nothing, and moves the as-of age', async () => {
+    await show(rig([mk(1, 'approval')], {}, { at: new Date(NOW - 30 * 60_000).toISOString() }, { act: vi.fn(async () => result({ state: 'current' })) }));
+    expect(screen.getByText(/Updated 30 min ago/)).toBeInTheDocument();
+    await clickRefresh();
+    expect(await screen.findByText('Already up to date (read just now)')).toBeInTheDocument();
+    expect(screen.queryByText(/Updated 30 min ago/)).not.toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/state.refresh.error
+  it('shows the reset time when GitHub rate limits reads, and keeps it until the next refresh', async () => {
+    const act = vi.fn(async () => result({ state: 'limited', limitedUntil: new Date(NOW + 600_000).toISOString() }));
+    await show(rig([mk(1, 'approval')], {}, {}, { act }));
+    await clickRefresh();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/GitHub rate limit reached\. Reads resume at /);
+  });
+  // @req FR:reactor/board-page/state.refresh.error
+  it('shows a failed refresh with the host message and never fails silently', async () => {
+    const act = vi.fn(async () => { throw new Error('GitHub rejected your sign-in. Run `gh auth login` and try again.'); });
+    await show(rig([mk(1, 'approval')], {}, {}, { act }));
+    await clickRefresh();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refresh failed: GitHub rejected your sign-in.');
+  });
+  // @req FR:reactor/board-page/state.refresh.error
+  it('shows the reset time of a rate limit that failed the refresh', async () => {
+    const act = vi.fn(async () => { throw Object.assign(new Error('GitHub rate limit reached. Retry at 14:05.'), { resetAt: new Date(NOW + 600_000).toISOString() }); });
+    await show(rig([mk(1, 'approval')], {}, {}, { act }));
+    await clickRefresh();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Reads resume at /);
+  });
+  // @req FR:reactor/board-page/state.refresh.tip
+  it('turns the Refresh icon while the host reads', async () => {
+    let done: (r: RefreshResult) => void = () => undefined;
+    await show(rig([mk(1, 'approval')], {}, {}, { act: vi.fn(() => new Promise<RefreshResult>((r) => { done = r; })) }));
+    await clickRefresh();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveAttribute('data-busy', 'true');
+    done(result({ state: 'current' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).not.toHaveAttribute('data-busy'));
+  });
+});
+
+describe('pinned milestone icon', () => {
+  const rows = [mk(1, 'approval', { emoji: '🧊', milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true })];
+  // @req FR:reactor/board-page/filter.milestone.pin.icon
+  it('shows the icon of the milestone repo, adds the repo to the tooltip, and keeps Latest as it was', async () => {
+    await show(rig(rows, { pins: ['v1', 'v9'] }));
+    const nav = screen.getByRole('navigation', { name: 'Scope' });
+    const v1 = within(nav).getByRole('button', { name: /^v1 / });
+    expect(v1.querySelector('.rx-pf')).toHaveTextContent('🧊');
+    expect(v1.querySelector('svg.rx-pf')).toBeNull();
+    const v9 = within(nav).getByRole('button', { name: /^v9 / });
+    expect(v9.querySelector('svg.rx-pf')).not.toBeNull();
+    expect(within(nav).getByRole('button', { name: /^Latest/ })).toHaveTextContent('⭐');
+  });
+});
+
+describe('refresh status flyout', () => {
+  const flyout = () => screen.queryByRole('group', { name: 'Refresh status' });
+  const hostWith = (over: Partial<QueueHost> = {}) => rig([mk(1, 'approval')], {}, {}, { openLog: vi.fn(async () => undefined), revealLog: vi.fn(async () => undefined), ...over });
+  // @req FR:reactor/board-page/state.refresh.panel
+  it('refreshes on a plain click and opens the flyout on a Shift-, Ctrl-, or Cmd-click', async () => {
+    const user = userEvent.setup();
+    const r = await show(hostWith());
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(r.h.act).toHaveBeenCalledTimes(1);
+    expect(flyout()).toBeNull();
+    for (const key of ['Shift', 'Control', 'Meta']) {
+      await user.keyboard(`{${key}>}`);
+      await user.click(screen.getByRole('button', { name: 'Refresh' }));
+      await user.keyboard(`{/${key}}`);
+      expect(flyout()).not.toBeNull();
+      await user.keyboard('{Escape}');
+      expect(flyout()).toBeNull();
+    }
+    expect(r.h.act).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/board-page/state.refresh.panel
+  it('opens from the keyboard with the Down arrow and closes on Escape', async () => {
+    const user = userEvent.setup();
+    await show(hostWith());
+    screen.getByRole('button', { name: 'Refresh' }).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(flyout()).not.toBeNull();
+    await user.keyboard('{Escape}');
+    expect(flyout()).toBeNull();
+  });
+  // @req FR:reactor/board-page/state.refresh.panel
+  it('shows the last refresh with its time and result, or its error, and the log buttons', async () => {
+    const user = userEvent.setup();
+    const act = vi.fn(async () => { throw new Error('GitHub rejected your sign-in.'); });
+    const h = hostWith({ act });
+    await show(h);
+    screen.getByRole('button', { name: 'Refresh' }).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(within(flyout()!).getByText(/No refresh since the app opened/)).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByRole('alert');
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await user.keyboard('{/Shift}');
+    const f = within(flyout()!);
+    expect(f.getByText(/Last refresh /)).toBeInTheDocument();
+    expect(f.getByText('Refresh failed: GitHub rejected your sign-in.')).toBeInTheDocument();
+    await user.click(f.getByRole('button', { name: 'Open log' }));
+    expect(h.h.openLog).toHaveBeenCalledOnce();
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await user.keyboard('{/Shift}');
+    await user.click(within(flyout()!).getByRole('button', { name: 'Reveal log' }));
+    expect(h.h.revealLog).toHaveBeenCalledOnce();
+  });
+  // @req FR:reactor/board-page/state.refresh.tip
+  it('names the modifier-click in the Refresh tooltip', async () => {
+    await show(hostWith());
+    expect(screen.getByRole('button', { name: 'Refresh' }).getAttribute('title')).toMatch(/Shift-, Ctrl-, or Cmd-click for status and log/);
+  });
+});
+
+describe('More milestones tile', () => {
+  // @req FR:reactor/board-page/filter.milestone.more.glyph
+  it('puts the flag first and the chevron last, and keeps its name and expanded state', async () => {
+    await show(rig([mk(1, 'approval', { milestone: { name: 'v1' } })]));
+    const more = within(screen.getByRole('navigation', { name: 'Scope' })).getByRole('button', { name: 'More' });
+    const kids = [...more.children];
+    expect(kids[0]!.querySelector('svg')).not.toBeNull();
+    expect(kids.at(-1)).toHaveClass('rx-tcv');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.setup().click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+describe('settings log', () => {
+  const view = (over: Partial<QueueHost> = {}) => ({
+    ...rig([mk(1, 'approval')]).h,
+    policy: vi.fn(async () => ({ file: '/f', values: { 'queue.owners': 'acme' }, repos: [] })),
+    openLog: vi.fn(async () => undefined),
+    revealLog: vi.fn(async () => undefined),
+    ...over,
+  }) satisfies QueueHost;
+  // @req FR:reactor/board-page/settings.log
+  it('shows one quiet row that opens the log and reveals it, and lists no entries', async () => {
+    const user = userEvent.setup();
+    const h = view();
+    render(<SettingsView host={h} onDone={() => undefined} />);
+    await screen.findByText('Reads, rate limits, and actions the app took. It holds no token.');
+    expect(screen.queryByRole('list', { name: 'Log' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open log' }));
+    expect(h.openLog).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: /^Reveal in / }));
+    expect(h.revealLog).toHaveBeenCalledOnce();
+  });
+  // @req FR:reactor/board-page/settings.log
+  it('shows no Log row when the host has no log', async () => {
+    const { openLog: _o, revealLog: _r, ...bare } = view();
+    render(<SettingsView host={bare} onDone={() => undefined} />);
+    await screen.findByText('Agent commands');
+    expect(screen.queryByText('Open log')).toBeNull();
+  });
+});

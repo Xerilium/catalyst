@@ -1,0 +1,112 @@
+/**
+ * The executor seam, and the UI executor behind it: it launches an agent through the first backend that starts.
+ */
+import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { mergeStep, buildPrompt, runEnv, type MergeDeps } from './safety';
+import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
+import type { Worktrees } from './worktree';
+
+/** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */
+export interface Work {
+  /** The id of the request, or `comment:{key}:{at}` for a comment. */
+  id: string;
+  key: string;
+  kind: 'sweep' | 'review' | 'assist' | 'comment';
+  repoClass: DispatchRequest['repoClass'];
+  command?: string;
+  /** The text of a saved comment. */
+  comment?: string;
+  at: string;
+}
+
+/** What an executor can tell the driver while it runs. */
+export interface RunContext {
+  signal: AbortSignal;
+  /** Reports the backend and the pid, once the run started. */
+  spawned(info: { backend: string; pid?: number }): void;
+}
+export interface Outcome { status: 'done' | 'failed' | 'cancelled'; error?: string; retryable?: boolean }
+
+/**
+ * @req FR:reactor/sweep-driver/run.@function
+ * @req FR:reactor/sweep-driver/run.@function.swap
+ */
+export interface SweepExecutor {
+  name: string;
+  canRun(work: Work): boolean;
+  run(work: Work, ctx: RunContext): Promise<Outcome>;
+}
+
+export interface UiExecutorDeps {
+  /** Backends in order: manager, sdk, cli. @req FR:reactor/sweep-driver/run.backend */
+  runners: Runner[];
+  lists: () => { allow: string[]; deny: string[] };
+  worktrees: Worktrees;
+  env?: NodeJS.ProcessEnv;
+  /** The merge step of a finished sweep; leave out for none. */
+  merge?: () => Omit<MergeDeps, 'env'> | undefined;
+  log?: (event: string, fields: Record<string, unknown>) => void;
+  /** An id for the working folder of a run. */
+  folderId?: (w: Work) => string;
+}
+
+/**
+ * @req FR:reactor/sweep-driver/run.backend
+ * @req FR:reactor/sweep-driver/run.backend.fallback
+ * @req FR:reactor/sweep-driver/run.backend.runfail
+ * @req FR:reactor/sweep-driver/run.backend.manager
+ * @req FR:reactor/sweep-driver/run.worktree
+ * @req FR:reactor/sweep-driver/arc.seam
+ * @req FR:reactor/sweep-driver/switch.never.tools
+ */
+export function createUiExecutor({ runners, lists, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}` }: UiExecutorDeps): SweepExecutor {
+  return {
+    name: 'ui',
+    canRun: () => true,
+    async run(w, ctx) {
+      let wt: Awaited<ReturnType<Worktrees['prepare']>> | undefined;
+      let handle: RunHandle | undefined;
+      try {
+        const prompt = buildPrompt(w);
+        const { allow, deny } = lists();
+        let last = 'No backend could start the run.';
+        for (const r of runners) {
+          if (ctx.signal.aborted) return { status: 'cancelled' };
+          if (!r.canLaunch(w)) continue;
+          let spec: LaunchSpec;
+          try {
+            if (!r.ownFolder) wt ??= await worktrees.prepare(w, folderId(w));
+            spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w };
+            handle = await r.launch(spec);
+          } catch (e) {
+            // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
+            last = e instanceof Error ? e.message : String(e);
+            log('driver.launch-failed', { key: w.key, backend: r.name, error: last });
+            continue;
+          }
+          ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}) });
+          const h = handle;
+          const stop = () => h.cancel();
+          if (ctx.signal.aborted) stop(); else ctx.signal.addEventListener('abort', stop, { once: true });
+          const res: RunResult = await h.done;
+          ctx.signal.removeEventListener('abort', stop);
+          if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled' };
+          if (!res.ok) return { status: 'failed', ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
+          await finish(w);
+          return { status: 'done' };
+        }
+        return { status: 'failed', error: last, retryable: false };
+      } finally {
+        await wt?.cleanup().catch(() => undefined);
+      }
+    },
+  };
+
+  /** A sweep of an Autopilot PR may end in the one guarded merge step. @req FR:reactor/sweep-driver/merge */
+  async function finish(w: Work): Promise<void> {
+    if (w.kind !== 'sweep') return;
+    const m = merge?.();
+    if (!m) return;
+    try { await mergeStep({ key: w.key, request: w.id }, { ...m, env }); } catch (e) { log('merge.failed', { key: w.key, request: w.id, error: e instanceof Error ? e.message : String(e) }); }
+  }
+}

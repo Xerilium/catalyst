@@ -3,10 +3,10 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DispatchKind, DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
+import { reactorPath } from './userdir';
 
 /** What a caller asks for. `command` is already filled in. */
 export interface DispatchInput { key: string; kind: DispatchKind; repoClass: DispatchRequest['repoClass']; command?: string }
@@ -21,11 +21,17 @@ export interface AgentDispatcher {
   list(): DispatchRequest[];
   /** Ends an open request of the PR, such as when the owner clears the mark. */
   cancel(key: string, kind?: DispatchKind): void;
+  /** Takes a queued request for a run. False when it is not queued any more. @req FR:reactor/sweep-driver/run.claim */
+  claim(id: string): boolean;
+  /** Ends a claimed request. A request the owner cancelled stays cancelled. @req FR:reactor/sweep-driver/run.output */
+  finish(id: string, status: 'done' | 'failed' | 'cancelled'): void;
+  /** Returns each claimed request that has no live run to queued. Answers their ids. @req FR:reactor/sweep-driver/run.claim.reconcile */
+  reclaim(live: Set<string>): string[];
 }
 
-/** The requests file: `REACTOR_DISPATCH_FILE`, else `~/.catalyst/dispatches.json`. */
+/** The requests file: `REACTOR_DISPATCH_FILE`, else `~/.xe/reactor/dispatches.json`. */
 export function dispatchFile(env: NodeJS.ProcessEnv = process.env): string {
-  return env.REACTOR_DISPATCH_FILE || join(homedir(), '.catalyst', 'dispatches.json');
+  return env.REACTOR_DISPATCH_FILE || reactorPath('dispatches.json');
 }
 
 const OPEN = new Set<DispatchRequest['status']>(['queued', 'claimed']);
@@ -64,6 +70,23 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       return req;
     },
     list: () => load(),
+    claim(rid) {
+      const all = load();
+      if (!all.some((r) => r.id === rid && r.status === 'queued')) return false;
+      save(all.map((r) => (r.id === rid ? { ...r, status: 'claimed' as const } : r)));
+      return true;
+    },
+    finish(rid, status) {
+      const all = load();
+      if (!all.some((r) => r.id === rid && r.status === 'claimed')) return;
+      save(all.map((r) => (r.id === rid ? { ...r, status } : r)));
+    },
+    reclaim(live) {
+      const all = load();
+      const stale = all.filter((r) => r.status === 'claimed' && !live.has(r.id)).map((r) => r.id);
+      if (stale.length) save(all.map((r) => (stale.includes(r.id) ? { ...r, status: 'queued' as const } : r)));
+      return stale;
+    },
     cancel(key, kind) {
       const all = load();
       if (!all.some((r) => OPEN.has(r.status) && r.key.toLowerCase() === key.toLowerCase() && (!kind || r.kind === kind))) return;

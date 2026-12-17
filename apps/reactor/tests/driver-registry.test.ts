@@ -1,0 +1,89 @@
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createRegistry, runsFile } from '../src/host/driver/registry';
+
+const make = (max?: number) => {
+  const dir = mkdtempSync(join(tmpdir(), 'reactor-runs-'));
+  const file = join(dir, 'runs.json');
+  let n = 0;
+  return { dir, file, make: () => createRegistry({ file, now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, n)), id: () => `r${++n}`, ...(max ? { max } : {}) }) };
+};
+
+describe('registry', () => {
+  // @req FR:reactor/sweep-driver/registry.record
+  // @req FR:reactor/sweep-driver/arc.backend
+  it('records a run with its PR, kind, backend, pid, start, status, and figures', () => {
+    const r = make().make();
+    const run = r.start({ key: 'o/r#5', kind: 'sweep', backend: 'playbook', request: 'q1' });
+    expect(run).toMatchObject({ id: 'r1', key: 'o/r#5', kind: 'sweep', backend: 'playbook', status: 'starting', servers: 0, attempt: 1, request: 'q1' });
+    expect(run.startedAt).toMatch(/^2026-12-17T10:00:0\d\.000Z$/);
+    r.update('r1', { pid: 42, status: 'running', cpu: 12.5, memMB: 300, servers: 1 });
+    expect(r.get('r1')).toMatchObject({ pid: 42, status: 'running', cpu: 12.5, memMB: 300, servers: 1 });
+    expect(r.active()).toHaveLength(1);
+    r.finish('r1', 'done');
+    expect(r.get('r1')!.endedAt).toBeDefined();
+    expect(r.active()).toHaveLength(0);
+  });
+  // @req FR:reactor/sweep-driver/registry.persist
+  it('saves atomically to the file and loads it again', () => {
+    const m = make();
+    const r = m.make();
+    r.start({ key: 'o/r#5', kind: 'review', backend: 'cli' });
+    r.finish('r1', 'failed');
+    expect(JSON.parse(readFileSync(m.file, 'utf8')).runs).toHaveLength(1);
+    expect(readdirSync(m.dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    expect(m.make().list()).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/registry.persist
+  it('uses the env file or the reactor folder', () => {
+    expect(runsFile({ REACTOR_RUNS_FILE: '/x/runs.json' })).toBe('/x/runs.json');
+    expect(runsFile({})).toMatch(/\.xe[\\/]reactor[\\/]runs\.json$/);
+  });
+  // @req FR:reactor/sweep-driver/registry.persist.prune
+  it('keeps at most the newest finished runs and every active one', () => {
+    const m = make(3);
+    const r = m.make();
+    for (let i = 0; i < 5; i++) r.finish(r.start({ key: `o/r#${i}`, kind: 'review', backend: 'cli' }).id, 'done');
+    const live = r.start({ key: 'o/r#9', kind: 'sweep', backend: 'cli' });
+    const all = r.list();
+    expect(all.filter((x) => x.status === 'done').map((x) => x.key)).toEqual(['o/r#2', 'o/r#3', 'o/r#4']);
+    expect(all.find((x) => x.id === live.id)).toBeDefined();
+  });
+  // @req FR:reactor/sweep-driver/registry.persist
+  it('survives a corrupt file', () => {
+    const m = make();
+    writeFileSync(m.file, '{nope');
+    expect(m.make().list()).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/run.claim.reconcile
+  it('reconciles runs left active by an earlier process', () => {
+    const m = make();
+    const a = m.make();
+    a.start({ key: 'o/r#5', kind: 'sweep', backend: 'cli' });
+    const b = m.make();
+    expect(b.active()).toHaveLength(1);
+    expect(b.reconcile()).toEqual(['r1']);
+    expect(b.get('r1')).toMatchObject({ status: 'failed' });
+    expect(b.active()).toHaveLength(0);
+  });
+  // @req FR:reactor/sweep-driver/registry.@http.events
+  it('tells subscribers of each change, and stops after unsubscribe', () => {
+    const r = make().make();
+    let n = 0;
+    const off = r.subscribe(() => n++);
+    r.start({ key: 'o/r#5', kind: 'review', backend: 'cli' });
+    r.update('r1', { cpu: 1 });
+    expect(n).toBe(2);
+    off();
+    r.finish('r1', 'done');
+    expect(n).toBe(2);
+  });
+  // @req FR:reactor/sweep-driver/registry.private.body
+  it('lists no prompt or token field', () => {
+    const r = make().make();
+    r.start({ key: 'o/r#5', kind: 'review', backend: 'cli' });
+    expect(Object.keys(r.list()[0]!).sort()).toEqual(['attempt', 'backend', 'id', 'key', 'kind', 'servers', 'startedAt', 'status']);
+  });
+});

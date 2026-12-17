@@ -8,30 +8,27 @@ import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
 import { buildQueue } from '@xerilium/catalyst-queue/queue';
 import { getToken } from '@xerilium/catalyst-queue/github';
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
+import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import type { Action, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { actionsFile, createActions, type Actions } from './actions';
 import { createDispatcher, dispatchFile } from './dispatch';
 import { ACTION_WORD } from '@xerilium/catalyst-queue/strings';
 import { plainError } from './plain';
+import { noLog, type Log } from './log';
 import { readSessions, sessionsFile, withSessions } from './sessions';
 import { createStore, type Store } from './store';
+import { reactorPath, userPolicyFile } from './userdir';
 
 /**
- * The policy file: `REACTOR_QUEUE_CONFIG`, else the first `.xe/config/reactor.json` from the app's own folder up to the root.
+ * The one config file: `REACTOR_QUEUE_CONFIG`, else `.xe/config/reactor.json` in the home folder of the user, when it exists.
  * @req FR:reactor/queue-feed/fresh.config
- * @req FR:reactor/queue-feed/fresh.config.walk
  * @req FR:reactor/queue-feed/fresh.config.path
  * @req FR:reactor/queue-feed/fresh.config.user
  */
-export function policyFile(env: NodeJS.ProcessEnv, appDir: string, home: string = homedir()): string | undefined {
+export function policyFile(env: NodeJS.ProcessEnv, _appDir: string, home: string = homedir()): string | undefined {
   if (env.REACTOR_QUEUE_CONFIG) return env.REACTOR_QUEUE_CONFIG;
-  for (let dir = resolve(appDir); ; dir = dirname(dir)) {
-    const f = join(dir, '.xe', 'config', 'reactor.json');
-    if (existsSync(f)) return f;
-    if (dirname(dir) === dir) break;
-  }
-  const user = join(home, '.catalyst', 'reactor.json');
+  const user = userPolicyFile(home);
   return existsSync(user) ? user : undefined;
 }
 
@@ -48,9 +45,10 @@ export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env
  * The reader and what it keeps of its last read: the list can be rebuilt from the saved actions, or with one PR read again, with no full read.
  * @req FR:reactor/actions/refresh.one
  */
-export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.env, saved?: () => SavedActions) {
+export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.env, saved?: () => SavedActions, log: Log = noLog) {
   // One ETag store for the life of the host, so each refresh asks GitHub only what changed.
-  const io = { etags: new Map(), fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  const stats = { requests: 0, notModified: 0 };
+  const io = { stats, etags: new Map(), fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
@@ -59,7 +57,18 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
     async read(onStep?: (s: ReadStep) => void): Promise<QueueList> {
       const file = policyFile(env, appDir);
       gen++;
-      try { const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.()); state = r.state; return decorate(r.list); } catch (e) { throw plainError(e, file); }
+      stats.requests = 0; stats.notModified = 0;
+      const began = Date.now();
+      log.write('read.start', {});
+      try {
+        const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.());
+        state = r.state;
+        log.write('read', { ms: Date.now() - began, rows: r.list.rows.length, hidden: r.list.hidden, ...stats });
+        return decorate(r.list);
+      } catch (e) {
+        log.write('read.failed', { ms: Date.now() - began, error: e instanceof Error ? e.message : String(e), ...stats });
+        throw plainError(e, file);
+      }
     },
     /** The list of the last read with the saved actions now, or undefined when nothing was read yet. */
     relist(): QueueList | undefined {
@@ -95,9 +104,9 @@ export function isQueueList(x: unknown): x is QueueList {
     && (o.unread === undefined || num(o.unread)) && (o.limitedUntil === undefined || str(o.limitedUntil));
 }
 
-/** The saved list file: `REACTOR_CACHE_FILE`, else `~/.catalyst/cache/queue.json`. */
+/** The saved list file: `REACTOR_CACHE_FILE`, else `~/.xe/reactor/cache/queue.json`. */
 export function cacheFile(env: NodeJS.ProcessEnv = process.env): string {
-  return env.REACTOR_CACHE_FILE || join(homedir(), '.catalyst', 'cache', 'queue.json');
+  return env.REACTOR_CACHE_FILE || reactorPath('cache', 'queue.json');
 }
 
 /** Removes the temp files that a crashed save left; the temp file of a live process stays. */
@@ -173,8 +182,8 @@ export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env
   });
 }
 
-/** The setting keys of the agent commands. @req FR:reactor/actions/dispatch.command.setting */
-const CMD_KEYS = ['queue.cmd.review.catalyst', 'queue.cmd.sweep.catalyst', 'queue.cmd.review.other', 'queue.cmd.sweep.other'];
+/** The setting key of the agent commands. @req FR:reactor/actions/dispatch.command.repo */
+const CMD_KEYS = [REPO_COMMANDS_KEY];
 
 /** Text values of some policy keys; a key the file lacks is left out. */
 function policyValues(appDir: string, env: NodeJS.ProcessEnv, keys: string[]): Record<string, string> {
@@ -185,8 +194,8 @@ function policyValues(appDir: string, env: NodeJS.ProcessEnv, keys: string[]): R
   } catch { return {}; }
 }
 
-/** The write log: `REACTOR_WRITE_LOG`, else `~/.catalyst/write-log.jsonl`. */
-export const auditFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_WRITE_LOG || join(homedir(), '.catalyst', 'write-log.jsonl');
+/** The write log: `REACTOR_WRITE_LOG`, else `~/.xe/reactor/write-log.jsonl`. */
+export const auditFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_WRITE_LOG || reactorPath('write-log.jsonl');
 
 /**
  * One line a write, with the time, the PR, and the step; never the token.
@@ -214,14 +223,16 @@ export interface HostStore extends Store {
   refreshPr(key: string): Promise<void>;
 }
 
-export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, actions?: Actions): HostStore {
-  const reader = createReader(appDir, env, actions && (() => actions.get()));
-  const store = createStore({ read: reader.read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, ownOnly: !policyFile(env, appDir) });
+export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, actions?: Actions, log: Log = noLog): HostStore {
+  const reader = createReader(appDir, env, actions && (() => actions.get()), log);
+  const store = createStore({ read: reader.read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: !policyFile(env, appDir) });
   const out: HostStore = {
     ...store,
     /** @req FR:reactor/actions/refresh.one.fallback */
     async refreshPr(key) {
-      const list = await reader.readOne(key);
+      const began = Date.now();
+      const list = await reader.readOne(key).catch((e: unknown) => { log.write('refresh.one.failed', { key, error: e instanceof Error ? e.message : String(e) }); throw e; });
+      log.write('refresh.one', { key, ms: Date.now() - began, patched: !!list });
       if (list) store.put(list); else await store.rebuild();
     },
   };

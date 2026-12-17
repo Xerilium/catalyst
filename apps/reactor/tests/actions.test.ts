@@ -16,11 +16,12 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
 
 /** A writer that never reaches GitHub: every call is a spy. */
-const stubWriter = (over: Partial<Record<'approve' | 'setLabel' | 'repoInfo', unknown>> = {}) => {
+const stubWriter = (over: Partial<Record<'approve' | 'setLabel' | 'repoInfo' | 'authored', unknown>> = {}) => {
   const w = {
     approve: vi.fn(async () => undefined),
     setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
     repoInfo: vi.fn(async () => ({ catalyst: true, labels: {} })),
+    authored: vi.fn(async () => false),
     ...over,
   };
   return w as typeof w & GitHubWriter;
@@ -185,18 +186,22 @@ describe('act', () => {
   // @req FR:reactor/actions/dispatch.record
   // @req FR:reactor/actions/dispatch.command
   it('records a request for review, sweep, and assist, with the command of the repo class', async () => {
-    const { a, dispatcher, writer } = make({ settings: () => ({ 'queue.cmd.review.catalyst': '/mine {pr}' }) });
+    const { a, dispatcher, writer } = make({ settings: () => ({ 'queue.repo-commands': JSON.stringify({ 'o/r': { review: '/mine {pr}' }, 'o/y': { update: '/up {pr}' } }) }) });
     const r = await a.act('o/r#7', { kind: 'review' });
     expect(r.message).toBe('Queued a review of o/r #7.');
-    expect(r.request).toMatchObject({ kind: 'review', repoClass: 'catalyst', command: '/mine 7', status: 'queued' });
+    expect(r.request).toMatchObject({ kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 7', status: 'queued' });
     await a.act('o/r#8', { kind: 'sweep' });
     (writer.repoInfo as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ catalyst: false, labels: {} });
     await a.act('o/x#9', { kind: 'sweep' });
     await a.act('o/r#10', { kind: 'assist' });
-    expect(dispatcher.list().map((q) => [q.key, q.kind, q.repoClass, q.command])).toEqual([
-      ['o/r#7', 'review', 'catalyst', '/mine 7'], ['o/r#8', 'sweep', 'catalyst', '/catalyst:pr-sweep 8'], ['o/x#9', 'sweep', 'other', '/pr-update 9; /pr-review 9'], ['o/r#10', 'assist', 'catalyst', undefined],
+    // A repo with no Sweep: Update on an authored PR, Review on any other. @req FR:reactor/actions/dispatch.command.sweep
+    (writer.repoInfo as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ catalyst: false, labels: {} });
+    (writer.authored as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(true);
+    await a.act('o/y#12', { kind: 'sweep' });
+    expect(dispatcher.list().map((q) => [q.key, q.kind, q.repoClass, q.command?.split(' autonomous')[0]])).toEqual([
+      ['o/r#7', 'review', 'catalyst', '/catalyst:pr-review 7'], ['o/r#8', 'sweep', 'catalyst', '/catalyst:pr-sweep 8'], ['o/x#9', 'sweep', 'other', '/pr-review 9'], ['o/r#10', 'assist', 'catalyst', undefined], ['o/y#12', 'sweep', 'other', '/up 12'],
     ]);
-    expect(a.get().actions.map((x) => [x.key, x.kind])).toEqual([['o/r#7', 'review'], ['o/r#8', 'sweep'], ['o/x#9', 'sweep'], ['o/r#10', 'assist']]);
+    expect(a.get().actions.map((x) => [x.key, x.kind])).toEqual([['o/r#7', 'review'], ['o/r#8', 'sweep'], ['o/x#9', 'sweep'], ['o/r#10', 'assist'], ['o/y#12', 'sweep']]);
   });
   it('does not queue a second request, and cancels the open one when the mark is cleared', async () => {
     const { a, dispatcher } = make();

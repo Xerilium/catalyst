@@ -218,6 +218,12 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-sx:hover { background: var(--rx-press); }
 .rx-kbd { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); line-height: 16px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 4px; padding: 0 5px; color: var(--gen-color-text-secondary); }
 .rx-stale { font-size: var(--gen-type-caption1-size); color: var(--gen-color-status-warning-fg); white-space: nowrap; }
+.rx-hr { position: relative; }
+.rx-rfpop { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 240px; max-width: 360px; padding: var(--gen-space-s) var(--gen-space-m); display: grid; gap: var(--gen-space-xs); background: var(--gen-color-surface-2); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); box-shadow: 0 8px 24px color-mix(in srgb, black 30%, transparent); font-size: var(--gen-type-caption1-size); }
+.rx-rfpop p { margin: 0; }
+.rx-rferr2 { color: var(--gen-color-status-error-fg); }
+.rx-rfnote { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); white-space: nowrap; }
+.rx-rferr { max-width: 46ch; overflow: hidden; text-overflow: ellipsis; color: var(--gen-color-status-error-fg); }
 .rx-run.fui-Button { animation: rx-rise var(--gen-duration-normal) var(--gen-ease-deliberate); }
 .rx-rf[data-busy] svg { animation: rx-spin 900ms linear infinite; }
 @keyframes rx-spin { to { transform: rotate(360deg); } }
@@ -240,6 +246,11 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-tg .rx-fi svg { width: 24px; height: 24px; }
 .rx-tg > svg { width: 22px; height: 22px; }
 .rx-tl, .rx-rsh { display: none; }
+/* The chevron of More: a small corner mark in the rail, the right end of the row when wide. @req FR:reactor/board-page/filter.milestone.more.glyph */
+.rx-tcv { position: absolute; inset-inline-end: 1px; bottom: 1px; display: grid; place-items: center; width: 12px; height: 12px; color: var(--gen-color-text-secondary); pointer-events: none; }
+.rx-tcv svg { width: 12px; height: 12px; }
+.rx-rail[data-wide] .rx-tcv, .rx-rail[data-over] .rx-tcv { position: static; margin-inline-start: auto; width: 16px; height: 16px; }
+.rx-rail[data-wide] .rx-tcv svg, .rx-rail[data-over] .rx-tcv svg { width: 16px; height: 16px; }
 .rx-tc { position: absolute; top: -1px; inset-inline-end: -3px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--gen-color-text-secondary) 28%, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); box-shadow: 0 0 0 2px var(--rx-chrome); font-size: 11px; line-height: 16px; text-align: center; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
 .rx-tc[data-needs] { background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); }
 .rx-tc[data-empty] { display: none; }
@@ -273,7 +284,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-rail[data-wide] .rx-pw, .rx-rail[data-over] .rx-pw { align-self: stretch; }
 .rx-pg { font-size: 11px; line-height: 1; font-weight: var(--gen-type-weight-semibold); letter-spacing: -.02em; white-space: nowrap; }
 .rx-pf { display: none; }
-.rx-rail[data-wide] .rx-pf, .rx-rail[data-over] .rx-pf { display: block; }
+.rx-rail[data-wide] .rx-pf, .rx-rail[data-over] .rx-pf { display: inline-flex; }
 .rx-rail[data-wide] .rx-pg, .rx-rail[data-over] .rx-pg { display: none; }
 .rx-px { position: absolute; top: -1px; inset-inline-end: -3px; width: 16px; height: 16px; display: none; place-items: center; padding: 0; border: 0; border-radius: 8px; background: var(--gen-color-surface-raised); color: var(--gen-color-text-primary); box-shadow: 0 0 0 1px var(--gen-color-surface-stroke); cursor: default; }
 .rx-px:hover { background: var(--rx-press); }
@@ -362,3 +373,26 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-grp-sec[data-sub] .rx-gh .fui-Button__content { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
 .rx-hint { display: block; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 @media (prefers-reduced-motion: reduce) { .rx-gchev { transition: none; } }
+
+/* The capacity ring in the rail footer, and its popover. @req FR:reactor/sweep-driver/gauge.ring */
+.rx-ring { display: block; overflow: visible; }
+.rx-ring-t { stroke: currentColor; opacity: .28; }
+.rx-ring-f { stroke: currentColor; transition: stroke-dasharray var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-ring-p rect, .rx-ring-d { fill: currentColor; }
+.rx-ring[data-tone=off] { color: var(--gen-color-text-secondary); opacity: .7; }
+.rx-ring[data-tone=ok] { color: var(--gen-color-status-success-fg); }
+.rx-ring[data-tone=warn], .rx-ring[data-tone=held] { color: var(--gen-color-status-warning-fg); }
+.rx-ring[data-tone=limit] { color: var(--gen-color-status-error-fg); }
+.rx-ring[data-tone=paused] { color: var(--gen-color-text-secondary); }
+.rx-ring[data-tone=held] .rx-ring-t, .rx-ring[data-tone=paused] .rx-ring-t { opacity: .5; }
+.rx-capb[data-on] { background: var(--rx-sel); }
+.rx-fly.rx-cap { top: auto; bottom: 8px; width: 340px; }
+.rx-caph { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); padding: 2px 8px; }
+.rx-capm { margin: 4px 8px 6px; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
+.rx-capl { list-style: none; margin: 0; padding: 0; }
+.rx-capr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gen-space-s); padding: 4px 8px; border-radius: 6px; }
+.rx-capr:hover { background: var(--rx-hov); }
+.rx-capk { flex: 1 1 100%; font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-capr .fui-Button { margin-inline-start: auto; }
+.rx-capf { display: flex; justify-content: space-between; gap: var(--gen-space-s); padding: 6px 8px 2px; }
+@media (prefers-reduced-motion: reduce) { .rx-ring-f { transition: none; } }

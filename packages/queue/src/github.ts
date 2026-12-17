@@ -2,6 +2,7 @@
  * GitHub read: token lookup, a paged PR search, and CI read apart from it. The token never leaves this module.
  */
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { repoExcluded } from './exclude';
 import type { PrCheck, PrComment, QueueFacts, PrThread, ReadStep } from './schema';
 
@@ -159,23 +160,32 @@ const graphqlLimited = (r: Node): boolean => !!r?.errors?.some((e: Node) => e.ty
 
 /** REST answers by URL, kept with their ETag so a repeat read can be conditional. */
 export type EtagCache = Map<string, { etag: string; json: unknown }>;
+/** Counts of one read's REST and GraphQL requests, and of those GitHub answered 304. Filled by the `GitHub` that gets it. */
+export interface ReadStats { requests: number; notModified: number }
 const MAX_ETAGS = 5000;
 
 /**
  * @req FR:reactor/github-connection/read.retry
  * @req FR:reactor/github-connection/read.cond
  * @req FR:reactor/github-connection/read.cond.reuse
+ * @req FR:reactor/github-connection/read.cond.account
+ * @req FR:reactor/github-connection/read.cond.count
  * @req FR:reactor/github-connection/limit.stop
  */
 export class GitHub {
   /** When the last search request began, for pacing. */
   private searchAt = 0;
-  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map(), private readonly searchGapMs = 2100) {}
+  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map(), private readonly searchGapMs = 2100, private readonly stats?: ReadStats) {
+    // An answer is kept per sign-in, so another account never reads the first one's saved answer.
+    this.scope = createHash('sha256').update(token).digest('hex').slice(0, 12);
+  }
+  private readonly scope: string;
 
   private async call(url: string, body?: unknown): Promise<unknown> {
     let res;
     // A REST read made before is sent with its stored ETag; GitHub answers 304 and does not count it against the quota.
-    const known = body ? undefined : this.etags.get(url);
+    const key = `${this.scope} ${url}`;
+    const known = body ? undefined : this.etags.get(key);
     for (let attempt = 0; ; attempt++) {
       res = await this.fetchFn(url, {
         method: body ? 'POST' : 'GET',
@@ -186,6 +196,7 @@ export class GitHub {
       await new Promise((r) => setTimeout(r, this.retryMs * (attempt + 1)));
     }
     const h = (n: string) => res.headers?.get(n) ?? null;
+    if (this.stats) { this.stats.requests++; if (res.status === 304) this.stats.notModified++; }
     if (res.status === 304 && known) return known.json;
     if (isRateLimit(res.status, h) || (await secondaryLimit(res))) throw this.limited(h);
     // The status is safe to report; the request headers are not.
@@ -194,7 +205,7 @@ export class GitHub {
     // A GraphQL rate limit arrives as a 200 with errors; it carries the same reset headers.
     if (graphqlLimited(json as Node)) throw this.limited(h);
     const etag = body ? null : h('etag');
-    if (etag) this.remember(url, { etag, json });
+    if (etag) this.remember(key, { etag, json });
     return json;
   }
 

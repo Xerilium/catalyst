@@ -213,3 +213,66 @@ describe('store exclusion', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('store refreshed', () => {
+  const row = (n: number, title = 't') => ({ url: `u${n}`, repo: 'o/r', number: n, title, action: 'approve' as const, reason: 'r', minutes: 3, collection: 'o' });
+  const at = (rows: ReturnType<typeof row>[]): QueueList => ({ ...list(0), rows });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.result
+  it('says updated with the new, changed, and gone rows, and current when nothing changed', async () => {
+    const c = clock();
+    const reads = [at([row(1), row(2)]), at([row(2, 'renamed'), row(3)]), at([row(2, 'renamed'), row(3)])];
+    let i = 0;
+    const s = createStore({ read: async () => reads[i++]!, ttlMs: 1_000_000, now: c.now, refreshCapMs: 10 });
+    await s.get(); c.tick(20);
+    expect(await s.refreshed()).toMatchObject({ state: 'updated', added: 1, changed: 1, removed: 1 });
+    c.tick(20);
+    expect(await s.refreshed()).toMatchObject({ state: 'current', added: 0, changed: 0, removed: 0 });
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer
+  it('answers capped with the age of the last read inside the cap, and does not read', async () => {
+    const c = clock();
+    const read = vi.fn(async () => list(1));
+    const s = createStore({ read, ttlMs: 1_000_000, now: c.now, refreshCapMs: 10_000 });
+    await s.get(); c.tick(4_000);
+    expect(await s.refreshed()).toMatchObject({ state: 'capped', ageMs: 4_000 });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.limited
+  it('answers limited with the reset time when a rate limit holds, and does not read', async () => {
+    const c = clock();
+    let n = 0;
+    const reset = new Date(60_000);
+    const read = vi.fn(async () => { if (++n > 1) throw Object.assign(new Error('GitHub rate limit reached.'), { resetAt: reset }); return list(1); });
+    const s = createStore({ read, ttlMs: 1_000_000, now: c.now, refreshCapMs: 10 });
+    await s.get(); c.tick(20);
+    expect(await s.refreshed()).toMatchObject({ state: 'limited', limitedUntil: reset.toISOString() });
+    c.tick(20);
+    expect(await s.refreshed()).toMatchObject({ state: 'limited', limitedUntil: reset.toISOString() });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.error
+  it('rejects a failed read, repeats it inside the cap, and carries the reset time when no list exists', async () => {
+    const c = clock();
+    let n = 0;
+    const s = createStore({ read: async () => { if (++n > 1) throw new Error('GitHub rejected your sign-in.'); return list(1); }, ttlMs: 1_000_000, now: c.now, refreshCapMs: 10_000 });
+    await s.get(); c.tick(20_000);
+    await expect(s.refreshed()).rejects.toThrow('rejected your sign-in');
+    c.tick(2_000);
+    await expect(s.refreshed()).rejects.toThrow('rejected your sign-in');
+    expect(n).toBe(2);
+    const reset = new Date(50_000);
+    const bare = createStore({ read: async () => { throw Object.assign(new Error('limit'), { resetAt: reset }); }, ttlMs: 100, now: c.now });
+    await expect(bare.refreshed()).rejects.toMatchObject({ resetAt: reset });
+    await expect(bare.refreshed()).rejects.toMatchObject({ resetAt: reset });
+  });
+  // @req FR:reactor/queue-feed/fresh.log.events
+  // @req FR:reactor/queue-feed/fresh.log.swap
+  it('logs each refresh request through any object with the Log shape, including one the cap answered', async () => {
+    const c = clock();
+    const log = { write: vi.fn(), path: '', reveal: () => undefined, open: () => undefined };
+    const s = createStore({ read: async () => list(1), ttlMs: 1_000_000, now: c.now, refreshCapMs: 10_000, log });
+    await s.get(); c.tick(5);
+    await s.refreshed();
+    expect(log.write).toHaveBeenCalledWith('refresh', expect.objectContaining({ outcome: 'capped' }));
+  });
+});

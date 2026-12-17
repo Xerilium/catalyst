@@ -81,6 +81,8 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
 - **FR:read.cond** (P1): Reader MUST send `If-None-Match` with the stored `ETag` on a REST read it made before
   - **FR:read.cond.reuse** (P1): Reader MUST reuse the stored answer when GitHub replies `304`
   - **FR:read.cond.store** (P2): Reader MUST store each `ETag` with its answer until the process ends
+  - **FR:read.cond.account** (P2): Reader MUST keep each stored answer for the sign-in that read it, so another account never gets the first account's answer
+  - **FR:read.cond.count** (P2): Reader MUST count the requests of a read and those GitHub answered `304`, and give both counts to the host for its log
 
 ## Data Model
 

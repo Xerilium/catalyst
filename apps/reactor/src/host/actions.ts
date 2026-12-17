@@ -2,11 +2,12 @@
  * The owner's actions: each one acts when it is picked. Plain GitHub steps run here, agent steps are recorded, and the rest is saved.
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { Log } from './log';
 import { ACTION_KINDS, DISPATCH_KINDS, FLAG_KINDS, type ActResult, type DispatchKind, type FlagKind, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
 import { WriteError, commandFor, repoClassOf, type GitHubWriter } from '@xerilium/catalyst-queue/write';
 import type { AgentDispatcher } from './dispatch';
+import { reactorPath } from './userdir';
 
 /** A refusal the route turns into an HTTP status and a plain message. */
 export class ActionError extends Error {
@@ -32,13 +33,13 @@ export interface Actions {
   bind(deps: { refresh?: (key: string) => Promise<void>; relist?: () => void }): void;
 }
 
-/** The saved actions file: `REACTOR_ACTIONS_FILE`, else `~/.catalyst/actions.json`. */
+/** The saved actions file: `REACTOR_ACTIONS_FILE`, else `~/.xe/reactor/actions.json`. */
 export function actionsFile(env: NodeJS.ProcessEnv = process.env): string {
-  return env.REACTOR_ACTIONS_FILE || join(homedir(), '.catalyst', 'actions.json');
+  return env.REACTOR_ACTIONS_FILE || reactorPath('actions.json');
 }
-/** The page state file: `REACTOR_STATE_FILE`, else `~/.catalyst/reactor-state.json`. */
+/** The page state file: `REACTOR_STATE_FILE`, else `~/.xe/reactor/reactor-state.json`. */
 export function stateFile(env: NodeJS.ProcessEnv = process.env): string {
-  return env.REACTOR_STATE_FILE || join(homedir(), '.catalyst', 'reactor-state.json');
+  return env.REACTOR_STATE_FILE || reactorPath('reactor-state.json');
 }
 
 /** Writes beside the file, then renames: a crash leaves the old file or the new one. */
@@ -81,7 +82,7 @@ export interface ActionsOptions {
   writer?: () => Promise<GitHubWriter>;
   /** The agent dispatcher. */
   dispatcher?: AgentDispatcher;
-  /** The `queue.cmd.*` settings. */
+  /** The `queue.repo-commands` setting. */
   settings?: () => Record<string, string>;
   /** The Autopilot label of the policy, when it sets one. */
   autopilotLabel?: () => string | undefined;
@@ -199,7 +200,8 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
           if (k === 'autopilot') label = await w.setLabel(repo, n, 'autopilot', 'add', autopilotLabel()).catch((e: unknown) => { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; });
           const dk: DispatchKind = k === 'autopilot' ? 'sweep' : (k as DispatchKind);
           const repoClass = repoClassOf(await w.repoInfo(repo));
-          const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings());
+          const authored = dk === 'sweep' && repoClass === 'other' ? await w.authored(repo, n) : false;
+          const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings(), authored);
           if (!dispatcher) throw new ActionError(503, 'This host cannot ask an agent.');
           const request = dispatcher.dispatch({ key, kind: dk, repoClass, ...(command ? { command } : {}) });
           setSaved({ key, kind: dk, at: now().toISOString() });
@@ -242,5 +244,27 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
     clearComment(key) { keyed(key); const s = get(); save({ ...s, comments: s.comments.filter((x) => x.key !== key) }); },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
     bind(d) { dep = { refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist }; },
+  };
+}
+
+/**
+ * The same actions, with each owner action and each agent dispatch record written to the app log.
+ * @req FR:reactor/queue-feed/fresh.log.events
+ */
+export function withLog(actions: Actions, log: Log): Actions {
+  return {
+    ...actions,
+    async act(key, body) {
+      const kind = (body as { kind?: unknown } | undefined)?.kind;
+      try {
+        const r = await actions.act(key, body);
+        log.write('action', { key, kind, ok: true, message: r.message });
+        if (r.request) log.write('dispatch', { key, kind, request: r.request });
+        return r;
+      } catch (e) {
+        log.write('action', { key, kind, ok: false, error: e instanceof Error ? e.message : String(e) });
+        throw e;
+      }
+    },
   };
 }

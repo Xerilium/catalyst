@@ -229,14 +229,14 @@ describe('board', () => {
   });
   // @req FR:reactor/board-page/settings.layout.keep
   // @req FR:reactor/board-page/open.groups.layout
-  it('saves the Group layout from Settings with the page state and applies it to the board', async () => {
+  it('saves the Board groups choice from Settings with the page state and applies it to the board', async () => {
     const user = userEvent.setup();
     const saves: PageState[] = [];
     window.location.hash = '#/settings';
     try {
       const hh = host(list([mk(1, 'autopilot-draft')]), { policy: async () => ({ file: '/x', values: {}, repos: [] }), state: vi.fn(async (next?: PageState) => { if (next) { saves.push(structuredClone(next)); return next; } return {}; }) });
       await show(hh);
-      await user.click(await screen.findByRole('radio', { name: 'Flat' }));
+      await user.click(await screen.findByRole('button', { name: 'Flat' }));
       expect(saves.at(-1)?.layout).toBe('flat');
       window.location.hash = '';
     } finally { window.location.hash = ''; }

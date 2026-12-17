@@ -3,7 +3,8 @@
  */
 import type { OpenOptions, PaneHost } from './pane';
 import type { Platform } from './platform';
-import type { ActResult, ActionKind, Banner, PageState, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
+import type { DriverView, Run } from './capacity';
+import type { ActResult, ActionKind, Banner, PageState, QueueList, ReadStep, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 
 /** What the host reports while it reads. */
 export interface LoadStatus { step?: ReadStep; ownOnly?: boolean }
@@ -16,6 +17,12 @@ export interface PolicyView { file: string; values: Record<string, string>; repo
 
 /** Where the sign-in comes from, as the account route answers it. Nothing secret is part of it. @req FR:reactor/github-connection/auth.account */
 export interface AccountView { source: 'env' | 'gh' | null; picked: 'auto' | 'env' | 'gh'; order: ('env' | 'gh')[]; sources: { id: 'env' | 'gh'; label: string; has: boolean }[] }
+
+/** Each repo's Catalyst class and installed version, and a newer Reactor release when there is one. @req FR:reactor/app/host.catalyst */
+export interface CatalystView { current: string; repos: Record<string, { catalyst: boolean; version?: string }>; reactor?: { latest: string; url: string } }
+
+/** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */
+export interface ManagerView { status: 'running' | 'idle' | 'not-found'; session?: string; pinned?: string; folder: string; defaultFolder: string; maxWorkers: number }
 
 /** What the page asks of the host. Nothing here merges or closes a PR. */
 export type QueueAction = { type: 'refresh' };
@@ -32,7 +39,12 @@ export interface QueueHost {
   queue(): Promise<QueueList>;
   /** Calls `fn` when the list may have changed. Returns the unsubscribe. */
   subscribe(fn: () => void): () => void;
-  act(action: QueueAction): Promise<void>;
+  /** Does the action. A refresh answers what the host did, and rejects with the host's message (and `resetAt` when rate limited) when the read fails. @req FR:reactor/board-page/state.refresh.result */
+  act(action: QueueAction): Promise<RefreshResult | void>;
+  /** Opens the app log in the system's default app. @req FR:reactor/board-page/settings.log */
+  openLog?(): Promise<void>;
+  /** Shows the log file in the system file manager. */
+  revealLog?(): Promise<void>;
   /** The read step now, and whether only the owner's own repos are read. */
   status?(): Promise<LoadStatus>;
   /** Loads a PR url in the pane, or in the default browser with `external`. */
@@ -77,6 +89,26 @@ export interface QueueHost {
   policy?(next?: Record<string, string>): Promise<PolicyView>;
   /** Without an argument, reads where the sign-in comes from; with a source, reads from it and answers the new view. @req FR:reactor/board-page/settings.account */
   account?(pick?: AccountView['picked']): Promise<AccountView>;
+  /** Which of the repos are Catalyst repos and the version each runs. @req FR:reactor/app/host.catalyst */
+  catalyst?(repos: string[]): Promise<CatalystView>;
+  /** The Sweep Manager now. @req FR:reactor/app/host.manager */
+  manager?(): Promise<ManagerView>;
+  /** Starts the Sweep Manager; the page asks the owner first. @req FR:reactor/app/host.manager.start */
+  startManager?(): Promise<ManagerView>;
+  /** Shows the working folder of the manager in the file manager. */
+  revealManager?(): Promise<void>;
+  /** Asks the shell for a folder with a native picker; null when the owner cancels. The shell has none in a browser. */
+  pickFolder?(): Promise<string | null>;
   /** Up to 20 `owner/repo` names on GitHub that match the text. */
   searchRepos?(q: string): Promise<string[]>;
+  /** The sweep driver: its switch, run state, and capacity. @req FR:reactor/sweep-driver/switch.@http.get */
+  driver?(): Promise<DriverView>;
+  /** Pauses or resumes new runs; the runs that go on. @req FR:reactor/sweep-driver/switch.@http.pause */
+  pauseDriver?(paused: boolean): Promise<DriverView>;
+  /** The active and recent runs. @req FR:reactor/sweep-driver/registry.@http.list */
+  runs?(): Promise<Run[]>;
+  /** Stops one run. @req FR:reactor/sweep-driver/registry.@http.stop */
+  stopRun?(id: string): Promise<void>;
+  /** Calls `fn` when a run or the capacity changed. Returns the unsubscribe. @req FR:reactor/sweep-driver/registry.@http.events */
+  onRuns?(fn: () => void): () => void;
 }

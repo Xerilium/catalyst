@@ -1,7 +1,8 @@
 export { QueuePage } from './QueuePage';
 export { SettingsView } from './SettingsPage';
+export type { DriverView, Meter, MeterKind, Run } from './capacity';
 export { detectPlatform } from './platform';
 export type { Platform } from './platform';
 export { setupGenesis } from './setup';
-export type { QueueHost, QueueAction, LoadStatus, PolicyView, ShellCommand, AccountView } from './host';
+export type { QueueHost, QueueAction, LoadStatus, PolicyView, ShellCommand, AccountView, CatalystView, ManagerView } from './host';
 export type { OpenOptions, PaneBounds, PaneCommand, PaneEvent, PaneHost, PaneKeyEvent, PaneNotice, PaneState } from './pane';

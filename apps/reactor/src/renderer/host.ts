@@ -1,8 +1,8 @@
 /**
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
-import type { ActResult, ActionKind, Banner, PageState, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import type { ActResult, ActionKind, Banner, PageState, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
+import { detectPlatform, type AccountView, type CatalystView, type DriverView, type Run, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 
 /** What the page asks the host to do. */
@@ -10,7 +10,7 @@ export type ReactorAction = { type: 'refresh' };
 
 /** The host the page gets: the queue host plus saved actions, comments, and page state. */
 export type ReactorHost = Omit<QueueHost, 'act'> & {
-  act(action: ReactorAction): Promise<void>;
+  act(action: ReactorAction): Promise<RefreshResult | void>;
   actions(): Promise<SavedActions>;
   setAction(key: string, action: { kind: ActionKind; op?: 'add' | 'remove' } | null): Promise<ActResult | void>;
   setComment(key: string, text: string | null): Promise<void>;
@@ -32,7 +32,7 @@ const route = (kind: 'actions' | 'comments', key: string) => `/api/${kind}/${key
 interface Bridge {
   open(url: string, options?: OpenOptions): void; pane?(c: PaneCommand): void; onPane?(fn: (e: PaneEvent) => void): () => void;
   platform?: Platform; onCommand?(fn: (c: ShellCommand) => void): () => void; fullscreen?(): Promise<boolean>; onFullscreen?(fn: (on: boolean) => void): () => void; about?(): unknown; menu?(): unknown;
-  confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>; setTheme?(mode: 'system' | 'light' | 'dark'): unknown; version?: string;
+  pickFolder?(): Promise<string | null>; confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>; setTheme?(mode: 'system' | 'light' | 'dark'): unknown; version?: string;
 }
 const bridge = () => (globalThis as { reactor?: Bridge }).reactor;
 
@@ -76,7 +76,34 @@ export function httpHost(): ReactorHost {
       if (!res.ok) await fail(res);
       return (await res.json()) as AccountView;
     },
+    async catalyst(repos) {
+      const res = await fetch(`/api/catalyst?repos=${encodeURIComponent(repos.join(','))}`);
+      if (!res.ok) await fail(res);
+      return (await res.json()) as CatalystView;
+    },
+    async manager() {
+      const res = await fetch('/api/manager');
+      if (!res.ok) await fail(res);
+      return (await res.json()) as ManagerView;
+    },
+    async startManager() {
+      const res = await fetch('/api/manager/start', { method: 'POST' });
+      if (!res.ok) await fail(res);
+      return (await res.json()) as ManagerView;
+    },
+    async revealManager() {
+      const res = await fetch('/api/manager/reveal', { method: 'POST' });
+      if (!res.ok) await fail(res);
+    },
+    // A browser has no folder picker, so the page shows a path field only.
+    get pickFolder() { const r = bridge(); return r?.pickFolder ? () => r.pickFolder!() : undefined; },
     searchRepos: (q) => names(`/api/policy/search?q=${encodeURIComponent(q)}`),
+    // The sweep driver. @req FR:reactor/sweep-driver/switch.@http
+    async driver() { const res = await fetch('/api/driver'); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
+    async pauseDriver(paused) { const res = await fetch(`/api/driver/${paused ? 'pause' : 'resume'}`, { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
+    async runs() { const res = await fetch('/api/runs'); if (!res.ok) await fail(res); return (await res.json()) as Run[]; },
+    async stopRun(id) { const res = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); if (!res.ok) await fail(res); },
+    onRuns(fn) { const es = new EventSource('/api/runs/events'); es.addEventListener('change', () => fn()); es.onmessage = () => fn(); return () => es.close(); },
     focusRepos: () => focus,
     /** @req FR:reactor/board-page/banner.input */
     async banners() {
@@ -98,8 +125,14 @@ export function httpHost(): ReactorHost {
       return () => es.close();
     },
     async act(a) {
-      if (a.type === 'refresh') await fetch('/api/refresh', { method: 'POST' });
+      if (a.type !== 'refresh') return;
+      const res = await fetch('/api/refresh', { method: 'POST' });
+      const body = (res.status === 204 ? undefined : await res.json().catch(() => undefined)) as (RefreshResult & { message?: string; resetAt?: string }) | undefined;
+      if (!res.ok) throw Object.assign(new Error(body?.message ?? 'Refresh failed.'), body?.resetAt ? { resetAt: body.resetAt } : {});
+      return body;
     },
+    async openLog() { await fetch('/api/log/open', { method: 'POST' }); },
+    async revealLog() { await fetch('/api/log/reveal', { method: 'POST' }); },
     async actions() { return (await fetch('/api/actions')).json(); },
     async setAction(key, action) {
       const res = await fetch(route('actions', key), action ? { method: 'PUT', body: JSON.stringify(action) } : { method: 'DELETE' });

@@ -1,0 +1,106 @@
+/**
+ * The sampler: machine load from `node:os`, and the process tree of each run from one `ps` call (macOS, Linux) or one CIM query (Windows).
+ */
+import { execFile } from 'node:child_process';
+import * as nodeOs from 'node:os';
+
+/** @req FR:reactor/sweep-driver/governor.sample */
+export interface Sampler {
+  /** CPU and memory of the machine, in percent. The first call measures since boot. */
+  machine(): Promise<{ cpu: number; mem: number }>;
+  /** The figures of the tree under each pid. A pid with no figures is left out. @req FR:reactor/sweep-driver/governor.tree.fail */
+  tree(pids: number[], serverPattern: RegExp): Promise<Map<number, TreeStat>>;
+}
+export interface TreeStat { cpu?: number; memMB?: number; servers: number }
+export interface ProcRow { pid: number; ppid: number; cpu?: number; memMB?: number; cmd: string }
+export type CpuTimes = { idle: number; total: number }[];
+
+/** @req FR:reactor/sweep-driver/governor.tree.server */
+export const DEFAULT_SERVER_PATTERN = /\b(vite|webpack-dev-server|next dev|nuxt dev|npm run dev|pnpm dev|yarn dev|http-server|uvicorn|flask run|rails s|dotnet watch)\b/i;
+
+const round = (n: number) => Math.round(n * 10) / 10;
+
+/** @req FR:reactor/sweep-driver/governor.sample.cpu */
+export function cpuPercent(prev: CpuTimes, next: CpuTimes): number {
+  let idle = 0, total = 0;
+  next.forEach((c, i) => { const p = prev[i] ?? { idle: 0, total: 0 }; idle += c.idle - p.idle; total += c.total - p.total; });
+  return total > 0 ? round(Math.min(100, Math.max(0, (1 - idle / total) * 100))) : 0;
+}
+
+/** @req FR:reactor/sweep-driver/governor.tree.mac */
+export function parsePs(text: string): ProcRow[] {
+  const out: ProcRow[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s*(.*)$/.exec(line);
+    if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), cpu: Number(m[3]), memMB: Math.round(Number(m[4]) / 1024), cmd: (m[5] ?? '').trim() });
+  }
+  return out;
+}
+
+/** @req FR:reactor/sweep-driver/governor.tree.windows */
+export function parseWin(text: string): ProcRow[] {
+  try {
+    const x: unknown = JSON.parse(text);
+    const list = Array.isArray(x) ? x : x && typeof x === 'object' ? [x] : [];
+    return list.flatMap((p: Record<string, unknown>) => (typeof p.ProcessId === 'number' && typeof p.ParentProcessId === 'number'
+      ? [{ pid: p.ProcessId, ppid: p.ParentProcessId, ...(typeof p.WorkingSetSize === 'number' ? { memMB: Math.round(p.WorkingSetSize / 1048576) } : {}), cmd: typeof p.CommandLine === 'string' ? p.CommandLine : '' }]
+      : []));
+  } catch { return []; }
+}
+
+/**
+ * The sum over a process and its descendants, or undefined when the process is not in the list.
+ * @req FR:reactor/sweep-driver/governor.tree
+ */
+export function treeStats(rows: ProcRow[], root: number, pattern: RegExp): TreeStat | undefined {
+  if (!rows.some((r) => r.pid === root)) return undefined;
+  const kids = new Map<number, ProcRow[]>();
+  for (const r of rows) kids.set(r.ppid, [...(kids.get(r.ppid) ?? []), r]);
+  const seen = new Set<number>([root]);
+  const queue = [root];
+  const tree: ProcRow[] = [];
+  while (queue.length) {
+    const pid = queue.shift()!;
+    const row = rows.find((r) => r.pid === pid);
+    if (row) tree.push(row);
+    for (const k of kids.get(pid) ?? []) if (!seen.has(k.pid)) { seen.add(k.pid); queue.push(k.pid); }
+  }
+  const sum = (f: (r: ProcRow) => number | undefined) => (tree.some((r) => f(r) !== undefined) ? tree.reduce((a, r) => a + (f(r) ?? 0), 0) : undefined);
+  const cpu = sum((r) => r.cpu);
+  const memMB = sum((r) => r.memMB);
+  return { ...(cpu !== undefined ? { cpu: round(cpu) } : {}), ...(memMB !== undefined ? { memMB } : {}), servers: tree.filter((r) => pattern.test(r.cmd)).length };
+}
+
+export type Exec = (cmd: string, args: string[]) => Promise<string>;
+const realExec: Exec = (cmd, args) => new Promise((ok, no) => { execFile(cmd, args, { maxBuffer: 16 * 1024 * 1024, timeout: 10_000, windowsHide: true }, (e, out) => (e ? no(e) : ok(out))); });
+type OsLike = Pick<typeof nodeOs, 'freemem' | 'totalmem'> & { cpus(): { times: { user: number; nice: number; sys: number; idle: number; irq: number } }[] };
+const timesOf = (os: OsLike): CpuTimes => os.cpus().map((c) => ({ idle: c.times.idle, total: c.times.user + c.times.nice + c.times.sys + c.times.idle + c.times.irq }));
+
+/**
+ * @req FR:reactor/sweep-driver/governor.sample
+ * @req FR:reactor/sweep-driver/governor.sample.mem
+ * @req NFR:reactor/sweep-driver/deps
+ */
+export function createSampler({ os = nodeOs, exec = realExec, platform = process.platform }: { os?: OsLike; exec?: Exec; platform?: NodeJS.Platform } = {}): Sampler {
+  let prev: CpuTimes = [];
+  return {
+    async machine() {
+      const next = timesOf(os);
+      const cpu = cpuPercent(prev, next);
+      prev = next;
+      const total = os.totalmem();
+      return { cpu, mem: total > 0 ? round(((total - os.freemem()) / total) * 100) : 0 };
+    },
+    async tree(pids, pattern) {
+      const out = new Map<number, TreeStat>();
+      if (!pids.length) return out;
+      try {
+        const rows = platform === 'win32'
+          ? parseWin(await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,CommandLine | ConvertTo-Json -Compress']))
+          : parsePs(await exec('ps', ['-A', '-o', 'pid=,ppid=,pcpu=,rss=,command=']));
+        for (const pid of pids) { const t = treeStats(rows, pid, pattern); if (t) out.set(pid, t); }
+      } catch { /* an unreadable tree shows a run with no figures */ }
+      return out;
+    },
+  };
+}

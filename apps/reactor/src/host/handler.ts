@@ -7,9 +7,12 @@ import { bannersFile, readBanners } from './banners';
 import type { AccountApi } from './account';
 import type { PolicyApi } from './policy';
 import type { Store } from './store';
+import type { Log } from './log';
+import type { CatalystApi } from './catalyst';
+import type { ManagerApi } from './manager';
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.catalyst/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi }
+export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi }
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -72,6 +75,7 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/actions/comment.input
  * @req FR:reactor/actions/comment.@http
  * @req FR:reactor/queue-feed/fresh.@http.state
+ * @req FR:reactor/queue-feed/fresh.log.@http
  * @req FR:reactor/queue-feed/fresh.@http.state.store
  * @req FR:reactor/queue-feed/banners
  * @req FR:reactor/queue-feed/banners.@http
@@ -82,6 +86,8 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/edit.@http.search
  * @req FR:reactor/queue-feed/edit.keys.reject
  * @req FR:reactor/queue-feed/edit.search.private
+ * @req FR:reactor/app/host.catalyst
+ * @req FR:reactor/app/host.manager
  */
 export async function handleApi(req: IncomingMessage, res: ServerResponse, store: Store, own: (host: string) => boolean, extras: Extras = {}): Promise<boolean> {
   const path = (req.url ?? '').split('?')[0] ?? '';
@@ -96,7 +102,16 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   }
   if (path === '/api/refresh') {
     if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-    try { await store.refresh(); res.writeHead(204).end(); } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.' }); }
+    try { json(res, 200, await store.refreshed()); } catch (e) {
+      const reset = (e as { resetAt?: unknown }).resetAt;
+      json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.', ...(reset instanceof Date ? { resetAt: reset.toISOString() } : {}) });
+    }
+    return true;
+  }
+  if ((path === '/api/log/reveal' || path === '/api/log/open') && extras.log) {
+    if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    if (path === '/api/log/open') extras.log.open(); else extras.log.reveal();
+    res.writeHead(204).end();
     return true;
   }
   if (path === '/api/status') {
@@ -122,6 +137,31 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       if (method === 'GET') json(res, 200, await extras.account.get());
       else if (method === 'PUT') json(res, 200, await extras.account.pick((await readBody(req) as { source?: unknown } | undefined)?.source));
       else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  if (path === '/api/catalyst' && extras.catalyst) {
+    try {
+      if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+      const repos = (new URL(req.url ?? '', 'http://x').searchParams.get('repos') ?? '').split(',').filter(Boolean);
+      json(res, 200, await extras.catalyst.get(repos));
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  if ((path === '/api/manager' || path === '/api/manager/start' || path === '/api/manager/reveal') && extras.manager) {
+    try {
+      if (path === '/api/manager') {
+        if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+        json(res, 200, await extras.manager.get());
+      } else if (method !== 'POST') json(res, 405, { message: 'Method not allowed.' });
+      else if (path === '/api/manager/start') json(res, 200, await extras.manager.start());
+      else { extras.manager.reveal(); res.writeHead(204).end(); }
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });

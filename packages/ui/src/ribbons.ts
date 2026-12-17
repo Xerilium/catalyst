@@ -59,6 +59,7 @@ const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math
  * @req FR:reactor/board-page/settings.about.ribbons.silk
  * @req FR:reactor/board-page/settings.about.ribbons.span
  * @req FR:reactor/board-page/settings.about.ribbons.motion
+ * @req FR:reactor/board-page/settings.about.ribbons.count
  */
 export function strip(r: Ribbon, t: number, aspect: number, px: number, out = new Float32Array((STEPS + 1) * 2 * STRIDE), spread = 0): Float32Array {
   const ax = r.from[0] * aspect, ay = r.from[1], dx = r.to[0] * aspect - ax, dy = r.to[1] - ay;

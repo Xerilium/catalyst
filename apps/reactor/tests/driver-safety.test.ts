@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_ALLOW, DEFAULT_DENY, buildPrompt, holdOf, mergeStep, parseList, readLists, ghFacts, runEnv, type PrFacts } from '../src/host/driver/safety';
+
+const facts = (o: Partial<PrFacts> = {}): PrFacts => ({ labels: ['Autopilot'], draft: false, gates: 'green', comments: [], ...o });
+const merger = (f: PrFacts, run: (cmd: string, args: string[], env: NodeJS.ProcessEnv) => Promise<{ code: number; out: string }> = async () => ({ code: 0, out: '' })) => {
+  const calls: { cmd: string; args: string[]; env: NodeJS.ProcessEnv }[] = [];
+  const log: [string, Record<string, unknown>][] = [];
+  const go = (over: { holders?: string[] } = {}) => mergeStep({ key: 'o/r#7', request: 'q1' }, {
+    facts: async () => f, holders: () => over.holders ?? ['owner', 'chief'], autopilotLabel: 'Autopilot',
+    run: async (cmd, args, env) => { calls.push({ cmd, args, env }); return run(cmd, args, env); }, log: (e, x) => log.push([e, x]), env: { PATH: '/bin' },
+  });
+  return { go, calls, log };
+};
+
+describe('safety lists', () => {
+  // @req FR:reactor/sweep-driver/switch.never.tools
+  it('denies merge, push to main, ready, close, and label writes by default', () => {
+    const d = DEFAULT_DENY.join('\n');
+    for (const s of ['gh pr merge', 'git push origin main', 'gh pr ready', 'gh pr close', 'gh pr edit', 'gh label']) expect(d).toContain(s);
+  });
+  // @req FR:reactor/sweep-driver/merge.allow
+  it('allows the catalyst pr step by default and reads the owner lists', () => {
+    expect(DEFAULT_ALLOW).toContain('Bash(npx catalyst pr:*)');
+    expect(readLists({})).toEqual({ allow: DEFAULT_ALLOW, deny: DEFAULT_DENY });
+    const l = readLists({ 'queue.agent.allow': 'Read, Bash(ls:*)', 'queue.agent.deny': 'Bash(rm:*)' });
+    expect(l.allow).toEqual(['Read', 'Bash(ls:*)']);
+    // The owner's deny list adds to the floor; it never removes it.
+    expect(l.deny).toEqual(expect.arrayContaining(['Bash(rm:*)', ...DEFAULT_DENY]));
+  });
+  // @req FR:reactor/sweep-driver/merge.allow
+  it('never lets the allow list free a denied step', () => {
+    const l = readLists({ 'queue.agent.allow': 'Bash(gh pr merge:*), Read' });
+    expect(l.allow).toEqual(['Read']);
+  });
+  it('parses comma lists', () => { expect(parseList(' a, ,b ')).toEqual(['a', 'b']); expect(parseList(undefined)).toBeUndefined(); });
+});
+
+describe('prompt and env', () => {
+  // @req FR:reactor/sweep-driver/switch.never.prompt
+  // @req FR:reactor/sweep-driver/run.comment
+  it('forbids the steps, names the PR, and carries a comment as context', () => {
+    const p = buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x', comment: 'Please fix the typo.' });
+    for (const s of ['merge', 'ready', 'close', 'label']) expect(p.toLowerCase()).toContain(s);
+    expect(p).toContain('o/r#5');
+    expect(p).toContain('Please fix the typo.');
+    expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 5', at: 'x' })).toContain('/catalyst:pr-review 5');
+  });
+  // @req NFR:reactor/sweep-driver/safe
+  it('passes no GitHub token to a run', () => {
+    const e = runEnv({ PATH: '/bin', GH_TOKEN: 'a', GITHUB_TOKEN: 'b', NODE_AUTH_TOKEN: 'c', GH_ENTERPRISE_TOKEN: 'd', HOME: '/h' });
+    expect(e).toEqual({ PATH: '/bin', HOME: '/h' });
+  });
+});
+
+describe('hold check', () => {
+  // @req FR:reactor/sweep-driver/merge.hold
+  it('sees a hold label or a holder comment that asks to wait', () => {
+    expect(holdOf(facts({ labels: ['Autopilot', 'On Hold'] }), ['owner'])).toBeTruthy();
+    expect(holdOf(facts({ comments: [{ author: 'owner', body: 'Please hold off, I need to check.' }] }), ['owner'])).toBeTruthy();
+    expect(holdOf(facts({ comments: [{ author: 'someone', body: 'hold on' }] }), ['owner'])).toBeUndefined();
+    expect(holdOf(facts({ comments: [{ author: 'owner', body: 'wait' }, { author: 'owner', body: 'ok, go ahead' }] }), ['owner'])).toBeUndefined();
+    expect(holdOf(facts(), ['owner'])).toBeUndefined();
+  });
+});
+
+describe('merge step', () => {
+  // @req FR:reactor/sweep-driver/merge
+  // @req FR:reactor/sweep-driver/merge.audit
+  it('runs npx catalyst pr for a green Autopilot PR and logs it with the request id', async () => {
+    const m = merger(facts());
+    expect(await m.go()).toEqual({ merged: true });
+    expect(m.calls).toHaveLength(1);
+    expect(m.calls[0]).toMatchObject({ cmd: 'npx', args: ['catalyst', 'pr', '7'] });
+    expect(m.calls[0]!.env.NODE_AUTH_TOKEN).toBeUndefined();
+    expect(m.log.map(([e]) => e)).toEqual(['merge.start', 'merge.done']);
+    expect(m.log[0]![1]).toMatchObject({ key: 'o/r#7', request: 'q1' });
+  });
+  // @req FR:reactor/sweep-driver/merge.autopilot
+  it('refuses a PR without the Autopilot label', async () => {
+    const m = merger(facts({ labels: ['bug'] }));
+    expect(await m.go()).toMatchObject({ merged: false, reason: expect.stringMatching(/Autopilot/) });
+    expect(m.calls).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/merge.gates
+  it('refuses a draft, a pending or failing gate', async () => {
+    for (const f of [facts({ draft: true }), facts({ gates: 'pending' }), facts({ gates: 'failing' }), facts({ gates: 'none' })]) {
+      const m = merger(f);
+      expect((await m.go()).merged).toBe(false);
+      expect(m.calls).toEqual([]);
+    }
+  });
+  // @req FR:reactor/sweep-driver/merge.hold
+  it('refuses at merge time when a hold exists', async () => {
+    const m = merger(facts({ comments: [{ author: 'chief', body: 'Do not merge yet' }] }));
+    expect(await m.go()).toMatchObject({ merged: false, reason: expect.stringMatching(/hold/i) });
+    expect(m.calls).toEqual([]);
+    expect(m.log.map(([e]) => e)).toEqual(['merge.refused']);
+  });
+  // @req FR:reactor/sweep-driver/merge.install
+  it('retries once with NODE_AUTH_TOKEN from gh when the install fails without it', async () => {
+    let n = 0;
+    const m = merger(facts(), async (cmd) => {
+      if (cmd === 'gh') return { code: 0, out: 'tok123\n' };
+      return n++ === 0 ? { code: 1, out: 'npm error code E401 Unable to authenticate' } : { code: 0, out: '' };
+    });
+    expect(await m.go()).toEqual({ merged: true });
+    const npx = m.calls.filter((c) => c.cmd === 'npx');
+    expect(npx).toHaveLength(2);
+    expect(npx[1]!.env.NODE_AUTH_TOKEN).toBe('tok123');
+    expect(JSON.stringify(m.log)).not.toContain('tok123');
+  });
+  // @req FR:reactor/sweep-driver/merge.audit
+  it('reports a failed merge step without retrying a plain failure', async () => {
+    const m = merger(facts(), async () => ({ code: 1, out: 'checks failed' }));
+    expect(await m.go()).toMatchObject({ merged: false });
+    expect(m.calls).toHaveLength(1);
+    expect(m.log.at(-1)![0]).toBe('merge.failed');
+  });
+});
+
+describe('PR facts reader', () => {
+  // @req FR:reactor/sweep-driver/merge.gates
+  it('maps gh output and uses only read commands', async () => {
+    const calls: string[][] = [];
+    const out = JSON.stringify({ isDraft: false, labels: [{ name: 'Autopilot' }], statusCheckRollup: [{ conclusion: 'SUCCESS' }, { state: 'SUCCESS' }, { conclusion: 'SKIPPED' }], comments: [{ author: { login: 'owner' }, body: 'hi' }] });
+    const f = await ghFacts(async (_c, a) => { calls.push(a); return out; })('o/r#7');
+    expect(f).toEqual({ labels: ['Autopilot'], draft: false, gates: 'green', comments: [{ author: 'owner', body: 'hi' }] });
+    expect(calls[0]).toEqual(['pr', 'view', '7', '--repo', 'o/r', '--json', 'isDraft,labels,statusCheckRollup,comments']);
+    const bad = await ghFacts(async () => JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [{ conclusion: 'FAILURE' }], comments: [] }))('o/r#7');
+    expect(bad.gates).toBe('failing');
+    const wait = await ghFacts(async () => JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [{ status: 'IN_PROGRESS' }], comments: [] }))('o/r#7');
+    expect(wait.gates).toBe('pending');
+    expect((await ghFacts(async () => JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [], comments: [] }))('o/r#7')).gates).toBe('none');
+  });
+});

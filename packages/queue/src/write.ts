@@ -2,6 +2,7 @@
  * The only GitHub writes the host makes: an approving review, and one label added or removed.
  * No other endpoint is reachable from here, and the token never leaves this module.
  */
+import { REPO_COMMANDS_KEY, otherCommand, parseRepoCommands } from './commands';
 import type { Fetch } from './github';
 import type { FlagKind } from './schema';
 
@@ -38,26 +39,19 @@ export function labelNames(kind: FlagKind | 'autopilot', cfg: LabelConfig): stri
 /** @req FR:reactor/actions/dispatch.command.catalyst */
 export const repoClassOf = (info: RepoInfo): RepoClass => (info.catalyst ? 'catalyst' : 'other');
 
-/** The command of each kind and class when the owner sets none. Steps run in order, split by `;`. */
-const COMMANDS: Record<'review' | 'sweep', Record<RepoClass, string>> = {
-  review: { catalyst: '/catalyst:pr-review {pr}', other: '/pr-review {pr}' },
-  sweep: { catalyst: '/catalyst:pr-sweep {pr}', other: '/pr-update {pr}; /pr-review {pr}' },
-};
-/** The setting key of a command. @req FR:reactor/actions/dispatch.command.setting */
-export const commandKey = (kind: 'review' | 'sweep', cls: RepoClass): string => `queue.cmd.${kind}.${cls}`;
-/** The default of a command, for the Settings hint. */
-export const defaultCommand = (kind: 'review' | 'sweep', cls: RepoClass): string => COMMANDS[kind][cls];
+/** The commands of a Catalyst repo. They are fixed: no setting changes them. @req FR:reactor/actions/dispatch.command.catalyst.fixed */
+const CATALYST: Record<'review' | 'sweep', string> = { review: '/catalyst:pr-review {pr}', sweep: '/catalyst:pr-sweep {pr}' };
 
 /**
- * The command to run for a PR: the owner's setting for the class and kind, else the default.
+ * The command to run for a PR. A Catalyst repo has a fixed command; any other repo takes the owner's commands for that repo, else the bundled guidance.
  * @req FR:reactor/actions/dispatch.command
  * @req FR:reactor/actions/dispatch.command.catalyst
- * @req FR:reactor/actions/dispatch.command.other
- * @req FR:reactor/actions/dispatch.command.setting
+ * @req FR:reactor/actions/dispatch.command.repo
+ * @req FR:reactor/actions/dispatch.command.sweep
  */
-export function commandFor(kind: 'review' | 'sweep', cls: RepoClass, repo: string, pr: number, settings: Record<string, string>): string {
-  const own = settings[commandKey(kind, cls)]?.trim();
-  return (own || COMMANDS[kind][cls]).replaceAll('{pr}', String(pr)).replaceAll('{repo}', repo);
+export function commandFor(kind: 'review' | 'sweep', cls: RepoClass, repo: string, pr: number, settings: Record<string, string>, authored = false): string {
+  const text = cls === 'catalyst' ? CATALYST[kind] : otherCommand(kind, authored, parseRepoCommands(settings[REPO_COMMANDS_KEY])[repo.toLowerCase()]);
+  return text.replaceAll('{pr}', String(pr)).replaceAll('{repo}', repo);
 }
 
 export interface WriterOptions {
@@ -120,6 +114,19 @@ export class GitHubWriter {
     // Only a plain yes or no is kept; a failure is asked again.
     if (sure) this.info.set(repo.toLowerCase(), { at: this.now(), info });
     return info;
+  }
+
+  /**
+   * Whether the signed-in owner authored the PR. A failed read answers false, so the PR is reviewed and not changed.
+   * @req FR:reactor/actions/dispatch.command.sweep
+   */
+  async authored(repo: string, n: number): Promise<boolean> {
+    try {
+      const [pr, me] = await Promise.all([this.call('GET', `/repos/${repo}/pulls/${n}`), this.call('GET', '/user')]);
+      const a = (pr.json as { user?: { login?: string } }).user?.login;
+      const u = (me.json as { login?: string }).login;
+      return !!a && !!u && a.toLowerCase() === u.toLowerCase();
+    } catch { return false; }
   }
 
   /** Submits an approving review. */

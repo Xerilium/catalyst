@@ -1,0 +1,62 @@
+/**
+ * The shapes the driver answers on `/api/driver` and `/api/runs`. Pure types: the UI package imports or mirrors this file.
+ */
+
+/** @req FR:reactor/sweep-driver/switch.state */
+export type DriverState = 'off' | 'running' | 'paused' | 'held';
+export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
+
+/** One metric against its limit. CPU and memory are percents of the machine. */
+export interface Meter { kind: MeterKind; used: number; limit: number }
+
+/** @req FR:reactor/sweep-driver/$capacity */
+export interface Capacity { meters: Meter[]; binding: MeterKind }
+
+/** One point of the load history, for the Monitoring meters. */
+export interface HistoryPoint { at: string; cpu: number; mem: number; sessions: number; servers: number }
+
+/** One hold or resume of the governor, for the Monitoring log. @req FR:reactor/sweep-driver/monitor.log */
+export interface HoldEvent { at: string; event: 'hold' | 'resume'; reason: string }
+
+/** @req FR:reactor/sweep-driver/$driver-view */
+export interface DriverView {
+  enabled: boolean;
+  state: DriverState;
+  reason?: string;
+  capacity: Capacity;
+  /** The last samples, oldest first. */
+  history: HistoryPoint[];
+  /** The last holds and resumes, oldest first. */
+  events: HoldEvent[];
+}
+
+export type RunKind = 'review' | 'sweep' | 'assist' | 'server';
+export type RunStatus = 'starting' | 'running' | 'done' | 'failed' | 'cancelled' | 'timeout';
+
+/** @req FR:reactor/sweep-driver/$run */
+export interface Run {
+  id: string;
+  /** `owner/repo#n` */
+  key: string;
+  kind: RunKind;
+  /** `manager`, `sdk`, `cli`, or another executor name. */
+  backend: string;
+  pid?: number;
+  /** ISO 8601 */
+  startedAt: string;
+  status: RunStatus;
+  /** Percent of one core. */
+  cpu?: number;
+  memMB?: number;
+  /** Servers in its process tree. */
+  servers: number;
+  /** 1 or 2 */
+  attempt: number;
+  /** The id of the dispatch request the run serves. */
+  request?: string;
+  /** ISO 8601, set when the run ends. */
+  endedAt?: string;
+}
+
+/** True while a run holds a session. */
+export const isActive = (r: Pick<Run, 'status'>): boolean => r.status === 'starting' || r.status === 'running';

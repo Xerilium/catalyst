@@ -1,0 +1,412 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
+import { createDispatcher } from '../src/host/dispatch';
+import { createDriver, isOn, timeoutMs, type Clock } from '../src/host/driver/driver';
+import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
+import { createGovernor, parseLimits } from '../src/host/driver/governor';
+import { createRegistry } from '../src/host/driver/registry';
+import type { Sampler } from '../src/host/driver/sampler';
+
+/** A clock the test moves by hand. */
+interface Timer { at: number; fn: () => void; every?: number; dead?: boolean }
+class FakeClock implements Clock {
+  t = 0;
+  timers: Timer[] = [];
+  now = () => this.t;
+  every(fn: () => void, ms: number) { const x: Timer = { at: this.t + ms, fn, every: ms }; this.timers.push(x); return () => { x.dead = true; }; }
+  after(fn: () => void, ms: number) { const x: Timer = { at: this.t + ms, fn }; this.timers.push(x); return () => { x.dead = true; }; }
+  fire(ms: number) {
+    const to = this.t + ms;
+    for (;;) {
+      const next = this.timers.filter((x) => !x.dead && x.at <= to).sort((p, q) => p.at - q.at)[0];
+      if (!next) break;
+      this.t = next.at;
+      if (next.every) next.at += next.every; else next.dead = true;
+      next.fn();
+    }
+    this.t = to;
+  }
+}
+const fakeClock = () => new FakeClock();
+
+type Pending = { work: Work; ctx: RunContext; finish: (o: Outcome) => void };
+/** An executor whose runs end when the test says so. */
+function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
+  const started: Pending[] = [];
+  const ex: SweepExecutor = {
+    name, canRun: can,
+    run: (work, ctx) => new Promise<Outcome>((ok) => {
+      const p: Pending = { work, ctx, finish: ok };
+      ctx.signal.addEventListener('abort', () => ok({ status: 'cancelled' }), { once: true });
+      started.push(p);
+      ctx.spawned({ backend: 'cli', pid: 100 + started.length });
+    }),
+  };
+  return { ex, started };
+}
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
+
+function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[] } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
+  const clock = fakeClock();
+  const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
+  let n = 0;
+  const dispatcher = createDispatcher({ file: join(dir, 'd.json'), now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, n++)), id: () => `q${n}` });
+  const registry = createRegistry({ file: join(dir, 'runs.json'), id: () => `run${++n}` });
+  const governor = createGovernor({ limits: () => parseLimits(values) });
+  const load = { cpu: 10, mem: 10 };
+  const treeCalls: number[][] = [];
+  const sampler: Sampler = { machine: async () => ({ ...load }), tree: async (pids) => { treeCalls.push(pids); return new Map(pids.map((p) => [p, { cpu: 5, memMB: 100, servers: 0 }])); } };
+  const comments = { list: [] as PrSavedComment[], consumed: [] as PrSavedComment[] };
+  comments.list.push(...(opts.comments ?? []));
+  const logs: [string, Record<string, unknown>][] = [];
+  const fx = fakeExecutor();
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]) });
+  return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
+}
+const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
+
+describe('switch', () => {
+  // @req FR:reactor/sweep-driver/switch.config
+  // @req FR:reactor/sweep-driver/switch.config.default
+  it('reads the master key and treats a missing key as off', () => {
+    expect(isOn({})).toBe(false);
+    expect(isOn({ 'queue.agent.auto': 'false' })).toBe(false);
+    expect(isOn({ 'queue.agent.auto': 'true' })).toBe(true);
+    expect(isOn({ 'queue.agent.auto': 'on' })).toBe(true);
+  });
+  // @req FR:reactor/sweep-driver/switch.off
+  it('only records requests while off', async () => {
+    const r = rig({ values: { 'queue.agent.auto': 'false' } });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(0);
+    expect(r.dispatcher.list()[0]!.status).toBe('queued');
+    expect(r.driver.view().state).toBe('off');
+    expect(r.driver.view().enabled).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/switch.state
+  // @req FR:reactor/sweep-driver/switch.state.pause
+  // @req FR:reactor/sweep-driver/switch.state.keep
+  // @req FR:reactor/sweep-driver/switch.state.persist
+  it('pauses new runs, keeps the one going, and keeps the flag across restarts', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.driver.view().state).toBe('running');
+    r.driver.pause();
+    expect(r.driver.view().state).toBe('paused');
+    queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.registry.active()).toHaveLength(1);
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
+    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toEqual({ paused: true });
+    // A new driver on the same file starts paused.
+    const again = rig();
+    writeFileSync(join(again.dir, 'driver.json'), '{"paused":true}');
+    const d2 = createDriver({ executors: [again.fx.ex], dispatcher: again.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: again.registry, governor: again.governor, sampler: again.sampler, values: () => again.values, clock: again.clock, file: join(again.dir, 'driver.json') });
+    expect(d2.view().state).toBe('paused');
+    r.driver.resume();
+    await flush();
+    expect(r.fx.started).toHaveLength(2);
+  });
+  // @req FR:reactor/sweep-driver/switch.state
+  it('shows held with a reason while the governor holds', async () => {
+    const r = rig();
+    for (let i = 0; i < 3; i++) r.governor.push({ cpu: 95, mem: 10 });
+    expect(r.driver.view()).toMatchObject({ state: 'held', reason: expect.stringMatching(/CPU/) });
+  });
+  // @req FR:reactor/sweep-driver/switch.audit
+  it('logs claim, start, stop, retry, and failure with the request id', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'x', retryable: true });
+    await flush();
+    r.fx.started[1]!.finish({ status: 'failed', error: 'x', retryable: true });
+    await r.driver.idle();
+    const names = r.logs.map(([e]) => e);
+    expect(names).toEqual(expect.arrayContaining(['driver.claim', 'driver.start', 'driver.retry', 'driver.failure']));
+    expect(r.logs.filter(([e]) => e.startsWith('driver.')).every(([, f]) => f.request === q.id)).toBe(true);
+  });
+});
+
+describe('run loop', () => {
+  // @req FR:reactor/sweep-driver/run.input
+  // @req FR:reactor/sweep-driver/run.claim
+  // @req FR:reactor/sweep-driver/run.output
+  it('claims a queued request, runs it, and marks it done', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('claimed');
+    expect(r.registry.active()[0]).toMatchObject({ key: 'o/r#1', kind: 'review', backend: 'cli', status: 'running', pid: 101 });
+    let changes = 0;
+    r.driver.subscribe(() => changes++);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await r.driver.idle();
+    expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('done');
+    expect(r.registry.list()[0]!.status).toBe('done');
+    expect(changes).toBeGreaterThan(0);
+  });
+  // @req FR:reactor/sweep-driver/run.output
+  it('marks a failed run failed', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'boom', retryable: false });
+    await r.driver.idle();
+    expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('failed');
+    expect(r.registry.list()[0]!.status).toBe('failed');
+  });
+  // @req FR:reactor/sweep-driver/run.order
+  it('takes sweep, then review, then assist, then comment; oldest first', async () => {
+    const r = rig({ values: { 'queue.agent.maxSessions': '16' }, comments: [{ key: 'o/r#9', text: 'fix it', at: '2026-12-17T09:00:00.000Z' }] });
+    queue(r, 'o/r#1', 'assist');
+    queue(r, 'o/r#2', 'review');
+    queue(r, 'o/r#3', 'sweep');
+    queue(r, 'o/r#4', 'sweep');
+    await r.driver.tick();
+    expect(r.fx.started.map((p) => `${p.work.kind}:${p.work.key}`)).toEqual(['sweep:o/r#3', 'sweep:o/r#4', 'review:o/r#2', 'assist:o/r#1', 'comment:o/r#9']);
+  });
+  // @req FR:reactor/sweep-driver/run.claim.once
+  it('never starts two runs for one PR and kind', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await Promise.all([r.driver.tick(), r.driver.tick(), r.driver.tick()]);
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    r.driver.poke();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    // The same PR with another kind may run beside it.
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(2);
+  });
+  // @req FR:reactor/sweep-driver/run.claim.once
+  it('does not take a request another claimer won', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#1', 'sweep');
+    expect(r.dispatcher.claim(q.id)).toBe(true);
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(0);
+  });
+  // @req FR:reactor/sweep-driver/run.claim.reconcile
+  // @req FR:reactor/sweep-driver/switch.state
+  it('returns a claimed request with no live run to queued at start, and ends stale runs', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#1', 'sweep');
+    r.dispatcher.claim(q.id);
+    r.registry.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli', request: q.id });
+    r.driver.start();
+    expect(r.dispatcher.list()[0]!.status).not.toBe('claimed');
+    expect(r.registry.active().length).toBeLessThanOrEqual(1);
+    await flush();
+    expect(r.registry.list().find((x) => x.status === 'failed')).toBeDefined();
+    r.driver.stop();
+  });
+  // @req FR:reactor/sweep-driver/run.tick
+  // @req FR:reactor/sweep-driver/run.tick.single
+  it('looks every 10 seconds, one look at a time', async () => {
+    const r = rig();
+    r.driver.start();
+    await flush();
+    queue(r, 'o/r#1', 'sweep');
+    r.clock.fire(10_000);
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    // Two ticks at once make one look and one rerun.
+    let looks = 0;
+    const d = r.dispatcher.list.bind(r.dispatcher);
+    r.dispatcher.list = () => { looks++; return d(); };
+    const a = r.driver.tick(); const b = r.driver.tick();
+    await Promise.all([a, b]);
+    await flush();
+    expect(looks).toBeGreaterThanOrEqual(2);
+    expect(looks).toBeLessThanOrEqual(6);
+    r.driver.stop();
+  });
+  // @req FR:reactor/sweep-driver/run.comment
+  it('runs a saved comment as an assist with the comment as context and consumes it when done', async () => {
+    const c = { key: 'o/r#9', text: 'please fix', at: '2026-12-17T09:00:00.000Z' };
+    const r = rig({ comments: [c] });
+    await r.driver.tick();
+    expect(r.fx.started[0]!.work).toMatchObject({ kind: 'comment', comment: 'please fix' });
+    expect(r.registry.active()[0]!.kind).toBe('assist');
+    r.fx.started[0]!.finish({ status: 'done' });
+    await r.driver.idle();
+    expect(r.comments.consumed).toEqual([c]);
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+  });
+});
+
+describe('executor seam', () => {
+  // @req FR:reactor/sweep-driver/arc.seam
+  // @req FR:reactor/sweep-driver/arc.seam.same
+  // @req FR:reactor/sweep-driver/run.@function.swap
+  // @req FR:reactor/sweep-driver/arc.backend
+  it('picks the first executor whose canRun is true, the UI executor by default, with the same registry', async () => {
+    const play = fakeExecutor('playbook', (w) => w.kind === 'review');
+    const ui = fakeExecutor('ui');
+    const r = rig({ executors: [play.ex, ui.ex], values: { 'queue.agent.maxSessions': '4' } });
+    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    expect(play.started.map((p) => p.work.key)).toEqual(['o/r#1']);
+    expect(ui.started.map((p) => p.work.key)).toEqual(['o/r#2']);
+    expect(r.registry.list().map((x) => x.backend).sort()).toEqual(['cli', 'cli']);
+    expect(r.driver.view().capacity.meters[0]).toMatchObject({ kind: 'sessions', used: 2 });
+  });
+});
+
+describe('capacity', () => {
+  // @req FR:reactor/sweep-driver/governor.sessions
+  it('starts no run at the session limit and starts the next when a slot frees', async () => {
+    const r = rig({ values: { 'queue.agent.maxSessions': '2' } });
+    for (let i = 1; i <= 3; i++) queue(r, `o/r#${i}`, 'sweep');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(2);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(r.fx.started).toHaveLength(3);
+  });
+  // @req FR:reactor/sweep-driver/governor.hold
+  // @req FR:reactor/sweep-driver/governor.hold.resume
+  // @req FR:reactor/sweep-driver/governor.nokill
+  it('starts no run while held, never stops one, and starts again after a resume', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    queue(r, 'o/r#2', 'sweep');
+    r.load.cpu = 99;
+    for (let i = 0; i < 3; i++) await r.driver.sample();
+    expect(r.driver.view().state).toBe('held');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
+    r.load.cpu = 10;
+    for (let i = 0; i < 3; i++) await r.driver.sample();
+    await flush();
+    expect(r.driver.view().state).toBe('running');
+    expect(r.fx.started).toHaveLength(2);
+  });
+  // @req FR:reactor/sweep-driver/governor.servers
+  it('starts no run while the servers meet the limit', async () => {
+    const r = rig({ values: { 'queue.agent.maxServers': '1' } });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    const id = r.registry.active()[0]!.id;
+    r.registry.update(id, { servers: 1 });
+    queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/governor.sample
+  // @req FR:reactor/sweep-driver/governor.tree
+  it('samples the machine every 5 seconds and the tree of each running pid', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    r.driver.start();
+    await flush();
+    r.treeCalls.length = 0;
+    r.clock.fire(5_000);
+    await flush();
+    expect(r.treeCalls.at(-1)).toEqual([101]);
+    expect(r.registry.active()[0]).toMatchObject({ cpu: 5, memMB: 100 });
+    r.driver.stop();
+  });
+  // @req FR:reactor/sweep-driver/governor.tree.fail
+  it('shows a run with no figures when the tree is unreadable', async () => {
+    const r = rig();
+    r.sampler.tree = async () => new Map();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await r.driver.sample();
+    expect(r.registry.active()[0]!.cpu).toBeUndefined();
+    expect(r.registry.active()[0]!.status).toBe('running');
+  });
+});
+
+describe('timeout, retry, cancel', () => {
+  // @req FR:reactor/sweep-driver/run.timeout
+  it('stops a run after the wall clock and marks it timeout', async () => {
+    const r = rig({ values: { 'queue.agent.timeoutMin': '2' } });
+    const q = queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.clock.fire(119_000);
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
+    r.clock.fire(2_000);
+    await r.driver.idle();
+    expect(r.registry.list()[0]!.status).toBe('timeout');
+    expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('failed');
+  });
+  // @req FR:reactor/sweep-driver/run.timeout
+  it('defaults to 15 minutes', () => {
+    expect(timeoutMs({})).toBe(900_000);
+    expect(timeoutMs({ 'queue.agent.timeoutMin': 'x' })).toBe(900_000);
+    expect(timeoutMs({ 'queue.agent.timeoutMin': '30' })).toBe(1_800_000);
+  });
+  // @req FR:reactor/sweep-driver/run.retry
+  it('retries a retryable failure once, then marks the request failed', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'crash', retryable: true });
+    await flush();
+    expect(r.fx.started).toHaveLength(2);
+    expect(r.registry.active()[0]).toMatchObject({ attempt: 2 });
+    r.fx.started[1]!.finish({ status: 'failed', error: 'crash', retryable: true });
+    await r.driver.idle();
+    expect(r.fx.started).toHaveLength(2);
+    expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('failed');
+  });
+  // @req FR:reactor/sweep-driver/run.retry
+  it('does not retry a failure that is not retryable', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', retryable: false });
+    await r.driver.idle();
+    expect(r.fx.started).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/run.cancel
+  it('stops a run when the owner stops it', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    const id = r.registry.active()[0]!.id;
+    expect(r.driver.cancel(id)).toBeDefined();
+    await r.driver.idle();
+    expect(r.registry.get(id)!.status).toBe('cancelled');
+    expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('cancelled');
+    expect(r.driver.cancel('nope')).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/run.cancel
+  it('stops a run when the owner clears its request', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.dispatcher.cancel('o/r#1', 'sweep');
+    await r.driver.tick();
+    await r.driver.idle();
+    expect(r.registry.list()[0]!.status).toBe('cancelled');
+  });
+  // @req FR:reactor/sweep-driver/run.cancel
+  it('stops every run at shutdown and puts the requests back at the next start', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.driver.stop();
+    await r.driver.idle();
+    expect(r.registry.list()[0]!.status).toBe('cancelled');
+    expect(r.dispatcher.reclaim(new Set())).toEqual([q.id]);
+  });
+});

@@ -211,6 +211,8 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
     - A pinned tile toggles the milestone filter like a popover item
     - Deselecting a milestone in the popover MUST NOT unpin it
     - **FR:filter.milestone.pin.closed** (P2): Page MUST drop a pin when the read data shows its milestone closed
+    - **FR:filter.milestone.pin.icon** (P2): A pinned tile MUST show the icon of the milestone's repo (the first repo when several share the name) in place of the milestone flag when expanded, and its tooltip MUST add the repo name; `Latest` and `More` keep their own glyphs
+  - **FR:filter.milestone.more.glyph** (P3): The `More` tile MUST show the generic milestone flag on the left and its chevron at the right end of the row when the navigation is wide, and as a small corner mark in the rail, with the tooltip `More milestones`
     - **FR:filter.milestone.pin.remove** (P2): A pinned tile MUST offer a remove button on hover and focus, in the count slot when expanded and on the icon's corner when collapsed, with the tooltip `Remove from navigation`, and `Delete` on the focused tile MUST remove it too
     - Removing a pin MUST also clear its selection
     - Collapsed pinned tile MUST show a short form of the milestone name as its icon
@@ -400,7 +402,10 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
   - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
 - **FR:state.refresh** (P2): Page MUST offer a Refresh icon button in the top bar that asks the host to read GitHub again; its label never says Run
-  - **FR:state.refresh.tip** (P3): Button MUST show `Refresh from GitHub · updated {age} ago` on hover, and turn while the host reads
+  - **FR:state.refresh.tip** (P3): Button MUST show `Refresh from GitHub · updated {age} ago` on hover, and turn while the host reads; its tooltip MUST name the modifier-click
+  - **FR:state.refresh.result** (P1): Page MUST say what a refresh did, beside the button: `Updated {time}` with `+{n} new, {n} updated, {n} gone` when the queue changed, and `Already up to date (read {age} ago)` when the host read nothing or found no change
+  - **FR:state.refresh.panel** (P2): Page MUST open a flyout under the Refresh button on a Shift-, Ctrl-, or Cmd-click or the Down arrow, with the time and result or error of the last refresh and Open log and Reveal log buttons, and a plain click MUST still refresh
+  - **FR:state.refresh.error** (P1): Page MUST show a failed refresh beside the button, with the host message and the reset time when GitHub rate limits reads, until the next refresh; it never fails silently
 - **FR:state.age** (P2): Page MUST show when the queue was last read, with its relative age
   - **FR:state.age.place** (P2): Page MUST show the as-of text in the Refresh tooltip, and in the top bar, left of the Refresh button, only when the queue is more than 10 minutes old
 - **FR:state.crash** (P2): Page MUST show the Genesis error screen when it throws while it renders
@@ -449,9 +454,11 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.@view.done** (P1): Page MUST close Settings with a Done button, `Esc`, or `Cmd+,` or `Ctrl+,`, and show the board and the pane as they were
   - **FR:settings.@view.single** (P1): Page MUST show every setting on one scrolling page, with no tabs, no pages, and no setting outside the app
   - **FR:settings.@view.bar** (P2): Page MUST keep the top bar and the rail while Settings shows, with a Back button and the title `Settings` in the top bar, and the search box filtering the repos and collections
-  - **FR:settings.account** (P1): Page MUST show the Account first in Settings as one container in one row: the signed-in avatar, the login over a one-line source of the sign-in (`GITHUB_TOKEN`, `GitHub CLI`, or `Reactor sign-in`), and the actions Switch account and Sign out, with no box inside the container
-    - **FR:settings.account.source** (P2): Page MUST keep the order in which sources are tried and the token source selector behind a quiet Token source disclosure, closed by default
+  - **FR:settings.account** (P1): Page MUST show the Account first in Settings as one container in one row: the signed-in avatar, the login over a one-line source of the sign-in (`GITHUB_TOKEN`, `GitHub CLI`, or `Reactor sign-in`), and one `⋯` menu button at the right edge, with no box inside the container
+    - **FR:settings.account.menu** (P1): The `⋯` menu MUST hold Switch account, Sign out, and a Token source item that opens a submenu
+    - **FR:settings.account.source** (P2): The Token source submenu MUST list Automatic and each source, mark the current pick with a check, disable a source that holds no token, and say in one line the order in which sources are tried
     - **FR:settings.account.signout** (P2): Sign out MUST clear the sign-in the pane holds, and MUST say when the token comes from `GITHUB_TOKEN` or the GitHub CLI so the owner can end it there
+  - **FR:settings.log** (P3): Page MUST show one quiet Log row in Settings with an Open log button and a Reveal in Finder or Explorer button, and MUST NOT list log entries
 - ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
 - ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
 - ~~**FR:settings.@page.close**~~: [deprecated: FR:settings.@view.done] `Cmd+W` and `Ctrl+W` MUST close the Settings window
@@ -519,11 +526,25 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
   - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
-- **FR:settings.layout** (P2): Page MUST offer a Group layout setting of `Layered` and `Flat` as a segmented control in a radio group, with the hint `Layered nests sub-groups under their parent.`, defaulting to Layered; the choice applies to the board at once and persists
+- **FR:settings.layout** (P2): Page MUST offer a `Board groups` setting of `Layered` and `Flat` under its own `Board` section, as the same segmented control and row spacing as Theme, with the hint `Layered nests sub-groups under their parent. Flat lists every group on one level.`, defaulting to Layered; the choice applies to the board at once and persists
   - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
-- **FR:settings.commands** (P2): Page MUST offer an Agent commands setting with one text field for each of Review and Sweep in a Catalyst repo and in any other repo, with the default as the hint, and save them as `queue.cmd.{review,sweep}.{catalyst,other}`
-  > - @req FR:reactor/actions/dispatch.command.setting
-  - **FR:settings.commands.hint** (P3): Page MUST say that `{pr}` stands for the PR number and `{repo}` for `owner/repo`
+- ~~**FR:settings.commands**~~: [deprecated: FR:settings.commands.repos] Page MUST offer an Agent commands setting with one text field for each of Review and Sweep in a Catalyst repo and in any other repo, with the default as the hint, and save them as `queue.cmd.{review,sweep}.{catalyst,other}`
+- **FR:settings.commands.repos** (P2): Page MUST offer an Agent commands table with one row for each repo that is not a Catalyst repo (one with no `.xe/config/catalyst.json`) and a Sweep, Review, and Update field in each row, and save them for that repo; a Catalyst repo has no row, because its commands are fixed
+  > - @req FR:reactor/actions/dispatch.command.repo
+  - **FR:settings.commands.fallback** (P2): Each empty field MUST show the command Reactor runs in its place as the placeholder: an empty Sweep runs Update on the owner's PRs and Review on the PRs of others, and an empty Review or Update runs the bundled generic guidance
+    > - @req FR:reactor/actions/dispatch.command.fallback
+  - **FR:settings.commands.hint** (P3): Page MUST say that `{pr}` stands for the PR number and `{repo}` for `owner/repo`, and that a field left empty uses the placeholder
+  - **FR:settings.commands.none** (P3): Page MUST say so in one line, with no table, when every repo is a Catalyst repo or none is read yet
+- **FR:settings.catalyst** (P2): Page MUST show a Catalyst versions card that lists each Catalyst repo with the Catalyst version it has installed, and calls out each repo that is not on the current version, the version Reactor shows in About, with the current version and the repo's own
+  > - @req FR:reactor/app/host.catalyst
+  - **FR:settings.catalyst.quiet** (P3): The card MUST say `All Catalyst repos are on {version}` in one quiet line when none is behind, and MUST NOT show an alert for an unknown version
+  - **FR:settings.catalyst.reactor** (P2): Page MUST say in the card when a newer Reactor release exists, with its version, and that the app offers the download
+- **FR:settings.manager** (P2): Page MUST show a Sweep Manager card beside Agent commands with its status (`Running`, `Idle`, or `Not found`), the working folder of the manager agent, the pinned session, the most workers at once, and a Start Sweep Manager button
+  > - @req FR:reactor/app/host.manager
+  - **FR:settings.manager.folder** (P2): Page MUST show the effective working folder read-only with a Reveal button, and let the owner change it with a folder picker (a path field only in a browser) and put it back to the default
+    > - @req FR:reactor/app/host.manager.folder
+  - **FR:settings.manager.start** (P2): Page MUST ask the owner to confirm before it starts the manager, and MUST NOT start it at any other time
+  - **FR:settings.manager.workers** (P3): Page MUST save the most workers at once as a whole number from 1 to 10, with 3 as the default and the hint
 - **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
   - **FR:settings.appearance.contrast** (P2): Page MUST fill the selected segment with a brand shade darker than the page in dark mode, with text at WCAG AA contrast (4.5:1) in light and dark
   - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits
@@ -534,7 +555,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
 - ~~**FR:settings.path**~~: [deprecated: FR:settings.about] Page MUST show the path of the policy file it writes
 - **FR:settings.about** (P2): Page MUST end with an About block with no section label: a dark navy hero card with a cyan-to-violet gradient border and rounded corners, holding the lockup (the logo at the left of `CATALYST` over `Reactor`, with the logo top level with the top of the `CATALYST` letters and the logo bottom level with the baseline of `Reactor`, and the Catalyst version as `v1.4.0` in monospace on that baseline without wrapping), the headline `Development in perpetual motion.`, the line `Autonomous engineering orchestration across your entire repository ecosystem.`, and `© {year} Xerilium LLC`; the About block holds no links, which live in the native Help menu, and names no file
   - ~~**FR:settings.about.mark**~~: [deprecated: FR:settings.about.logo] Page MUST draw the mark as an SVG of braces around an atom with an orbit ring, filled with a cyan-to-violet gradient, not as an emoji
-  - **FR:settings.about.logo** (P2): Page MUST draw the logo as a custom SVG: geometric braces (a rounded 2.5px stroke with a pointed mid-notch) around an atom of a nucleus and three ellipses, with no orbit ring, with a linear gradient of Genesis brand tokens from the light-mode ramp, fixed in both themes, that never reads `currentColor`, so it looks the same in light and dark; the braces have rounded corners and a cusp marked by one Genesis accent dot
+  - **FR:settings.about.logo** (P2): Page MUST draw the logo as a custom SVG: geometric braces (a rounded 2.5px stroke with a pointed mid-notch) around an atom of a nucleus and three ellipses, with no orbit ring, with one linear gradient, left to right from the cyan end to the violet end of the Genesis brand ramp (`--gen-color-brand-*` tokens, light-mode values), applied across the whole mark in user space so the braces and the atom share one ramp, fixed in both themes, that never reads `currentColor`, so it looks the same in light and dark; the braces have rounded corners and a cusp marked by one Genesis accent dot
   - ~~**FR:settings.about.glow**~~: [deprecated: FR:settings.about.ribbons] Page MUST draw the brand ribbons as generated SVG, no raster: three to four flowing cubic-bezier bands, each a linear gradient from transparent to a brand color to transparent, multiplied in light mode and screened in dark mode
   - **FR:settings.about.ribbons** (P2): Page MUST draw the brand ribbons on one canvas behind the About text
     - **FR:settings.about.ribbons.code** (P2): Page MUST generate the ribbons in code, with no raster image

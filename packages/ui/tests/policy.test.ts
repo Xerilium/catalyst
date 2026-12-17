@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { editSource, entryMatches, isRead, addMatch, addOwner, boardState, dropSource, moveToNewCollection, collectionIcons, removeMatch, setIncludedMany, setCollectionIcon, addCollection, addRepo, addSource, buildCollections, moveSource, newCollectionName, parseNames, removeCollection, removeSource, renameCollection, setName, listRepos, moveCollection, ownerOf, parseEmoji, parseCollections, removeOwner, removeRepo, restore, setEmoji, setFlag, setIncluded, snapshot } from '../src/policy';
 
-const view = (values: Record<string, string>, repos: { repo: string; collection: string; excluded: boolean }[] = []) => ({ file: '/home/me/.catalyst/reactor.json', values, repos });
+const view = (values: Record<string, string>, repos: { repo: string; collection: string; excluded: boolean }[] = []) => ({ file: '/home/me/.xe/config/reactor.json', values, repos });
 
 describe('policy edits', () => {
   /** @req FR:reactor/board-page/settings.repos.include */

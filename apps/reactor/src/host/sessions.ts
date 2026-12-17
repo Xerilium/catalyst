@@ -2,15 +2,15 @@
  * Claude sessions matched to PRs. An agent or the owner writes the list; the host never reads session stores.
  */
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { reactorPath } from './userdir';
 
 /** One session: its link, its title, and where it works. */
 export interface SessionRecord { url: string; title?: string; archived?: boolean; prNumber: number; cwd: string }
 
-/** The sessions file: `REACTOR_SESSIONS_FILE`, else `~/.catalyst/sessions.json`. */
-export const sessionsFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_SESSIONS_FILE || join(homedir(), '.catalyst', 'sessions.json');
+/** The sessions file: `REACTOR_SESSIONS_FILE`, else `~/.xe/reactor/sessions.json`. */
+export const sessionsFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_SESSIONS_FILE || reactorPath('sessions.json');
 
 /**
  * The sessions of the file. A missing file, bad JSON, or a value that is not an array gives none; an entry without a `claude:` link, a PR number, or a folder is dropped.

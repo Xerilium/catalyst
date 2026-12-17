@@ -3,7 +3,7 @@ import { startRibbons } from './ribbons';
 
 /**
  * The Reactor logo, `{⚛}`: rounded braces with a pointed mid-notch, each cusp marked by one Genesis accent dot, around an atom of a nucleus and three ellipses, with no orbit ring.
- * The gradient is Genesis brand tokens of the light-mode ramp: the svg sets its own Genesis theme and mode, so the brand ramp does not invert in dark mode. The mark never reads `currentColor`.
+ * The gradient runs left to right across the whole mark, in user space, from the Genesis accent (cyan) to the Genesis brand (violet), both of the light-mode ramp: the svg sets its own Genesis theme and mode, so the brand ramp does not invert in dark mode. The mark never reads `currentColor`.
  * @req FR:reactor/board-page/settings.about.logo
  */
 export function ReactorMark({ className }: { className?: string }) {
@@ -11,7 +11,7 @@ export function ReactorMark({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="5.5 6.75 109 86.5" preserveAspectRatio="xMinYMid meet" fill="none" stroke="url(#rx-mg)" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Reactor" data-mark data-gen-theme="genesis" data-gen-mode="light">
       <defs>
-        <linearGradient id="rx-mg" x1="8" y1="0" x2="112" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" style={{ stopColor: 'var(--gen-color-brand-110)' }} /><stop offset="1" style={{ stopColor: 'var(--gen-color-brand-80)' }} /></linearGradient>
+        <linearGradient id="rx-mg" x1="5.5" y1="0" x2="114.5" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style={{ stopColor: 'var(--gen-color-accent-80)' }} /><stop offset="1" style={{ stopColor: 'var(--gen-color-brand-80)' }} /></linearGradient>
       </defs>
       <path d={brace} strokeWidth="6.5" />
       <path d={brace} strokeWidth="6.5" transform="translate(120 0) scale(-1 1)" />

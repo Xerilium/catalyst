@@ -307,3 +307,20 @@ Applies to the app window, not the page code, but the page reads `host.platform`
 - **Why**: Audit of the saved list (261 rows): none of the 24 Pending AI action rows had a saved action, an agent session, or an ETA, so the group named work that nobody was doing. Others' PRs mixed four reasons the owner could not act on. The hidden rule needs no toggle: the owner can read the count in the footer line.
 - **Rejected**: Keeping a Settings toggle for Others' PRs (no group left to toggle); Sweep in progress from the holder (no holder or session was set on any row; the WIP label is the verified signal).
 - **Evidence**: `~/.catalyst/cache/queue.json` audit, 2026-12-16.
+
+## Commands per repo, with bundled guidance for an empty field
+
+- **Decision**: Only a repo that is not a Catalyst repo has Sweep, Review, and Update commands, saved per repo as JSON text in `queue.repo-commands`. A Catalyst repo's commands are fixed. An empty Review or Update runs guidance copied word for word from the owner's own PR sweep worker for a non-Catalyst repo (its `sweep-ftk.md`, steps 2 and 3), bundled as data in `packages/queue/src/commands.ts` with its source and each change. An empty Sweep runs Update on a PR the owner authored and Review on any other, the rule of that worker.
+- **Date**: 2026-12-17
+- **Why**: The owner runs one process for these repos and asked Reactor to reuse it, not to invent a second. Bundled data keeps Reactor free of any personal path.
+- **Rejected**: Reading the worker file from disk at run time (no other user has it), and a global command for every non-Catalyst repo (repos differ).
+- **Evidence**: The owner's request of 2026-12-17.
+- **Changes to the source**: `{pr}` follows the command name, `FinOps toolkit users` reads `{repo} users`, and "own PR" means a PR the signed-in owner authored.
+
+## One config file, and state apart from it
+
+- **Decision**: Every setting lives in `.xe/config/reactor.json` in the home folder. Runtime state (cache, saved actions, banners, dispatch records, the log, the Sweep Manager folder) lives in `.xe/reactor`. The project lookup is gone; a file found there once is copied to the user file once.
+- **Date**: 2026-12-17
+- **Why**: All Xe apps keep configuration in `.xe/config`, and one file leaves no doubt which file Settings writes.
+- **Rejected**: `.catalyst` in the home folder (Catalyst does not use it), and the Electron user data folder (it has no place in the web shell).
+- **Evidence**: The owner's decision of 2026-12-17.

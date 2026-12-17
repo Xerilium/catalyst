@@ -1,7 +1,7 @@
 /**
  * The top bar: one band across the window, with the rail toggle and title, the search box, and Refresh and the pane toggle.
  */
-import type { RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowClockwise16Regular, ArrowLeft16Regular, Button, Dismiss16Regular, Filter16Regular, Navigation16Regular, PanelLeft16Regular, PanelRight16Regular, Search16Regular } from './genesis';
 import { S, t } from './strings';
 
@@ -42,8 +42,10 @@ interface Props {
   rail?: { on: boolean; toggle: (e: { altKey?: boolean }) => void; /** The window is too narrow for the rail beside the board. */ narrow: boolean };
   /** Settings shows: a Back button replaces the rail toggle. */
   back?: () => void;
+  /** The title beside Back, when it is not Settings. */
+  heading?: string;
   menu?: () => void;
-  refresh?: { onClick: () => void; busy: boolean; tip: string; stale?: string };
+  refresh?: { onClick: () => void; busy: boolean; tip: string; stale?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
 }
 
@@ -60,6 +62,9 @@ interface Props {
  * @req FR:reactor/board-page/look.controls
  * @req FR:reactor/board-page/state.refresh
  * @req FR:reactor/board-page/state.refresh.tip
+ * @req FR:reactor/board-page/state.refresh.result
+ * @req FR:reactor/board-page/state.refresh.error
+ * @req FR:reactor/board-page/state.refresh.panel
  * @req FR:reactor/board-page/state.age.place
  * @req FR:reactor/board-page/act.now
  * @req FR:reactor/board-page/filter.scope.active
@@ -71,6 +76,14 @@ interface Props {
  * @req FR:reactor/app/native.menu.windows.button
  */
 export function TopBar(p: Props) {
+  const [fly, setFly] = useState(false);
+  const hr = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!fly) return;
+    const away = (e: Event) => { if (!hr.current?.contains(e.target as Node)) setFly(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [fly]);
   return (
     <header className="rx-head">
       <div className="rx-hl">
@@ -79,15 +92,26 @@ export function TopBar(p: Props) {
           : p.rail && <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={p.rail.narrow ? <Filter16Regular /> : <PanelLeft16Regular />} aria-label={p.rail.narrow ? S.filters : S.toggleRail} aria-pressed={p.rail.on} title={p.rail.narrow ? S.filters : S.toggleRail} onClick={(e) => p.rail!.toggle(e)} />}
         {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation16Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
         <div className="rx-ttl">
-          {p.back ? <h1>{S.settingsTitle}</h1> : <h1>{p.title}</h1>}
+          {p.back ? <h1>{p.heading ?? S.settingsTitle}</h1> : <h1>{p.title}</h1>}
           {!p.back && p.subtitle && <span role="status">{p.subtitle}</span>}
         </div>
         {p.filtered && !p.back && <Button appearance="subtle" size="small" className="rx-hi rx-xs" icon={<Dismiss16Regular />} aria-label={S.clearFilters} title={S.clearFilters} onClick={p.onClear} />}
       </div>
       <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />
-      <div className="rx-hr">
-        {p.refresh?.stale && <span className="rx-stale">{p.refresh.stale}</span>}
-        {p.refresh && <Button appearance="subtle" className="rx-hb rx-hi rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise16Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={p.refresh.onClick} />}
+      <div className="rx-hr" ref={hr} onKeyDown={(e) => { if (e.key === 'Escape' && fly) { e.stopPropagation(); setFly(false); } }}>
+        {p.refresh?.note
+          ? <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>
+          : p.refresh?.stale && <span className="rx-stale">{p.refresh.stale}</span>}
+        {p.refresh && <Button appearance="subtle" className="rx-hb rx-hi rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise16Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined} />}
+        {fly && p.refresh?.panel && (
+          <div className="rx-rfpop" role="group" aria-label={S.refreshPanel}>
+            {p.refresh.panel.lines.map((l, i) => <p key={i} className={i === 1 && p.refresh!.panel!.error ? 'rx-rferr2' : undefined}>{l}</p>)}
+            <div className="rx-fa">
+              {p.refresh.panel.onOpenLog && <Button size="small" onClick={() => { p.refresh!.panel!.onOpenLog!(); setFly(false); }}>{S.sLogOpen}</Button>}
+              {p.refresh.panel.onRevealLog && <Button size="small" onClick={() => { p.refresh!.panel!.onRevealLog!(); setFly(false); }}>{S.logReveal}</Button>}
+            </div>
+          </div>
+        )}
         {p.pane && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight16Regular />} disabled={!!p.back} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
       </div>
     </header>

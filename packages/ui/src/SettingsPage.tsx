@@ -5,14 +5,16 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowClockwise16Regular, Button, ChevronRight16Regular, Desktop16Regular, Dismiss16Regular, ErrorCircle16Regular, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Switch, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
-import { commandKey, defaultCommand } from '@xerilium/catalyst-queue/write';
-import type { PolicyView, QueueHost } from './host';
+import type { CatalystView, PolicyView, QueueHost } from './host';
+import { CatalystCard, CommandsCard, ManagerCard } from './AgentSettings';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
+import { AutomationCard } from './AutomationCard';
 import { ReactorMark, Ribbons } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
+import { detectPlatform } from './platform';
 import { S, t } from './strings';
 import { readTheme, saveTheme, type Theme } from './theme';
 import './settings.css';
@@ -58,6 +60,8 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
   const [show, setShow] = useState<Show>('all');
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [first, setFirst] = useState(false);
+  const [cat, setCat] = useState<CatalystView | null>(null);
+  const [catDone, setCatDone] = useState(false);
   const [rename, setRename] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const done = useRef(onDone);
@@ -72,6 +76,14 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
     return host.subscribe(() => { readQueue(); host.policy?.().then(setView).catch(() => undefined); });
   }, [host, readQueue]);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // Which repos are Catalyst repos, and the version each runs. @req FR:reactor/board-page/settings.catalyst
+  const repoKey = [...new Set(read.map((r) => r.repo))].sort().join(',');
+  useEffect(() => {
+    if (!host.catalyst || !repoKey) return;
+    let live = true;
+    host.catalyst(repoKey.split(',')).then((v) => { if (live) { setCat(v); setCatDone(true); } }).catch(() => { if (live) setCatDone(true); });
+    return () => { live = false; };
+  }, [host, repoKey]);
 
   // Esc closes Settings when no picker, menu, panel, or field took it. @req FR:reactor/board-page/settings.@view.done @req FR:reactor/board-page/settings.keys
   useEffect(() => {
@@ -143,10 +155,23 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
             <Label>{S.sAppearance}</Label>
             <div className="rx-card">
               <div className="rx-srow"><span className="rx-grow">{S.sTheme}</span><ThemePicker theme={theme} onPick={pickTheme} /></div>
-              {onLayout && <div className="rx-srow"><span className="rx-grow">{S.sLayout}<span className="rx-hint">{S.sLayoutHint}</span></span><LayoutPicker layout={layout} onPick={onLayout} /></div>}
             </div>
+            {onLayout && (
+              <>
+                <Label>{S.sBoard}</Label>
+                <div className="rx-card">
+                  <div className="rx-srow"><span className="rx-grow">{S.sLayout}</span><LayoutPicker layout={layout} onPick={onLayout} /></div>
+                </div>
+                <p className="rx-hint rx-below">{S.sLayoutHint}</p>
+              </>
+            )}
+            <Label>{S.sAutomation}</Label>
+            <AutomationCard values={view.values} save={save} />
             <Label>{S.sCommands}</Label>
-            <CommandsCard values={view.values} save={save} />
+            <CommandsCard values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} />
+            {host.manager && <><Label>{S.sManager}</Label><ManagerCard host={host} values={view.values} save={save} /></>}
+            {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} /></>}
+            {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
           </>
         )}
@@ -158,64 +183,53 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
   );
 }
 
-/**
- * The commands an agent runs for Review and Sweep, per kind of repo. An empty field uses the default, shown as its hint.
- * @req FR:reactor/board-page/settings.commands
- * @req FR:reactor/board-page/settings.commands.hint
- */
-function CommandsCard({ values, save }: { values: Values; save: Save }) {
-  const rows = [['review', 'catalyst', S.sCmdReviewCatalyst], ['sweep', 'catalyst', S.sCmdSweepCatalyst], ['review', 'other', S.sCmdReviewOther], ['sweep', 'other', S.sCmdSweepOther]] as const;
-  return (
-    <div className="rx-card">
-      <p className="rx-hint rx-srow">{S.sCommandsHint}</p>
-      {rows.map(([kind, cls, label]) => {
-        const key = commandKey(kind, cls);
-        return (
-          <div className="rx-srow" key={key}>
-            <span className="rx-grow">{label}</span>
-            <Input size="small" className="rx-cmd" aria-label={label} placeholder={defaultCommand(kind, cls)} defaultValue={values[key] ?? ''}
-              onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v !== (values[key] ?? '')) void save({ [key]: v }, t('sToastCommand', { name: label })); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /** A section label above a card. */
 function Label({ children, aside }: { children: string; aside?: React.ReactNode }) {
   return <div className="rx-lab"><h3>{children}</h3>{aside}</div>;
 }
 
 /**
- * The Theme choice: a segmented control; the selected segment keeps its icon and shows a brand fill and outline.
+ * A segmented control: one segment is pressed; the pressed segment keeps its icon and shows a brand fill and outline. Theme and Board groups share it.
  * @req FR:reactor/board-page/settings.appearance
  * @req FR:reactor/board-page/settings.appearance.contrast
  */
-function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => void }) {
-  const items = [['system', S.sThemeSystem, <Desktop16Regular />], ['light', S.sThemeLight, <WeatherSunny16Regular />], ['dark', S.sThemeDark, <WeatherMoon16Regular />]] as const;
+function Segmented<T extends string>({ label, items, value, onPick }: { label: string; items: readonly (readonly [T, string, React.ReactNode?])[]; value: T; onPick: (v: T) => void }) {
   return (
-    <div className="rx-segc" role="group" aria-label={S.sTheme}>
-      {items.map(([m, label, icon]) => (
-        <button key={m} type="button" className="rx-segb" aria-pressed={theme === m} aria-label={label} title={label} onClick={() => onPick(m)}>
-          <span className="rx-segi" data-icon={m} aria-hidden>{icon}</span><span>{label}</span>
+    <div className="rx-segc" role="group" aria-label={label}>
+      {items.map(([m, text, icon]) => (
+        <button key={m} type="button" className="rx-segb" aria-pressed={value === m} aria-label={text} title={text} onClick={() => onPick(m)}>
+          {icon && <span className="rx-segi" data-icon={m} aria-hidden>{icon}</span>}<span>{text}</span>
         </button>
       ))}
     </div>
   );
 }
 
+/** The Theme choice: System, Light, or Dark. */
+function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => void }) {
+  return <Segmented label={S.sTheme} value={theme} onPick={onPick} items={[['system', S.sThemeSystem, <Desktop16Regular />], ['light', S.sThemeLight, <WeatherSunny16Regular />], ['dark', S.sThemeDark, <WeatherMoon16Regular />]] as const} />;
+}
+
 /**
- * The Group layout choice: Layered or Flat, as a radio group of two segments.
+ * The Board groups choice: Layered or Flat, as the same segmented control as Theme.
  * @req FR:reactor/board-page/settings.layout
  */
 function LayoutPicker({ layout, onPick }: { layout: 'layered' | 'flat'; onPick: (l: 'layered' | 'flat') => void }) {
+  return <Segmented label={S.sLayout} value={layout} onPick={onPick} items={[['layered', S.sLayoutLayered], ['flat', S.sLayoutFlat]] as const} />;
+}
+
+/**
+ * The Log row: one quiet row with a button that opens the app log in the default app and one that shows the file in the system file manager. It lists no entries.
+ * @req FR:reactor/board-page/settings.log
+ */
+function LogCard({ host }: { host: SettingsHost }) {
+  const where = (host.platform ?? detectPlatform()) === 'darwin' ? S.sLogFinder : (host.platform ?? detectPlatform()) === 'win32' ? S.sLogExplorer : S.sLogFolder;
   return (
-    <div className="rx-segc" role="radiogroup" aria-label={S.sLayout}>
-      {([['layered', S.sLayoutLayered], ['flat', S.sLayoutFlat]] as const).map(([m, label]) => (
-        <button key={m} type="button" role="radio" className="rx-segb" aria-checked={layout === m} onClick={() => onPick(m)}><span>{label}</span></button>
-      ))}
+    <div className="rx-card">
+      <div className="rx-srow"><span className="rx-grow">{S.sLog}<span className="rx-hint">{S.sLogHint}</span></span>
+        {host.openLog && <Button size="small" onClick={() => void host.openLog?.()}>{S.sLogOpen}</Button>}
+        {host.revealLog && <Button size="small" onClick={() => void host.revealLog?.()}>{t('sLogReveal', { where })}</Button>}
+      </div>
     </div>
   );
 }
