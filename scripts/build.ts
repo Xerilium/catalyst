@@ -125,7 +125,14 @@ if (!skipInstall) {
 
   console.log('🔧 Running catalyst init...');
   try {
-    execSync('node node_modules/@xerilium/catalyst/launchers/catalyst.js init', { stdio: 'inherit' });
+    // Unattended: every prompt has a parameter, and stdin is closed so a missed
+    // prompt fails fast instead of hanging. `other` only prints setup steps; the
+    // plugin is self-hosted from dist/ below.
+    // @req FR:devops-build/build.local-install.unattended
+    execSync(
+      'node node_modules/@xerilium/catalyst/launchers/catalyst.js init --platform other --workflows none',
+      { stdio: ['ignore', 'inherit', 'inherit'] },
+    );
   } catch (error) {
     console.error('catalyst init failed:', (error as Error).message);
   }
