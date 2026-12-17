@@ -195,7 +195,8 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - `Cmd+]` goes forward
   - `F6` moves focus between board and pane
   - `Esc` in the pane returns focus to the active row
-- **FR:pane.layer** (P1): Page MUST hide the pane while a board dialog is open, or Settings shows
+- **FR:pane.layer** (P1): Page MUST hide the pane while a modal dialog is open, or Settings or Monitoring shows, and show it again with its address, history, and scroll when that closes
+  - **FR:pane.layer.flyout** (P1): Page MUST keep the pane in view while a flyout, such as the capacity popover, is open, and hide it only while the flyout overlaps the pane
 - **FR:pane.notice** (P1): Page MUST show a one-line notice above the pane for sign-in needed, blocked address, load failure, and a stale PR
   - **FR:pane.notice.signin** (P1): Page MUST show a sign-in state in place of the pane, with a Sign in button, when a PR address answers 404 and the owner is not signed in to GitHub
     - Button MUST load the GitHub sign-in page in the pane, and return to the PR after sign-in

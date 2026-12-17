@@ -8,7 +8,7 @@ import { ArrowLeft16Regular, ArrowRight16Regular, Button, Dismiss16Regular, Inpu
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
-import { crumbOf, chipOf, paneKey, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
+import { crumbOf, chipOf, layersOf, paneCovered, paneKey, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
 import { repoName, rowKey } from './board';
 import { S, t } from './strings';
 
@@ -128,14 +128,21 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
     if (savedRef.current.url) host.open(savedRef.current.url);
   }, [pane, ready, host]);
 
-  // A board dialog hides the view, which paints above every dialog. @req FR:reactor/app/pane.layer
+  // The view paints above the page: a modal dialog hides it, and a flyout hides it only while the two overlap.
+  // The shell only hides the view, so it comes back with its address, history, and scroll when the layer closes.
+  // @req FR:reactor/app/pane.layer
+  // @req FR:reactor/app/pane.layer.flyout
   useEffect(() => {
     if (!pane) return;
-    const look = () => setDialog(!!document.querySelector('[role=dialog], [role=alertdialog]'));
+    const look = () => {
+      const r = slot.current?.getBoundingClientRect();
+      setDialog(paneCovered(r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null, layersOf(document)));
+    };
     const mo = new MutationObserver(look);
     mo.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', look);
     look();
-    return () => mo.disconnect();
+    return () => { mo.disconnect(); window.removeEventListener('resize', look); };
   }, [pane]);
 
   // The shell gets the slot's place in the window. It is sent when the slot resizes, when the window resizes, and when a frame finds the slot moved

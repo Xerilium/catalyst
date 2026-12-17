@@ -267,15 +267,40 @@ describe('pane dock', () => {
     await waitFor(() => expect(r.h.open).toHaveBeenCalledWith(URL1));
   });
   // @req FR:reactor/app/pane.layer
-  it('hides the pane while a board dialog is open', async () => {
+  it('hides the pane while a modal dialog is open, and shows it again when it closes', async () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     const d = document.createElement('div');
     d.setAttribute('role', 'dialog');
+    d.setAttribute('aria-modal', 'true');
     document.body.appendChild(d);
     await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null }));
     d.remove();
+    await waitFor(() => expect(r.command.mock.calls.at(-1)?.[0]).toMatchObject({ type: 'bounds', bounds: expect.any(Object) }));
+  });
+  // @req FR:reactor/app/pane.layer.flyout
+  it('keeps the pane for a flyout clear of it, and hides it only while a flyout overlaps it', async () => {
+    const user = userEvent.setup();
+    const at = (x: number, w: number) => ({ x, y: 40, left: x, top: 40, width: w, height: 600, right: x + w, bottom: 640, toJSON: () => ({}) });
+    const fly = document.createElement('div');
+    fly.setAttribute('role', 'dialog');
+    let flyX = 60;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return this === fly ? at(flyX, 340) as DOMRect : at(720, 700) as DOMRect; });
+    const r = await show();
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await waitFor(() => expect(r.command).toHaveBeenCalledWith({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } }));
+    r.command.mockClear();
+    document.body.appendChild(fly);
+    await new Promise((f) => setTimeout(f, 50));
+    expect(r.command).not.toHaveBeenCalledWith({ type: 'bounds', bounds: null });
+    fly.remove();
+    flyX = 600;
+    document.body.appendChild(fly);
+    await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null }));
+    fly.remove();
+    await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } }));
+    vi.restoreAllMocks();
   });
   /**
    * @req FR:reactor/app/host.bridge.pane
@@ -355,5 +380,21 @@ describe('pane dock', () => {
     // A key the pane view forwards goes through the same map: Esc returns focus to the active row.
     await r.push({ type: 'key', key: 'Escape', meta: false, ctrl: false, shift: false });
     expect(within(rowOf(1)).getByRole('link', { name: '1' })).toHaveFocus();
+  });
+});
+
+describe('pane layers of the app', () => {
+  /**
+   * Fluent dialogs mark themselves modal, so they hide the pane; the capacity popover does not.
+   * @req FR:reactor/app/pane.layer
+   * @req FR:reactor/app/pane.layer.flyout
+   */
+  it('reads a Fluent dialog as modal and the capacity popover as a flyout', async () => {
+    const { Dialog, DialogSurface, DialogBody, DialogTitle } = await import('../src/genesis');
+    const { Pop } = await import('../src/pop');
+    const { layersOf } = await import('../src/pane');
+    render(<><Dialog open modalType="modal"><DialogSurface><DialogBody><DialogTitle>Sheet</DialogTitle></DialogBody></DialogSurface></Dialog><Dialog open modalType="alert"><DialogSurface><DialogBody><DialogTitle>Ask</DialogTitle></DialogBody></DialogSurface></Dialog><Pop role="dialog" label="Capacity" className="rx-fly" anchor={null} onClose={() => undefined}>x</Pop></>);
+    await waitFor(() => expect(layersOf(document).map((l) => l.modal).sort()).toEqual([false, true, true]));
+    cleanup();
   });
 });

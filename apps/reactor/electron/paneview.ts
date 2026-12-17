@@ -47,6 +47,7 @@ function lockSession(extra: ReadonlySet<string>) {
  * @req FR:reactor/app/pane.toolbar.menu.native
  * @req FR:reactor/app/pane.notice.signin
  * @req FR:reactor/app/pane.notice.hidden
+ * @req FR:reactor/app/pane.layer
  */
 export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
   // The sign-in hosts the owner confirmed. The page sends the kept ones again at launch.
@@ -177,6 +178,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     /** Runs one page command. */
     run(c: PaneCommand) {
       if (c.type === 'bounds') {
+        // A hide keeps the page, so the view comes back with its address, history, and scroll. @req FR:reactor/app/pane.layer
         if (!c.bounds) { last = null; view?.setVisible(false); return; }
         const v = ensure();
         last = c.bounds;
