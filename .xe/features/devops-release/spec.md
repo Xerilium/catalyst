@@ -33,14 +33,7 @@ Maintainer needs to cut a release with one dispatch so that the tag, GitHub rele
 - **FR:release.order** (P1): Release MUST run plan, build, validate, create-release, and publish in that order
   - **FR:release.order.gate** (P1): Release MUST start each of those stages only after the previous stage succeeds
   - **FR:release.order.post** (P1): Release MUST run smoke and marketplace only after publish succeeds
-- ~~**FR:release.dry-run**~~: [deprecated: FR:release.pack-only]
 - **FR:release.pack-only** (P2): A pack-only run MUST stop after validation, leaving no tag, release, publish, or version bump
-- ~~**FR:release.rehearsal**~~: [deprecated: FR:release.preview]
-  - ~~**FR:release.rehearsal.push**~~: [deprecated: FR:release.preview.push]
-    - ~~**FR:release.rehearsal.sync**~~: [deprecated: FR:release.preview.sync]
-  - ~~**FR:release.rehearsal.clean**~~: [deprecated: FR:release.preview.clean]
-  - ~~**FR:release.rehearsal.tooling**~~: [deprecated: FR:release.preview.tooling]
-- ~~**FR:release.rehearsal-gate**~~: [deprecated: FR:release.preview-gate]
 - **FR:release.preview** (P2): A dry run MUST run every stage before publish, including create-release from the detached checkout
   - **FR:release.preview.push** (P2): A dry run MUST run pushes in `--dry-run` mode
     - **FR:release.preview.sync** (P2): A dry run MUST rebase onto current `main` before any dry-run push
@@ -82,7 +75,6 @@ Maintainer needs publishing to need no stored token so that nothing secret can l
 - **FR:npm.oidc** (P1): Publish MUST authenticate with npm trusted publishing, with no stored npm token
   - **FR:npm.hosted-runner** (P1): Publish MUST run on a GitHub-hosted runner
     > Rationale: npm provenance rejects self-hosted runners.
-    - ~~**FR:npm.hosted-runner.rehearsal**~~: [deprecated: FR:npm.hosted-runner.preview]
     - **FR:npm.hosted-runner.preview** (P2): Release tests MUST fail when the publish job is not on a GitHub-hosted runner, with no registry write
 - **FR:npm.idempotent** (P1): Publish MUST skip publishing when the version is already on npm
 - **FR:npm.verify** (P1): Publish MUST fail when the package is absent from npm at the released version, retrying while the registry catches up

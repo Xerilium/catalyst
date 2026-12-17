@@ -66,8 +66,6 @@ Developer needs to interact with Catalyst from the terminal so that playbooks ca
   - Boolean inputs are flags only
   - **FR:cli.dynamic.positional.precedence** (P2): CLI MUST accept first property value from inputs in order: named flag, `-i`, positional arguments
 
-- ~~**FR:cli.dynamic.what-if**~~: [deprecated: FR:cli.dynamic.dry-run]
-
 - **FR:cli.dynamic.dry-run** (P3): CLI MUST accept `--dry-run` flag
   - `catalyst <command> --dry-run` passes `mode: 'dry-run'` to `Engine.run()`
   - Behavior is identical to `catalyst run <playbook-id> --dry-run`
@@ -116,13 +114,6 @@ Developer needs to execute playbooks by ID from the command line so that workflo
   - Inputs passed as repeatable `--input` or `-i` flags
   - Uses `PlaybookProvider.loadPlaybook()` for discovery
   - Uses `Engine.run()` for execution
-
-- ~~**FR:run.what-if**~~: [deprecated: FR:run.dry-run]
-  - ~~**FR:run.what-if.summary**~~: [deprecated: FR:run.dry-run.summary]
-  - ~~**FR:run.what-if.escaped**~~: [deprecated: FR:run.dry-run.escaped]
-  - ~~**FR:run.what-if.input-value**~~: [deprecated: FR:run.dry-run.input-value]
-  - ~~**FR:run.what-if.input-unbound**~~: [deprecated: FR:run.dry-run.input-unbound]
-  - ~~**FR:run.what-if.input-secret**~~: [deprecated: FR:run.dry-run.input-secret]
 
 - **FR:run.dry-run** (P3): CLI MUST support dry-run mode via `--dry-run` flag
   - `catalyst run <playbook-id> --dry-run` passes `mode: 'dry-run'` to `Engine.run()`
