@@ -74,15 +74,18 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:read.light.detail** (P1): Reader MUST fetch threads, comments, files, and CI only for the PRs the caller keeps
   - **FR:read.light.scope** (P2): Reader MUST limit the authored and review-requested searches to the owners when owners are set in the policy file `.xe/config/reactor.json`
   - **FR:read.light.scope.repo** (P2): Reader MUST search an `owner/repo` entry of the owners with the `repo:` qualifier, and any other entry with `user:`
-  - **FR:read.light.focus** (P2): Reader MUST NOT list every PR of a `queue.focus` repo
-    - Reader reads only the PRs the owner wrote, reviewed, or was asked to review, the PRs of a `queue.focus-milestones` milestone, and the PRs a report record names
-  - **FR:read.light.focus.sweep** (P2): Reader MUST read each open PR of a focus repo that a report record names, by number
+  - ~~**FR:read.light.focus**~~: [deprecated] Reader MUST NOT list every PR of a `queue.focus` repo
+  - ~~**FR:read.light.focus.sweep**~~: [deprecated] Reader MUST read each open PR of a focus repo that a report record names, by number
   - **FR:read.light.degrade** (P1): Reader MUST show a PR as hidden when its head read fails for a reason other than a rate limit
 - **FR:read.cond** (P1): Reader MUST send `If-None-Match` with the stored `ETag` on a REST read it made before
   - **FR:read.cond.reuse** (P1): Reader MUST reuse the stored answer when GitHub replies `304`
   - **FR:read.cond.store** (P2): Reader MUST store each `ETag` with its answer until the process ends
   - **FR:read.cond.account** (P2): Reader MUST keep each stored answer for the sign-in that read it, so another account never gets the first account's answer
   - **FR:read.cond.count** (P2): Reader MUST count the requests of a read and those GitHub answered `304`, and give both counts to the host for its log
+- **FR:read.autopilot** (P2): Reader MUST find which repos of a read have the Autopilot label defined, with one batched GraphQL request for all the repos that have no fresh answer
+  - **FR:read.autopilot.cache** (P2): Reader MUST keep the answer of each repo in memory for 10 minutes, and MUST NOT ask again for a repo with a fresh answer
+  - **FR:read.autopilot.unknown** (P2): Reader MUST count a repo as having the label when the request fails or gives no answer for that repo, and MUST NOT keep that answer
+  - **FR:read.autopilot.set** (P2): Reader MUST let the host mark a repo as having the label, so a repo where the owner just added it reads as available at once
 
 ## Data Model
 

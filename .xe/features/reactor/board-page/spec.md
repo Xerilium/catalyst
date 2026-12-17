@@ -299,8 +299,9 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.select.title** (P3): Select MUST show `Set an action on this PR` on hover, and take `Action` as its name
   - **FR:act.select.words** (P2): Each menu option MUST show its full name, with the one-line description in muted 12px text below
   - **FR:act.select.on** (P3): Row MUST highlight the select while an action or a comment is set
-  - **FR:act.select.focus** (P2): Select MUST leave out Autopilot for a PR in a focus repo
-    - Page MUST match the repo without regard to case
+  - ~~**FR:act.select.focus**~~: [deprecated: FR:act.select.autopilot] Select MUST leave out Autopilot for a PR in a focus repo
+  - **FR:act.select.autopilot** (P2): Select MUST show Autopilot as off, still listed and legible, with the reason `Autopilot isn't available in this repo.` for a row whose `autopilotAvailable` is false
+    > - @req FR:reactor/queue/rows.autopilot
   - **FR:act.select.clear** (P2): Select MUST show `✖ Clear` and the emoji of the set action as its first option while an action is set
 - **FR:act.comment** (P1): Page MUST open a comment box on Comment and save it on `Cmd+Enter` or `Ctrl+Enter`
   > - @req FR:reactor/actions/comment.@http
@@ -516,11 +517,13 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.repos.name** (P1): Page MUST let the owner edit the display name of each repo, saved in `queue.names`, and restore the repo name when the field is empty
     > - @req FR:reactor/queue/policy.names
   - **FR:settings.repos.search** (P1): Page MUST filter the list by name as the owner types
-  - **FR:settings.repos.show** (P2): Page MUST offer the views All, Included, Excluded, and Review every PR
+  - **FR:settings.repos.show** (P2): Page MUST offer the views All, Included, and Excluded
   - **FR:settings.repos.include** (P1): Page MUST offer an Include switch for each repo
     - Page MUST save a repo that the owner switches off in `queue.exclude-repos`
     > - @req FR:reactor/queue/mine.excluded
-  - **FR:settings.repos.focus** (P2): Page MUST offer a `Review every PR` toggle that saves the repo in `queue.focus`, with a tooltip that says Autopilot is off there and the owner reviews each PR, and tag a repo that has it
+  - **FR:settings.repos.autopilot** (P2): Page MUST show a quiet info icon with `Autopilot isn't available in this repo.` on a repo row whose repo does not have the Autopilot label
+    > - @req FR:reactor/app/host.autopilot
+  - ~~**FR:settings.repos.focus**~~: [deprecated] Page MUST offer a `Review every PR` toggle that saves the repo in `queue.focus`, with a tooltip that says Autopilot is off there and the owner reviews each PR, and tag a repo that has it
   - ~~**FR:settings.repos.ignore**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST offer an Ignore toggle that saves the repo in `queue.ignore`
   - ~~**FR:settings.repos.ignore.prs**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST list each PR in `queue.ignore` (an `owner/repo#n` key) in its own Ignored PRs list, not as a repo row
   - **FR:settings.repos.icon** (P1): Page MUST offer an icon picker for each repo that saves the choice in `queue.emoji`
@@ -544,6 +547,10 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
 - **FR:settings.layout** (P2): Page MUST offer a `Groups` setting of `Layered` and `Flat` under its own `Board` section, as the same segmented control and row spacing as Theme, with an info icon beside the label whose tooltip holds the description (reachable by keyboard), defaulting to Layered; the choice applies to the board at once and persists
   - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
 - **FR:settings.menus** (P2): Every menu in Settings MUST give each of its items an icon when any item has one
+- **FR:settings.autopilot.enable** (P2): The `⋯` menu of a repo row in Collections and in the Non-Catalyst repos Commands block MUST offer `Enable Autopilot…` only for a repo that does not have the Autopilot label, with an info tooltip `Adds the Autopilot label so Reactor can hand PRs to Autopilot.`
+  > - @req FR:reactor/app/host.autopilot.enable
+  - **FR:settings.autopilot.enable.confirm** (P2): `Enable Autopilot…` MUST open a confirm dialog that shows the name, color, and description of the label it creates, and MUST create nothing until the owner confirms
+  - **FR:settings.autopilot.enable.done** (P2): After the label is created, Page MUST treat the repo as one that supports Autopilot; when it fails, Page MUST show the reason
 - ~~**FR:settings.commands**~~: [deprecated: FR:settings.commands.repos] Page MUST offer an Agent commands setting with one text field for each of Review and Sweep in a Catalyst repo and in any other repo, with the default as the hint, and save them as `queue.cmd.{review,sweep}.{catalyst,other}`
 - **FR:settings.commands.repos** (P2): Page MUST offer a `Non-Catalyst repos` section after the Catalyst section, with a `Commands` block folded by default behind a row that shows the repo count (`No repos`, `1 repo`, or `{n} repos`), and when open a table with one row for each repo that the policy names in a collection (a repo that only a row brings in has none), shown on the board (read and not excluded or ignored), and not a Catalyst repo (one with no `.xe/config/catalyst.json`), with a Sweep, Review, and Update field in each row, and save them for that repo; a Catalyst repo, a repo outside the collections, and a repo off the board have no row
   > - @req FR:reactor/actions/dispatch.command.repo
@@ -557,6 +564,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - **FR:settings.commands.suggest.clone** (P2): Each repo row MUST say which local clone its own commands come from, or, when the host found none, say so with the fix
     - **FR:settings.commands.suggest.free** (P1): Text the owner typed MUST stay when the field loses focus or the owner presses Tab, even when an option is highlighted; only Enter or a click picks an option
   - **FR:settings.commands.install** (P2): Each repo row MUST hold a `⋯` menu at its top right with `Install Catalyst…`, which asks the owner to confirm, shows progress, and then links to the pull request that the host opened
+    - **FR:settings.commands.install.autopilot** (P2): The same menu MUST offer `Enable Autopilot…` as in `FR:settings.autopilot.enable`
     - **FR:settings.commands.install.labels** (P2): The confirm dialog MUST offer `Apply recommended labels`, on by default, with a hint that labels change on GitHub when the install runs; after the run, Page MUST list each label that failed with its reason under the pull request link
 - **FR:settings.catalyst** (P2): Page MUST show a `Catalyst` card with one row for each Catalyst repo, named by its friendly name, with the version it has installed and whether it is up to date, in two groups: `Needs upgrade`, open by default, and `Up to date`, folded by default; each group is a row with its own chevron and its count, and an empty group MUST NOT show
   - **FR:settings.catalyst.group** (P2): Rows MUST sort by collection, in the order of the Collections list, then by friendly name, under a header with the collection icon and name

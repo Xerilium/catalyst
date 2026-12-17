@@ -37,7 +37,9 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
   - `live`: add or remove the label `Needs: Live test` (`FR:label`)
   - `blocker`, `priority`, `stretch`: add or remove the label `Release: Blocker`, `Release: Priority`, or `Release: Stretch` (`FR:label`)
   - `assist`: ask an agent to move the PR forward (`FR:dispatch`)
-  - **FR:set.kinds.focus** (P2): Host MUST refuse `autopilot` for a PR in a `queue.focus` repo
+  - ~~**FR:set.kinds.focus**~~: [deprecated: FR:set.kinds.autopilot] Host MUST refuse `autopilot` for a PR in a `queue.focus` repo
+  - **FR:set.kinds.autopilot** (P2): Host MUST refuse `autopilot` with status 409 and `Autopilot isn't available in this repo.` for a PR whose repo does not have the Autopilot label
+    > - @req FR:reactor/queue/groups.autopilot.repo
   - **FR:set.kinds.text** (P3): Host MUST give each kind a one-line description, such as `Done: I did it, refresh the row`
 - **FR:set.result** (P1): Host MUST answer an action with a result: `message` (one plain line), and when they apply, `label`, `added`, `request`, and `until`
   - **FR:set.result.error** (P1): Host MUST answer a failed action with a status and a plain message, and MUST leave the PR as it was

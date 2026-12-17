@@ -100,10 +100,14 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.live.server** (P2): Row MUST carry the link of a running server when the report names one
   - **FR:groups.live.steps** (P2): Row MUST carry test steps, each under 10 words
   - **FR:groups.live.sort** (P2): Queue MUST sort this group by running server first, then fewest changed lines
+- **FR:groups.autopilot.repo** (P1): Queue MUST treat a repo as one that supports Autopilot when the repo has the Autopilot label (policy `queue.label.autopilot`) defined
+  - Queue MUST treat a repo as one that supports Autopilot when the check failed or gave no answer
+  - Queue MUST use only the configured label name, with no other name variants
+  > - @req FR:reactor/github-connection/read.autopilot
 - **FR:groups.autopilot** (P1): Needs Autopilot: Queue MUST place the owner's PR in one of four leaves, tried in this order, when all of these hold:
   - It lacks the Autopilot label
   - It is not paused and not in live test
-  - It sits in no focus repo
+  - Its repo supports Autopilot (`FR:groups.autopilot.repo`)
   - **FR:groups.autopilot.draft** (P1): Draft: the PR is a draft
   - **FR:groups.autopilot.attention** (P1): Needs attention: the PR has an open thread the owner started, a failing check, or a merge conflict
     - The sweep resolves these once the PR has the Autopilot label
@@ -123,12 +127,12 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.snoozed.until** (P1): Row MUST carry the snooze end in `detail.snoozedUntil`, ISO 8601, so the page can title the group `Snoozed until {Mmm d}`
   - **FR:groups.snoozed.expire** (P1): Queue MUST place a PR whose snooze ended in its own group again
 - **FR:groups.others** (P1): Waiting on others: Queue MUST place a PR here in one of three leaves, when no group above takes it
-  - **FR:groups.others.merge** (P1): Pending merge: another person's non-draft PR the owner approved, or that sits in a focus milestone, and the owner's non-draft PR in a focus repo
+  - **FR:groups.others.merge** (P1): Pending merge: another person's non-draft PR the owner approved, and the owner's non-draft PR in a repo that does not support Autopilot
   - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
-  - **FR:groups.others.draft** (P1): Draft: another person's draft PR that concerns the owner, and the owner's draft PR in a focus repo
-  - **FR:groups.others.focus** (P2): Queue MUST place the owner's PR in a focus repo here, draft or not, unless a rule above places it, and never when the PR has the Autopilot label
-    - A focus-repo PR with the Autopilot label belongs to the Autopilot leaves; the label shows the repo supports Autopilot
-    - Staff merge a focus-repo PR without the label, so the owner takes no action and Autopilot is off
+  - **FR:groups.others.draft** (P1): Draft: another person's draft PR that concerns the owner, and the owner's draft PR in a repo that does not support Autopilot
+  - ~~**FR:groups.others.focus**~~: [deprecated: FR:groups.others.off] Queue MUST place the owner's PR in a focus repo here, draft or not, unless a rule above places it, and never when the PR has the Autopilot label
+  - **FR:groups.others.off** (P2): Queue MUST place the owner's PR here, draft or not, when its repo does not support Autopilot (`FR:groups.autopilot.repo`), unless a rule above places it, and never when the PR has the Autopilot label
+    - Staff merge this PR, so the owner takes no action and Autopilot is off
     - Row MUST carry the reason `Staff merge this PR. Autopilot is off here.`
   - **FR:groups.others.never** (P2): Queue MUST NOT place a PR here in an Autopilot group
   - **FR:groups.others.sort** (P2): Queue MUST sort each of the three leaves by changed lines, fewest first
@@ -138,7 +142,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - ~~**FR:groups.unasked.exclude**~~: [deprecated: FR:mine.excluded] Queue MUST NOT place a PR here that `queue.exclude` or `queue.exclude-repos` names; exclusions win
   - ~~**FR:groups.unasked.sort**~~: [deprecated: FR:groups.others.sort] Queue MUST sort this group by repo, then number
 - **FR:groups.fit** (P2): Does not fit: Queue MUST place a PR here only when the report forces this group; no rule places a PR here, so a row here is an error signal
-  - ~~**FR:groups.fit.focus**~~: [deprecated: FR:groups.others.focus] Queue MUST place the owner's PR in a focus repo here
+  - ~~**FR:groups.fit.focus**~~: [deprecated: FR:groups.others.off] Queue MUST place the owner's PR in a focus repo here
   - **FR:groups.fit.rare** (P2): Queue MUST place a PR here only when the report forces this group
   - **FR:groups.fit.reason** (P2): Row MUST carry in its details the reason it fits nowhere
     - Source: the report `why`, else the rule that placed it
@@ -163,10 +167,9 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
   - **FR:mine.scope.exclude** (P2): Queue MUST place a PR named in the `queue.exclude` policy list in no scope
   - **FR:mine.scope.exclude.repo** (P2): Queue MUST match a `queue.exclude` entry only when it is `owner/repo#n` or a PR url
     - A bare `#n` names no repo and matches nothing
-- **FR:mine.focus** (P1): Queue MUST keep a PR in a `queue.focus` repo only when the owner wrote or reviewed it
-  - **FR:mine.focus.sweep** (P2): Queue MUST also keep a focus-repo PR that the sweep tracks
-    - The sweep tracks a PR when a report record names it
-- **FR:mine.focus.milestone** (P2): Queue MUST also keep a focus-repo PR whose milestone the policy `queue.focus-milestones` lists for that repo, whoever wrote it
+- ~~**FR:mine.focus**~~: [deprecated] Queue MUST keep a PR in a `queue.focus` repo only when the owner wrote or reviewed it
+  - ~~**FR:mine.focus.sweep**~~: [deprecated] Queue MUST also keep a focus-repo PR that the sweep tracks
+- ~~**FR:mine.focus.milestone**~~: [deprecated] Queue MUST also keep a focus-repo PR whose milestone the policy `queue.focus-milestones` lists for that repo, whoever wrote it
 - ~~**FR:mine.ignored**~~: [deprecated: FR:policy.ignore.legacy] Queue MUST keep a PR in a `queue.ignore` repo and mark it `ignored`
 - **FR:mine.excluded** (P2): Queue MUST place a PR in a `queue.exclude-repos` repo in no scope
   - **FR:mine.excluded.wildcard** (P2): Queue MUST read `*` in a `queue.exclude-repos` entry as any run of characters, so `owner/*` excludes every repo of an owner
@@ -174,9 +177,8 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
     - **FR:mine.excluded.apply.counts** (P1): The function MUST also drop an excluded PR from `hiddenPrs`, and MUST set `stalled` and `hidden` from what is left, so no count holds a PR the policy excludes
 - ~~**FR:mine.others**~~: [deprecated: FR:groups.others.draft] Queue MUST keep another person's draft, and another person's PR the owner approved, out of every group that asks the owner, and show them in Others' PRs
 - **FR:mine.waiting** (P1): Queue MUST show another person's draft, and another person's PR the owner approved, in Waiting on others, never in a group that asks the owner
-  - **FR:mine.others.keep** (P1): Queue MUST keep another person's approved PR that sits in a focus milestone
-    > - @req FR:groups.others
-  - **FR:mine.waiting.unasked** (P1): Queue MUST keep another person's PR off the board when it does not ask the owner: it is in a focus repo with no review, report, or focus milestone of the owner, or it neither requests the owner nor sits in an owner's repo, with no Autopilot label
+  - ~~**FR:mine.others.keep**~~: [deprecated] Queue MUST keep another person's approved PR that sits in a focus milestone
+  - **FR:mine.waiting.unasked** (P1): Queue MUST keep another person's PR off the board when it does not ask the owner: it neither requests the owner nor sits in an owner's repo, and it has no Autopilot label
 - **FR:mine.state** (P1): Queue MUST name the holder of each PR as `me`, `reviewer`, `ci`, `runner`, or `none`
   - **FR:mine.state.me** (P1): Queue MUST name `me` as the holder when any of these holds:
     - An agent asked the owner a question
@@ -208,6 +210,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - Types: feature, fix, song, album, AI, FR, docs, chore, CI, refactor, spec, perf, test, build, style, revert
   - **FR:rows.type.other** (P2): Row MUST carry the type `other` when the title has no known prefix
   - **FR:rows.type.focus** (P3): Row MUST read `FR #123: x` and `AI #123: x` titles as type FR or AI and feature `#123`
+- **FR:rows.autopilot** (P2): Row MUST carry `autopilotAvailable`, false only when its repo does not support Autopilot (`FR:groups.autopilot.repo`)
 - **FR:rows.draft** (P2): Row MUST carry a draft flag for the owner's own draft PR
 - **FR:rows.feature** (P2): Row MUST carry the feature named in the title scope
 - **FR:rows.milestone** (P2): Row MUST carry the milestone name, due date, and whether it is closed
@@ -262,8 +265,8 @@ Project Maintainer needs to see why a PR is missing from the queue so that a mis
   - A check counts as failing only when its latest result failed; a cancelled or stale run, and a failing check named advisory, do not count
   - `stalled` counts the flagged rows
 - **FR:hidden.count** (P2): Queue MUST count every PR read and kept off the list as hidden: a PR the policy excludes, and a PR that does not ask the owner (`FR:mine.waiting.unasked`)
-  - **FR:hidden.why** (P2): Queue MUST list each hidden PR in `hiddenPrs` with the reason: `excluded` (a PR named in `queue.exclude` or in a `queue.exclude-repos` repo), `focus` (a focus-repo PR the owner did not write or review), or `others` (a PR that does not ask the owner)
-    - Older saved lists may carry `draft` or `approved`; Queue no longer writes them
+  - **FR:hidden.why** (P2): Queue MUST list each hidden PR in `hiddenPrs` with the reason: `excluded` (a PR named in `queue.exclude` or in a `queue.exclude-repos` repo), or `others` (a PR that does not ask the owner)
+    - Older saved lists may carry `draft`, `approved`, or `focus`; Queue no longer writes them
 - **FR:hidden.unread** (P2): Queue MUST count apart the hidden PRs whose head read failed, in `unread`
   - Reader marks that PR when its head read fails for a reason other than a rate limit
 
@@ -289,8 +292,8 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
 - **FR:policy.owners** (P2): Policy MUST read every repo that is not archived, for each owner in `queue.owners`
   - **FR:policy.owners.new** (P3): Policy MUST include a repo created after the last read
   - **FR:policy.owners.wildcard** (P2): Policy MUST resolve an `queue.owners` entry that has `*` against the known repos and owners, because GitHub search takes no wildcard owner; an entry that matches nothing known reads nothing
-- **FR:policy.focus** (P2): Policy MUST take the repos for `FR:mine.focus` from `queue.focus`
-- **FR:policy.focus-milestones** (P2): Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`, as `owner/repo=name` entries
+- ~~**FR:policy.focus**~~: [deprecated] Policy MUST take the repos for `FR:mine.focus` from `queue.focus`; Policy now ignores `queue.focus`
+- ~~**FR:policy.focus-milestones**~~: [deprecated] Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`; Policy now ignores `queue.focus-milestones`
 - ~~**FR:policy.ignore**~~: [deprecated: FR:policy.ignore.legacy] Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
 - **FR:policy.ignore.legacy** (P2): Policy MUST read an old `queue.ignore` entry as an exclusion: a repo entry as in `queue.exclude-repos`, and an `owner/repo#n` entry as in `queue.exclude`; Policy MUST NOT mark a row ignored, and MUST NOT write `queue.ignore`
 - ~~**FR:policy.show-others**~~: [deprecated: FR:mine.waiting.unasked] Policy MUST take from `queue.show-others` whether the Others' PRs group shows; Policy now ignores `queue.show-others`, and the Others' PRs group no longer exists

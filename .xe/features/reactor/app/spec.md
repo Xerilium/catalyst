@@ -61,9 +61,16 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - ~~**FR:host.bridge.version**~~: [deprecated: FR:host.version] `version` MUST be the app version, for the About card of the page
   - **FR:host.version** (P3): Host MUST give the page the Catalyst version of the repo root package, in a browser and in the shell, for the About card
   - **FR:host.bridge.theme** (P3): `setTheme(mode)` MUST set the system theme of the window to `system`, `light`, or `dark`
-- **FR:host.focus** (P2): Host MUST give the page the `queue.focus` repos, where Autopilot is left out
-  - **FR:host.focus.@http** (P2): Interface: `GET /api/focus` returns the repos as a JSON list
-  > - @req FR:reactor/board-page/act.select.focus
+- ~~**FR:host.focus**~~: [deprecated: FR:host.autopilot] Host MUST give the page the `queue.focus` repos, where Autopilot is left out
+  - ~~**FR:host.focus.@http**~~: [deprecated: FR:host.autopilot.@http] Interface: `GET /api/focus` returns the repos as a JSON list
+- **FR:host.autopilot** (P2): Host MUST answer which of the named repos do not have the Autopilot label, from the cache of `FR:reactor/github-connection/read.autopilot`
+  > - @req FR:reactor/board-page/settings.repos.autopilot
+  - **FR:host.autopilot.@http** (P2): Interface: `GET /api/autopilot?repos=a/b,c/d` returns `{ missing }`, the repos without the label; `POST /api/autopilot` takes `{ repo }` and returns the label it created
+- **FR:host.autopilot.enable** (P2): Host MUST create the Autopilot label in a repo with one scripted GitHub REST call `POST /repos/{repo}/labels`, with no AI, only on a request the owner confirmed in the page
+  - The label takes its name from `queue.label.autopilot`, and its color and description from the label catalog
+  > - @req FR:repo-labels/catalog.autopilot
+  - **FR:host.autopilot.enable.exists** (P3): Host MUST count a label that already exists as a success
+  - **FR:host.autopilot.enable.fresh** (P2): After success, Host MUST mark the repo as having the label and rebuild the list, so the board offers Autopilot there at once
 - **FR:host.state** (P1): Host MUST give the page a way to save its page state, through the same `state` call that reads it
   > - @req FR:reactor/board-page/keep.save
 - **FR:host.badge** (P2): Shell MUST show the number in the window title `Reactor (n need you)` as the dock badge
