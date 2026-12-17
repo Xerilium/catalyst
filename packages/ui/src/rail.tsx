@@ -105,6 +105,7 @@ function Pop({ label, className, onClose, anchor, children }: { label: string; c
  * @req FR:reactor/board-page/filter.scope.tiles
  * @req FR:reactor/board-page/filter.scope.project
  * @req FR:reactor/board-page/filter.scope.flyout
+ * @req FR:reactor/board-page/read.links
  * @req FR:reactor/board-page/filter.scope.keys
  * @req FR:reactor/board-page/filter.scope.zero
  * @req FR:reactor/board-page/filter.scope.space

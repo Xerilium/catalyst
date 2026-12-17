@@ -83,6 +83,24 @@
       }
     },
     {
+      "url": "https://github.com/acme/app/pull/9",
+      "repo": "acme/app",
+      "number": 9,
+      "title": "Live check first",
+      "action": "validate",
+      "group": "live",
+      "collection": "Core",
+      "reason": "Live check needed.",
+      "minutes": 10,
+      "detail": {
+        "type": "other",
+        "subject": "Live check first",
+        "needsMe": true,
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "latest": true
+      }
+    },
+    {
       "url": "https://github.com/acme/app/pull/1",
       "repo": "acme/app",
       "number": 1,
@@ -197,12 +215,6 @@
   "collections": [
     "Core"
   ],
-  "pendingLive": [
-    "https://github.com/acme/app/pull/9"
-  ],
-  "stalled": 1,
-  "stalledPrs": [
-    "https://github.com/acme/app/pull/8"
-  ],
+  "stalled": 0,
   "hidden": 0
 }

@@ -588,7 +588,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
           </div>
         </>
       )}
-      <QueueFooter list={state.list} open={open} />
+      <QueueFooter list={state.list} />
       <CheatSheet open={helpOpen} platform={platform} settings={!!openSettings} onClose={() => { setHelpOpen(false); owe.current = tabKey ? { key: tabKey } : null; }} />
     </>,
     bar(), side,

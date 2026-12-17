@@ -161,42 +161,34 @@ describe('board', () => {
     expect(rowOf(1)).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/open.footer
-  // @req FR:reactor/board-page/open.footer.live
-  it('links each PR that awaits live validation, and says why it is not in Needs live test', async () => {
-    await show(host({ ...board, pendingLive: ['https://github.com/acme/app/pull/9'] }));
-    const line = screen.getByText(/Awaiting live validation, no Needs live test label:/);
-    expect(line).toHaveTextContent('Awaiting live validation, no Needs live test label: app#9');
-    expect(line).toHaveAttribute('title', expect.stringContaining('Needs: Live test label'));
-    expect(screen.getByRole('link', { name: 'app#9' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/9');
+  it('shows no live, stalled, or not-shown line, even for a list that carries those counts', async () => {
+    await show(host({ ...board, pendingLive: ['https://github.com/acme/app/pull/9'], stalled: 3, stalledPrs: ['https://github.com/acme/app/pull/4'], hidden: 4, hiddenPrs: [{ url: 'https://github.com/acme/app/pull/1', why: 'draft' }] }));
+    expect(screen.queryByText(/Awaiting live validation/)).toBeNull();
+    expect(screen.queryByText(/stalled with no agent/)).toBeNull();
+    expect(screen.queryByText(/not shown/)).toBeNull();
   });
-  // @req FR:reactor/board-page/open.footer.stalled
-  it('shows the stalled count', async () => {
-    await show(host({ ...board, stalled: 3 }));
-    expect(screen.getByText('3 PRs stalled with no agent.')).toBeInTheDocument();
+  // @req FR:reactor/board-page/open.rows.stalled
+  it('marks a stalled row with a flat chip that names the reason, and no other row', async () => {
+    await show(host(list([mk(1, 'approval', {}, { stalled: 'Failing check ci. No agent works on it.' }), mk(2, 'approval')])));
+    const chip = within(rowOf(1)).getByRole('img', { name: 'Stalled: Failing check ci. No agent works on it.' });
+    expect(chip).toHaveAttribute('title', 'Stalled: Failing check ci. No agent works on it.');
+    expect(within(rowOf(2)).queryByRole('img', { name: /Stalled/ })).toBeNull();
   });
-  // @req FR:reactor/board-page/open.footer.stalled.list
-  it('opens the stalled PRs from the count, each linked', async () => {
+  // @req FR:reactor/board-page/open.groups.unasked
+  // @req FR:reactor/board-page/open.groups.unasked.flat
+  it("shows Others' PRs last and closed, counts it apart from Needs me, and keeps it flat", async () => {
     const user = userEvent.setup();
-    await show(host({ ...board, stalled: 2, stalledPrs: ['https://github.com/acme/app/pull/4', 'https://github.com/acme/lib/pull/5'] }));
-    expect(screen.queryByRole('link', { name: 'app#4' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: '2 PRs stalled with no agent.' }));
-    expect(screen.getByRole('link', { name: 'app#4' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/4');
-    expect(screen.getByRole('link', { name: 'lib#5' })).toBeInTheDocument();
-  });
-  // @req FR:reactor/board-page/open.footer.hidden
-  it('shows the not-shown count', async () => {
-    await show(host({ ...board, hidden: 4 }));
-    expect(screen.getByText('4 PRs not shown.')).toBeInTheDocument();
-  });
-  // @req FR:reactor/board-page/open.footer.hidden.why
-  it('opens the not-shown PRs grouped by reason with a count each', async () => {
-    const user = userEvent.setup();
-    const u = (n: number) => `https://github.com/acme/app/pull/${n}`;
-    await show(host({ ...board, hidden: 3, hiddenPrs: [{ url: u(1), why: 'draft' }, { url: u(2), why: 'draft' }, { url: u(3), why: 'approved' }] }));
-    await user.click(screen.getByRole('button', { name: '3 PRs not shown.' }));
-    expect(screen.getByText('Draft by someone else · 2:')).toBeInTheDocument();
-    expect(screen.getByText('Someone else\'s PR you approved · 1:')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'app#3' })).toBeInTheDocument();
+    await show(host(list([mk(1, 'approval'), mk(2, 'others', { action: 'wait' }, { why: 'Draft' }), mk(3, 'others', { action: 'wait' }, { why: 'Does not ask you' })])));
+    const head = screen.getByRole('button', { name: /Others' PRs/ });
+    expect(head).toHaveAttribute('aria-expanded', 'false');
+    expect(head).toHaveTextContent("👥 Others' PRs2");
+    expect(document.querySelectorAll('section[data-group-id]')).toHaveLength(2);
+    expect([...document.querySelectorAll('section[data-group-id]')].at(-1)).toHaveAttribute('data-group-id', 'others');
+    expect(screen.queryByRole('link', { name: '2' })).toBeNull();
+    await waitFor(() => expect(document.title).toMatch(/\(1 /));
+    await user.click(head);
+    expect(screen.getByRole('link', { name: '2' })).toBeInTheDocument();
+    expect(document.querySelectorAll('.rx-gh .rx-gh, [data-subgroup]')).toHaveLength(0);
   });
   // @req FR:reactor/board-page/open.footer.unread
   it('shows the could-not-read count only when set', async () => {

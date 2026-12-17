@@ -39,9 +39,9 @@ Project Maintainer needs one ordered list of every PR in scope, grouped by what 
 - **FR:list.json** (P1): Command MUST print the queue as JSON when `--json` is set
 - **FR:list.md** (P2): Command MUST print markdown when `--md` is set
   - **FR:list.md.table** (P2): Markdown MUST show one table of rank, linked PR, action, reason, and minutes
-  - **FR:list.md.footer.live** (P2): Markdown MUST end with one `Pending live review` line that links each PR
-  - **FR:list.md.footer.stalled** (P2): Markdown MUST follow with one line that counts the stalled PRs
-  - **FR:list.md.footer.hidden** (P2): Markdown MUST follow with one line that counts the PRs not shown
+  - ~~**FR:list.md.footer.live**~~: [deprecated: FR:groups.live.checklist] Markdown MUST end with one `Pending live review` line that links each PR
+  - **FR:list.md.footer.stalled** (P2): Markdown MUST end with one line that counts the stalled rows
+  - **FR:list.md.footer.hidden** (P2): Markdown MUST follow with one line that counts the PRs the policy keeps off the list
   - **FR:list.md.footer.unread** (P2): Markdown MUST follow with one line that counts the PRs that could not be read when `unread` is set
 - **FR:list.exit** (P2): Command MUST exit non-zero with a message when the token or the read fails
 
@@ -52,7 +52,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.first** (P1): Queue MUST place each PR in the first group it fits, tried in this order:
   - Paused
   - Needs decision
-  - Needs live test
+  - Needs live test, by label or by the owner's own live validation checklist (`FR:groups.live.checklist`)
   - The remaining groups, by who wrote the PR
   - Pending AI action comes first of all when the owner set an action or comment (`FR:groups.pending`)
 - **FR:groups.pending** (P1): Pending AI action: Queue MUST place a PR here while the owner has an action or comment on it
@@ -87,6 +87,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
     - Queue MUST drop the ETA once a verdict exists
   - **FR:groups.review.sort** (P2): Queue MUST sort this group by changed lines, fewest first
 - **FR:groups.live** (P1): Needs live test: Queue MUST place a PR with the label `Needs: Live test` here
+  - **FR:groups.live.checklist** (P1): Queue MUST also place the owner's non-draft PR here when its description has a live validation heading with a checklist, with no label; the app never writes the label
   - **FR:groups.live.server** (P2): Row MUST carry the link of a running server when the report names one
   - **FR:groups.live.steps** (P2): Row MUST carry test steps, each under 10 words
   - **FR:groups.live.sort** (P2): Queue MUST sort this group by running server first, then fewest changed lines
@@ -120,6 +121,11 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.others.never** (P2): Queue MUST NOT place a PR here in an Autopilot group
   - **FR:groups.others.sort** (P2): Queue MUST sort this group by changed lines, fewest first
   - Queue MUST list this group after Pending changes and before Does not fit
+- **FR:groups.unasked** (P1): Others' PRs: Queue MUST place a PR here that no rule above places and that the policy would otherwise drop: another person's draft, another person's PR the owner approved, a focus-repo PR the owner did not write or review, and another person's PR that does not ask the owner with no agent on it
+  - **FR:groups.unasked.last** (P1): Queue MUST list this group last, after Does not fit, with action `wait`
+  - **FR:groups.unasked.why** (P2): Row MUST carry in its details the reason it sits here: `Draft`, `You approved it`, `Focus repo, not yours`, or `Does not ask you`
+  - **FR:groups.unasked.exclude** (P1): Queue MUST NOT place a PR here that `queue.exclude` or `queue.exclude-repos` names; exclusions win
+  - **FR:groups.unasked.sort** (P3): Queue MUST sort this group by repo, then number
 - **FR:groups.fit** (P2): Does not fit: Queue MUST place a PR here when no group matches, with the reason it fits nowhere
   - ~~**FR:groups.fit.focus**~~: [deprecated: FR:groups.others.focus] Queue MUST place the owner's PR in a focus repo here
   - **FR:groups.fit.rare** (P2): Queue MUST place a PR here only when the report forces this group
@@ -155,8 +161,8 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
 - **FR:mine.excluded** (P2): Queue MUST place a PR in a `queue.exclude-repos` repo in no scope
   - **FR:mine.excluded.wildcard** (P2): Queue MUST read `*` in a `queue.exclude-repos` entry as any run of characters, so `owner/*` excludes every repo of an owner
   - **FR:mine.excluded.apply** (P1): Queue MUST export one function that removes from a built list every row, live reference, and known repo in an excluded repo or named by `queue.exclude`, so a host can apply the current policy to a saved list
-    - **FR:mine.excluded.apply.counts** (P1): The function MUST also drop an excluded PR from `stalledPrs` and `hiddenPrs`, and MUST set `stalled` and `hidden` from what is left, so no count holds a PR the policy excludes
-- **FR:mine.others** (P1): Queue MUST drop another person's draft, and another person's PR the owner approved
+    - **FR:mine.excluded.apply.counts** (P1): The function MUST also drop an excluded PR from `hiddenPrs`, and MUST set `stalled` and `hidden` from what is left, so no count holds a PR the policy excludes
+- **FR:mine.others** (P1): Queue MUST keep another person's draft, and another person's PR the owner approved, out of every group that asks the owner, and show them in Others' PRs (`FR:groups.unasked`)
   - **FR:mine.others.keep** (P1): Queue MUST keep another person's approved PR that sits in a focus milestone
     > - @req FR:groups.others
 - **FR:mine.state** (P1): Queue MUST name the holder of each PR as `me`, `reviewer`, `ci`, `runner`, or `none`
@@ -235,13 +241,14 @@ Project Maintainer needs each PR's AI review to reach the board so that the boar
 
 Project Maintainer needs to see why a PR is missing from the queue so that a missing PR is a known count, not a mystery.
 
-- **FR:hidden.live** (P2): Queue MUST list a PR that awaits live validation apart from the ranked rows
-  - A PR awaits live validation when its description has a live validation heading with a checklist and the PR has no `Needs: Live test` label; a PR with the label is a row of Needs live test
-- **FR:hidden.stalled** (P2): Queue MUST count a PR as stalled when no agent works on it and no agent report covers it
-  - Stalled PRs have holder `none` and a failing check, a merge conflict, or a thread that waits for a reply
-  - **FR:hidden.stalled.list** (P2): Queue MUST list the url of each stalled PR in `stalledPrs`, so `stalled` is the length of the list
-- **FR:hidden.count** (P2): Queue MUST count every PR read and not shown as hidden, stalled PRs included
-  - **FR:hidden.why** (P2): Queue MUST list each hidden PR in `hiddenPrs` with the reason it is hidden: `draft` (another person's draft), `approved` (another person's PR the owner approved), `focus` (a PR in a focus repo that the owner did not write or review), `excluded` (a PR named in `queue.exclude`), or `others` (a PR that does not ask the owner and no agent works on)
+- ~~**FR:hidden.live**~~: [deprecated: FR:groups.live.checklist] Queue MUST list a PR that awaits live validation apart from the ranked rows
+- ~~**FR:hidden.stalled**~~: [deprecated: FR:rows.stalled] Queue MUST count a PR as stalled when no agent works on it and no agent report covers it
+  - ~~**FR:hidden.stalled.list**~~: [deprecated: FR:rows.stalled] Queue MUST list the url of each stalled PR in `stalledPrs`, so `stalled` is the length of the list
+- **FR:rows.stalled** (P2): Queue MUST flag a row `stalled` with the reason, so a later sweep can act on it and the page can mark it
+  - A row is stalled when it is the owner's own non-draft, non-paused PR, no agent works on it, no agent report covers its head, it has been quiet for over 1 hour, and it has a failing check, a merge conflict, or a thread that waits for a reply
+  - `stalled` counts the flagged rows
+- **FR:hidden.count** (P2): Queue MUST count every PR read and kept off the list as hidden: a PR the policy excludes, and an Others' PR while `queue.show-others` is off
+  - **FR:hidden.why** (P2): Queue MUST list each hidden PR in `hiddenPrs` with the reason: `excluded` (a PR named in `queue.exclude` or in a `queue.exclude-repos` repo), or, while `queue.show-others` is off, `draft`, `approved`, `focus`, or `others`
 - **FR:hidden.unread** (P2): Queue MUST count apart the hidden PRs whose head read failed, in `unread`
   - Reader marks that PR when its head read fails for a reason other than a rate limit
 
@@ -272,6 +279,7 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
 - **FR:policy.focus-milestones** (P2): Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`, as `owner/repo=name` entries
 - ~~**FR:policy.ignore**~~: [deprecated: FR:policy.ignore.legacy] Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
 - **FR:policy.ignore.legacy** (P2): Policy MUST read an old `queue.ignore` entry as an exclusion: a repo entry as in `queue.exclude-repos`, and an `owner/repo#n` entry as in `queue.exclude`; Policy MUST NOT mark a row ignored, and MUST NOT write `queue.ignore`
+- **FR:policy.show-others** (P2): Policy MUST take from `queue.show-others` whether the Others' PRs group shows; it defaults to `true`, and only the word `false` turns it off
 - **FR:policy.exclude-repos** (P2): Policy MUST take the repos for `FR:mine.excluded` from `queue.exclude-repos`
 - **FR:policy.emoji** (P3): Policy MUST take the repo emoji for `FR:rows.emoji` from `queue.emoji`
 - **FR:policy.names** (P3): Policy MUST take the display name of a repo from `queue.names`, as `owner/repo=name` entries, and list them in `names`
@@ -287,10 +295,8 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `collections` (string[], optional) — Collection names in policy order
   - `names` (object, optional) — Display name by `owner/repo`; omitted when none
   - `repos` (object[], optional) — Known repos as `{ repo, collection }`, rows or not; omitted when none
-  - `pendingLive` (string[]) — PR urls that need live validation
-  - `stalled` (number) — PRs that wait on an agent and have none
-  - `stalledPrs` (string[], optional) — Urls of the stalled PRs; omitted when none
-  - `hidden` (number) — PRs read and not shown, stalled PRs included
+  - `stalled` (number) — Rows flagged `stalled`
+  - `hidden` (number) — PRs read and kept off the list (`FR:hidden.count`)
   - `hiddenPrs` (object[], optional) — Hidden PRs as `{ url, why }`, `why` from `FR:hidden.why`; omitted when none
   - `unread` (number, optional) — Hidden PRs whose head read failed; omitted when none
   - `snoozed` (number, optional) — PRs left out by a snooze; omitted when none

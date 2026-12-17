@@ -57,7 +57,7 @@ export function isQueueList(x: unknown): x is QueueList {
   const o = x as Record<string, unknown> | null;
   if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
   return o.v === 1 && str(o.at) && str(o.user) && Array.isArray(o.rows) && o.rows.every(isRow)
-    && Array.isArray(o.pendingLive) && o.pendingLive.every(str) && num(o.stalled) && num(o.hidden)
+    && (o.pendingLive === undefined || (Array.isArray(o.pendingLive) && o.pendingLive.every(str))) && num(o.stalled) && num(o.hidden)
     && (o.unread === undefined || num(o.unread)) && (o.limitedUntil === undefined || str(o.limitedUntil));
 }
 

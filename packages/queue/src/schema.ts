@@ -9,7 +9,7 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  * Board groups, in attention order.
  * @req FR:reactor/queue/groups.first
  */
-export const GROUP_ORDER = ['pending', 'approval', 'decision', 'review', 'live', 'autopilot-approved', 'autopilot', 'sweep', 'autopilot-review', 'paused', 'changes', 'waiting', 'fit'] as const;
+export const GROUP_ORDER = ['pending', 'approval', 'decision', 'review', 'live', 'autopilot-approved', 'autopilot', 'sweep', 'autopilot-review', 'paused', 'changes', 'waiting', 'fit', 'others'] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 /**
@@ -187,6 +187,8 @@ export interface RowDetail {
   verdict?: string; why?: string; blocker?: string; items?: string[];
   context?: string; problem?: string; proposal?: string; ask?: string;
   steps?: string[]; server?: string; holder?: string; eta?: string;
+  /** Why the row is stalled: no agent works on it. Set only on the owner's own PRs. @req FR:reactor/queue/rows.stalled */
+  stalled?: string;
   /** The saved action or comment that put the row in Pending AI action. */
   pending?: { kind: string; at: string };
 }
@@ -206,13 +208,13 @@ export interface QueueList {
   repos?: { repo: string; collection: string }[];
   /** Repo names (no owner) that sort first within a collection, in policy order; omitted when none. @req FR:reactor/queue/policy.first-repos */
   firstRepos?: string[];
-  /** PR urls that need live validation, shown as one line. */
-  pendingLive: string[];
-  /** PRs that need an agent and have none. */
+  /** @deprecated Older saved lists only; live validation PRs are rows of Needs live test. */
+  pendingLive?: string[];
+  /** Rows flagged stalled. @req FR:reactor/queue/rows.stalled */
   stalled: number;
-  /** Urls of the stalled PRs; omitted when none. @req FR:reactor/queue/hidden.stalled.list */
+  /** @deprecated Older saved lists only; each stalled row carries `detail.stalled`. */
   stalledPrs?: string[];
-  /** Open PRs read but not shown. */
+  /** Open PRs read and kept off the list: excluded, or Others' PRs while `queue.show-others` is off. @req FR:reactor/queue/hidden.count */
   hidden: number;
   /** The hidden PRs with the reason each is hidden; omitted when none. @req FR:reactor/queue/hidden.why */
   hiddenPrs?: { url: string; why: HiddenWhy }[];

@@ -114,14 +114,14 @@ describe('groups', () => {
 
 describe('scope', () => {
   // @req FR:reactor/queue/mine.others
-  it("drops another person's draft and a PR the owner approved", () => {
-    expect(buildQueue([other({ draft: true, requested: ['owner'] })], ctx(), none).rows).toEqual([]);
-    expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'APPROVED', commitOid: HEAD }] })], ctx(), none).rows).toEqual([]);
+  it("puts another person's draft and a PR the owner approved in Others' PRs", () => {
+    expect(buildQueue([other({ draft: true, requested: ['owner'] })], ctx(), none).rows.map((r) => r.group)).toEqual(['others']);
+    expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'APPROVED', commitOid: HEAD }] })], ctx(), none).rows.map((r) => r.group)).toEqual(['others']);
   });
   // @req FR:reactor/queue/mine.focus
   it('keeps a focus repo PR only when the owner wrote or reviewed it', () => {
     const c = ctx({ policy: { focus: ['acme/app'] } });
-    expect(buildQueue([other({ requested: ['owner'] })], c, none).rows).toEqual([]);
+    expect(buildQueue([other({ requested: ['owner'] })], c, none).rows.map((r) => r.group)).toEqual(['others']);
     expect(buildQueue([pr()], c, none).rows).toHaveLength(1);
     expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'COMMENTED' }] })], c, none).rows).toHaveLength(1);
   });

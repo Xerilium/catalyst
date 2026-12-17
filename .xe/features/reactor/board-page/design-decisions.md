@@ -266,3 +266,28 @@ Applies to the app window, not the page code, but the page reads `host.platform`
 - **Cost**: Seven ribbons, two draws each, at most 30 frames a second and twice the pixel density. The loop stops off screen, in a hidden tab, and under reduced motion, which shows one still frame.
 - **No WebGL**: The canvas hides and the card stays clean.
 - **Rejected**: three.js (a heavy dependency for seven strips); canvas 2D (no shade across a strip without many gradient fills each frame); a raster crop of the mockup (does not scale, move, or follow the theme).
+
+## The app resolves; the board never explains
+
+- **Decision**: No footer lines for live validation, stalled, or not shown. The app classifies those PRs itself. Own PRs with a live validation checklist sit in Needs live test. Each stalled row carries a flat clock-alarm chip with the reason on hover. PRs the app rules keep from asking the owner sit in one closed group, Others' PRs, last.
+- **Date**: 2026-12-16
+- **Why**: The owner wants the app to drive PRs and to see only what needs them. A footer count asks the owner to resolve a rule the app can resolve, and a silent rule hides PRs.
+- **Rejected**: A filter chip for stalled (the app should act on it later); writing the `Needs: Live test` label from the app (an outward GitHub write that stays with the owner); deleting hidden PRs from view with no way to see them.
+- **Evidence**: Owner feedback, 2026-12-16; product manager and creative director review.
+
+## Groups stay flat; two-level groups are a proposal
+
+- **Decision**: Every group keeps one header level. Two-level headers (a parent header over child headers, like `Autopilot` over `needs sweep` and `in progress`) are not built.
+- **Date**: 2026-12-16
+- **Why**: The PR board only shares a prefix in flat titles (`Needs Autopilot · approved`, `Autopilot · needs sweep`, `Autopilot · in progress`). Nesting adds a second open state to keep and sub-headers the owner would read as explanation. Counts under a closed Others' PRs already cost one line.
+- **Rejected**: Others' PRs split into Drafts, Approved by you, Focus repos, and Does not ask you. The row reason says it. Merging the two Autopilot groups: it drops a signal the owner uses (sweep needs the owner).
+- **Evidence**: Creative director and product manager review, 2026-12-16.
+- **Proposal, when a group passes about 25 rows**: add optional `parent` to a group definition; the page draws a 13px semibold parent header with a chevron and a total count, children indented 16px with the same header style, and the saved state keeps one flag per id.
+
+  ```text
+  v Autopilot                         9
+      > needs sweep                   3
+      v in progress                   6
+          row ...
+  > Others' PRs                      22
+  ```

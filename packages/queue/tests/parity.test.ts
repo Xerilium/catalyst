@@ -24,9 +24,9 @@ describe('Waiting on others', () => {
     expect(row(p, ctx({ policy: FOCUS })).group).toBe('waiting');
   });
   // @req FR:reactor/queue/mine.others
-  it("still drops another person's approved PR outside a focus milestone", () => {
-    expect(buildQueue([other({ reviews: approved })], ctx({ policy: FOCUS }), none).rows).toEqual([]);
-    expect(buildQueue([other({ reviews: approved, milestone: { name: 'v1' } })], ctx({ policy: FOCUS }), none).rows).toEqual([]);
+  it("still keeps another person's approved PR out of Waiting on others outside a focus milestone", () => {
+    expect(buildQueue([other({ reviews: approved })], ctx({ policy: FOCUS }), none).rows.map((r) => r.group)).toEqual(['others']);
+    expect(buildQueue([other({ reviews: approved, milestone: { name: 'v1' } })], ctx({ policy: FOCUS }), none).rows.map((r) => r.group)).toEqual(['others']);
   });
   // @req FR:reactor/queue/groups.others.never
   it('never places the PR in an Autopilot group or Needs me', () => {

@@ -49,6 +49,10 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - ✍️ Pending changes
     - ⌛ Waiting on others
     - ❓ Does not fit a group
+    - 👥 Others' PRs
+  - **FR:open.groups.unasked** (P1): Page MUST show Others' PRs as the last group, closed on first load, with its count, and MUST NOT count it in Needs me, the window title, or any badge
+    > - @req FR:reactor/queue/groups.unasked
+    - **FR:open.groups.unasked.flat** (P2): Page MUST keep this group and every other group flat, one header level, with no sub-header
   - **FR:open.groups.title.style** (P3): Page MUST show the count in muted small text beside the group title
   - **FR:open.groups.pad** (P3): Page MUST put 16px of space above the first group
   - **FR:open.groups.none** (P3): Page MUST NOT show a group description
@@ -106,6 +110,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - Tag MUST show the one-line description of the action on hover
   - **FR:open.rows.extras.comment** (P3): Row MUST show the comment tag as `💬` and its age, with the comment text on hover
   - **FR:open.rows.extras.server** (P2): Row MUST open the server link through the host, outside the pane
+  - **FR:open.rows.stalled** (P2): Row MUST show a flat, borderless `ClockAlarm` icon chip after the PR number cluster when the row is stalled, in the muted text color with no fill, as `role=img` with the label `Stalled: {reason}`, and the same text as its tooltip, and MUST NOT take a column
+    > - @req FR:reactor/queue/rows.stalled
   - **FR:open.rows.extras.draft** (P3): Row MUST show a `Draft` chip on a draft PR in Waiting on others
   - **FR:open.rows.extras.milestone** (P3): Row MUST show the milestone at no more than 9 characters, with `{repo name} · {milestone}` on hover
   - ~~**FR:open.rows.extras.ignored**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Row MUST show `Ignored by the sweep` on hover of the `ignored` mark
@@ -117,18 +123,13 @@ Project Maintainer needs to open the page and see their PRs by group so that the
 - **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row
   - **FR:open.none.chips** (P3): Page MUST show one removable chip for each active filter beside that line
   - **FR:open.none.clear** (P3): Page MUST offer a `Clear filters` button that drops every filter
-  - **FR:open.none.stay** (P3): Page MUST keep the filter bar and the footer, and keep the focus on the control the owner used
-- **FR:open.footer** (P2): Page MUST end with a footer of summary lines
-  - **FR:open.footer.live** (P2): The live validation line MUST link each PR by number, name the PRs as awaiting live validation with no `Needs: Live test` label, and explain on hover why they are not in Needs live test
-    > - @req FR:reactor/queue/hidden.live
-  - **FR:open.footer.stalled** (P2): The stalled line MUST show the count in `stalled`
-    > - @req FR:reactor/queue/hidden.stalled
-    - **FR:open.footer.stalled.list** (P2): The stalled line MUST be a toggle that opens the list of the stalled PRs, each linked by `repo#number`
-      > - @req FR:reactor/queue/hidden.stalled.list
-  - **FR:open.footer.hidden** (P2): The not-shown line MUST show the count in `hidden`
-    > - @req FR:reactor/queue/hidden.count
-    - **FR:open.footer.hidden.why** (P2): The not-shown line MUST be a toggle that opens the hidden PRs grouped by reason with a count each, every PR linked by `repo#number`
-      > - @req FR:reactor/queue/hidden.why
+  - **FR:open.none.stay** (P3): Page MUST keep the filter bar, and keep the focus on the control the owner used
+- **FR:open.footer** (P2): Page MUST end with a footer that holds the could-not-read line when it is set
+  - ~~**FR:open.footer.live**~~: [deprecated: FR:reactor/queue/groups.live.checklist] The live validation line MUST link each PR by number, name the PRs as awaiting live validation with no `Needs: Live test` label, and explain on hover why they are not in Needs live test
+  - ~~**FR:open.footer.stalled**~~: [deprecated: FR:open.rows.stalled] The stalled line MUST show the count in `stalled`
+    - ~~**FR:open.footer.stalled.list**~~: [deprecated: FR:open.rows.stalled] The stalled line MUST be a toggle that opens the list of the stalled PRs, each linked by `repo#number`
+  - ~~**FR:open.footer.hidden**~~: [deprecated: FR:open.groups.unasked] The not-shown line MUST show the count in `hidden`
+    - ~~**FR:open.footer.hidden.why**~~: [deprecated: FR:open.groups.unasked] The not-shown line MUST be a toggle that opens the hidden PRs grouped by reason with a count each, every PR linked by `repo#number`
   - **FR:open.footer.unread** (P2): The could-not-read line MUST show the count in `unread` when it is set
     > - @req FR:reactor/queue/hidden.unread
   - **FR:open.footer.quiet** (P3): Page MUST show the summary lines in muted small text
@@ -323,7 +324,7 @@ Project Maintainer needs a clicked PR to open beside the list so that they read 
   - **FR:read.click.focus** (P2): Page MUST keep the focus on the board after the call
   - **FR:read.click.external** (P1): Page MUST call `host.open` with `external` on `Cmd`-click, `Ctrl`-click, or middle-click
   - **FR:read.click.row** (P2): Page MUST NOT toggle the row details on a PR number click
-- **FR:read.links** (P2): Page MUST open the pending live links, the repo links, and the Filtered links the same way
+- **FR:read.links** (P2): Page MUST open the repo links and the Filtered links the same way
 - **FR:read.toolbar** (P1): Page MUST draw the pane toolbar in the board window from the state of `host.pane`
   - **FR:read.toolbar.bounds** (P1): Page MUST tell the host where the pane area is, on every resize and divider move
     - Page MUST send the bounds at most once per animation frame
@@ -531,8 +532,8 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - **FR:settings.about.ribbons.pause** (P2): Page MUST stop drawing while the About block is off screen or the tab is hidden
     - **FR:settings.about.ribbons.still** (P2): Page MUST show one still frame, with no motion, when the owner prefers reduced motion
     - **FR:settings.about.ribbons.none** (P3): Page MUST leave the card with no ribbons when the browser has no WebGL
-  - **FR:settings.about.version** (P2): Page MUST show the app version in monospace to the right of `Reactor`, on the same baseline
   - **FR:settings.about.tone** (P2): Page MUST show the headline, the line, and the copyright in a semi-transparent text color, with the app name at full strength, and keep the gap between `Reactor` and the headline, and between the line and the copyright, small and equal to one step
+  - **FR:settings.about.version** (P2): Page MUST show the app version in monospace to the right of `Reactor`, on the same baseline
   - **FR:settings.about.scale** (P2): Page MUST fill the content width with a card as tall as its content plus even padding, and size its type, logo, spacing, and glow in container-relative units so it matches the mockup at any width
   - **FR:settings.about.align** (P2): Page MUST left-align all About text on one shared left edge: the lockup text, headline, line, and copyright all start at the left edge of the `CATALYST` and `Reactor` text, right of the logo; no About text is centered or right-aligned
   - ~~**FR:settings.about.links**~~: [deprecated: FR:settings.about] Page MUST show quiet links to GitHub, the docs, and Report an issue below the card, not inside it; the links live in the native Help menu

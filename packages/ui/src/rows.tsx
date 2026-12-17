@@ -3,12 +3,12 @@
  */
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, isNeedsMe, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { Button, ChevronRight16Regular, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
+import { Button, ChevronRight16Regular, ClockAlarm16Regular, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
 import { RepoIcon, TypeIcon } from './icons';
-import { S, actionName, actionText, actionWord, etaText, groupTitle, sinceText, t, typeName } from './strings';
+import { S, actionName, actionText, actionWord, etaText, groupTitle, sinceText, stalledText, t, typeName } from './strings';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
 export type Open = (url: string, options?: OpenOptions) => void;
@@ -92,6 +92,7 @@ function Pinned({ row, group }: { row: QueueRow; group: GroupId }) {
  * @req FR:reactor/board-page/open.rows.lines.format
  * @req FR:reactor/board-page/open.rows.extras.draft
  * @req FR:reactor/board-page/open.rows.extras.eta
+ * @req FR:reactor/board-page/open.rows.stalled
  */
 function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor }) {
   const d = row.detail;
@@ -102,6 +103,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
     <>
       {group === 'live' && (d.server ? <Link href={d.server} title={S.server} aria-label={S.server} {...outside(d.server, open)}>💻</Link> : <span title={S.noServer} aria-label={S.noServer}>—</span>)}
       {(group === 'sweep' || group === 'autopilot-review') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
+      {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
       {group === 'waiting' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}
       {(group === 'review' || group === 'pending') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
       {group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
@@ -309,6 +311,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
  * One group: its title and count in a toggle, then its rows when open.
  * @req FR:reactor/board-page/open.groups
  * @req FR:reactor/board-page/open.groups.title.style
+ * @req FR:reactor/board-page/open.groups.unasked.flat
  * @req FR:reactor/board-page/open.rows
  * @req FR:reactor/board-page/look.chevron
  * @req FR:reactor/board-page/look.motion.collapse

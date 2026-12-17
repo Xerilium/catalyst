@@ -2,7 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { isNeedsMe, type Action, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowDetail, type RowType, type SavedActions } from './schema';
-import { approvedByMe, firstIndex, isAutopilot, collectionOf, same, stateOf, type RuleCtx } from './rules';
+import { approvedByMe, awaitsLive, firstIndex, isAutopilot, collectionOf, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
 
@@ -66,6 +66,9 @@ export function scopeDrop(pr: QueueFacts, ctx: RuleCtx): Exclude<HiddenWhy, 'oth
   return undefined;
 }
 
+/** The reason an Others' PR sits in its group. @req FR:reactor/queue/groups.unasked.why */
+export const OTHERS_WHY: Record<Exclude<HiddenWhy, 'excluded'>, string> = { draft: 'Draft', approved: 'You approved it', focus: 'Focus repo, not yours', others: 'Does not ask you' };
+
 /** Board group numbers a report may use in place of a group name. */
 const BOARD_NUMBER: Record<string, GroupId> = { 12: 'pending', 1: 'approval', 2: 'decision', 3: 'review', 4: 'live', 5: 'autopilot-approved', 6: 'autopilot', 7: 'sweep', 8: 'autopilot-review', 9: 'paused', 10: 'changes', 13: 'waiting', 0: 'fit' };
 /**
@@ -107,6 +110,7 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_
  * @req FR:reactor/queue/groups.others.focus
  * @req FR:reactor/queue/groups.fit.rare
  * @req FR:reactor/queue/overlay.group.any
+ * @req FR:reactor/queue/groups.live.checklist
  */
 export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId {
   const p = ctx.policy;
@@ -125,6 +129,8 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   if (asks && !r?.answered && !r) return 'decision';
   if (label(pr, 'Needs: Live test')) return 'live';
   if (forced) return forced;
+  // The owner's own live validation checklist puts the PR here with no label; the app never writes the label.
+  if (mine && !pr.draft && awaitsLive(pr)) return 'live';
   if (!mine) {
     if (startedThread(pr, user)) return 'changes';
     // Another person's approved PR can reach this point only in a focus milestone. @req FR:reactor/queue/groups.others
@@ -145,7 +151,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
 
 const GROUP_ACTION: Record<GroupId, Action> = {
   pending: 'wait', approval: 'approve', decision: 'decide', review: 'review', live: 'validate', 'autopilot-approved': 'autopilot', autopilot: 'autopilot',
-  sweep: 'sweep', 'autopilot-review': 'review', paused: 'wait', changes: 'wait', waiting: 'wait', fit: 'wait',
+  sweep: 'sweep', 'autopilot-review': 'review', paused: 'wait', changes: 'wait', waiting: 'wait', fit: 'wait', others: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
 
@@ -238,8 +244,10 @@ const some = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.e
  * @req FR:reactor/queue/rows.tag.source
  * @req FR:reactor/queue/overlay.ask
  * @req FR:reactor/queue/overlay.eta
+ * @req FR:reactor/queue/rows.stalled
+ * @req FR:reactor/queue/groups.unasked.why
  */
-export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedFor): RowDetail {
+export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedFor, othersWhy?: string): RowDetail {
   const r = reportOf(pr, ctx);
   const st = stateOf(pr, ctx);
   const answered = !!r?.answered;
@@ -258,7 +266,8 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), updatedAt: pr.updatedAt, wipAt: pr.wipAt,
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
       milestone: pr.milestone,
-      verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(pr, ctx, r) : group === 'waiting' && same(pr.author, ctx.user) ? STAFF_MERGE : undefined), 19), blocker,
+      verdict: r?.verdict, why: cut(r?.why ?? othersWhy ?? (group === 'fit' ? fitWhy(pr, ctx, r) : group === 'waiting' && same(pr.author, ctx.user) ? STAFF_MERGE : undefined), 19), blocker,
+      stalled: st.stalled ? `${st.blocker.replace(/^No agent:\s*/, '')}. No agent works on it.` : undefined,
       items: r?.items?.map((i) => words(i, 9)),
       context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
       ask: answered || (longAsk && !proposal) ? undefined : cut(rawAsk, 19),
@@ -297,6 +306,7 @@ export function latestMilestones(facts: QueueFacts[], now: Date): Map<string, st
  * @req FR:reactor/queue/groups.sort.repo
  * @req FR:reactor/queue/groups.others.sort
  * @req FR:reactor/queue/policy.first-repos
+ * @req FR:reactor/queue/groups.unasked.sort
  */
 export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedFor, ctx?: RuleCtx): (number | string)[] {
   const big = Number.POSITIVE_INFINITY;
@@ -307,6 +317,7 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
     case 'live': return [d.server ? 0 : 1, d.lines ?? big];
     case 'autopilot': case 'autopilot-approved': return [d.xeLines ?? big, d.lines ?? big];
     case 'sweep': case 'autopilot-review': return [t(pr.updatedAt)];
+    case 'others': return [pr.repo.toLowerCase(), pr.number];
     case 'decision': case 'paused': case 'fit': {
       const p = ctx?.policy;
       // A repo that no first repo names comes first. @req FR:reactor/queue/groups.sort.repo

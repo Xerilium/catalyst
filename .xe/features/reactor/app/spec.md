@@ -121,7 +121,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 - **FR:pane.load** (P1): Shell MUST load a clicked PR address in the pane and open the pane when it is closed
   - **FR:pane.load.same** (P2): Shell MUST keep the history when the pane already shows the address
   - **FR:pane.load.history** (P1): Shell MUST add a new address to the pane history
-  - **FR:pane.load.footer** (P2): Shell MUST load footer and Latest links the same way
+  - ~~**FR:pane.load.footer**~~: [deprecated: FR:reactor/board-page/read.links] Shell MUST load footer and Latest links the same way
 - **FR:pane.external** (P1): Shell MUST open the address in the default browser on `Cmd`-click, `Ctrl`-click, middle-click, or the toolbar button
 - **FR:pane.session** (P1): Pane MUST use its own persistent GitHub partition, apart from the board window
   - **FR:pane.session.keep** (P1): Pane MUST keep the GitHub sign-in across restarts

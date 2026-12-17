@@ -63,3 +63,12 @@
 - **Why**: Spec guidance: one observable unit of behavior per scenario, and a detail is an FR under its scenario. The reader is its own responsibility.
 - **Rejected**: Layer groupings (rules, gate, rows, command, reader) that split one goal across scenarios and repeated the same requirement.
 - **Evidence**: `feature-context` spec, `FR:spec.scenarios.coverage`.
+
+## Hidden by an app rule is shown; hidden by the owner stays hidden
+
+- **Decision**: Another person's draft, another person's PR the owner approved, a focus-repo PR the owner did not touch, and a PR that does not ask the owner go into one group, Others' PRs, with the reason on the row. Only `queue.exclude` and `queue.exclude-repos` keep a PR off the list, and they win. `queue.show-others=false` hides the group. Own PRs with a live validation checklist go to Needs live test with no label write.
+- **Date**: 2026-12-16
+- **Why**: A rule the app owns must not hide a PR with no way to see it. The owner decides exclusions, so those stay silent.
+- **Rejected**: Keeping the not-shown count in the footer (explanation, no way in). Writing the live test label from the app (an outward write).
+- **Evidence**: Owner feedback, 2026-12-16.
+- **Stalled measure**: Own non-draft, non-paused PR, no active agent session, no report on its head, quiet over 1 hour, with a failing check, a merge conflict, or a thread that waits for a reply. A host that misses an agent session shows a false stall.

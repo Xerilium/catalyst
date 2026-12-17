@@ -70,6 +70,7 @@ function reportOwner(o: string, user: string): { owner: PrState['owner']; login?
  * @req FR:reactor/queue/mine.state.ci
  * @req FR:reactor/queue/mine.state.none
  * @req FR:reactor/queue/mine.state.report
+ * @req FR:reactor/queue/rows.stalled
  */
 export function stateOf(pr: QueueFacts, ctx: RuleCtx): PrState {
   const r = ctx.reports?.get(pr.url.toLowerCase());
@@ -111,10 +112,12 @@ export function stateOf(pr: QueueFacts, ctx: RuleCtx): PrState {
   const waiting = unresolvedOf(pr).find((t) => !same(t.lastAuthor, ctx.user));
   const signal = failing ? `Failing check ${failing.name}` : pr.mergeable === 'CONFLICTING' ? 'Merge conflict' : waiting ? 'Thread waits for a reply' : '';
   if (signal) {
+    // Only the owner's own live PR is stalled: agents drive it, and a recent push has not had time to fail. @req FR:reactor/queue/rows.stalled
+    const drives = same(pr.author, ctx.user) && !pr.draft && !hasLabel(pr, p.labels.paused) && now - (Date.parse(pr.updatedAt) || now) > HOUR;
     const link = failing ? `${pr.url}/checks` : pr.mergeable !== 'CONFLICTING' && waiting?.url ? waiting.url : pr.url;
     return ctx.agentPrs.has(pr.url.toLowerCase())
       ? { owner: 'none', blocker: `Agent on it: ${signal}`, link, stalled: false, source: 'rule' }
-      : { owner: 'none', blocker: `No agent: ${signal}`, link, stalled: true, source: 'rule' };
+      : { owner: 'none', blocker: `No agent: ${signal}`, link, stalled: drives, source: 'rule' };
   }
   if (pending.length) return { owner: 'ci', blocker: 'Checks running', link: `${pr.url}/checks`, stalled: false, source: 'rule' };
   return { owner: 'none', blocker: '', link: pr.url, stalled: false, source: 'rule' };

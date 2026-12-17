@@ -29,7 +29,7 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; });
 const api = async (h: RunningHost, path: string, init?: RequestInit) => fetch(`http://127.0.0.1:${h.port}${path}`, init);
 const repoOf = (u: string) => (/github\.com\/([^/]+\/[^/]+)\/pull/.exec(u)?.[1] ?? u).toLowerCase();
-const names = (l: QueueList) => [...l.rows.map((r) => r.repo.toLowerCase()), ...l.pendingLive.map(repoOf), ...(l.repos ?? []).map((r) => r.repo.toLowerCase()), ...(l.stalledPrs ?? []).map(repoOf), ...(l.hiddenPrs ?? []).map((h) => repoOf(h.url))];
+const names = (l: QueueList) => [...l.rows.map((r) => r.repo.toLowerCase()), ...(l.pendingLive ?? []).map(repoOf), ...(l.repos ?? []).map((r) => r.repo.toLowerCase()), ...(l.stalledPrs ?? []).map(repoOf), ...(l.hiddenPrs ?? []).map((h) => repoOf(h.url))];
 const clean = (l: QueueList) => { for (const g of GONE) expect(names(l), g).not.toContain(g.toLowerCase()); };
 
 const setup = () => {

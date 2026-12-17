@@ -55,14 +55,6 @@ describe('pane dock', () => {
     expect(rowOf(1)).toHaveAttribute('data-active');
     expect(rowOf(2)).not.toHaveAttribute('data-active');
   });
-  // @req FR:reactor/app/pane.load.footer
-  it('loads footer links the same way', async () => {
-    const user = userEvent.setup();
-    const r = await show(rig({ pending: [URL1] }));
-    await user.click(within(await screen.findByRole('contentinfo')).getByRole('link', { name: 'app#1' }));
-    expect(r.h.open).toHaveBeenCalledWith(URL1);
-    expect(toolbar()).toBeInTheDocument();
-  });
   // @req FR:reactor/app/pane.external
   it('opens the default browser on Cmd-click, Ctrl-click, and middle-click, and leaves the pane shut', async () => {
     const user = userEvent.setup();

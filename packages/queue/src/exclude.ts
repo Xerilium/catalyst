@@ -31,18 +31,18 @@ export function applyExclusions(list: QueueList, p: Pick<PrPolicy, 'excludeRepos
   if (!p.excludeRepos.length && !p.exclude.length) return list;
   const repoOf = (url: string) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/i.exec(url);
   const rows = list.rows.filter((r) => !prExcluded(r, p));
-  const pendingLive = list.pendingLive.filter((u) => { const m = repoOf(u); return !m || !prExcluded({ repo: m[1]!, number: Number(m[2]), url: u }, p); });
+  const pendingLive = list.pendingLive?.filter((u) => { const m = repoOf(u); return !m || !prExcluded({ repo: m[1]!, number: Number(m[2]), url: u }, p); });
   const repos = list.repos?.filter((r) => !repoExcluded(r.repo, p.excludeRepos));
   const keep = (url: string) => { const m = repoOf(url); return !m || !prExcluded({ repo: m[1]!, number: Number(m[2]), url }, p); };
   const stalledPrs = list.stalledPrs?.filter(keep);
   const hiddenPrs = list.hiddenPrs?.filter((h) => keep(h.url));
-  const same = rows.length === list.rows.length && pendingLive.length === list.pendingLive.length && repos?.length === list.repos?.length
+  const same = rows.length === list.rows.length && pendingLive?.length === list.pendingLive?.length && repos?.length === list.repos?.length
     && stalledPrs?.length === list.stalledPrs?.length && hiddenPrs?.length === list.hiddenPrs?.length;
   if (same) return list;
   const { collections: _c, repos: _r, stalledPrs: _s, hiddenPrs: _h, ...rest } = list;
   const collections = (list.collections ?? []).filter((n) => rows.some((r) => r.collection === n));
   // A list with the PRs behind its counts gets exact counts; an older list keeps the counts it has.
-  const stalled = stalledPrs ? stalledPrs.length : list.stalled;
+  const stalled = stalledPrs ? stalledPrs.length : rows.some((r) => r.detail?.stalled) || list.rows.some((r) => r.detail?.stalled) ? rows.filter((r) => r.detail?.stalled).length : list.stalled;
   const hidden = hiddenPrs ? Math.max(0, list.hidden - ((list.hiddenPrs?.length ?? 0) - hiddenPrs.length)) : list.hidden;
-  return { ...rest, rows, pendingLive, stalled, hidden, ...(stalledPrs?.length ? { stalledPrs } : {}), ...(hiddenPrs?.length ? { hiddenPrs } : {}), ...(collections.length ? { collections } : {}), ...(repos?.length ? { repos } : {}) };
+  return { ...rest, rows, ...(pendingLive ? { pendingLive } : {}), stalled, hidden, ...(stalledPrs?.length ? { stalledPrs } : {}), ...(hiddenPrs?.length ? { hiddenPrs } : {}), ...(collections.length ? { collections } : {}), ...(repos?.length ? { repos } : {}) };
 }

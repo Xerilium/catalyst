@@ -118,12 +118,9 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-foot a { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 .rx-foot a:hover { color: var(--gen-color-brand-50); }
 .rx-sum { display: grid; gap: var(--gen-space-xs); }
-/* A count line that opens its PRs. @req FR:reactor/board-page/open.footer.stalled.list @req FR:reactor/board-page/open.footer.hidden.why */
-.rx-fl { all: unset; cursor: pointer; border-bottom: 1px dotted currentColor; }
-.rx-fl:hover { color: var(--gen-color-brand-50); }
-.rx-fl:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; border-radius: var(--gen-radius-s); }
-.rx-cl { display: block; margin-top: var(--gen-space-xs); line-height: 1.6; }
-.rx-cw { display: block; margin-bottom: var(--gen-space-xs); }
+/* The stalled chip: flat, no fill, muted. @req FR:reactor/board-page/open.rows.stalled */
+.rx-stall { display: inline-flex; align-items: center; color: var(--gen-color-text-secondary); cursor: default; border-radius: var(--gen-radius-s); }
+.rx-stall:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
 .rx-note { padding: var(--gen-space-l); color: var(--gen-color-text-secondary); }
 .rx-own { margin: var(--gen-space-s) auto 0; max-width: 60ch; text-align: center; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 .rx-own .fui-Link { font-size: inherit; }

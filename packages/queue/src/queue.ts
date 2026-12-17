@@ -2,8 +2,8 @@
  * The queue: which PRs wait on the owner, in one order, one action each.
  */
 import { GROUP_ORDER, type GroupId, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
-import { actionOfGroup, boardGroupOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop } from './board';
-import { awaitsLive, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
+import { OTHERS_WHY, actionOfGroup, boardGroupOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop } from './board';
+import { ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 import { repoExcluded } from './exclude';
 
@@ -30,8 +30,10 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
  * @req FR:reactor/queue/list.reason.once
  * @req FR:reactor/queue/list.action.set
  * @req FR:reactor/queue/list.action.only
- * @req FR:reactor/queue/hidden.live
- * @req FR:reactor/queue/hidden.stalled
+ * @req FR:reactor/queue/groups.unasked
+ * @req FR:reactor/queue/groups.unasked.last
+ * @req FR:reactor/queue/groups.unasked.exclude
+ * @req FR:reactor/queue/rows.stalled
  * @req FR:reactor/queue/hidden.count
  * @req FR:reactor/queue/hidden.unread
  * @req FR:reactor/queue/policy.projects.order
@@ -42,29 +44,27 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
   const seen = new Set<string>();
   type Built = { row: QueueRow; key: (number | string)[]; score: number; createdAt: string };
   const built: Built[] = [];
-  const pendingLive: string[] = [];
-  const stalledPrs: string[] = [];
   const hiddenPrs: { url: string; why: HiddenWhy }[] = [];
   const latest = latestMilestones(facts, ctx.now);
-  let stalled = 0, total = 0, unread = 0, snoozed = 0;
+  let stalled = 0, unread = 0, snoozed = 0;
   for (const pr of facts) {
     const url = pr.url.toLowerCase();
     if (seen.has(url)) continue;
     seen.add(url);
-    total++;
     if (pr.unread) unread++;
     const drop = scopeDrop(pr, ctx);
-    if (drop) { hiddenPrs.push({ url: pr.url, why: drop }); continue; }
+    // The owner's exclusions win over every app rule, so an excluded PR never reaches Others' PRs. @req FR:reactor/queue/groups.unasked.exclude
+    if (drop === 'excluded') { hiddenPrs.push({ url: pr.url, why: drop }); continue; }
     const mine = same(pr.author, ctx.user);
     const waiting = !mine && (pr.requested.some((l) => same(l, ctx.user)) || ownsRepo(pr.repo, ctx));
-    if (!mine && !waiting && !isAutopilot(pr, ctx.policy)) { hiddenPrs.push({ url: pr.url, why: 'others' }); continue; }
+    const unasked = drop ?? (!mine && !waiting && !isAutopilot(pr, ctx.policy) ? 'others' : undefined);
+    if (unasked && !ctx.policy.showOthers) { hiddenPrs.push({ url: pr.url, why: unasked }); continue; }
     const st = stateOf(pr, ctx);
-    if (st.stalled) { stalled++; stalledPrs.push(pr.url); }
     const s = savedFor(pr, saved, ctx.now);
     if (s.snoozed) { snoozed++; continue; }
-    const group = boardGroupOf(pr, ctx, s);
-    if (mine && group !== 'live' && group !== 'pending' && awaitsLive(pr) && !pr.draft) { pendingLive.push(pr.url); continue; }
-    const d = detailOf(pr, ctx, group, s);
+    if (st.stalled && !unasked) stalled++;
+    const group = unasked ? 'others' : boardGroupOf(pr, ctx, s);
+    const d = detailOf(pr, ctx, group, s, unasked ? OTHERS_WHY[unasked] : undefined);
     const action = actionOfGroup(group);
     const lines = specLinesOf(pr);
     const m = pr.milestone?.name;
@@ -85,7 +85,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
   return {
     v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row), ...(built.length ? { collections: collectionsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
     ...(Object.keys(ctx.policy.names).length ? { names: ctx.policy.names } : {}), ...(known.length ? { repos: known } : {}),
-    pendingLive, stalled, ...(stalledPrs.length ? { stalledPrs } : {}), hidden: total - built.length - pendingLive.length - snoozed, ...(hiddenPrs.length ? { hiddenPrs } : {}), ...(unread ? { unread } : {}), ...(snoozed ? { snoozed } : {}),
+    stalled, hidden: hiddenPrs.length, ...(hiddenPrs.length ? { hiddenPrs } : {}), ...(unread ? { unread } : {}), ...(snoozed ? { snoozed } : {}),
   };
 }
 

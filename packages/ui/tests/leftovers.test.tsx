@@ -83,7 +83,7 @@ describe('groups', () => {
   it('titles the groups in order', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
       '⏳ Pending AI action', '✅ Needs approval', '🧭 Needs decision', '👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot · approved', '🏷️ Needs Autopilot',
-      '🤖 Autopilot · needs sweep', '🤖 Autopilot · in progress', '⏸️ Paused', '✍️ Pending changes', '⌛ Waiting on others', '❓ Does not fit a group',
+      '🤖 Autopilot · needs sweep', '🤖 Autopilot · in progress', '⏸️ Paused', '✍️ Pending changes', '⌛ Waiting on others', '❓ Does not fit a group', "👥 Others' PRs",
     ]);
   });
   // @req FR:reactor/queue/groups.autopilot-review.title
