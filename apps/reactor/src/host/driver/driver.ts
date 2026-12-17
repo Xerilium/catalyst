@@ -91,7 +91,10 @@ export function maxRetries(values: Record<string, string>): number {
   const n = Number(v);
   return v && Number.isInteger(n) && n >= 0 && n <= 5 ? n : 2;
 }
-/** The failed runs in a row that stop the driver: `queue.agent.stopAfter`, 1 to 10, default 3. @req FR:reactor/sweep-driver/breaker.count */
+/**
+ * The failed runs in a row that stop the driver: `queue.agent.stopAfter`, 1 to 10, default 3.
+ * @req FR:reactor/sweep-driver/breaker.count
+ */
 export function stopAfter(values: Record<string, string>): number {
   const v = values['queue.agent.stopAfter']?.trim();
   const n = Number(v);

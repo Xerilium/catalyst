@@ -178,8 +178,10 @@ describe('settings log', () => {
     render(<SettingsView host={h} onDone={() => undefined} />);
     await screen.findByText('Reads, rate limits, and actions the app took. It holds no token.');
     // The section title is not repeated as the row label. @req FR:reactor/board-page/settings.log
-    expect(screen.getAllByText(/^Log$/)).toHaveLength(1);
-    expect(screen.getByText('Reactor log')).toBeInTheDocument();
+    // One label only: the section says what it is, and the row holds no second title. @req FR:reactor/board-page/settings.log
+    expect(screen.getAllByText('Diagnostics and error history')).toHaveLength(1);
+    expect(screen.queryByText('Reactor log')).toBeNull();
+    expect(screen.queryByText(/^Log$/)).toBeNull();
     expect(screen.queryByRole('list', { name: 'Log' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Open log' }));
     expect(h.openLog).toHaveBeenCalledOnce();

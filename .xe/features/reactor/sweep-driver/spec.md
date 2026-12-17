@@ -139,6 +139,7 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
   - **FR:gauge.popover.stop** (P1): Popover MUST offer Stop on each run and Pause all
   - **FR:gauge.popover.open** (P2): Popover MUST offer `Open monitoring`
   - **FR:gauge.popover.keys** (P2): Popover MUST close on Escape and return focus to the ring
+- **FR:gauge.toggle** (P1): Page MUST close Monitoring when the ring is clicked while Monitoring shows, the way the Settings gear closes Settings, and MUST open Monitoring and close Settings from their own buttons
 - **FR:gauge.live** (P2): Page MUST update the ring on the change signal
   - **FR:gauge.live.rate** (P3): Page MUST NOT poll faster than every 5 seconds
 
@@ -160,10 +161,13 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 
 Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
 
-- **FR:settings.card** (P1): Page MUST show an Auto-run card, titled "Auto-run AI actions", with the switch, max sessions, max servers, CPU limit, memory limit, and max retries
+- **FR:settings.card** (P1): Page MUST show one card titled "Sweep and auto-run" with the sweep manager rows first (when the host has a manager), then the Auto-run switch, then the limits: max sessions, max servers, CPU limit, memory limit, max retries, and pause after failures
+  - **FR:settings.card.merge** (P1): Page MUST NOT show the sweep manager and Auto-run as two sections, and MUST show no title twice
+  - **FR:settings.card.fold** (P2): Page MUST fold the limits behind a toggle that shows a one-line summary while folded
+  - **FR:settings.card.slider** (P1): Page MUST show each limit as a slider with a value readout, add a Custom field to sessions and servers for the higher values up to 16, and show each helper as an info icon with a tooltip, never as text beside the control
   > - @req FR:reactor/board-page/settings.@view
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
-  - **FR:settings.card.range** (P2): Page MUST refuse a limit that is not a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, retries 0-5
+  - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, retries 0-5, pause after failures 1-10, by the range of each slider
 
 ### FR:breaker: Stop when runs fail
 

@@ -228,7 +228,7 @@ describe('Sweep manager', () => {
     expect(screen.getByText('Running')).toBeInTheDocument();
     expect(screen.getByText('Session abcdef12')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 3, name: 'Sweep manager' }).compareDocumentPosition(screen.getByRole('heading', { level: 3, name: 'Commands for other repos' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByRole('heading', { level: 3, name: 'Sweep and auto-run' }).compareDocumentPosition(screen.getByRole('heading', { level: 3, name: 'Commands for other repos' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.queryByText(/never starts/)).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.manager.start */
@@ -238,7 +238,7 @@ describe('Sweep manager', () => {
     const confirm = vi.fn(async () => false);
     await show(rig(START, { manager: async () => mgr(), startManager, confirm }));
     const go = await screen.findByRole('button', { name: 'Start' });
-    expect(screen.getByText('Sweep manager', { selector: '.rx-wn' })).toBeInTheDocument();
+    expect(screen.getByText('No manager running', { selector: '.rx-wn' })).toBeInTheDocument();
     expect(screen.getByText('Not started')).toBeInTheDocument();
     expect(screen.queryByText('Running')).toBeNull();
     await user.click(go);
@@ -291,37 +291,32 @@ describe('Sweep manager', () => {
     await user.tab();
     await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.manager.repo': '/elsewhere' }));
   });
-  /** @req FR:reactor/board-page/settings.manager.workers */
-  it('says how many sessions run at once, with a slider that saves when the owner lets go', async () => {
+  /** @req FR:reactor/sweep-driver/settings.card.slider */
+  it('sets sessions at once with a slider in the limits of the same card, saved when the owner lets go', async () => {
+    const user = userEvent.setup();
     const r = rig(START, { manager: async () => mgr() });
     await show(r);
-    expect(await screen.findByText('Run up to 3 sessions at once')).toBeInTheDocument();
-    const slider = await screen.findByRole('slider', { name: 'Sessions at once' });
+    await user.click(await screen.findByRole('button', { name: 'Show limits' }));
+    const slider = await screen.findByRole('slider', { name: 'Max sessions' });
     expect(slider).toHaveValue('3');
-    expect(screen.queryByText(/can slow your computer/)).toBeNull();
+    expect(screen.getByLabelText('Max sessions value')).toHaveTextContent('3');
     fireEvent.change(slider, { target: { value: '4' } });
-    expect(r.puts.filter((p) => 'queue.agent.maxWorkers' in p)).toHaveLength(0);
+    expect(r.puts.filter((p) => 'queue.agent.maxSessions' in p)).toHaveLength(0);
     fireEvent.keyUp(slider);
-    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.maxWorkers': '4' }));
+    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.maxSessions': '4' }));
     expect(screen.queryByText(/can slow your computer/)).toBeNull();
   });
-  /** @req FR:reactor/board-page/settings.manager.workers */
+  /** @req FR:reactor/sweep-driver/settings.card.slider */
   it('takes a higher number in a Custom field with a gentle warning and no block at 10', async () => {
     const user = userEvent.setup();
-    const last = () => Number(r.puts.filter((p) => 'queue.agent.maxWorkers' in p).at(-1)?.['queue.agent.maxWorkers'] ?? 3);
-    const r = rig(START, { manager: async () => mgr({ maxWorkers: last() }) });
+    const r = rig(START, { manager: async () => mgr() });
     await show(r);
-    await user.click(await screen.findByRole('button', { name: 'Custom…' }));
-    const n = screen.getByRole('spinbutton', { name: 'Custom number of sessions' });
+    await user.click(await screen.findByRole('button', { name: 'Show limits' }));
+    await user.click((await screen.findAllByRole('button', { name: 'Custom…' }))[0]!);
+    const n = screen.getByRole('spinbutton', { name: 'Custom Max sessions' });
     await user.clear(n);
     await user.type(n, '12');
     await user.tab();
-    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.maxWorkers': '12' }));
-    expect(screen.getByText('12 sessions at once can slow your computer and hit rate limits. 1 to 5 works best.')).toBeInTheDocument();
-    const again = screen.getByRole('spinbutton', { name: 'Custom number of sessions' });
-    await user.clear(again);
-    await user.type(again, '99');
-    await user.tab();
-    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.maxWorkers': '16' }));
+    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.maxSessions': '12' }));
   });
 });

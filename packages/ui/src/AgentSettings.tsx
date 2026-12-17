@@ -2,7 +2,7 @@
  * The Settings cards that concern agents and Catalyst: the sweep manager, the commands of each repo that does not use Catalyst, and the Catalyst versions.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownload16Regular, Bot24Regular, Button, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Edit16Regular, Folder16Regular, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Option, Play16Regular, ProgressBar, Slider, Warning16Regular } from './genesis';
+import { ArrowDownload16Regular, Bot24Regular, Button, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Edit16Regular, Folder16Regular, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Option, Play16Regular, ProgressBar } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
 import type { CatalystView, ManagerView, QueueHost } from './host';
@@ -113,28 +113,21 @@ export function CommandsCard({ host, values, save, cat, loading, repos }: { host
   );
 }
 
-const RECOMMENDED = 5;
-const SLIDER_MAX = 10;
-const CUSTOM_MAX = 16;
-
 /**
- * The sweep manager, laid out like the Account: an icon tile, its session name, and a status line; a status chip while it runs or a Start button when it does not.
- * Below: the working folder as a link with a pencil, and how many sessions run at once.
+ * The sweep manager rows, laid out like the Account: an icon tile, its session name, and a status line; a status chip while it runs or a Start button when it does not.
+ * Below: the working folder as a link with a pencil, and the pinned session. They sit in the sweep card, above the auto-run switch.
  * @req FR:reactor/board-page/settings.manager
  * @req FR:reactor/board-page/settings.manager.folder
  * @req FR:reactor/board-page/settings.manager.start
- * @req FR:reactor/board-page/settings.manager.workers
  */
-export function ManagerCard({ host, values, save }: { host: QueueHost; values: Values; save: Save }) {
+export function ManagerRows({ host, values, save }: { host: QueueHost; values: Values; save: Save }) {
   const [view, setView] = useState<ManagerView | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [custom, setCustom] = useState(false);
-  const [n, setN] = useState<number | null>(null);
-  const load = useCallback(() => { host.manager?.().then((v) => { setView(v); setError(''); setN(null); }).catch((e: unknown) => setError(fail(e))); }, [host]);
+  const load = useCallback(() => { host.manager?.().then((v) => { setView(v); setError(''); }).catch((e: unknown) => setError(fail(e))); }, [host]);
   // The settings changed, so the folder or the pin may have too.
-  useEffect(() => { load(); }, [load, values['queue.agent.manager.repo'], values['queue.agent.manager.session'], values['queue.agent.maxWorkers']]);
+  useEffect(() => { load(); }, [load, values['queue.agent.manager.repo'], values['queue.agent.manager.session']]);
   if (!host.manager) return null;
   const start = async () => {
     if (!view || !host.startManager) return;
@@ -152,13 +145,10 @@ export function ManagerCard({ host, values, save }: { host: QueueHost; values: V
     if (!host.pickFolder) { setEditing((e) => !e); return; }
     try { const p = await host.pickFolder(); if (p) setFolder(p); } catch (e) { setError(fail(e)); }
   };
-  const count = n ?? view?.maxWorkers ?? 3;
-  const commit = (next: number) => { const v = Math.min(CUSTOM_MAX, Math.max(1, Math.round(next) || (view?.maxWorkers ?? 3))); setN(v); if (v !== view?.maxWorkers) void save({ 'queue.agent.maxWorkers': String(v) }, S.sToastManager); };
   const live = view?.status === 'running' || view?.status === 'idle';
   const status = view ? { running: S.sManagerRunning, idle: S.sManagerIdle, 'not-found': '' }[view.status] : '';
-  const showCustom = custom || count > SLIDER_MAX;
   return (
-    <section className="rx-card rx-acct rx-mgr" aria-label={S.sManager}>
+    <>
       <div className="rx-acrow">
         <span className="rx-av rx-mav" aria-hidden><Bot24Regular /></span>
         <div className="rx-aid">
@@ -186,22 +176,8 @@ export function ManagerCard({ host, values, save }: { host: QueueHost; values: V
           <Button size="small" appearance="subtle" onClick={() => void save({ 'queue.agent.manager.session': '' }, S.sToastManager)}>{S.sManagerUnpin}</Button>
         </div>
       )}
-      <div className="rx-srow rx-wk">
-        <span className="rx-grow">{t('sManagerWorkers', { n: count })}<span className="rx-hint">{S.sManagerWorkersHint}</span></span>
-        {view && (
-          <div className="rx-slw" onPointerUp={() => commit(count)} onKeyUp={() => commit(count)}>
-            <span className="rx-band" aria-hidden />
-            <Slider min={1} max={SLIDER_MAX} step={1} value={Math.min(count, SLIDER_MAX)} input={{ 'aria-label': S.sManagerWorkersLabel }} onChange={(_, d) => setN(d.value)} />
-          </div>
-        )}
-        {view && (showCustom
-          ? <Input size="small" className="rx-num" type="number" min={1} max={CUSTOM_MAX} aria-label={S.sManagerCustomLabel} key={view.maxWorkers} defaultValue={String(count)}
-              onBlur={(e) => commit(Number(e.currentTarget.value))} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          : <Button size="small" appearance="subtle" onClick={() => setCustom(true)}>{S.sManagerCustom}</Button>)}
-      </div>
-      {count > RECOMMENDED && <p className="rx-warn rx-m" role="status"><Warning16Regular aria-hidden />{t('sManagerWarn', { n: count })}</p>}
       {error && <p className="rx-err rx-merr" role="alert">{error}</p>}
-    </section>
+    </>
   );
 }
 

@@ -6,12 +6,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, Target16Regular, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { CatalystView, PolicyView, QueueHost } from './host';
-import { CatalystCard, CommandsCard, ManagerCard } from './AgentSettings';
+import { CatalystCard, CommandsCard } from './AgentSettings';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
-import { AutomationCard } from './AutomationCard';
+import { SweepCard } from './SweepCard';
 import { ReactorMark, Ribbons } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { detectPlatform } from './platform';
@@ -164,9 +164,8 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
                 </div>
               </>
             )}
-            <Label>{S.sAutomation}</Label>
-            <AutomationCard host={host} values={view.values} save={save} />
-            {host.manager && <><Label>{S.sManager}</Label><ManagerCard host={host} values={view.values} save={save} /></>}
+            <Label>{S.sSweep}</Label>
+            <SweepCard host={host} values={view.values} save={save} />
             <Label>{S.sCommands}</Label>
             <CommandsCard host={host} values={view.values} save={save} cat={cat} loading={!!host.catalyst && !catDone} repos={blocks.flatMap((b) => b.repos.filter((l) => l.included).map((l) => l.repo))} />
             {host.catalyst && <><Label>{S.sCatalyst}</Label><CatalystCard cat={cat} loading={!catDone} names={names} /></>}
@@ -225,7 +224,7 @@ function LogCard({ host }: { host: SettingsHost }) {
   const where = (host.platform ?? detectPlatform()) === 'darwin' ? S.sLogFinder : (host.platform ?? detectPlatform()) === 'win32' ? S.sLogExplorer : S.sLogFolder;
   return (
     <div className="rx-card">
-      <div className="rx-srow"><span className="rx-grow">{S.sLogRow}<span className="rx-hint">{S.sLogHint}</span></span>
+      <div className="rx-srow"><span className="rx-grow">{S.sLogRow}</span>
         {host.openLog && <Button size="small" onClick={() => void host.openLog?.()}>{S.sLogOpen}</Button>}
         {host.revealLog && <Button size="small" onClick={() => void host.revealLog?.()}>{t('sLogReveal', { where })}</Button>}
       </div>

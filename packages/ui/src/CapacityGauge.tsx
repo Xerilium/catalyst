@@ -57,8 +57,9 @@ function RunRow({ run, now, onStop }: { run: Run; now: number; onStop: () => voi
  * @req FR:reactor/sweep-driver/gauge.popover.stop
  * @req FR:reactor/sweep-driver/gauge.popover.open
  * @req FR:reactor/sweep-driver/gauge.popover.keys
+ * @req FR:reactor/sweep-driver/gauge.toggle
  */
-export function CapacityGauge({ driver, monitoringOn, onMonitoring }: { driver: Driver; monitoringOn?: boolean; onMonitoring: () => void }) {
+export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonitoring }: { driver: Driver; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const sw = useRef<HTMLInputElement>(null);
@@ -71,7 +72,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring }: { driver: 
   return (
     <>
       <Tooltip relationship="description" positioning="after" withArrow content={tipOf(view)}>
-        <button ref={btn} type="button" className="rx-tile rx-capb" data-tile data-gear data-on={monitoringOn || undefined} tabIndex={-1} aria-haspopup="dialog" aria-expanded={open} aria-label={labelOf(view)} onClick={() => setOpen(!open)}>
+        <button ref={btn} type="button" className="rx-tile rx-capb" data-tile data-gear data-on={monitoringOn || undefined} tabIndex={-1} aria-haspopup="dialog" aria-expanded={open} aria-label={labelOf(view)} onClick={() => { if (monitoringOn && onCloseMonitoring) { setOpen(false); onCloseMonitoring(); } else setOpen(!open); }}>
           <span className="rx-tg"><Ring view={view} /></span><span className="rx-tl">{railText(view)}</span>
         </button>
       </Tooltip>

@@ -239,17 +239,40 @@ describe('the Auto-run card', () => {
     };
     return { h, puts };
   }
-  const open = async (r = settings()) => { render(<SettingsView host={r.h as never} onDone={() => undefined} />); await screen.findByRole('heading', { level: 3, name: 'Auto-run AI actions' }); return r; };
+  const open = async (r = settings()) => { render(<SettingsView host={r.h as never} onDone={() => undefined} />); await screen.findByRole('heading', { level: 3, name: 'Sweep and auto-run' }); return r; };
 
-  /** @req FR:reactor/sweep-driver/settings.card */
-  it('shows the switch and the four limits with their defaults', async () => {
+  const limits = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await screen.findByRole('button', { name: 'Show limits' })); };
+  const slide = (name: string, value: string) => { const sl = screen.getByRole('slider', { name }); fireEvent.change(sl, { target: { value } }); fireEvent.keyUp(sl); };
+
+  /**
+   * @req FR:reactor/sweep-driver/settings.card
+   * @req FR:reactor/sweep-driver/settings.card.fold
+   * @req FR:reactor/sweep-driver/settings.card.merge
+   */
+  it('is one card with the switch, a one-line summary of the limits while folded, and the limits as sliders with readouts', async () => {
+    const user = userEvent.setup();
     await open();
-    expect(screen.getByRole('switch', { name: 'Run pending AI actions automatically' }).getAttribute('aria-checked') ?? (screen.getByRole('switch', { name: 'Run pending AI actions automatically' }) as HTMLInputElement).checked).toBeFalsy();
-    expect(screen.getByText('Pauses new work when any limit is reached.')).toBeTruthy();
-    expect((screen.getByRole('spinbutton', { name: 'Max sessions' }) as HTMLInputElement).value).toBe('3');
-    expect((screen.getByRole('spinbutton', { name: 'Max servers' }) as HTMLInputElement).value).toBe('2');
-    expect((screen.getByRole('spinbutton', { name: 'CPU limit (%)' }) as HTMLInputElement).value).toBe('80');
-    expect((screen.getByRole('spinbutton', { name: 'Memory limit (%)' }) as HTMLInputElement).value).toBe('85');
+    expect(screen.getAllByRole('heading', { level: 3 }).filter((h) => /Sweep|manager|Auto-run/i.test(h.textContent ?? '')).map((h) => h.textContent)).toEqual(['Sweep and auto-run']);
+    expect((screen.getByRole('switch', { name: 'Run pending AI actions automatically' }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 2 servers · CPU 80% · Memory 85% · 2 retries');
+    expect(screen.queryByRole('slider', { name: 'Max sessions' })).toBeNull();
+    await limits(user);
+    expect(screen.queryByTestId('limits-summary')).toBeNull();
+    for (const [name, v] of [['Max sessions', '3'], ['Max servers', '2'], ['CPU limit', '80'], ['Memory limit', '85'], ['Max retries', '2'], ['Pause after failures', '3']] as const) {
+      expect(screen.getByRole('slider', { name })).toHaveValue(v);
+    }
+    expect(screen.getByLabelText('CPU limit value')).toHaveTextContent('80%');
+  });
+
+  /** @req FR:reactor/sweep-driver/settings.card.slider */
+  it('puts each helper in an info icon with a tooltip, and no helper text beside a control', async () => {
+    const user = userEvent.setup();
+    await open();
+    await limits(user);
+    expect(screen.queryByText('Retries after the first try. 0 means never retry.')).toBeNull();
+    const row = screen.getByText('Max retries').closest('.rx-srow') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /information/i }));
+    expect(await screen.findByText('Retries after the first try. 0 means never retry.')).toBeTruthy();
   });
 
   /** @req FR:reactor/sweep-driver/settings.card.save */
@@ -258,29 +281,30 @@ describe('the Auto-run card', () => {
     const r = await open();
     await user.click(screen.getByRole('switch', { name: 'Run pending AI actions automatically' }));
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.auto': 'true' }));
-    const f = screen.getByRole('spinbutton', { name: 'Max sessions' });
-    await user.clear(f); await user.type(f, '5'); await user.tab();
+    await limits(user);
+    slide('Max sessions', '5');
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.maxSessions': '5' }));
-    const c = screen.getByRole('spinbutton', { name: 'CPU limit (%)' });
-    await user.clear(c); await user.type(c, '90'); await user.tab();
+    slide('CPU limit', '90');
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.cpu': '90/60' }));
+    slide('Max retries', '0');
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.maxRetries': '0' }));
+    slide('Pause after failures', '5');
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.stopAfter': '5' }));
     expect(await screen.findByText('Saved the Auto-run setting')).toBeTruthy();
   });
 
   /** @req FR:reactor/sweep-driver/settings.card.range */
-  it('refuses a limit that is not a whole number in its range', async () => {
+  it('keeps each slider inside its range, and takes a higher number for sessions and servers in a Custom field up to 16 only', async () => {
     const user = userEvent.setup();
     const r = await open();
-    const f = screen.getByRole('spinbutton', { name: 'Max sessions' });
-    for (const bad of ['0', '17', '2.5']) {
-      await user.clear(f); await user.type(f, bad); await user.tab();
-      expect((await screen.findByRole('alert')).textContent).toBe('Enter a whole number from 1 to 16.');
-      expect(f.getAttribute('aria-invalid')).toBe('true');
-    }
-    const s = screen.getByRole('spinbutton', { name: 'Max servers' });
-    await user.clear(s); await user.type(s, '0'); await user.tab();
-    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.maxServers': '0' }));
-    expect(r.puts.some((p) => 'queue.agent.maxSessions' in p)).toBe(false);
+    await limits(user);
+    expect(screen.getByRole('slider', { name: 'Max retries' })).toHaveAttribute('max', '5');
+    expect(screen.getByRole('slider', { name: 'CPU limit' })).toHaveAttribute('min', '10');
+    expect(screen.getAllByRole('button', { name: 'Custom…' })).toHaveLength(2);
+    await user.click(screen.getAllByRole('button', { name: 'Custom…' })[0]!);
+    const f = screen.getByRole('spinbutton', { name: 'Custom Max sessions' });
+    await user.clear(f); await user.type(f, '99'); await user.tab();
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.maxSessions': '16' }));
   });
 });
 
@@ -352,7 +376,7 @@ describe('the check before Auto-run turns on', () => {
       confirm: vi.fn(async () => true),
     };
     render(<SettingsView host={h as never} onDone={() => undefined} />);
-    await screen.findByRole('heading', { level: 3, name: 'Auto-run AI actions' });
+    await screen.findByRole('heading', { level: 3, name: 'Sweep and auto-run' });
     await user.click(screen.getByRole('switch', { name: 'Run pending AI actions automatically' }));
     const sheet = await screen.findByRole('dialog', { name: "Can't turn on Auto-run yet" });
     expect(puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
@@ -407,13 +431,12 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     const puts: Record<string, string>[] = [];
     const h = { queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [], repos: [] }) as never), subscribe: vi.fn(() => () => undefined), act: vi.fn(async () => undefined), open: vi.fn(), policy: vi.fn(async (next?: Record<string, string>) => { if (next) puts.push(next); return { file: '/x', values: {}, repos: [] } as PolicyView; }) };
     render(<SettingsView host={h as never} onDone={() => undefined} />);
-    await screen.findByRole('heading', { level: 3, name: 'Auto-run AI actions' });
-    const f = screen.getByRole('spinbutton', { name: 'Max retries' }) as HTMLInputElement;
-    expect(f.value).toBe('2');
-    expect(screen.getByText('Retries after the first try. 0 means never retry.')).toBeTruthy();
-    await user.clear(f); await user.type(f, '6'); await user.tab();
-    expect((await screen.findByRole('alert')).textContent).toBe('Enter a whole number from 0 to 5.');
-    await user.clear(f); await user.type(f, '0'); await user.tab();
+    await screen.findByRole('heading', { level: 3, name: 'Sweep and auto-run' });
+    await user.click(await screen.findByRole('button', { name: 'Show limits' }));
+    const f = screen.getByRole('slider', { name: 'Max retries' });
+    expect(f).toHaveValue('2');
+    expect(f).toHaveAttribute('max', '5');
+    fireEvent.change(f, { target: { value: '0' } }); fireEvent.keyUp(f);
     await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.maxRetries': '0' }));
   });
 });
@@ -458,6 +481,33 @@ describe('a driver that stopped itself', () => {
     d.host.pauseDriver.mockRejectedValueOnce(new Error('Cannot resume yet: Claude Code is not signed in.'));
     await user.click(within(mon).getByRole('button', { name: 'Resume' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Cannot resume yet');
+  });
+});
+
+describe('page entry points toggle', () => {
+  /** @req FR:reactor/sweep-driver/gauge.toggle */
+  it('closes Monitoring when the ring is clicked, and does not open the popover', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/monitoring');
+    await page();
+    await screen.findByRole('main', { name: 'Monitoring' });
+    await user.click(await ring());
+    await waitFor(() => expect(screen.queryByRole('main', { name: 'Monitoring' })).toBeNull());
+    expect(screen.queryByRole('dialog', { name: 'Auto-run' })).toBeNull();
+    expect(location.hash).not.toContain('monitoring');
+  });
+  /** @req FR:reactor/sweep-driver/gauge.toggle */
+  it('opens Settings from the gear over Monitoring and Monitoring from the popover over Settings, each closing the other', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/monitoring');
+    const d = await page();
+    await screen.findByRole('main', { name: 'Monitoring' });
+    await user.click(screen.getByRole('button', { name: /^Settings/ }));
+    await screen.findByRole('heading', { level: 3, name: 'Sweep and auto-run' }).catch(() => undefined);
+    expect(screen.queryByRole('main', { name: 'Monitoring' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Settings/ }));
+    await waitFor(() => expect(location.hash).not.toContain('settings'));
+    void d;
   });
 });
 

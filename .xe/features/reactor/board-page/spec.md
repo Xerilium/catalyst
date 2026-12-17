@@ -458,7 +458,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - **FR:settings.account.menu** (P1): The `⋯` menu MUST hold Switch account, Sign out, and a Token source item that opens a submenu, each with an icon
     - **FR:settings.account.source** (P2): The Token source submenu MUST list Automatic and each source, mark the current pick with a check, disable a source that holds no token, and say in one line the order in which sources are tried
     - **FR:settings.account.signout** (P2): Sign out MUST clear the sign-in the pane holds, and MUST say when the token comes from `GITHUB_TOKEN` or the GitHub CLI so the owner can end it there
-  - **FR:settings.log** (P3): Page MUST show one quiet Log row in Settings with an Open log button and a Reveal in Finder or Explorer button, MUST NOT repeat the section title as the row label, and MUST NOT list log entries
+  - **FR:settings.log** (P3): Page MUST show one quiet row in Settings, under the section title `Diagnostics and error history`, with an Open log button and a Reveal in Finder or Explorer button, MUST NOT repeat the section title as a row label, and MUST NOT list log entries
 - ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
 - ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
 - ~~**FR:settings.@page.close**~~: [deprecated: FR:settings.@view.done] `Cmd+W` and `Ctrl+W` MUST close the Settings window
@@ -546,12 +546,12 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.catalyst.align** (P3): The summary row and the repo rows MUST use the same padding and left edge as the rows of the other cards, and a repo name MUST show with spaces around each `/`
   - **FR:settings.catalyst.quiet** (P3): The card MUST say in one quiet line when every repo is up to date, and MUST NOT show an alert for an unknown version
   - **FR:settings.catalyst.reactor** (P2): Page MUST say in the card when a newer Reactor release exists, with its version, and that the app offers the download
-- **FR:settings.manager** (P2): Page MUST show a `Sweep manager` block above `Commands for other repos`, laid out like the Account: an icon tile, the name, the session name, and a status line, with a status chip when the manager runs and a Start button in its place when it does not
+- **FR:settings.manager** (P2): Page MUST show the sweep manager as the first rows of the `Sweep and auto-run` card, above `Commands for other repos`, laid out like the Account: an icon tile, the name, the session name, and a status line, with a status chip when the manager runs and a Start button in its place when it does not
   > - @req FR:reactor/app/host.manager
   - **FR:settings.manager.folder** (P2): Page MUST show the working folder as a link that opens it in the file manager, with a pencil button beside it to change it (a folder picker, or a path field only in a browser) and put it back to the default
     > - @req FR:reactor/app/host.manager.folder
   - **FR:settings.manager.start** (P2): Page MUST show Start only when no manager runs, MUST ask the owner to confirm the first start, and MUST NOT start the manager at any other time
-  - **FR:settings.manager.workers** (P3): Page MUST say `Run up to {n} sessions at once` with a slider from 1 to 10 that defaults to 3 and marks 1 to 5 as the recommended range, and a `Custom…` number field that takes a higher whole number with a gentle resource warning and no hard block
+  - ~~**FR:settings.manager.workers**~~: [deprecated: FR:reactor/sweep-driver/settings.card.slider] Page MUST say how many sessions run at once with a slider; the Max sessions limit of the `Sweep and auto-run` card replaces it
 - **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
   - **FR:settings.appearance.contrast** (P2): Page MUST fill the selected segment with a brand shade darker than the page in dark mode, with text at WCAG AA contrast (4.5:1) in light and dark
   - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits

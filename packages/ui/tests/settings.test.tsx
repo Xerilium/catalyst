@@ -56,7 +56,7 @@ describe('the page', () => {
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
     expect(screen.queryByText(FILE)).toBeNull();
     expect(document.body).not.toHaveTextContent(/policy file|reactor\.json/i);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Collections', 'Appearance', 'Auto-run AI actions', 'Commands for other repos']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Collections', 'Appearance', 'Sweep and auto-run', 'Commands for other repos']);
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /**
@@ -582,7 +582,7 @@ describe('appearance', () => {
     expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Layered', 'Flat']);
     expect(within(group).getByRole('button', { name: 'Layered' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText(/Layered: sub-groups sit under/)).toBeNull();
-    await user.click(screen.getByRole('button', { name: /information/i }));
+    await user.click(within(screen.getByText('Groups').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i }));
     expect(await screen.findByText('Layered: sub-groups sit under their parent. Flat: every group is on one level.')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByText('Board groups')).toBeNull();
