@@ -401,14 +401,21 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   const skipped = new Set([...skipChecks, ...settings.skipChecks].map((n) => n.toLowerCase()));
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.report
   const skippedChecks: string[] = [];
+  // Jobs that failed before any step ran, as when CI has no runner or minutes left
+  let unstarted = 0;
   for (const c of local ? [] : (view.statusCheckRollup ?? []).filter((x) => nameTaken || x.workflowName !== OWN_WORKFLOW)) {
     const result = String(c.conclusion || c.state || '').toUpperCase();
     const done = c.status ? c.status === 'COMPLETED' : !['PENDING', 'EXPECTED'].includes(result);
     const checkName = (c.name || c.context) as string;
     if (!c.workflowName && OWN_CHECK_RUNS.includes(checkName)) {continue;}
     const state = !done ? 'pending' : FAIL.includes(result) ? 'fail' : SKIP.includes(result) ? 'skip' : 'pass';
-    if (skipped.has(checkName.toLowerCase()) || (state === 'fail' && neverStarted(gh, repository, c.detailsUrl))) {
+    if (skipped.has(checkName.toLowerCase())) {
       skippedChecks.push(checkName);
+      continue;
+    }
+    if (state === 'fail' && neverStarted(gh, repository, c.detailsUrl)) {
+      skippedChecks.push(checkName);
+      unstarted++;
       continue;
     }
     checks.set(`${c.workflowName ?? ''}\u0000${checkName}`, {
@@ -543,11 +550,12 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   const awaitingChecks = awaitedWorkflows.length > 0;
 
   // Local mode: the comment stands in for every GitHub check. Remote-local: it counts only when CI reports
-  // nothing, meaning no check ran and no workflow is expected
+  // nothing, meaning no check ran and no workflow is expected, or every reported job failed before it started
   // @req FR:playbook-actions-git/github-pr-get.remote-local
   // @req FR:playbook-actions-git/github-pr-get.remote-local.fallback
   // @req FR:playbook-actions-git/github-pr-get.remote-local.no-override
-  const useLocal = local || (settings.checks === 'remote-local' && !states.length && !skippedChecks.length && !awaitingChecks);
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.unstarted
+  const useLocal = local || (settings.checks === 'remote-local' && !states.length && (unstarted > 0 || (!skippedChecks.length && !awaitingChecks)));
   // @req FR:playbook-actions-git/github-pr-get.local-ci
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh.unread

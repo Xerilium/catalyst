@@ -202,6 +202,7 @@ Playbook author needs a pull request's live state from its number alone so that 
     > - @req FR:github-pr-get.local-ci
     > - @req FR:config-settings/$config-merge
     - **FR:github-pr-get.remote-local.fallback** (P1): Action MUST count a local CI pass comment only when no check reported and no workflow is awaited
+    - **FR:github-pr-get.remote-local.unstarted** (P1): Action MUST require a local CI pass comment when no check counts and a job was left out because it ran no steps, since CI never ran
     - **FR:github-pr-get.remote-local.no-override** (P1): Action MUST NOT let a local CI pass comment override a failed, cancelled, or running check
   - **FR:github-pr-get.code-owner-approved** (P1): Action MUST report code-owner approval when every changed file owned by a non-author user has an owner's approval
   - **FR:github-pr-get.changes-requested** (P1): Action MUST report changes as requested when any reviewer's latest review requests changes
@@ -437,9 +438,10 @@ Playbook author needs the local CI pass comment added when a PR lacks it, so tha
   - **FR:github-pr-local-ci.run.worktree** (P1): Action MUST remove the worktree when it finishes, whether or not a step failed
   - **FR:github-pr-local-ci.run.step** (P1): Action MUST run each step with `bash -e -c` in the step's `working-directory`, with the workflow, job, and step `env`
   - **FR:github-pr-local-ci.run.own-workflow** (P1): Action MUST NOT run the workflow that runs `catalyst pr`
-- **FR:github-pr-local-ci.skipped** (P1): Action MUST skip, and report as skipped, each job that calls another workflow or has `services`, a `strategy.matrix`, or an `if`, each `uses` step, and each step it can't resolve or run on its own
+- **FR:github-pr-local-ci.skipped** (P1): Action MUST skip, and report as skipped, each job that calls another workflow, runs on Windows, or has a `container`, `services`, a `strategy.matrix`, or an `if`, each `uses` step, and each step it can't resolve or run on its own
   - **FR:github-pr-local-ci.skipped.expression** (P1): Action MUST skip a step whose `run` still contains `${{`
-  - **FR:github-pr-local-ci.skipped.none** (P1): Action MUST NOT post a pass comment when no step ran
+  - **FR:github-pr-local-ci.skipped.none** (P1): Action MUST NOT post a pass comment when no step ran, unless no CI workflow runs on the PR
+    - **FR:github-pr-local-ci.skipped.none.no-workflow** (P1): Action MUST post a pass comment that says no CI workflow runs on the PR when no workflow job applies to it, so a PR that CI ignores never waits for a comment
   - **FR:github-pr-local-ci.skipped.job** (P1): Action MUST NOT post a pass comment when it skipped a whole job
     - **FR:github-pr-local-ci.skipped.job.empty** (P1): Action MUST treat a job with no step it can run as a skipped job
     - **FR:github-pr-local-ci.skipped.job.report** (P1): Action MUST name each skipped job that kept it from posting the pass comment

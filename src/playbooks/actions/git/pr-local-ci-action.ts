@@ -81,6 +81,7 @@ export function planSteps(
       flow = obj(yaml.load(fs.readFileSync(path.join(folder, file), 'utf8')));
     } catch {
       skipped.push(`${file}: not valid YAML`);
+      skippedJobs.push(file);
       continue;
     }
     if (`.github/workflows/${file}` === OWN_WORKFLOW_PATH || flow.name === OWN_WORKFLOW) {
@@ -98,7 +99,11 @@ export function planSteps(
       const where = `${file} job ${id}`;
       const why = job.uses
         ? 'calls another workflow'
-        : job.services
+        : job.container
+          ? 'runs in a container'
+          : /windows/i.test(JSON.stringify(job['runs-on'] ?? ''))
+            ? 'runs on Windows'
+            : job.services
           ? 'uses services'
           : obj(job.strategy).matrix
             ? 'uses a matrix'
@@ -240,8 +245,11 @@ export class GitHubPRLocalCIAction extends GitHubActionBase<GitHubPRLocalCIConfi
       if (skippedJobs.length) {
         return { ran: false, reason: `These jobs can't run locally: ${skippedJobs.join(', ')}. Run CI and post the comment yourself.`, skipped };
       }
+      // No workflow job applies, so CI would run nothing either; say so instead of holding the PR
+      // @req FR:playbook-actions-git/github-pr-local-ci.skipped.none.no-workflow
       if (!steps.length) {
-        return { ran: false, reason: 'No CI steps to run locally.', skipped };
+        const posted = this.postPass(gh, repository, config.pr, snap.headSha, ['No CI workflow runs on this PR.'], skipped);
+        return { ran: false, reason: 'No CI workflow runs on this PR.', commentUrl: posted, skipped };
       }
       for (const step of steps) {
         try {
@@ -258,18 +266,10 @@ export class GitHubPRLocalCIAction extends GitHubActionBase<GitHubPRLocalCIConfi
         }
       }
 
-      // A push during the run makes this pass stale
-      const now = JSON.parse(gh(['pr', 'view', String(config.pr), '-R', repository, '--json', 'headRefOid'])) as { headRefOid: string };
-      if (now.headRefOid.toLowerCase() !== snap.headSha.toLowerCase()) {
+      const commentUrl = this.postPass(gh, repository, config.pr, snap.headSha, [`Ran ${steps.length} CI step${steps.length === 1 ? '' : 's'} locally.`], skipped);
+      if (!commentUrl) {
         return { ran: true, passed: true, reason: 'The PR head changed during the run, so no comment was posted.', commentUrl: '', skipped };
       }
-      const body = [
-        `${LOCAL_CI_PREFIX} for ${snap.headSha}`,
-        '',
-        `Ran ${steps.length} CI step${steps.length === 1 ? '' : 's'} locally.`,
-        ...(skipped.length ? ['', 'Not run:', ...skipped.map((s) => `- ${s}`)] : []),
-      ].join('\n');
-      const commentUrl = gh(['pr', 'comment', String(config.pr), '-R', repository, '--body', body]);
       return { ran: true, passed: true, commentUrl, skipped };
     } finally {
       if (added) {
@@ -286,6 +286,16 @@ export class GitHubPRLocalCIAction extends GitHubActionBase<GitHubPRLocalCIConfi
         // Best effort
       }
     }
+  }
+
+  /** Post the pass comment for `sha`; empty when the head moved, since a push makes the pass stale */
+  private postPass(gh: (args: string[]) => string, repository: string, pr: number, sha: string, lines: string[], skipped: string[]): string {
+    const now = JSON.parse(gh(['pr', 'view', String(pr), '-R', repository, '--json', 'headRefOid'])) as { headRefOid: string };
+    if (now.headRefOid.toLowerCase() !== sha.toLowerCase()) {
+      return '';
+    }
+    const body = [`${LOCAL_CI_PREFIX} for ${sha}`, '', ...lines, ...(skipped.length ? ['', 'Not run:', ...skipped.map((s) => `- ${s}`)] : [])].join('\n');
+    return gh(['pr', 'comment', String(pr), '-R', repository, '--body', body]);
   }
 
   protected getSuccessMessage(data: PRLocalCIResult): string {

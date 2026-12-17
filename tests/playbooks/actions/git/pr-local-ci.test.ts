@@ -280,6 +280,36 @@ jobs:
     expect(comments()).toEqual([]);
   });
 
+  // @req FR:playbook-actions-git/github-pr-local-ci.skipped
+  it('skips container, Windows, and invalid-YAML jobs, and posts no pass', async () => {
+    setup({
+      workflows: {
+        'ci.yml': 'on: pull_request\njobs:\n  c:\n    container: node:20\n    steps:\n      - run: echo c\n  w:\n    runs-on: windows-latest\n    steps:\n      - run: echo w\n',
+        'bad.yml': 'on: [\n',
+      },
+    });
+    const r = await run();
+    expect(bashed()).toEqual([]);
+    expect(comments()).toEqual([]);
+    const v = r.value as { ran: boolean; skipped: string[] };
+    expect(v.ran).toBe(false);
+    expect(v.skipped.join('\n')).toMatch(/c: runs in a container/);
+    expect(v.skipped.join('\n')).toMatch(/w: runs on Windows/);
+    expect(v.skipped.join('\n')).toMatch(/bad\.yml: not valid YAML/);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-local-ci.skipped.none.no-workflow
+  it('posts a pass that says no CI workflow runs when none applies to the PR', async () => {
+    setup({ workflows: { 'deploy.yml': 'on:\n  push:\n    branches: [release]\njobs:\n  x:\n    steps:\n      - run: echo deploy\n' } });
+    const r = await run();
+    expect(bashed()).toEqual([]);
+    expect(comments()).toHaveLength(1);
+    const body = comments()[0].args[comments()[0].args.indexOf('--body') + 1];
+    expect(body.startsWith(`🤖 [AI] local CI passed for ${SHA}`)).toBe(true);
+    expect(body).toContain('No CI workflow runs on this PR.');
+    expect(r.value).toMatchObject({ ran: false, commentUrl: 'https://github.com/o/r/pull/7#issuecomment-1' });
+  });
+
   // @req FR:playbook-actions-git/github-pr-local-ci.pass-comment.head-moved
   it('posts nothing when the head moved during the run', async () => {
     setup({ headNow: '1111111111111111111111111111111111111111' });
