@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type CatalystView, type PmView, type CommandsView, type DriverView, type Preflight, type Run, type Usage, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type CatalystView, type PmView, type CommandsView, type DriverView, type Preflight, type Run, type Usage, type Verification, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 
 /** What the page asks the host to do. */
@@ -124,6 +124,8 @@ export function httpHost(): ReactorHost {
     async driverUsage() { const res = await fetch('/api/driver/usage'); if (!res.ok) await fail(res); return (await res.json()) as Usage; },
     async runs() { const res = await fetch('/api/runs'); if (!res.ok) await fail(res); return (await res.json()) as Run[]; },
     async preflight() { const res = await fetch('/api/driver/preflight'); if (!res.ok) await fail(res); return (await res.json()) as Preflight; },
+    // The AI test. @req FR:reactor/sweep-driver/verify.@http
+    async verifyAi() { const res = await fetch('/api/driver/verify', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as Verification; },
     async clearFailedRuns() { const res = await fetch('/api/runs/clear-failed', { method: 'POST' }); if (!res.ok) await fail(res); return ((await res.json()) as { cleared: number }).cleared; },
     async stopRun(id) { const res = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); if (!res.ok) await fail(res); },
     onRuns(fn) { const es = new EventSource('/api/runs/events'); es.addEventListener('change', () => fn()); es.onmessage = () => fn(); return () => es.close(); },

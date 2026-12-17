@@ -8,15 +8,17 @@ export interface Meter { kind: MeterKind; used: number; limit: number }
 /** One group of processes, by app. @req FR:reactor/sweep-driver/$usage */
 export interface Consumer { label: string; stem?: string; procs: number; /** The processes Reactor started. */ reactor: number; memMB: number; memPct: number; /** Percent of the machine; left out on Windows. */ cpu?: number }
 /** One session or server on the machine; its command has `…` for the arguments. @req FR:reactor/sweep-driver/governor.census.list */
-export interface Proc { pid: number; label: string; stem?: string; command: string; reactor: boolean; memMB: number; cpu?: number; /** The `owner/repo#n` of its run. */ run?: string }
+export interface Proc { pid: number; label: string; stem?: string; command: string; reactor: boolean; memMB: number; cpu?: number; /** The `owner/repo#n` of its run. */ run?: string; /** The last folder name of where a session works. @req FR:reactor/sweep-driver/governor.census.folder */ folder?: string }
 /** What uses the machine. @req FR:reactor/sweep-driver/$usage */
 export interface Usage { ok: boolean; memOnly?: boolean; mem: Consumer[]; cpu: Consumer[]; servers: { reactor: number; other: number }; sessions: { reactor: number; other: number }; serverList?: Proc[]; sessionList?: Proc[] }
 /** Whether the board may offer AI actions, and the fix when not. @req FR:reactor/sweep-driver/ai.view */
-export interface AiActions { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' }
+export interface AiActions { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify' }
+/** The result of one AI test. @req FR:reactor/sweep-driver/$verification */
+export interface Verification { ok: boolean; at: string; durationMs: number; error?: string; backend?: string }
 /** What pushes the most pressing metric. @req FR:reactor/sweep-driver/$cause */
 export interface Cause { kind: MeterKind; used: number; limit: number; level: 'near' | 'over'; text: string; usage?: Usage }
 /** @req FR:reactor/sweep-driver/$driver-view */
-export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'check' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** Whether the board may offer AI actions; an older host leaves it out. */ aiActions?: AiActions; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause; /** Each metric near or over, the most pressing first. */ causes?: Cause[] }
+export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'check' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** Whether the board may offer AI actions; an older host leaves it out. */ aiActions?: AiActions; /** The last AI test, and `running` while one runs. @req FR:reactor/sweep-driver/verify.persist */ verify?: Partial<Verification> & { running?: boolean }; /** The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log */ cleaned?: { at: string; key: string; kind: string; reason: string }[]; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause; /** Each metric near or over, the most pressing first. */ causes?: Cause[] }
 /** @req FR:reactor/sweep-driver/$run */
 export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string; /** The exit code of the agent process, when the host knows it. */ exitCode?: number }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
@@ -244,7 +246,9 @@ export type Gate = AiActions;
 export function gateOf(d: { view: DriverView | null; error: string } | undefined): Gate {
   if (!d) return { ready: true };
   if (!d.view) return { ready: false, reason: d.error ? t('aiNoAnswer') : t('aiChecking') };
-  return d.view.aiActions ?? { ready: true };
+  const gate = d.view.aiActions ?? { ready: true };
+  // While a test runs, the fix is on its way. @req FR:reactor/sweep-driver/verify.page
+  return !gate.ready && d.view.verify?.running ? { ready: false, reason: t('aiTesting') } : gate;
 }
 
 /** The history of one meter, newest last, kept for the sparkline. */

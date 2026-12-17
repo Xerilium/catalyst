@@ -228,7 +228,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const openMonitoring = driver ? () => { setSettingsOpen(false); setMonitoringOpen(true); try { history.replaceState(null, '', '#/monitoring'); } catch { /* no history */ } } : undefined;
   // The host says whether AI actions run; the menu offers the fix when they do not. @req FR:reactor/sweep-driver/ai.menu.off
-  const aiGate: AiGate = { ...gateOf(driver), onFix: (fix) => { if (fix === 'monitoring') openMonitoring?.(); else void driver?.autoRun.setup(); } };
+  // The test runs from the menu and says how it went. @req FR:reactor/sweep-driver/verify.page
+  const runTest = async () => {
+    flash({ text: t('aiTesting'), key: 'ai-test' });
+    const v = await driver?.verify();
+    if (v) flash(v.ok ? { text: t('aiVerified', { s: Math.max(1, Math.round(v.durationMs / 1000)) }), key: 'ai-test' } : { text: t('aiVerifyFailed', { error: v.error ?? '' }), key: 'ai-test', error: true });
+  };
+  const aiGate: AiGate = { ...gateOf(driver), onFix: (fix) => { if (fix === 'monitoring') openMonitoring?.(); else if (fix === 'verify') void runTest(); else void driver?.autoRun.setup(); } };
   const closeMonitoring = () => { setMonitoringOpen(false); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
   const list = state.phase === 'ready' ? state.list : null;

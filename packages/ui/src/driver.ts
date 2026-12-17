@@ -3,7 +3,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAutoRun, type AutoRun } from './autoRun';
-import { emptyHistory, heldReason, pushHistory, type DriverView, type History, type Run, type Usage } from './capacity';
+import { emptyHistory, heldReason, pushHistory, type DriverView, type History, type Run, type Usage, type Verification } from './capacity';
 import type { QueueHost } from './host';
 import { t } from './strings';
 
@@ -34,6 +34,8 @@ export interface Driver {
   setEnabled: (on: boolean) => Promise<void>;
   /** The switch with its check and its sheet. Turning it on goes through the check. @req FR:reactor/sweep-driver/preflight.page */
   autoRun: AutoRun;
+  /** Runs the AI test, then reads the state again; undefined when the host cannot test or the call failed. @req FR:reactor/sweep-driver/verify.page */
+  verify: () => Promise<Verification | undefined>;
   /** Removes the failed runs. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed: () => Promise<number>;
   setPaused: (paused: boolean) => Promise<void>;
@@ -104,6 +106,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
   if (!has) return undefined;
   return {
     host, view, runs, history, log, error, now, refresh, resumeBlock, recheck, setEnabled, autoRun,
+    verify: async () => { if (!host.verifyAi) return undefined; refresh(); try { return await host.verifyAi(); } catch (e) { fail(e); return undefined; } finally { refresh(); } },
     clearFailed: async () => { try { const n = (await host.clearFailedRuns?.()) ?? 0; refresh(); return n; } catch (e) { fail(e); return 0; } },
     setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); if (paused === false) void recheck(); } },
     stop: async (id) => { try { await host.stopRun?.(id); refresh(); } catch (e) { fail(e); } },

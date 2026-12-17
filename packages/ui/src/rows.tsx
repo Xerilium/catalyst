@@ -240,7 +240,7 @@ export interface SelectProps { kind?: ActionKind; /** The repo has no Autopilot 
 export const AI_KINDS: readonly ActionKind[] = ['review', 'sweep', 'assist', 'autopilot'];
 
 /** Whether the menu offers the AI actions, and the fix when it does not. @req FR:reactor/sweep-driver/ai.menu */
-export interface AiGate { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring'; onFix?: (fix: 'setup' | 'monitoring') => void }
+export interface AiGate { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify'; onFix?: (fix: 'setup' | 'monitoring' | 'verify') => void }
 export const AiGateContext = createContext<AiGate>({ ready: true });
 
 /**
@@ -282,7 +282,7 @@ function ActionMenu({ kind, autopilotOff, flags = [], busy, hasComment, open, on
             : <>
                 <MenuDivider />
                 <MenuItem key="ai-off" disabled className="rx-mi-off"><MenuLine text={`🚫 ${t('aiOff', { reason: gate.reason ?? '' })}`} /></MenuItem>
-                {gate.fix && gate.onFix && <MenuItem key="ai-fix" onClick={() => gate.onFix!(gate.fix!)}><MenuLine text={gate.fix === 'setup' ? `⚙️ ${S.aiSetup}` : `📊 ${S.aiMonitoring}`} /></MenuItem>}
+                {gate.fix && gate.onFix && <MenuItem key="ai-fix" onClick={() => gate.onFix!(gate.fix!)}><MenuLine text={gate.fix === 'setup' ? `⚙️ ${S.aiSetup}` : gate.fix === 'verify' ? `🧪 ${S.aiVerify}` : `📊 ${S.aiMonitoring}`} /></MenuItem>}
               </>}
         </MenuList>
       </MenuPopover>
