@@ -1,5 +1,5 @@
 /**
- * Installs or upgrades Catalyst in a repo with a script and no AI: it runs `npx catalyst init` in a temp clone, then opens one pull request.
+ * Installs or upgrades Catalyst in a repo with a script and no AI: it runs `catalyst init` in a temp clone with the package manager of the repo, then opens one pull request.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,9 +17,12 @@ export interface InstallResult { number: number; url: string; branch: string; /*
  * @req FR:reactor/app/host.install.branch
  */
 export type BranchMode = 'reuse' | 'new';
-/** The inputs of `catalyst init`, and whether to sync the labels. @req FR:reactor/app/host.install.inputs */
-export interface InstallInput { repo: string; platform?: string[]; setup?: string; labels?: boolean; branch?: BranchMode }
-export interface UpgradeInput { repo: string; version: string; branch?: BranchMode }
+/** The package managers an install or an upgrade can use. @req FR:reactor/app/host.install.pm */
+export const PMS = ['npm', 'pnpm', 'yarn', 'bun'] as const;
+export type Pm = (typeof PMS)[number];
+/** The inputs of `catalyst init`, whether to sync the labels, and the package manager. @req FR:reactor/app/host.install.inputs */
+export interface InstallInput { repo: string; platform?: string[]; setup?: string; labels?: boolean; branch?: BranchMode; pm?: Pm }
+export interface UpgradeInput { repo: string; version: string; branch?: BranchMode; pm?: Pm }
 export interface InstallApi {
   install(input: InstallInput): Promise<InstallResult>;
   /** @req FR:reactor/app/host.upgrade */
@@ -43,7 +46,7 @@ export const IGNORE = ['node_modules/', '.git/', 'dist/', 'build/', 'out/', '.ne
 const PACKAGE = '@xerilium/catalyst';
 
 /** The body of the install pull request. */
-export const bodyFor = (platforms: string[], setup: string, labels = false): string => `Installs Catalyst in this repo. Reactor made this change by running \`npx catalyst init\` in a script. No AI was used.
+export const bodyFor = (platforms: string[], setup: string, labels = false): string => `Installs Catalyst in this repo. Reactor made this change by running \`catalyst init\` in a script. No AI was used.
 
 ## Changes
 
@@ -57,7 +60,7 @@ Open the repo in your AI tool and run \`/catalyst:init\` to set up the product c
 `;
 
 /** The body of the upgrade pull request. */
-export const upgradeBodyFor = (version: string, from?: string): string => `Upgrades Catalyst in this repo${from ? ` from v${from}` : ''} to v${version}. Reactor made this change by running \`npx catalyst init\` in a script. No AI was used.
+export const upgradeBodyFor = (version: string, from?: string): string => `Upgrades Catalyst in this repo${from ? ` from v${from}` : ''} to v${version}. Reactor made this change by running \`catalyst init\` in a script. No AI was used.
 
 ## Changes
 
@@ -74,6 +77,16 @@ const details = (s: string) => s.trim().split(/\r?\n/).slice(-40).join('\n').sli
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 /** The answer of npm, pnpm, and yarn when the registry has no such version. */
 const NO_VERSION = /No matching version|ETARGET|NO_MATCHING_VERSION|notarget|Couldn't find any versions/i;
+
+/** How each package manager adds a dev package and runs a package tool. @req FR:reactor/app/host.install.pm */
+const TOOLS: Record<Pm, { add: (spec: string) => [string, string[]]; exec: (args: string[]) => [string, string[]]; name: string }> = {
+  npm: { name: 'npm', add: (s) => ['npm', ['install', '--save-dev', s]], exec: (a) => ['npx', a] },
+  pnpm: { name: 'pnpm', add: (s) => ['pnpm', ['add', '-D', s]], exec: (a) => ['pnpm', ['exec', ...a]] },
+  yarn: { name: 'Yarn', add: (s) => ['yarn', ['add', '-D', s]], exec: (a) => ['yarn', a] },
+  bun: { name: 'Bun', add: (s) => ['bun', ['add', '--dev', s]], exec: (a) => ['bunx', a] },
+};
+/** The package manager of a lock file in the clone, or npm. */
+const lockPm = (has: (file: string) => boolean): Pm => (has('pnpm-lock.yaml') ? 'pnpm' : has('yarn.lock') ? 'yarn' : has('bun.lockb') || has('bun.lock') ? 'bun' : 'npm');
 
 /**
  * A failure in short words (what failed, the cause, and what to do), with the raw output apart.
@@ -155,7 +168,10 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
    * @req FR:reactor/app/host.install.branch
    * @req FR:reactor/app/host.install.error
    */
-  const script = async (o: { repo: string; branch: string; mode?: BranchMode; title: string; spec: string; init: string[]; body: (from?: string) => string; reuseBody: string; check: (dir: string) => string | undefined; mid?: (run: (cmd: string, args: string[]) => Promise<{ code: number; out: string }>) => Promise<void> }): Promise<InstallResult> => {
+  const script = async (o: { repo: string; branch: string; mode?: BranchMode; pm?: Pm; title: string; spec: string; init: string[]; body: (from?: string) => string; reuseBody: string; check: (dir: string) => string | undefined; mid?: (exec: (args: string[]) => Promise<{ code: number; out: string }>) => Promise<void> }): Promise<InstallResult> => {
+    if (o.pm !== undefined && !(PMS as readonly string[]).includes(o.pm)) throw new ActionError(400, `Package managers are ${PMS.join(', ')}.`);
+    // A picked tool other than npm must run before anything changes. @req FR:reactor/app/host.install.pm
+    if (o.pm && o.pm !== 'npm' && (await proc(o.pm, ['--version'], { env }).catch(() => ({ code: 1, out: '' }))).code !== 0) throw new ActionError(412, `${TOOLS[o.pm].name} is not installed, so Reactor cannot add the package with it. Install it, or pick npm, then try again.`, { code: 'pm-missing' });
     const token = await signIn();
     // An earlier run may have left the branch: never fail at a dead end. @req FR:reactor/app/host.install.branch
     let branch = o.branch;
@@ -188,16 +204,19 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       const ignore = join(dir, '.gitignore');
       const rules = readText(ignore);
       if (!/^\s*\/?node_modules\/?(\*\*?)?\s*$/m.test(rules ?? '')) writeText(ignore, `${rules ?? ''}${rules && !rules.endsWith('\n') ? '\n' : ''}node_modules/\n`);
-      const add = exists(join(dir, 'pnpm-lock.yaml')) ? ['pnpm', ['add', '-D', o.spec]] as const : exists(join(dir, 'yarn.lock')) ? ['yarn', ['add', '-D', o.spec]] as const : ['npm', ['install', '--save-dev', o.spec]] as const;
-      let pkg = await run(add[0], [...add[1]]);
+      // The owner's pick, else the lock file of the clone. @req FR:reactor/app/host.install.pm
+      const tool = TOOLS[o.pm ?? lockPm((f) => exists(join(dir, f)))];
+      const add = tool.add(o.spec);
+      let pkg = await run(add[0], add[1]);
       // The package registry may need the sign-in token. @req FR:reactor/app/host.install.token
-      if (pkg.code !== 0) pkg = await run(add[0], [...add[1]], { NODE_AUTH_TOKEN: token });
+      if (pkg.code !== 0) pkg = await run(add[0], add[1], { NODE_AUTH_TOKEN: token });
       if (pkg.code !== 0) {
         const version = /@(\d+\.\d+\.\d+)$/.exec(o.spec)?.[1];
         throw failure(502, version && NO_VERSION.test(pkg.out) ? `Catalyst ${version} is not on npm yet. The GitHub release is out, but the package is not published. Try again later.` : 'Could not add the Catalyst package. Check your network and npm access, then retry.', pkg.out);
       }
-      await must('npx', ['catalyst', 'init', ...o.init], '`catalyst init` failed in the clone. Show the details to see why, then retry.', 502, { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
-      if (o.mid) await o.mid((cmd, args) => run(cmd, args));
+      const init = tool.exec(['catalyst', 'init', ...o.init]);
+      await must(init[0], init[1], '`catalyst init` failed in the clone. Show the details to see why, then retry.', 502, { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
+      if (o.mid) await o.mid((args) => { const [cmd, a] = tool.exec(args); return run(cmd, a); });
       await must('git', ['add', '-A'], 'Could not stage the changes. Retry.');
       const staged = (await must('git', ['diff', '--cached', '--name-only'], 'Could not read the changes. Retry.')).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
       if (staged.length === 0) throw new ActionError(409, '`catalyst init` changed nothing, so there is nothing to open.');
@@ -232,27 +251,27 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       for (const [cmd, args, reason] of probes) if ((await proc(cmd, args, { env }).catch(() => ({ code: 1, out: '' }))).code !== 0) return { ok: false, reason };
       return { ok: true };
     },
-    async install({ repo, platform = ['claude'], setup = 'auto', labels = true, branch }) {
+    async install({ repo, platform = ['claude'], setup = 'auto', labels = true, branch, pm }) {
       if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
       if (platform.length === 0 || platform.some((p) => !(PLATFORMS as readonly string[]).includes(p))) throw new ActionError(400, `Platforms are ${PLATFORMS.join(', ')}.`);
       if (!(SETUPS as readonly string[]).includes(setup)) throw new ActionError(400, `Setup is ${SETUPS.join(' or ')}.`);
       let synced: LabelsResult | undefined;
       const r = await script({
-        repo, branch: BRANCH, ...(branch ? { mode: branch } : {}), title: TITLE, spec: PACKAGE, init: ['--platform', platform.join(','), '--setup', setup], body: () => bodyFor(platform, setup, labels), reuseBody: bodyFor(platform, setup),
+        repo, branch: BRANCH, ...(branch ? { mode: branch } : {}), ...(pm ? { pm } : {}), title: TITLE, spec: PACKAGE, init: ['--platform', platform.join(','), '--setup', setup], body: () => bodyFor(platform, setup, labels), reuseBody: bodyFor(platform, setup),
         check: (dir) => { if (exists(join(dir, '.xe', 'config', 'catalyst.json'))) throw new ActionError(409, `${repo} is a Catalyst repo already.`); return undefined; },
         // Catalyst's own label sync, with the owner's GitHub sign-in; a failure is reported and never stops the pull request. @req FR:reactor/app/host.install.labels
-        mid: labels ? async (run) => {
-          const out = await run('npx', ['catalyst', 'run', 'sync-repo-labels']).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
+        mid: labels ? async (exec) => {
+          const out = await exec(['catalyst', 'run', 'sync-repo-labels']).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
           synced = out.code === 0 ? parseLabels(out.out) : { applied: false, failed: [], note: tail(out.out) || '`catalyst run sync-repo-labels` failed.' };
         } : undefined,
       });
       return synced ? { ...r, labels: synced } : r;
     },
-    async upgrade({ repo, version, branch }) {
+    async upgrade({ repo, version, branch, pm }) {
       if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
       if (!/^\d+\.\d+\.\d+$/.test(version)) throw new ActionError(400, 'The version must be X.Y.Z.');
       return script({
-        repo, branch: upgradeBranch(version), ...(branch ? { mode: branch } : {}), title: upgradeTitle(version), spec: `${PACKAGE}@${version}`, init: ['--setup', 'manual'], body: (from) => upgradeBodyFor(version, from), reuseBody: upgradeBodyFor(version),
+        repo, branch: upgradeBranch(version), ...(branch ? { mode: branch } : {}), ...(pm ? { pm } : {}), title: upgradeTitle(version), spec: `${PACKAGE}@${version}`, init: ['--setup', 'manual'], body: (from) => upgradeBodyFor(version, from), reuseBody: upgradeBodyFor(version),
         // @req FR:reactor/app/host.upgrade.safe
         check: (dir) => {
           if (!exists(join(dir, '.xe', 'config', 'catalyst.json'))) throw new ActionError(409, `${repo} does not use Catalyst yet. Install it first.`);

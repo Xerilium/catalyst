@@ -67,6 +67,29 @@ describe('Catalyst versions', () => {
     expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.6.0-dev', fetch: rel.f }).get([])).current).toBe('');
     expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: fake({}).f }).get([])).current).toBe('');
   });
+  // @req FR:reactor/app/host.install.pm
+  it('finds the package manager of the repo, else the one most used by its owner, else npm, from file names only, and keeps it', async () => {
+    const dir = (...n: string[]) => n.map((name) => ({ name, type: 'file' }));
+    const { f, calls } = fake({
+      '/repos/o/own/contents/': dir('README.md', 'yarn.lock', 'package.json'),
+      '/repos/o/new/contents/': dir('README.md'),
+      '/orgs/o/repos?sort=pushed&per_page=10': [{ full_name: 'o/a' }, { full_name: 'o/b' }, { full_name: 'o/c' }, { full_name: 'o/new' }],
+      '/repos/o/a/contents/': dir('pnpm-lock.yaml'), '/repos/o/b/contents/': dir('pnpm-lock.yaml', 'package.json'), '/repos/o/c/contents/': dir('package-lock.json'),
+      '/users/solo/repos?sort=pushed&per_page=10': [],
+      '/repos/solo/x/contents/': dir('README.md'),
+    });
+    let t = 0;
+    const api = createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '1.0.0', fetch: f, now: () => t });
+    expect(await api.pm!('o/own')).toEqual({ pm: 'yarn', from: 'repo' });
+    expect(await api.pm!('o/new')).toEqual({ pm: 'pnpm', from: 'owner' });
+    expect(await api.pm!('solo/x')).toEqual({ pm: 'npm', from: 'default' });
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+    expect(calls.some((c) => /pnpm-lock|yarn\.lock|package-lock/.test(c.url))).toBe(false);
+    const n = calls.length;
+    t = 9 * 60_000; await api.pm!('o/new');
+    expect(calls.length).toBe(n);
+    await expect(api.pm!('not a repo')).rejects.toMatchObject({ status: 400 });
+  });
   it('answers 401 with no sign-in', async () => {
     await expect(createCatalyst({ env: {}, current: '1.0.0', fetch: fake({}).f, token: async () => { throw new Error('No GitHub token.'); } }).get([])).rejects.toMatchObject({ status: 401 });
   });

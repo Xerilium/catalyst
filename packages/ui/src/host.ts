@@ -38,6 +38,10 @@ export interface CatalystPrFailure { message: string; details?: string; code?: '
 export type BranchMode = 'reuse' | 'new';
 /** The Autopilot label of the policy, and the named repos that do not have it. @req FR:reactor/app/host.autopilot */
 export interface AutopilotView { missing: string[]; label: { name: string; color: string; description: string } }
+/** A package manager an install or an upgrade can use. @req FR:reactor/app/host.install.pm */
+export type Pm = 'npm' | 'pnpm' | 'yarn' | 'bun';
+/** The package manager of a repo, and where it came from: its lock file, its owner's repos, or the default. */
+export interface PmView { pm: Pm; from: 'repo' | 'owner' | 'default' }
 export interface CatalystView { current: string; repos: Record<string, { catalyst: boolean; version?: string }>; reactor?: { latest: string; url: string } }
 
 /** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */
@@ -115,7 +119,9 @@ export interface QueueHost {
   /** The commands and skills the owner has, with their source, and those of each named repo. @req FR:reactor/app/host.commands */
   commands?(repos: string[]): Promise<CommandsView>;
   /** Installs Catalyst in a repo by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.install */
-  installCatalyst?(input: { repo: string; platform: string[]; setup?: 'auto' | 'manual'; labels?: boolean; branch?: BranchMode }): Promise<CatalystPr>;
+  installCatalyst?(input: { repo: string; platform: string[]; setup?: 'auto' | 'manual'; labels?: boolean; branch?: BranchMode; pm?: Pm }): Promise<CatalystPr>;
+  /** The package manager an install of the repo should use. @req FR:reactor/app/host.install.pm */
+  catalystPm?(repo: string): Promise<PmView>;
   /** Which of the repos do not have the Autopilot label, and the label Enable Autopilot creates. @req FR:reactor/app/host.autopilot */
   autopilot?(repos: string[]): Promise<AutopilotView>;
   /** Creates the Autopilot label in a repo, with no AI; the page asks the owner first. @req FR:reactor/app/host.autopilot.enable */
@@ -123,7 +129,7 @@ export interface QueueHost {
   /** Whether an install or upgrade can run here, and why not. @req FR:reactor/app/host.install.can */
   canInstallCatalyst?(): Promise<{ ok: boolean; reason?: string }>;
   /** Upgrades Catalyst in a repo to a version by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.upgrade */
-  upgradeCatalyst?(input: { repo: string; version: string; branch?: BranchMode }): Promise<CatalystPr>;
+  upgradeCatalyst?(input: { repo: string; version: string; branch?: BranchMode; pm?: Pm }): Promise<CatalystPr>;
   /** Opens the working folder of the manager in the file manager, and makes it first when it is missing. */
   revealManager?(): Promise<void>;
   /** Asks the shell for a folder with a native picker; null when the owner cancels. The shell has none in a browser. */

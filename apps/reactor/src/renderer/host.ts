@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type CatalystView, type CommandsView, type DriverView, type Preflight, type Run, type Usage, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type CatalystView, type PmView, type CommandsView, type DriverView, type Preflight, type Run, type Usage, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 
 /** What the page asks the host to do. */
@@ -96,6 +96,8 @@ export function httpHost(): ReactorHost {
       if (!res.ok) await fail(res);
     },
     async commands(repos) { const res = await fetch(`/api/commands?repos=${encodeURIComponent(repos.join(','))}`); if (!res.ok) await fail(res); return (await res.json()) as CommandsView; },
+    // @req FR:reactor/app/host.install.pm
+    async catalystPm(repo) { const res = await fetch(`/api/catalyst/pm?repo=${encodeURIComponent(repo)}`); if (!res.ok) await fail(res); return (await res.json()) as PmView; },
     async canInstallCatalyst() { const res = await fetch('/api/catalyst/install'); if (!res.ok) await fail(res); return (await res.json()) as { ok: boolean; reason?: string }; },
     async installCatalyst(input) {
       const res = await fetch('/api/catalyst/install', { method: 'POST', body: JSON.stringify(input) });

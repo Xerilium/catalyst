@@ -261,4 +261,24 @@ describe('install and upgrade routes', () => {
     expect(upgrade).toHaveBeenCalledWith({ repo: 'acme/web', version: '1.2.3' });
     expect(e).toMatchObject({ message: 'A PR is already open.', code: 'pr-open', details: 'raw', pr: { number: 9 } });
   });
+  /**
+   * @req FR:reactor/app/host.install.pm
+   * @req FR:reactor/app/host.install.inputs
+   */
+  it('answers the package manager of a repo, and passes the pick to an install and an upgrade', async () => {
+    const install = vi.fn(async () => ({ number: 7, url: 'https://x/pull/7', branch: 'b' }));
+    const upgrade = vi.fn(async () => ({ number: 8, url: 'https://x/pull/8', branch: 'c' }));
+    const pm = vi.fn(async () => ({ pm: 'pnpm' as const, from: 'owner' as const }));
+    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { install: { install, upgrade, can: async () => ({ ok: true }) }, catalyst: { get: async () => ({ current: '', repos: {} }), pm } } });
+    host = h;
+    const real = fetch;
+    vi.stubGlobal('fetch', (p: string, init?: RequestInit) => real(url(h, p), init));
+    const page = httpHost();
+    expect(await page.catalystPm!('acme/web')).toEqual({ pm: 'pnpm', from: 'owner' });
+    expect(pm).toHaveBeenCalledWith('acme/web');
+    await page.installCatalyst!({ repo: 'acme/web', platform: ['claude'], pm: 'bun' });
+    expect(install).toHaveBeenCalledWith(expect.objectContaining({ pm: 'bun' }));
+    await page.upgradeCatalyst!({ repo: 'acme/web', version: '1.2.3', pm: 'yarn' });
+    expect(upgrade).toHaveBeenCalledWith({ repo: 'acme/web', version: '1.2.3', pm: 'yarn' });
+  });
 });

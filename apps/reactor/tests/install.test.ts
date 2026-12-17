@@ -80,6 +80,26 @@ describe('install Catalyst', () => {
     await api.install({ repo: 'acme/web' });
     expect(calls.some((c) => c.cmd === 'pnpm' && c.args[0] === 'add')).toBe(true);
   });
+  // @req FR:reactor/app/host.install.inputs
+  // @req FR:reactor/app/host.install.pm
+  it('adds the package and runs catalyst init with the package manager the owner picked, and says when it is not installed', async () => {
+    const run = async (pm: 'npm' | 'pnpm' | 'yarn' | 'bun') => { const s = shell({ files: ['package-lock.json'] }); await s.api.install({ repo: 'acme/web', pm }); return names(s.calls).filter((n) => !n.startsWith('git') && !n.startsWith('gh')); };
+    expect(await run('pnpm')).toEqual(['pnpm --version', 'pnpm add -D', 'pnpm exec catalyst', 'pnpm exec catalyst']);
+    expect(await run('yarn')).toEqual(['yarn --version', 'yarn add -D', 'yarn catalyst init', 'yarn catalyst run']);
+    expect(await run('bun')).toEqual(['bun --version', 'bun add --dev', 'bunx catalyst init', 'bunx catalyst run']);
+    expect(await run('npm')).toEqual(['npm install --save-dev', 'npx catalyst init', 'npx catalyst run']);
+    await expect(shell().api.install({ repo: 'acme/web', pm: 'deno' as never })).rejects.toMatchObject({ status: 400 });
+    const none = shell({ fail: (c) => (c.cmd === 'pnpm' && c.args[0] === '--version' ? { code: 127, out: 'not found' } : undefined) });
+    await expect(none.api.install({ repo: 'acme/web', pm: 'pnpm' })).rejects.toMatchObject({ message: expect.stringContaining('pnpm is not installed') });
+    expect(none.calls.some((c) => c.cmd === 'gh' && c.args[1] === 'clone')).toBe(false);
+  });
+  // @req FR:reactor/app/host.upgrade
+  // @req FR:reactor/app/host.install.pm
+  it('upgrades with the package manager the owner picked', async () => {
+    const s = shell({ files: ['.xe/config/catalyst.json'], texts: { 'package.json': JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.1.0' } }) } });
+    await s.api.upgrade({ repo: 'acme/web', version: '9.9.9', pm: 'yarn' });
+    expect(names(s.calls)).toEqual(expect.arrayContaining(['yarn add -D', 'yarn catalyst init']));
+  });
   // @req FR:reactor/app/host.install.safe
   it('refuses a Catalyst repo, pushes nothing, and cleans up', async () => {
     const { api, calls, removed } = shell({ files: ['.xe/config/catalyst.json'] });

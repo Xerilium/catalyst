@@ -13,13 +13,24 @@ export interface CatalystView {
   /** The newest release, only when it is newer than `current`. */
   reactor?: { latest: string; url: string };
 }
-export interface CatalystApi { get(repos: string[]): Promise<CatalystView> }
+/** The package manager an install should use, and where it came from. @req FR:reactor/app/host.install.pm */
+export interface PmView { pm: 'npm' | 'pnpm' | 'yarn' | 'bun'; from: 'repo' | 'owner' | 'default' }
+export interface CatalystApi {
+  get(repos: string[]): Promise<CatalystView>;
+  /** The package manager of a repo, else the one its owner uses most, else npm. */
+  pm?(repo: string): Promise<PmView>;
+}
 
 const API = 'https://api.github.com';
 const NPM = 'https://registry.npmjs.org/@xerilium%2fcatalyst/latest';
 const TTL_MS = 10 * 60_000;
 const AT_ONCE = 4;
 const MAX_REPOS = 200;
+/** How many of the owner's recently pushed repos the package manager count reads. */
+const SAMPLE = 10;
+/** Lock file names, in the order a repo with two of them is read. */
+const LOCKS: [string, PmView['pm']][] = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lockb', 'bun'], ['bun.lock', 'bun'], ['package-lock.json', 'npm']];
+const REPO = /^[\w.-]+\/[\w.-]+$/;
 /** The repository whose releases carry Reactor. */
 export const RELEASES = 'Xerilium/catalyst';
 
@@ -30,6 +41,7 @@ export const RELEASES = 'Xerilium/catalyst';
  * @req FR:reactor/app/host.catalyst.cache
  * @req FR:reactor/app/host.catalyst.private
  * @req FR:reactor/app/install.update.check
+ * @req FR:reactor/app/host.install.pm
  */
 export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => getToken(env) }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string> }): CatalystApi {
   const f: Fetch = fetchFn ?? ((url, init) => fetch(url, init) as never);
@@ -93,10 +105,48 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
     published = { at: now(), v };
     return v;
   };
+  const signIn = async () => { try { return await tokenFn(); } catch (e) { throw new ActionError(401, e instanceof Error ? e.message : 'No GitHub sign-in.'); } };
+  const pms = new Map<string, { at: number; v: PmView['pm'] | undefined }>();
+  /** The lock file of a repo from the names of its top folder only; no file body is read. */
+  const lockOf = async (token: string, repo: string): Promise<PmView['pm'] | undefined> => {
+    const hit = pms.get(repo.toLowerCase());
+    if (hit && now() - hit.at < TTL_MS) return hit.v;
+    let v: PmView['pm'] | undefined;
+    try {
+      const list = (await get(token, `/repos/${repo}/contents/`)) as { name?: string }[] | undefined;
+      const names = new Set((Array.isArray(list) ? list : []).map((x) => x.name ?? ''));
+      v = LOCKS.find(([f]) => names.has(f))?.[1];
+    } catch { /* unknown: counts for none */ }
+    pms.set(repo.toLowerCase(), { at: now(), v });
+    return v;
+  };
+  const owners = new Map<string, { at: number; v: PmView['pm'] | undefined }>();
+  /** The package manager most used across the owner's recently pushed repos; a tie goes to npm. */
+  const ownerPm = async (token: string, owner: string): Promise<PmView['pm'] | undefined> => {
+    const hit = owners.get(owner.toLowerCase());
+    if (hit && now() - hit.at < TTL_MS) return hit.v;
+    let repos: { full_name?: string }[] = [];
+    try { repos = ((await get(token, `/orgs/${owner}/repos?sort=pushed&per_page=${SAMPLE}`)) ?? (await get(token, `/users/${owner}/repos?sort=pushed&per_page=${SAMPLE}`)) ?? []) as { full_name?: string }[]; } catch { repos = []; }
+    const names = (Array.isArray(repos) ? repos : []).map((r) => r.full_name ?? '').filter((r) => REPO.test(r)).slice(0, SAMPLE);
+    const count = new Map<PmView['pm'], number>();
+    let next = 0;
+    const worker = async () => { while (next < names.length) { const p = await lockOf(token, names[next++]!); if (p) count.set(p, (count.get(p) ?? 0) + 1); } };
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, names.length) }, worker));
+    const v = [...count.entries()].sort((a, b) => b[1] - a[1] || (a[0] === 'npm' ? -1 : b[0] === 'npm' ? 1 : 0))[0]?.[0];
+    owners.set(owner.toLowerCase(), { at: now(), v });
+    return v;
+  };
   return {
+    async pm(repo) {
+      if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
+      const token = await signIn();
+      const own = await lockOf(token, repo);
+      if (own) return { pm: own, from: 'repo' };
+      const most = await ownerPm(token, repo.split('/')[0]!);
+      return most ? { pm: most, from: 'owner' } : { pm: 'npm', from: 'default' };
+    },
     async get(repos) {
-      let token: string;
-      try { token = await tokenFn(); } catch (e) { throw new ActionError(401, e instanceof Error ? e.message : 'No GitHub sign-in.'); }
+      const token = await signIn();
       const names = [...new Set(repos.filter((r) => /^[\w.-]+\/[\w.-]+$/.test(r)))].slice(0, MAX_REPOS);
       const out: CatalystView['repos'] = {};
       let next = 0;
