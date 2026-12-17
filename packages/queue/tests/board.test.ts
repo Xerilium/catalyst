@@ -315,6 +315,12 @@ describe('board scope and groups from the board', () => {
     const p = fp({ labels: [AP] });
     expect(buildQueue([p], ctx({ ...FOCUS, reports: rep(p, { group: 'fit', state: 'x' }) }), none).rows[0]!.group).toBe('fit');
   });
+  // @req FR:reactor/queue/groups.fit.reason
+  it('carries the reason a forced Does not fit row fits nowhere', () => {
+    const p = fp({ labels: [AP] });
+    const d = buildQueue([p], ctx({ ...FOCUS, reports: rep(p, { group: 'fit', state: 'x' }) }), none).rows[0]!.detail;
+    expect(d?.why).toMatch(/\S/);
+  });
   // @req FR:reactor/queue/groups.pending.unreviewed
   // @req FR:reactor/queue/groups.review
   it('routes another PR the owner once commented on, with every thread resolved, like any other', () => {

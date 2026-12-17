@@ -1,8 +1,8 @@
 /**
  * The queue: which PRs wait on the owner, in one order, one action each.
  */
-import { GROUP_ORDER, type GroupId, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
-import { actionOfGroup, boardGroupOf, detailOf, groupKey, inScope, latestMilestones, rawAskOf, savedFor } from './board';
+import { GROUP_ORDER, type GroupId, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
+import { actionOfGroup, boardGroupOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop } from './board';
 import { awaitsLive, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 import { repoExcluded } from './exclude';
@@ -43,6 +43,8 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
   type Built = { row: QueueRow; key: (number | string)[]; score: number; createdAt: string };
   const built: Built[] = [];
   const pendingLive: string[] = [];
+  const stalledPrs: string[] = [];
+  const hiddenPrs: { url: string; why: HiddenWhy }[] = [];
   const latest = latestMilestones(facts, ctx.now);
   let stalled = 0, total = 0, unread = 0, snoozed = 0;
   for (const pr of facts) {
@@ -51,12 +53,13 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     seen.add(url);
     total++;
     if (pr.unread) unread++;
-    if (!inScope(pr, ctx)) continue;
+    const drop = scopeDrop(pr, ctx);
+    if (drop) { hiddenPrs.push({ url: pr.url, why: drop }); continue; }
     const mine = same(pr.author, ctx.user);
     const waiting = !mine && (pr.requested.some((l) => same(l, ctx.user)) || ownsRepo(pr.repo, ctx));
-    if (!mine && !waiting && !isAutopilot(pr, ctx.policy)) continue;
+    if (!mine && !waiting && !isAutopilot(pr, ctx.policy)) { hiddenPrs.push({ url: pr.url, why: 'others' }); continue; }
     const st = stateOf(pr, ctx);
-    if (st.stalled) stalled++;
+    if (st.stalled) { stalled++; stalledPrs.push(pr.url); }
     const s = savedFor(pr, saved, ctx.now);
     if (s.snoozed) { snoozed++; continue; }
     const group = boardGroupOf(pr, ctx, s);
@@ -82,7 +85,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
   return {
     v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row), ...(built.length ? { collections: collectionsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
     ...(Object.keys(ctx.policy.names).length ? { names: ctx.policy.names } : {}), ...(known.length ? { repos: known } : {}),
-    pendingLive, stalled, hidden: total - built.length - pendingLive.length - snoozed, ...(unread ? { unread } : {}), ...(snoozed ? { snoozed } : {}),
+    pendingLive, stalled, ...(stalledPrs.length ? { stalledPrs } : {}), hidden: total - built.length - pendingLive.length - snoozed, ...(hiddenPrs.length ? { hiddenPrs } : {}), ...(unread ? { unread } : {}), ...(snoozed ? { snoozed } : {}),
   };
 }
 

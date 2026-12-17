@@ -78,13 +78,14 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.type** (P2): Page MUST show the type of the row as a flat monochrome Fluent icon, 16px, in the secondary text color, never an emoji; the icon table is owned by the page
     - feature Sparkle, fix Bug, song MusicNote, album Library, AI Clipboard, FR Lightbulb, docs Document, chore Toolbox, CI Flow, refactor Layer, spec Notebook, perf Flash, test Beaker, build Box, style PaintBrush, revert Link, other Circle
     - **FR:open.rows.type.tip** (P3): Icon MUST show the type name on hover
-  - **FR:open.rows.layout** (P2): Row MUST fill the width of the board as a grid of fixed regions: the details chevron, the repo icon, the PR number, the type icon, the feature, the subject (the rest of the width), the other chips (right-aligned, a fixed width), the milestone, the lines, and the actions
+  - **FR:open.rows.layout** (P2): Row MUST fill the width of the board as a grid of fixed regions: the details chevron, the repo icon, the PR number, the type icon, the feature, the subject (all the width the other regions leave), the other chips (right-aligned, only as wide as their content), the milestone, the lines, and the actions
   - **FR:open.rows.pinned** (P2): Row MUST pin its right region as three fixed-width columns in this order, so they align down every row: milestone label, lines, actions; each column MUST use Genesis spacing tokens with no extra padding, and the actions column MUST fit only the agent link and the 24px select
   - **FR:open.rows.lines.format** (P2): Row MUST show the line count as is under 1000, as `#.#K` from 1,000 to 9,999, as whole `K` from 10,000 to 999,499, then the same pattern in `M`; a `.0` MUST drop and rounding MUST carry to the next unit (999,500 shows `1M`, 9,950 shows `10K`)
   - **FR:open.rows.draft** (P2): Page MUST start the subject of a draft PR with `Draft: `
     > - @req FR:reactor/queue/rows.draft
     - **FR:open.rows.draft.dim** (P3): Page MUST dim a draft row, and restore full strength on hover
   - **FR:open.rows.widths** (P3): Row MUST give the feature column 9 characters and the subject the rest of the width
+    - **FR:open.rows.widths.grow** (P2): Subject MUST grow into every pixel the fixed regions leave, cut with an ellipsis, and the other chips MUST take no more width than their content
   - **FR:open.rows.cap** (P2): Row MUST cut the feature and subject to fit and show the full text on hover
   - **FR:open.rows.extras** (P2): Row MUST show the extras of its group, in this order:
     - A server link in Needs live test, or a dash when no server runs
@@ -118,12 +119,16 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.none.clear** (P3): Page MUST offer a `Clear filters` button that drops every filter
   - **FR:open.none.stay** (P3): Page MUST keep the filter bar and the footer, and keep the focus on the control the owner used
 - **FR:open.footer** (P2): Page MUST end with a footer of summary lines
-  - **FR:open.footer.live** (P2): The pending live review line MUST link each PR by number
+  - **FR:open.footer.live** (P2): The live validation line MUST link each PR by number, name the PRs as awaiting live validation with no `Needs: Live test` label, and explain on hover why they are not in Needs live test
     > - @req FR:reactor/queue/hidden.live
   - **FR:open.footer.stalled** (P2): The stalled line MUST show the count in `stalled`
     > - @req FR:reactor/queue/hidden.stalled
+    - **FR:open.footer.stalled.list** (P2): The stalled line MUST be a toggle that opens the list of the stalled PRs, each linked by `repo#number`
+      > - @req FR:reactor/queue/hidden.stalled.list
   - **FR:open.footer.hidden** (P2): The not-shown line MUST show the count in `hidden`
     > - @req FR:reactor/queue/hidden.count
+    - **FR:open.footer.hidden.why** (P2): The not-shown line MUST be a toggle that opens the hidden PRs grouped by reason with a count each, every PR linked by `repo#number`
+      > - @req FR:reactor/queue/hidden.why
   - **FR:open.footer.unread** (P2): The could-not-read line MUST show the count in `unread` when it is set
     > - @req FR:reactor/queue/hidden.unread
   - **FR:open.footer.quiet** (P3): Page MUST show the summary lines in muted small text
@@ -470,6 +475,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.includes.close** (P2): Page MUST put a Close button at the top right of the Includes editor, and close it on `Esc`
   - **FR:settings.includes.remove** (P2): Page MUST remove an entry with its own button, with Undo
 - **FR:settings.repos** (P1): Page MUST list each repo under its collection, with its icon, its display name, its `owner/repo`, its open count, an Include switch, and a menu
+  - **FR:settings.repos.board** (P1): Page MUST list every repo that has a row on the board, in the collection of its row, even when no policy entry names the repo, so the owner can exclude a repo that an owner entry brings in, and a collection switch MUST cover all of them
   - **FR:settings.repos.columns** (P2): Page MUST align the name, the `owner/repo`, and the open count in columns that line up across the rows of a collection
   - **FR:settings.repos.order** (P2): Page MUST list shown repos before hidden repos, then by open count, highest first, then by display name, and MUST NOT move a repo while the collection is open; the list sorts again when the collection opens or the view changes
   - **FR:settings.repos.count** (P2): Page MUST keep the open count visible on a repo that is hidden from the board
@@ -558,7 +564,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.rows** (P3): Row MUST be at least 32px tall, with 6px and 4px padding, an 8px gap, and baseline alignment
   - **FR:look.rows.narrow** (P3): Row MUST move the feature and extras to a second line when the board column is under 720px wide
 - **FR:look.chevron** (P3): Chevron MUST turn 90° when open, and be a 24px target
-  - **FR:look.chevron.place** (P2): Row chevron MUST sit in the first column, and line up under the group chevron
+  - **FR:look.chevron.place** (P2): Row chevron MUST sit in the first column of its row, and the rows of a group MUST sit one step right of the group chevron, so the row chevron lines up under the group title and rows read as children of the group
   - **FR:look.rows.select** (P2): Row of the PR in the pane MUST show an inset rounded fill of the accent, not a bar, and a draft row MUST show secondary text and a Draft tag, not reduced opacity
 - **FR:look.names** (P2): Page MUST give each emoji cell an accessible name and a tooltip
   - Names: the repo name, the type name, and `Owner session: {title}`

@@ -59,7 +59,7 @@ describe('pane dock', () => {
   it('loads footer links the same way', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ pending: [URL1] }));
-    await user.click(within(await screen.findByRole('contentinfo')).getByRole('link', { name: '1' }));
+    await user.click(within(await screen.findByRole('contentinfo')).getByRole('link', { name: 'app#1' }));
     expect(r.h.open).toHaveBeenCalledWith(URL1);
     expect(toolbar()).toBeInTheDocument();
   });

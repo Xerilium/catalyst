@@ -190,6 +190,9 @@ export interface RowDetail {
   /** The saved action or comment that put the row in Pending AI action. */
   pending?: { kind: string; at: string };
 }
+/** Why a read PR is not shown: another person's draft, another person's PR the owner approved, a focus-repo PR the owner did not write or review, a PR named in `queue.exclude`, or a PR that does not ask the owner. */
+export type HiddenWhy = 'draft' | 'approved' | 'focus' | 'excluded' | 'others';
+
 /**
  * @req FR:reactor/queue/$queue-list
  */
@@ -207,8 +210,12 @@ export interface QueueList {
   pendingLive: string[];
   /** PRs that need an agent and have none. */
   stalled: number;
+  /** Urls of the stalled PRs; omitted when none. @req FR:reactor/queue/hidden.stalled.list */
+  stalledPrs?: string[];
   /** Open PRs read but not shown. */
   hidden: number;
+  /** The hidden PRs with the reason each is hidden; omitted when none. @req FR:reactor/queue/hidden.why */
+  hiddenPrs?: { url: string; why: HiddenWhy }[];
   /** Of those, PRs whose head read failed; omitted when none. */
   unread?: number;
   /** PRs left out by a snooze; omitted when none. */

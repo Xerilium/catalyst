@@ -155,6 +155,7 @@ Project Maintainer needs to see the PRs that matter to them so that no PR is mis
 - **FR:mine.excluded** (P2): Queue MUST place a PR in a `queue.exclude-repos` repo in no scope
   - **FR:mine.excluded.wildcard** (P2): Queue MUST read `*` in a `queue.exclude-repos` entry as any run of characters, so `owner/*` excludes every repo of an owner
   - **FR:mine.excluded.apply** (P1): Queue MUST export one function that removes from a built list every row, live reference, and known repo in an excluded repo or named by `queue.exclude`, so a host can apply the current policy to a saved list
+    - **FR:mine.excluded.apply.counts** (P1): The function MUST also drop an excluded PR from `stalledPrs` and `hiddenPrs`, and MUST set `stalled` and `hidden` from what is left, so no count holds a PR the policy excludes
 - **FR:mine.others** (P1): Queue MUST drop another person's draft, and another person's PR the owner approved
   - **FR:mine.others.keep** (P1): Queue MUST keep another person's approved PR that sits in a focus milestone
     > - @req FR:groups.others
@@ -235,9 +236,12 @@ Project Maintainer needs each PR's AI review to reach the board so that the boar
 Project Maintainer needs to see why a PR is missing from the queue so that a missing PR is a known count, not a mystery.
 
 - **FR:hidden.live** (P2): Queue MUST list a PR that awaits live validation apart from the ranked rows
+  - A PR awaits live validation when its description has a live validation heading with a checklist and the PR has no `Needs: Live test` label; a PR with the label is a row of Needs live test
 - **FR:hidden.stalled** (P2): Queue MUST count a PR as stalled when no agent works on it and no agent report covers it
   - Stalled PRs have holder `none` and a failing check, a merge conflict, or a thread that waits for a reply
+  - **FR:hidden.stalled.list** (P2): Queue MUST list the url of each stalled PR in `stalledPrs`, so `stalled` is the length of the list
 - **FR:hidden.count** (P2): Queue MUST count every PR read and not shown as hidden, stalled PRs included
+  - **FR:hidden.why** (P2): Queue MUST list each hidden PR in `hiddenPrs` with the reason it is hidden: `draft` (another person's draft), `approved` (another person's PR the owner approved), `focus` (a PR in a focus repo that the owner did not write or review), `excluded` (a PR named in `queue.exclude`), or `others` (a PR that does not ask the owner and no agent works on)
 - **FR:hidden.unread** (P2): Queue MUST count apart the hidden PRs whose head read failed, in `unread`
   - Reader marks that PR when its head read fails for a reason other than a rate limit
 
@@ -285,7 +289,9 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `repos` (object[], optional) — Known repos as `{ repo, collection }`, rows or not; omitted when none
   - `pendingLive` (string[]) — PR urls that need live validation
   - `stalled` (number) — PRs that wait on an agent and have none
+  - `stalledPrs` (string[], optional) — Urls of the stalled PRs; omitted when none
   - `hidden` (number) — PRs read and not shown, stalled PRs included
+  - `hiddenPrs` (object[], optional) — Hidden PRs as `{ url, why }`, `why` from `FR:hidden.why`; omitted when none
   - `unread` (number, optional) — Hidden PRs whose head read failed; omitted when none
   - `snoozed` (number, optional) — PRs left out by a snooze; omitted when none
   - `limitedUntil` (string, optional) — Reset time of a GitHub rate limit, ISO 8601, set by a host while it holds

@@ -201,5 +201,8 @@
     "https://github.com/acme/app/pull/9"
   ],
   "stalled": 1,
+  "stalledPrs": [
+    "https://github.com/acme/app/pull/8"
+  ],
   "hidden": 0
 }

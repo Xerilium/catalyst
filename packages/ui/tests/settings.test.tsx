@@ -371,6 +371,21 @@ describe('collections', () => {
     expect(r.puts.at(-1)).toEqual({ 'queue.exclude-repos': 'acme/app,acme/web' });
     expect(screen.getByRole('switch', { name: 'Show acme on board' })).toHaveAttribute('aria-checked', 'false');
   });
+  /**
+   * @req FR:reactor/board-page/settings.repos.board
+   * @req FR:reactor/queue/mine.excluded
+   */
+  it('lists a repo that has a row but no policy entry, so an owner entry\'s repo can be excluded, alone or with its collection', async () => {
+    const user = userEvent.setup();
+    const lab = { url: 'https://github.com/acme/lab/pull/9', repo: 'acme/lab', number: 9, collection: 'acme' };
+    const r = await show(rig(START, { queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [{ repo: 'acme/app' }, lab], repos: [{ repo: 'acme/app', collection: 'acme' }] }) as never) }));
+    await user.click(within(rowOf('acme/lab')).getByRole('switch', { name: 'Include acme/lab' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.exclude-repos': 'acme/lab' });
+    await user.click(screen.getByRole('switch', { name: 'Show acme on board' }));
+    await user.click(screen.getByRole('switch', { name: 'Show acme on board' }));
+    expect(r.puts.at(-1)).toEqual({ 'queue.exclude-repos': expect.stringContaining('acme/lab') });
+    expect(r.get()['queue.exclude-repos']).toContain('acme/app');
+  });
   /** @req FR:reactor/board-page/settings.structure.row */
   it('opens and closes a collection on a click anywhere on its header row, and closes its Includes with it', async () => {
     const user = userEvent.setup();

@@ -24,6 +24,8 @@ const OPEN = 'reactor.settings.open';
 const baseName = (repo: string) => repo.split('/')[1] ?? repo;
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+/** Known repos, then every repo with a row: an owner entry brings repos no policy entry names. @req FR:reactor/board-page/settings.repos.board */
+const withRowRepos = (l: { repos?: { repo: string; collection?: string }[]; rows: { repo: string; collection?: string }[] }): { repo: string; collection?: string }[] => [...(l.repos ?? []), ...l.rows.map((r) => ({ repo: r.repo, ...(r.collection ? { collection: r.collection } : {}) }))];
 const readOpen = (): string[] => { try { const x: unknown = JSON.parse(localStorage.getItem(OPEN) ?? '[]'); return Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : []; } catch { return []; } };
 
 interface Toast { text: string; undo?: () => void }
@@ -59,7 +61,7 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
   done.current = onDone;
 
   const readQueue = useCallback(() => {
-    host.queue().then((l) => { setRead(l.repos ?? []); setUser(l.user ?? ''); setOpen(l.rows.reduce<Record<string, number>>((m, r) => { m[r.repo] = (m[r.repo] ?? 0) + 1; return m; }, {})); }).catch(() => undefined);
+    host.queue().then((l) => { setRead(withRowRepos(l)); setUser(l.user ?? ''); setOpen(l.rows.reduce<Record<string, number>>((m, r) => { m[r.repo] = (m[r.repo] ?? 0) + 1; return m; }, {})); }).catch(() => undefined);
   }, [host]);
   useEffect(() => {
     host.policy?.().then(setView).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));

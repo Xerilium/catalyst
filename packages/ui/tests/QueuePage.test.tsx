@@ -162,20 +162,41 @@ describe('board', () => {
   });
   // @req FR:reactor/board-page/open.footer
   // @req FR:reactor/board-page/open.footer.live
-  it('links each pending live review by number', async () => {
+  it('links each PR that awaits live validation, and says why it is not in Needs live test', async () => {
     await show(host({ ...board, pendingLive: ['https://github.com/acme/app/pull/9'] }));
-    expect(screen.getByText(/Pending live review:/)).toHaveTextContent('Pending live review: 9');
-    expect(screen.getByRole('link', { name: '9' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/9');
+    const line = screen.getByText(/Awaiting live validation, no Needs live test label:/);
+    expect(line).toHaveTextContent('Awaiting live validation, no Needs live test label: app#9');
+    expect(line).toHaveAttribute('title', expect.stringContaining('Needs: Live test label'));
+    expect(screen.getByRole('link', { name: 'app#9' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/9');
   });
   // @req FR:reactor/board-page/open.footer.stalled
   it('shows the stalled count', async () => {
     await show(host({ ...board, stalled: 3 }));
     expect(screen.getByText('3 PRs stalled with no agent.')).toBeInTheDocument();
   });
+  // @req FR:reactor/board-page/open.footer.stalled.list
+  it('opens the stalled PRs from the count, each linked', async () => {
+    const user = userEvent.setup();
+    await show(host({ ...board, stalled: 2, stalledPrs: ['https://github.com/acme/app/pull/4', 'https://github.com/acme/lib/pull/5'] }));
+    expect(screen.queryByRole('link', { name: 'app#4' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '2 PRs stalled with no agent.' }));
+    expect(screen.getByRole('link', { name: 'app#4' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/4');
+    expect(screen.getByRole('link', { name: 'lib#5' })).toBeInTheDocument();
+  });
   // @req FR:reactor/board-page/open.footer.hidden
   it('shows the not-shown count', async () => {
     await show(host({ ...board, hidden: 4 }));
     expect(screen.getByText('4 PRs not shown.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/open.footer.hidden.why
+  it('opens the not-shown PRs grouped by reason with a count each', async () => {
+    const user = userEvent.setup();
+    const u = (n: number) => `https://github.com/acme/app/pull/${n}`;
+    await show(host({ ...board, hidden: 3, hiddenPrs: [{ url: u(1), why: 'draft' }, { url: u(2), why: 'draft' }, { url: u(3), why: 'approved' }] }));
+    await user.click(screen.getByRole('button', { name: '3 PRs not shown.' }));
+    expect(screen.getByText('Draft by someone else · 2:')).toBeInTheDocument();
+    expect(screen.getByText('Someone else\'s PR you approved · 1:')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'app#3' })).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/open.footer.unread
   it('shows the could-not-read count only when set', async () => {

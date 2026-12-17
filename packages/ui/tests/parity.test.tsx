@@ -232,9 +232,18 @@ describe('design v3 rows', () => {
     const cells = [...rowOf(1).querySelectorAll('.rx-rl > [data-cell]')].map((c) => c.getAttribute('data-cell'));
     expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'chips', 'action']);
     expect([...rowOf(1).querySelectorAll('.rx-chips > [data-cell]')].map((c) => c.getAttribute('data-cell'))).toEqual(['extras', 'milestone', 'lines']);
-    expect(css).toMatch(/\[data-cell=milestone\] \{ flex: none; width: 10ch/);
-    expect(css).toMatch(/\[data-cell=lines\] \{ flex: none; width: 8ch/);
+    expect(css).toMatch(/minmax\(0, 1fr\) auto 10ch 8ch calc\(24px \+ 16px/);
     expect(css).toMatch(/\[data-cell=action\] \{ display: flex; align-items: center; justify-content: flex-end/);
+  });
+  // @req FR:reactor/board-page/open.rows.widths.grow
+  it('gives the subject every pixel the pinned regions leave, with the chips as wide as their content', () => {
+    expect(css).toMatch(/\.rx-chips \{ display: contents; \}/);
+    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) auto /);
+    expect(css).not.toMatch(/clamp\(64px, 14cqw, 140px\)/);
+  });
+  // @req FR:reactor/board-page/look.chevron.place
+  it('indents the rows of a group one step right of the group chevron', () => {
+    expect(css).toMatch(/\.rx-rows \{ margin-inline-start: calc\(var\(--gen-space-l\) \+ var\(--gen-space-xxs\)\); \}/);
   });
   // @req FR:reactor/board-page/details.groups
   it('lists the milestone, the size, and the update age as sub-rows of the details', async () => {
@@ -603,7 +612,7 @@ describe('keys', () => {
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
-    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) calc\(clamp\(64px, 14cqw, 140px\) \+ 18ch \+ 2 \* var\(--gen-space-xs\)\) calc\(24px \+ 16px \+ var\(--gen-space-xs\)\);/);
+    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) auto 10ch 8ch calc\(24px \+ 16px \+ var\(--gen-space-xs\)\);/);
     expect(css).toMatch(/rotate\(90deg\)/);
     expect(css).toMatch(/\.rx-tile\[data-zero\] \{ color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px/);

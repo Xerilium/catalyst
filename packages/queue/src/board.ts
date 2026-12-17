@@ -1,7 +1,7 @@
 /**
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
-import { isNeedsMe, type Action, type GroupId, type PrAction, type PrReport, type QueueFacts, type RowDetail, type RowType, type SavedActions } from './schema';
+import { isNeedsMe, type Action, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowDetail, type RowType, type SavedActions } from './schema';
 import { approvedByMe, firstIndex, isAutopilot, collectionOf, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
@@ -48,15 +48,22 @@ const inFocusMilestone = (pr: QueueFacts, ctx: RuleCtx): boolean => ctx.policy.f
  * @req FR:reactor/queue/mine.others.keep
  * @req FR:reactor/queue/mine.excluded
  */
-export function inScope(pr: QueueFacts, ctx: RuleCtx): boolean {
+export const inScope = (pr: QueueFacts, ctx: RuleCtx): boolean => !scopeDrop(pr, ctx);
+
+/**
+ * Why the policy drops a PR from the owner's concern, or undefined when it keeps the PR.
+ * @req FR:reactor/queue/hidden.why
+ */
+export function scopeDrop(pr: QueueFacts, ctx: RuleCtx): Exclude<HiddenWhy, 'others'> | undefined {
   const p = ctx.policy;
   const user = ctx.user;
-  if (prExcluded(pr, p)) return false;
+  if (prExcluded(pr, p)) return 'excluded';
   const mine = same(pr.author, user);
   const inMilestone = inFocusMilestone(pr, ctx);
-  if (!mine && (pr.draft || (approvedByMe(pr, user) && !inMilestone))) return false;
-  if (inList(p.focus, pr.repo) && !mine && !pr.reviews.some((r) => same(r.author, user)) && !ctx.reports?.has(pr.url.toLowerCase()) && !inMilestone) return false;
-  return true;
+  if (!mine && pr.draft) return 'draft';
+  if (!mine && approvedByMe(pr, user) && !inMilestone) return 'approved';
+  if (inList(p.focus, pr.repo) && !mine && !pr.reviews.some((r) => same(r.author, user)) && !ctx.reports?.has(pr.url.toLowerCase()) && !inMilestone) return 'focus';
+  return undefined;
 }
 
 /** Board group numbers a report may use in place of a group name. */

@@ -182,7 +182,8 @@ export const EN = {
   ownOnlyLink: 'open Settings',
   refresh: 'Refresh',
   details: 'Details',
-  pendingLive: 'Pending live review:',
+  pendingLive: 'Awaiting live validation, no Needs live test label:',
+  pendingLiveTip: 'Your PRs whose description has a live validation checklist. They are not in Needs live test because they lack the Needs: Live test label.',
   none: 'none',
   noRepoName: 'No milestone',
   filtered: 'Filtered',
@@ -204,6 +205,13 @@ export const EN = {
   prOne: '{{n}} PR',
   prMany: '{{n}} PRs',
   stalled: '{{prs}} stalled with no agent.',
+  stalledTip: 'PRs with a failing check, a merge conflict, or a thread that waits for a reply, and no agent on them. Select to list them.',
+  hiddenTip: 'PRs read from GitHub that no group shows. Select to see why.',
+  whyDraft: 'Draft by someone else',
+  whyApproved: 'Someone else\'s PR you approved',
+  whyFocus: 'Focus repo, not yours and not reviewed by you',
+  whyExcluded: 'Excluded by PR in the policy',
+  whyOthers: 'Not asked of you',
   hidden: '{{prs}} not shown.',
   unread: '{{prs}} could not be read.',
   run: 'Run',
@@ -416,6 +424,8 @@ export const limitText = (iso: string) => { const d = new Date(iso); return t('l
 export const prs = (n: number) => t(n === 1 ? 'prOne' : 'prMany', { n });
 export const stalledText = (n: number) => t('stalled', { prs: prs(n) });
 export const hiddenText = (n: number) => t('hidden', { prs: prs(n) });
+/** The reason a PR is hidden, in words. @req FR:reactor/board-page/open.footer.hidden.why */
+export const whyText = (why: string) => ({ draft: S.whyDraft, approved: S.whyApproved, focus: S.whyFocus, excluded: S.whyExcluded, others: S.whyOthers } as Record<string, string>)[why] ?? why;
 export const unreadText = (n: number) => t('unread', { prs: prs(n) });
 
 /**

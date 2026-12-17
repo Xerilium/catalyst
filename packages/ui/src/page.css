@@ -118,6 +118,12 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-foot a { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 .rx-foot a:hover { color: var(--gen-color-brand-50); }
 .rx-sum { display: grid; gap: var(--gen-space-xs); }
+/* A count line that opens its PRs. @req FR:reactor/board-page/open.footer.stalled.list @req FR:reactor/board-page/open.footer.hidden.why */
+.rx-fl { all: unset; cursor: pointer; border-bottom: 1px dotted currentColor; }
+.rx-fl:hover { color: var(--gen-color-brand-50); }
+.rx-fl:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; border-radius: var(--gen-radius-s); }
+.rx-cl { display: block; margin-top: var(--gen-space-xs); line-height: 1.6; }
+.rx-cw { display: block; margin-bottom: var(--gen-space-xs); }
 .rx-note { padding: var(--gen-space-l); color: var(--gen-color-text-secondary); }
 .rx-own { margin: var(--gen-space-s) auto 0; max-width: 60ch; text-align: center; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 .rx-own .fui-Link { font-size: inherit; }
@@ -278,17 +284,19 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-row:hover::before, .rx-row:hover + .rx-row::before, .rx-row[data-active]::before, .rx-row[data-active] + .rx-row::before { border-color: transparent; }
 .rx-row[data-draft] .rx-rl [data-cell=subject] { color: var(--gen-color-text-secondary); }
 .rx-tag { font-size: var(--gen-type-caption1-size); line-height: 18px; padding: 0 6px; border-radius: var(--gen-radius-s); background: var(--rx-sel); color: var(--gen-color-brand-50); }
+/* The rows of a group sit one step right of the group chevron, so the row chevron lines up under the group title. @req FR:reactor/board-page/look.chevron.place */
+.rx-rows { margin-inline-start: calc(var(--gen-space-l) + var(--gen-space-xxs)); }
 /* The row: fixed regions across every row, so chips and actions line up on the right edge. @req FR:reactor/board-page/open.rows.layout */
-.rx-rl { grid-template-columns: 24px 24px 3.6rem 20px minmax(0, 9ch) minmax(0, 1fr) calc(clamp(64px, 14cqw, 140px) + 18ch + 2 * var(--gen-space-xs)) calc(24px + 16px + var(--gen-space-xs)); align-items: center; column-gap: var(--gen-space-s); padding: 3px 8px 3px 2px; }
+.rx-rl { grid-template-columns: 24px 24px 3.6rem 20px minmax(0, 9ch) minmax(0, 1fr) auto 10ch 8ch calc(24px + 16px + var(--gen-space-xs)); align-items: center; column-gap: var(--gen-space-s); padding: 3px 8px 3px 2px; }
 .rx-rl [data-cell=type] { display: grid; place-items: center; color: var(--gen-color-text-secondary); }
 .rx-rl [data-cell=type] .rx-fi svg { width: 16px; height: 16px; }
 .rx-rl [data-cell=repo] { display: grid; place-items: center; }
 .rx-rl [data-cell=action] { display: flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-xs); }
-.rx-chips { display: flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-xs); min-width: 0; }
-/* The right region: milestone, lines, and actions have fixed widths that align down every row. @req FR:reactor/board-page/open.rows.pinned */
-.rx-rl [data-cell=extras] { overflow: hidden; flex: 1 1 0; min-width: 0; }
-.rx-rl [data-cell=milestone] { flex: none; width: 10ch; display: flex; justify-content: flex-end; }
-.rx-rl [data-cell=lines] { flex: none; width: 8ch; text-align: end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
+.rx-chips { display: contents; }
+/* The right region: milestone, lines, and actions have fixed widths that align down every row; the other chips take only their own width, so the subject gets the rest. @req FR:reactor/board-page/open.rows.pinned @req FR:reactor/board-page/open.rows.widths.grow */
+.rx-rl [data-cell=extras] { min-width: 0; justify-self: end; }
+.rx-rl [data-cell=milestone] { display: flex; justify-content: flex-end; }
+.rx-rl [data-cell=lines] { text-align: end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
 .rx-act.fui-Button { width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--gen-color-text-secondary); }
 .rx-act.fui-Button:hover, .rx-act.fui-Button[data-on], .rx-act.fui-Button[aria-expanded=true] { color: var(--gen-color-text-primary); background: var(--rx-press); }
 .rx-ex [data-cell=agent] { font-size: var(--gen-type-caption1-size); }
@@ -318,7 +326,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
   .rx-rl > [data-cell=action] { grid-column: 6; grid-row: 1; }
   .rx-rl > [data-cell=repo], .rx-rl > [data-cell=number], .rx-rl > [data-cell=type] { grid-row: 1; }
   .rx-rl > [data-cell=feature] { grid-column: 3 / 5; grid-row: 2; }
-  .rx-rl > .rx-chips { grid-column: 5 / -1; grid-row: 2; justify-content: flex-start; }
+  .rx-rl > .rx-chips { display: flex; align-items: center; gap: var(--gen-space-xs); grid-column: 5 / -1; grid-row: 2; justify-content: flex-start; }
   .rx-rl > .rx-chips > [data-cell=extras] { flex: 0 1 auto; }
   .rx-rl > .rx-chips > [data-cell=milestone], .rx-rl > .rx-chips > [data-cell=lines] { width: auto; }
     .rx-cm { padding-inline-start: var(--gen-space-l); }
