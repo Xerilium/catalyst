@@ -2,17 +2,17 @@
 name: Create Release
 
 on:
-  # @req FR:devops-release/release.rehearsal
+  # @req FR:devops-release/release.preview
   workflow_call:
     inputs:
       version:
         type: string
         required: false
-      dry_run:
+      pack_only:
         type: boolean
         required: false
         default: false
-      rehearsal:
+      dry_run:
         type: boolean
         required: false
         default: false
@@ -23,12 +23,12 @@ on:
         description: 'Release version (e.g., 0.1.0). If empty, uses current version from package.json'
         required: false
         type: string
-      dry_run:
+      pack_only:
         description: 'Run only the pack gate (no skills e2e): no tag, release, publish, or version bump'
         required: false
         type: boolean
         default: false
-      rehearsal:
+      dry_run:
         description: 'Run every stage before publish with git push --dry-run: no tag, release, version commit, or publish'
         required: false
         type: boolean
@@ -133,19 +133,19 @@ jobs:
       # A rerun after the tag exists validates the tag, matching what build used
       ref: ${{ needs.plan.outputs.exists == 'true' && format('v{0}', needs.plan.outputs.tag) || github.sha }}
       artifact: release-dist
-      full: ${{ !inputs.dry_run && !inputs.rehearsal }}
+      full: ${{ !inputs.pack_only && !inputs.dry_run }}
     secrets: inherit
 
   # A dry run skips this job, so nothing after it runs either.
-  # @req FR:devops-release/release.dry-run
-  # A rehearsal runs it with `git push --dry-run` and no GitHub release.
-  # @req FR:devops-release/release.rehearsal
+  # @req FR:devops-release/release.pack-only
+  # A dry run runs it with `git push --dry-run` and no GitHub release.
+  # @req FR:devops-release/release.preview
   create-release:
     needs: [plan, validate]
-    if: ${{ !inputs.dry_run }}
+    if: ${{ !inputs.pack_only }}
     runs-on: [self-hosted, linux, x64, xe]
     env:
-      PUSH_FLAGS: ${{ inputs.rehearsal && '--dry-run' || '' }}
+      PUSH_FLAGS: ${{ inputs.dry_run && '--dry-run' || '' }}
     permissions:
       contents: write
     steps:
@@ -165,9 +165,9 @@ jobs:
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
       # The detached checkout can be behind main; even a dry-run push to main is then rejected.
-      # @req FR:devops-release/release.rehearsal.sync
-      - name: Rebase onto main (rehearsal)
-        if: ${{ inputs.rehearsal }}
+      # @req FR:devops-release/release.preview.sync
+      - name: Rebase onto main (dry run)
+        if: ${{ inputs.dry_run }}
         run: |
           git fetch origin main
           git rebase origin/main
@@ -182,7 +182,7 @@ jobs:
           git add package*.json
           git diff --cached --quiet || git commit -m "Release v${{ needs.plan.outputs.tag }}"
           git push ${PUSH_FLAGS} origin HEAD:main
-      # The runner workspace persists, so an earlier rehearsal can leave this tag behind locally.
+      # The runner workspace persists, so an earlier dry run can leave this tag behind locally.
       # Force it onto the commit just made; the remote check in plan stays the only "exists" test.
       # @req FR:devops-release/tag.stale-local
       - name: Create tag
@@ -192,23 +192,23 @@ jobs:
         if: needs.plan.outputs.exists != 'true'
         run: git push ${PUSH_FLAGS} origin v${{ needs.plan.outputs.tag }}
       # A dry-run push publishes nothing, so drop the local tag too.
-      # @req FR:devops-release/release.rehearsal.clean
-      - name: Remove rehearsal tag
-        if: ${{ always() && inputs.rehearsal }}
+      # @req FR:devops-release/release.preview.clean
+      - name: Remove dry run tag
+        if: ${{ always() && inputs.dry_run }}
         run: git tag -d v${{ needs.plan.outputs.tag }} || true
       # The runner has no GitHub CLI, so release calls go through the REST API (curl).
-      # A rehearsal runs the same script in read-only check mode: it fails on a
+      # A dry run runs the same script in read-only check mode: it fails on a
       # missing tool or an unreachable release API, and never creates a release.
-      # @req FR:devops-release/release.rehearsal.tooling
-      - name: Check release tooling (rehearsal)
-        if: ${{ inputs.rehearsal }}
+      # @req FR:devops-release/release.preview.tooling
+      - name: Check release tooling (dry run)
+        if: ${{ inputs.dry_run }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash .github/scripts/github-release.sh check v${{ needs.plan.outputs.tag }}
       # @req FR:devops-release/tag.rerun
       # @req FR:devops-release/tag.release-api
       - name: Create release
-        if: ${{ !inputs.rehearsal }}
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash .github/scripts/github-release.sh publish v${{ needs.plan.outputs.tag }} "Release v${{ needs.plan.outputs.tag }}" "Automated release for version ${{ needs.plan.outputs.release }}."
@@ -242,7 +242,7 @@ jobs:
   # @req FR:devops-release/artifact.publish
   publish:
     needs: [plan, build, create-release]
-    if: ${{ !inputs.rehearsal }}
+    if: ${{ !inputs.dry_run }}
     permissions:
       contents: read
       id-token: write # npm trusted publishing (OIDC)
@@ -256,7 +256,7 @@ jobs:
   # @req FR:devops-release/npm.smoke
   smoke:
     needs: [plan, publish]
-    if: ${{ !inputs.rehearsal }}
+    if: ${{ !inputs.dry_run }}
     permissions:
       contents: read
     uses: ./.github/workflows/validate-release.yml
@@ -271,7 +271,7 @@ jobs:
   # @req FR:devops-release/release.order.post
   marketplace:
     needs: [plan, publish]
-    if: ${{ !inputs.rehearsal }}
+    if: ${{ !inputs.dry_run }}
     runs-on: [self-hosted, linux, x64, xe]
     permissions:
       contents: read

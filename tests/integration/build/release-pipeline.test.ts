@@ -152,10 +152,10 @@ describe("release gate ordering", () => {
   });
 
   /** @req FR:e2e-gate/gate.local-build */
-  it("skips tag, release, and publish on a dry run", () => {
+  it("skips tag, release, and publish on a pack-only run", () => {
     const creator = release.jobs?.[CREATE_JOB] as Job & { if?: string };
     expect(creator).toBeDefined();
-    expect(creator.if).toMatch(/dry_run/);
+    expect(creator.if).toMatch(/pack_only/);
     expect(needsOf(jobsUsing(release, PUBLISH_PATH)[0][1])).toContain(CREATE_JOB);
   });
 
@@ -166,45 +166,45 @@ describe("release gate ordering", () => {
   });
 });
 
-describe("release rehearsal", () => {
+describe("release dry run", () => {
   const release = load("release.yml");
   const text = fs.readFileSync(path.join(WORKFLOWS, "release.yml"), "utf8");
 
-  /** @req FR:devops-release/release.rehearsal */
-  it("runs create-release in a rehearsal with dry-run pushes and no real release", () => {
-    expect(text).toMatch(/rehearsal:/);
+  /** @req FR:devops-release/release.preview */
+  it("runs create-release in a dry run with dry-run pushes and no real release", () => {
+    expect(text).toMatch(/dry_run:/);
     expect(text).toMatch(/workflow_call:/);
     const creator = release.jobs?.[CREATE_JOB] as Job & { if?: string };
-    expect(creator.if).not.toMatch(/rehearsal/);
+    expect(creator.if).not.toMatch(/dry_run/);
     const runs = (creator.steps ?? []).map((s) => s.run ?? "").join("\n");
     expect(runs).toMatch(/git push \$\{PUSH_FLAGS\} origin HEAD:main/);
     expect(runs).toMatch(/git push \$\{PUSH_FLAGS\} origin v/);
-    expect(JSON.stringify((creator as Job & { env?: unknown }).env)).toMatch(/rehearsal.*--dry-run/);
+    expect(JSON.stringify((creator as Job & { env?: unknown }).env)).toMatch(/dry_run.*--dry-run/);
   });
 
-  /** @req FR:devops-release/release.rehearsal.sync */
-  it("rebases a rehearsal onto main before any push, and leaves a real release on its validated commit", () => {
+  /** @req FR:devops-release/release.preview.sync */
+  it("rebases a dry run onto main before any push, and leaves a real release on its validated commit", () => {
     const creator = release.jobs?.[CREATE_JOB] as Job;
     const steps = creator.steps ?? [];
     const sync = steps.findIndex((s) => /git rebase origin\/main/.test(s.run ?? ""));
     const firstPush = steps.findIndex((s) => /git push/.test(s.run ?? ""));
     expect(sync).toBeGreaterThan(-1);
     expect(sync).toBeLessThan(firstPush);
-    expect((steps[sync] as Step & { if?: string }).if).toMatch(/inputs\.rehearsal/);
+    expect((steps[sync] as Step & { if?: string }).if).toMatch(/inputs\.dry_run/);
   });
 
-  /** @req FR:devops-release/release.rehearsal */
-  it("skips publish, smoke, and marketplace in a rehearsal", () => {
+  /** @req FR:devops-release/release.preview */
+  it("skips publish, smoke, and marketplace in a dry run", () => {
     for (const [name, job] of Object.entries(release.jobs ?? {})) {
       if (["publish", "smoke", "marketplace"].includes(name)) {
-        expect((job as Job & { if?: string }).if).toMatch(/rehearsal/);
+        expect((job as Job & { if?: string }).if).toMatch(/dry_run/);
       }
     }
   });
 
-  /** @req FR:devops-release/release.rehearsal-gate */
-  it("rehearses on pushes to main that touch the release path", () => {
-    const gate = load("rehearse-release.yml") as Workflow & { on?: Record<string, { branches?: string[]; paths?: string[] }> };
+  /** @req FR:devops-release/release.preview-gate */
+  it("dry-runs on pushes to main that touch the release path", () => {
+    const gate = load("dry-run-release.yml") as Workflow & { on?: Record<string, { branches?: string[]; paths?: string[] }> };
     const push = gate.on?.push;
     expect(push?.branches).toContain("main");
     expect(push?.paths).toEqual(
@@ -212,7 +212,7 @@ describe("release rehearsal", () => {
     );
     const call = Object.values(gate.jobs ?? {})[0];
     expect(call.uses).toBe("./.github/workflows/release.yml");
-    expect((call as Job & { with?: Record<string, unknown> }).with?.rehearsal).toBe(true);
+    expect((call as Job & { with?: Record<string, unknown> }).with?.dry_run).toBe(true);
   });
 });
 
@@ -335,10 +335,10 @@ describe("validated artifact", () => {
     expect(releaseText).toMatch(/TAG_VERSION/);
   });
 
-  /** @req FR:devops-release/release.dry-run */
-  it("stops after validation on a dry run", () => {
+  /** @req FR:devops-release/release.pack-only */
+  it("stops after validation on a pack-only run", () => {
     const creator = release.jobs?.[CREATE_JOB] as Job & { if?: string };
-    expect(creator.if).toMatch(/dry_run/);
+    expect(creator.if).toMatch(/pack_only/);
   });
 
   /** @req FR:devops-release/release.secrets */
@@ -355,7 +355,7 @@ describe("validated artifact", () => {
   it("always runs the pack gate and negative control, and passes all auth to the skills step", () => {
     const validate = jobsUsing(release, VALIDATE_PATH)[0][1] as Job & { with?: Record<string, unknown>; secrets?: unknown };
     expect(validate.secrets).toBe("inherit");
-    expect(String(validate.with?.full)).toMatch(/dry_run/);
+    expect(String(validate.with?.full)).toMatch(/pack_only/);
     for (const name of ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "E2E_GH_TOKEN"]) {
       expect(validateText).toContain(name);
     }
@@ -528,17 +528,17 @@ describe("validated artifact", () => {
     expect(check).not.toMatch(/api (POST|PATCH|PUT|DELETE)/);
   });
 
-  /** @req FR:devops-release/release.rehearsal.tooling */
-  it("makes a rehearsal check the release tooling without creating a release", () => {
+  /** @req FR:devops-release/release.preview.tooling */
+  it("makes a dry run check the release tooling without creating a release", () => {
     const steps = release.jobs?.[CREATE_JOB]?.steps ?? [];
     const check = steps.find((s) => /github-release\.sh check/.test(s.run ?? ""));
-    expect(String(check?.if)).toMatch(/inputs\.rehearsal/);
-    expect(String(check?.if)).not.toMatch(/!inputs\.rehearsal/);
+    expect(String(check?.if)).toMatch(/inputs\.dry_run/);
+    expect(String(check?.if)).not.toMatch(/!inputs\.dry_run/);
     const create = steps.find((s) => /github-release\.sh publish/.test(s.run ?? ""));
-    expect(String(create?.if)).toMatch(/!inputs\.rehearsal/);
+    expect(String(create?.if)).toMatch(/!inputs\.dry_run/);
   });
 
-  /** @req FR:devops-release/release.rehearsal.tooling */
+  /** @req FR:devops-release/release.preview.tooling */
   it("fails the check when a needed tool is missing or the API is unreachable", () => {
     const stub = fs.mkdtempSync(path.join(os.tmpdir(), "relchk-"));
     const run = (extraPath: string, curlBody: string) => {
@@ -569,14 +569,14 @@ describe("validated artifact", () => {
   });
 
   /** @req FR:devops-release/tag.stale-local */
-  /** @req FR:devops-release/release.rehearsal.clean */
-  it("survives a stale local tag and drops the rehearsal tag", () => {
+  /** @req FR:devops-release/release.preview.clean */
+  it("survives a stale local tag and drops the dry run tag", () => {
     const steps = release.jobs?.[CREATE_JOB]?.steps ?? [];
     const create = steps.find((s) => s.name === "Create tag");
     expect(create?.run).toMatch(/git tag -f v/);
-    const cleanup = steps.find((s) => s.name === "Remove rehearsal tag");
+    const cleanup = steps.find((s) => s.name === "Remove dry run tag");
     expect(cleanup?.run).toMatch(/git tag -d v/);
-    expect(String(cleanup?.if)).toMatch(/always\(\)[\s\S]*inputs\.rehearsal/);
+    expect(String(cleanup?.if)).toMatch(/always\(\)[\s\S]*inputs\.dry_run/);
     // the exists guard stays remote-only: a local-only tag must not send the build to a tag that is not published
     expect(releaseText).toMatch(/git ls-remote --exit-code --tags origin/);
   });
@@ -626,10 +626,11 @@ describe("validated artifact", () => {
   });
 
   /** @req FR:devops-release/release.input */
-  it("takes an optional version and a dry-run flag", () => {
+  it("takes an optional version, a dry-run flag, and a pack-only flag", () => {
     const inputs = (release.on as { workflow_dispatch: { inputs: Record<string, unknown> } }).workflow_dispatch.inputs;
     expect(inputs).toHaveProperty("version");
     expect(inputs).toHaveProperty("dry_run");
+    expect(inputs).toHaveProperty("pack_only");
   });
 
   /** @req FR:devops-release/release.@workflow */
@@ -649,7 +650,7 @@ describe("release node setup", () => {
   const release = load("release.yml");
 
   /** @req FR:devops-release/release.version */
-  /** @req FR:devops-release/release.rehearsal-gate */
+  /** @req FR:devops-release/release.preview-gate */
   it("sets up node before any step that runs node", () => {
     for (const [name, job] of Object.entries(release.jobs ?? {})) {
       const steps = job.steps ?? [];
@@ -673,12 +674,12 @@ describe("npm provenance runner", () => {
 
   /**
    * npm trusted publishing attaches provenance, which sigstore rejects from a
-   * self-hosted runner. A rehearsal skips publish, so this check is how the
+   * self-hosted runner. A dry run skips publish, so this check is how the
    * mistake is caught before a real release. It reads workflow files only and
    * never writes to the registry.
    *
    * @req FR:devops-release/npm.hosted-runner
-   * @req FR:devops-release/npm.hosted-runner.rehearsal
+   * @req FR:devops-release/npm.hosted-runner.preview
    */
   it("runs every OIDC publish job on a GitHub-hosted runner", () => {
     const oidcJobs = Object.entries(publish.jobs ?? {}).filter(

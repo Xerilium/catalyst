@@ -73,7 +73,7 @@ Developer needs to interact with Catalyst from the terminal so that playbooks ca
   - Behavior is identical to `catalyst run <playbook-id> --dry-run`
   - A playbook that declares its own `dry-run` input receives the flag as that input instead
   - **FR:cli.dynamic.dry-run.alias** (P3): CLI MUST accept `--what-if` as a deprecated alias of `--dry-run`
-    > - @req FR:cli-engine/run.dry-run.alias
+    > - @req FR:run.dry-run.alias
 
 - **FR:cli.preview-flag** (P2): CLI commands that preview work without making changes MUST name the flag `--dry-run`
   - Source files, specs, and workflows MUST NOT introduce another preview flag name, except the deprecated `--what-if` alias
@@ -117,16 +117,6 @@ Developer needs to execute playbooks by ID from the command line so that workflo
   - Uses `PlaybookProvider.loadPlaybook()` for discovery
   - Uses `Engine.run()` for execution
 
-- **FR:run.output** (P2): Output: playbook execution progress and return values
-  - Show playbook name and status on start
-  - Stream step output as playbook executes
-  - Show final status (success/failure) on completion
-  - Display return outputs to stdout:
-    - Primitives (string, number, boolean): print value directly
-    - Objects/arrays: print as pretty-printed JSON (default) or compact JSON with `--json` flag
-    - No outputs: show success message via logger
-  - `--json` flag outputs compact JSON (single line, pipeable to `jq`)
-
 - ~~**FR:run.what-if**~~: [deprecated: FR:run.dry-run]
   - ~~**FR:run.what-if.summary**~~: [deprecated: FR:run.dry-run.summary]
   - ~~**FR:run.what-if.escaped**~~: [deprecated: FR:run.dry-run.escaped]
@@ -143,6 +133,16 @@ Developer needs to execute playbooks by ID from the command line so that workflo
   - **FR:run.dry-run.input-value** (P3): Output MUST display each input with its bound value (provided or default) and type
   - **FR:run.dry-run.input-unbound** (P3): Output MUST display an unbound input with only its type
   - **FR:run.dry-run.input-secret** (P3): Output MUST mask the value of an input whose name is secret-like (for example `github-token`, `apiKey`)
+
+- **FR:run.output** (P2): Output: playbook execution progress and return values
+  - Show playbook name and status on start
+  - Stream step output as playbook executes
+  - Show final status (success/failure) on completion
+  - Display return outputs to stdout:
+    - Primitives (string, number, boolean): print value directly
+    - Objects/arrays: print as pretty-printed JSON (default) or compact JSON with `--json` flag
+    - No outputs: show success message via logger
+  - `--json` flag outputs compact JSON (single line, pipeable to `jq`)
 
 ### FR:traceability: Traceability Command
 

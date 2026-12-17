@@ -3,7 +3,7 @@
 # GitHub CLI on the self-hosted runner. Auth is GH_TOKEN (or GITHUB_TOKEN).
 #
 #   check   TAG       Read-only: needed tools exist and the release API answers.
-#                     Rehearsals run this in place of publish.
+#                     Dry runs run this in place of publish.
 #   publish TAG TITLE NOTES
 #                     Idempotent: reuse an existing release (publishing it if it
 #                     is still a draft), else create a draft and publish it.
@@ -11,7 +11,7 @@
 #   tag-sha TAG       Print the object SHA the tag ref points at.
 #
 # @req FR:devops-release/tag.release-api
-# @req FR:devops-release/release.rehearsal.tooling
+# @req FR:devops-release/release.preview.tooling
 # @req FR:devops-release/tag.rerun
 set -euo pipefail
 

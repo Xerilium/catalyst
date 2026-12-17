@@ -22,6 +22,8 @@ export interface RunOptions extends CLIOptions {
   /** Key-value inputs for the playbook */
   input?: string[];
   /** Preview playbook steps without executing */
+  dryRun?: boolean;
+  /** Deprecated alias of `dryRun`; prints a warning */
   whatIf?: boolean;
 }
 
