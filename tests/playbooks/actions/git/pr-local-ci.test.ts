@@ -97,7 +97,8 @@ describe('GitHubPRLocalCIAction', () => {
   // @req FR:playbook-actions-git/github-pr-local-ci.needed
   it.each([
     ['source is remote', { checkSource: 'remote' as const }],
-    ['checks passed', { checksPassed: true }],
+    ['a pass comment exists', { checksPassed: true, checks: [{ name: 'Local CI', state: 'pass' as const }] }],
+    ['remote-local with workflows awaited', { checkSource: 'remote-local' as const, checks: [] }],
     ['a real check is reported', { checks: [{ name: 'build', state: 'pending' as const }] }],
   ])('does nothing when %s', async (_n, over) => {
     setup();
@@ -173,7 +174,36 @@ describe('GitHubPRLocalCIAction', () => {
   // @req FR:playbook-actions-git/github-pr-local-ci.skipped
   // @req FR:playbook-actions-git/github-pr-local-ci.skipped.expression
   // @req FR:playbook-actions-git/github-pr-local-ci.run.own-workflow
-  it('skips and reports matrix and service jobs, uses and expression steps, and the own workflow', async () => {
+  it('skips and reports uses and expression steps and the own workflow, and still posts the pass', async () => {
+    setup({
+      workflows: {
+        'ci.yml': `
+on: pull_request
+jobs:
+  main:
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo \${{ github.sha }}
+      - run: echo ok
+`,
+        'catalyst-pr.yml': 'name: Catalyst PR\non: pull_request\njobs:\n  x:\n    steps:\n      - run: echo own\n',
+        'deploy.yml': 'on:\n  push:\n    branches: [release]\njobs:\n  x:\n    steps:\n      - run: echo deploy\n',
+      },
+    });
+    const r = await run();
+    expect(bashed()).toEqual(['echo ok']);
+    const skipped = (r.value as { skipped: string[] }).skipped.join('\n');
+    expect(skipped).toMatch(/not a run step/);
+    expect(skipped).toMatch(/GitHub expression/);
+    expect(skipped).toMatch(/catalyst-pr\.yml/);
+    expect(skipped).not.toMatch(/deploy/);
+    // @req FR:playbook-actions-git/github-pr-local-ci.pass-comment
+    expect(comments()).toHaveLength(1);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-local-ci.skipped
+  // @req FR:playbook-actions-git/github-pr-local-ci.skipped.job
+  it('skips matrix, service, and conditional jobs, runs nothing, and posts no pass', async () => {
     setup({
       workflows: {
         'ci.yml': `
@@ -191,27 +221,26 @@ jobs:
         image: postgres
     steps:
       - run: echo db
+  deploy:
+    if: github.event_name == 'push'
+    steps:
+      - run: echo deploy
   main:
     steps:
-      - uses: actions/checkout@v4
-      - run: echo \${{ github.sha }}
       - run: echo ok
 `,
-        'catalyst-pr.yml': 'name: Catalyst PR\non: pull_request\njobs:\n  x:\n    steps:\n      - run: echo own\n',
-        'deploy.yml': 'on:\n  push:\n    branches: [release]\njobs:\n  x:\n    steps:\n      - run: echo deploy\n',
       },
     });
     const r = await run();
-    expect(bashed()).toEqual(['echo ok']);
-    const skipped = (r.value as { skipped: string[] }).skipped.join('\n');
-    expect(skipped).toMatch(/matrix/);
-    expect(skipped).toMatch(/services/);
-    expect(skipped).toMatch(/not a run step/);
-    expect(skipped).toMatch(/GitHub expression/);
-    expect(skipped).toMatch(/catalyst-pr\.yml/);
-    expect(skipped).not.toMatch(/deploy/);
-    // @req FR:playbook-actions-git/github-pr-local-ci.pass-comment
-    expect(comments()).toHaveLength(1);
+    expect(bashed()).toEqual([]);
+    expect(comments()).toEqual([]);
+    expect(r.value).toMatchObject({ ran: false });
+    const v = r.value as { reason: string; skipped: string[] };
+    expect(v.reason).toMatch(/job matrix.*job db.*job deploy/);
+    const skipped = v.skipped.join('\n');
+    expect(skipped).toMatch(/matrix: uses a matrix/);
+    expect(skipped).toMatch(/db: uses services/);
+    expect(skipped).toMatch(/deploy: has a condition/);
   });
 
   // @req FR:playbook-actions-git/github-pr-local-ci.skipped.none

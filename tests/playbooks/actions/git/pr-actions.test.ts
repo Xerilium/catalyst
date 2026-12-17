@@ -889,6 +889,14 @@ describe('mergeRefusal', () => {
     expect(code({ checkSource: 'local', checks: [{ name: 'Local CI', state: 'pass' }], checksPassed: true })).toBeUndefined();
   });
 
+  // @req FR:playbook-actions-git/github-pr-merge.gates.checks.local
+  it('says what comment to post in remote-local mode when CI reported nothing, and lets real checks decide otherwise', () => {
+    const fallback = { checkSource: 'remote-local' as const, checks: [{ name: 'Local CI', state: 'pending' as const }], checksPassed: false };
+    expect(mergeRefusal(snap(fallback))?.message).toMatch(/^No local CI pass for head abc1234/);
+    const running = { checkSource: 'remote-local' as const, checks: [{ name: 'build', state: 'pending' as const }], checksPassed: false };
+    expect(mergeRefusal(snap(running))?.message).toBe("Some checks haven't passed: build (running).");
+  });
+
   // @req FR:playbook-actions-git/github-pr-merge.head-sha
   it('refuses when the head is not the one the caller expects', () => {
     expect(code({}, 'def5678')).toBe('PullRequestHeadChanged');
@@ -1078,6 +1086,7 @@ describe('local CI mode', () => {
   // @req FR:playbook-actions-git/github-pr-get.local-ci.no-fail
   // @req FR:playbook-actions-git/github-pr-get.local-ci.output
   // @req FR:config-settings/$config-merge
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.fallback
   it('holds the PR until a local CI pass comment exists when CI reports nothing', async () => {
     github({ view: quiet, config: null });
     const snap = await read();
@@ -1089,6 +1098,7 @@ describe('local CI mode', () => {
   });
 
   // @req FR:playbook-actions-git/github-pr-get.remote-local
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.no-override
   it('lets real GitHub checks decide, and never lets a local pass comment override them', async () => {
     const comment = { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z')] };
     github({ view: rollup, config: null, headAt: '2026-11-26T06:51:51Z', said: comment });

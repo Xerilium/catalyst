@@ -57,17 +57,22 @@ function envOf(value: unknown, where: string, skipped: string[]): Record<string,
 // @req FR:playbook-actions-git/github-pr-local-ci.run
 // @req FR:playbook-actions-git/github-pr-local-ci.skipped
 // @req FR:playbook-actions-git/github-pr-local-ci.skipped.expression
+// @req FR:playbook-actions-git/github-pr-local-ci.skipped.job
 // @req FR:playbook-actions-git/github-pr-local-ci.run.own-workflow
 // @req FR:playbook-actions-git/github-pr-local-ci.run.step
-export function planSteps(dir: string, snap: Pick<PRSnapshot, 'headRef' | 'baseRef' | 'changedFiles'>): { steps: Step[]; skipped: string[] } {
+export function planSteps(
+  dir: string,
+  snap: Pick<PRSnapshot, 'headRef' | 'baseRef' | 'changedFiles'>,
+): { steps: Step[]; skipped: string[]; skippedJobs: string[] } {
   const steps: Step[] = [];
   const skipped: string[] = [];
+  const skippedJobs: string[] = [];
   const folder = path.join(dir, '.github', 'workflows');
   let files: string[] = [];
   try {
     files = fs.readdirSync(folder).filter((f) => /\.ya?ml$/i.test(f)).sort();
   } catch {
-    return { steps, skipped };
+    return { steps, skipped, skippedJobs };
   }
   for (const file of files) {
     let flow: Obj;
@@ -90,12 +95,10 @@ export function planSteps(dir: string, snap: Pick<PRSnapshot, 'headRef' | 'baseR
     for (const [id, raw] of Object.entries(obj(flow.jobs))) {
       const job = obj(raw);
       const where = `${file} job ${id}`;
-      if (job.services) {
-        skipped.push(`${where}: uses services`);
-        continue;
-      }
-      if (obj(job.strategy).matrix) {
-        skipped.push(`${where}: uses a matrix`);
+      const why = job.services ? 'uses services' : obj(job.strategy).matrix ? 'uses a matrix' : job.if !== undefined ? 'has a condition' : '';
+      if (why) {
+        skipped.push(`${where}: ${why}`);
+        skippedJobs.push(where);
         continue;
       }
       const jobEnv = envOf(job.env, where, skipped);
@@ -132,7 +135,7 @@ export function planSteps(dir: string, snap: Pick<PRSnapshot, 'headRef' | 'baseR
       });
     }
   }
-  return { steps, skipped };
+  return { steps, skipped, skippedJobs };
 }
 
 /** The end of a failed step's output, from the error `execFileSync` threw */
@@ -147,7 +150,7 @@ function tailOf(error: unknown): string {
 // @req FR:playbook-actions-git/github-pr-local-ci.author-only
 // @req FR:playbook-actions-git/github-pr-local-ci.same-repo
 export function localCiBlock(snap: PRSnapshot): string | undefined {
-  if (snap.checkSource === 'remote' || snap.checksPassed || !snap.checks.every((c) => c.name === LOCAL_CI_CHECK)) {
+  if (snap.checkSource === 'remote' || !snap.checks.some((c) => c.name === LOCAL_CI_CHECK && c.state !== 'pass')) {
     return 'The PR does not need a local CI pass comment.';
   }
   if (!snap.authoredByViewer) {
@@ -216,9 +219,13 @@ export class GitHubPRLocalCIAction extends GitHubActionBase<GitHubPRLocalCIConfi
       this.git(['worktree', 'add', '--detach', dir, snap.headSha]);
       added = true;
 
-      const { steps, skipped } = planSteps(dir, snap);
+      const { steps, skipped, skippedJobs } = planSteps(dir, snap);
       if (!steps.length) {
         return { ran: false, reason: 'No CI steps to run locally.', skipped };
+      }
+      // A skipped job could hold the tests, so a pass without it proves too little
+      if (skippedJobs.length) {
+        return { ran: false, reason: `These jobs can't run locally: ${skippedJobs.join(', ')}. Run CI and post the comment yourself.`, skipped };
       }
       for (const step of steps) {
         try {

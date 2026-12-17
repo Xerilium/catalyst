@@ -545,6 +545,8 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // Local mode: the comment stands in for every GitHub check. Hybrid: it counts only when CI reports
   // nothing, meaning no check ran and no workflow is expected
   // @req FR:playbook-actions-git/github-pr-get.remote-local
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.fallback
+  // @req FR:playbook-actions-git/github-pr-get.remote-local.no-override
   const useLocal = local || (settings.checks === 'remote-local' && !states.length && !skippedChecks.length && !awaitingChecks);
   // @req FR:playbook-actions-git/github-pr-get.local-ci
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
