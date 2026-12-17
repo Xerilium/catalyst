@@ -63,6 +63,7 @@ Create or update feature specifications.
      - `spec.actor` — ✗ `System MUST declare the label key` · ✓ `Route MUST declare the label key`
      - `spec.opener` — ✗ `A feature needs typed rows back. Covers settle, bound, and abandon.` · ✓ `Developer needs to run a set of queries as one operation so that the page stays within the service's limits.`
      - `spec.refs` — ✗ `Component MUST chart it (@req FR:chart.type-routing.hierarchy)` · ✓ `Component MUST chart it` with `> - @req FR:chart.type-routing.hierarchy` nested below
+     - `spec.req-position` — ✗ `@req` blockquote after a nested detail bullet, or indented off the FR's content indent · ✓ `  > - @req ...` as the first lines under the FR bullet (`--fix` moves it)
      - `spec.slots` — ✗ `FR:chart.input: Chart MUST receive rows` · ✓ `FR:chart.input: Rows (@req FR:$row) — one per data point`
      - `spec.description` — ✗ missing, or over 120 characters · ✓ one-line fragment of at most 120 characters
      - `spec.instructions` — ✗ a leftover `> [INSTRUCTIONS]` block from the template · ✓ block deleted once the section is written

@@ -387,3 +387,64 @@ describe('spec.output-last', () => {
     expect(run('spec.output-last', spec(two))).toEqual([]);
   });
 });
+
+describe('spec.req-position', () => {
+  const FR = '- **FR:x.a** (P2): Command MUST do a';
+  const fix = (content: string) => {
+    const f = getRule('spec.req-position')?.fix;
+    if (!f) throw new Error('spec.req-position has no fix');
+    return f({ path: '.xe/features/x/spec.md', content });
+  };
+  const body = (s: string) => spec(scenario(s));
+
+  // @req FR:cli-check/spec.req-position
+  it('passes blockquotes directly under their requirement at its content indent, at any depth', () => {
+    const ok = [FR, '  > - @req FR:a/b', '  > - @req FR:a/c', '  - **FR:x.a.n** (P3): Command MUST nest', '    > - @req FR:a/d'].join('\n');
+    expect(run('spec.req-position', body(ok))).toEqual([]);
+  });
+
+  // @req FR:cli-check/spec.req-position
+  it('flags a blockquote that follows a nested detail bullet, at its own line', () => {
+    const bad = [FR, '  - Form: a detail', '  > - @req FR:a/b'].join('\n');
+    const f = run('spec.req-position', body(bad));
+    expect(f).toHaveLength(1);
+    expect(f[0].text).toBe('> - @req FR:a/b');
+    expect(f[0].line).toBe(body(bad).split('\n').findIndex((l) => l.includes('@req')) + 1);
+  });
+
+  // @req FR:cli-check/spec.req-position
+  it('flags a blockquote that follows a nested requirement at the parent indent', () => {
+    const bad = [FR, '  - **FR:x.a.n** (P3): Command MUST nest', '  > - @req FR:a/b'].join('\n');
+    expect(run('spec.req-position', body(bad))).toHaveLength(1);
+  });
+
+  // @req FR:cli-check/spec.req-position
+  it('flags a blockquote indented off the content indent, in either direction', () => {
+    expect(run('spec.req-position', body([FR, '> - @req FR:a/b'].join('\n')))).toHaveLength(1);
+    expect(run('spec.req-position', body([FR, '    > - @req FR:a/b'].join('\n')))).toHaveLength(1);
+  });
+
+  // @req FR:cli-check/spec.req-position
+  it('ignores deprecated requirements, fenced lines, and quotes outside any requirement', () => {
+    const dep = '- ~~**FR:x.old**~~: [deprecated: FR:x.a] Old\n  - detail\n  > - @req FR:a/b';
+    expect(run('spec.req-position', body(dep))).toEqual([]);
+    expect(run('spec.req-position', body('```\n' + [FR, '  - d', '  > - @req FR:a/b'].join('\n') + '\n```'))).toEqual([]);
+    expect(run('spec.req-position', spec(scenario(FR) + '\n\n### Other\n\n> - @req FR:a/b'))).toEqual([]);
+  });
+
+  // @req FR:cli-check/spec.req-position.fix
+  it('moves blockquotes directly under their requirement at the content indent, keeping order', () => {
+    const bad = [FR, '  - Form: a detail', '  > - @req FR:a/b', '> - @req FR:a/c', '- **FR:x.b** (P3): Command MUST b'].join('\n');
+    const fixed = fix(body(bad));
+    expect(fixed).toBe(body([FR, '  > - @req FR:a/b', '  > - @req FR:a/c', '  - Form: a detail', '- **FR:x.b** (P3): Command MUST b'].join('\n')));
+    expect(run('spec.req-position', fixed)).toEqual([]);
+  });
+
+  // @req FR:cli-check/spec.req-position.fix
+  it('leaves wrapped requirement text above the moved blockquote and a clean spec unchanged', () => {
+    const wrapped = [FR, '  continues here', '  - d', '  > - @req FR:a/b'].join('\n');
+    expect(fix(body(wrapped))).toBe(body([FR, '  continues here', '  > - @req FR:a/b', '  - d'].join('\n')));
+    const ok = body([FR, '  > - @req FR:a/b', '  - d'].join('\n'));
+    expect(fix(ok)).toBe(ok);
+  });
+});
