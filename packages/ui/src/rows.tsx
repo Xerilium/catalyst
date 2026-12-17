@@ -9,7 +9,7 @@ import { codeParts, compactCount, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
 import { Emo, RepoIcon, TypeIcon, splitEmoji } from './icons';
 import { S, actionHint, actionName, actionText, actionWord, etaText, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
-import { plainTitle, useGuide } from './guide';
+import { useGuide } from './guide';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
 export type Open = (url: string, options?: OpenOptions) => void;
@@ -351,7 +351,8 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
  */
 function GroupInfo({ id }: { id: GroupId | ParentId }) {
   const guide = useGuide();
-  const label = t('gAbout', { group: plainTitle(id) });
+  // The name does not repeat the title: the icon sits in the header of its group, and a search by title finds only the toggle.
+  const label = S.gAbout;
   return guide
     ? <InfoBalloon text={groupDesc(id)} label={label} more={{ label: S.gGuideMore, onClick: () => guide(id) }} />
     : <InfoLabel info={groupDesc(id)} label={label} />;

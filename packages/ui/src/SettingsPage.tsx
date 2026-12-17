@@ -19,6 +19,7 @@ import { detectPlatform } from './platform';
 import { S, prs, t } from './strings';
 import { readTheme, saveTheme, type Theme } from './theme';
 import './settings.css';
+import { GroupsGuideProvider, useGuide } from './guide';
 import './about.css';
 
 type Show = 'all' | 'included' | 'excluded';
@@ -51,7 +52,12 @@ type SettingsHost = QueueHost & { setTheme?: (mode: Theme) => void };
  * @req FR:reactor/board-page/settings.layout.keep
  * @req FR:reactor/board-page/settings.order
  */
-export function SettingsView({ host, driver, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-run card says why it does not run. */ driver?: Driver; onDone: () => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
+/** Settings, with the groups guide its Groups balloon opens. @req FR:reactor/board-page/settings.layout.guide */
+export function SettingsView(props: Parameters<typeof Settings>[0]) {
+  return <GroupsGuideProvider><Settings {...props} /></GroupsGuideProvider>;
+}
+
+function Settings({ host, driver, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-run card says why it does not run. */ driver?: Driver; onDone: () => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
   const [view, setView] = useState<PolicyView | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);
@@ -167,7 +173,7 @@ export function SettingsView({ host, driver, onDone, search = '', layout = 'laye
               <>
                 <Label>{S.sBoard}</Label>
                 <div className="rx-card">
-                  <div className="rx-srow"><span className="rx-grow"><InfoLabel info={S.sLayoutHint}>{S.sLayout}</InfoLabel></span><LayoutPicker layout={layout} onPick={onLayout} /></div>
+                  <div className="rx-srow"><span className="rx-grow"><GuideLabel /></span><LayoutPicker layout={layout} onPick={onLayout} /></div>
                 </div>
               </>
             )}
@@ -529,4 +535,14 @@ function AddField({ host, have, onAdd, onClose, compact, duplicate = S.sAdded, l
       </ul>
     </div>
   );
+}
+
+/**
+ * The Groups label: its balloon says what Layered and Flat do, and links to the groups guide.
+ * @req FR:reactor/board-page/settings.layout
+ * @req FR:reactor/board-page/settings.layout.guide
+ */
+function GuideLabel() {
+  const guide = useGuide();
+  return <InfoLabel info={S.sLayoutHint} {...(guide ? { more: { label: S.gGuideOpen, onClick: () => guide() } } : {})}>{S.sLayout}</InfoLabel>;
 }

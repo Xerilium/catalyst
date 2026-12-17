@@ -25,6 +25,7 @@ import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, 
 // @req FR:reactor/board-page/look.values.none
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
+import { GroupsGuideProvider } from './guide';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
 
@@ -126,7 +127,8 @@ function EmptyNote({ first, onRefresh, onSettings }: { first: boolean; onRefresh
 export function QueuePage(props: { host: QueueHost; now?: () => number }) {
   return (
     <Region native={!!(props.host as { setTheme?: unknown }).setTheme}>
-      <ErrorBoundary><Board {...props} /></ErrorBoundary>
+      {/* One groups guide for the board and Settings. @req FR:reactor/board-page/guide */}
+      <ErrorBoundary><GroupsGuideProvider><Board {...props} /></GroupsGuideProvider></ErrorBoundary>
     </Region>
   );
 }

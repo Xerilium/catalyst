@@ -591,6 +591,26 @@ describe('appearance', () => {
     await user.click(within(group).getByRole('button', { name: 'Flat' }));
     expect(onLayout).toHaveBeenCalledWith('flat');
   });
+  /**
+   * @req FR:reactor/board-page/settings.layout.guide
+   * @req FR:reactor/board-page/guide
+   * @req FR:reactor/board-page/guide.keys
+   */
+  it('links the Groups balloon to the groups guide, which lists every group and closes on Esc', async () => {
+    const user = userEvent.setup();
+    render(<SettingsView host={rig().h} onDone={done} layout="layered" onLayout={() => undefined} />);
+    await screen.findByRole('group', { name: 'Groups' });
+    const info = within(screen.getByText('Groups').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i });
+    await user.hover(info);
+    const balloon = await screen.findByRole('dialog', { name: 'Information' });
+    expect(balloon).toHaveTextContent('Layered: sub-groups sit under their parent.');
+    await user.click(within(balloon).getByRole('button', { name: 'What are the groups?' }));
+    const guide = await screen.findByRole('dialog', { name: 'PR groups' });
+    expect(within(guide).getByText('Pending merge')).toBeInTheDocument();
+    expect(within(guide).getByText("You approved another person's PR; you wait for its author to merge it.")).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PR groups' })).toBeNull());
+  });
   /** @req FR:reactor/board-page/settings.appearance */
   it('picks System, Light, or Dark in a segmented control, keeps the icon of the selected one, keeps it in the window storage, and tells the shell', async () => {
     const user = userEvent.setup();

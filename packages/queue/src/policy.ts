@@ -140,6 +140,7 @@ export function knownRepos(emoji: string, owners: string[]): string[] {
  * @req FR:reactor/queue/policy.first-repos
  * @req FR:reactor/queue/policy.names
  * @req FR:reactor/queue/policy.repos
+ * @req FR:reactor/queue/policy.focus.ignore
  */
 export function policyFromConfig(): PrPolicy {
   const d = DEFAULT_POLICY;

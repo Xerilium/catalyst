@@ -285,3 +285,16 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-apl dt { color: var(--gen-color-text-secondary); }
 .rx-apl dd { margin: 0; }
 .rx-apsw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; border: 1px solid var(--gen-color-surface-stroke); }
+/* An info balloon with a link: short words, then the link on its own line. @req FR:reactor/board-page/open.groups.info */
+.rx-infop { max-width: 280px; padding: var(--gen-space-s) var(--gen-space-m); font-size: var(--gen-type-caption1-size); }
+.rx-infot { margin: 0 0 var(--gen-space-xs); color: var(--gen-color-text-primary); }
+.rx-infom { all: unset; cursor: pointer; color: var(--gen-color-brand-60, var(--gen-color-brand-50)); }
+.rx-infom:hover { text-decoration: underline; }
+.rx-infom:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; border-radius: 2px; }
+/* The groups guide: a doc-style list, each parent over its sub-groups, the opened group marked. @req FR:reactor/board-page/guide */
+.rx-guide .rx-gitem { padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); scroll-margin: var(--gen-space-l); }
+.rx-guide .rx-gitem[aria-current] { background: var(--gen-color-surface-2); box-shadow: inset 3px 0 0 var(--gen-color-brand-50); }
+.rx-guide .rx-gname { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-guide .rx-gitem[data-sub] .rx-gname { font-size: var(--gen-type-caption1-size); }
+.rx-guide .rx-gdesc { margin: var(--gen-space-xxs) 0 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
+.rx-guide .rx-gkids { margin-inline-start: var(--gen-space-l); border-inline-start: 1px solid var(--gen-color-surface-stroke); }
