@@ -54,7 +54,7 @@ function ProcSection({ kind, usage, meter }: { kind: 'sessions' | 'servers'; usa
       </div>
       <div className="rx-card rx-tbl">
         <table>
-          <thead><tr>{[S.procColApp, S.procColCommand, S.procColMem, S.procColCpu, S.procColBy].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+          <thead><tr>{[S.procColApp, S.procColCommand, S.procColMem, S.procColCpu, S.procColBy].map((h, i) => <th key={h} scope="col" className={i === 2 || i === 3 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
           <tbody>
             {!usage && <tr><td colSpan={5} className="rx-note">{S.useLoading}</td></tr>}
             {usage && !usage.ok && <tr><td colSpan={5} className="rx-note">{t('useUnreadable')}</td></tr>}
