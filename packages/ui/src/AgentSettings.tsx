@@ -2,7 +2,7 @@
  * The Settings cards that concern agents and Catalyst: the sweep manager, the commands of each repo that does not use Catalyst, and the Catalyst versions.
  */
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownload16Regular, Bot24Regular, Button, Checkbox, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Edit16Regular, Folder16Regular, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, Play16Regular, ProgressBar } from './genesis';
+import { ArrowDownload16Regular, Bot24Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Edit16Regular, Folder16Regular, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, Play16Regular, ProgressBar } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
 import type { CatalystPr, CatalystView, CommandSource, CommandSuggestion, CommandsView, ManagerView, QueueHost } from './host';
@@ -285,7 +285,7 @@ function InstallDialog({ repo, onGo, onCancel }: { repo: string; onGo: (platform
             </fieldset>
             {picked.length === 0 && <p className="rx-err" role="alert">{S.sInstallNeedOne}</p>}
             <div className="rx-instp">
-              <Checkbox checked={labels} onChange={(_, d) => setLabels(d.checked === true)} label={S.sInstallLabels} aria-describedby="rx-lblh" />
+              <label className="rx-instl"><input type="checkbox" checked={labels} aria-describedby="rx-lblh" onChange={(e) => setLabels(e.target.checked)} /> {S.sInstallLabels}</label>
               <p id="rx-lblh" className="rx-m rx-lblh">{S.sInstallLabelsHint}</p>
             </div>
           </DialogContent>
@@ -386,7 +386,7 @@ export function CatalystCard({ host, cat, loading, names = {}, icons = {}, group
                 ? <Link href={st.pr.url} onClick={(e) => { e.preventDefault(); host!.open(st.pr.url, { external: true }); }}>{S.sInstalledLink}</Link>
                 : <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>)}
             </div>
-            {asking === r.repo && <UpgradeDialog repo={r.name} version={base} onGo={() => void upgrade(r.repo)} onCancel={() => setAsking(null)} />}
+            {asking === r.repo && <UpgradeDialog repo={spaced(r.repo)} version={base} onGo={() => void upgrade(r.repo)} onCancel={() => setAsking(null)} />}
             {st?.state === 'busy' && <div className="rx-srow rx-catn" role="status" aria-live="polite"><span className="rx-m">{t('sUpgrading', { repo: r.name })}</span><ProgressBar /></div>}
             {st?.state === 'done' && <p className="rx-m rx-srow rx-catn" role="status">{t('sUpgraded', { repo: r.name })}</p>}
             {st?.state === 'error' && <div className="rx-merr"><MessageBar intent="error" role="alert"><MessageBarBody>{t('sUpgradeFailed', { repo: r.name, reason: st.message })}</MessageBarBody><MessageBarActions><Button size="small" onClick={() => setAsking(r.repo)}>{S.sUpgradeRetry}</Button></MessageBarActions></MessageBar></div>}

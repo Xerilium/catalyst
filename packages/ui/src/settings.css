@@ -208,7 +208,7 @@
 .rx-srow + .rx-catn::before { display: none; }
 .rx-catn .fui-ProgressBar { flex: 1 1 auto; }
 /* The label choice of the install dialog: the hint lines up with the checkbox text. */
-.rx-lblh { margin: 0; padding-inline-start: 32px; }
+.rx-lblh { margin: 0; padding-inline-start: 1.5rem; }
 .rx-lblf { margin: var(--gen-space-xs) 0 0; }
 
 /* Monitoring: the meters, the table of runs, and the governor log. @req FR:reactor/sweep-driver/monitor.page */
@@ -249,5 +249,5 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-val { flex: none; min-width: 3.2em; text-align: end; font-variant-numeric: tabular-nums; }
 .rx-fold { cursor: pointer; }
 .rx-fold .rx-chev2[aria-expanded=true] svg { transform: rotate(90deg); }
-/* The suggestions of a command field scroll, so a long list stays under its field. */
-.rx-cmdlb { max-height: min(320px, 50vh); overflow-y: auto; }
+/* The suggestions of a command field scroll, so a long list stays under its field; Fluent sets an inline max-height, so this rule must win over it. */
+.rx-cmdlb { max-height: min(320px, 50vh) !important; overflow-y: auto; }
