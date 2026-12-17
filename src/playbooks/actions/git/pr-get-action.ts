@@ -386,11 +386,12 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // only the workflow, so the head's runs say whether another workflow file took that name; if one
   // did, or the runs can't be read, no check is skipped
   // @req FR:pull-request-workflow/reconcile.own-checks
-  // GitHub checks always count; local mode only adds a fallback for when CI reports nothing
+  // In local mode no GitHub check counts, so none is read; hybrid reads them and falls back to the comment
   // @req FR:playbook-actions-git/github-pr-get.local-ci
   const local = settings.checks === 'local';
   let nameTaken = false;
   try {
+    if (local) {throw new Error("local");}
     const paths = gh(['api', `repos/${repository}/actions/runs?head_sha=${view.headRefOid}`, '--paginate', '--jq', `.workflow_runs[] | select(.name == "${OWN_WORKFLOW}") | .path`]);
     nameTaken = paths.split('\n').map((p) => p.trim().split('@')[0]).some((p) => p && p !== OWN_WORKFLOW_PATH);
   } catch {
@@ -400,7 +401,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   const skipped = new Set([...skipChecks, ...settings.skipChecks].map((n) => n.toLowerCase()));
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.report
   const skippedChecks: string[] = [];
-  for (const c of (view.statusCheckRollup ?? []).filter((x) => nameTaken || x.workflowName !== OWN_WORKFLOW)) {
+  for (const c of local ? [] : (view.statusCheckRollup ?? []).filter((x) => nameTaken || x.workflowName !== OWN_WORKFLOW)) {
     const result = String(c.conclusion || c.state || '').toUpperCase();
     const done = c.status ? c.status === 'COMPLETED' : !['PENDING', 'EXPECTED'].includes(result);
     const checkName = (c.name || c.context) as string;
@@ -523,7 +524,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
       throw err;
     }
   };
-  const awaitedWorkflows = (!states.length && !skippedChecks.length ? workflows() : []).filter((path) => {
+  const awaitedWorkflows = (!local && !states.length && !skippedChecks.length ? workflows() : []).filter((path) => {
     try {
       // @req FR:pull-request-workflow/reconcile.own-checks
       if (path === OWN_WORKFLOW_PATH) {return false;}
@@ -541,9 +542,10 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   });
   const awaitingChecks = awaitedWorkflows.length > 0;
 
-  // The local CI pass comment counts only when CI reports nothing: no check ran and no workflow is expected
-  // @req FR:playbook-actions-git/github-pr-get.local-ci.github-first
-  const useLocal = local && !states.length && !skippedChecks.length && !awaitingChecks;
+  // Local mode: the comment stands in for every GitHub check. Hybrid: it counts only when CI reports
+  // nothing, meaning no check ran and no workflow is expected
+  // @req FR:playbook-actions-git/github-pr-get.hybrid
+  const useLocal = local || (settings.checks === 'hybrid' && !states.length && !skippedChecks.length && !awaitingChecks);
   // @req FR:playbook-actions-git/github-pr-get.local-ci
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh.unread
