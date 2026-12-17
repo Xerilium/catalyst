@@ -153,7 +153,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - The top bar pane toggle opens and closes the pane, so the toolbar has no Close
   - **FR:pane.toolbar.history** (P1): Back and Forward MUST be disabled when the history has no entry that way
   - **FR:pane.toolbar.address** (P1): Toolbar MUST show the address read-only as breadcrumb chips separated by `/` with space on both sides: the GitHub icon, then the collection, the repo, and the PR, with the PR title chip filling the space up to the buttons and truncating with an ellipsis
-  - **FR:pane.toolbar.chip.look** (P2): Toolbar MUST draw each chip filled and subtle with no outline, and show focus with a ring
+  - **FR:pane.toolbar.chip.look** (P2): Toolbar MUST show each address part as plain text with no container, fill or outline, underline it on hover, and show focus with a ring
   - **FR:pane.toolbar.chip** (P2): Toolbar MUST show the collection chip with the collection's icon, the repo chip with the repo's icon and name, and the PR chip with `#n`, a divider, and the title; each truncated text MUST show its full text as a tooltip
   - **FR:pane.toolbar.chip.act** (P3): Collection and repo chips MUST filter the board to that collection or repo, and the PR chip MUST copy the link
   - **FR:pane.toolbar.chip.other** (P2): Toolbar MUST show a chip with the host name for a page that is no PR
