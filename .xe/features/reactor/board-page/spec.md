@@ -619,6 +619,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.values.none** (P1): Page MUST NOT declare a color or font family of its own; the shell sets the families through Genesis values; the About card is the one exception, with its own brand gradients in `about.css`
   - **FR:look.values.known** (P2): Page MUST use only `--gen-` names that Genesis declares
 - **FR:look.controls** (P1): Page MUST build its buttons, links, and banners from Fluent UI components
+  - **FR:look.controls.info** (P2): Every info icon MUST show its words on hover and on keyboard focus, and on a click or tap too, and `Esc` MUST close them; no info icon MAY need a click to show its words
 - **FR:look.words** (P2): Page MUST read every word from the active Genesis i18n catalog, with English as the base
 - **FR:look.icon** (P2): Page MUST draw every collection and repo icon in the navigation, flyout, rows, and Settings through one component, as the owner chose it: the emoji, else the Fluent icon of that name, else a plain circle, with an emoji drawn in color
 - **FR:look.palette** (P2): Page MUST map each board role to a Genesis `--gen-` value, in light and dark

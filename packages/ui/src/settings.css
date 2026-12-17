@@ -276,3 +276,8 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-fold .rx-chev2[aria-expanded=true] svg { transform: rotate(90deg); }
 /* The suggestions of a command field scroll, so a long list stays under its field; Fluent sets an inline max-height, so this rule must win over it. */
 .rx-cmdlb { max-height: min(320px, 50vh) !important; overflow-y: auto; }
+/* A label with an info icon: the words show on hover and on keyboard focus. @req FR:reactor/board-page/look.controls.info */
+.rx-infol { display: inline-flex; align-items: center; gap: var(--gen-space-xxs); }
+.rx-infob { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--gen-radius-s); color: var(--gen-color-text-secondary); cursor: help; }
+.rx-infob:hover { color: var(--gen-color-text-primary); background: var(--gen-color-surface-2); }
+.rx-infob:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }

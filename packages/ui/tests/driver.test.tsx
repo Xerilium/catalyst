@@ -266,6 +266,7 @@ describe('the Auto-run card', () => {
 
   /**
    * @req FR:reactor/sweep-driver/settings.card.status
+   * @req FR:reactor/board-page/look.controls.info
    * @req FR:reactor/sweep-driver/settings.card.setup
    */
   it('shows Not set up with Set up auto-run, sets it up inline with the checks, and says what Auto-run does in a tooltip', async () => {
@@ -273,8 +274,22 @@ describe('the Auto-run card', () => {
     const r = await open();
     const row = screen.getByText('Auto-run', { selector: '.rx-autol *, .rx-autol' }).closest('.rx-srow') as HTMLElement;
     expect(within(row).getByRole('status')).toHaveTextContent('Not set up');
-    await user.click(within(row).getByRole('button', { name: /information/i }));
+    // The words show on hover, with no click, and go when the pointer leaves. @req FR:reactor/board-page/look.controls.info
+    const info = within(row).getByRole('button', { name: /information/i });
+    await user.hover(info);
     expect(await screen.findByText(/Runs the queued AI actions \(Review, Sweep, and Update\) on your PRs/)).toBeTruthy();
+    await user.unhover(info);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    // Keyboard focus shows them too, and Esc closes them.
+    await user.keyboard('{Shift}');
+    info.focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/Runs the queued AI actions/);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+    info.blur();
+    // A click or tap shows them as well.
+    await user.click(info);
+    expect(await screen.findByText(/Runs the queued AI actions/)).toBeTruthy();
     await user.click(within(row).getByRole('button', { name: 'Set up auto-run' }));
     const setup = await screen.findByRole('group', { name: 'Set up auto-run' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -289,7 +304,8 @@ describe('the Auto-run card', () => {
     const user = userEvent.setup();
     await open();
     await limits(user);
-    expect(screen.queryByText('Retries after the first try. 0 means no retries.')).toBeNull();
+    // The words stay hidden until hover or focus; the tooltip keeps them in the page only for its description.
+    expect(screen.queryByRole('tooltip')).toBeNull();
     const row = screen.getByText('Max retries').closest('.rx-srow') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /information/i }));
     expect(await screen.findByText('Retries after the first try. 0 means no retries.')).toBeTruthy();

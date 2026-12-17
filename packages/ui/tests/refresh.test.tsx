@@ -183,7 +183,7 @@ describe('settings log', () => {
     expect(screen.getAllByText('Diagnostics and error history')).toHaveLength(1);
     expect(document.body).not.toHaveTextContent(/holds no token/);
     // The helper sits in the info icon, not as text. @req FR:reactor/board-page/settings.log
-    expect(screen.queryByText(/Reads, rate limits/)).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
     expect(within(screen.getByText('Diagnostics and error history').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i })).toBeInTheDocument();
     expect(screen.queryByText('Reactor log')).toBeNull();
     expect(screen.queryByText(/^Log$/)).toBeNull();

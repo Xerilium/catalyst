@@ -591,7 +591,7 @@ describe('appearance', () => {
     expect(group.parentElement!.className).toBe(theme.parentElement!.className);
     expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Layered', 'Flat']);
     expect(within(group).getByRole('button', { name: 'Layered' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByText(/Layered: sub-groups sit under/)).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
     await user.click(within(screen.getByText('Groups').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i }));
     expect(await screen.findByText('Layered: sub-groups sit under their parent. Flat: every group is on one level.')).toBeInTheDocument();
     await user.keyboard('{Escape}');
