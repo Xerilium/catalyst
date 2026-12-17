@@ -1,0 +1,14 @@
+/* The flyout: full height at the end edge of the board region, above a scrim over that region only. @req FR:reactor/board-page/look.flyout */
+.rx-flyl { position: absolute; inset: 0; z-index: 50; display: flex; justify-content: flex-end; pointer-events: none; }
+.rx-flyl[data-root=window] { position: fixed; }
+.rx-flys { position: absolute; inset: 0; pointer-events: auto; background: var(--gen-color-text-primary); opacity: .18; animation: rx-flyfade var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-flyp { position: relative; pointer-events: auto; display: flex; flex-direction: column; height: 100%; width: 400px; max-width: 100%; box-sizing: border-box; background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border-inline-start: 1px solid var(--gen-color-surface-stroke); box-shadow: var(--gen-elevation-shadow16); outline: none; animation: rx-flyin var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-flyp[data-width=lg] { width: 560px; }
+.rx-flyh { flex: none; display: flex; align-items: center; gap: var(--gen-space-s); padding: var(--gen-space-m) var(--gen-space-s) var(--gen-space-s) var(--gen-space-l); }
+.rx-flyt { flex: 1 1 auto; min-width: 0; margin: 0; font-family: var(--gen-type-subtitle2-family, var(--gen-type-family)); font-size: var(--gen-type-subtitle2-size, 16px); line-height: var(--gen-type-subtitle2-line-height, 22px); font-weight: var(--gen-type-weight-semibold); }
+.rx-flya { flex: none; display: inline-flex; align-items: center; gap: var(--gen-space-xs); margin-inline-start: auto; }
+.rx-flyx { flex: none; padding: 0 var(--gen-space-l) var(--gen-space-s); }
+.rx-flyb { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--gen-space-l) var(--gen-space-l); }
+@keyframes rx-flyin { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes rx-flyfade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rx-flyp, .rx-flys { animation: none; } }

@@ -434,6 +434,7 @@ export const EN = {
   gGuideOpen: 'What are the groups?',
   gGuideMore: 'Learn more',
   gGuideClose: 'Close',
+  flyoutClose: 'Close',
   gGuideIntro: 'Each PR is in the first group that fits it, from top to bottom.',
   sBoard: 'Board',
   sLayout: 'Groups',
