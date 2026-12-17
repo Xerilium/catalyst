@@ -402,6 +402,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `servers` (number) — Servers in its tree
   - `attempt` (number) — The try of the request: 1, then 2, up to `maxRetries + 1`
   - `error` (string, optional) — Why a failed run failed
+  - `exitCode` (number, optional) — The exit code of the agent process, when it exited (@req FR:registry.record)
 
 ## Architecture Constraints
 

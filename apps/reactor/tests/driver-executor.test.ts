@@ -142,7 +142,8 @@ describe('cli runner', () => {
     expect(h.pid).toBe(4242);
     child.stdout.emit('data', Buffer.from('{"type":"assistant"}\n{"type":"result","is_error":false}\n'));
     child.emit('close', 0);
-    expect(await h.done).toEqual({ ok: true });
+    // The exit code is kept for the run details. @req FR:reactor/sweep-driver/registry.record
+    expect(await h.done).toEqual({ ok: true, exitCode: 0 });
   });
   /**
    * @req FR:reactor/sweep-driver/verify.same
@@ -156,13 +157,13 @@ describe('cli runner', () => {
     expect(seen.slice(-2)).toEqual(['--max-turns', '1']);
     child.stdout.emit('data', Buffer.from('{"type":"result","is_error":false,"result":"OK"}\n'));
     child.emit('close', 0);
-    expect(await h.done).toEqual({ ok: true, text: 'OK' });
+    expect(await h.done).toEqual({ ok: true, exitCode: 0, text: 'OK' });
     const c2 = fakeChild();
     const r2 = cliRunner({ spawn: (() => { setTimeout(() => c2.emit('spawn'), 0); return c2; }) as never, platform: 'darwin' });
     const h2 = await r2.launch(spec());
     c2.stdout.emit('data', Buffer.from('{"type":"result","is_error":false,"result":"I did things"}\n'));
     c2.emit('close', 0);
-    expect(await h2.done).toEqual({ ok: true });
+    expect(await h2.done).toEqual({ ok: true, exitCode: 0 });
   });
   // @req FR:reactor/sweep-driver/run.backend.runfail
   it('reports a failed run as a result, retryable on a crash and not on an agent error', async () => {

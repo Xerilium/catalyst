@@ -314,7 +314,7 @@ export function createDriver(d: DriverDeps): Driver {
     for (const e of inflight.values()) if (e.request && !e.request.startsWith('comment:') && !open.has(e.request) && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); }
   };
 
-  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string) => {
+  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number) => {
     const comment = w.id.startsWith('comment:');
     const failed = status === 'failed' || status === 'timeout';
     // Only a try that ran counts; a stop by the owner or by shutdown does not. @req FR:reactor/sweep-driver/run.retry.count
@@ -325,7 +325,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (comment && status === 'cancelled' && e.why === 'cancel') halted.add(w.id);
     save();
     const final = gaveUp ? 'gaveup' : status;
-    d.registry.finish(e.runId, final, { ...(clip(error) ? { error: clip(error)! } : {}), ...(failed ? { attempt: n } : {}) });
+    d.registry.finish(e.runId, final, { ...(clip(error) ? { error: clip(error)! } : {}), ...(failed ? { attempt: n } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
     if (e.why !== 'shutdown') {
       // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
       if (!comment) { if (failed && !gaveUp) d.dispatcher.release(w.id); else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed'); }
@@ -356,15 +356,17 @@ export function createDriver(d: DriverDeps): Driver {
     const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, timeoutMs(d.values()));
     let status: Exclude<RunStatus, 'starting' | 'running'> = 'failed';
     let error: string | undefined;
+    let exitCode: number | undefined;
     try {
       let out: Outcome;
       try {
         out = await ex.run(w, { signal: e.ac.signal, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}) }); } });
       } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
       error = out.error;
+      exitCode = out.exitCode;
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
     } finally { stopTimer(); }
-    end(w, e, status, error);
+    end(w, e, status, error, exitCode);
   };
 
   const begin = (w: Work, ex: SweepExecutor): void => {

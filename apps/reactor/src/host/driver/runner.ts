@@ -7,7 +7,7 @@ import type { Work } from './executor';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
 export interface LaunchSpec { prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number }
-export interface RunResult { ok: boolean; cancelled?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string }
+export interface RunResult { ok: boolean; cancelled?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string; /** The exit code of the agent process, when it exited. @req FR:reactor/sweep-driver/registry.record */ exitCode?: number }
 export interface RunHandle {
   pid?: number;
   /** Settles when the run ends. It never rejects. */
@@ -126,10 +126,11 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       child.once('close', (code: number | null) => {
         exited = true;
         drop?.();
+        const exit = typeof code === 'number' ? { exitCode: code } : {};
         if (cancelled) settle({ ok: false, cancelled: true });
-        else if (code === 0 && isError !== true) settle({ ok: true, ...(spec.maxTurns && answer ? { text: answer.slice(0, 200) } : {}) });
+        else if (code === 0 && isError !== true) settle({ ok: true, ...exit, ...(spec.maxTurns && answer ? { text: answer.slice(0, 200) } : {}) });
         // The agent's own words say why a run failed, such as a missing sign-in. @req FR:reactor/sweep-driver/run.retry.reason
-        else settle({ ok: false, error: isError ? (why.trim() ? `The agent reported an error: ${why.trim()}` : 'The agent reported an error.') : `The agent stopped with code ${code ?? 'none'}.`, retryable: isError !== true });
+        else settle({ ok: false, error: isError ? (why.trim() ? `The agent reported an error: ${why.trim()}` : 'The agent reported an error.') : `The agent stopped with code ${code ?? 'none'}.`, retryable: isError !== true, ...exit });
       });
     }),
   };

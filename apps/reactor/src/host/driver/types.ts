@@ -165,6 +165,8 @@ export interface Run {
   request?: string;
   /** ISO 8601, set when the run ends. */
   endedAt?: string;
+  /** The exit code of the agent process, when the host knows it. @req FR:reactor/sweep-driver/registry.record */
+  exitCode?: number;
 }
 
 /** A run that ended without success. */

@@ -107,3 +107,18 @@ describe('registry', () => {
     expect(m.make().list()).toHaveLength(1);
   });
 });
+
+describe('exit code', () => {
+  /** @req FR:reactor/sweep-driver/registry.record */
+  it('keeps the exit code of a run that ended, and answers it to the page', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { createRegistry } = await import('../src/host/driver/registry');
+    const { publicRun } = await import('../src/host/driver/routes');
+    const reg = createRegistry({ file: join(mkdtempSync(join(tmpdir(), 'reactor-exit-')), 'runs.json') });
+    const r = reg.start({ key: 'o/r#1', kind: 'review', backend: 'cli' });
+    reg.finish(r.id, 'failed', { error: 'The agent stopped with code 2.', exitCode: 2 });
+    expect(publicRun(reg.get(r.id)!)).toMatchObject({ status: 'failed', exitCode: 2 });
+  });
+});

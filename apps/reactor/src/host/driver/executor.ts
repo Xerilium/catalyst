@@ -28,7 +28,7 @@ export interface RunContext {
   /** Reports the backend and the pid, once the run started. */
   spawned(info: { backend: string; pid?: number }): void;
 }
-export interface Outcome { status: 'done' | 'failed' | 'cancelled'; error?: string; retryable?: boolean }
+export interface Outcome { status: 'done' | 'failed' | 'cancelled'; error?: string; retryable?: boolean; /** The exit code of the agent process, when it exited. */ exitCode?: number }
 /** The end of an AI test: the outcome, the backend that ran it, and the answer. @req FR:reactor/sweep-driver/verify.same */
 export interface TestOutcome extends Outcome { backend?: string; text?: string }
 
@@ -116,8 +116,9 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         const res: RunResult = await h.done;
         ctx.signal.removeEventListener('abort', stop);
         if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled', backend: r.name };
-        if (!res.ok) return { status: 'failed', backend: r.name, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
-        return { status: 'done', backend: r.name, ...(res.text ? { text: res.text } : {}) };
+        const exit = res.exitCode !== undefined ? { exitCode: res.exitCode } : {};
+        if (!res.ok) return { status: 'failed', backend: r.name, ...exit, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
+        return { status: 'done', backend: r.name, ...exit, ...(res.text ? { text: res.text } : {}) };
       }
       return { status: 'failed', error: last, retryable: false };
     } finally {
@@ -128,9 +129,9 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     name: 'ui',
     canRun: () => true,
     async run(w, ctx) {
-      const { status, error, retryable } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
+      const { status, error, retryable, exitCode } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
       if (status === 'done') await finish(w);
-      return { status, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}) };
+      return { status, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),

@@ -21,7 +21,7 @@ const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowe
 export const publicRun = (r: Run): Run => ({
   id: r.id, key: r.key, kind: r.kind, backend: r.backend, startedAt: r.startedAt, status: r.status, servers: r.servers, attempt: r.attempt,
   ...(r.pid !== undefined ? { pid: r.pid } : {}), ...(r.cpu !== undefined ? { cpu: r.cpu } : {}), ...(r.memMB !== undefined ? { memMB: r.memMB } : {}),
-  ...(r.request ? { request: r.request } : {}), ...(r.endedAt ? { endedAt: r.endedAt } : {}), ...(r.error ? { error: r.error } : {}),
+  ...(r.request ? { request: r.request } : {}), ...(r.endedAt ? { endedAt: r.endedAt } : {}), ...(r.error ? { error: r.error } : {}), ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}),
 });
 
 /**
