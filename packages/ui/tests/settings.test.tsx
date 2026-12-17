@@ -612,6 +612,7 @@ describe('appearance', () => {
     expect(within(guide).getByText("You approved another person's PR; you wait for its author to merge it.")).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PR groups' })).toBeNull());
+    expect(done).not.toHaveBeenCalled();
   });
   /** @req FR:reactor/board-page/settings.appearance */
   it('picks System, Light, or Dark in a segmented control, keeps the icon of the selected one, keeps it in the window storage, and tells the shell', async () => {

@@ -653,7 +653,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:guide** (P2): Page MUST offer a groups guide in a flyout (`FR:look.flyout`) that lists every group in board order, each parent as a heading with its board icon over its sub-groups, and each group with its title and its one-line description
   - **FR:guide.source** (P2): Page MUST take each title and description from one string for each group id of the group tree, so the guide, the balloons, and the board cannot differ
   - **FR:guide.target** (P3): A guide opened from one group MUST scroll to that group and mark it
-  - **FR:guide.keys** (P2): The guide MUST open on a click or `Enter`, take the focus, close on `Esc` or its close button, and give the focus back
+  - **FR:guide.keys** (P2): The guide MUST open on a click or `Enter`, take the focus, close on `Esc` or its close button, and give the focus back; `Esc` in its search box MUST clear the text first, then close the guide
   - **FR:guide.find** (P3): The guide MUST filter its groups by title and description as the owner types in its search box, and say so when no group matches
   - **FR:guide.you** (P3): The guide MUST mark each group where the owner acts next with a `You act` tag in the brand color that the board uses for those counts
   - **FR:guide.count** (P3): The guide MUST show, for each group, the number of PRs the board shows in it now
@@ -668,7 +668,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
     - **FR:look.controls.info.layer** (P1): Every info balloon MUST show over all other content, on the top layer of the page, and no card, flyout, or scroll area MAY clip it
     - **FR:look.controls.info.more** (P2): A `Learn more` link in a balloon MUST follow the words on the same line, at the end of the sentence, and `Tab` from the icon MUST reach it
 - **FR:look.flyout** (P2): Every flyout MUST open full height from the end edge of the board region, beside the PR pane, over a scrim that dims that region only
-  - **FR:look.flyout.keys** (P2): A flyout MUST take the focus, keep `Tab` inside it, close on `Esc`, its Close button, or a click outside, and give the focus back
+  - **FR:look.flyout.keys** (P2): A flyout MUST take the focus, keep `Tab` inside it, close on `Esc` even before it has the focus, its Close button, or a click outside, and give the focus back unless the focus moved on
 - **FR:look.words** (P2): Page MUST read every word from the active Genesis i18n catalog, with English as the base
 - **FR:look.icon** (P2): Page MUST draw every collection and repo icon in the navigation, flyout, rows, and Settings through one component, as the owner chose it: the emoji, else the Fluent icon of that name, else a plain circle, with an emoji drawn in color
 - **FR:look.palette** (P2): Page MUST map each board role to a Genesis `--gen-` value, in light and dark

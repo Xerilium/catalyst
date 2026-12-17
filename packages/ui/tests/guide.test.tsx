@@ -93,6 +93,21 @@ describe('groups guide list', () => {
     await user.type(find, 'zzzz');
     expect(within(guide).getByRole('status')).toHaveTextContent('No group matches “zzzz”.');
   });
+  /** @req FR:reactor/board-page/guide.keys */
+  it('clears the search on the first Esc in its search box, then closes on the next', async () => {
+    const user = userEvent.setup();
+    wrap(<Opener />);
+    await user.click(screen.getByRole('button', { name: 'Groups' }));
+    const guide = await screen.findByRole('dialog', { name: 'PR groups' });
+    const find = within(guide).getByRole('searchbox', { name: 'Find a group' });
+    await waitFor(() => expect(find).toHaveFocus());
+    await user.type(find, 'zzzz');
+    await user.keyboard('{Escape}');
+    expect(find).toHaveValue('');
+    expect(screen.getByRole('dialog', { name: 'PR groups' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PR groups' })).toBeNull());
+  });
   /**
    * @req FR:reactor/board-page/guide.you
    * @req FR:reactor/board-page/guide.count

@@ -94,4 +94,26 @@ describe('flyout', () => {
     expect(page.mock.calls.filter(([e]) => (e as KeyboardEvent).key === 'Escape')).toHaveLength(0);
     window.removeEventListener('keydown', page);
   });
+
+  /** @req FR:reactor/board-page/look.flyout.keys */
+  it('closes on Esc before it takes the focus', async () => {
+    const user = userEvent.setup();
+    render(<Rig root />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    (document.activeElement as HTMLElement | null)?.blur();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  /** @req FR:reactor/board-page/look.flyout.keys */
+  it('gives the focus back on close only when nothing else took it', async () => {
+    const user = userEvent.setup();
+    render(<Rig root />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    const outside = screen.getByRole('button', { name: 'Outside' });
+    outside.focus();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(outside).toHaveFocus();
+  });
 });

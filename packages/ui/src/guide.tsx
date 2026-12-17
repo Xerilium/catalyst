@@ -96,7 +96,8 @@ function GroupsGuide({ at, counts, onClose }: { at: Id | null | undefined; count
     <Flyout open={open} onClose={onClose} title={S.gGuideTitle} className="rx-guide"
       toolbar={<>
         <p className="rx-gintro">{S.gGuideIntro}</p>
-        <label className="rx-gfind"><Search16Regular aria-hidden /><input type="search" value={q} placeholder={S.gGuideFind} aria-label={S.gGuideFind} onChange={(e) => setQ(e.target.value)} /></label>
+        <label className="rx-gfind"><Search16Regular aria-hidden /><input type="search" value={q} placeholder={S.gGuideFind} aria-label={S.gGuideFind} onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ(''); } }} /></label>
       </>}>
       {shown.map((l) => (
         <section key={l.id} className="rx-gpar" aria-label={groupTitle(l.id)}>

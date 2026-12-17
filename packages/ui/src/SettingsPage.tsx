@@ -96,7 +96,7 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
 
   // Esc closes Settings when no picker, menu, panel, or field took it. @req FR:reactor/board-page/settings.@view.done @req FR:reactor/board-page/settings.keys
   useEffect(() => {
-    const down = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role=menu]')) done.current(); };
+    const down = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role=menu], [aria-modal=true]')) done.current(); };
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
   }, []);

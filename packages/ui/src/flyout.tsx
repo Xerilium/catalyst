@@ -63,12 +63,21 @@ export function Flyout({ open, onClose, title, label, width = 'md', actions, too
       if (!t || panel.current?.contains(t) || t.closest?.('.rx-layer')) return;
       closeRef.current();
     };
+    // Esc closes the flyout also when the focus is not in it yet, such as when the control that opened it went away.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || panel.current?.contains(e.target as Node)) return;
+      e.preventDefault();
+      closeRef.current();
+    };
     document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
     return () => {
       cancelAnimationFrame(id);
       document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', esc);
       const to = back.current;
-      if (to?.isConnected) requestAnimationFrame(() => to.focus?.());
+      // Give the focus back only when no other control took it in the meantime.
+      if (to?.isConnected) requestAnimationFrame(() => { const now = document.activeElement; if (!now || now === document.body) to.focus?.(); });
     };
   }, [open]);
 
