@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
@@ -115,5 +117,25 @@ describe('flyout', () => {
     outside.focus();
     await new Promise((r) => setTimeout(r, 50));
     expect(outside).toHaveFocus();
+  });
+});
+
+describe('flyout layout contract', () => {
+  const css = readFileSync(join(__dirname, '../src/flyout.css'), 'utf8');
+  const rule = (sel: string) => css.split('\n').find((l) => l.startsWith(sel + ' {')) ?? '';
+  /**
+   * @req FR:reactor/app/pane.layer.region
+   * @req FR:reactor/board-page/look.flyout
+   */
+  it('ends the flyout region and the layer region where the pane strip starts, and fills only that region', () => {
+    for (const sel of ['.rx-flyroot', '.rx-layer']) {
+      expect(rule(sel)).toContain('position: absolute');
+      expect(rule(sel)).toContain('inset-inline-start: 0');
+      expect(rule(sel)).toContain('inset-inline-end: var(--rx-pane-w, 0px)');
+    }
+    expect(rule('.rx-layer')).toContain('overflow: clip');
+    expect(rule('.rx-flyl')).toMatch(/position: absolute; inset: 0;/);
+    expect(rule('.rx-flys')).toMatch(/position: absolute; inset: 0;/);
+    expect(rule('.rx-flyp')).toContain('max-width: 100%');
   });
 });
