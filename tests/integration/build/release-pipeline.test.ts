@@ -449,6 +449,28 @@ describe("validated artifact", () => {
   });
 
   /** @req FR:devops-release/tag.release-api */
+  it("looks up the latest release tag and its commit, with errors on stderr", () => {
+    const stub = fs.mkdtempSync(path.join(os.tmpdir(), "rellook-"));
+    const lookup = (args: string[], body: string) => {
+      fs.writeFileSync(path.join(stub, "curl"), `#!/bin/sh\ncat > /dev/null\nprintf '%s' '${body}'\n`, { mode: 0o755 });
+      try {
+        const out = execFileSync(BASH, [RELEASE_SCRIPT, ...args], {
+          env: { PATH: `${stub}:/usr/bin:/bin:${path.dirname(process.execPath)}`, GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r" },
+          stdio: "pipe",
+        });
+        return { status: 0, out: String(out), err: "" };
+      } catch (e) {
+        const x = e as { status: number | null; stdout?: Buffer; stderr?: Buffer };
+        return { status: x.status, out: String(x.stdout ?? ""), err: String(x.stderr ?? "") };
+      }
+    };
+    expect(lookup(["latest-tag"], '{"tag_name":"v1.2"}200')).toEqual({ status: 0, out: "v1.2", err: "" });
+    expect(lookup(["tag-sha", "v1.2"], '{"object":{"sha":"abc123"}}200')).toEqual({ status: 0, out: "abc123", err: "" });
+    // a failed lookup prints nothing to stdout, so TAG=$(...) gets no junk, and the error reaches the log
+    expect(lookup(["tag-sha", "nope"], "{}404")).toEqual({ status: 1, out: "", err: expect.stringMatching(/::error::tag nope not found/) });
+  });
+
+  /** @req FR:devops-release/tag.release-api */
   it("creates the release through the REST API without the gh CLI", () => {
     const script = fs.readFileSync(RELEASE_SCRIPT, "utf8");
     expect(script).toMatch(/curl/);
@@ -495,8 +517,9 @@ describe("validated artifact", () => {
         });
         return { status: 0, out: String(out) };
       } catch (e) {
-        const err = e as { status: number | null; stdout?: Buffer };
-        return { status: err.status, out: String(err.stdout ?? "") };
+        // errors go to stderr, so a caller's $(...) capture does not swallow them
+        const err = e as { status: number | null; stdout?: Buffer; stderr?: Buffer };
+        return { status: err.status, out: String(err.stderr ?? "") };
       }
     };
     const nodeDir = path.dirname(process.execPath);
