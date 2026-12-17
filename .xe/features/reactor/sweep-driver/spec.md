@@ -33,7 +33,8 @@ Project Maintainer needs one switch for "Run pending AI actions automatically" s
     > - @req FR:reactor/queue-feed/fresh.config.user
 - **FR:switch.off** (P1): Host MUST only record requests while the switch is off
 - **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner, or by the driver itself), or `held` (by the governor, or while another host runs the driver)
-  - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, `driver`, or `unknown` for a pause an older build saved with no reason) and what holds (`load`, `lock`, or `stop` while the host quits)
+  - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, `driver`, or `unknown` for a pause an older build saved with no reason) and what holds (`load`, `check`, `lock`, or `stop` while the host quits)
+  - **FR:switch.state.check** (P1): Host MUST hold new runs with the hold `check` and the reasons of the failed required checks while the switch is on and a required check of `FR:preflight.check` fails, from a check it keeps fresh at start, every 60 seconds, and on each `GET /api/driver/preflight`
   - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
   - **FR:switch.state.pause** (P1): Host MUST start no new run while paused
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
@@ -126,15 +127,18 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - **FR:governor.tree.server** (P3): Host MUST count a process in the tree as a server when its command matches `queue.agent.serverPattern`
 - **FR:governor.near** (P1): Host MUST call a metric near when its use reaches `queue.driver.nearPercent` percent of its current limit, and over when it passes the limit, at each sample, so a changed limit moves the near mark
 - **FR:governor.top** (P1): Host MUST find the top 3 consumers of memory and of CPU on the machine from the one process list read of `FR:governor.tree`, while any metric is near or over
-  - **FR:governor.top.group** (P1): Host MUST group the processes by app: Claude Code sessions, Docker, dev servers, the macOS app bundle, else a known program name such as Node.js, PostgreSQL, or Google Chrome, else the program file name
+  - **FR:governor.top.group** (P1): Host MUST group the processes by app family: Claude (Claude Code sessions and the Claude app), Docker, dev servers, the macOS app bundle, else a known program name such as Node.js, PostgreSQL, or Google Chrome, else the program file name
+    - **FR:governor.top.group.case** (P1): Host MUST merge the names of a group without regard to case, so `claude` and `Claude` make one group, and name it with the friendliest casing: the known name, else a name with capitals, else the first seen
   - **FR:governor.top.figures** (P1): Host MUST give each group its memory, its CPU as a share of the machine, its process count, and how many of its processes Reactor started: the tree of a run or of the host
   - **FR:governor.top.private** (P1): Host MUST show only the app name and a short program stem, never the arguments of a command, so no token or path leaves the host
-  - **FR:governor.top.idle** (P2): Host MUST NOT read the process list for the top consumers while every metric is under its near mark
+  - **FR:governor.top.idle** (P2): Host MUST NOT read the process list for the top consumers while every metric is under its near mark, except to answer `GET /api/driver/usage`
+  - **FR:governor.top.@http** (P1): `GET /api/driver/usage` answers the usage now (`FR:$usage`), read on request
   - **FR:governor.top.fail** (P2): Host MUST say `Can't read the process list.` when the read fails, and keep the driver going
   - **FR:governor.top.windows** (P3): Host MUST rank by memory only on Windows, and say so
 - **FR:governor.census** (P2): Host MUST count the dev servers and the Claude Code sessions on the machine, split into those Reactor started and the others
   - **FR:governor.census.server** (P2): Host MUST count a process as a dev server when its command matches `queue.agent.serverPattern`, or when a Node.js, Python, Ruby, Java, .NET, PHP, Bun, or Deno process listens on a TCP port, from one `lsof` (macOS, Linux) or `netstat` (Windows) read at most every 15 seconds
   - **FR:governor.census.degrade** (P3): Host MUST count by the pattern alone when the port read fails
+  - **FR:governor.census.list** (P1): Host MUST list each session and server it counts with its pid, app, command stem with the arguments left out, memory, CPU, whether Reactor started it, and the PR of its run
   - **FR:governor.census.limit** (P2): Host MUST NOT count the servers and sessions that Reactor did not start against the limits
 - **FR:governor.cause** (P1): Host MUST answer `causes` in the view while any metric is near or over: each such metric, the most pressing first, with its use and limit, `near` or `over`, the top consumers, and one text such as `Memory 87%: Google Chrome 3.1 GB, Claude Code sessions 2.4 GB, Docker 1.9 GB.`, and `cause`, the first of them
   - **FR:governor.cause.held** (P1): Host MUST name the top consumers in the reason while the governor holds for CPU or memory, such as `Memory 88% is over 85%: Google Chrome 3.1 GB, Docker 1.9 GB.`
@@ -173,7 +177,7 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
   - **FR:gauge.popover.switch** (P1): Popover MUST hold the switch and the run state
   - **FR:gauge.popover.list** (P1): Popover MUST list each active session and server with its PR, kind, short id, age, CPU, memory, and status
   - **FR:gauge.popover.stop** (P1): Popover MUST offer Stop on each run and Pause all
-  - **FR:gauge.popover.usage** (P1): Popover MUST show What's using it (`FR:usage`) after the meters while a metric is near or over
+  - **FR:gauge.popover.usage** (P1): Popover MUST show one line for each metric near or over that names its top consumers, such as `Memory 87%: Chrome, Claude, Docker`, and MUST NOT list the consumers, which only Monitoring shows
   - **FR:gauge.popover.open** (P2): Popover MUST offer `Open monitoring`
   - **FR:gauge.popover.keys** (P2): Popover MUST close on Escape and return focus to the ring
 - **FR:gauge.toggle** (P1): Page MUST close Monitoring when the ring is clicked while Monitoring shows, the way the Settings gear closes Settings, and MUST open Monitoring and close Settings from their own buttons
@@ -193,16 +197,19 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.table.gaveup** (P1): Page MUST show a run that ran out of retries as `Gave up after {n} tries`, in a warning tone that is not red
   - **FR:monitor.clear** (P1): Page MUST offer Clear failed runs, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
     - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
-- **FR:monitor.usage** (P1): Page MUST show What's using it (`FR:usage`) after the meters while a metric is near or over
+- **FR:monitor.usage** (P1): Page MUST show What's using it (`FR:usage`) after the meters at all times, folded by default, and keep the fold state the owner sets
+  - **FR:monitor.usage.open** (P1): Page MUST open the block while a metric is near or over its limit
+  - **FR:monitor.usage.kind** (P1): Page MUST rank the block by memory or by CPU from a two-way toggle, memory first, and keep the owner's choice
+- **FR:monitor.procs** (P1): Page MUST show a Sessions section and a Servers section, each with its count split into those Reactor started and those outside Reactor, such as `3 sessions: 2 started by Reactor, 1 outside`, the Reactor count against its limit, and a row per process (`FR:governor.census.list`), Reactor first
+- **FR:monitor.queued** (P1): Page MUST list each queued AI request and saved comment with Cancel, so no request waits unseen
 - **FR:monitor.log** (P3): Page MUST list each hold and resume with its time and reason
 
 ### FR:usage: See what uses the machine
 
 Project Maintainer needs to see what uses the CPU, the memory, the sessions, and the servers when one is near or over its limit, so that the owner knows what to close.
 
-- **FR:usage.block** (P1): Page MUST show each metric near or over its limit with `Near`, `Over`, or `At limit` in words, then the top 3 consumers of CPU or memory when one of them is near or over (the most pressing of the two), each with its name, its figure, a bar of its share of the machine, its process count, and `By Reactor` or `Partly by Reactor` when Reactor started all or some of it
+- **FR:usage.block** (P1): Page MUST show each metric near or over its limit with `Near`, `Over`, or `At limit` in words, then the top consumers of the chosen kind, each with its name, its figure, a bar of its share of the machine, its process count, and `By Reactor` or `Partly by Reactor` when Reactor started all or some of it
   - **FR:usage.block.count** (P2): Page MUST show the dev servers and the Claude Code sessions, by Reactor and other
-  - **FR:usage.block.hide** (P1): Page MUST hide the block while every metric is under its near mark
   - **FR:usage.block.fail** (P2): Page MUST show `Can't read the process list.` in place of the list when the host cannot read it
   - **FR:usage.block.windows** (P3): Page MUST say that Windows shows memory only per process when CPU is the cause on Windows
 - **FR:usage.readonly** (P1): Page MUST NOT offer to stop or end a process from the block
@@ -212,22 +219,28 @@ Project Maintainer needs to see what uses the CPU, the memory, the sessions, and
 
 Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
 
-- **FR:settings.card** (P1): Page MUST show one card titled "Sweep and Auto-run" with the sweep manager rows first (when the host has a manager), then the Auto-run switch, then the limits: max sessions, max servers, CPU limit, memory limit, near mark, max retries, and pause after failures
+- **FR:settings.card** (P1): Page MUST show one card titled "Sweep and Auto-run" with the sweep manager rows first (when the host has a manager), then the Auto-run status row, then the limits: max sessions, max servers, CPU limit, memory limit, near mark, max retries, and pause after failures
+  - **FR:settings.card.status** (P1): Page MUST show Auto-run as a status row, never a switch, with an info icon whose tooltip says what Auto-run does: `Not set up` with a primary `Set up auto-run` while `queue.agent.auto` is off, `Running` with `Pause` while it is on and not paused, and `Paused` with the reason and a primary `Resume` while it is paused
+  - **FR:settings.card.setup** (P1): `Set up auto-run` MUST open the setup inline under the row: the Sweep Manager folder, then each check of `FR:preflight.page`, then a `Start auto-run` button that turns Auto-run on only once every required check passes
+  - **FR:settings.card.live** (P2): Settings MUST NOT show resource use or the reason of a hold by load, because only Monitoring and the popover refresh it live
   - **FR:settings.card.merge** (P1): Page MUST NOT show the sweep manager and Auto-run as two sections, and MUST show no title twice
   - **FR:settings.card.fold** (P2): Page MUST fold the limits behind a toggle that shows a one-line summary while folded, and MUST show the open limits nested like the repos of a collection: indented, on the same tinted background
-  - **FR:settings.card.slider** (P1): Page MUST show each limit as a slider with a value readout, add a Custom field to sessions and servers for the higher values up to 16, and show each helper as an info icon with a tooltip, never as text beside the control
+  - ~~**FR:settings.card.slider**~~: [deprecated: FR:settings.card.edit] Page MUST show each limit as a slider with a value readout, add a Custom field to sessions and servers for the higher values up to 16, and show each helper as an info icon with a tooltip, never as text beside the control
+  - **FR:settings.card.edit** (P1): Page MUST show each limit as a slider and its value as plain text that edits in place, right-aligned in one column, and show each helper as an info icon with a tooltip, never as text beside the control
+    - **FR:settings.card.edit.field** (P1): The value MUST show a pencil on hover and keyboard focus, and a click MUST turn it into a number field: `Enter` or leaving the field saves, `Esc` cancels, and a value out of range saves nothing and says the range
+    - **FR:settings.card.edit.nest** (P2): A warning under a limit MUST sit in the nested block at the indent of the limit text
   > - @req FR:reactor/board-page/settings.@view
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
-  - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, near mark 50-99, retries 0-5, pause after failures 1-10, by the range of each slider
+  - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, near mark 50-99, retries 0-5, pause after failures 1-10; the field takes sessions and servers above the slider range up to 16
 
 ### FR:why: See why auto-run does not run, and fix it
 
 Project Maintainer needs every place that shows Auto-run to say why no run starts and to offer the fix, so that a pause never hides its way out.
 
-- **FR:why.card** (P1): Page MUST show a stop card while Auto-run is on and not running, in the popover, on Monitoring, and in the Sweep and Auto-run card of Settings, with the reason and one primary action beside it
+- **FR:why.card** (P1): Page MUST show a stop card while Auto-run is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
   - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`), by the driver (`FR:breaker.page`), or by an older build
   - **FR:why.card.held** (P1): Card MUST say why runs wait and that they start again by themselves, offer Check again, and offer Change limits for a hold by load, never Resume
-  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is off, with Turn on through the check of `FR:preflight.page`; the popover and Settings show the switch instead
+  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is off, with Turn on through the check of `FR:preflight.page`; the popover shows the switch, and Settings shows `Set up auto-run` instead
   - **FR:why.card.one** (P2): Popover MUST NOT show a second Resume or Pause beside the card
 - **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-run does not run and name the action, such as `Paused by you. Open to resume.`
 
@@ -258,14 +271,27 @@ Project Maintainer needs the switch to refuse to turn on when runs cannot work, 
 - **FR:preflight.page** (P1): Page MUST run the check when the owner turns the switch on, keep the switch off when it fails, and disable it with the reason until a recheck passes
   - **FR:preflight.page.sheet** (P1): Page MUST open a dialog that lists each check with a fix hint, a Recheck button, and Turn on once every required check passes
   - **FR:preflight.page.manager** (P2): Dialog MUST offer to confirm the Sweep Manager folder and start it, as an optional step
-  - **FR:preflight.page.where** (P2): Card and popover MUST both use the same check and the same reason
+  - **FR:preflight.page.where** (P2): The Settings setup and the popover MUST both use the same check and the same reason
 
 ### FR:audit: Offer only what works
 
 Project Maintainer needs every control to work end to end or to be off with a reason, so that nothing silently does nothing.
 
 - **FR:audit.disabled** (P1): Page MUST grey a control that cannot work now and show the reason and what unblocks it, such as Start of the sweep manager while Claude Code is missing or signed out, the Auto-run switch while a check fails, Install Catalyst while Git, Node.js, or the GitHub CLI is missing, and Clear failed runs when no run failed
-- **FR:queue.note** (P2): Page MUST say in the action menu that actions queue until Auto-run is on, while Auto-run is off
+
+### FR:ai: Offer AI actions only when they run
+
+Project Maintainer needs the board to offer an AI action only when Auto-run runs it, now or on Resume, so that no request waits in a void.
+
+- **FR:ai.view** (P1): Host MUST answer `aiActions` in the view, with `ready`, and a `reason` and a `fix` (`setup` or `monitoring`) while not ready
+  - **FR:ai.view.ready** (P1): Host MUST answer ready only while Auto-run runs, is paused by the owner, or is held by load, another Reactor, or a stop
+  - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, `Auto-run is not set up`, or `Auto-run paused after failed runs`
+- **FR:ai.menu** (P1): Action menu MUST offer Review, Sweep, Assist, Autopilot, and Comment only while `aiActions` is ready, and the page MUST NOT start a comment by key otherwise
+  - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix: `Set up auto-run` opens the check dialog of `FR:preflight.page.sheet`, and `Open monitoring` opens Monitoring
+  - **FR:ai.menu.other** (P1): Menu MUST keep Done, Refresh, Snooze, Approve, the labels, and Clear in every state
+  - **FR:ai.menu.icons** (P2): Menu MUST show an icon on every item
+  - **FR:ai.menu.host** (P2): Menu MUST offer every action for a host with no driver, because such a host runs its actions itself
+- **FR:ai.queued** (P1): Host MUST keep the requests queued before Auto-run turned off, for a run on Resume or a Cancel in Monitoring (`FR:monitor.queued`)
 
 ### FR:arc: Swap in a playbook executor
 
@@ -288,7 +314,8 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `state` (string) — `off`, `running`, `paused`, or `held`
   - `reason` (string, optional) — Why the state is `held`, or `paused` by the driver itself
   - `pausedBy` (string, optional) — While paused: `owner`, `driver`, or `unknown`
-  - `hold` (string, optional) — While held: `load`, `lock`, or `stop`
+  - `hold` (string, optional) — While held: `load`, `check`, `lock`, or `stop`
+  - `aiActions` (object) — `ready` (boolean), `reason` (string, optional), `fix` (`setup` or `monitoring`, optional) (@req FR:ai.view)
   - `trip` (object, optional) — While the driver stopped itself: `failures` (number), `error` (string, optional), `at` (ISO 8601)
   - `capacity` (@req FR:$capacity)
   - `causes` (Cause[], optional) — Each metric near or over, the most pressing first (@req FR:$cause)
@@ -306,8 +333,9 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 - **FR:$usage** (P1): **`Usage`** — What uses the machine.
   - `ok` (boolean) — False when the process list cannot be read
   - `memOnly` (boolean, optional) — True on Windows
-  - `mem` (Consumer[]), `cpu` (Consumer[]) — The top 3 of each: `label`, `stem` (optional), `procs`, `reactor` (processes Reactor started), `memMB`, `memPct`, `cpu` (optional, percent of the machine)
+  - `mem` (Consumer[]), `cpu` (Consumer[]) — The top of each, 3 in a cause and 8 on request: `label`, `stem` (optional), `procs`, `reactor` (processes Reactor started), `memMB`, `memPct`, `cpu` (optional, percent of the machine)
   - `servers`, `sessions` — `reactor` and `other` counts
+  - `serverList`, `sessionList` (Proc[], optional) — `pid`, `label`, `stem` (optional), `command` (the program and stem, with `…` for the arguments), `reactor` (boolean), `memMB`, `cpu` (optional), `run` (optional, the `key` of its run) (@req FR:governor.census.list)
 - **FR:$run** (P1): **`Run`** — One session or server Reactor started.
   - `id` (string) — Unique
   - `key` (string) — `owner/repo#n`
