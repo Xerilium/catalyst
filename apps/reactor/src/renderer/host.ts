@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type CatalystPr, type CatalystView, type CommandsView, type DriverView, type Preflight, type Run, type Usage, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type CatalystView, type CommandsView, type DriverView, type Preflight, type Run, type Usage, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 
 /** What the page asks the host to do. */
@@ -43,7 +43,7 @@ declare global { interface Window { reactor?: Bridge } }
  * @req FR:reactor/app/host.bridge
  * @req FR:reactor/app/host.bridge.open
  * @req FR:reactor/app/host.bridge.state
- * @req FR:reactor/app/host.focus
+ * @req FR:reactor/app/host.autopilot.@http
  * @req FR:reactor/board-page/$queue-host
  * @req FR:reactor/actions/set.@http
  * @req FR:reactor/actions/comment.@http
@@ -52,7 +52,6 @@ declare global { interface Window { reactor?: Bridge } }
  * @req FR:reactor/board-page/read.web
  */
 export function httpHost(): ReactorHost {
-  let focus: string[] = [];
   /** A route that answers a list of strings, or an empty list when the host has none. */
   const names = (url: string) => fetch(url).then((r) => r.json()).then((x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string') : [])).catch(() => [] as string[]);
   let paneOf: { r: Bridge; p: PaneHost } | undefined;
@@ -103,6 +102,12 @@ export function httpHost(): ReactorHost {
       if (!res.ok) await fail(res);
       return (await res.json()) as CatalystPr;
     },
+    async autopilot(repos) { const res = await fetch(`/api/autopilot?repos=${encodeURIComponent(repos.join(','))}`); if (!res.ok) await fail(res); return (await res.json()) as AutopilotView; },
+    async enableAutopilot(repo) {
+      const res = await fetch('/api/autopilot', { method: 'POST', body: JSON.stringify({ repo }) });
+      if (!res.ok) await fail(res);
+      return (await res.json()) as { repo: string; label: AutopilotView['label']; created: boolean };
+    },
     async upgradeCatalyst(input) {
       const res = await fetch('/api/catalyst/upgrade', { method: 'POST', body: JSON.stringify(input) });
       if (!res.ok) await fail(res);
@@ -120,15 +125,12 @@ export function httpHost(): ReactorHost {
     async clearFailedRuns() { const res = await fetch('/api/runs/clear-failed', { method: 'POST' }); if (!res.ok) await fail(res); return ((await res.json()) as { cleared: number }).cleared; },
     async stopRun(id) { const res = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); if (!res.ok) await fail(res); },
     onRuns(fn) { const es = new EventSource('/api/runs/events'); es.addEventListener('change', () => fn()); es.onmessage = () => fn(); return () => es.close(); },
-    focusRepos: () => focus,
     /** @req FR:reactor/board-page/banner.input */
     async banners() {
       const x: unknown = await fetch('/api/banners').then((r) => r.json()).catch(() => []);
       return Array.isArray(x) ? (x as Banner[]) : [];
     },
     async queue() {
-      // The page gets the focus repos before its first rows.
-      focus = await names('/api/focus');
       const res = await fetch('/api/queue');
       const body = await res.json();
       if (!res.ok) throw new Error((body as { message?: string }).message ?? 'Read failed.');

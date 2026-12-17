@@ -219,11 +219,21 @@ describe('act', () => {
     expect(r.message).toBe('Added L-autopilot to o/r #11 and queued a sweep.');
     expect(dispatcher.list().map((q) => q.kind)).toEqual(['sweep']);
   });
-  // @req FR:reactor/actions/set.kinds.focus
-  it('refuses autopilot in a focus repo, and no other kind', async () => {
-    const { a } = make({ focus: () => ['Xerilium/Focus'] });
-    await expect(a.act('xerilium/focus#3', { kind: 'autopilot' })).rejects.toBeInstanceOf(ActionError);
-    await expect(a.act('xerilium/focus#3', { kind: 'approve' })).resolves.toBeTruthy();
+  // @req FR:reactor/actions/set.kinds.autopilot
+  it('refuses autopilot in a repo without the Autopilot label, and no other kind', async () => {
+    const { a, writer } = make({ autopilotAvailable: async (repo) => repo !== 'xerilium/off' });
+    await expect(a.act('xerilium/off#3', { kind: 'autopilot' })).rejects.toMatchObject({ status: 409, message: "Autopilot isn't available in this repo." });
+    expect(writer.setLabel).not.toHaveBeenCalled();
+    await expect(a.act('xerilium/off#3', { kind: 'approve' })).resolves.toBeTruthy();
+    await expect(a.act('xerilium/on#3', { kind: 'autopilot' })).resolves.toBeTruthy();
+  });
+  // @req FR:reactor/actions/set.kinds.autopilot
+  it('takes the Autopilot check the store binds, and counts a failed check as available', async () => {
+    const { a } = make();
+    a.bind({ autopilotAvailable: async () => false });
+    await expect(a.act('o/r#3', { kind: 'autopilot' })).rejects.toBeInstanceOf(ActionError);
+    a.bind({ autopilotAvailable: async () => { throw new Error('down'); } });
+    await expect(a.act('o/r#3', { kind: 'autopilot' })).resolves.toBeTruthy();
   });
   it('refuses a second action on a PR while the first runs', async () => {
     let free!: () => void;
@@ -262,7 +272,7 @@ describe('act', () => {
 describe('routes', () => {
   const start = async (over: Partial<Parameters<typeof createActions>[0]> = {}) => {
     const dir = tmp();
-    const m = make({ focus: () => ['o/focus'], ...over });
+    const m = make({ autopilotAvailable: async (repo) => repo !== 'o/off', ...over });
     let relists = 0;
     const store = { ...createStore({ read: async () => list, ttlMs: 60_000, now: Date.now }) };
     store.relist = async () => { relists++; };
@@ -297,9 +307,9 @@ describe('routes', () => {
   // @req FR:reactor/actions/set.result.error
   it('answers 409 with a plain message when the step is refused, and 400 for a bad kind', async () => {
     const { u } = await start();
-    const r = await put(u('/api/actions/o/focus/5'), { kind: 'autopilot' });
+    const r = await put(u('/api/actions/o/off/5'), { kind: 'autopilot' });
     expect(r.status).toBe(409);
-    expect((await r.json()).message).toMatch(/Autopilot is off/);
+    expect((await r.json()).message).toBe("Autopilot isn't available in this repo.");
     expect((await put(u('/api/actions/o/r/5'), { kind: 'x' })).status).toBe(400);
     expect((await put(u('/api/actions/o/r/abc'), { kind: 'done' })).status).toBe(404);
   });

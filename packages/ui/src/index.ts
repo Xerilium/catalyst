@@ -4,5 +4,5 @@ export type { Cause, Consumer, DriverView, Meter, MeterKind, Preflight, Prefligh
 export { detectPlatform } from './platform';
 export type { Platform } from './platform';
 export { setupGenesis } from './setup';
-export type { QueueHost, QueueAction, LoadStatus, PolicyView, ShellCommand, AccountView, CatalystView, CatalystPr, CatalystPrFailure, BranchMode, CommandsView, CommandSuggestion, CommandSource, CommandPlatform, ManagerView } from './host';
+export type { QueueHost, QueueAction, LoadStatus, PolicyView, ShellCommand, AccountView, AutopilotView, CatalystView, CatalystPr, CatalystPrFailure, BranchMode, CommandsView, CommandSuggestion, CommandSource, CommandPlatform, ManagerView } from './host';
 export type { OpenOptions, PaneBounds, PaneCommand, PaneEvent, PaneHost, PaneKeyEvent, PaneNotice, PaneState } from './pane';

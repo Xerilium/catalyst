@@ -6,9 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { CSP, startHost, type RunningHost } from '../src/host/serve';
-import { createActions } from '../src/host/actions';
 import { createStore } from '../src/host/store';
-import { hostActions } from '../src/host/queue';
 import { httpHost } from '../src/renderer/host';
 
 const golden: QueueList = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'packages', 'queue', 'tests', 'fixtures', 'boards', 'mixed.queue.json'), 'utf8'));
@@ -39,39 +37,38 @@ describe('status route', () => {
   });
 });
 
-describe('focus route', () => {
-  // @req FR:reactor/app/host.focus
-  // @req FR:reactor/app/host.focus.@http
-  it('serves the focus repos as a JSON list', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rx-'));
-    const actions = createActions({ file: join(dir, 'a.json'), focus: () => ['o/focus'] });
-    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { actions } });
-    const res = await fetch(url(host, '/api/focus'));
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(['o/focus']);
-    expect((await fetch(url(host, '/api/focus'), { method: 'POST' })).status).toBe(405);
-  });
-  // @req FR:reactor/app/host.focus
-  // @req FR:reactor/app/host.focus.@http
-  it('carries queue.focus from the policy file through /api/focus to the page host', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rx-'));
-    const cfg = join(dir, 'reactor.json');
-    writeFileSync(cfg, JSON.stringify({ 'queue.focus': 'Org-A/Spec_Repo, o/tool' }));
-    const actions = hostActions(dir, { REACTOR_QUEUE_CONFIG: cfg });
-    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { actions } });
+describe('autopilot route', () => {
+  const LABEL = { name: 'Status: 🤖 Autopilot', color: '000000', description: 'AI drives this PR to merge, escalating only decisions' };
+  // @req FR:reactor/app/host.autopilot
+  // @req FR:reactor/app/host.autopilot.@http
+  it('answers the repos without the label and creates it on a POST, through the page host', async () => {
+    const get = vi.fn(async (repos: string[]) => ({ missing: repos.filter((r) => r === 'o/off'), label: LABEL }));
+    const enable = vi.fn(async (repo: string) => ({ repo, label: LABEL, created: true }));
+    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { autopilot: { get, enable, available: async () => true } } });
     host = h;
-    // The page uses relative routes, so point them at the running host.
     const real = fetch;
     vi.stubGlobal('fetch', (p: string, init?: RequestInit) => real(url(h, p), init));
     const page = httpHost();
-    expect(page.focusRepos!()).toEqual([]);
-    await page.queue();
-    expect(page.focusRepos!()).toEqual(['Org-A/Spec_Repo', 'o/tool']);
+    expect(await page.autopilot!(['o/on', 'o/off'])).toEqual({ missing: ['o/off'], label: LABEL });
+    expect(get).toHaveBeenCalledWith(['o/on', 'o/off']);
+    expect(await page.enableAutopilot!('o/off')).toEqual({ repo: 'o/off', label: LABEL, created: true });
+    expect(enable).toHaveBeenCalledWith('o/off');
+    expect((await real(url(h, '/api/autopilot'), { method: 'DELETE' })).status).toBe(405);
   });
-  // @req FR:reactor/app/host.focus.@http
-  it('rejects a foreign Host header', async () => {
+  // @req FR:reactor/app/host.autopilot.@http
+  it('throws the host message when the create fails', async () => {
+    const { ActionError } = await import('../src/host/actions');
+    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { autopilot: { get: async () => ({ missing: [], label: LABEL }), available: async () => true, enable: async () => { throw new ActionError(403, 'GitHub says this sign-in cannot do that here.'); } } } });
+    host = h;
+    const real = fetch;
+    vi.stubGlobal('fetch', (p: string, init?: RequestInit) => real(url(h, p), init));
+    await expect(httpHost().enableAutopilot!('o/off')).rejects.toThrow('GitHub says this sign-in cannot do that here.');
+  });
+  it('answers 404 with no autopilot extra, and rejects a foreign Host header', async () => {
     host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0 });
-    expect(await raw(host, { host: 'evil.test' }, '/api/focus')).toBe(403);
+    expect((await fetch(url(host, '/api/autopilot'))).status).toBe(404);
+    expect((await fetch(url(host, '/api/focus'))).status).toBe(404);
+    expect(await raw(host, { host: 'evil.test' }, '/api/autopilot')).toBe(403);
   });
 });
 

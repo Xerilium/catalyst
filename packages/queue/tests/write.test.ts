@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Fetch } from '../src/github';
 import { FALLBACK, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands } from '../src/commands';
-import { GitHubWriter, WriteError, commandFor, labelNames, repoClassOf } from '../src/write';
+import { AUTOPILOT_LABEL, GitHubWriter, WriteError, commandFor, labelNames, repoClassOf } from '../src/write';
 
 /** A fake GitHub: no request leaves the process. Records each one. */
 function fake(routes: Record<string, { status?: number; json?: unknown }>) {
@@ -159,5 +159,28 @@ describe('GitHubWriter', () => {
     await w.repoInfo('o/r');
     expect(x.calls).toHaveLength(2);
     expect((await make({ [CFG]: { status: 404 } }).w.repoInfo('o/r')).catalyst).toBe(false);
+  });
+});
+
+describe('create the Autopilot label', () => {
+  const L = { name: 'Status: 🤖 Autopilot', ...AUTOPILOT_LABEL };
+  // @req FR:reactor/app/host.autopilot.enable
+  // @req FR:reactor/queue-feed/private.write.allow
+  it('creates the label with one POST, with the catalog color and description', async () => {
+    const audit = vi.fn();
+    const { f, calls } = fake({ 'POST /repos/o/r/labels': { status: 201, json: { name: L.name } } });
+    expect(await new GitHubWriter('t', f, { audit }).createLabel('o/r', L)).toEqual({ created: true });
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST https://api.github.com/repos/o/r/labels']);
+    expect(JSON.parse(calls[0]!.body!)).toEqual({ name: 'Status: 🤖 Autopilot', color: '000000', description: 'AI drives this PR to merge, escalating only decisions' });
+    expect(audit).toHaveBeenCalledWith({ repo: 'o/r', number: 0, step: 'create label Status: 🤖 Autopilot' });
+  });
+  // @req FR:reactor/app/host.autopilot.enable.exists
+  it('counts a label that already exists as done', async () => {
+    const { f } = fake({ 'POST /repos/o/r/labels': { status: 422, json: { message: 'Validation Failed', errors: [{ code: 'already_exists' }] } }, ...LABEL(L.name) });
+    expect(await new GitHubWriter('t', f).createLabel('o/r', L)).toEqual({ created: false });
+  });
+  it('throws the plain reason of another refusal', async () => {
+    const { f } = fake({ 'POST /repos/o/r/labels': { status: 403, json: { message: 'Resource not accessible by integration' } } });
+    await expect(new GitHubWriter('t', f).createLabel('o/r', L)).rejects.toBeInstanceOf(WriteError);
   });
 });

@@ -12,6 +12,7 @@ import type { CatalystApi } from './catalyst';
 import type { ManagerApi } from './manager';
 import type { CommandsApi } from './commands';
 import type { InstallApi } from './install';
+import type { AutopilotApi } from './autopilot';
 import type { DriverRoutes } from './driver/routes';
 import { isOn } from './driver/driver';
 
@@ -19,7 +20,7 @@ import { isOn } from './driver/driver';
 const branchOf = (v: unknown): { branch?: 'reuse' | 'new' } => (v === 'reuse' || v === 'new' ? { branch: v } : {});
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
+export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -76,7 +77,7 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/fresh.events
  * @req FR:reactor/queue-feed/fresh.error
  * @req FR:reactor/queue-feed/private.write
- * @req FR:reactor/app/host.focus.@http
+ * @req FR:reactor/app/host.autopilot.@http
  * @req FR:reactor/actions/set.@http
  * @req FR:reactor/actions/set.@http.list
  * @req FR:reactor/actions/set.@http.put
@@ -238,12 +239,18 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     }
     return true;
   }
-  const { actions } = extras;
-  if (path === '/api/focus') {
-    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-    json(res, 200, actions?.focus() ?? []);
+  if (path === '/api/autopilot' && extras.autopilot) {
+    try {
+      if (method === 'GET') json(res, 200, await extras.autopilot.get((new URL(req.url ?? '', 'http://x').searchParams.get('repos') ?? '').split(',').filter(Boolean)));
+      else if (method === 'POST') { const b = (await readBody(req) ?? {}) as { repo?: unknown }; json(res, 200, await extras.autopilot.enable(typeof b.repo === 'string' ? b.repo : '')); }
+      else json(res, 405, { message: 'Method not allowed.' });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
     return true;
   }
+  const { actions } = extras;
   const sub = path.match(/^\/api\/(actions|comments)\/(.+)$/);
   if ((sub || path === '/api/actions') && actions) {
     try {

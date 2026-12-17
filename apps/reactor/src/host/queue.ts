@@ -6,12 +6,13 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
 import { buildQueue } from '@xerilium/catalyst-queue/queue';
-import { getToken } from '@xerilium/catalyst-queue/github';
+import { AutopilotCache, GitHub, getToken } from '@xerilium/catalyst-queue/github';
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
 import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import type { Action, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { actionsFile, createActions, renameRetry, type Actions } from './actions';
+import { createAutopilot, type AutopilotApi } from './autopilot';
 import { createDispatcher, dispatchFile } from './dispatch';
 import { ACTION_WORD } from '@xerilium/catalyst-queue/strings';
 import { plainError } from './plain';
@@ -45,10 +46,10 @@ export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env
  * The reader and what it keeps of its last read: the list can be rebuilt from the saved actions, or with one PR read again, with no full read.
  * @req FR:reactor/actions/refresh.one
  */
-export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.env, saved?: () => SavedActions, log: Log = noLog) {
-  // One ETag store for the life of the host, so each refresh asks GitHub only what changed.
+export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.env, saved?: () => SavedActions, log: Log = noLog, autopilot: AutopilotCache = new AutopilotCache()) {
+  // One ETag store and one Autopilot cache for the life of the host, so each refresh asks GitHub only what changed.
   const stats = { requests: 0, notModified: 0 };
-  const io = { stats, etags: new Map(), fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  const io = { stats, etags: new Map(), autopilot, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
@@ -75,6 +76,11 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
       if (!state) return undefined;
       return decorate(buildQueue(state.facts, { ...state.ctx, now: io.now() }, saved?.()));
     },
+    /**
+     * Marks a repo as having the Autopilot label in the last read, so the next relist offers Autopilot there.
+     * @req FR:reactor/app/host.autopilot.enable.fresh
+     */
+    autopilotOn(repo: string): void { state?.ctx.noAutopilot?.delete(repo.toLowerCase()); },
     /** Reads one PR again. Answers the new list, or undefined when a full read began meanwhile or nothing was read yet. */
     async readOne(key: string): Promise<QueueList | undefined> {
       if (!state) return undefined;
@@ -162,14 +168,13 @@ function policyList(appDir: string, env: NodeJS.ProcessEnv, name: string): strin
 }
 
 /**
- * The saved actions a host serves: the file, the `queue.focus` repos, and the checkouts folder.
+ * The saved actions a host serves: the file, the writer, the dispatcher, and the agent commands.
  * @req FR:reactor/actions/set.store
  */
 export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env): Actions {
   let writer: { token: string; w: GitHubWriter } | undefined;
   return createActions({
     file: actionsFile(env),
-    focus: () => policyList(appDir, env, 'queue.focus'),
     // The writer follows the sign-in: a new token makes a new writer. @req FR:reactor/queue-feed/private.write
     writer: async () => {
       const token = await getToken(env);
@@ -221,13 +226,26 @@ export function exclusionGuard(appDir: string, env: NodeJS.ProcessEnv = process.
 export interface HostStore extends Store {
   /** Reads one PR again, then puts the new list in place; a full read when it cannot patch the last one. */
   refreshPr(key: string): Promise<void>;
+  /** Which repos have the Autopilot label, on the same cache as the reads, and Enable Autopilot. */
+  autopilot: AutopilotApi;
 }
 
 export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, actions?: Actions, log: Log = noLog): HostStore {
-  const reader = createReader(appDir, env, actions && (() => actions.get()), log);
+  const cache = new AutopilotCache();
+  const reader = createReader(appDir, env, actions && (() => actions.get()), log, cache);
   const store = createStore({ read: reader.read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: () => !policyFile(env, appDir) });
+  const fetchFn = (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never;
+  // The label name follows the policy file as it is now.
+  const label = () => { try { return loadPolicy(policyFile(env, appDir), { readFile: (p) => readFileSync(p, 'utf8') }).labels.autopilot; } catch { return loadPolicy(undefined, { readFile: () => '{}' }).labels.autopilot; } };
+  const autopilot = createAutopilot({
+    cache, label,
+    reader: async () => new GitHub(await getToken(env), fetchFn),
+    writer: async () => new GitHubWriter(await getToken(env), fetchFn, { audit: auditTo(auditFile(env)) }),
+    onEnabled: (repo) => { reader.autopilotOn(repo); void store.relist(); },
+  });
   const out: HostStore = {
     ...store,
+    autopilot,
     /** @req FR:reactor/actions/refresh.one.fallback */
     async refreshPr(key) {
       const began = Date.now();
@@ -236,6 +254,6 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
       if (list) store.put(list); else await store.rebuild();
     },
   };
-  actions?.bind({ refresh: (key) => out.refreshPr(key), relist: () => void store.relist() });
+  actions?.bind({ refresh: (key) => out.refreshPr(key), relist: () => void store.relist(), autopilotAvailable: (repo) => autopilot.available(repo) });
   return out;
 }

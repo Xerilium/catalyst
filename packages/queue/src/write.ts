@@ -1,5 +1,5 @@
 /**
- * The only GitHub writes the host makes: an approving review, and one label added or removed.
+ * The only GitHub writes the host makes: an approving review, one label added or removed, and the Autopilot label created in a repo.
  * No other endpoint is reachable from here, and the token never leaves this module.
  */
 import { REPO_COMMANDS_KEY, otherCommand, parseRepoCommands } from './commands';
@@ -19,6 +19,9 @@ const CATALOG: Record<FlagKind | 'autopilot', [string, string, string]> = {
   stretch: ['release-stretch', 'Release: Stretch 🍒', 'release stretch'],
   autopilot: ['autopilot', 'Status: 🤖 Autopilot', 'autopilot'],
 };
+
+/** The color and description of the Autopilot label. Keep in sync with FR:repo-labels/catalog.autopilot. */
+export const AUTOPILOT_LABEL = { color: '000000', description: 'AI drives this PR to merge, escalating only decisions' } as const;
 
 /** The `labels` block of `.xe/config/catalyst.json`. */
 export interface LabelConfig { style?: string; names?: Record<string, string> }
@@ -127,6 +130,25 @@ export class GitHubWriter {
       const u = (me.json as { login?: string }).login;
       return !!a && !!u && a.toLowerCase() === u.toLowerCase();
     } catch { return false; }
+  }
+
+  /**
+   * Creates a label in a repo. A label that is already there counts as done.
+   * @req FR:reactor/app/host.autopilot.enable
+   * @req FR:reactor/app/host.autopilot.enable.exists
+   */
+  async createLabel(repo: string, label: { name: string; color: string; description: string }): Promise<{ created: boolean }> {
+    try {
+      await this.call('POST', `/repos/${repo}/labels`, label);
+    } catch (e) {
+      // GitHub answers 422 when the name is taken, so ask for the label to tell that apart from a bad request.
+      if (!(e instanceof WriteError && e.status === 422)) throw e;
+      const found = await this.call('GET', `/repos/${repo}/labels/${enc(label.name)}`).catch(() => undefined);
+      if (!found) throw e;
+      return { created: false };
+    }
+    this.opts.audit?.({ repo, number: 0, step: `create label ${label.name}` });
+    return { created: true };
   }
 
   /** Submits an approving review. */

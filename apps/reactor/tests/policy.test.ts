@@ -50,28 +50,29 @@ describe('PUT /api/policy', () => {
   // @req FR:reactor/queue-feed/edit.keys
   // @req FR:reactor/queue-feed/edit.store
   it('saves the keys, keeps every other key, and answers the same shape as GET', async () => {
-    const { base, file } = await boot({ 'queue.user': 'jo', 'queue.minutes.approve': 4 });
-    const res = await put(base, { 'queue.exclude-repos': 'a/b', 'queue.focus': 'x/y' });
+    const { base, file } = await boot({ 'queue.user': 'jo', 'queue.minutes.approve': 4, 'queue.focus': 'x/y' });
+    const res = await put(base, { 'queue.exclude-repos': 'a/b', 'queue.names': 'x/y=Y' });
     expect(res.status).toBe(200);
     const saved = JSON.parse(readFileSync(file, 'utf8'));
-    expect(saved).toEqual({ 'queue.user': 'jo', 'queue.minutes.approve': 4, 'queue.exclude-repos': 'a/b', 'queue.focus': 'x/y' });
+    expect(saved).toEqual({ 'queue.user': 'jo', 'queue.minutes.approve': 4, 'queue.focus': 'x/y', 'queue.exclude-repos': 'a/b', 'queue.names': 'x/y=Y' });
     const body = await res.json();
-    expect(body.values).toEqual({ 'queue.exclude-repos': 'a/b', 'queue.focus': 'x/y' });
+    expect(body.values).toEqual({ 'queue.exclude-repos': 'a/b', 'queue.names': 'x/y=Y' });
     expect(body.repos).toEqual([{ repo: 'a/b', collection: 'a', excluded: true }]);
   });
   // @req FR:reactor/queue-feed/edit.keys.reject
   it('answers 400 for an unknown key or a value that is not a string, and writes nothing', async () => {
     const { base, file } = await boot({ 'queue.user': 'jo' });
     expect((await put(base, { 'queue.user': 'x' })).status).toBe(400);
-    expect((await put(base, { 'queue.focus': 5 })).status).toBe(400);
-    expect((await put(base, ['queue.focus'])).status).toBe(400);
+    expect((await put(base, { 'queue.names': 5 })).status).toBe(400);
+    expect((await put(base, { 'queue.focus': 'x/y' })).status).toBe(400);
+    expect((await put(base, ['queue.names'])).status).toBe(400);
     expect((await put(base, 'x')).status).toBe(400);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ 'queue.user': 'jo' });
   });
   // @req FR:reactor/queue-feed/edit.keys
   it('accepts each whitelisted key', async () => {
     const { base } = await boot({});
-    const keys = ['queue.owners', 'queue.focus', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos'];
+    const keys = ['queue.owners', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos'];
     expect((await put(base, Object.fromEntries(keys.map((k) => [k, 'v'])))).status).toBe(200);
   });
   // @req FR:reactor/queue-feed/edit.store.new
@@ -80,10 +81,10 @@ describe('PUT /api/policy', () => {
     const dir = tmp();
     const store = createStore({ read: async () => list, ttlMs: 60_000, now: Date.now });
     host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: join(dir, 'app'), env: {}, home: dir, store }) } });
-    const res = await put(`http://127.0.0.1:${host.port}`, { 'queue.focus': 'a/b' });
+    const res = await put(`http://127.0.0.1:${host.port}`, { 'queue.exclude-repos': 'a/b' });
     expect(res.status).toBe(200);
     const want = join(dir, '.xe', 'config', 'reactor.json');
-    expect(JSON.parse(readFileSync(want, 'utf8'))).toEqual({ 'queue.focus': 'a/b' });
+    expect(JSON.parse(readFileSync(want, 'utf8'))).toEqual({ 'queue.exclude-repos': 'a/b' });
     expect((await res.json()).file).toBe(want);
   });
   // @req FR:reactor/queue-feed/edit.store
@@ -100,8 +101,8 @@ describe('PUT /api/policy', () => {
     mkdirSync(app, { recursive: true });
     const store = createStore({ read: async () => list, ttlMs: 60_000, now: Date.now });
     host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: app, env: {}, home, store }) } });
-    await put(`http://127.0.0.1:${host.port}`, { 'queue.focus': 'a/b' });
-    expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual({ keep: 'me', 'queue.focus': 'a/b' });
+    await put(`http://127.0.0.1:${host.port}`, { 'queue.exclude-repos': 'a/b' });
+    expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual({ keep: 'me', 'queue.exclude-repos': 'a/b' });
     expect(readFileSync(proj, 'utf8')).toBe('{"project":1}');
   });
   // @req FR:reactor/queue-feed/edit.keys.legacy
@@ -115,16 +116,16 @@ describe('PUT /api/policy', () => {
   });
   // @req FR:reactor/queue-feed/edit.keys.ignore
   it('keeps an old queue.ignore key in the file, shows no value for it, and rejects it in a save', async () => {
-    const { base, file } = await boot({ 'queue.ignore': 'a/b', 'queue.focus': 'x/y' });
-    expect((await (await fetch(`${base}/api/policy`)).json()).values).toEqual({ 'queue.focus': 'x/y' });
+    const { base, file } = await boot({ 'queue.ignore': 'a/b', 'queue.names': 'x/y=Y' });
+    expect((await (await fetch(`${base}/api/policy`)).json()).values).toEqual({ 'queue.names': 'x/y=Y' });
     expect((await put(base, { 'queue.ignore': 'c/d' })).status).toBe(400);
-    await put(base, { 'queue.focus': 'z/z' });
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ 'queue.ignore': 'a/b', 'queue.focus': 'z/z' });
+    await put(base, { 'queue.names': 'z/z=Z' });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ 'queue.ignore': 'a/b', 'queue.names': 'z/z=Z' });
   });
   // @req FR:reactor/queue-feed/edit.store.atomic
   it('leaves no temp file after a save', async () => {
     const { base, dir } = await boot({});
-    await put(base, { 'queue.focus': 'a/b' });
+    await put(base, { 'queue.exclude-repos': 'a/b' });
     expect(readdirSync(dir)).toEqual(['reactor.json']);
   });
   // @req FR:reactor/queue-feed/edit.live
@@ -134,7 +135,7 @@ describe('PUT /api/policy', () => {
     const { base, read, store } = await boot({});
     let events = 0;
     store.subscribe(() => { events++; });
-    await put(base, { 'queue.focus': 'a/b' });
+    await put(base, { 'queue.exclude-repos': 'a/b' });
     await vi.waitFor(() => { expect(read).toHaveBeenCalledTimes(1); expect(events).toBeGreaterThan(0); });
   });
   // @req FR:reactor/queue-feed/private.origin

@@ -44,19 +44,17 @@ describe('httpHost', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ ownOnly: true }) })));
     expect(await httpHost().status!()).toEqual({ ownOnly: true });
   });
-  // @req FR:reactor/app/host.focus
-  it('reads the focus repos from /api/focus before it gives the queue', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (u: string) => ({ ok: true, json: async () => (u === '/api/focus' ? ['o/focus'] : { v: 1, rows: [] }) })));
-    const h = httpHost();
-    expect(h.focusRepos!()).toEqual([]);
-    await h.queue();
-    expect(h.focusRepos!()).toEqual(['o/focus']);
-  });
-  it('keeps no focus repos when the route fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (u: string) => { if (u === '/api/focus') throw new Error('down'); return { ok: true, json: async () => ({ v: 1, rows: [] }) }; }));
+  // @req FR:reactor/app/host.autopilot.@http
+  it('reads the queue with no focus route, and asks /api/autopilot with the repos', async () => {
+    const f = vi.fn(async (u: string) => ({ ok: true, status: 200, json: async () => (u.startsWith('/api/autopilot') ? { missing: ['o/off'], label: { name: 'L', color: '000000', description: 'd' } } : { v: 1, rows: [] }) }));
+    vi.stubGlobal('fetch', f);
     const h = httpHost();
     await h.queue();
-    expect(h.focusRepos!()).toEqual([]);
+    expect(f.mock.calls.map((c) => c[0])).toEqual(['/api/queue']);
+    expect((await h.autopilot!(['o/on', 'o/off'])).missing).toEqual(['o/off']);
+    expect(f).toHaveBeenLastCalledWith('/api/autopilot?repos=o%2Fon%2Co%2Foff');
+    await h.enableAutopilot!('o/off');
+    expect(f).toHaveBeenLastCalledWith('/api/autopilot', { method: 'POST', body: '{"repo":"o/off"}' });
   });
   // @req FR:reactor/app/host.bridge
   it('opens through the shell bridge when there is one', () => {
@@ -129,7 +127,7 @@ describe('httpHost actions', () => {
       ['/api/comments/o/r/5', { method: 'DELETE' }],
     ]);
   });
-  // @req FR:reactor/actions/set.kinds.focus
+  // @req FR:reactor/actions/set.kinds.autopilot
   it('throws the host message when a set is refused', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'Autopilot is off.' }) })));
     await expect(httpHost().setAction('o/r#5', { kind: 'autopilot' })).rejects.toThrow('Autopilot is off.');

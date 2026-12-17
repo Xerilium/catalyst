@@ -36,6 +36,8 @@ export interface CatalystPr { number: number; url: string; labels?: { applied: b
 export interface CatalystPrFailure { message: string; details?: string; code?: 'pr-open' | 'branch-exists'; branch?: string; pr?: { number: number; url: string } }
 /** What to do with a branch an earlier run left with no pull request. */
 export type BranchMode = 'reuse' | 'new';
+/** The Autopilot label of the policy, and the named repos that do not have it. @req FR:reactor/app/host.autopilot */
+export interface AutopilotView { missing: string[]; label: { name: string; color: string; description: string } }
 export interface CatalystView { current: string; repos: Record<string, { catalyst: boolean; version?: string }>; reactor?: { latest: string; url: string } }
 
 /** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */
@@ -80,8 +82,6 @@ export interface QueueHost {
   setComment?(key: string, text: string | null): Promise<void>;
   /** Without an argument, reads the saved page state; with one, saves it. */
   state?(next?: PageState): Promise<PageState>;
-  /** Repos (`owner/repo`) where Autopilot is not offered. @req FR:reactor/board-page/act.select.focus */
-  focusRepos?(): string[];
   /** The banners above the list; none when there are none. @req FR:reactor/queue-feed/$banner */
   banners?(): Promise<Banner[]>;
   /** The platform of the shell, so the page writes the right keys. @req FR:reactor/app/native.keys */
@@ -116,6 +116,10 @@ export interface QueueHost {
   commands?(repos: string[]): Promise<CommandsView>;
   /** Installs Catalyst in a repo by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.install */
   installCatalyst?(input: { repo: string; platform: string[]; setup?: 'auto' | 'manual'; labels?: boolean; branch?: BranchMode }): Promise<CatalystPr>;
+  /** Which of the repos do not have the Autopilot label, and the label Enable Autopilot creates. @req FR:reactor/app/host.autopilot */
+  autopilot?(repos: string[]): Promise<AutopilotView>;
+  /** Creates the Autopilot label in a repo, with no AI; the page asks the owner first. @req FR:reactor/app/host.autopilot.enable */
+  enableAutopilot?(repo: string): Promise<{ repo: string; label: AutopilotView['label']; created: boolean }>;
   /** Whether an install or upgrade can run here, and why not. @req FR:reactor/app/host.install.can */
   canInstallCatalyst?(): Promise<{ ok: boolean; reason?: string }>;
   /** Upgrades Catalyst in a repo to a version by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.upgrade */

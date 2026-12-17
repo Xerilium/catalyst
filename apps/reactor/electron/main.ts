@@ -136,7 +136,7 @@ async function open() {
   const policy = createPolicy({ appDir: __dirname, env: process.env, store });
   const manager = createManager({ values: () => policy.get().values, runner: claudeRunner(undefined, runGuard(() => policy.get().values)), log: (e, f) => log.write(e, f) });
   const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log, manager: async () => (await manager.get()).status !== 'not-found' });
-  const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env }), manager, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
+  const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env }), autopilot: store.autopilot, manager, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));

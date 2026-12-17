@@ -9,6 +9,9 @@ import { WriteError, commandFor, repoClassOf, type GitHubWriter } from '@xeriliu
 import type { AgentDispatcher } from './dispatch';
 import { reactorPath } from './userdir';
 
+/** The one line for a repo without the Autopilot label. Kept here, so the autopilot module can import the error class. */
+export const NOT_AVAILABLE = "Autopilot isn't available in this repo.";
+
 /** A refusal the route turns into an HTTP status and a plain message. */
 export class ActionError extends Error {
   constructor(public status: number, message: string, public detail: Record<string, unknown> = {}) { super(message); }
@@ -17,8 +20,6 @@ export class ActionError extends Error {
 export interface Actions {
   /** Saved snoozes, queued requests, and comments; an expired snooze is left out. */
   get(): SavedActions;
-  /** The `queue.focus` repos. @req FR:reactor/app/host.focus */
-  focus(): string[];
   /**
    * Does the action now and answers what happened. Rejects with an `ActionError` and leaves the PR as it was.
    * @req FR:reactor/actions/set.result
@@ -29,8 +30,8 @@ export interface Actions {
   setComment(key: string, body: unknown): PrSavedComment;
   clearComment(key: string): void;
   subscribe(fn: () => void): () => void;
-  /** Gives the actions the store's one-PR read and its relist, once the store exists. */
-  bind(deps: { refresh?: (key: string) => Promise<void>; relist?: () => void }): void;
+  /** Gives the actions the store's one-PR read, its relist, and the Autopilot check of a repo, once the store exists. */
+  bind(deps: { refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean> }): void;
 }
 
 /** The saved actions file: `REACTOR_ACTIONS_FILE`, else `~/.xe/reactor/actions.json`. */
@@ -94,8 +95,6 @@ export function readState(f: string): Record<string, unknown> {
 export interface ActionsOptions {
   file: string;
   now?: () => Date;
-  /** The `queue.focus` repos, as `owner/repo`. */
-  focus?: () => string[];
   /** The GitHub writer, signed in as the owner. Rejects when there is no sign-in. */
   writer?: () => Promise<GitHubWriter>;
   /** The agent dispatcher. */
@@ -108,6 +107,8 @@ export interface ActionsOptions {
   refresh?: (key: string) => Promise<void>;
   /** Tells the page a snooze ended, with no GitHub read. */
   relist?: () => void;
+  /** False when the repo does not have the Autopilot label. */
+  autopilotAvailable?: (repo: string) => Promise<boolean>;
 }
 
 const FLAG = new Set<string>(FLAG_KINDS);
@@ -128,7 +129,7 @@ const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >
  * @req FR:reactor/actions/set.result.error
  * @req FR:reactor/actions/set.store
  * @req FR:reactor/actions/set.store.atomic
- * @req FR:reactor/actions/set.kinds.focus
+ * @req FR:reactor/actions/set.kinds.autopilot
  * @req FR:reactor/actions/snooze.until
  * @req FR:reactor/actions/snooze.until.expire
  * @req FR:reactor/actions/refresh.one
@@ -144,8 +145,8 @@ const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >
  * @req FR:reactor/actions/comment.edit
  * @req FR:reactor/actions/comment.coexist
  */
-export function createActions({ file, now = () => new Date(), focus = () => [], writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined }: ActionsOptions): Actions {
-  let dep = { refresh: refresh0, relist: relist0 };
+export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true }: ActionsOptions): Actions {
+  let dep = { refresh: refresh0, relist: relist0, autopilotAvailable: available0 };
   const refresh = (key: string) => dep.refresh(key);
   const relist = () => dep.relist();
   const subs = new Set<() => void>();
@@ -188,7 +189,6 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
 
   return {
     get,
-    focus,
     async act(key, body) {
       keyed(key);
       const kind = obj(body) ? body.kind : undefined;
@@ -198,7 +198,8 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
       const repo = key.slice(0, key.indexOf('#'));
       const n = Number(key.slice(key.indexOf('#') + 1));
       const at = `${repo} #${n}`;
-      if (k === 'autopilot' && focus().some((r) => r.toLowerCase() === repo.toLowerCase())) throw new ActionError(409, `Autopilot is off for ${repo}: you review every PR there.`);
+      // A failed check counts as available, as the board does. @req FR:reactor/actions/set.kinds.autopilot
+      if (k === 'autopilot' && !(await dep.autopilotAvailable(repo).catch(() => true))) throw new ActionError(409, NOT_AVAILABLE);
       if (busy.has(key)) throw new ActionError(409, `Another action on ${at} is still running.`);
       busy.add(key);
       try {
@@ -261,7 +262,7 @@ export function createActions({ file, now = () => new Date(), focus = () => [], 
     },
     clearComment(key) { keyed(key); const s = get(); save({ ...s, comments: s.comments.filter((x) => x.key !== key) }); },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
-    bind(d) { dep = { refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist }; },
+    bind(d) { dep = { refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist, autopilotAvailable: d.autopilotAvailable ?? dep.autopilotAvailable }; },
   };
 }
 
