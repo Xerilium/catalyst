@@ -22,6 +22,12 @@ describe('sessions', () => {
     expect(out.rows[1]!.detail?.agent).toBeUndefined();
     expect(out.rows[2]!.detail?.agent).toBeUndefined();
   });
+  // @req FR:reactor/queue-feed/sessions.folder
+  it('matches by a folder part named for the repo when no checkouts folder is set', () => {
+    const out = withSessions(list([row(1), row(2)]), S, '');
+    expect(out.rows[0]!.detail?.agent).toBe('claude://open/1');
+    expect(out.rows[1]!.detail?.agent).toBeUndefined();
+  });
   // @req FR:reactor/queue-feed/sessions.skip
   it('skips an archived session', () => {
     const only = withSessions(list([row(1)]), [S[1]!], '/home/me/dev');

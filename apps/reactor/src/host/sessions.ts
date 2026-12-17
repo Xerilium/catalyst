@@ -32,6 +32,7 @@ export function readSessions(file: string): SessionRecord[] {
  * @req FR:reactor/queue-feed/sessions
  * @req FR:reactor/queue-feed/sessions.skip
  * @req FR:reactor/queue/rows.agent.found
+ * @req FR:reactor/queue-feed/sessions.folder
  */
 export function withSessions(list: QueueList, sessions: SessionRecord[], checkouts: string): QueueList {
   const open = sessions.filter((s) => !s.archived);
@@ -41,7 +42,9 @@ export function withSessions(list: QueueList, sessions: SessionRecord[], checkou
     rows: list.rows.map((r) => {
       if (r.detail?.agent) return r;
       const name = r.repo.slice(r.repo.indexOf('/') + 1);
-      const s = open.find((x) => x.prNumber === r.number && (x.cwd === join(checkouts, name) || x.cwd.startsWith(join(checkouts, name) + sep)));
+      // With no checkouts folder set, any folder path with a part named for the repo counts.
+      const inRepo = (cwd: string) => (checkouts ? cwd === join(checkouts, name) || cwd.startsWith(join(checkouts, name) + sep) : cwd.split(/[\\/]/).includes(name));
+      const s = open.find((x) => x.prNumber === r.number && inRepo(x.cwd));
       return s ? { ...r, detail: { subject: r.title, ...r.detail, agent: s.url, ...(s.title ? { agentTitle: s.title } : {}) } } : r;
     }),
   };

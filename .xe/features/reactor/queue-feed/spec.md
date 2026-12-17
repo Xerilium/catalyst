@@ -46,6 +46,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
 - **FR:sessions** (P3): Host MAY match open Claude sessions to PRs by PR number and checkout folder, and give them to the queue
   - **FR:sessions.file** (P3): Host MUST read the sessions from `sessions.json` in `.xe/reactor` of the user's home folder, each `{url, title?, archived?, prNumber, cwd}`
   - **FR:sessions.skip** (P3): Host MUST skip archived sessions
+  - **FR:sessions.folder** (P3): Host MUST take the checkout folder from `queue.checkouts`, and with none set MUST match a session whose folder path has a part named for the repo, with no default folder
 - **FR:fresh.output** (P1): `GET /api/queue` answers with the queue (@req FR:reactor/queue/$queue-list)
 - **FR:fresh.cache** (P1): Host MUST answer from the last good queue and refresh it in the background
   - **FR:fresh.cache.stale** (P2): Host MUST refresh in the background only when the queue is older than 60 seconds
