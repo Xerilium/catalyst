@@ -5,7 +5,7 @@
 /** @req FR:reactor/sweep-driver/switch.state */
 export type DriverState = 'off' | 'running' | 'paused' | 'held';
 export type PausedBy = 'owner' | 'driver' | 'unknown';
-export type Hold = 'load' | 'lock' | 'stop';
+export type Hold = 'load' | 'check' | 'lock' | 'stop';
 export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 
 /** One metric against its limit. CPU and memory are percents of the machine. */
@@ -21,7 +21,7 @@ export interface Capacity {
 
 /** One group of processes, by app. @req FR:reactor/sweep-driver/$usage */
 export interface Consumer {
-  /** The app, such as `Google Chrome` or `Claude Code sessions`. */
+  /** The app, such as `Google Chrome` or `Claude`. */
   label: string;
   /** A short program stem, such as `vite`, never the arguments. @req FR:reactor/sweep-driver/governor.top.private */
   stem?: string;
@@ -36,6 +36,23 @@ export interface Consumer {
 }
 export interface Split { reactor: number; other: number }
 
+/** One session or server on the machine. @req FR:reactor/sweep-driver/governor.census.list */
+export interface Proc {
+  pid: number;
+  /** The app family, such as `Claude` or `Dev servers`. */
+  label: string;
+  stem?: string;
+  /** The program and the stem, with `…` for the arguments, such as `node vite …`. @req FR:reactor/sweep-driver/governor.top.private */
+  command: string;
+  /** True when Reactor started it. */
+  reactor: boolean;
+  memMB: number;
+  /** CPU as a percent of the machine; left out on Windows. */
+  cpu?: number;
+  /** The `owner/repo#n` of the run that started it. */
+  run?: string;
+}
+
 /** What uses the machine. @req FR:reactor/sweep-driver/$usage */
 export interface Usage {
   /** False when the process list cannot be read. */
@@ -48,6 +65,10 @@ export interface Usage {
   cpu: Consumer[];
   servers: Split;
   sessions: Split;
+  /** Each server, Reactor first. */
+  serverList?: Proc[];
+  /** Each session, Reactor first. */
+  sessionList?: Proc[];
 }
 
 /** What pushes the most pressing metric. @req FR:reactor/sweep-driver/$cause */
@@ -60,6 +81,9 @@ export interface Cause {
   text: string;
   usage?: Usage;
 }
+
+/** Whether the board may offer AI actions, and what to fix when not. @req FR:reactor/sweep-driver/ai.view */
+export interface AiActions { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' }
 
 /** One point of the load history, for the Monitoring meters. */
 export interface HistoryPoint { at: string; cpu: number; mem: number; sessions: number; servers: number }
@@ -80,6 +104,8 @@ export interface DriverView {
   /** While held: what holds. @req FR:reactor/sweep-driver/switch.state.who */
   hold?: Hold;
   capacity: Capacity;
+  /** Whether the board may offer AI actions. @req FR:reactor/sweep-driver/ai.view */
+  aiActions: AiActions;
   /** While a metric is near or over its limit. @req FR:reactor/sweep-driver/governor.cause */
   cause?: Cause;
   /** Each metric near or over its limit, the most pressing first. @req FR:reactor/sweep-driver/governor.cause */

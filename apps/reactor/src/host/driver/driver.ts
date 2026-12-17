@@ -8,9 +8,11 @@ import type { AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
 import type { Work, SweepExecutor, Outcome } from './executor';
 import type { Governor } from './governor';
+import type { Preflight } from './preflight';
 import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
-import { isFailed, type DriverState, type DriverView, type Hold, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
+import { UNREADABLE } from './usage';
+import { isFailed, type AiActions, type DriverState, type DriverView, type Hold, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -50,6 +52,8 @@ export interface DriverDeps {
   blocked?: () => string | undefined;
   /** Stops the live runs an earlier host left, by pid. @req FR:reactor/sweep-driver/run.stop.orphan */
   reap?: (pids: number[]) => void;
+  /** The last check before runs, kept fresh by the host; undefined before the first. @req FR:reactor/sweep-driver/switch.state.check */
+  check?: () => Preflight | undefined;
 }
 
 export interface Driver {
@@ -73,6 +77,8 @@ export interface Driver {
   cancel(runId: string): Run | undefined;
   /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed(): number;
+  /** What uses the machine now, read on request with the top 8. @req FR:reactor/sweep-driver/governor.top.@http */
+  usage(): Promise<Usage>;
   runs(): Run[];
   /** Calls `fn` when a run, the load, or the state changes. */
   subscribe(fn: () => void): () => void;
@@ -124,6 +130,30 @@ export function fatalReason(error: string | undefined): string | undefined {
 
 /** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
 export const BACKOFF_MS = 30_000;
+
+/** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
+const FIX: Record<Preflight['checks'][number]['id'], string> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-run limits', manager: 'Start a sweep manager' };
+
+/** The required checks that failed. */
+const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter((c) => !c.ok && !c.optional) : []);
+
+/**
+ * Whether the board may offer AI actions: only when Auto-run runs them now, or on Resume.
+ * @req FR:reactor/sweep-driver/ai.view
+ * @req FR:reactor/sweep-driver/ai.view.ready
+ * @req FR:reactor/sweep-driver/ai.view.reason
+ */
+export function aiActionsOf(v: Pick<DriverView, 'enabled' | 'state' | 'pausedBy' | 'hold'>, check?: Preflight): AiActions {
+  const failed = failedChecks(check)[0];
+  const fix = failed ? FIX[failed.id] : undefined;
+  if (!v.enabled || v.state === 'off') return { ready: false, reason: fix ?? 'Auto-run is not set up', fix: 'setup' };
+  if (v.state === 'paused') {
+    if (v.pausedBy === 'driver') return { ready: false, reason: fix ?? 'Auto-run paused after failed runs', fix: 'monitoring' };
+    return fix ? { ready: false, reason: fix, fix: 'monitoring' } : { ready: true };
+  }
+  if (fix) return { ready: false, reason: fix, fix: 'setup' };
+  return { ready: true };
+}
 
 /** Why no run starts after the driver stopped. */
 const STOP_REASON = 'Reactor is stopping its runs. Restart Reactor to run them again.';
@@ -228,7 +258,9 @@ export function createDriver(d: DriverDeps): Driver {
   };
   const enabled = () => isOn(d.values());
   const blocked = () => d.blocked?.();
-  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || d.governor.held() ? 'held' : 'running');
+  // A failed required check holds runs, so none starts only to fail. @req FR:reactor/sweep-driver/switch.state.check
+  const failing = () => failedChecks(d.check?.());
+  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || d.governor.held() ? 'held' : 'running');
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
 
   /** The pending work, in order: sweep, review, assist, comment; oldest first. @req FR:reactor/sweep-driver/run.order */
@@ -338,7 +370,7 @@ export function createDriver(d: DriverDeps): Driver {
 
   const look = async () => {
     reapCleared();
-    if (stopped || !enabled() || paused || blocked()) return;
+    if (stopped || !enabled() || paused || blocked() || failing().length) return;
     for (;;) {
       if (!d.governor.admit(usage()).ok) return;
       const w = pending().find((x) => !inflight.has(keyOf(x.key, runKind(x))));
@@ -351,6 +383,8 @@ export function createDriver(d: DriverDeps): Driver {
       if (inflight.size === before) return;
     }
   };
+
+  const query = (live: Run[], top?: number) => ({ runPids: live.map((r) => r.pid!), runs: live.map((r) => ({ pid: r.pid!, key: r.key })), hostPid: d.hostPid ?? process.pid, pattern: serverPattern(d.values()), ...(top ? { top } : {}) });
 
   const api: Driver = {
     start() {
@@ -391,7 +425,7 @@ export function createDriver(d: DriverDeps): Driver {
           }
           // The near mark follows the current limits at each sample. @req FR:reactor/sweep-driver/governor.near
           used = d.sampler.usage && d.governor.causes(usage()).length
-            ? await d.sampler.usage({ runPids: live.map((r) => r.pid!), hostPid: d.hostPid ?? process.pid, pattern: serverPattern(d.values()) })
+            ? await d.sampler.usage(query(live))
             : undefined;
           // A resume lets the next item start.
           if (!d.governor.held() && !stopped) void api.tick();
@@ -402,12 +436,14 @@ export function createDriver(d: DriverDeps): Driver {
     view() {
       const s = state();
       const lock = blocked();
-      const hold: Hold = stopped ? 'stop' : lock ? 'lock' : 'load';
-      const held = stopped ? STOP_REASON : lock ?? d.governor.reason(used);
+      const checks = failing();
+      const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length ? 'check' : 'load';
+      const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Can't run: ${checks.map((c) => c.reason).join(' ')}` : d.governor.reason(used));
       // @req FR:reactor/sweep-driver/governor.cause
       const causes = d.governor.causes(usage(), used);
       const cause = causes[0];
-      return { enabled: enabled(), state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
+      const on = enabled();
+      return { enabled: on, state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf({ enabled: on, state: s, ...(s === 'paused' ? { pausedBy: by } : {}), ...(s === 'held' ? { hold } : {}) }, d.check?.()), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
     },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
@@ -423,6 +459,10 @@ export function createDriver(d: DriverDeps): Driver {
       return run ? d.registry.get(runId) : undefined;
     },
     clearFailed: () => d.registry.clearFailed(),
+    async usage() {
+      if (!d.sampler.usage) return UNREADABLE;
+      try { return await d.sampler.usage(query(d.registry.active().filter((r) => r.pid !== undefined), 8)); } catch { return UNREADABLE; }
+    },
     runs: () => d.registry.list(),
     subscribe(fn) {
       subs.add(fn);

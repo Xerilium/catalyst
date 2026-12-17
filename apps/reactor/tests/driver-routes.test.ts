@@ -121,6 +121,16 @@ describe('driver routes', () => {
     expect(await (await fetch(url(host, '/api/runs'))).json()).toHaveLength(1);
     expect((await fetch(url(host, '/api/runs/clear-failed'))).status).toBe(405);
   });
+  /**
+   * @req FR:reactor/sweep-driver/governor.top.@http
+   * @req FR:reactor/sweep-driver/ai.view
+   */
+  it('answers the usage on request, and aiActions in the view', async () => {
+    const { host } = await start();
+    expect(await (await fetch(url(host, '/api/driver/usage'))).json()).toMatchObject({ ok: false });
+    expect((await fetch(url(host, '/api/driver/usage'), { method: 'POST' })).status).toBe(405);
+    expect((await (await fetch(url(host, '/api/driver'))).json()).aiActions).toEqual({ ready: true });
+  });
   // @req FR:reactor/sweep-driver/registry.@http.stop
   it('stops one run, and answers 404 for an unknown one', async () => {
     const { host } = await start();

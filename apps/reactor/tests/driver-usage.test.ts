@@ -25,8 +25,8 @@ describe('app family', () => {
   // @req FR:reactor/sweep-driver/governor.top.group
   // @req FR:reactor/sweep-driver/governor.top.private
   it('groups by app and keeps only a short stem', () => {
-    expect(familyOf('/Users/me/.local/bin/claude -p --token sk-ant-secret', P)).toEqual({ label: 'Claude Code sessions', claude: true });
-    expect(familyOf('node /x/node_modules/@anthropic-ai/claude-code/cli.js', P).label).toBe('Claude Code sessions');
+    expect(familyOf('/Users/me/.local/bin/claude -p --token sk-ant-secret', P)).toEqual({ label: 'Claude', claude: true });
+    expect(familyOf('node /x/node_modules/@anthropic-ai/claude-code/cli.js', P).label).toBe('Claude');
     expect(familyOf('/Applications/Claude.app/Contents/MacOS/Claude', P).label).toBe('Claude');
     expect(familyOf('/Applications/Docker.app/Contents/MacOS/com.docker.backend', P).label).toBe('Docker');
     expect(familyOf('node /x/vite/bin/vite.js --port 5173', P)).toMatchObject({ label: 'Dev servers', stem: 'vite' });
@@ -49,11 +49,11 @@ describe('summary', () => {
   it('ranks the top 3 groups by memory and by CPU, with Reactor counts', () => {
     const u = summarize(rows, base);
     expect(u.ok).toBe(true);
-    expect(u.mem.map((c) => c.label)).toEqual(['Google Chrome', 'Docker', 'Claude Code sessions']);
+    expect(u.mem.map((c) => c.label)).toEqual(['Google Chrome', 'Docker', 'Claude']);
     expect(u.mem[0]).toMatchObject({ procs: 2, reactor: 0, memMB: 3072, memPct: 18.8, cpu: 25 });
     // The Claude group holds a run of Reactor and a session of the owner.
-    expect(u.mem[2]).toMatchObject({ label: 'Claude Code sessions', procs: 3, reactor: 1, memMB: 868 });
-    expect(u.cpu.map((c) => c.label)).toEqual(['Google Chrome', 'Dev servers', 'Claude Code sessions']);
+    expect(u.mem[2]).toMatchObject({ label: 'Claude', procs: 3, reactor: 1, memMB: 868 });
+    expect(u.cpu.map((c) => c.label)).toEqual(['Google Chrome', 'Dev servers', 'Claude']);
     expect(u.cpu[1]).toMatchObject({ stem: 'vite', reactor: 1, cpu: 5 });
   });
   // @req FR:reactor/sweep-driver/governor.top.private
@@ -92,5 +92,49 @@ describe('listening ports', () => {
   it('reads the pids from lsof and netstat', () => {
     expect([...parseLsof('p123\nf4\np456\n')]).toEqual([123, 456]);
     expect([...parseNetstat('  TCP    0.0.0.0:3000   0.0.0.0:0   LISTENING   4321\n  TCP    10.0.0.2:5000  1.2.3.4:443  ESTABLISHED  99\n')]).toEqual([4321]);
+  });
+});
+
+describe('app families and the census list', () => {
+  /**
+   * @req FR:reactor/sweep-driver/governor.top.group
+   * @req FR:reactor/sweep-driver/governor.top.group.case
+   */
+  it('merges names without regard to case and by family, with the friendliest casing', () => {
+    const list = parsePs(`
+   10     1   1.0  102400 /usr/local/bin/claude --resume x
+   11     1   1.0  102400 /Applications/Claude.app/Contents/MacOS/Claude
+   12     1   1.0  102400 /Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper
+   20     1   1.0   51200 /opt/bin/myTool
+   21     1   1.0   51200 /usr/bin/mytool
+   22     1   1.0   51200 /usr/bin/MYTOOL
+`);
+    const u = summarize(list, { ...base, runPids: [], hostPid: undefined, top: 8 });
+    expect(u.mem.map((c) => [c.label, c.procs])).toEqual([['Claude', 3], ['myTool', 3]]);
+    // Only the Claude Code command is a session; the Claude app is not.
+    expect(u.sessions).toEqual({ reactor: 0, other: 1 });
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/governor.census.list
+   * @req FR:reactor/sweep-driver/governor.top.private
+   */
+  it('lists each session and server with its stem, Reactor first, and never an argument', () => {
+    const u = summarize(rows, { ...base, runs: [{ pid: 100, key: 'o/r#12' }] });
+    expect(u.sessionList).toEqual([
+      { pid: 100, label: 'Claude', command: 'claude …', reactor: true, memMB: 100, cpu: 0.3, run: 'o/r#12' },
+      { pid: 400, label: 'Claude', command: 'claude …', reactor: false, memMB: 512, cpu: 2.5 },
+    ]);
+    expect(u.serverList).toEqual([
+      { pid: 101, label: 'Dev servers', stem: 'vite', command: 'node vite …', reactor: true, memMB: 200, cpu: 5, run: 'o/r#12' },
+      { pid: 600, label: 'Node.js', stem: 'server.js', command: 'node server.js …', reactor: false, memMB: 128, cpu: 0.3 },
+    ]);
+    const text = JSON.stringify(u);
+    for (const secret of ['sk-ant', 'secret', '--port', '/Users/me', 'resume']) expect(text).not.toContain(secret);
+  });
+
+  // @req FR:reactor/sweep-driver/governor.top
+  it('ranks more than 3 groups on request', () => {
+    expect(summarize(rows, { ...base, top: 8 }).mem.length).toBeGreaterThan(3);
   });
 });

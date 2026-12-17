@@ -797,3 +797,84 @@ describe('why auto-run does not run', () => {
     expect(r.fx.started).toHaveLength(1);
   });
 });
+
+describe('AI actions offered only when they run', () => {
+  const pass = { ok: true, checks: [{ id: 'claude' as const, ok: true, reason: '' }, { id: 'auth' as const, ok: true, reason: '' }, { id: 'limits' as const, ok: true, reason: '' }] };
+  const fail = (id: 'claude' | 'auth' | 'limits') => ({ ok: false, checks: pass.checks.map((c) => (c.id === id ? { ...c, ok: false, reason: id === 'auth' ? 'Claude Code is not signed in.' : 'Bad.' } : c)) });
+  const withCheck = (r: ReturnType<typeof rig>, check: () => ReturnType<typeof fail> | undefined) =>
+    createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), check });
+
+  /**
+   * One row per state of Auto-run: ready, reason, and fix.
+   * @req FR:reactor/sweep-driver/ai.view
+   * @req FR:reactor/sweep-driver/ai.view.ready
+   * @req FR:reactor/sweep-driver/ai.view.reason
+   * @req FR:reactor/sweep-driver/$driver-view
+   */
+  it('answers aiActions for each state', async () => {
+    // Running.
+    expect(withCheck(rig(), () => pass).view().aiActions).toEqual({ ready: true });
+    // Not set up, with and without a failed check.
+    expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => undefined).view().aiActions).toEqual({ ready: false, reason: 'Auto-run is not set up', fix: 'setup' });
+    expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('auth')).view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
+    expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('claude')).view().aiActions).toEqual({ ready: false, reason: 'Install Claude Code', fix: 'setup' });
+    // Held by a failed check.
+    expect(withCheck(rig(), () => fail('limits')).view()).toMatchObject({ state: 'held', hold: 'check', aiActions: { ready: false, reason: 'Fix the Auto-run limits', fix: 'setup' } });
+    // Paused by the owner: Resume runs them.
+    const owner = withCheck(rig(), () => pass);
+    owner.pause();
+    expect(owner.view().aiActions).toEqual({ ready: true });
+    // Paused by the owner while a check fails: Resume would be refused.
+    const ownerFail = withCheck(rig(), () => fail('auth'));
+    ownerFail.pause();
+    expect(ownerFail.view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'monitoring' });
+    // Paused by the driver.
+    const r = rig({ values: { 'queue.agent.stopAfter': '1' } });
+    const tripped = withCheck(r, () => pass);
+    queue(r, 'o/r#1', 'sweep');
+    await tripped.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    expect(tripped.view()).toMatchObject({ state: 'paused', pausedBy: 'driver', aiActions: { ready: false, reason: 'Auto-run paused after failed runs', fix: 'monitoring' } });
+    // Held by load or another Reactor: runs start by themselves.
+    const load = rig();
+    for (let i = 0; i < 3; i++) load.governor.push({ cpu: 95, mem: 10 });
+    expect(withCheck(load, () => pass).view()).toMatchObject({ state: 'held', hold: 'load', aiActions: { ready: true } });
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/switch.state.check
+   * @req FR:reactor/sweep-driver/ai.queued
+   */
+  it('holds while a required check fails, keeps the queued requests, and runs them once it passes', async () => {
+    const r = rig();
+    let check = fail('auth');
+    const d = withCheck(r, () => check);
+    queue(r, 'o/r#1', 'review');
+    await d.tick();
+    expect(r.fx.started).toHaveLength(0);
+    expect(d.view()).toMatchObject({ state: 'held', hold: 'check', reason: "Can't run: Claude Code is not signed in." });
+    expect(r.dispatcher.list()[0]!.status).toBe('queued');
+    check = pass;
+    await d.tick();
+    expect(r.fx.started).toHaveLength(1);
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/governor.top.@http
+   * @req FR:reactor/sweep-driver/governor.top.idle
+   */
+  it('reads the usage on request, with the top 8 and the runs of Reactor', async () => {
+    const r = rig();
+    const asks: UsageQuery[] = [];
+    r.sampler.usage = async (q) => { asks.push(q); return { ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 1, other: 0 } }; };
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await r.driver.sample();
+    expect(asks).toHaveLength(0);
+    expect((await r.driver.usage()).sessions).toEqual({ reactor: 1, other: 0 });
+    expect(asks[0]).toMatchObject({ runPids: [101], top: 8, runs: [{ pid: 101, key: 'o/r#1' }] });
+    const none = rig();
+    expect(await none.driver.usage()).toMatchObject({ ok: false });
+  });
+});

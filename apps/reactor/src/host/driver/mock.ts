@@ -42,22 +42,32 @@ export function mockSampler({ now = () => Date.now() }: { now?: () => number } =
       const t = now() / 1000;
       return new Map<number, TreeStat>(pids.map((p) => [p, { cpu: Math.round((12 + 10 * Math.sin(t / 15 + p)) * 10) / 10 + 10, memMB: 300 + (p % 7) * 90, servers: p % 3 === 0 ? 1 : 0 }]));
     },
-    async usage({ runPids }) {
+    async usage({ runPids, runs = [] }) {
       const n = runPids.length;
+      const mine = (i: number) => (runs[i] ? { reactor: true, run: runs[i]!.key } : { reactor: false });
       return {
         ok: true,
         mem: [
           { label: 'Google Chrome', procs: 23, reactor: 0, memMB: 3174, memPct: 19.4, cpu: 14.2 },
-          { label: 'Claude Code sessions', procs: 2 + n * 2, reactor: n * 2, memMB: 1100 + n * 450, memPct: 9.5, cpu: 6 },
+          { label: 'Claude', procs: 2 + n * 2, reactor: n * 2, memMB: 1100 + n * 450, memPct: 9.5, cpu: 6 },
           { label: 'Docker', procs: 6, reactor: 0, memMB: 1946, memPct: 11.9, cpu: 3.1 },
         ],
         cpu: [
           { label: 'Google Chrome', procs: 23, reactor: 0, memMB: 3174, memPct: 19.4, cpu: 14.2 },
           { label: 'Dev servers', stem: 'vite', procs: 2, reactor: 1, memMB: 420, memPct: 2.6, cpu: 9.4 },
-          { label: 'Claude Code sessions', procs: 2 + n * 2, reactor: n * 2, memMB: 1100 + n * 450, memPct: 9.5, cpu: 6 },
+          { label: 'Claude', procs: 2 + n * 2, reactor: n * 2, memMB: 1100 + n * 450, memPct: 9.5, cpu: 6 },
         ],
         servers: { reactor: Math.min(1, n), other: 2 },
         sessions: { reactor: n, other: 1 },
+        sessionList: [
+          ...runPids.map((pid, i) => ({ pid, label: 'Claude', command: 'claude …', memMB: 340 + i * 60, cpu: 4.2, ...mine(i) })),
+          { pid: 4242, label: 'Claude', command: 'claude …', reactor: false, memMB: 610, cpu: 1.4 },
+        ],
+        serverList: [
+          ...(n ? [{ pid: 4300, label: 'Dev servers', stem: 'vite', command: 'node vite …', memMB: 210, cpu: 3.1, ...mine(0) }] : []),
+          { pid: 4301, label: 'Dev servers', stem: 'next', command: 'node next …', reactor: false, memMB: 480, cpu: 2.2 },
+          { pid: 4302, label: 'Node.js', stem: 'server.js', command: 'node server.js …', reactor: false, memMB: 96, cpu: 0.4 },
+        ],
       };
     },
   };

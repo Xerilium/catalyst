@@ -38,12 +38,14 @@ export const publicRun = (r: Run): Run => ({
  * @req FR:reactor/sweep-driver/monitor.clear.@http
  * @req FR:reactor/sweep-driver/registry.private
  * @req FR:reactor/sweep-driver/registry.private.body
+ * @req FR:reactor/sweep-driver/governor.top.@http
  */
 export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>): DriverRoutes {
   return {
     async handle(req, res, path) {
       const method = req.method ?? 'GET';
       if (path === '/api/driver') { if (method !== 'GET') no(res); else json(res, 200, driver.view()); return true; }
+      if (path === '/api/driver/usage') { if (method !== 'GET') no(res); else json(res, 200, await driver.usage()); return true; }
       if (path === '/api/driver/preflight') {
         if (method !== 'GET' || !preflight) no(res); else json(res, 200, await preflight());
         return true;

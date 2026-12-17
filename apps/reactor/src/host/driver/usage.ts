@@ -1,8 +1,8 @@
 /**
- * What uses the machine: the process list grouped by app, the top consumers, and the count of dev servers and Claude Code sessions. Pure.
+ * What uses the machine: the process list grouped by app family, the top consumers, and the dev servers and Claude Code sessions. Pure.
  */
 import type { ProcRow } from './sampler';
-import type { Consumer, Split, Usage } from './types';
+import type { Consumer, Proc, Split, Usage } from './types';
 
 export interface Family {
   label: string;
@@ -42,8 +42,8 @@ export function familyOf(cmd: string, pattern: RegExp): Family {
   const prog = programOf(cmd);
   const base = baseOf(prog);
   if (!base) return { label: 'Unknown' };
-  // The Claude desktop app is `Claude`; the Claude Code command is `claude`.
-  if (base === 'claude' || CLAUDE_CODE.test(cmd)) return { label: 'Claude Code sessions', claude: true };
+  // The Claude app and the Claude Code command are one family; only the command is a session.
+  if (base === 'claude' || CLAUDE_CODE.test(cmd)) return { label: 'Claude', claude: true };
   if (DOCKER.test(base) || /Docker\.app[/\\]|Docker Desktop/i.test(cmd)) return { label: 'Docker' };
   const served = pattern.exec(cmd);
   if (served) { const stem = served[0].split(/\s+/)[0]!; return { label: 'Dev servers', ...(SAFE_STEM.test(stem) ? { stem } : {}) }; }
@@ -101,6 +101,21 @@ export interface SummaryInput {
   memOnly?: boolean;
   /** How many groups to rank; 3 by default. */
   top?: number;
+  /** The root pid and the PR key of each run, to name the run of a session or a server. */
+  runs?: { pid: number; key: string }[];
+}
+
+/** The friendlier of two names of one group: a name with capitals wins over one without. @req FR:reactor/sweep-driver/governor.top.group.case */
+const friendlier = (a: string, b: string): string => (/[A-Z]/.test(a) || !/[A-Z]/.test(b) ? a : b);
+
+/** The program and the stem of a command, with `…` for the rest. It never answers an argument. @req FR:reactor/sweep-driver/governor.top.private */
+function commandText(cmd: string, f: Family): string {
+  const prog = programOf(cmd);
+  const base = baseOf(prog).slice(0, 32);
+  const words = [SAFE_STEM.test(base) ? base : f.label, ...(f.stem && f.stem !== base ? [f.stem] : [])];
+  const c = cmd.trim();
+  const rest = c.startsWith('"') ? c.slice(c.indexOf('"', 1) + 1) : c.slice(prog.length);
+  return `${words.join(' ')}${rest.trim() ? ' …' : ''}`;
 }
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -114,6 +129,8 @@ const round = (n: number) => Math.round(n * 10) / 10;
  * @req FR:reactor/sweep-driver/governor.census
  * @req FR:reactor/sweep-driver/governor.census.server
  * @req FR:reactor/sweep-driver/governor.census.degrade
+ * @req FR:reactor/sweep-driver/governor.census.list
+ * @req FR:reactor/sweep-driver/governor.top.group.case
  */
 export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   const n = o.top ?? 3;
@@ -123,16 +140,19 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   const fam = new Map<number, Family>(rows.map((r) => [r.pid, familyOf(r.cmd, o.pattern)]));
   const byPid = new Map(rows.map((r) => [r.pid, r]));
 
+  // One group per name, whatever its case. @req FR:reactor/sweep-driver/governor.top.group.case
   const groups = new Map<string, Consumer & { stems: Set<string | undefined>; cpuSum?: number }>();
   for (const r of rows) {
     const f = fam.get(r.pid)!;
-    const g = groups.get(f.label) ?? { label: f.label, procs: 0, reactor: 0, memMB: 0, memPct: 0, stems: new Set() };
+    const id = f.label.toLowerCase();
+    const g = groups.get(id) ?? { label: f.label, procs: 0, reactor: 0, memMB: 0, memPct: 0, stems: new Set() };
+    g.label = friendlier(g.label, f.label);
     g.procs++;
     if (byReactor(r.pid)) g.reactor++;
     g.memMB += r.memMB ?? 0;
     if (r.cpu !== undefined) g.cpuSum = (g.cpuSum ?? 0) + r.cpu;
     g.stems.add(f.stem);
-    groups.set(f.label, g);
+    groups.set(id, g);
   }
   const all: Consumer[] = [...groups.values()].map(({ stems, cpuSum, ...g }) => {
     // A stem shows only when every process of the group shares it.
@@ -145,16 +165,31 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   // A server or a session is counted once: a child of another one is part of it.
   const isServer = (r: ProcRow) => r.pid !== o.hostPid && (fam.get(r.pid)!.label === 'Dev servers' || (!!fam.get(r.pid)!.runtime && o.listening.has(r.pid)));
   const isSession = (r: ProcRow) => !!fam.get(r.pid)!.claude;
-  const split = (test: (r: ProcRow) => boolean): Split => {
-    const s: Split = { reactor: 0, other: 0 };
+  // The run of a pid: the nearest run root above it. @req FR:reactor/sweep-driver/governor.census.list
+  const roots = new Map((o.runs ?? []).map((x) => [x.pid, x.key]));
+  const runOf = (pid: number): string | undefined => {
+    for (let p: number | undefined = pid, n = 0; p !== undefined && n < 64; p = byPid.get(p)?.ppid, n++) if (roots.has(p)) return roots.get(p);
+    return undefined;
+  };
+  const listOf = (test: (r: ProcRow) => boolean): { split: Split; list: Proc[] } => {
+    const split: Split = { reactor: 0, other: 0 };
+    const list: Proc[] = [];
     for (const r of rows) {
       const parent = byPid.get(r.ppid);
       if (!test(r) || (parent && test(parent))) continue;
-      if (byReactor(r.pid)) s.reactor++; else s.other++;
+      const mine = byReactor(r.pid);
+      if (mine) split.reactor++; else split.other++;
+      const f = fam.get(r.pid)!;
+      const run = runOf(r.pid);
+      list.push({ pid: r.pid, label: f.label, ...(f.stem ? { stem: f.stem } : {}), command: commandText(r.cmd, f), reactor: mine, memMB: r.memMB ?? 0, ...(r.cpu !== undefined && !o.memOnly ? { cpu: round(r.cpu / Math.max(1, o.cores)) } : {}), ...(run ? { run } : {}) });
     }
-    return s;
+    // Reactor first, then the most memory.
+    list.sort((a, b) => Number(b.reactor) - Number(a.reactor) || b.memMB - a.memMB);
+    return { split, list };
   };
-  return { ok: true, ...(o.memOnly ? { memOnly: true } : {}), mem, cpu, servers: split(isServer), sessions: split(isSession) };
+  const servers = listOf(isServer);
+  const sessions = listOf(isSession);
+  return { ok: true, ...(o.memOnly ? { memOnly: true } : {}), mem, cpu, servers: servers.split, sessions: sessions.split, serverList: servers.list, sessionList: sessions.list };
 }
 
 /** The answer when the process list cannot be read. @req FR:reactor/sweep-driver/governor.top.fail */

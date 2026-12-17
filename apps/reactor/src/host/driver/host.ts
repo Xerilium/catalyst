@@ -41,6 +41,8 @@ export interface HostDriver { driver: Driver; routes: DriverRoutes; /** The chec
 
 /** How often a host that waits for the lock tries again. */
 const LOCK_RETRY_MS = 30_000;
+/** How often the host checks again what runs need. @req FR:reactor/sweep-driver/switch.state.check */
+const CHECK_MS = 60_000;
 
 /**
  * @req FR:reactor/sweep-driver/switch.never.writer
@@ -78,6 +80,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // One driver per user. @req FR:reactor/sweep-driver/run.lock
   const lock = createLock({ file: mock ? reactorPath('mock', 'host.lock') : lockFile(env) });
   let holder: number | undefined;
+  // The last check, kept fresh at start, every minute, and on each check the page asks for. @req FR:reactor/sweep-driver/switch.state.check
+  let last: Preflight | undefined;
+  let checking: (() => void) | undefined;
   let retry: (() => void) | undefined;
   let running = false;
   const begin = (): boolean => {
@@ -98,21 +103,27 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     registry, governor, sampler: mock ? mockSampler() : createSampler(), values, clock, file: mock ? reactorPath('mock', 'driver.json') : undefined, log: write,
     blocked: () => (holder !== undefined ? `Another Reactor (process ${holder}) runs the sweep. Quit it to run the sweep here.` : undefined),
     ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids) }),
+    check: () => last,
   });
   // An action saved may be a new request. @req FR:reactor/sweep-driver/run.tick
   actions.subscribe(() => driver.poke());
   // A mock run needs no Claude Code; `REACTOR_MOCK_AUTH=out` shows the signed-out check. @req FR:reactor/sweep-driver/preflight.check
   const mockProbe: Proc = async (_c, args) => (args[0] === 'auth' ? { code: 0, out: JSON.stringify({ loggedIn: env.REACTOR_MOCK_AUTH !== 'out' }) } : { code: 0, out: '' });
-  const preflight = createPreflight({ proc: mock ? mockProbe : probe, values, env: process.env, ...(manager ? { manager } : {}) });
+  const raw = createPreflight({ proc: mock ? mockProbe : probe, values, env: process.env, ...(manager ? { manager } : {}) });
+  const preflight = async (): Promise<Preflight> => { const p = await raw(); last = p; driver.poke(); return p; };
+  const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
     driver, routes: createDriverRoutes(driver, preflight), preflight,
     start() {
+      recheck();
+      checking = clock.every(recheck, CHECK_MS);
       if (begin()) return;
       log.write('driver.locked', { pid: holder });
       retry = clock.every(() => { begin(); }, LOCK_RETRY_MS);
     },
     async stop() {
       retry?.(); retry = undefined;
+      checking?.(); checking = undefined;
       if (running) { running = false; await driver.stop(); }
       lock.release();
     },

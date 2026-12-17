@@ -15,7 +15,7 @@ export interface Sampler {
   /** What uses the machine, from the same process list read as `tree`. @req FR:reactor/sweep-driver/governor.top */
   usage?(q: UsageQuery): Promise<Usage>;
 }
-export interface UsageQuery { runPids: number[]; hostPid?: number; pattern: RegExp }
+export interface UsageQuery { runPids: number[]; hostPid?: number; pattern: RegExp; /** How many groups to rank; 3 by default. */ top?: number; /** The root pid and the PR key of each run. */ runs?: { pid: number; key: string }[] }
 export interface TreeStat { cpu?: number; memMB?: number; servers: number }
 export interface ProcRow { pid: number; ppid: number; cpu?: number; memMB?: number; cmd: string }
 export type CpuTimes = { idle: number; total: number }[];
@@ -149,7 +149,7 @@ export function createSampler({ os = nodeOs, exec = realExec, platform = process
       let list: ProcRow[];
       try { list = await rows(); } catch { return UNREADABLE; }
       if (!list.length) return UNREADABLE;
-      return summarize(list, { pattern: q.pattern, listening: await listening(), cores: os.cpus().length, totalMB: os.totalmem() / 1048576, runPids: q.runPids, ...(q.hostPid !== undefined ? { hostPid: q.hostPid } : {}), ...(platform === 'win32' ? { memOnly: true } : {}) });
+      return summarize(list, { pattern: q.pattern, listening: await listening(), cores: os.cpus().length, totalMB: os.totalmem() / 1048576, runPids: q.runPids, ...(q.top ? { top: q.top } : {}), ...(q.runs ? { runs: q.runs } : {}), ...(q.hostPid !== undefined ? { hostPid: q.hostPid } : {}), ...(platform === 'win32' ? { memOnly: true } : {}) });
     },
   };
 }
