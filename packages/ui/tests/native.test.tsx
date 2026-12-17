@@ -111,7 +111,7 @@ describe('scope rail', () => {
     await user.click(within(rail()).getByRole('button', { name: 'More' }));
     const pop = screen.getByRole('group', { name: 'Milestone' });
     await user.type(within(pop).getByRole('searchbox', { name: 'Search milestones' }), 'zzz');
-    expect(within(pop).getByText('No milestone matches')).toBeInTheDocument();
+    expect(within(pop).getByText('No milestone matches.')).toBeInTheDocument();
     await user.clear(within(pop).getByRole('searchbox'));
     await user.click(within(pop).getByRole('checkbox', { name: /v1 1/ }));
     expect(r.saves.at(-1)!.pins).toEqual(['v1']);
@@ -264,7 +264,7 @@ describe('top bar', () => {
     const r = rig(rows);
     render(<QueuePage host={r.h} now={() => NOW + 11 * 60_000} />);
     await ready();
-    expect(screen.getByText(/^Updated .+ ago$/)).toBeInTheDocument();
+    expect(screen.getByText('Updated 11 min ago')).toBeInTheDocument();
   });
   /** @req FR:reactor/app/pane.toolbar */
   it('offers a pane toggle that shows its state, when the shell has a pane', async () => {
@@ -556,7 +556,7 @@ describe('rail tiles', () => {
     const core = within(rail()).getByRole('button', { name: 'Core 3' });
     expect([...core.children].map((c) => c.className)).toEqual(['rx-tg', 'rx-tl', 'rx-tc']);
     await user.hover(core);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Core · 2 need you · 3 open');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Core · 2 waiting on you · 3 open');
     expect(core.querySelector('.rx-tg svg')).not.toBeNull();
     expect(core.querySelector('.rx-tc')).toHaveAttribute('data-needs');
     expect(css).toMatch(/\.rx-tc \{ position: absolute; top: -1px/);

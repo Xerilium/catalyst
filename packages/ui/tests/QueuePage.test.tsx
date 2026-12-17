@@ -160,7 +160,7 @@ describe('board', () => {
   it('shows the retry time above the groups it still shows', async () => {
     const at = new Date(2026, 11, 3, 14, 5).toISOString();
     await show(host({ ...board, limitedUntil: at }));
-    expect(screen.getByText('Rate limited. Retry at 14:05.')).toBeInTheDocument();
+    expect(screen.getByText('GitHub rate limit reached. Reads resume at 14:05.')).toBeInTheDocument();
     expect(rowOf(1)).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/open.footer
@@ -245,7 +245,7 @@ describe('board', () => {
   // @req FR:reactor/board-page/open.footer.unread
   it('shows the could-not-read count only when set', async () => {
     await show(host({ ...board, unread: 2 }));
-    expect(screen.getByText('2 PRs could not be read.')).toBeInTheDocument();
+    expect(screen.getByText('2 PRs could not be read. Refresh to try again.')).toBeInTheDocument();
   });
 });
 
@@ -280,7 +280,7 @@ describe('details', () => {
     const user = userEvent.setup();
     await show(host(board, { setAction: async () => undefined }));
     await user.click(within(rowOf(3)).getByRole('link', { name: '3' }));
-    await user.click(within(rowOf(3)).getByRole('button', { name: 'Action for the AI' }));
+    await user.click(within(rowOf(3)).getByRole('button', { name: 'Action' }));
     expect(screen.queryByText('Ctx text')).toBeNull();
     await user.keyboard('{Escape}');
     await user.click(within(rowOf(3)).getByRole('button', { name: 'Toggle details' }));
@@ -399,7 +399,7 @@ describe('actions', () => {
   const rows = list([mk(1, 'approval'), mk(2, 'approval', { repo: 'acme/focus' })]);
   const saved = (over: Partial<SavedActions> = {}): SavedActions => ({ actions: [], comments: [], ...over });
   const withActions = (s: SavedActions = saved(), over: Partial<QueueHost> = {}) => host(rows, { actions: vi.fn(async () => s), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), focusRepos: () => ['acme/focus'], state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }), ...over });
-  const menu = async (user: ReturnType<typeof userEvent.setup>, n: number) => { await user.click(within(rowOf(n)).getByRole('button', { name: 'Action for the AI' })); return screen.getAllByRole('menuitem'); };
+  const menu = async (user: ReturnType<typeof userEvent.setup>, n: number) => { await user.click(within(rowOf(n)).getByRole('button', { name: 'Action' })); return screen.getAllByRole('menuitem'); };
   const choose = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp | string) => { await menu(user, n); await user.click(screen.getByRole('menuitem', { name })); };
   /**
    * @req FR:reactor/board-page/act.select
@@ -440,12 +440,12 @@ describe('actions', () => {
   it('saves the chosen action by row key and shows only its emoji', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions(saved({ actions: [{ key: 'acme/focus#2', kind: 'sweep', at: 'x' }] })));
-    const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action for the AI' });
+    const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action' });
     await waitFor(() => expect(trigger(2)).toHaveTextContent('🧹'));
     expect(trigger(2)).toHaveAttribute('data-on');
     expect(trigger(1)).toHaveTextContent('');
     expect(trigger(1).querySelector('svg')).not.toBeNull();
-    expect(trigger(1)).toHaveAttribute('title', 'Action for the AI: Done, Review, Snooze, Approve, Autopilot, Sweep, Comment');
+    expect(trigger(1)).toHaveAttribute('title', 'Set an action on this PR');
     await choose(user, 1, /^🔍 Review/);
     expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'review' });
     await choose(user, 2, /^✖ Clear 🧹/);
@@ -540,7 +540,7 @@ describe('actions', () => {
     expect(trigger).toHaveAttribute('aria-busy', 'true');
     await user.click(trigger);
     free();
-    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action for the AI' })).not.toHaveAttribute('aria-busy'));
+    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).not.toHaveAttribute('aria-busy'));
     expect(hh.h.setAction).toHaveBeenCalledTimes(1);
   });
   // @req FR:reactor/board-page/open.groups.snoozed
@@ -558,7 +558,7 @@ describe('actions', () => {
   it('shows Clear with the emoji of the set action as the first option, and none while no action is set', async () => {
     const user = userEvent.setup();
     await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })));
-    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action for the AI' })).toHaveTextContent('🧹'));
+    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).toHaveTextContent('🧹'));
     expect((await menu(user, 1))[0]).toHaveTextContent('✖ Clear 🧹');
     await user.keyboard('{Escape}');
     expect((await menu(user, 2))[0]).toHaveTextContent('✅ Done');
@@ -587,7 +587,7 @@ describe('actions', () => {
   // @req FR:reactor/board-page/act.select
   it('offers no select when the host cannot save actions', async () => {
     await show(host(rows));
-    expect(within(rowOf(1)).queryByRole('button', { name: 'Action for the AI' })).toBeNull();
+    expect(within(rowOf(1)).queryByRole('button', { name: 'Action' })).toBeNull();
   });
 });
 
@@ -647,7 +647,7 @@ describe('states', () => {
     let resolve: (l: QueueList) => void = () => undefined;
     const h = { queue: () => new Promise<QueueList>((r) => { resolve = r; }), subscribe: () => () => undefined, act: async () => undefined, open: () => undefined } satisfies QueueHost;
     render(<QueuePage host={h} now={() => NOW} />);
-    expect(screen.getByText('Loading pull requests…')).toBeInTheDocument();
+    expect(screen.getByText('Loading PRs…')).toBeInTheDocument();
     await act(async () => resolve(golden));
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
   });

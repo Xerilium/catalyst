@@ -50,7 +50,7 @@ describe('an action and the pane', () => {
   const pr = (n: number) => `https://github.com/acme/app/pull/${n}`;
   const shown = (n: number): PaneEvent => ({ type: 'state', state: { url: pr(n), title: '', loading: false, canBack: false, canForward: true } });
   const stretch = async (user: ReturnType<typeof userEvent.setup>, n: number) => {
-    await user.click(within(rowOf(n)).getByRole('button', { name: 'Action for the AI' }));
+    await user.click(within(rowOf(n)).getByRole('button', { name: 'Action' }));
     await user.click(await screen.findByRole('menuitem', { name: /Release: Stretch/ }));
   };
   // @req FR:reactor/board-page/read.act
@@ -225,7 +225,7 @@ describe('the pane', () => {
   it('opens the action menu inside the board column', async () => {
     const user = userEvent.setup();
     await show(withPane());
-    await user.click(within(rowOf(2)).getByRole('button', { name: 'Action for the AI' }));
+    await user.click(within(rowOf(2)).getByRole('button', { name: 'Action' }));
     expect((await screen.findByRole('menu')).closest('.rx-board')).not.toBeNull();
   });
 });

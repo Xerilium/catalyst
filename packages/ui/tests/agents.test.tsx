@@ -42,7 +42,7 @@ describe('commands for other repos', () => {
     expect(screen.queryByRole('group', { name: 'acme/app' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'zed/stray' })).toBeNull();
     expect(within(g).getAllByRole('combobox').map((x) => x.getAttribute('aria-label'))).toEqual(['Sweep, acme/web', 'Review, acme/web', 'Update, acme/web']);
-    for (const step of ['Sweep', 'Review', 'Update']) { expect(cmd('acme/web', step)).toHaveValue(''); expect(cmd('acme/web', step)).toHaveAttribute('placeholder', 'Empty: runs built-in guidance'); }
+    for (const step of ['Sweep', 'Review', 'Update']) { expect(cmd('acme/web', step)).toHaveValue(''); expect(cmd('acme/web', step)).toHaveAttribute('placeholder', 'Built-in guidance'); }
     expect(cmd('acme/web', 'Update').closest('label')).toHaveAttribute('title', expect.stringContaining('best interest of acme/web users'));
     expect(screen.getByText(/Leave a field empty to run the built-in guidance/)).toBeInTheDocument();
     expect(screen.getByText(/\{pr\} for the PR number/)).toBeInTheDocument();
@@ -53,7 +53,7 @@ describe('commands for other repos', () => {
     await show(rig(START, { catalyst: async () => cat() }));
     await waitFor(() => expect(screen.getByTestId('commands-summary')).toHaveTextContent('1 repo'));
     expect(screen.queryByRole('group', { name: 'acme/web' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Show commands for other repos' }).closest('section')).toHaveAttribute('aria-label', 'Sweep and auto-run');
+    expect(screen.getByRole('button', { name: 'Show commands for other repos' }).closest('section')).toHaveAttribute('aria-label', 'Sweep and Auto-run');
     await user.click(screen.getByRole('button', { name: 'Show commands for other repos' }));
     expect(screen.getByRole('group', { name: 'Commands for other repos' })).toHaveClass('rx-kids');
     expect(screen.queryByTestId('commands-summary')).toBeNull();
@@ -134,7 +134,7 @@ describe('commands for other repos', () => {
     expect(await within(g).findByText('Installing Catalyst in acme/web…')).toBeInTheDocument();
     expect(installCatalyst).toHaveBeenCalledWith({ repo: 'acme/web', platform: ['claude', 'cursor'], setup: 'auto' });
     done({ number: 7, url: 'https://github.test/acme/web/pull/7' });
-    const link = await within(g).findByRole('link', { name: 'View pull request' });
+    const link = await within(g).findByRole('link', { name: 'View PR' });
     await user.click(link);
     expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/web/pull/7', { external: true });
   });
@@ -209,7 +209,7 @@ describe('Catalyst', () => {
     expect(await screen.findByText('1 repo is out of date.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Catalyst' })).toBeInTheDocument();
     const row = screen.getByText('Apps', { selector: '.rx-grow' }).closest('.rx-srow')!;
-    expect(row).toHaveTextContent('On 0.4.1. Current is 0.4.2.');
+    expect(row).toHaveTextContent('On 0.4.1. Latest is 0.4.2.');
     expect(screen.queryByText('acme / lib')).toBeNull();
     expect(screen.getByText('Reactor 0.5.0 is available. Reactor offers the download when it starts.')).toBeInTheDocument();
   });
@@ -229,7 +229,7 @@ describe('Catalyst', () => {
   it('does not call a repo on the base of a -dev version out of date', async () => {
     await show(rig(START, { catalyst: async () => cat({ current: '0.4.2-dev', repos: { 'acme/app': { catalyst: true, version: '0.4.2' }, 'acme/lib': { catalyst: true, version: '0.4.3' } } }) }));
     expect(await screen.findByText('All repos are up to date.')).toBeInTheDocument();
-    expect(screen.queryByText(/Current is/)).toBeNull();
+    expect(screen.queryByText(/Latest is/)).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.catalyst.quiet */
   it('says one quiet line when none is out of date, and shows no alert for an unknown version', async () => {

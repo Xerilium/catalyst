@@ -85,7 +85,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
             <span className="rx-m" role="status">{stateWord(view)}</span>
           </div>
           <TripCard driver={driver} />
-          {driver.autoRun.blocked && <p className="rx-err" role="status">{driver.autoRun.blocked} <Link as="button" onClick={() => driver.autoRun.view()}>{S.pfView}</Link></p>}
+          {driver.autoRun.blocked && <p className="rx-err" role="status">{driver.autoRun.blocked} <Link as="button" onClick={() => { setOpen(false); driver.autoRun.view(); }}>{S.pfView}</Link></p>}
           <p className="rx-capm">{sessions}<br />{load}</p>
           {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
           {active.length === 0

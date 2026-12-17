@@ -50,7 +50,7 @@ const show = async (r = rig()) => {
   return r;
 };
 const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).closest('li') as HTMLElement;
-const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action for the AI' });
+const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action' });
 const ALL = { open: Object.fromEntries([...GROUP_ORDER, ...PARENT_ORDER].map((g) => [g, true])) };
 const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
 // The rail shows, narrow, at a wide window.
@@ -348,7 +348,7 @@ describe('filters', () => {
     await user.type(screen.getByRole('searchbox'), '1');
     await user.click(tile('More'));
     const pop = (await screen.findByRole('checkbox', { name: /Latest/ })).closest('.rx-msp') as HTMLElement;
-    expect(within(pop).getByRole('checkbox', { name: /Latest/ }).getAttribute('title')!.split('\n').at(-1)).toBe('Repos without one: no-milestone PRs');
+    expect(within(pop).getByRole('checkbox', { name: /Latest/ }).getAttribute('title')!.split('\n').at(-1)).toBe('Repos with no milestone show their PRs with no milestone.');
     const item = (n: string) => within(pop).getAllByRole('checkbox').find((m) => m.textContent!.includes(n))!;
     expect(item('v2').closest('.rx-fr')).toHaveAttribute('data-zero');
     expect(item('v1').closest('.rx-fr')).not.toHaveAttribute('data-zero');
@@ -563,7 +563,7 @@ describe('rail flyout', () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, pane: true }));
     const fly = await flyout('Other');
-    await user.click(within(fly).getByRole('button', { name: 'zed · open pull requests' }));
+    await user.click(within(fly).getByRole('button', { name: 'zed · open PRs' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/acme/zed/pulls');
   });
 });

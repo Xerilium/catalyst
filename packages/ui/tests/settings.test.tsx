@@ -50,13 +50,13 @@ describe('the page', () => {
   it('shows one page of cards: collections with their repos, then Appearance and About, and names no policy file', async () => {
     await show();
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-    expect(screen.getByText('Every change saves at once. Undo is one click away.')).toBeInTheDocument();
+    expect(screen.getByText('Changes save at once. Select Undo to revert.')).toBeInTheDocument();
     expect([...document.querySelectorAll('[data-collection]')].map((p) => p.getAttribute('data-collection'))).toEqual(['acme', 'beta']);
     expect(within(screen.getByRole('region', { name: 'beta' })).getByText('beta/lib', { selector: '.rx-m' })).toBeInTheDocument();
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
     expect(screen.queryByText(FILE)).toBeNull();
     expect(document.body).not.toHaveTextContent(/policy file|reactor\.json/i);
-    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep and auto-run']);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep and Auto-run']);
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.order */
@@ -194,7 +194,7 @@ describe('repos', () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
-    expect(await screen.findByRole('menuitem', { name: 'Remove the account to drop it' })).toHaveAttribute('aria-disabled', 'true');
+    expect(await screen.findByRole('menuitem', { name: 'Remove the owner to remove this repo' })).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('{Escape}');
     await menu(user, 'beta/lib', 'Remove');
     expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme' });
@@ -557,7 +557,7 @@ describe('first run and sources', () => {
     const user = userEvent.setup();
     const r = rig({});
     render(<SettingsView host={r.h} onDone={done} />);
-    const hero = (await screen.findByText('Choose what the board reads')).closest('.rx-first') as HTMLElement;
+    const hero = (await screen.findByText('Choose what Reactor reads')).closest('.rx-first') as HTMLElement;
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toContain('Get started');
     expect(within(hero).getByRole('button', { name: 'Add a GitHub account' })).toBeInTheDocument();
     await user.click(within(hero).getByRole('button', { name: 'Add a repo' }));
@@ -566,7 +566,7 @@ describe('first run and sources', () => {
   });
   it('shows no first-run card once an owner is set', async () => {
     await show();
-    expect(screen.queryByText('Choose what the board reads')).toBeNull();
+    expect(screen.queryByText('Choose what Reactor reads')).toBeNull();
   });
 });
 

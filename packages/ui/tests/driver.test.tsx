@@ -101,7 +101,7 @@ describe('the capacity gauge', () => {
     await waitFor(() => expect(sw).toHaveFocus());
     expect(within(dlg).getByRole('status').textContent).toBe('Running');
     expect(dlg.textContent).toContain('Sessions 2/3 · Servers 1/2');
-    expect(dlg.textContent).toContain('CPU 41% · Mem 58%');
+    expect(dlg.textContent).toContain('CPU 41% · Memory 58%');
     const row = within(dlg).getByRole('listitem');
     for (const w of ['acme/app#12'.replace('acme/', ''), 'review', 'abcdef', '3 min ago', '12%', '340 MB', 'Running']) expect(row.textContent).toContain(w);
     await user.keyboard('{Escape}');
@@ -205,7 +205,7 @@ describe('monitoring', () => {
     history.replaceState(null, '', '#/monitoring');
     const d = await page(drive(view(), [run('abcdef123'), run('zzz999', { status: 'done', key: 'acme/app#9' })]));
     const table = await screen.findByRole('table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Item', 'Kind', 'Id', 'Age', 'CPU', 'Mem', 'Status', 'Stop']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Item', 'Kind', 'ID', 'Age', 'CPU', 'Mem', 'Status', 'Stop']);
     expect(within(table).getAllByRole('columnheader').every((h) => h.getAttribute('scope') === 'col')).toBe(true);
     expect(within(table).getAllByRole('button', { name: /^Stop / })).toHaveLength(1);
     await user.click(within(table).getByRole('button', { name: 'Stop abcdef' }));
@@ -219,11 +219,11 @@ describe('monitoring', () => {
     expect(await screen.findByText('No pauses yet')).toBeTruthy();
     d.s.view = view({ state: 'held', reason: 'CPU 92% over 85%' });
     act(() => d.s.listeners.forEach((f) => f()));
-    const log = await screen.findByRole('list', { name: 'Governor log' });
+    const log = await screen.findByRole('list', { name: 'Pause history' });
     expect(log.textContent).toContain('Paused: CPU 92% over 85%');
     d.s.view = view();
     act(() => d.s.listeners.forEach((f) => f()));
-    await waitFor(() => expect(screen.getByRole('list', { name: 'Governor log' }).textContent).toContain('Resumed'));
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Pause history' }).textContent).toContain('Resumed'));
   });
 });
 
@@ -239,7 +239,7 @@ describe('the Auto-run card', () => {
     };
     return { h, puts };
   }
-  const open = async (r = settings()) => { render(<SettingsView host={r.h as never} onDone={() => undefined} />); await screen.findByRole('heading', { level: 3, name: 'Sweep and auto-run' }); return r; };
+  const open = async (r = settings()) => { render(<SettingsView host={r.h as never} onDone={() => undefined} />); await screen.findByRole('heading', { level: 3, name: 'Sweep and Auto-run' }); return r; };
 
   const limits = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await screen.findByRole('button', { name: 'Show limits' })); };
   const slide = (name: string, value: string) => { const sl = screen.getByRole('slider', { name }); fireEvent.change(sl, { target: { value } }); fireEvent.keyUp(sl); };
@@ -252,7 +252,7 @@ describe('the Auto-run card', () => {
   it('is one card with the switch, a one-line summary of the limits while folded, and the limits as sliders with readouts', async () => {
     const user = userEvent.setup();
     await open();
-    expect(screen.getAllByRole('heading', { level: 3 }).filter((h) => /Sweep|manager|Auto-run/i.test(h.textContent ?? '')).map((h) => h.textContent)).toEqual(['Sweep and auto-run']);
+    expect(screen.getAllByRole('heading', { level: 3 }).filter((h) => /Sweep|manager|Auto-run/i.test(h.textContent ?? '')).map((h) => h.textContent)).toEqual(['Sweep and Auto-run']);
     expect((screen.getByRole('switch', { name: 'Run pending AI actions automatically' }) as HTMLInputElement).checked).toBe(false);
     expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 2 servers · CPU 80% · Memory 85% · 2 retries');
     expect(screen.queryByRole('slider', { name: 'Max sessions' })).toBeNull();
@@ -269,10 +269,10 @@ describe('the Auto-run card', () => {
     const user = userEvent.setup();
     await open();
     await limits(user);
-    expect(screen.queryByText('Retries after the first try. 0 means never retry.')).toBeNull();
+    expect(screen.queryByText('Retries after the first try. 0 means no retries.')).toBeNull();
     const row = screen.getByText('Max retries').closest('.rx-srow') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText('Retries after the first try. 0 means never retry.')).toBeTruthy();
+    expect(await screen.findByText('Retries after the first try. 0 means no retries.')).toBeTruthy();
   });
 
   /** @req FR:reactor/sweep-driver/settings.card.save */
@@ -290,7 +290,7 @@ describe('the Auto-run card', () => {
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.maxRetries': '0' }));
     slide('Pause after failures', '5');
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.stopAfter': '5' }));
-    expect(await screen.findByText('Saved the Auto-run setting')).toBeTruthy();
+    expect(await screen.findByText('Saved the Auto-run setting.')).toBeTruthy();
   });
 
   /** @req FR:reactor/sweep-driver/settings.card.range */
@@ -320,15 +320,15 @@ describe('the check before Auto-run turns on', () => {
     d.s.pf = SIGNED_OUT;
     await user.click(await ring());
     await user.click(within(await screen.findByRole('dialog', { name: 'Auto-run' })).getByRole('switch'));
-    const sheet = await screen.findByRole('dialog', { name: "Can't turn on Auto-run yet" });
+    const sheet = await screen.findByRole('dialog', { name: "Cannot turn on Auto-run yet" });
     expect(d.host.policy).not.toHaveBeenCalledWith({ 'queue.agent.auto': 'true' });
     expect(within(sheet).getByText('Claude Code is installed')).toBeTruthy();
-    expect(within(sheet).getByText("You aren't signed in to Claude Code.")).toBeTruthy();
+    expect(within(sheet).getByText("You are not signed in to Claude Code.")).toBeTruthy();
     expect(within(sheet).getByText('In a terminal, run `claude auth login`. Then select Recheck.')).toBeTruthy();
     expect(within(sheet).getByText('Optional')).toBeTruthy();
     expect(within(sheet).queryByRole('button', { name: 'Turn on' })).toBeNull();
     await user.click(within(sheet).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Can't turn on Auto-run yet" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Cannot turn on Auto-run yet" })).toBeNull());
     // A click on the sheet is a click outside the popover, so the popover closed. The ring opens it again with the switch disabled.
     expect(screen.queryByRole('dialog', { name: 'Auto-run' })).toBeNull();
     await user.click(await ring());
@@ -338,7 +338,9 @@ describe('the check before Auto-run turns on', () => {
     // Recheck passes, so Turn on shows and turns it on.
     d.s.pf = PASS;
     await user.click(within(pop).getByRole('button', { name: 'View checks' }));
-    const again = await screen.findByRole('dialog', { name: "Can't turn on Auto-run yet" });
+    const again = await screen.findByRole('dialog', { name: "Cannot turn on Auto-run yet" });
+    // The sheet replaces the popover, so the focus moves into one dialog only.
+    expect(screen.queryByRole('dialog', { name: 'Auto-run' })).toBeNull();
     await user.click(await within(again).findByRole('button', { name: 'Recheck' }));
     await user.click(await within(again).findByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
@@ -377,9 +379,9 @@ describe('the check before Auto-run turns on', () => {
       confirm: vi.fn(async () => true),
     };
     render(<SettingsView host={h as never} onDone={() => undefined} />);
-    await screen.findByRole('heading', { level: 3, name: 'Sweep and auto-run' });
+    await screen.findByRole('heading', { level: 3, name: 'Sweep and Auto-run' });
     await user.click(screen.getByRole('switch', { name: 'Run pending AI actions automatically' }));
-    const sheet = await screen.findByRole('dialog', { name: "Can't turn on Auto-run yet" });
+    const sheet = await screen.findByRole('dialog', { name: "Cannot turn on Auto-run yet" });
     expect(puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
     expect(await within(sheet).findByText('Folder: /work/manager')).toBeTruthy();
     await user.click(within(sheet).getByRole('button', { name: 'Start manager' }));
@@ -418,12 +420,12 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/monitoring');
     const d = await page(drive(view(), [run('a1', { status: 'failed' }), run('a2', { status: 'gaveup', attempt: 3 }), run('a3', { status: 'done', key: 'acme/app#2' })]));
-    const btn = await screen.findByRole('button', { name: 'Clear failed' });
+    const btn = await screen.findByRole('button', { name: 'Clear failed runs' });
     await user.click(btn);
     expect(d.host.clearFailedRuns).toHaveBeenCalled();
     expect(await screen.findByText('Cleared 2 failed runs')).toBeTruthy();
     await waitFor(() => expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2));
-    expect(screen.getByRole('button', { name: 'Clear failed' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Clear failed runs' })).toBeDisabled();
   });
 
   /** @req FR:reactor/sweep-driver/settings.card */
@@ -432,7 +434,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     const puts: Record<string, string>[] = [];
     const h = { queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [], repos: [] }) as never), subscribe: vi.fn(() => () => undefined), act: vi.fn(async () => undefined), open: vi.fn(), policy: vi.fn(async (next?: Record<string, string>) => { if (next) puts.push(next); return { file: '/x', values: {}, repos: [] } as PolicyView; }) };
     render(<SettingsView host={h as never} onDone={() => undefined} />);
-    await screen.findByRole('heading', { level: 3, name: 'Sweep and auto-run' });
+    await screen.findByRole('heading', { level: 3, name: 'Sweep and Auto-run' });
     await user.click(await screen.findByRole('button', { name: 'Show limits' }));
     const f = screen.getByRole('slider', { name: 'Max retries' });
     expect(f).toHaveValue('2');
@@ -512,7 +514,7 @@ describe('the stop card', () => {
     expect(within(mon).getByRole('button', { name: 'Resume' })).toBeTruthy();
   });
   /** @req FR:reactor/sweep-driver/breaker.page.blocked */
-  it('disables Resume with the reason while the check fails, and enables it after Check again', async () => {
+  it('disables Resume with the reason while the check fails, and enables it after Recheck', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/monitoring');
     const d = drive(stopped());
@@ -522,7 +524,7 @@ describe('the stop card', () => {
     expect(await within(mon).findByText('Cannot resume yet: Claude Code is not signed in.')).toBeTruthy();
     expect((within(mon).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(true);
     d.s.pf = PASS;
-    await user.click(within(mon).getByRole('button', { name: 'Check again' }));
+    await user.click(within(mon).getByRole('button', { name: 'Recheck' }));
     await waitFor(() => expect((within(mon).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
     expect(within(mon).queryByText(/Cannot resume yet/)).toBeNull();
   });
@@ -533,7 +535,7 @@ describe('the stop card', () => {
     const d = await page(drive(view({ state: 'paused' })));
     const mon = await screen.findByRole('main', { name: 'Monitoring' });
     expect(within(mon).queryByText(/failed runs? in a row/)).toBeNull();
-    expect(within(mon).queryByRole('button', { name: 'Check again' })).toBeNull();
+    expect(within(mon).queryByRole('button', { name: 'Recheck' })).toBeNull();
     expect(d.host.preflight).not.toHaveBeenCalled();
     void user;
   });
@@ -581,8 +583,8 @@ describe('controls that cannot work are off with a reason', () => {
     render(<SettingsView host={h as never} onDone={() => undefined} />);
     const start = await screen.findByRole('button', { name: 'Start' });
     await waitFor(() => expect(start).toBeDisabled());
-    expect(start).toHaveAttribute('title', "Can't start: You aren't signed in to Claude Code.");
-    expect(screen.getByText("Can't start: You aren't signed in to Claude Code.")).toBeTruthy();
+    expect(start).toHaveAttribute('title', 'Cannot start: You are not signed in to Claude Code.');
+    expect(screen.getByText('Cannot start: You are not signed in to Claude Code.')).toBeTruthy();
   });
   /** @req FR:reactor/sweep-driver/audit.disabled */
   it('keeps Start on when the checks pass', async () => {
@@ -596,7 +598,7 @@ describe('controls that cannot work are off with a reason', () => {
   it('greys Clear failed when no run failed', async () => {
     history.replaceState(null, '', '#/monitoring');
     await page(drive(view(), [run('ok1', { status: 'done' })]));
-    expect(await screen.findByRole('button', { name: 'Clear failed' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Clear failed runs' })).toBeDisabled();
   });
   /** @req FR:reactor/sweep-driver/queue.note */
   it('tells the action menu that actions queue while Auto-run is off, ', async () => {
@@ -604,7 +606,7 @@ describe('controls that cannot work are off with a reason', () => {
     const d = drive(view({ enabled: false, state: 'off' }));
     const r = rig([mk(1, 'review')], {}, {}, { ...d.host, setAction: vi.fn(async () => undefined) } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
-    await user.click((await screen.findAllByRole('button', { name: /Action for the AI/ }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Action/ }))[0]!);
     expect(await screen.findByText('Auto-run is off. These actions queue until you turn it on in Settings.')).toBeTruthy();
   });
 });

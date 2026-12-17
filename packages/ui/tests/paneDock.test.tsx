@@ -180,7 +180,7 @@ describe('pane dock', () => {
     await user.click(screen.getByRole('button', { name: 'Open in browser' }));
     expect(r.h.open).toHaveBeenCalledWith(URL1, { external: true });
     await r.push(state({ notice: { kind: 'hidden' } }));
-    expect(screen.getByText('This PR is not visible to your GitHub account.')).toBeInTheDocument();
+    expect(screen.getByText('This PR is not visible to your GitHub account')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign in with another account' }));
     expect(r.command).toHaveBeenCalledTimes(r.command.mock.calls.length);
     expect(r.command.mock.calls.filter((c) => c[0].type === 'signin')).toHaveLength(2);
@@ -298,7 +298,7 @@ describe('pane dock', () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows: [mk(7)], saved: { pane: { open: true } } }));
     expect(screen.getByText('Select a PR to read it here')).toBeInTheDocument();
-    expect(screen.getByText('Click a PR number, or press Enter on a row.')).toBeInTheDocument();
+    expect(screen.getByText('Select a PR number, or press Enter on a row.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Open next: app #7' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/7');
   });
@@ -314,11 +314,11 @@ describe('pane dock', () => {
     await r.push(state({ notice: { kind: 'signin' } }));
     expect(screen.getByText('Sign in to GitHub once. Reactor remembers it.')).toBeInTheDocument();
     await r.push(state({ notice: { kind: 'blocked', host: 'evil.example' } }));
-    expect(screen.getByText('Blocked: evil.example.')).toBeInTheDocument();
+    expect(screen.getByText('Reactor blocked evil.example. Allow it to load this page.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Open in browser' }));
     expect(r.h.open).toHaveBeenLastCalledWith(URL1, { external: true });
     await r.push(state({ notice: { kind: 'error' } }));
-    expect(screen.getByText("Can't reach GitHub.")).toBeInTheDocument();
+    expect(screen.getByText("Could not reach GitHub. Check your network, then select Retry.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(r.command).toHaveBeenCalledWith({ type: 'reload' });
     expect(screen.getAllByRole('button', { name: 'Open in browser' })).toHaveLength(1);

@@ -15,7 +15,7 @@ import { SweepCard } from './SweepCard';
 import { ReactorMark, Ribbons } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setFlag, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { detectPlatform } from './platform';
-import { S, t } from './strings';
+import { S, prs, t } from './strings';
 import { readTheme, saveTheme, type Theme } from './theme';
 import './settings.css';
 import './about.css';
@@ -132,8 +132,8 @@ export function SettingsView({ host, onDone, search = '', layout = 'layered', on
               <>
                 <Label>{S.sFirstLabel}</Label>
                 <div className="rx-card rx-first">
-                  <h3>{S.sFirstTitle}</h3>
-                  <p className="rx-hint">{S.sFirstHint}</p>
+                  <h3>{S.firstTitle}</h3>
+                  <p className="rx-hint">{S.firstHint}</p>
                   <div className="rx-fa"><Button appearance="primary" onClick={() => setFirst(true)}>{S.sFirstOwner}</Button><Button onClick={() => setFirst(true)}>{S.sFirstRepo}</Button></div>
                   {first && <AddField host={host} have={(r) => isRead(view.values, r)} onAdd={(s) => void save(s.includes('/') ? addRepo(view.values, s) : addOwner(view.values, s), t('sToastAddSource', { src: s }))} onClose={() => setFirst(false)} />}
                 </div>
@@ -353,7 +353,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
         <IconPicker repo={block.name} value={icon} auto={DEFAULT_COLLECTION_ICON} openKey={iconKey} onPick={(e) => save(setCollectionIcon(v, block.name, e), t('sToastIcon', { repo: block.name }))} />
         <Editable className="rx-pn" value={block.name} label={t('sCollectionName', { name: block.name })} buttonLabel={t('sCollectionRename', { name: block.name })} startKey={nameKey + editing}
           onCommit={(to) => { onEdited(); void save(renameCollection(v, block.name, to), t('sToastRenameCollection', { name: block.name, to })); }} />
-        <span className="rx-m">{t('sRepoCount', { n: block.repos.length })}</span>
+        <span className="rx-m">{block.repos.length === 1 ? S.sRepoOne : t('sRepoCount', { n: block.repos.length })}</span>
         <span className="rx-grow rx-strip" aria-hidden>{strip.map((x) => <span key={x.repo} className="rx-sc1" data-off={x.off || undefined}><RepoIcon value={x.icon} /></span>)}</span>
         <Tri state={state} label={t('sShowOnBoard', { name: block.name })} onClick={() => void save(setIncludedMany(v, block.repos.map((l) => l.repo), state !== 'on'), t(state === 'on' ? 'sToastHidden' : 'sToastShown', { name: block.name }))} />
         <Menu>
@@ -377,7 +377,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
       {expanded && (
         <div className="rx-kids">
           {shown.map((l) => <RepoRow key={l.repo} line={l} values={v} names={names} save={save} host={host} from={block.name} others={others} />)}
-          {shown.length === 0 && <p className="rx-hint rx-srow">{block.sources.length ? S.sNoRepos : S.sNoRules}</p>}
+          {shown.length === 0 && <p className="rx-hint rx-srow">{block.sources.length ? S.sNoRepos : S.sIncludesEmpty}</p>}
         </div>
       )}
     </section>
@@ -451,7 +451,7 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
       <span className="rx-m rx-c2" title={l.repo}>{l.repo}</span>
       <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}</span>
       <Switch checked={l.included} aria-label={`${S.sInclude} ${l.repo}`} className="rx-sw"
-        onChange={(_, d) => void save(setIncluded(values, l.repo, d.checked), d.checked ? t('sToastIncluded', { repo: name }) : t('sToastExcluded', { repo: name, n: l.open }))} />
+        onChange={(_, d) => void save(setIncluded(values, l.repo, d.checked), d.checked ? t('sToastIncluded', { repo: name }) : t('sToastExcluded', { repo: name, prs: prs(l.open) }))} />
       <Menu checkedValues={{ flags }} onCheckedValueChange={(_, d) => { if (d.checkedItems.includes('focus') !== l.focus) void save(setFlag(values, 'queue.focus', l.repo, !l.focus), t(!l.focus ? 'sToastFlagOn' : 'sToastFlagOff', { flag: S.sFocus, repo: name })); }}>
         <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: l.repo })} /></MenuTrigger>
         <MenuPopover>

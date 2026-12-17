@@ -90,7 +90,7 @@ describe('refresh status flyout', () => {
   const flyout = () => screen.queryByRole('group', { name: 'Refresh status' });
   const hostWith = (over: Partial<QueueHost> = {}) => rig([mk(1, 'approval')], {}, {}, { openLog: vi.fn(async () => undefined), revealLog: vi.fn(async () => undefined), ...over });
   // @req FR:reactor/board-page/state.refresh.panel
-  it('refreshes on a plain click and opens the flyout on a Shift-, Ctrl-, or Cmd-click', async () => {
+  it('refreshes on a plain click and opens the flyout on a Hold Shift, Ctrl, or Cmd and click', async () => {
     const user = userEvent.setup();
     const r = await show(hostWith());
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -145,7 +145,7 @@ describe('refresh status flyout', () => {
   // @req FR:reactor/board-page/state.refresh.tip
   it('names the modifier-click in the Refresh tooltip', async () => {
     await show(hostWith());
-    expect(screen.getByRole('button', { name: 'Refresh' }).getAttribute('title')).toMatch(/Shift-, Ctrl-, or Cmd-click for status and log/);
+    expect(screen.getByRole('button', { name: 'Refresh' }).getAttribute('title')).toMatch(/Hold Shift, Ctrl, or Cmd and click for status and log/);
   });
 });
 

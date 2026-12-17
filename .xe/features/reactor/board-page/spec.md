@@ -190,7 +190,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
 - **FR:filter.needs** (P1): Page MUST show one `Needs me` lens as the first item of the navigation, with the Needs me count in the accent color, and MUST show no Needs me or All control in the top bar; Needs me is a lens across every collection, not a collection
   - **FR:filter.needs.groups** (P1): Page MUST show only the Needs me groups while it is on
     - Groups: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot sub-groups
-  - **FR:filter.needs.tip** (P3): Lens MUST show `Only groups where the next move is yours: approve, decide, review, live test, Autopilot` on hover
+  - **FR:filter.needs.tip** (P3): Lens MUST show `Groups where the next move is yours: approve, review, decide, live test, or turn on Autopilot` on hover
   - **FR:filter.needs.state** (P2): Lens MUST set `aria-pressed`, and a second click MUST clear it
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
 - **FR:filter.repo** (P1): Page MUST show one row per repo in the collection flyout of the scope rail
@@ -228,7 +228,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
     - The chip label MUST start with the emoji of each of those repos
     - The chip MUST show its count and, on hover, the repos and the earliest due date
   - **FR:filter.milestone.latest.tip** (P3): The `Latest` chip MUST show the latest milestone of each repo on hover
-    - The tip MUST end with `Repos without one: no-milestone PRs`
+    - The tip MUST end with `Repos with no milestone show their PRs with no milestone.`
   - **FR:filter.milestone.menu.zero** (P3): The menu MUST dim an item with a zero count
   - **FR:filter.milestone.menu.stay** (P3): The menu MUST stay open when the owner picks an item
 - ~~**FR:filter.sidebar**~~: [deprecated: FR:filter.scope] Page MUST show the filters in a sidebar left of the board when the window is 1100px wide or more
@@ -290,7 +290,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - Settings row menus use the same borderless ellipsis button
     - **FR:act.select.shape.target** (P2): Select MUST be at least 24px tall
     - **FR:act.select.shape.dim** (P3): Select MUST show at 55% opacity until hover, focus, or an action or comment is set
-  - **FR:act.select.title** (P3): Select MUST show `Action for the AI: Done, Review, Snooze, Approve, Autopilot, Sweep, Comment` on hover
+  - **FR:act.select.title** (P3): Select MUST show `Set an action on this PR` on hover, and take `Action` as its name
   - **FR:act.select.words** (P2): Each menu option MUST show its full name, with the one-line description in muted 12px text below
   - **FR:act.select.on** (P3): Row MUST highlight the select while an action or a comment is set
   - **FR:act.select.focus** (P2): Select MUST leave out Autopilot for a PR in a focus repo
@@ -396,7 +396,7 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
     - **FR:state.loading.own.states** (P1): Page MUST show that line in the loading, error, and empty states
 - **FR:state.limit** (P1): Page MUST show a banner when the queue carries a rate limit time
   - **FR:state.limit.place** (P3): Page MUST put the banner under the header
-  - **FR:state.limit.text** (P1): Banner MUST read `Rate limited. Retry at HH:MM.`
+  - **FR:state.limit.text** (P1): Banner MUST read `GitHub rate limit reached. Reads resume at HH:MM.`
   - **FR:state.limit.queue** (P1): Page MUST keep showing the queue below the banner
 - **FR:state.error** (P2): Page MUST show the host's error message when the read fails
   - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
@@ -458,7 +458,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - **FR:settings.account.menu** (P1): The `⋯` menu MUST hold Switch account, Sign out, and a Token source item that opens a submenu, each with an icon
     - **FR:settings.account.source** (P2): The Token source submenu MUST list Automatic and each source, mark the current pick with a check, disable a source that holds no token, and say in one line the order in which sources are tried
     - **FR:settings.account.signout** (P2): Sign out MUST clear the sign-in the pane holds, and MUST say when the token comes from `GITHUB_TOKEN` or the GitHub CLI so the owner can end it there
-  - **FR:settings.order** (P2): Page MUST order the Settings sections Account, Appearance, Collections, Board, Sweep and auto-run, Catalyst, Logs, and About
+  - **FR:settings.order** (P2): Page MUST order the Settings sections Account, Appearance, Collections, Board, Sweep and Auto-run, Catalyst, Logs, and About
   - **FR:settings.log** (P3): Page MUST show one quiet row in Settings, under the section title `Logs`, labeled `Diagnostics`, with an Open log button and a Reveal in Finder or Explorer button, MUST hold the helper (what the app logged: reads, rate limits, and actions) in an info icon tooltip beside the label rather than as text, MUST NOT repeat the section title as the row label, and MUST NOT list log entries
 - ~~**FR:settings.@page**~~: [deprecated: FR:settings.@view] Interface: a Settings window, apart from the board window
 - ~~**FR:settings.@page.one**~~: [deprecated: FR:settings.@view] Shell MUST open at most one Settings window and focus it when it is open
@@ -531,7 +531,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
 - **FR:settings.menus** (P2): Every menu in Settings MUST give each of its items an icon when any item has one
 - ~~**FR:settings.commands**~~: [deprecated: FR:settings.commands.repos] Page MUST offer an Agent commands setting with one text field for each of Review and Sweep in a Catalyst repo and in any other repo, with the default as the hint, and save them as `queue.cmd.{review,sweep}.{catalyst,other}`
-- **FR:settings.commands.repos** (P2): Page MUST offer `Commands for other repos` as a block inside the `Sweep and auto-run` section, folded by default behind a row that shows the repo count (`No other repos`, `1 repo`, or `{n} repos`), and when open a table with one row for each repo that is in a collection and shown on the board and is not a Catalyst repo (one with no `.xe/config/catalyst.json`), with a Sweep, Review, and Update field in each row, and save them for that repo; a Catalyst repo and a repo outside the collections have no row
+- **FR:settings.commands.repos** (P2): Page MUST offer `Commands for other repos` as a block inside the `Sweep and Auto-run` section, folded by default behind a row that shows the repo count (`No other repos`, `1 repo`, or `{n} repos`), and when open a table with one row for each repo that is in a collection and shown on the board and is not a Catalyst repo (one with no `.xe/config/catalyst.json`), with a Sweep, Review, and Update field in each row, and save them for that repo; a Catalyst repo and a repo outside the collections have no row
   > - @req FR:reactor/actions/dispatch.command.repo
   - **FR:settings.commands.fallback** (P2): Each empty field MUST fill in no default command and MUST say that the built-in guidance runs in its place: an empty Sweep runs Update on the owner's PRs and Review on the PRs of others, and an empty Review or Update runs the bundled generic guidance
     > - @req FR:reactor/actions/dispatch.command.fallback
@@ -547,7 +547,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.catalyst.align** (P3): The summary row and the repo rows MUST use the same padding and left edge as the rows of the other cards, and a repo name MUST show with spaces around each `/`
   - **FR:settings.catalyst.quiet** (P3): The card MUST say in one quiet line when every repo is up to date, and MUST NOT show an alert for an unknown version
   - **FR:settings.catalyst.reactor** (P2): Page MUST say in the card when a newer Reactor release exists, with its version, and that the app offers the download
-- **FR:settings.manager** (P2): Page MUST show the sweep manager as the first rows of the `Sweep and auto-run` card, above the folded `Commands for other repos` block, laid out like the Account: an icon tile, the name, the session name, and a status line, with a status chip when the manager runs and a Start button in its place when it does not
+- **FR:settings.manager** (P2): Page MUST show the sweep manager as the first rows of the `Sweep and Auto-run` card, above the folded `Commands for other repos` block, laid out like the Account: an icon tile, the name, the session name, and a status line, with a status chip when the manager runs and a Start button in its place when it does not
   > - @req FR:reactor/app/host.manager
   - **FR:settings.manager.folder** (P2): Page MUST show the working folder as a link that opens it in the file manager, with a pencil button beside it to change it (a folder picker, or a path field only in a browser) and put it back to the default
     > - @req FR:reactor/app/host.manager.folder

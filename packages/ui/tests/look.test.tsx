@@ -106,7 +106,7 @@ describe('controls', () => {
     await show(host({ queue: async () => ({ ...golden, limitedUntil: new Date(2026, 11, 1, 14, 5).toISOString() }) }));
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('fui-Button');
     expect(screen.getAllByRole('link')[0]).toHaveClass('fui-Link');
-    expect(screen.getByText(/Rate limited/).closest('.fui-MessageBar')).not.toBeNull();
+    expect(screen.getByText(/GitHub rate limit reached/).closest('.fui-MessageBar')).not.toBeNull();
   });
 });
 

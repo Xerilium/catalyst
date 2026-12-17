@@ -170,7 +170,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 - **FR:monitor.table** (P1): Page MUST show a table of the active and the recent runs with Stop on each active run
   - **FR:monitor.table.order** (P1): Page MUST list the runs newest first, here and in the popover
   - **FR:monitor.table.gaveup** (P1): Page MUST show a run that ran out of retries as `Gave up after {n} tries`, in a warning tone that is not red
-  - **FR:monitor.clear** (P1): Page MUST offer Clear failed, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
+  - **FR:monitor.clear** (P1): Page MUST offer Clear failed runs, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
     - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
 - **FR:monitor.log** (P3): Page MUST list each hold and resume with its time and reason
 
@@ -178,7 +178,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 
 Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
 
-- **FR:settings.card** (P1): Page MUST show one card titled "Sweep and auto-run" with the sweep manager rows first (when the host has a manager), then the Auto-run switch, then the limits: max sessions, max servers, CPU limit, memory limit, max retries, and pause after failures
+- **FR:settings.card** (P1): Page MUST show one card titled "Sweep and Auto-run" with the sweep manager rows first (when the host has a manager), then the Auto-run switch, then the limits: max sessions, max servers, CPU limit, memory limit, max retries, and pause after failures
   - **FR:settings.card.merge** (P1): Page MUST NOT show the sweep manager and Auto-run as two sections, and MUST show no title twice
   - **FR:settings.card.fold** (P2): Page MUST fold the limits behind a toggle that shows a one-line summary while folded, and MUST show the open limits nested like the repos of a collection: indented, on the same tinted background
   - **FR:settings.card.slider** (P1): Page MUST show each limit as a slider with a value readout, add a Custom field to sessions and servers for the higher values up to 16, and show each helper as an info icon with a tooltip, never as text beside the control
@@ -200,7 +200,7 @@ Project Maintainer needs the driver to stop itself when runs keep failing, so th
     - **FR:breaker.resume.audit** (P2): Host MUST log each resume to the app log with the failure count and the reason it cleared
   - **FR:breaker.status** (P1): Host MUST answer `trip` in the view while the driver stopped itself, with the failed-run count, the last error, and the time, and keep it in `~/.xe/reactor/driver.json`
   - **FR:breaker.page** (P1): Page MUST show the reason, the failed-run count, the last error, the time, and a Resume button in the popover and on Monitoring, only while the driver stopped itself
-    - **FR:breaker.page.blocked** (P1): Page MUST check the preflight when it shows the stop, disable Resume with the reasons of the failed required checks, and offer Check again, never a silent no-op
+    - **FR:breaker.page.blocked** (P1): Page MUST check the preflight when it shows the stop, disable Resume with the reasons of the failed required checks, and offer Recheck, never a silent no-op
 
 ### FR:preflight: Turn on only what can work
 
@@ -219,7 +219,7 @@ Project Maintainer needs the switch to refuse to turn on when runs cannot work, 
 
 Project Maintainer needs every control to work end to end or to be off with a reason, so that nothing silently does nothing.
 
-- **FR:audit.disabled** (P1): Page MUST grey a control that cannot work now and show the reason and what unblocks it, such as Start of the sweep manager while Claude Code is missing or signed out, the Auto-run switch while a check fails, Install Catalyst while Git, Node.js, or the GitHub CLI is missing, and Clear failed when no run failed
+- **FR:audit.disabled** (P1): Page MUST grey a control that cannot work now and show the reason and what unblocks it, such as Start of the sweep manager while Claude Code is missing or signed out, the Auto-run switch while a check fails, Install Catalyst while Git, Node.js, or the GitHub CLI is missing, and Clear failed runs when no run failed
 - **FR:queue.note** (P2): Page MUST say in the action menu that actions queue until Auto-run is on, while Auto-run is off
 
 ### FR:arc: Swap in a playbook executor
