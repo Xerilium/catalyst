@@ -73,6 +73,27 @@ describe('driver routes', () => {
     ok = true;
     expect((await (await fetch(url(host, '/api/driver/resume'), { method: 'POST' })).json()).state).toBe('running');
   });
+  // @req FR:reactor/sweep-driver/breaker.resume.guard
+  it('refuses a resume while the driver is not paused, so a second resume changes nothing', async () => {
+    const { host, driver } = await start();
+    const none = await fetch(url(host, '/api/driver/resume'), { method: 'POST' });
+    expect(none.status).toBe(409);
+    expect((await none.json()).message).toContain('not paused');
+    driver.pause();
+    expect((await fetch(url(host, '/api/driver/resume'), { method: 'POST' })).status).toBe(200);
+    expect((await fetch(url(host, '/api/driver/resume'), { method: 'POST' })).status).toBe(409);
+    expect((await (await fetch(url(host, '/api/driver'))).json()).state).toBe('running');
+  });
+  // @req FR:reactor/sweep-driver/breaker.resume
+  // @req FR:reactor/sweep-driver/breaker.status
+  it('keeps the driver paused with its trip when the preflight still fails', async () => {
+    const { host, driver } = await start(undefined, async () => ({ ok: false, checks: [{ id: 'auth', ok: false, reason: 'Claude Code is not signed in.' }] }));
+    driver.pause();
+    const res = await fetch(url(host, '/api/driver/resume'), { method: 'POST' });
+    expect(res.status).toBe(409);
+    expect(driver.paused()).toBe(true);
+    expect((await (await fetch(url(host, '/api/driver'))).json()).state).toBe('paused');
+  });
   // @req FR:reactor/sweep-driver/monitor.clear.@http
   it('clears the failed runs and answers the count', async () => {
     const { host, registry } = await start();

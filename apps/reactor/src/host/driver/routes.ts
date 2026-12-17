@@ -29,6 +29,7 @@ export const publicRun = (r: Run): Run => ({
  * @req FR:reactor/sweep-driver/switch.@http.get
  * @req FR:reactor/sweep-driver/switch.@http.pause
  * @req FR:reactor/sweep-driver/breaker.resume
+ * @req FR:reactor/sweep-driver/breaker.resume.guard
  * @req FR:reactor/sweep-driver/registry.@http
  * @req FR:reactor/sweep-driver/registry.@http.list
  * @req FR:reactor/sweep-driver/registry.@http.stop
@@ -49,6 +50,8 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       }
       if (path === '/api/driver/pause' || path === '/api/driver/resume') {
         if (method !== 'POST') { no(res); return true; }
+        // A resume with nothing to resume is a conflict, so a second one changes nothing. @req FR:reactor/sweep-driver/breaker.resume.guard
+        if (path.endsWith('/resume') && !driver.paused()) { json(res, 409, { message: 'The driver is not paused.' }); return true; }
         // A resume checks again, so the driver does not start only to stop. @req FR:reactor/sweep-driver/breaker.resume
         if (path.endsWith('/resume') && preflight) {
           const p = await preflight();

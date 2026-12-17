@@ -178,6 +178,12 @@ Project Maintainer needs the driver to stop itself when runs keep failing, so th
   - **FR:breaker.fatal** (P1): Host MUST pause at the first failure that no retry can mend: Claude Code not signed in, not installed, or no backend that starts
   - **FR:breaker.reason** (P1): Host MUST keep the reason in `~/.xe/reactor/driver.json`, answer it as `reason` of the paused state, and page MUST show it in the gauge, the popover, and Monitoring, such as `Paused: 3 runs failed. Fix the cause, then resume.`
   - **FR:breaker.resume** (P1): Host MUST run the preflight on a resume and refuse it with the reasons while a required check fails
+    - **FR:breaker.resume.reset** (P1): Host MUST clear the paused state, the reason, and the failed-run count on a resume that passes
+    - **FR:breaker.resume.guard** (P1): Host MUST refuse a resume with 409 while the driver is not paused, so a second resume changes nothing
+    - **FR:breaker.resume.audit** (P2): Host MUST log each resume to the app log with the failure count and the reason it cleared
+  - **FR:breaker.status** (P1): Host MUST answer `trip` in the view while the driver stopped itself, with the failed-run count, the last error, and the time, and keep it in `~/.xe/reactor/driver.json`
+  - **FR:breaker.page** (P1): Page MUST show the reason, the failed-run count, the last error, the time, and a Resume button in the popover and on Monitoring, only while the driver stopped itself
+    - **FR:breaker.page.blocked** (P1): Page MUST check the preflight when it shows the stop, disable Resume with the reasons of the failed required checks, and offer Check again, never a silent no-op
 
 ### FR:preflight: Turn on only what can work
 
@@ -219,6 +225,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `enabled` (boolean) — The switch
   - `state` (string) — `off`, `running`, `paused`, or `held`
   - `reason` (string, optional) — Why the state is `held`, or `paused` by the driver itself
+  - `trip` (object, optional) — While the driver stopped itself: `failures` (number), `error` (string, optional), `at` (ISO 8601)
   - `capacity` (@req FR:$capacity)
 - **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
   - `meters` (Meter[]) — `kind` (`sessions`, `servers`, `cpu`, or `mem`), `used` (number), `limit` (number)

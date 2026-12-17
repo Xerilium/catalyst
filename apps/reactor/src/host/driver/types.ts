@@ -24,6 +24,8 @@ export interface DriverView {
   state: DriverState;
   /** Why the state is `held`, or `paused` by the driver itself. */
   reason?: string;
+  /** While the driver stopped itself: the failed runs in a row, the last error, and when. @req FR:reactor/sweep-driver/breaker.status */
+  trip?: { failures: number; error?: string; at: string };
   capacity: Capacity;
   /** The last samples, oldest first. */
   history: HistoryPoint[];

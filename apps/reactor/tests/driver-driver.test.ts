@@ -561,6 +561,32 @@ describe('the breaker', () => {
     await flush();
     expect(r.driver.view()).toMatchObject({ state: 'paused', reason: 'Claude Code is not signed in. Sign in, then resume.' });
   });
+  // @req FR:reactor/sweep-driver/breaker.status
+  // @req FR:reactor/sweep-driver/breaker.resume.reset
+  // @req FR:reactor/sweep-driver/breaker.resume.audit
+  it('answers the trip, keeps it across a restart, and a resume clears it, resets the count, and logs', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '5' } });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    await cycle(r, 1, { status: 'failed', error: 'boom' });
+    await cycle(r, 2, { status: 'failed', error: 'boom again' });
+    expect(r.driver.paused()).toBe(true);
+    expect(r.driver.view().trip).toMatchObject({ failures: 3, error: 'boom again', at: expect.any(String) });
+    const again = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json') });
+    expect(again.view().trip).toMatchObject({ failures: 3, error: 'boom again' });
+    r.driver.resume();
+    expect(r.driver.paused()).toBe(false);
+    expect(r.driver.view().trip).toBeUndefined();
+    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8')).trip).toBeUndefined();
+    expect(r.logs.find(([e]) => e === 'driver.resume')?.[1]).toMatchObject({ failures: 3, reason: '3 runs failed. Fix the cause, then resume.' });
+    // The count restarts: two more failures do not stop it.
+    await flush();
+    await cycle(r, 3, { status: 'failed', error: 'x' });
+    await cycle(r, 4, { status: 'failed', error: 'x' });
+    expect(r.driver.view().state).toBe('running');
+  });
   // @req FR:reactor/sweep-driver/breaker.reason
   it('keeps the reason across a restart, and a pause by the owner has none', async () => {
     const r = rig();

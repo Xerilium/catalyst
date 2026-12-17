@@ -31,6 +31,10 @@ export interface Driver {
   /** Removes the failed runs. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed: () => Promise<number>;
   setPaused: (paused: boolean) => Promise<void>;
+  /** Why Resume cannot work now (the failed required checks), or an empty text. @req FR:reactor/sweep-driver/breaker.page.blocked */
+  resumeBlock: string;
+  /** Runs the check again. */
+  recheck: () => Promise<void>;
   stop: (id: string) => Promise<void>;
 }
 
@@ -72,12 +76,20 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
   }, [has, host, refresh]);
 
   const setEnabled = async (on: boolean) => { try { await host.policy?.({ 'queue.agent.auto': on ? 'true' : 'false' }); refresh(); } catch (e) { fail(e); } };
+  // Resume needs the check to pass, so the page asks first and says why when it fails. @req FR:reactor/sweep-driver/breaker.page.blocked
+  const [resumeBlock, setResumeBlock] = useState('');
+  const recheck = useCallback(async () => {
+    if (!host.preflight) { setResumeBlock(''); return; }
+    try { const p = await host.preflight(); setResumeBlock(p.ok ? '' : p.checks.filter((c) => !c.ok && !c.optional).map((c) => c.reason).join(' ') || t('tripBlockedFallback')); } catch { setResumeBlock(''); }
+  }, [host]);
+  const stoppedAt = view?.state === 'paused' && view.reason ? (view.trip?.at ?? view.reason) : '';
+  useEffect(() => { if (stoppedAt) void recheck(); else setResumeBlock(''); }, [stoppedAt, recheck]);
   const autoRun = useAutoRun(host, setEnabled);
   if (!has) return undefined;
   return {
-    view, runs, history, log, error, now, refresh, setEnabled, autoRun,
+    view, runs, history, log, error, now, refresh, resumeBlock, recheck, setEnabled, autoRun,
     clearFailed: async () => { try { const n = (await host.clearFailedRuns?.()) ?? 0; refresh(); return n; } catch (e) { fail(e); return 0; } },
-    setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); } },
+    setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); if (paused === false) void recheck(); } },
     stop: async (id) => { try { await host.stopRun?.(id); refresh(); } catch (e) { fail(e); } },
   };
 }

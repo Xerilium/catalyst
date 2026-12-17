@@ -6,6 +6,7 @@ import { Button, Link, Switch, Tooltip } from './genesis';
 import { cpuText, fillOf, isActive, labelOf, memText, newestFirst, statusText, meterLines, railText, shortId, shortKey, stateWord, tipOf, toneOf, type DriverView, type Run } from './capacity';
 import type { Driver } from './driver';
 import { Pop } from './pop';
+import { TripCard, stoppedByDriver } from './TripCard';
 import { S, ageText, t } from './strings';
 
 const R = 8;
@@ -58,6 +59,7 @@ function RunRow({ run, now, onStop }: { run: Run; now: number; onStop: () => voi
  * @req FR:reactor/sweep-driver/gauge.popover.open
  * @req FR:reactor/sweep-driver/gauge.popover.keys
  * @req FR:reactor/sweep-driver/gauge.toggle
+ * @req FR:reactor/sweep-driver/breaker.page
  */
 export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonitoring }: { driver: Driver; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void }) {
   const [open, setOpen] = useState(false);
@@ -82,7 +84,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
             <Switch ref={sw} label={S.capSwitch} checked={view.enabled} disabled={!!driver.autoRun.blocked} onChange={(_, d) => void driver.autoRun.request(d.checked)} />
             <span className="rx-m" role="status">{stateWord(view)}</span>
           </div>
-          {paused && view.reason && <p className="rx-err" role="status">{t('capPausedGov', { reason: view.reason })}</p>}
+          <TripCard driver={driver} />
           {driver.autoRun.blocked && <p className="rx-err" role="status">{driver.autoRun.blocked} <Link as="button" onClick={() => driver.autoRun.view()}>{S.pfView}</Link></p>}
           <p className="rx-capm">{sessions}<br />{load}</p>
           {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
@@ -90,7 +92,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
             ? <p className="rx-fe">{S.capNone}</p>
             : <ul className="rx-capl" aria-label={S.monActive}>{active.map((r) => <RunRow key={r.id} run={r} now={driver.now()} onStop={() => void driver.stop(r.id)} />)}</ul>}
           <div className="rx-capf">
-            {paused
+            {stoppedByDriver(driver) ? null : paused
               ? <Button size="small" onClick={() => void driver.setPaused(false)}>{S.capResume}</Button>
               : <Button size="small" disabled={!view.enabled} onClick={() => void driver.setPaused(true)}>{S.capPause}</Button>}
             <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onMonitoring(); }}>{S.capMonitor}</Button>

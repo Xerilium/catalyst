@@ -484,6 +484,60 @@ describe('a driver that stopped itself', () => {
   });
 });
 
+describe('the stop card', () => {
+  const TRIP = { failures: 3, error: 'The agent reported an error: boom', at: new Date(NOW - 120_000).toISOString() };
+  const stopped = () => view({ state: 'paused', reason: '3 runs failed. Fix the cause, then resume.', trip: TRIP });
+  /** @req FR:reactor/sweep-driver/breaker.page */
+  it('shows the count, the last error, and the time with one Resume in the popover', async () => {
+    const user = userEvent.setup();
+    const d = await page(drive(stopped()));
+    await user.click(await ring());
+    const pop = await screen.findByRole('dialog', { name: 'Auto-run' });
+    expect(within(pop).getByText('Paused: 3 runs failed. Fix the cause, then resume.')).toBeTruthy();
+    expect(within(pop).getByText('3 failed runs in a row')).toBeTruthy();
+    expect(within(pop).getByText(/Last error: The agent reported an error: boom/)).toBeTruthy();
+    expect(within(pop).getAllByRole('button', { name: 'Resume' })).toHaveLength(1);
+    await waitFor(() => expect((within(pop).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(within(pop).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
+  });
+  /** @req FR:reactor/sweep-driver/breaker.page */
+  it('shows the same card on Monitoring', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    await page(drive(stopped()));
+    const mon = await screen.findByRole('main', { name: 'Monitoring' });
+    expect(await within(mon).findByText('3 failed runs in a row')).toBeTruthy();
+    expect(within(mon).getByText(/Last error: The agent reported an error: boom/)).toBeTruthy();
+    expect(within(mon).getByRole('button', { name: 'Resume' })).toBeTruthy();
+  });
+  /** @req FR:reactor/sweep-driver/breaker.page.blocked */
+  it('disables Resume with the reason while the check fails, and enables it after Check again', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/monitoring');
+    const d = drive(stopped());
+    d.s.pf = SIGNED_OUT;
+    await page(d);
+    const mon = await screen.findByRole('main', { name: 'Monitoring' });
+    expect(await within(mon).findByText('Cannot resume yet: Claude Code is not signed in.')).toBeTruthy();
+    expect((within(mon).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(true);
+    d.s.pf = PASS;
+    await user.click(within(mon).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect((within(mon).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(within(mon).queryByText(/Cannot resume yet/)).toBeNull();
+  });
+  /** @req FR:reactor/sweep-driver/breaker.page */
+  it('shows no stop card while running or paused by the owner', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/monitoring');
+    const d = await page(drive(view({ state: 'paused' })));
+    const mon = await screen.findByRole('main', { name: 'Monitoring' });
+    expect(within(mon).queryByText(/failed runs? in a row/)).toBeNull();
+    expect(within(mon).queryByRole('button', { name: 'Check again' })).toBeNull();
+    expect(d.host.preflight).not.toHaveBeenCalled();
+    void user;
+  });
+});
+
 describe('page entry points toggle', () => {
   /** @req FR:reactor/sweep-driver/gauge.toggle */
   it('closes Monitoring when the ring is clicked, and does not open the popover', async () => {
