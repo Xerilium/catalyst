@@ -1,16 +1,16 @@
 /**
- * Monitoring, in the window in place of the board, in one column: the stop card, Capacity (the meters and their top users), Queued, Sessions, Servers, and History.
+ * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued, Sessions, Servers, and History. Each detail opens in the full-height flyout.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { Broom16Regular, Button, ErrorCircle16Regular, PauseCircle16Regular, ToggleButton, Tooltip } from './genesis';
-import { cpuText, isActive, isFailed, memText, meterOf, meterTone, newestFirst, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Proc, type Run, type Usage } from './capacity';
+import { Broom16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, Open16Regular, PauseCircle16Regular, ToggleButton } from './genesis';
+import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, newestFirst, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Proc, type Run, type Usage } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Queued } from './driver';
-import { Pop } from './pop';
+import { Flyout } from './flyout';
 import { queuedCommand, queuedKind, queuedNumber, stillNeeded } from './queued';
 import { StopCard } from './StopCard';
-import { UsageBlock } from './UsageBlock';
-import { S, ageText, flatTitle, t } from './strings';
+import { CauseList, UsageBlock } from './UsageBlock';
+import { S, actionName, ageText, flatTitle, t } from './strings';
 import './settings.css';
 
 const KINDS: [MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMeterCpu' | 'monMeterMem'][] = [['sessions', 'monMeterSessions'], ['servers', 'monMeterServers'], ['cpu', 'monMeterCpu'], ['mem', 'monMeterMem']];
@@ -58,89 +58,144 @@ const By = ({ p }: { p: Pick<Proc, 'reactor' | 'run'> }) => (p.reactor ? <><span
 /** The status of a run, with an icon for a failure or a give-up. */
 const RunStatus = ({ r }: { r: Run }) => <>{r.status === 'gaveup' && <PauseCircle16Regular className="rx-gave" aria-hidden />}{(r.status === 'failed' || r.status === 'timeout') && <ErrorCircle16Regular className="rx-gave" aria-hidden />}{statusText(r)}</>;
 
+/** The words of a kind: `Review`, or the kind itself for a kind with no action name. */
+const kindWord = (kind: string): string => (['review', 'sweep', 'assist', 'autopilot'].includes(kind) ? actionName(kind as 'review') : kind.charAt(0).toUpperCase() + kind.slice(1));
+
 /**
- * Capacity: the four meters, and the top users of memory or CPU under them, in one card.
+ * Capacity: the four meters with no card around them, the cause of each pressing metric, and the link to the machine flyout.
  * @req FR:reactor/sweep-driver/monitor.meters
+ * @req FR:reactor/sweep-driver/monitor.order
  * @req FR:reactor/sweep-driver/monitor.usage
+ * @req FR:reactor/sweep-driver/monitor.usage.open
  */
-function CapacitySection({ driver, usage }: { driver: Driver; usage: Usage | null }) {
+function CapacitySection({ driver, onMachine }: { driver: Driver; onMachine: () => void }) {
   const { view, history } = driver;
   return (
-    <section aria-labelledby="rx-mon-cap">
+    <section aria-labelledby="rx-mon-cap" className="rx-capw">
       <Lab id="rx-mon-cap" title={S.monMeters} />
-      <div className="rx-card rx-capc">
-        <div className="rx-mgrid">
-          {view ? KINDS.map(([k, w]) => { const m = view.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[w]} meter={m} history={history[k]} /> : null; }) : <p className="rx-note" role="status">{S.monLoading}</p>}
-        </div>
-        <UsageBlock view={view} usage={usage} />
+      <div className="rx-mgrid">
+        {view ? KINDS.map(([k, w]) => { const m = view.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[w]} meter={m} history={history[k]} /> : null; }) : <p className="rx-note" role="status">{S.monLoading}</p>}
+      </div>
+      <CauseList view={view} />
+      <Button appearance="transparent" size="small" className="rx-capmore" icon={<DataUsage16Regular />} aria-haspopup="dialog" onClick={onMachine}>{S.monMachineLink}</Button>
+    </section>
+  );
+}
+
+/** One table of processes in the machine flyout, with the process id. */
+function ProcTable({ id, title, list, usage, none }: { id: string; title: string; list: Proc[]; usage: Usage | null; none: string }) {
+  const cols = [S.procColPid, S.procColApp, S.procColCommand, S.procColMem, S.procColCpu, S.procColBy];
+  return (
+    <section className="rx-mach" aria-labelledby={id}>
+      <h3 id={id} className="rx-useh">{title}</h3>
+      <div className="rx-tbl rx-mtbl">
+        <table aria-labelledby={id}>
+          <thead><tr>{cols.map((h, i) => <th key={h} scope="col" className={i === 0 || i === 3 || i === 4 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
+          <tbody>
+            {!usage && <tr><td colSpan={6} className="rx-note">{S.useLoading}</td></tr>}
+            {usage && !usage.ok && <tr><td colSpan={6} className="rx-note">{t('useUnreadable')}</td></tr>}
+            {usage?.ok && list.length === 0 && <tr><td colSpan={6} className="rx-note">{none}</td></tr>}
+            {list.map((p) => (
+              <tr key={p.pid}>
+                <td className="rx-num rx-m">{p.pid}</td>
+                <th scope="row">{p.label}</th>
+                <td><code className="rx-mono" title={p.command}>{p.command}</code></td>
+                <td className="rx-num">{memText(p.memMB)}</td>
+                <td className="rx-num">{cpuText(p.cpu)}</td>
+                <td><By p={p} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );
 }
 
 /**
- * The summary card of a PR, from the board row only.
+ * The machine flyout: the top users, then every Claude Code session and every server on the machine, Reactor or not. Read-only.
+ * @req FR:reactor/sweep-driver/monitor.usage
+ * @req FR:reactor/sweep-driver/monitor.usage.kind
+ * @req FR:reactor/sweep-driver/monitor.flyout
+ * @req FR:reactor/sweep-driver/usage.block.count
+ * @req FR:reactor/sweep-driver/usage.readonly
+ */
+function MachineFlyout({ open, view, usage, onClose }: { open: boolean; view: Driver['view']; usage: Usage | null; onClose: () => void }) {
+  return (
+    <Flyout open={open} onClose={onClose} title={S.monMachineTitle} width="lg" className="rx-monfly">
+      <UsageBlock view={view} usage={usage} />
+      <ProcTable id="rx-mach-ses" title={S.monMachineSessions} list={(usage?.ok ? usage.sessionList : undefined) ?? []} usage={usage} none={S.procNoSessionsFound} />
+      <ProcTable id="rx-mach-srv" title={S.monMachineServers} list={(usage?.ok ? usage.serverList : undefined) ?? []} usage={usage} none={S.procNoServers} />
+    </Flyout>
+  );
+}
+
+/** One labelled fact of a flyout. */
+const Fact = ({ name, children }: { name: string; children: ReactNode }) => <><dt>{name}</dt><dd>{children}</dd></>;
+
+/**
+ * The summary of a PR in the queued flyout, from the board row only.
  * @req FR:reactor/sweep-driver/monitor.queued.card
  */
-function PrCard({ row, now }: { row: QueueRow | undefined; now: number }) {
-  if (!row) return <span>{S.queuedCardGone}</span>;
+function PrSummary({ row, now }: { row: QueueRow | undefined; now: number }) {
+  if (!row) return <p className="rx-m">{S.queuedCardGone}</p>;
   const d = row.detail;
   return (
-    <span className="rx-qcard">
+    <div className="rx-qcard">
       <strong>{row.title}</strong>
-      <span>{d?.author ? t('queuedCardBy', { who: d.author }) : S.queuedCardYou} · {d?.draft ? S.queuedCardDraft : S.queuedCardOpen}</span>
+      <span className="rx-m">{d?.author ? t('queuedCardBy', { who: d.author }) : S.queuedCardYou} · {d?.draft ? S.queuedCardDraft : S.queuedCardOpen}{d?.updatedAt ? ` · ${t('queuedCardUpdated', { age: age(now, d.updatedAt) })}` : ''}</span>
       {row.reason && <span>{row.reason}</span>}
-      {row.group && <span>{flatTitle(row.group)}</span>}
-      {d?.updatedAt && <span>{t('queuedCardUpdated', { age: age(now, d.updatedAt) })}</span>}
-    </span>
+      {row.group && <span className="rx-m">{flatTitle(row.group)}</span>}
+    </div>
   );
 }
 
 /**
- * The detail of one queued request: what it runs, whether it is still needed, Cancel, and Keep.
+ * The detail of one queued request, in the full-height flyout: the PR, what it runs, whether it is still needed, Cancel, and Keep.
+ * @req FR:reactor/sweep-driver/monitor.flyout
+ * @req FR:reactor/sweep-driver/monitor.queued.card
  * @req FR:reactor/sweep-driver/monitor.queued.detail
  * @req FR:reactor/sweep-driver/monitor.queued.needed
  * @req FR:reactor/sweep-driver/monitor.queued.act
  */
-function QueuedFlyout({ q, row, runs, now, anchor, onCancel, onClose }: { q: Queued; row: QueueRow | undefined; runs: Run[]; now: number; anchor: HTMLElement | null; onCancel: () => void; onClose: () => void }) {
-  const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => { const id = requestAnimationFrame(() => keep.current?.focus()); return () => cancelAnimationFrame(id); }, []);
+function QueuedFlyout({ q, row, runs, now, onCancel, onClose }: { q: Queued | null; row: QueueRow | undefined; runs: Run[]; now: number; onCancel: () => void; onClose: () => void }) {
+  if (!q) return null;
   const kind = queuedKind(q);
   const needed = stillNeeded(q, row, runs, now);
-  const label = t('queuedOpen', { kind: kind.toLowerCase(), key: q.key });
   return (
-    <Pop role="dialog" label={label} className="rx-qfly" anchor={anchor} onClose={onClose}>
-      <h4>{kind} · <bdi>{q.key}</bdi></h4>
-      {row && <p className="rx-qfly-t">{row.title}</p>}
-      <p className="rx-m">{age(now, q.at)}</p>
-      {q.kind === 'comment'
-        ? <><div className="rx-qfly-h">{S.queuedText}</div><blockquote className="rx-qtext">{q.text}</blockquote></>
-        : <><div className="rx-qfly-h">{S.queuedRuns}</div><p>{queuedCommand(q)}</p></>}
-      {q.kind !== 'comment' && row?.reason && <><div className="rx-qfly-h">{S.queuedWhy}</div><p>{row.reason}</p></>}
-      {q.kind === 'comment' && <p className="rx-m">{queuedCommand(q)}</p>}
+    <Flyout open onClose={onClose} title={t('queuedFlyTitle', { kind, key: q.key })} className="rx-monfly">
+      <div className="rx-fsec">
+        <div className="rx-qfly-h">{S.queuedPr}</div>
+        <PrSummary row={row} now={now} />
+      </div>
+      <dl className="rx-facts">
+        <Fact name={S.queuedColAge}>{age(now, q.at)}</Fact>
+        {q.kind !== 'comment' && <Fact name={S.queuedRuns}>{queuedCommand(q)}</Fact>}
+        {q.kind !== 'comment' && row?.reason && <Fact name={S.queuedWhy}>{row.reason}</Fact>}
+      </dl>
+      {q.kind === 'comment' && <div className="rx-fsec"><div className="rx-qfly-h">{S.queuedText}</div><blockquote className="rx-qtext">{q.text}</blockquote><p className="rx-m">{queuedCommand(q)}</p></div>}
       <section className="rx-qneed" aria-label={S.queuedNeeded} data-verdict={needed.verdict}>
         <div className="rx-qfly-h">{S.queuedNeeded}</div>
         <p>{needed.text}</p>
       </section>
       <div className="rx-qfly-a">
-        <Button size="small" appearance={needed.verdict === 'needed' ? 'secondary' : 'primary'} onClick={onCancel}>{S.queuedCancelReq}</Button>
-        <Button ref={keep} size="small" appearance={needed.verdict === 'needed' ? 'primary' : 'secondary'} onClick={onClose}>{S.queuedKeep}</Button>
+        <Button size="small" appearance={needed.verdict === 'needed' ? 'secondary' : 'primary'} icon={<Dismiss16Regular />} onClick={onCancel}>{S.queuedCancelReq}</Button>
+        <Button size="small" appearance={needed.verdict === 'needed' ? 'primary' : 'secondary'} icon={<Checkmark16Regular />} data-autofocus onClick={onClose}>{S.queuedKeep}</Button>
       </div>
-    </Pop>
+    </Flyout>
   );
 }
 
 /**
- * The queued AI requests and saved comments: the PR, the kind, and the age. A click or Enter opens the detail; no row carries Cancel.
+ * The queued AI requests and saved comments: the PR, the kind, and the age. A click anywhere on a row, or Enter on it, opens the detail; no row carries Cancel or underlined text.
  * @req FR:reactor/sweep-driver/monitor.queued
- * @req FR:reactor/sweep-driver/monitor.queued.card
  * @req FR:reactor/sweep-driver/monitor.queued.act
+ * @req FR:reactor/sweep-driver/monitor.flyout
  * @req FR:reactor/sweep-driver/ai.queued
  */
 function QueuedSection({ items, rows, runs, now, onCancel }: { items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; onCancel: (q: Queued) => void }) {
-  const [open, setOpen] = useState<{ q: Queued; el: HTMLElement | null } | null>(null);
+  const [open, setOpen] = useState<Queued | null>(null);
   const rowOf = (key: string) => rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase());
-  const close = () => { const el = open?.el; setOpen(null); el?.focus(); };
   return (
     <section aria-labelledby="rx-queued">
       <Lab id="rx-queued" title={S.queuedTitle} />
@@ -153,9 +208,9 @@ function QueuedSection({ items, rows, runs, now, onCancel }: { items: Queued[]; 
               const row = rowOf(q.key);
               const kind = queuedKind(q);
               return (
-                <tr key={`${q.key}|${q.kind}`} className="rx-qrow" onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) setOpen({ q, el: (e.currentTarget as HTMLElement).querySelector('button') }); }}>
-                  <th scope="row"><span className="rx-m">{q.key.replace(/#.*$/, '')}</span><Tooltip relationship="description" withArrow positioning="above-start" content={<PrCard row={row} now={now} />}><span className="rx-qnum" tabIndex={0}>#{queuedNumber(q.key)}</span></Tooltip></th>
-                  <td><Button appearance="transparent" size="small" className="rx-qopen" aria-label={t('queuedOpen', { kind: kind.toLowerCase(), key: q.key })} aria-haspopup="dialog" onClick={(e) => setOpen({ q, el: e.currentTarget })}>{row ? row.title : S.queuedCardGone}</Button></td>
+                <tr key={`${q.key}|${q.kind}`} className="rx-qrow" onClick={(e) => { (e.currentTarget as HTMLElement).querySelector('button')?.focus(); setOpen(q); }}>
+                  <th scope="row"><span className="rx-m">{q.key.replace(/#.*$/, '')}</span><span className="rx-qnum">#{queuedNumber(q.key)}</span></th>
+                  <td><button type="button" className="rx-qopen" aria-label={t('queuedOpen', { kind: kind.toLowerCase(), key: q.key })} aria-haspopup="dialog">{row ? row.title : S.queuedCardGone}</button></td>
                   <td>{kind}</td>
                   <td>{age(now, q.at)}</td>
                 </tr>
@@ -164,7 +219,7 @@ function QueuedSection({ items, rows, runs, now, onCancel }: { items: Queued[]; 
           </tbody>
         </table>
       </div>
-      {open && <QueuedFlyout q={open.q} row={rowOf(open.q.key)} runs={runs} now={now} anchor={open.el} onClose={close} onCancel={() => { onCancel(open.q); close(); }} />}
+      <QueuedFlyout q={open} row={open ? rowOf(open.key) : undefined} runs={runs} now={now} onClose={() => setOpen(null)} onCancel={() => { if (open) onCancel(open); setOpen(null); }} />
     </section>
   );
 }
@@ -174,6 +229,7 @@ function QueuedSection({ items, rows, runs, now, onCancel }: { items: Queued[]; 
  * @req FR:reactor/sweep-driver/monitor.procs
  * @req FR:reactor/sweep-driver/monitor.procs.active
  * @req FR:reactor/sweep-driver/monitor.procs.once
+ * @req FR:reactor/sweep-driver/monitor.procs.empty
  * @req FR:reactor/sweep-driver/governor.census.list
  * @req FR:reactor/sweep-driver/usage.block.count
  */
@@ -183,6 +239,7 @@ function SessionsSection({ driver, usage, meter }: { driver: Driver; usage: Usag
   const keys = new Set(live.map((r) => r.key));
   const others = (usage?.ok ? usage.sessionList : undefined)?.filter((p) => !(p.reactor && p.run && keys.has(p.run))) ?? [];
   const cols = [S.sessColSession, S.sessColKind, S.sessColBy, S.sessColAge, S.procColCpu, S.procColMem, S.sessColStatus, S.sessColStop];
+  const empty = !usage ? S.useLoading : !usage.ok ? t('useUnreadable') : S.procNoSessionsFound;
   return (
     <section aria-labelledby="rx-proc-sessions">
       <Lab id="rx-proc-sessions" title={S.procSessions}>{splitText('sessions', usage) && <span>{splitText('sessions', usage)}</span>}{meter && <span>{t('procLimit', { used: meter.used, limit: meter.limit })}</span>}</Lab>
@@ -190,7 +247,7 @@ function SessionsSection({ driver, usage, meter }: { driver: Driver; usage: Usag
         <table>
           <thead><tr>{cols.map((h, i) => <th key={h} scope="col" className={i === 4 || i === 5 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
           <tbody>
-            {live.length === 0 && others.length === 0 && <tr><td colSpan={8} className="rx-note">{usage && !usage.ok ? t('useUnreadable') : S.procNoSessions}</td></tr>}
+            {live.length === 0 && others.length === 0 && <tr><td colSpan={8} className="rx-note">{empty}</td></tr>}
             {live.map((r) => (
               <tr key={r.id}>
                 <th scope="row" title={r.key}>{shortKey(r.key)}</th>
@@ -255,15 +312,83 @@ function ServersSection({ usage, meter }: { usage: Usage | null; meter?: Meter }
   );
 }
 
+/** The small status icon of a run: a check, a cross, a clock, a pause, or a dismiss. */
+function RunIcon({ r }: { r: Run }) {
+  switch (r.status) {
+    case 'done': return <CheckmarkCircle16Regular aria-hidden />;
+    case 'failed': return <ErrorCircle16Regular aria-hidden />;
+    case 'timeout': return <ClockAlarm16Regular aria-hidden />;
+    case 'gaveup': return <PauseCircle16Regular aria-hidden />;
+    case 'cancelled': return <DismissCircle16Regular aria-hidden />;
+    default: return <Circle16Regular aria-hidden />;
+  }
+}
+
+/** The command a run ran, or empty for a kind with no fixed command. */
+const runCommand = (r: Run): string => (['review', 'sweep', 'assist', 'autopilot'].includes(r.kind) ? queuedCommand({ key: r.key, kind: r.kind as Queued['kind'], at: r.startedAt }) : '');
+
+/** The details of a run as plain text, for Copy. */
+function runText(r: Run): string {
+  const lines: [string, string | undefined][] = [
+    [S.runDetStatus, statusText(r)], [S.runDetError, r.error], [S.runDetCommand, runCommand(r) || undefined], [S.runDetExit, r.exitCode === undefined ? undefined : String(r.exitCode)],
+    [S.runDetDuration, durText(runMs(r))], [S.runDetBackend, r.backend], [S.runDetId, r.id], [t('runDetStarted', { n: r.attempt }), r.startedAt], [statusText(r), r.endedAt],
+  ];
+  return [t('histRun', { kind: kindWord(r.kind), key: r.key }), ...lines.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)].join('\n');
+}
+
+/**
+ * The details of one finished run, in the full-height flyout: the status, the error, the command, the exit code, the duration, the timeline, Copy, and the PR link.
+ * @req FR:reactor/sweep-driver/monitor.flyout
+ * @req FR:reactor/sweep-driver/monitor.table.detail
+ */
+function RunFlyout({ run, onOpen, onClose }: { run: Run | null; onOpen: (url: string) => void; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { setCopied(false); }, [run?.id]);
+  useEffect(() => { if (!copied) return; const id = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(id); }, [copied]);
+  if (!run) return null;
+  const cmd = runCommand(run);
+  const url = prUrl(run.key);
+  const n = queuedNumber(run.key);
+  const ended = run.endedAt ? Date.parse(run.endedAt) : NaN;
+  const copy = () => { void navigator.clipboard?.writeText(runText(run)).then(() => setCopied(true), () => undefined); };
+  return (
+    <Flyout open onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: run.key })} className="rx-monfly">
+      <p className="rx-hstat" data-status={run.status}><span className="rx-hico"><RunIcon r={run} /></span>{statusText(run)}</p>
+      {isFailed(run) && <div className="rx-fsec"><div className="rx-qfly-h">{S.runDetError}</div><pre className="rx-det">{run.error || S.runDetNoError}</pre></div>}
+      <dl className="rx-facts">
+        {cmd && <Fact name={S.runDetCommand}>{cmd}</Fact>}
+        {run.exitCode !== undefined && <Fact name={S.runDetExit}><code className="rx-mono">{run.exitCode}</code></Fact>}
+        <Fact name={S.runDetDuration}>{durText(runMs(run))}</Fact>
+        <Fact name={S.runDetBackend}>{run.backend}</Fact>
+        <Fact name={S.runDetId}><code className="rx-mono">{run.id}</code></Fact>
+      </dl>
+      <div className="rx-fsec">
+        <div className="rx-qfly-h" id="rx-run-tl">{S.runDetTimeline}</div>
+        <ol className="rx-tl" aria-labelledby="rx-run-tl">
+          <li><time className="rx-m rx-mono">{clock(Date.parse(run.startedAt))}</time>{t('runDetStarted', { n: run.attempt })}</li>
+          {!Number.isNaN(ended) && <li data-status={run.status}><time className="rx-m rx-mono">{clock(ended)}</time>{statusText(run)}</li>}
+        </ol>
+      </div>
+      <div className="rx-qfly-a">
+        <span className="rx-m" role="status">{copied ? S.runCopied : ''}</span>
+        <Button size="small" appearance="secondary" icon={<Copy16Regular />} onClick={copy}>{S.runCopy}</Button>
+        {url && <Button size="small" appearance="secondary" icon={<Open16Regular />} onClick={() => onOpen(url)}>{t('runOpenPr', { n })}</Button>}
+      </div>
+    </Flyout>
+  );
+}
+
 type Chip = 'runs' | 'pauses' | 'failures';
 type Entry = { at: number; kind: 'run'; run: Run } | { at: number; kind: 'pause'; line: LogLine };
 
 /**
  * History: the finished runs and the pause, resume, and hold events in one list, newest first, with filter chips and Clear failed runs.
+ * A run row is one button: a small status icon, the PR and kind, the status in plain words, the duration, and the run id, muted. It opens the run's details.
  * @req FR:reactor/sweep-driver/monitor.table
  * @req FR:reactor/sweep-driver/monitor.table.order
  * @req FR:reactor/sweep-driver/monitor.table.chips
  * @req FR:reactor/sweep-driver/monitor.table.gaveup
+ * @req FR:reactor/sweep-driver/monitor.table.row
  * @req FR:reactor/sweep-driver/monitor.procs.once
  * @req FR:reactor/sweep-driver/monitor.clear
  * @req FR:reactor/sweep-driver/monitor.log
@@ -271,6 +396,7 @@ type Entry = { at: number; kind: 'run'; run: Run } | { at: number; kind: 'pause'
 function HistorySection({ driver }: { driver: Driver }) {
   const [chips, setChips] = useState<Set<Chip>>(new Set());
   const [cleared, setCleared] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
   const failed = driver.runs.filter(isFailed).length;
   const clear = async () => { const n = await driver.clearFailed(); setCleared(n === 0 ? S.monClearNone : n === 1 ? S.monClearedOne : t('monCleared', { n })); };
   const all: Entry[] = [
@@ -296,10 +422,20 @@ function HistorySection({ driver }: { driver: Driver }) {
           ? <p className="rx-note rx-srow">{all.length === 0 ? S.histNone : S.histNoMatch}</p>
           : <ul className="rx-monlog" aria-label={S.histTitle}>
               {shown.map((e, i) => e.kind === 'run'
-                ? <li key={e.run.id} className="rx-srow" data-kind="run" data-status={e.run.status} title={e.run.error}><time className="rx-m rx-mono">{e.at ? clock(e.at) : '–'}</time><span className="rx-grow"><span title={e.run.key}>{t('histRun', { kind: e.run.kind, key: shortKey(e.run.key) })}</span> <code className="rx-m rx-mono">{shortId(e.run.id)}</code></span><span className="rx-hst"><RunStatus r={e.run} /></span></li>
-                : <li key={`${e.at}-${i}`} className="rx-srow" data-kind="pause"><time className="rx-m rx-mono">{clock(e.at)}</time><span className="rx-grow">{e.line.text}</span></li>)}
+                ? <li key={e.run.id} className="rx-hli" data-kind="run" data-status={e.run.status}>
+                    <button type="button" className="rx-hrow" aria-haspopup="dialog" onClick={() => setOpen(e.run.id)}>
+                      <span className="rx-hico"><RunIcon r={e.run} /></span>
+                      <time className="rx-m rx-mono">{e.at ? clock(e.at) : '–'}</time>
+                      <span className="rx-grow rx-hname">{t('histRun', { kind: kindWord(e.run.kind), key: shortKey(e.run.key) })}</span>
+                      <span className="rx-hst">{statusText(e.run)}</span>
+                      <span className="rx-hdur rx-m">{durText(runMs(e.run))}</span>
+                      <code className="rx-m rx-mono rx-hid">{shortId(e.run.id)}</code>
+                    </button>
+                  </li>
+                : <li key={`${e.at}-${i}`} className="rx-srow" data-kind="pause"><span className="rx-hico" /><time className="rx-m rx-mono">{clock(e.at)}</time><span className="rx-grow">{e.line.text}</span></li>)}
             </ul>}
       </div>
+      <RunFlyout run={driver.runs.find((r) => r.id === open) ?? null} onOpen={(url) => driver.host.open(url, { external: true })} onClose={() => setOpen(null)} />
     </section>
   );
 }
@@ -337,17 +473,19 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
   const { view } = driver;
   const live = useLive(driver);
   const cancel = async (q: Queued) => { await driver.cancelQueued(q); live.read(); };
+  const [machine, setMachine] = useState(false);
   return (
     <main className="rx-set rx-mon" aria-label={S.monTitle}>
       <div className="rx-sc rx-monc">
         <h2 className="rx-st">{S.monTitle}</h2>
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
         {view && (view.state !== 'running' || !view.enabled) && <div className="rx-stopped"><StopCard driver={driver} offToo onSettings={onSettings} /></div>}
-        <CapacitySection driver={driver} usage={live.usage} />
+        <CapacitySection driver={driver} onMachine={() => { setMachine(true); live.read(); }} />
         <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={driver.now()} onCancel={(q) => void cancel(q)} />
         <SessionsSection driver={driver} usage={live.usage} meter={view ? meterOf(view, 'sessions') : undefined} />
         <ServersSection usage={live.usage} meter={view ? meterOf(view, 'servers') : undefined} />
         <HistorySection driver={driver} />
+        <MachineFlyout open={machine} view={view} usage={live.usage} onClose={() => setMachine(false)} />
       </div>
     </main>
   );

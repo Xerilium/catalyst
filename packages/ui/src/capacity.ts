@@ -18,7 +18,7 @@ export interface Cause { kind: MeterKind; used: number; limit: number; level: 'n
 /** @req FR:reactor/sweep-driver/$driver-view */
 export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'check' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** Whether the board may offer AI actions; an older host leaves it out. */ aiActions?: AiActions; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause; /** Each metric near or over, the most pressing first. */ causes?: Cause[] }
 /** @req FR:reactor/sweep-driver/$run */
-export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string }
+export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string; /** The exit code of the agent process, when the host knows it. */ exitCode?: number }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
 export interface PreflightCheck { id: 'claude' | 'auth' | 'limits' | 'manager'; ok: boolean; optional?: boolean; reason: string }
 export interface Preflight { ok: boolean; checks: PreflightCheck[] }
@@ -178,6 +178,22 @@ export const isActive = (r: Run): boolean => r.status === 'starting' || r.status
 
 /** `repo#12` from `owner/repo#12`. */
 export const shortKey = (key: string): string => key.replace(/^[^/]*\//, '');
+
+/** How long a run took, such as `2 min 5 s`; a dash when unknown. @req FR:reactor/sweep-driver/monitor.table.row */
+export function durText(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return '–';
+  const s = Math.round(ms / 1000);
+  if (s < 60) return t('durSeconds', { n: s });
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? t('durMinSec', { m, s: s % 60 }) : t('durMinutes', { m });
+  return t('durHours', { h: Math.floor(m / 60), m: m % 60 });
+}
+
+/** The run time of a run, from its start to its end. */
+export const runMs = (r: Pick<Run, 'startedAt' | 'endedAt'>): number => (r.endedAt ? Date.parse(r.endedAt) - Date.parse(r.startedAt) : NaN);
+
+/** The GitHub page of the PR of `owner/repo#12`. */
+export const prUrl = (key: string): string => { const m = /^([^#]+)#(\d+)$/.exec(key); return m ? `https://github.com/${m[1]}/pull/${m[2]}` : ''; };
 
 /** The first characters of a run id. */
 export const shortId = (id: string): string => id.slice(0, 6);

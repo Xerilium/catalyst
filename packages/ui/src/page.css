@@ -446,39 +446,68 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ubadge { display: inline-block; padding: 0 6px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 999px; color: var(--gen-color-text-primary); }
 /* The popover cause lines sit under the meters with no list. @req FR:reactor/sweep-driver/gauge.popover.usage */
 .rx-use-p { margin: 0 8px 6px; }
-/* Capacity of Monitoring: the meters, then the top users on one row with their toggle, in one card. @req FR:reactor/sweep-driver/monitor.usage */
-.rx-capc { padding: var(--gen-space-m); display: flex; flex-direction: column; gap: var(--gen-space-s); }
-.rx-usebar { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); }
+/* Capacity of Monitoring: the meters with no card, the cause lines, and the link to the machine flyout. @req FR:reactor/sweep-driver/monitor.usage */
+.rx-use-u { margin: var(--gen-space-s) var(--gen-space-xs) 0; }
+.rx-capmore.fui-Button { min-width: 0; height: auto; min-height: 0; margin: var(--gen-space-s) 0 0; padding: 2px var(--gen-space-xs); font-weight: var(--gen-type-weight-regular); color: var(--gen-color-brand-50); }
+.rx-capmore.fui-Button:hover { color: var(--gen-color-brand-50); background: var(--rx-hov); }
+.rx-capmore .fui-Button__icon { color: inherit; }
+/* The machine flyout: the top users with their toggle, then every session and server. */
+.rx-usebar { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); margin-bottom: var(--gen-space-xs); }
 .rx-usew .rx-use { margin: 0; }
-.rx-usef.fui-Button, .rx-usef.fui-Button:hover { min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); line-height: var(--gen-type-body1-line-height); color: var(--gen-color-text-primary); }
+.rx-useh { margin: 0; font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
+.rx-mach { margin-top: var(--gen-space-xl); }
+.rx-mach .rx-useh { margin-bottom: var(--gen-space-xs); }
+.rx-mach .rx-tbl th, .rx-mach .rx-tbl td { padding-inline: var(--gen-space-s); }
+.rx-mach .rx-tbl th:first-child, .rx-mach .rx-tbl td:first-child { padding-inline-start: 0; }
 /* The popover has no switch: a title and the state in words. @req FR:reactor/sweep-driver/gauge.popover.switch */
 .rx-capbody:focus { outline: none; }
 .rx-capt { font-weight: var(--gen-type-weight-semibold); }
 .rx-capi { margin: 2px 8px 6px; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 .rx-capbody .rx-setup { margin: 0 4px; }
 /* Queued: the PR, a card on its number, and the detail flyout. @req FR:reactor/sweep-driver/monitor.queued */
+/* The whole row opens the detail; nothing on it is underlined. @req FR:reactor/sweep-driver/monitor.flyout */
 .rx-qrow { cursor: pointer; }
 .rx-qrow:hover { background: var(--rx-hov); }
-.rx-qnum { margin-inline-start: 2px; font-weight: var(--gen-type-weight-semibold); text-decoration: underline dotted; text-underline-offset: 3px; border-radius: 4px; }
-.rx-qopen.fui-Button { min-width: 0; padding: 0; height: auto; justify-content: flex-start; text-align: start; font-weight: var(--gen-type-weight-regular); }
-.rx-qcard { display: flex; flex-direction: column; gap: 2px; max-width: 280px; }
-.rx-qfly { position: fixed; inset-inline-end: var(--gen-space-l); top: calc(var(--rx-hh) + var(--gen-space-l)); width: 380px; max-height: calc(100vh - var(--rx-hh) - 2 * var(--gen-space-l)); overflow: auto; box-sizing: border-box; padding: var(--gen-space-m); background: var(--gen-color-surface-raised); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; box-shadow: var(--gen-elevation-shadow16); z-index: 40; animation: rx-rise var(--gen-duration-quick) var(--gen-ease-deliberate); }
-.rx-qfly h4 { margin: 0 0 2px; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
-.rx-qfly p { margin: 0 0 var(--gen-space-s); }
-.rx-qfly-t { font-weight: var(--gen-type-weight-semibold); }
+.rx-qrow:focus-within { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
+.rx-qnum { margin-inline-start: 2px; font-weight: var(--gen-type-weight-semibold); }
+.rx-qopen { all: unset; cursor: pointer; text-align: start; }
+.rx-qcard { display: flex; flex-direction: column; gap: 2px; }
+.rx-monfly p { margin: 0 0 var(--gen-space-s); }
+.rx-fsec { margin-bottom: var(--gen-space-m); }
+.rx-fsec .rx-det { max-height: 16rem; margin-top: 2px; }
+.rx-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--gen-space-xs) var(--gen-space-m); margin: 0 0 var(--gen-space-m); }
+.rx-facts dt { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.rx-tl { list-style: none; margin: 2px 0 0; padding: 0 0 0 var(--gen-space-s); border-inline-start: 2px solid var(--gen-color-surface-stroke); }
+.rx-tl li { display: flex; gap: var(--gen-space-s); padding: 2px 0; }
 .rx-qfly-h { margin-top: var(--gen-space-s); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-qtext { margin: 2px 0 var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); border-inline-start: 3px solid var(--gen-color-surface-stroke); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rx-qneed { margin-top: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); border-radius: 6px; background: var(--gen-color-surface-2, var(--gen-color-surface-1)); }
 .rx-qneed[data-verdict=stale] { background: var(--gen-color-status-warning-bg, var(--gen-color-surface-2)); }
 .rx-qneed .rx-qfly-h { margin-top: 0; }
-.rx-qfly-a { display: flex; justify-content: flex-end; gap: var(--gen-space-s); margin-top: var(--gen-space-m); }
+.rx-qfly-a { display: flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-s); margin-top: var(--gen-space-m); }
 /* History: filter chips beside Clear failed runs. @req FR:reactor/sweep-driver/monitor.table.chips */
 .rx-chips { display: inline-flex; gap: var(--gen-space-xs); }
 .rx-chips .fui-ToggleButton { border: 1px solid var(--gen-color-surface-stroke); }
 .rx-chips .fui-ToggleButton[aria-pressed=true] { background: var(--rx-sel); color: var(--gen-color-text-primary); }
+/* History: each run is one quiet row; only its small icon carries the tone. @req FR:reactor/sweep-driver/monitor.table.row */
+.rx-hli { position: relative; list-style: none; }
+.rx-hli + .rx-hli::before, .rx-hli + .rx-srow::before, .rx-srow + .rx-hli::before { content: ""; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
+.rx-hrow { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--gen-space-s); width: 100%; min-height: 44px; padding: var(--gen-space-xs) var(--gen-space-m); cursor: pointer; }
+.rx-hrow:hover { background: var(--rx-hov); }
+.rx-hrow:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; border-radius: 4px; }
+.rx-hli:first-child .rx-hrow { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+.rx-hico { display: inline-flex; flex: none; width: 16px; color: var(--gen-color-text-secondary); }
+[data-status=done] .rx-hico { color: var(--gen-color-status-success-fg); }
+[data-status=failed] .rx-hico { color: var(--gen-color-status-error-fg); }
+[data-status=timeout] .rx-hico, [data-status=gaveup] .rx-hico { color: var(--gen-color-status-warning-fg); }
+.rx-hname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-hst { flex: none; color: var(--gen-color-text-secondary); }
-li[data-status=failed] > .rx-hst, li[data-status=timeout] > .rx-hst { color: var(--gen-color-status-error-fg); }
-li[data-status=gaveup] > .rx-hst { color: var(--gen-color-status-warning-fg); }
+.rx-hdur { flex: none; min-width: 4.5em; text-align: end; font-variant-numeric: tabular-nums; }
+.rx-hid { flex: none; font-size: var(--gen-type-caption1-size); }
+.rx-hstat { display: flex; align-items: center; gap: var(--gen-space-xs); font-weight: var(--gen-type-weight-semibold); }
+/* The stop card keeps clear of the Monitoring title. */
+.rx-mon .rx-st + .rx-err, .rx-mon .rx-st + .rx-stopped { margin-top: var(--gen-space-l); }
 .rx-labsep > span + span::before { content: "·"; margin-inline-end: var(--gen-space-s); }
 .rx-usef .fui-Button__icon { margin-inline-end: var(--gen-space-xs); }
 .rx-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--gen-color-surface-2, var(--gen-color-surface-raised)); }
