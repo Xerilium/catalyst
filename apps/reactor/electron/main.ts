@@ -25,6 +25,7 @@ import { createManager } from '../src/host/manager';
 import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
 import { createHostDriver } from '../src/host/driver/host';
+import { quitGuard } from './quit';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
 app.setName('Reactor');
@@ -152,7 +153,8 @@ async function open() {
   await win.loadURL(origin);
   offerUpdates(win);
   sweep.start();
-  app.on('before-quit', () => { sweep.stop(); void host.close(); });
+  // The runs end before the app goes. @req FR:reactor/sweep-driver/run.stop.quit
+  app.on('before-quit', quitGuard({ stop: () => sweep.stop(), close: () => host.close(), quit: () => app.quit() }));
 }
 
 /**

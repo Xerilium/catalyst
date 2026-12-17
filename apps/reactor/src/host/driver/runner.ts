@@ -1,7 +1,7 @@
 /**
  * The runners: the only code that starts an agent process. A test replaces every one of them.
  */
-import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import type { Work } from './executor';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
@@ -47,6 +47,24 @@ export function killTree({ pid, platform = process.platform, kill = (p, s) => pr
     timer(() => { if (live && alive()) send('SIGKILL'); }, graceMs)?.unref?.();
   }
   return () => { live = false; };
+}
+
+/**
+ * Stops each pid that still runs a `claude` command. A pid that another program took since is left alone.
+ * @req FR:reactor/sweep-driver/run.stop.orphan
+ */
+export function reapOrphans(pids: number[], { commandOf = processCommand, kill = (pid: number) => { killTree({ pid }); } }: { commandOf?: (pid: number) => string | undefined; kill?: (pid: number) => void } = {}): void {
+  for (const pid of pids) { const c = commandOf(pid); if (c && /\bclaude(\.exe|\.cmd)?\b/i.test(c)) kill(pid); }
+}
+
+/** The command line of a pid, or undefined when it does not run or cannot be read. */
+export function processCommand(pid: number, platform: NodeJS.Platform = process.platform): string | undefined {
+  try {
+    const out = platform === 'win32'
+      ? execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
+      : execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8', timeout: 5000 });
+    return out.trim() && !/^INFO:/.test(out.trim()) ? out.trim() : undefined;
+  } catch { return undefined; }
 }
 
 /**
