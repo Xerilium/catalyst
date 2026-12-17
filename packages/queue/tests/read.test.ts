@@ -89,3 +89,34 @@ describe('readOnePr', () => {
     expect(out.list.rows.map((r) => r.number)).toEqual([502]);
   });
 });
+
+describe('readQueue Autopilot check', () => {
+  const json = (x: unknown) => ({ ok: true, status: 200, json: async () => x });
+  const item = { pull_request: {}, node_id: 'N1', html_url: 'https://github.com/acme/app/pull/501', repository_url: 'https://api.github.com/repos/acme/app', number: 501, title: 'feat: x', user: { login: 'owner' }, draft: false, created_at: '2026-11-10T12:00:00Z', updated_at: '2026-11-12T11:00:00Z', labels: [], assignees: [] };
+  const fetchFor = (has: boolean, posts: string[]): Fetch => async (url, init) => {
+    if (url.endsWith('/user')) return json({ login: 'owner' });
+    if (url.includes('/search/issues')) return json(url.includes('author%3Aowner') || url.includes('author:owner') ? { total_count: 1, items: [item] } : { total_count: 0, items: [] });
+    if (url.endsWith('/pulls/501')) return json({ head: { sha: 'abc' }, requested_reviewers: [], mergeable: true, draft: false });
+    if (url.endsWith('/reviews?per_page=100')) return json([]);
+    if (url.endsWith('/graphql')) {
+      posts.push(init.body ?? '');
+      return JSON.parse(init.body ?? '{}').query.includes('label(name: $l)') ? json({ data: { r0: { label: has ? { name: 'x' } : null } } }) : json({ data: { nodes: [] } });
+    }
+    if (url.includes('/check-runs')) return json({ check_runs: [] });
+    if (url.endsWith('/status')) return json({ statuses: [] });
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const io = (fetch: Fetch) => ({ fetch, env: { GITHUB_TOKEN: 'x' }, now: () => new Date('2026-11-12T12:00:00Z'), readFile: () => '{}', searchGapMs: 0 });
+  // @req FR:reactor/github-connection/read.autopilot
+  // @req FR:reactor/queue/groups.others.off
+  // @req FR:reactor/queue/rows.autopilot
+  it('checks the label of the read repos once, and puts the owner PR of a repo without it in Waiting on others', async () => {
+    const posts: string[] = [];
+    const r = await readQueue(io(fetchFor(false, posts)), { ...loadPolicy(undefined, io(fetchFor(false, []))), user: 'owner' });
+    expect(posts.filter((p) => p.includes('label(name: $l)'))).toHaveLength(1);
+    expect(r.list.rows[0]).toMatchObject({ number: 501, group: 'waiting', autopilotAvailable: false });
+    const on = await readQueue(io(fetchFor(true, [])), { ...loadPolicy(undefined, io(fetchFor(true, []))), user: 'owner' });
+    expect(on.list.rows[0]).toMatchObject({ autopilotAvailable: true });
+    expect(on.list.rows[0]?.group).not.toBe('waiting');
+  });
+});

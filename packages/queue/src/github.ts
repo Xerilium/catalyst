@@ -163,6 +163,8 @@ export type EtagCache = Map<string, { etag: string; json: unknown }>;
 /** Counts of one read's REST and GraphQL requests, and of those GitHub answered 304. Filled by the `GitHub` that gets it. */
 export interface ReadStats { requests: number; notModified: number }
 const MAX_ETAGS = 5000;
+/** An `owner/repo` name that is safe to put in a query. */
+const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /**
  * @req FR:reactor/github-connection/read.retry
@@ -292,7 +294,7 @@ export class GitHub {
 
   /**
    * One open PR by number, as light facts; undefined when it is closed or unreadable.
-   * @req FR:reactor/github-connection/read.light.focus.sweep
+   * @req FR:reactor/actions/refresh.one
    */
   async pullLight(repo: string, n: number): Promise<LightPr | undefined> {
     const p = (await this.call(`https://api.github.com/repos/${repo}/pulls/${n}`)) as Node;
@@ -344,6 +346,20 @@ export class GitHub {
     return out;
   }
 
+  /**
+   * Which repos have a label defined, in one GraphQL request for all of them. A repo with no answer is left out of the map.
+   * @req FR:reactor/github-connection/read.autopilot
+   */
+  async hasLabel(repos: string[], label: string): Promise<Map<string, boolean>> {
+    const safe = repos.filter((r) => REPO_NAME.test(r));
+    const out = new Map<string, boolean>();
+    if (!safe.length) return out;
+    const parts = safe.map((r, i) => { const [owner, name] = r.split('/'); return `r${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { label(name: $l) { name } }`; });
+    const res = (await this.call('https://api.github.com/graphql', { query: `query($l: String!) { ${parts.join(' ')} }`, variables: { l: label } })) as Node;
+    safe.forEach((r, i) => { const repo = res.data?.[`r${i}`]; if (repo) out.set(r.toLowerCase(), !!repo.label); });
+    return out;
+  }
+
   /** CI for one head, read apart from the search: all check-run pages, then commit statuses. @req FR:reactor/github-connection/read.ci */
   async checks(repo: string, sha: string): Promise<PrCheck[]> {
     if (!sha) return [];
@@ -368,35 +384,22 @@ const qualifier = (o: string): string => (o.includes('/') ? `repo:${o}` : `user:
  */
 export const queriesFor = (user: string, owners: string[], scope: ReadScope = {}): string[] => searchPlan(user, owners, scope).map((x) => x.q);
 
-/** What a read narrows in focus repos. */
+/** What a read leaves out. */
 export interface ReadScope {
-  /** Repos (`owner/repo`) where only the owner's own PRs are listed. */
-  focus?: string[];
-  /** Milestones whose PRs are listed in a focus repo, whoever wrote them. */
-  milestones?: { repo: string; name: string }[];
-  /** Urls of PRs that a report record names, read by number when a search missed them. */
-  tracked?: string[];
   /** Repos (`owner/repo`) whose PRs are dropped before any head read. */
   exclude?: string[];
 }
 
 /**
- * Every search of a read, each with the owner it lists. A focus repo is never listed whole.
- * @req FR:reactor/github-connection/read.light.focus
+ * Every search of a read, each with the owner it lists.
  * @req FR:reactor/queue/policy.owners.new
  */
-function searchPlan(user: string, owners: string[], scope: ReadScope = {}): { q: string; who: string }[] {
-  const focus = (scope.focus ?? []).map((f) => f.toLowerCase());
-  const own = (o: string) => !focus.includes(o.toLowerCase());
+function searchPlan(user: string, owners: string[], _scope: ReadScope = {}): { q: string; who: string }[] {
   const mine = owners.map((o) => ` ${qualifier(o)}`).join('');
   return [
     { q: `is:pr is:open author:${user} archived:false${mine}`, who: user },
     { q: `is:pr is:open review-requested:${user} archived:false${mine}`, who: user },
-    ...(owners.length ? owners : [user]).filter(own).map((o) => ({ q: `is:pr is:open ${qualifier(o)} archived:false`, who: o })),
-    ...(scope.focus ?? []).flatMap((f) => [
-      { q: `is:pr is:open reviewed-by:${user} repo:${f} archived:false`, who: f },
-      ...(scope.milestones ?? []).filter((m) => m.repo.toLowerCase() === f.toLowerCase()).map((m) => ({ q: `is:pr is:open repo:${f} milestone:"${m.name}" archived:false`, who: f })),
-    ]),
+    ...(owners.length ? owners : [user]).map((o) => ({ q: `is:pr is:open ${qualifier(o)} archived:false`, who: o })),
   ];
 }
 
@@ -441,14 +444,6 @@ export async function readFactsLight(gh: GitHub, user: string, owners: string[],
   const plan = searchPlan(user, owners, scope);
   // One search at a time: GitHub allows 30 search requests a minute.
   for (const [i, { q, who }] of plan.entries()) { onStep({ step: 'list', owner: who, n: i + 1, of: plan.length }); for (const f of await gh.searchLight(q)) byUrl.set(f.url.toLowerCase(), f); }
-  // A report record can name a focus-repo PR that no search found. @req FR:reactor/github-connection/read.light.focus.sweep
-  const focus = (scope.focus ?? []).map((f) => f.toLowerCase());
-  for (const url of scope.tracked ?? []) {
-    const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/i.exec(url);
-    if (!m || byUrl.has(url.toLowerCase()) || !focus.includes(m[1]!.toLowerCase())) continue;
-    const f = await gh.pullLight(m[1]!, Number(m[2])).catch(rethrowLimit(undefined));
-    if (f) byUrl.set(f.url.toLowerCase(), f);
-  }
   const light = [...byUrl.values()].filter((f) => !repoExcluded(f.repo, scope.exclude ?? []));
   const detailed: LightPr[] = [];
   let done = 0;
@@ -466,4 +461,31 @@ export async function readFactsLight(gh: GitHub, user: string, owners: string[],
   const keptUrls = new Set(kept.map((k) => k.url.toLowerCase()));
   await pool(out.filter((f) => keptUrls.has(f.url.toLowerCase())), 6, async (f) => { f.checks = await gh.checks(f.repo, f.headOid).catch(rethrowLimit(UNKNOWN_CI)); });
   return out;
+}
+
+/**
+ * Which repos have the Autopilot label, kept in memory for 10 minutes a repo, so a read asks only once for the repos it has no fresh answer for.
+ * @req FR:reactor/github-connection/read.autopilot
+ * @req FR:reactor/github-connection/read.autopilot.cache
+ * @req FR:reactor/github-connection/read.autopilot.unknown
+ * @req FR:reactor/github-connection/read.autopilot.set
+ */
+export class AutopilotCache {
+  private readonly known = new Map<string, { at: number; has: boolean }>();
+  constructor(private readonly ttlMs = 10 * 60_000, private readonly now: () => number = Date.now) {}
+  /** The key of one answer: a new label name asks again. */
+  private key(repo: string, label: string): string { return `${label}\n${repo.toLowerCase()}`; }
+  /** The lowercase repos that do not have the label. A failed or empty answer counts as having it, and is not kept. */
+  async missing(gh: Pick<GitHub, 'hasLabel'>, repos: string[], label: string): Promise<Set<string>> {
+    const all = [...new Set(repos.map((r) => r.toLowerCase()))];
+    const fresh = (r: string) => { const k = this.known.get(this.key(r, label)); return !!k && this.now() - k.at <= this.ttlMs; };
+    const ask = all.filter((r) => !fresh(r));
+    if (ask.length) {
+      const got = await gh.hasLabel(ask, label).catch(() => new Map<string, boolean>());
+      for (const [r, has] of got) this.known.set(this.key(r, label), { at: this.now(), has });
+    }
+    return new Set(all.filter((r) => fresh(r) && !this.known.get(this.key(r, label))!.has));
+  }
+  /** Marks a repo as having the label, for example after the owner added it. */
+  set(repo: string, label: string, has = true): void { this.known.set(this.key(repo, label), { at: this.now(), has }); }
 }

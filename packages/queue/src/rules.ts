@@ -17,7 +17,15 @@ export interface RuleCtx {
   reports?: Map<string, PrReport>;
   /** Ask tags by lowercase `owner/repo#n`. @req FR:reactor/queue/rows.tag.file */
   tags?: Map<string, string>;
+  /** Lowercase `owner/repo` names of the repos without the Autopilot label; a repo not named supports Autopilot. @req FR:reactor/queue/groups.autopilot.repo */
+  noAutopilot?: Set<string>;
 }
+
+/**
+ * True unless the read found that the repo has no Autopilot label.
+ * @req FR:reactor/queue/groups.autopilot.repo
+ */
+export const autopilotIn = (repo: string, ctx: Pick<RuleCtx, 'noAutopilot'>): boolean => !ctx.noAutopilot?.has(repo.toLowerCase());
 
 const HOUR = 3_600_000;
 /** Label text without case, emoji, or variation selectors. */

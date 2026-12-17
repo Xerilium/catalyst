@@ -11,27 +11,21 @@ const none: SavedActions = { actions: [], comments: [] };
 const rep = (p: { url: string }, r: Record<string, unknown>) => new Map([[p.url.toLowerCase(), { owner: 'none', state: 'x', headSha: HEAD, ...r }]]);
 const row = (p: ReturnType<typeof pr>, c = ctx()) => buildQueue([p], c, none).rows[0]!;
 const other = (o: Partial<ReturnType<typeof pr>> = {}) => pr({ author: 'dev', reviews: [], requested: ['owner'], ...o });
-const FOCUS = { focus: ['acme/app'], focusMilestones: [{ repo: 'acme/app', name: 'v16' }] };
 const approved = [{ author: 'owner', state: 'APPROVED', commitOid: HEAD }];
 
 afterEach(() => Config.load([]));
 
 describe('Waiting on others', () => {
   // @req FR:reactor/queue/groups.others
-  // @req FR:reactor/queue/mine.others.keep
-  it("keeps another person's approved PR of a focus milestone in Waiting on others", () => {
-    const p = other({ reviews: approved, milestone: { name: 'v16' } });
-    expect(row(p, ctx({ policy: FOCUS })).group).toBe('waiting');
-  });
   // @req FR:reactor/queue/groups.others.merge
-  it("puts another person's approved PR in Pending merge, in a focus milestone or not", () => {
-    expect(buildQueue([other({ reviews: approved })], ctx({ policy: FOCUS }), none).rows.map((r) => r.group)).toEqual(['waiting']);
-    expect(buildQueue([other({ reviews: approved, milestone: { name: 'v1' } })], ctx({ policy: FOCUS }), none).rows.map((r) => r.group)).toEqual(['waiting']);
+  it("puts another person's approved PR in Pending merge, in a milestone or not", () => {
+    expect(buildQueue([other({ reviews: approved })], ctx(), none).rows.map((r) => r.group)).toEqual(['waiting']);
+    expect(buildQueue([other({ reviews: approved, milestone: { name: 'v1' } })], ctx(), none).rows.map((r) => r.group)).toEqual(['waiting']);
   });
   // @req FR:reactor/queue/groups.others.never
   it('never places the PR in an Autopilot group or Needs me', () => {
     const p = other({ reviews: approved, milestone: { name: 'v16' }, labels: ['Status: 🤖 Autopilot'] });
-    const r = row(p, ctx({ policy: FOCUS }));
+    const r = row(p, ctx());
     expect(r.group).toBe('waiting');
     expect(isNeedsMe(r.group)).toBe(false);
   });

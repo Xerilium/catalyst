@@ -18,10 +18,6 @@ export interface PrPolicy {
   /** Phrases in the owner's own words that ask an agent to wait. */
   waitPhrases: string[];
   labels: { autopilot: string; wip: string; paused: string };
-  /** Repos (`owner/repo`) kept only when the owner wrote or reviewed the PR. @req FR:reactor/queue/policy.focus */
-  focus: string[];
-  /** Milestones whose PRs are kept in a focus repo, whoever wrote them. @req FR:reactor/queue/policy.focus-milestones */
-  focusMilestones: { repo: string; name: string }[];
   /** Repos (`owner/repo`) whose PRs are never read or placed. @req FR:reactor/queue/policy.exclude-repos */
   excludeRepos: string[];
   /** Repo emoji by `owner/repo` or `owner`. @req FR:reactor/queue/policy.emoji */
@@ -54,8 +50,6 @@ export const DEFAULT_POLICY: PrPolicy = {
   agentPrefixes: ['🤖 [AI]', '⚛️ [Catalyst]'],
   waitPhrases: ['hold', 'on hold', 'wait for', 'wait until', 'my ack', 'ack first', 'until i ack', "don't merge", 'do not merge'],
   labels: { autopilot: 'Status: 🤖 Autopilot', wip: 'Status: 🚧 WIP', paused: 'Status: ⏸️ Paused' },
-  focus: [],
-  focusMilestones: [],
   excludeRepos: [],
   emoji: {},
   names: {},
@@ -107,14 +101,6 @@ export function parseCollections(s: string): Collection[] {
 }
 
 /**
- * `owner/repo=milestone,owner/repo=milestone`.
- * @req FR:reactor/queue/policy.focus-milestones
- */
-export function parseFocusMilestones(s: string): { repo: string; name: string }[] {
-  return list(s).flatMap((e) => { const i = e.indexOf('='); const repo = e.slice(0, i).trim(); const name = e.slice(i + 1).trim(); return i > 0 && repo && name ? [{ repo, name }] : []; });
-}
-
-/**
  * `owner/repo=emoji;owner=emoji`.
  * @req FR:reactor/queue/policy.emoji
  */
@@ -147,8 +133,6 @@ export function knownRepos(emoji: string, owners: string[]): string[] {
  * @req FR:reactor/queue/policy.defaults.prefixes
  * @req FR:reactor/queue/policy.projects
  * @req FR:reactor/queue/policy.defaults
- * @req FR:reactor/queue/policy.focus
- * @req FR:reactor/queue/policy.focus-milestones
  * @req FR:reactor/queue/policy.ignore.legacy
  * @req FR:reactor/queue/policy.projects.legacy
  * @req FR:reactor/queue/policy.owners.wildcard
@@ -162,7 +146,7 @@ export function policyFromConfig(): PrPolicy {
   const str = (k: string, fallback: string) => Config.get(k) || fallback;
   const csv = (k: string, fallback: string[]) => (Config.get(k) ? list(Config.get(k)) : fallback);
   const old = csv('queue.ignore', []);
-  const pool = [...knownRepos(Config.get('queue.emoji'), []), ...Object.keys(parseNames(Config.get('queue.names') || '')), ...csv('queue.focus', d.focus), ...csv('queue.exclude-repos', d.excludeRepos), ...old.filter((x) => !x.includes('#'))];
+  const pool = [...knownRepos(Config.get('queue.emoji'), []), ...Object.keys(parseNames(Config.get('queue.names') || '')), ...csv('queue.exclude-repos', d.excludeRepos), ...old.filter((x) => !x.includes('#'))];
   const owners = expandOwners(csv('queue.owners', d.owners), pool);
   const min = (a: Action) => (Config.get(`queue.minutes.${a}`) ? Config.getNumber(`queue.minutes.${a}`) : d.minutes[a]);
   return {
@@ -174,8 +158,6 @@ export function policyFromConfig(): PrPolicy {
     agentPrefixes: csv('queue.agent-prefixes', d.agentPrefixes),
     waitPhrases: csv('queue.wait-phrases', d.waitPhrases),
     labels: { autopilot: str('queue.label.autopilot', d.labels.autopilot), wip: str('queue.label.wip', d.labels.wip), paused: str('queue.label.paused', d.labels.paused) },
-    focus: csv('queue.focus', d.focus),
-    focusMilestones: parseFocusMilestones(Config.get('queue.focus-milestones') || ''),
     excludeRepos: [...csv('queue.exclude-repos', d.excludeRepos), ...old.filter((x) => !x.includes('#'))],
     emoji: Config.get('queue.emoji') ? parseEmoji(Config.get('queue.emoji')) : d.emoji,
     names: Config.get('queue.names') ? parseNames(Config.get('queue.names')) : d.names,

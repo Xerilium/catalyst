@@ -3,7 +3,7 @@
  */
 import { GROUP_ORDER, type GroupId, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
 import { actionOfGroup, boardGroupOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop } from './board';
-import { ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
+import { autopilotIn, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 import { repoExcluded } from './exclude';
 
@@ -38,6 +38,7 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
  * @req FR:reactor/queue/policy.projects.order
  * @req FR:reactor/queue/policy.first-repos
  * @req FR:reactor/queue/mine.excluded
+ * @req FR:reactor/queue/rows.autopilot
  */
 export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedActions = { actions: [], comments: [] }): QueueList {
   const seen = new Set<string>();
@@ -52,11 +53,11 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     seen.add(url);
     if (pr.unread) unread++;
     const drop = scopeDrop(pr, ctx);
-    if (drop === 'excluded') { hiddenPrs.push({ url: pr.url, why: drop }); continue; }
+    if (drop) { hiddenPrs.push({ url: pr.url, why: drop }); continue; }
     const mine = same(pr.author, ctx.user);
     const waiting = !mine && (pr.requested.some((l) => same(l, ctx.user)) || ownsRepo(pr.repo, ctx));
     // A PR that does not ask the owner stays off the board. @req FR:reactor/queue/mine.waiting.unasked
-    const unasked = drop ?? (!mine && !waiting && !isAutopilot(pr, ctx.policy) ? 'others' : undefined);
+    const unasked = !mine && !waiting && !isAutopilot(pr, ctx.policy) ? 'others' : undefined;
     if (unasked) { hiddenPrs.push({ url: pr.url, why: unasked }); continue; }
     const st = stateOf(pr, ctx);
     const s = savedFor(pr, saved, ctx.now);
@@ -70,7 +71,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     built.push({
       key: groupKey(group, pr, d, s, ctx), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
       row: {
-        url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy),
+        url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy), autopilotAvailable: autopilotIn(pr.repo, ctx),
         reason: reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
         minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(isLatest ? { latest: true } : {}) },
       },

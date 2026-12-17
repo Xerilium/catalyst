@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReadStep } from '../src/schema';
-import { GitHub, RateLimitError, checksOf, factsOf, statusesOf, getToken, queriesFor, readFacts, readFactsLight, type Fetch } from '../src/github';
+import { AutopilotCache, GitHub, RateLimitError, checksOf, factsOf, statusesOf, getToken, queriesFor, readFacts, readFactsLight, type Fetch } from '../src/github';
 
 const node = (n: number, extra: Record<string, unknown> = {}) => ({
   url: `https://github.com/o/r/pull/${n}`, number: n, title: `T${n}`, isDraft: false, createdAt: 'c', updatedAt: 'u', body: '', headRefOid: `sha${n}`, mergeable: 'MERGEABLE',
@@ -348,25 +348,10 @@ describe('readFactsLight', () => {
     expect(qs[0]).toContain('user:o1 user:o2');
     expect(qs[1]).toContain('user:o1 user:o2');
   });
-  // @req FR:reactor/github-connection/read.light.focus
-  it('lists a focus repo by reviewer and milestone, never whole', () => {
-    const qs = queriesFor('me', ['a', 'b/c'], { focus: ['b/c'], milestones: [{ repo: 'b/c', name: 'v16' }, { repo: 'x/y', name: 'v1' }] });
-    expect(qs.filter((q) => q.includes('repo:b/c') && !q.includes('author:') && !q.includes('review-requested:') && !q.includes('reviewed-by:') && !q.includes('milestone:'))).toHaveLength(0);
-    expect(qs.some((q) => q.includes('reviewed-by:me repo:b/c'))).toBe(true);
-    expect(qs.filter((q) => q.includes('milestone:'))).toEqual(['is:pr is:open repo:b/c milestone:"v16" archived:false']);
-    expect(qs.some((q) => q.endsWith('user:a archived:false'))).toBe(true);
-  });
-  // @req FR:reactor/github-connection/read.light.focus.sweep
-  // @req FR:reactor/queue/rows.milestone
-  it('reads a tracked focus-repo PR by number when no search found it', async () => {
-    const { f, urls } = fakeRest(1);
-    const g: Fetch = async (u, i) => (/\/repos\/o\/f\/pulls\/5$/.test(u)
-      ? { ok: true, status: 200, json: async () => ({ state: 'open', node_id: 'N5', html_url: 'https://github.com/o/f/pull/5', number: 5, title: 'T5', user: { login: 'x' }, created_at: 'c', updated_at: 'u', labels: [], assignees: [], milestone: { title: 'v16', due_on: 'd', state: 'closed' }, draft: false, head: { sha: 'sha5' } }) }
-      : /\/repos\/o\/f\/pulls\/6$/.test(u) ? { ok: true, status: 200, json: async () => ({ state: 'closed' }) } : f(u, i));
-    const facts = await readFactsLight(new GitHub('t', g, 0, undefined, 0), 'me', ['o'], () => false, undefined, { focus: ['o/f'], tracked: ['https://github.com/o/f/pull/5', 'https://github.com/o/f/pull/6', 'https://github.com/o/other/pull/7'] });
-    expect(facts.map((x) => x.number).sort()).toEqual([1, 5]);
-    expect(facts.find((x) => x.number === 5)?.milestone).toEqual({ name: 'v16', dueOn: 'd', closed: true });
-    expect(urls.some((u) => u.includes('/other/'))).toBe(false);
+  it('lists every owner whole, with no focus repo', () => {
+    const qs = queriesFor('me', ['a', 'b/c']);
+    expect(qs.some((q) => q.endsWith('repo:b/c archived:false') && q.startsWith('is:pr is:open repo:b/c'))).toBe(true);
+    expect(qs.some((q) => q.includes('reviewed-by:') || q.includes('milestone:'))).toBe(false);
   });
   // @req FR:reactor/github-connection/limit.stop
   it('stops the read when hydration is rate limited, so no degraded list is cached', async () => {
@@ -468,5 +453,77 @@ describe('readFactsLight excluded repos', () => {
     const facts = await readFactsLight(new GitHub('t', f), 'me', [], () => false, undefined, { exclude: ['O/Skip'] });
     expect(facts.map((x) => x.number)).toEqual([1]);
     expect(urls.some((u) => u.includes('/pulls/2'))).toBe(false);
+  });
+});
+
+describe('Autopilot label per repo', () => {
+  const LABEL = 'Status: 🤖 Autopilot';
+  /** A fake GraphQL that answers the label of each alias from `has`; a repo not in `has` reads as null. */
+  const gql = (has: Record<string, boolean>) => {
+    const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+    const f: Fetch = async (url, init) => {
+      if (!url.endsWith('/graphql')) return { ok: false, status: 404, json: async () => ({}) };
+      const b = JSON.parse(init.body!) as { query: string; variables: Record<string, unknown> };
+      bodies.push(b);
+      const data: Record<string, unknown> = {};
+      for (const m of b.query.matchAll(/(r\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\)/g)) {
+        const key = `${m[2]}/${m[3]}`;
+        data[m[1]!] = key in has ? { label: has[key] ? { name: LABEL } : null } : null;
+      }
+      return { ok: true, status: 200, json: async () => ({ data }) };
+    };
+    return { f, bodies };
+  };
+  // @req FR:reactor/github-connection/read.autopilot
+  it('asks for every repo in one batched GraphQL request with the configured label name', async () => {
+    const { f, bodies } = gql({ 'a/b': true, 'c/d': false });
+    const missing = await new AutopilotCache().missing(new GitHub('t', f, 0), ['a/b', 'C/D', 'a/b'], LABEL);
+    expect([...missing]).toEqual(['c/d']);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]!.variables).toEqual({ l: LABEL });
+    expect(bodies[0]!.query.match(/repository\(/g)).toHaveLength(2);
+  });
+  // @req FR:reactor/github-connection/read.autopilot.cache
+  it('keeps each answer for 10 minutes and asks only for the repos with no fresh answer', async () => {
+    let now = 0;
+    const { f, bodies } = gql({ 'a/b': false, 'c/d': true });
+    const cache = new AutopilotCache(10 * 60_000, () => now);
+    const gh = new GitHub('t', f, 0);
+    await cache.missing(gh, ['a/b'], LABEL);
+    expect([...(await cache.missing(gh, ['a/b'], LABEL))]).toEqual(['a/b']);
+    expect(bodies).toHaveLength(1);
+    await cache.missing(gh, ['a/b', 'c/d'], LABEL);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]!.query).not.toContain('"a"');
+    now = 10 * 60_000 + 1;
+    await cache.missing(gh, ['a/b'], LABEL);
+    expect(bodies).toHaveLength(3);
+  });
+  // @req FR:reactor/github-connection/read.autopilot.unknown
+  it('counts a repo as having the label when the request fails or gives no answer, and asks again next time', async () => {
+    const { f, bodies } = gql({});
+    const cache = new AutopilotCache();
+    expect([...(await cache.missing(new GitHub('t', f, 0), ['x/y'], LABEL))]).toEqual([]);
+    await cache.missing(new GitHub('t', f, 0), ['x/y'], LABEL);
+    expect(bodies).toHaveLength(2);
+    const down: Fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+    expect([...(await cache.missing(new GitHub('t', down, 0), ['x/y'], LABEL))]).toEqual([]);
+    const limited: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ errors: [{ type: 'RATE_LIMITED', message: 'rate limit' }] }) });
+    expect([...(await cache.missing(new GitHub('t', limited, 0), ['x/y'], LABEL))]).toEqual([]);
+  });
+  // @req FR:reactor/github-connection/read.autopilot.set
+  it('lets the host mark a repo as having the label', async () => {
+    const { f, bodies } = gql({ 'a/b': false });
+    const cache = new AutopilotCache();
+    const gh = new GitHub('t', f, 0);
+    expect([...(await cache.missing(gh, ['a/b'], LABEL))]).toEqual(['a/b']);
+    cache.set('A/B', LABEL);
+    expect([...(await cache.missing(gh, ['a/b'], LABEL))]).toEqual([]);
+    expect(bodies).toHaveLength(1);
+  });
+  it('asks nothing for no repos and skips a name that is not owner/repo', async () => {
+    const { f, bodies } = gql({});
+    expect([...(await new AutopilotCache().missing(new GitHub('t', f, 0), ['bad name', 'x"/y'], LABEL))]).toEqual([]);
+    expect(bodies).toHaveLength(0);
   });
 });

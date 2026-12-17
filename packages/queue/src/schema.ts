@@ -182,6 +182,8 @@ export interface QueueRow {
   reason: string; minutes: number; collection: string;
   /** Board group; always set by the queue. */
   group?: GroupId;
+  /** False only when the repo does not have the Autopilot label. A list saved before has none, which means true. @req FR:reactor/queue/rows.autopilot */
+  autopilotAvailable?: boolean;
   detail?: RowDetail;
 }
 
@@ -240,7 +242,7 @@ export interface RefreshResult {
   ageMs?: number;
 }
 
-/** Why a read PR is not shown: a PR named in `queue.exclude`, a focus-repo PR the owner did not write or review, or a PR that does not ask the owner. `draft` and `approved` appear only in older saved lists. */
+/** Why a read PR is not shown: a PR named in `queue.exclude`, or a PR that does not ask the owner. `draft`, `approved`, and `focus` appear only in older saved lists. */
 export type HiddenWhy = 'draft' | 'approved' | 'focus' | 'excluded' | 'others';
 
 /**

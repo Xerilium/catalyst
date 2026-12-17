@@ -151,18 +151,10 @@ describe('scope', () => {
     expect(buildQueue([other({ draft: true, requested: ['owner'] })], ctx(), none).rows.map((r) => r.group)).toEqual(['waiting-draft']);
     expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'APPROVED', commitOid: HEAD }] })], ctx(), none).rows.map((r) => r.group)).toEqual(['waiting']);
   });
-  // @req FR:reactor/queue/mine.focus
-  it('keeps a focus repo PR only when the owner wrote or reviewed it', () => {
-    const c = ctx({ policy: { focus: ['acme/app'] } });
-    expect(buildQueue([other({ requested: ['owner'] })], c, none).rows).toHaveLength(0);
-    expect(buildQueue([pr()], c, none).rows).toHaveLength(1);
-    expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'COMMENTED' }] })], c, none).rows).toHaveLength(1);
-  });
-  // @req FR:reactor/queue/mine.focus.sweep
-  it('keeps a focus repo PR that a report record names', () => {
-    const p = other({ requested: ['owner'] });
-    expect(inScope(p, ctx({ policy: { focus: ['acme/app'] } }))).toBe(false);
-    expect(inScope(p, ctx({ policy: { focus: ['acme/app'] }, reports: rep(p, { state: 'x' }) }))).toBe(true);
+  it('ignores an old queue.focus list: a PR that asks the owner stays on the board', () => {
+    const c = ctx({ policy: { focus: ['acme/app'] } as never });
+    expect(buildQueue([other({ requested: ['owner'] })], c, none).rows).toHaveLength(1);
+    expect(inScope(other({ requested: ['owner'] }), c)).toBe(true);
   });
   // @req FR:reactor/queue/rows.emoji
   it('carries the repo emoji, the repo entry before the owner entry', () => {
@@ -338,10 +330,14 @@ describe('order and rows', () => {
 });
 
 describe('board scope and groups from the board', () => {
-  const FOCUS = { policy: { focus: ['acme/focus'] } };
-  const fp = (o = {}) => pr({ repo: 'acme/focus', url: 'https://github.com/acme/focus/pull/77', number: 77, ...o });
-  // @req FR:reactor/queue/groups.others.focus
-  it('puts the owner PR in a focus repo without the Autopilot label in Waiting on others, draft or not, with the reason', () => {
+  // A repo without the Autopilot label, by lowercase name.
+  const FOCUS = { noAutopilot: new Set(['acme/off']) };
+  const fp = (o = {}) => pr({ repo: 'Acme/Off', url: 'https://github.com/Acme/Off/pull/77', number: 77, ...o });
+  // @req FR:reactor/queue/groups.others.off
+  // @req FR:reactor/queue/groups.autopilot.repo
+  // @req FR:reactor/queue/groups.others.merge
+  // @req FR:reactor/queue/groups.others.draft
+  it('puts the owner PR in a repo without the Autopilot label in Waiting on others, draft or not, with the reason', () => {
     for (const draft of [false, true]) {
       const r = buildQueue([fp({ labels: [], draft })], ctx(FOCUS), none).rows[0]!;
       expect(r.group).toBe(draft ? 'waiting-draft' : 'waiting');
@@ -349,9 +345,20 @@ describe('board scope and groups from the board', () => {
       expect(r.detail?.needsMe).toBeUndefined();
     }
   });
+  // @req FR:reactor/queue/groups.autopilot.repo
+  it('puts the owner PR in Needs Autopilot when its repo has the label or the check gave no answer', () => {
+    expect(buildQueue([pr()], ctx(FOCUS), none).rows[0]!.group).toBe('autopilot');
+    expect(buildQueue([fp()], ctx(), none).rows[0]!.group).toBe('autopilot');
+  });
+  // @req FR:reactor/queue/rows.autopilot
+  it('says on each row whether its repo supports Autopilot', () => {
+    expect(buildQueue([fp()], ctx(FOCUS), none).rows[0]!.autopilotAvailable).toBe(false);
+    expect(buildQueue([pr()], ctx(FOCUS), none).rows[0]!.autopilotAvailable).toBe(true);
+    expect(buildQueue([pr({ author: 'dev', reviews: [], requested: ['owner'] })], ctx(), none).rows[0]!.autopilotAvailable).toBe(true);
+  });
   // PR 409 of Xerilium/catalyst: own, non-draft, Autopilot and Blocker labels, mergeable, all checks green.
-  // @req FR:reactor/queue/groups.others.focus
-  it('puts a focus-repo PR with the Autopilot label in a sweep leaf, never Pending merge', () => {
+  // @req FR:reactor/queue/groups.others.off
+  it('puts a PR with the Autopilot label in a sweep leaf, never Pending merge', () => {
     const p = fp({ labels: [AP, 'Release: Blocker ⛔'], mergeable: 'MERGEABLE', checks: ['Verify', 'validate', 'Test', 'Lint (advisory)'].map((name) => ({ name, state: 'pass' as const })) });
     const r = buildQueue([p], ctx(FOCUS), none).rows[0]!;
     expect(r.group).toBe('sweep');
@@ -360,8 +367,8 @@ describe('board scope and groups from the board', () => {
     const d = buildQueue([fp({ labels: [AP], draft: true })], ctx(FOCUS), none).rows[0]!;
     expect(d.group).toBe('sweep');
   });
-  // @req FR:reactor/queue/groups.others.focus
-  it('still lets a rule above place a focus-repo PR of the owner', () => {
+  // @req FR:reactor/queue/groups.others.off
+  it('still lets a rule above place the owner PR in a repo without Autopilot', () => {
     expect(buildQueue([fp({ labels: ['Status: ⏸️ Paused'] })], ctx(FOCUS), none).rows[0]!.group).toBe('paused');
   });
   // @req FR:reactor/queue/groups.fit.rare
@@ -402,13 +409,6 @@ describe('board scope and groups from the board', () => {
     expect(groupOf(p, ctx(), saved)).toBe('pending');
     expect(groupOf(p, ctx({ reports: rep(p, { server: 'http://localhost:1', state: 'x' }) }), saved)).toBe('live');
     expect(groupOf(pr({ labels: ['Needs: Live test'] }), ctx(), none)).toBe('live');
-  });
-  // @req FR:reactor/queue/mine.focus.milestone
-  it('keeps a focus-repo PR of a listed milestone, whoever wrote it', () => {
-    const c = ctx({ policy: { focus: ['acme/focus'], focusMilestones: [{ repo: 'acme/focus', name: 'v16' }] } });
-    const p = fp({ author: 'dev', reviews: [], milestone: { name: 'v16' } });
-    expect(inScope(p, c)).toBe(true);
-    expect(inScope(fp({ author: 'dev', reviews: [], milestone: { name: 'v15' } }), c)).toBe(false);
   });
   // @req FR:reactor/queue/policy.projects.order
   it('lists the collections in policy order', () => {

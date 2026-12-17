@@ -48,6 +48,5 @@ describe('a board config (fixture)', () => {
     expect(repos).toEqual(expect.arrayContaining(['gamma-org/Delta', 'upstream/spec-repo']));
     expect(repos).not.toContain('example-org/prime');
   });
-  // @req FR:reactor/queue/policy.focus-milestones
-  it('keeps every PR of the toolkit v16 milestone', () => expect(policy.focusMilestones).toContainEqual({ repo: 'vendor/toolkit', name: 'v16' }));
+  it('ignores the old focus keys of the file', () => expect(policy).not.toHaveProperty('focusMilestones'));
 });

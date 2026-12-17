@@ -39,16 +39,12 @@ describe('policyFromConfig', () => {
   it('parses collections in order', () => expect(parseCollections('A=x;B=y').map((p) => p.name)).toEqual(['A', 'B']));
 });
 
-describe('focus and ignore policy', () => {
-  // @req FR:reactor/queue/policy.focus-milestones
-  it('takes the focus milestones from queue.focus-milestones', () => {
-    Config.load([{ 'queue.focus-milestones': 'a/b=v16, c/d = v2, bad' }]);
-    expect(policyFromConfig().focusMilestones).toEqual([{ repo: 'a/b', name: 'v16' }, { repo: 'c/d', name: 'v2' }]);
-  });
-  // @req FR:reactor/queue/policy.focus
-  it('takes the focus repos from queue.focus', () => {
-    Config.load([{ 'queue.focus': 'a/b, c/d' }]);
-    expect(policyFromConfig().focus).toEqual(['a/b', 'c/d']);
+describe('old focus and ignore policy', () => {
+  it('ignores an old queue.focus and queue.focus-milestones', () => {
+    Config.load([{ 'queue.focus': 'a/b, c/d', 'queue.focus-milestones': 'a/b=v16' }]);
+    const p = policyFromConfig();
+    expect(p).not.toHaveProperty('focus');
+    expect(p).not.toHaveProperty('focusMilestones');
   });
   // @req FR:reactor/queue/policy.ignore.legacy
   it('reads an old queue.ignore repo as an excluded repo and an owner/repo#n key as an excluded PR, and has no ignore list', () => {
@@ -67,7 +63,7 @@ describe('focus and ignore policy', () => {
   });
   // @req FR:reactor/queue/policy.owners.wildcard
   it('resolves an owners entry with * against the known repos and owners, and drops one that matches nothing', () => {
-    Config.load([{ 'queue.owners': 'acme, fin*, ms/finops-*, nope/*', 'queue.emoji': 'ms/finops-hubs=🏦;ms/finops-toolkit=🧰;ms/other=🔧;finley/x=🧪', 'queue.focus': 'finance/book' }]);
+    Config.load([{ 'queue.owners': 'acme, fin*, ms/finops-*, nope/*', 'queue.emoji': 'ms/finops-hubs=🏦;ms/finops-toolkit=🧰;ms/other=🔧;finley/x=🧪', 'queue.names': 'finance/book=Book' }]);
     const p = policyFromConfig();
     expect(p.owners).toEqual(['acme', 'finley', 'finance', 'ms/finops-hubs', 'ms/finops-toolkit']);
   });

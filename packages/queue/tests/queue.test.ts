@@ -41,11 +41,10 @@ describe('gate', () => {
   // @req FR:reactor/queue/hidden.why
   it('keeps off the board a PR that does not ask the owner, with the reason', () => {
     const none = pr({ author: 'dev' });
-    const focus = pr({ repo: 'acme/ftk', url: 'https://github.com/acme/ftk/pull/9', number: 9, author: 'dev', reviews: [] });
-    const l = buildQueue([none, focus], ctx({ policy: { focus: ['acme/ftk'] } }));
+    const l = buildQueue([none], ctx());
     expect(l.rows).toEqual([]);
-    expect(l.hiddenPrs?.map((h) => h.why)).toEqual(['others', 'focus']);
-    expect(l.hidden).toBe(2);
+    expect(l.hiddenPrs?.map((h) => h.why)).toEqual(['others']);
+    expect(l.hidden).toBe(1);
   });
   // @req FR:reactor/queue/mine.excluded
   it('keeps an excluded PR out of every group and lists it as excluded', () => {

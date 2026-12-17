@@ -2,7 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { GROUP_ORDER, isNeedsMe, type Action, type FlagKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowDetail, type RowType, type SavedActions } from './schema';
-import { approvedByMe, awaitsLive, ciOf, firstIndex, isAutopilot, same, stateOf, type RuleCtx } from './rules';
+import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
 
@@ -23,7 +23,6 @@ export function flagsOf(pr: QueueFacts): FlagKind[] | undefined {
 
 const label = (pr: QueueFacts, l: string) => pr.labels.some((x) => norm(x) === norm(l));
 export const keyOf = (pr: Pick<QueueFacts, 'repo' | 'number'>) => `${pr.repo}#${pr.number}`;
-const inList = (list: string[], repo: string) => list.some((e) => same(e, repo));
 /**
  * The report of a PR, only when it covers the current head.
  * @req FR:reactor/queue/overlay.head
@@ -50,17 +49,10 @@ export function savedFor(pr: QueueFacts, saved: SavedActions, now: Date): SavedF
   return { ...(action && !(action.kind === 'snooze' && !snoozed) ? { action } : {}), ...(comment ? { comment } : {}), snoozed };
 }
 
-/** True when the PR sits in a milestone the policy lists for its repo. */
-const inFocusMilestone = (pr: QueueFacts, ctx: RuleCtx): boolean => ctx.policy.focusMilestones.some((m) => same(m.repo, pr.repo) && same(m.name, pr.milestone?.name));
-
 /**
  * True when the owner's concern includes the PR, and the policy does not drop it.
  * @req FR:reactor/queue/mine.waiting
- * @req FR:reactor/queue/mine.focus
- * @req FR:reactor/queue/mine.focus.sweep
- * @req FR:reactor/queue/mine.focus.milestone
  * @req FR:reactor/queue/mine.scope
- * @req FR:reactor/queue/mine.others.keep
  * @req FR:reactor/queue/mine.waiting.unasked
  * @req FR:reactor/queue/mine.excluded
  */
@@ -70,14 +62,8 @@ export const inScope = (pr: QueueFacts, ctx: RuleCtx): boolean => !scopeDrop(pr,
  * Why the policy drops a PR from the owner's concern, or undefined when it keeps the PR.
  * @req FR:reactor/queue/hidden.why
  */
-export function scopeDrop(pr: QueueFacts, ctx: RuleCtx): Extract<HiddenWhy, 'excluded' | 'focus'> | undefined {
-  const p = ctx.policy;
-  const user = ctx.user;
-  if (prExcluded(pr, p)) return 'excluded';
-  const mine = same(pr.author, user);
-  const inMilestone = inFocusMilestone(pr, ctx);
-  if (inList(p.focus, pr.repo) && !mine && !pr.reviews.some((r) => same(r.author, user)) && !ctx.reports?.has(pr.url.toLowerCase()) && !inMilestone) return 'focus';
-  return undefined;
+export function scopeDrop(pr: QueueFacts, ctx: RuleCtx): Extract<HiddenWhy, 'excluded'> | undefined {
+  return prExcluded(pr, ctx.policy) ? 'excluded' : undefined;
 }
 
 /** Board group numbers a report may use in place of a group name. */
@@ -125,7 +111,8 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_
  * @req FR:reactor/queue/overlay.answered
  * @req FR:reactor/queue/groups.others
  * @req FR:reactor/queue/groups.others.never
- * @req FR:reactor/queue/groups.others.focus
+ * @req FR:reactor/queue/groups.others.off
+ * @req FR:reactor/queue/groups.autopilot.repo
  * @req FR:reactor/queue/groups.fit.rare
  * @req FR:reactor/queue/overlay.group.any
  * @req FR:reactor/queue/groups.live.checklist
@@ -154,14 +141,14 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   if (!mine) {
     if (pr.draft) return 'waiting-draft';
     if (startedThread(pr, user)) return 'changes';
-    // Another person's PR the owner approved waits for a merge, in a focus milestone or not. @req FR:reactor/queue/groups.others.merge
+    // Another person's PR the owner approved waits for a merge. @req FR:reactor/queue/groups.others.merge
     if (approvedByMe(pr, user)) return 'waiting';
     // An earlier thread of the owner, once resolved, leaves the PR where it was. @req FR:reactor/queue/groups.review.approve
     return r?.verdict === 'approve' ? 'approval' : r?.verdict ? 'review' : 'unreviewed';
   }
-  // Staff merge a focus-repo PR, so no Autopilot group fits it and the owner waits on others. @req FR:reactor/queue/groups.others.focus
-  // The Autopilot label shows the repo supports Autopilot, so the PR goes to a sweep leaf below. @req FR:reactor/queue/groups.others.focus
-  if (inList(p.focus, pr.repo) && !isAutopilot(pr, p)) return pr.draft ? 'waiting-draft' : 'waiting';
+  // Staff merge a PR in a repo without the Autopilot label, so the owner waits on others. @req FR:reactor/queue/groups.others.off
+  // A PR with the label shows the repo has it, so it goes to a sweep leaf below.
+  if (!autopilotIn(pr.repo, ctx) && !isAutopilot(pr, p)) return pr.draft ? 'waiting-draft' : 'waiting';
   if (!isAutopilot(pr, p)) {
     if (pr.draft) return 'autopilot-draft';
     // The sweep resolves these once the PR has the Autopilot label. @req FR:reactor/queue/groups.autopilot.attention
