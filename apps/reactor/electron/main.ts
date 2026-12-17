@@ -1,6 +1,7 @@
 /**
  * The desktop shell (Reactor): starts the local host, opens one window on it, and loads PR links in the pane beside the board.
  */
+import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session, shell } from 'electron';
@@ -132,7 +133,7 @@ async function open() {
   const policy = createPolicy({ appDir: __dirname, env: process.env, store });
   const manager = createManager({ values: () => policy.get().values, runner: claudeRunner(undefined, runGuard(() => policy.get().values)), log: (e, f) => log.write(e, f) });
   const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log, manager: async () => (await manager.get()).status !== 'not-found' });
-  const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), commands: createCommands(), install: createInstall({ env: process.env }), manager, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
+  const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), commands: createCommands(), install: createInstall({ env: process.env }), manager, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
@@ -153,7 +154,8 @@ async function open() {
   win.on('leave-full-screen', () => tell(false));
   win.on('closed', () => { board = null; });
   pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
-  await win.loadURL(origin);
+  // The first address carries the secret of this launch once. @req FR:reactor/queue-feed/private.session.cookie
+  await win.loadURL(host.entry);
   offerUpdates(win);
   sweep.start();
   // The runs end before the app goes. @req FR:reactor/sweep-driver/run.stop.quit

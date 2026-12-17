@@ -1,6 +1,7 @@
 /**
  * Web shell: serves the built page from the local host in any browser, no Electron needed.
  */
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { startHost } from '../src/host/serve';
 import { hostActions, hostStore } from '../src/host/queue';
@@ -29,9 +30,10 @@ const store = hostStore(appDir, process.env, actions, log);
 const policy = createPolicy({ appDir, env: process.env, store });
 const manager = createManager({ values: () => policy.get().values, runner: claudeRunner(undefined, runGuard(() => policy.get().values)), log: (e, f) => log.write(e, f) });
 const sweep = createHostDriver({ appDir, env: process.env, actions, store, log, manager: async () => (await manager.get()).status !== 'not-found' });
-const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), commands: createCommands(), install: createInstall({ env: process.env }), manager, stateFile: stateFile() }, staticDir: fileURLToPath(new URL('../dist/renderer', import.meta.url)), port: Number(process.env.PORT ?? 5174) });
+const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), commands: createCommands(), install: createInstall({ env: process.env }), manager, stateFile: stateFile() }, staticDir: fileURLToPath(new URL('../dist/renderer', import.meta.url)), port: Number(process.env.PORT ?? 5174), secret: randomBytes(32).toString('hex') });
 sweep.start();
-console.log(`Reactor web shell: ${host.origin}`);
+// The address carries the secret of this launch; open it as printed. @req FR:reactor/queue-feed/private.session.cookie
+console.log(`Reactor web shell: ${host.entry}`);
 // Ctrl+C stops the runs first, so no agent outlives the shell. @req FR:reactor/sweep-driver/run.stop.quit
 const bye = quitGuard({ stop: () => sweep.stop(), close: () => host.close(), quit: () => process.exit(0) });
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => bye({ preventDefault: () => undefined }));
