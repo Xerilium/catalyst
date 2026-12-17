@@ -17,6 +17,11 @@ describe('preflight', () => {
     expect(p.ok).toBe(true);
     expect(p.checks.map((c) => [c.id, c.ok])).toEqual([['claude', true], ['auth', true], ['limits', true]]);
   });
+  // @req FR:reactor/sweep-driver/verify.proof.drop
+  it('answers the version of Claude Code, so a change of runner drops the proof', async () => {
+    expect((await createPreflight({ proc: proc(), values: () => ({}) })()).version).toBe('2.1.0 (Claude Code)');
+    expect((await createPreflight({ proc: proc({ found: false }), values: () => ({}) })()).version).toBeUndefined();
+  });
   // @req FR:reactor/sweep-driver/preflight.check
   it('fails when claude is not found, and does not ask who is signed in', async () => {
     let asked = 0;

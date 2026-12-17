@@ -1,10 +1,13 @@
 /**
  * The executor seam, and the UI executor behind it: it launches an agent through the first backend that starts.
  */
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { reactorPath } from '../userdir';
 import { mergeStep, buildPrompt, runEnv, type MergeDeps } from './safety';
 import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
-import type { Worktrees } from './worktree';
+import type { Worktree, Worktrees } from './worktree';
 
 /** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */
 export interface Work {
@@ -26,6 +29,21 @@ export interface RunContext {
   spawned(info: { backend: string; pid?: number }): void;
 }
 export interface Outcome { status: 'done' | 'failed' | 'cancelled'; error?: string; retryable?: boolean }
+/** The end of an AI test: the outcome, the backend that ran it, and the answer. @req FR:reactor/sweep-driver/verify.same */
+export interface TestOutcome extends Outcome { backend?: string; text?: string }
+
+/** The prompt of the AI test: one short answer, no tool, no file. @req FR:reactor/sweep-driver/verify.same */
+export const VERIFY_PROMPT = 'This is a Reactor self-test. Do not use any tool, and do not read or change any file. Reply with the single word OK.';
+/** The work of the AI test. It names no real PR. */
+export const VERIFY_WORK: Work = { id: 'verify', key: 'reactor/verify#0', kind: 'assist', repoClass: 'other', at: '' };
+
+/** An empty folder for the AI test, removed after it. */
+const emptyFolder = async (): Promise<Worktree> => {
+  const root = reactorPath('verify');
+  mkdirSync(root, { recursive: true });
+  const dir = mkdtempSync(join(root, 'run-'));
+  return { dir, cleanup: async () => rmSync(dir, { recursive: true, force: true }) };
+};
 
 /**
  * @req FR:reactor/sweep-driver/run.@function
@@ -35,6 +53,8 @@ export interface SweepExecutor {
   name: string;
   canRun(work: Work): boolean;
   run(work: Work, ctx: RunContext): Promise<Outcome>;
+  /** Runs the AI test through the same backends as a run. Leave out when the executor cannot test. @req FR:reactor/sweep-driver/verify.same */
+  verify?(signal: AbortSignal): Promise<TestOutcome>;
 }
 
 export interface UiExecutorDeps {
@@ -50,6 +70,8 @@ export interface UiExecutorDeps {
   log?: (event: string, fields: Record<string, unknown>) => void;
   /** An id for the working folder of a run. */
   folderId?: (w: Work) => string;
+  /** The empty folder of the AI test. */
+  scratch?: () => Promise<Worktree>;
 }
 
 /**
@@ -61,48 +83,57 @@ export interface UiExecutorDeps {
  * @req FR:reactor/sweep-driver/arc.seam
  * @req FR:reactor/sweep-driver/switch.never.tools
  */
-export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}` }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, scratch = emptyFolder }: UiExecutorDeps): SweepExecutor {
+  /**
+   * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
+   * @req FR:reactor/sweep-driver/verify.same
+   */
+  const go = async (w: Work, prompt: string, ctx: RunContext, folder: () => Promise<Worktree>, maxTurns?: number): Promise<TestOutcome> => {
+    let wt: Worktree | undefined;
+    let handle: RunHandle | undefined;
+    try {
+      const { allow, deny } = lists();
+      let last = 'No backend could start the run.';
+      for (const r of runners) {
+        if (ctx.signal.aborted) return { status: 'cancelled' };
+        if (!r.canLaunch(w)) continue;
+        let spec: LaunchSpec;
+        try {
+          if (!r.ownFolder) wt ??= await folder();
+          const hook = settings();
+          spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}) };
+          handle = await r.launch(spec);
+        } catch (e) {
+          // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
+          last = e instanceof Error ? e.message : String(e);
+          log('driver.launch-failed', { key: w.key, backend: r.name, error: last });
+          continue;
+        }
+        ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}) });
+        const h = handle;
+        const stop = () => h.cancel();
+        if (ctx.signal.aborted) stop(); else ctx.signal.addEventListener('abort', stop, { once: true });
+        const res: RunResult = await h.done;
+        ctx.signal.removeEventListener('abort', stop);
+        if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled', backend: r.name };
+        if (!res.ok) return { status: 'failed', backend: r.name, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
+        return { status: 'done', backend: r.name, ...(res.text ? { text: res.text } : {}) };
+      }
+      return { status: 'failed', error: last, retryable: false };
+    } finally {
+      await wt?.cleanup().catch(() => undefined);
+    }
+  };
   return {
     name: 'ui',
     canRun: () => true,
     async run(w, ctx) {
-      let wt: Awaited<ReturnType<Worktrees['prepare']>> | undefined;
-      let handle: RunHandle | undefined;
-      try {
-        const prompt = buildPrompt(w);
-        const { allow, deny } = lists();
-        let last = 'No backend could start the run.';
-        for (const r of runners) {
-          if (ctx.signal.aborted) return { status: 'cancelled' };
-          if (!r.canLaunch(w)) continue;
-          let spec: LaunchSpec;
-          try {
-            if (!r.ownFolder) wt ??= await worktrees.prepare(w, folderId(w));
-            const hook = settings();
-            spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}) };
-            handle = await r.launch(spec);
-          } catch (e) {
-            // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
-            last = e instanceof Error ? e.message : String(e);
-            log('driver.launch-failed', { key: w.key, backend: r.name, error: last });
-            continue;
-          }
-          ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}) });
-          const h = handle;
-          const stop = () => h.cancel();
-          if (ctx.signal.aborted) stop(); else ctx.signal.addEventListener('abort', stop, { once: true });
-          const res: RunResult = await h.done;
-          ctx.signal.removeEventListener('abort', stop);
-          if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled' };
-          if (!res.ok) return { status: 'failed', ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
-          await finish(w);
-          return { status: 'done' };
-        }
-        return { status: 'failed', error: last, retryable: false };
-      } finally {
-        await wt?.cleanup().catch(() => undefined);
-      }
+      const { status, error, retryable } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
+      if (status === 'done') await finish(w);
+      return { status, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}) };
     },
+    /** @req FR:reactor/sweep-driver/verify.same */
+    verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
   };
 
   /** A sweep of an Autopilot PR may end in the one guarded merge step. @req FR:reactor/sweep-driver/merge */

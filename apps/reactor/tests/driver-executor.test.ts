@@ -144,6 +144,26 @@ describe('cli runner', () => {
     child.emit('close', 0);
     expect(await h.done).toEqual({ ok: true });
   });
+  /**
+   * @req FR:reactor/sweep-driver/verify.same
+   * @req FR:reactor/sweep-driver/verify.pass
+   */
+  it('limits the AI test to one turn and answers its words, and keeps the words of a real run to itself', async () => {
+    const child = fakeChild();
+    let seen: string[] = [];
+    const r = cliRunner({ spawn: ((_c: string, args: string[]) => { seen = args; setTimeout(() => child.emit('spawn'), 0); return child; }) as never, platform: 'darwin' });
+    const h = await r.launch({ ...spec(), maxTurns: 1 });
+    expect(seen.slice(-2)).toEqual(['--max-turns', '1']);
+    child.stdout.emit('data', Buffer.from('{"type":"result","is_error":false,"result":"OK"}\n'));
+    child.emit('close', 0);
+    expect(await h.done).toEqual({ ok: true, text: 'OK' });
+    const c2 = fakeChild();
+    const r2 = cliRunner({ spawn: (() => { setTimeout(() => c2.emit('spawn'), 0); return c2; }) as never, platform: 'darwin' });
+    const h2 = await r2.launch(spec());
+    c2.stdout.emit('data', Buffer.from('{"type":"result","is_error":false,"result":"I did things"}\n'));
+    c2.emit('close', 0);
+    expect(await h2.done).toEqual({ ok: true });
+  });
   // @req FR:reactor/sweep-driver/run.backend.runfail
   it('reports a failed run as a result, retryable on a crash and not on an agent error', async () => {
     const mk = async () => { const child = fakeChild(); const r = cliRunner({ spawn: (() => { setTimeout(() => child.emit('spawn'), 0); return child; }) as never }); return { child, h: await r.launch(spec()) }; };

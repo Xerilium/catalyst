@@ -4,7 +4,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Driver } from './driver';
 import type { Preflight } from './preflight';
-import type { Run } from './types';
+import type { Run, Verification } from './types';
 
 export interface DriverRoutes {
   /** Answers true when the path is one of its own. */
@@ -39,8 +39,9 @@ export const publicRun = (r: Run): Run => ({
  * @req FR:reactor/sweep-driver/registry.private
  * @req FR:reactor/sweep-driver/registry.private.body
  * @req FR:reactor/sweep-driver/governor.top.@http
+ * @req FR:reactor/sweep-driver/verify.@http
  */
-export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>): DriverRoutes {
+export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>, verify?: () => Promise<Verification>): DriverRoutes {
   return {
     async handle(req, res, path) {
       const method = req.method ?? 'GET';
@@ -48,6 +49,10 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       if (path === '/api/driver/usage') { if (method !== 'GET') no(res); else json(res, 200, await driver.usage()); return true; }
       if (path === '/api/driver/preflight') {
         if (method !== 'GET' || !preflight) no(res); else json(res, 200, await preflight());
+        return true;
+      }
+      if (path === '/api/driver/verify') {
+        if (method !== 'POST' || !verify) no(res); else json(res, 200, await verify());
         return true;
       }
       if (path === '/api/driver/pause' || path === '/api/driver/resume') {

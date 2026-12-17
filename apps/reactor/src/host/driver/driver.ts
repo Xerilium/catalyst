@@ -12,6 +12,7 @@ import type { Preflight } from './preflight';
 import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
 import { UNREADABLE } from './usage';
+import type { Proof, Verifier } from './verify';
 import { isFailed, type AiActions, type DriverState, type DriverView, type Hold, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
@@ -54,6 +55,8 @@ export interface DriverDeps {
   reap?: (pids: number[]) => void;
   /** The last check before runs, kept fresh by the host; undefined before the first. @req FR:reactor/sweep-driver/switch.state.check */
   check?: () => Preflight | undefined;
+  /** The AI test and its proof; leave out for a driver that needs no proof. @req FR:reactor/sweep-driver/verify.proof */
+  verifier?: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke'>;
 }
 
 export interface Driver {
@@ -138,21 +141,22 @@ const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude
 const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter((c) => !c.ok && !c.optional && c.id in FIX) : []);
 
 /**
- * Whether the board may offer AI actions: only when Auto-run runs them now, or on Resume.
+ * Whether the board may offer AI actions: only when Auto-run runs them now, or on Resume, and a test or a real run proved they work.
  * @req FR:reactor/sweep-driver/ai.view
  * @req FR:reactor/sweep-driver/ai.view.ready
  * @req FR:reactor/sweep-driver/ai.view.reason
+ * @req FR:reactor/sweep-driver/verify.proof
  */
-export function aiActionsOf(v: Pick<DriverView, 'enabled' | 'state' | 'pausedBy' | 'hold'>, check?: Preflight): AiActions {
+export function aiActionsOf(v: Pick<DriverView, 'enabled' | 'state' | 'pausedBy' | 'hold'>, check?: Preflight, proof: Proof = { ok: true }): AiActions {
   const failed = failedChecks(check)[0];
   const fix = failed ? FIX[failed.id] : undefined;
   if (!v.enabled || v.state === 'off') return { ready: false, reason: fix ?? 'Auto-run is not set up', fix: 'setup' };
   if (v.state === 'paused') {
     if (v.pausedBy === 'driver') return { ready: false, reason: fix ?? 'Auto-run paused after failed runs', fix: 'monitoring' };
-    return fix ? { ready: false, reason: fix, fix: 'monitoring' } : { ready: true };
-  }
-  if (fix) return { ready: false, reason: fix, fix: 'setup' };
-  return { ready: true };
+    if (fix) return { ready: false, reason: fix, fix: 'monitoring' };
+  } else if (fix) return { ready: false, reason: fix, fix: 'setup' };
+  // Queued is not enough: only a proof that runs end well offers the actions. @req FR:reactor/sweep-driver/verify.proof
+  return proof.ok ? { ready: true } : { ready: false, reason: proof.reason ?? 'Run a test to confirm AI actions work', fix: 'verify' };
 }
 
 /** Why no run starts after the driver stopped. */
@@ -205,6 +209,8 @@ interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortControl
  * @req FR:reactor/sweep-driver/arc.seam.same
  * @req FR:reactor/sweep-driver/governor.nokill
  * @req FR:reactor/sweep-driver/governor.tree
+ * @req FR:reactor/sweep-driver/verify.proof.drop
+ * @req FR:reactor/sweep-driver/verify.persist
  * @req NFR:reactor/sweep-driver/cost
  */
 export function createDriver(d: DriverDeps): Driver {
@@ -317,10 +323,12 @@ export function createDriver(d: DriverDeps): Driver {
       else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === w.id); if (c) d.comments.consume(c); }
     }
     // The breaker: stop the driver on a failure no retry can mend, or after a run of failures. It never resumes by itself. @req FR:reactor/sweep-driver/breaker
-    if (status === 'done') streak = 0;
+    // A run that ended well proves AI actions work; a failure no retry can mend drops the proof. @req FR:reactor/sweep-driver/verify.proof.drop
+    if (status === 'done') { streak = 0; d.verifier?.ran(); }
     else if (failed) {
       streak++;
       const fatal = fatalReason(error);
+      if (fatal) d.verifier?.broke(fatal);
       if (!paused && (fatal || streak >= stopAfter(d.values()))) {
         paused = true;
         by = 'driver';
@@ -443,7 +451,8 @@ export function createDriver(d: DriverDeps): Driver {
       const causes = d.governor.causes(usage(), used);
       const cause = causes[0];
       const on = enabled();
-      return { enabled: on, state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf({ enabled: on, state: s, ...(s === 'paused' ? { pausedBy: by } : {}), ...(s === 'held' ? { hold } : {}) }, d.check?.()), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
+      const verify = d.verifier?.view();
+      return { enabled: on, state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf({ enabled: on, state: s, ...(s === 'paused' ? { pausedBy: by } : {}), ...(s === 'held' ? { hold } : {}) }, d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
     },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {

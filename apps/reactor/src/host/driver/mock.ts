@@ -14,16 +14,20 @@ function rng(seed: number): () => number {
   return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
 }
 
-/** A runner whose runs last 25 to 60 seconds and end by themselves. */
-export function mockRunner({ after = (fn: () => void, ms: number) => { const t = setTimeout(fn, ms); t.unref?.(); }, random = rng(7) }: { after?: (fn: () => void, ms: number) => void; random?: () => number } = {}): Runner {
+/** A runner whose runs last 25 to 60 seconds and end by themselves. The AI test ends in 2 seconds, and fails with `verifyFails`. */
+export function mockRunner({ after = (fn: () => void, ms: number) => { const t = setTimeout(fn, ms); t.unref?.(); }, random = rng(7), verifyFails = false }: { after?: (fn: () => void, ms: number) => void; random?: () => number; verifyFails?: boolean } = {}): Runner {
   let pid = 90_000;
   return {
     name: 'cli',
     ownFolder: true,
     canLaunch: () => true,
-    async launch(_spec: LaunchSpec): Promise<RunHandle> {
+    async launch(spec: LaunchSpec): Promise<RunHandle> {
       let finish: (r: RunResult) => void = () => undefined;
       const done = new Promise<RunResult>((ok) => { finish = ok; });
+      if (spec.work.id === 'verify') {
+        after(() => finish(verifyFails ? { ok: false, error: 'The agent reported an error: Scripted test failure.', retryable: false } : { ok: true, text: 'OK' }), 2_000);
+        return { pid: ++pid, done, cancel: () => finish({ ok: false, cancelled: true }) };
+      }
       const fails = random() < 0.15;
       after(() => finish(fails ? { ok: false, error: 'Scripted failure.', retryable: false } : { ok: true }), 25_000 + Math.floor(random() * 35_000));
       return { pid: ++pid, done, cancel: () => finish({ ok: false, cancelled: true }) };

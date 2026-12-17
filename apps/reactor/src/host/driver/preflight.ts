@@ -5,7 +5,7 @@ import type { Proc } from './safety';
 
 export type CheckId = 'claude' | 'auth' | 'limits' | 'manager';
 export interface Check { id: CheckId; ok: boolean; /** An optional check never blocks the switch. */ optional?: boolean; /** Plain words; empty when the check passed. */ reason: string }
-export interface Preflight { ok: boolean; checks: Check[] }
+export interface Preflight { ok: boolean; checks: Check[]; /** The version line of Claude Code, when found; a change drops the proof of AI actions. @req FR:reactor/sweep-driver/verify.proof.drop */ version?: string }
 
 /** The saved limits that are present but not valid, by key. @req FR:reactor/sweep-driver/preflight.check */
 export function invalidLimits(values: Record<string, string>): string[] {
@@ -43,7 +43,9 @@ export function createPreflight({ proc, values, manager, env = process.env }: {
 }): () => Promise<Preflight> {
   return async () => {
     const checks: Check[] = [];
-    const found = await proc('claude', ['--version'], env).then((r) => r.code === 0, () => false);
+    const ver = await proc('claude', ['--version'], env).catch(() => undefined);
+    const found = ver?.code === 0;
+    const version = found ? ver!.out.trim().split('\n')[0]?.trim().slice(0, 80) : undefined;
     checks.push({ id: 'claude', ok: found, reason: found ? '' : 'The `claude` command was not found.' });
     let signed = false;
     if (found) {
@@ -57,6 +59,6 @@ export function createPreflight({ proc, values, manager, env = process.env }: {
       const up = await manager().catch(() => false);
       checks.push({ id: 'manager', ok: up, optional: true, reason: up ? '' : 'No Sweep Manager runs.' });
     }
-    return { ok: checks.every((c) => c.ok || c.optional), checks };
+    return { ok: checks.every((c) => c.ok || c.optional), checks, ...(version ? { version } : {}) };
   };
 }

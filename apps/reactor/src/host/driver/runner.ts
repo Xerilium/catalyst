@@ -6,8 +6,8 @@ import { spawnTool } from '../proc';
 import type { Work } from './executor';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
-export interface LaunchSpec { prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string }
-export interface RunResult { ok: boolean; cancelled?: boolean; error?: string; retryable?: boolean }
+export interface LaunchSpec { prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number }
+export interface RunResult { ok: boolean; cancelled?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string }
 export interface RunHandle {
   pid?: number;
   /** Settles when the run ends. It never rejects. */
@@ -86,6 +86,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       if (spec.allow.length) args.push('--allowedTools', spec.allow.join(','));
       if (spec.deny.length) args.push('--disallowedTools', spec.deny.join(','));
       if (spec.settings) args.push('--settings', spec.settings);
+      if (spec.maxTurns) args.push('--max-turns', String(spec.maxTurns));
       let child: ChildProcess;
       try { child = spawn(command, args, { cwd: spec.cwd, env: spec.env, detached: platform !== 'win32', stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); } catch (e) { no(new LaunchError(e instanceof Error ? e.message : String(e))); return; }
       let started = false;
@@ -93,6 +94,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       let exited = false;
       let isError: boolean | undefined;
       let why = '';
+      let answer = '';
       let drop: (() => void) | undefined;
       let settle: (r: RunResult) => void = () => undefined;
       const done = new Promise<RunResult>((r) => { settle = r; });
@@ -101,7 +103,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         buf += String(d);
         const lines = buf.split('\n');
         buf = lines.pop() ?? '';
-        for (const l of lines) { try { const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown }; if (j.type === 'result') { isError = !!j.is_error; if (isError && typeof j.result === 'string') why = j.result; } } catch { /* not a JSON line */ } }
+        for (const l of lines) { try { const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown }; if (j.type === 'result') { isError = !!j.is_error; if (typeof j.result === 'string') { if (isError) why = j.result; else answer = j.result; } } } catch { /* not a JSON line */ } }
       });
       child.once('error', (e: NodeJS.ErrnoException) => {
         if (!started) { no(new LaunchError(e.code === 'ENOENT' ? 'Claude Code is not installed: the `claude` command was not found.' : `The run did not start: ${e.message}`)); return; }
@@ -125,7 +127,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         exited = true;
         drop?.();
         if (cancelled) settle({ ok: false, cancelled: true });
-        else if (code === 0 && isError !== true) settle({ ok: true });
+        else if (code === 0 && isError !== true) settle({ ok: true, ...(spec.maxTurns && answer ? { text: answer.slice(0, 200) } : {}) });
         // The agent's own words say why a run failed, such as a missing sign-in. @req FR:reactor/sweep-driver/run.retry.reason
         else settle({ ok: false, error: isError ? (why.trim() ? `The agent reported an error: ${why.trim()}` : 'The agent reported an error.') : `The agent stopped with code ${code ?? 'none'}.`, retryable: isError !== true });
       });

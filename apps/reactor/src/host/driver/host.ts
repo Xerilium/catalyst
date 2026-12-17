@@ -22,6 +22,7 @@ import { createSampler } from './sampler';
 import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees } from './worktree';
 import { installHook } from './guard';
+import { createVerifier, verifyFile } from './verify';
 
 /** The settings of the policy file, as text. A file that cannot be read gives none. @req FR:reactor/sweep-driver/switch.config.file */
 export function readValues(file: string | undefined): Record<string, string> {
@@ -59,7 +60,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const checkouts = () => env.REACTOR_CHECKOUTS || values()['queue.checkouts']?.split(',')[0]?.trim() || '';
   const gh = (cmd: string, args: string[]) => proc(cmd, args, process.env).then((r) => { if (r.code !== 0) throw new Error('gh failed'); return r.out; });
   const executor = mock
-    ? createUiExecutor({ runners: [mockRunner()], lists: () => readLists(values()), worktrees: mockWorktrees, log: write })
+    ? createUiExecutor({ runners: [mockRunner({ verifyFails: env.REACTOR_MOCK_VERIFY === 'fail' })], lists: () => readLists(values()), worktrees: mockWorktrees, scratch: async () => ({ dir: '', cleanup: async () => undefined }), log: write })
     : createUiExecutor({
       runners: [managerRunner(), sdkRunner(), cliRunner()],
       lists: () => readLists(values()),
@@ -77,11 +78,14 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
         log: write,
       }),
     });
+  // The last check, kept fresh at start, every minute, and on each check the page asks for. @req FR:reactor/sweep-driver/switch.state.check
+  let last: Preflight | undefined;
+  // The proof that AI actions run: a test through the executor of the runs, or a real run that ended well. @req FR:reactor/sweep-driver/verify.proof
+  const verifier = createVerifier({ executor, file: mock ? reactorPath('mock', 'verify.json') : verifyFile(env), runner: () => (last?.version ? `${mock ? 'mock' : 'cli'} ${last.version}` : undefined) });
+  const verify = async () => { const v = await verifier.run(); write('driver.verify', { ok: v.ok, durationMs: v.durationMs, ...(v.error ? { error: v.error } : {}) }); driver.poke(); return v; };
   // One driver per user. @req FR:reactor/sweep-driver/run.lock
   const lock = createLock({ file: mock ? reactorPath('mock', 'host.lock') : lockFile(env) });
   let holder: number | undefined;
-  // The last check, kept fresh at start, every minute, and on each check the page asks for. @req FR:reactor/sweep-driver/switch.state.check
-  let last: Preflight | undefined;
   let checking: (() => void) | undefined;
   let retry: (() => void) | undefined;
   let running = false;
@@ -104,16 +108,31 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     blocked: () => (holder !== undefined ? `Another Reactor (process ${holder}) runs the sweep. Quit it to run the sweep here.` : undefined),
     ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids) }),
     check: () => last,
+    verifier,
   });
   // An action saved may be a new request. @req FR:reactor/sweep-driver/run.tick
   actions.subscribe(() => driver.poke());
   // A mock run needs no Claude Code; `REACTOR_MOCK_AUTH=out` shows the signed-out check. @req FR:reactor/sweep-driver/preflight.check
   const mockProbe: Proc = async (_c, args) => (args[0] === 'auth' ? { code: 0, out: JSON.stringify({ loggedIn: env.REACTOR_MOCK_AUTH !== 'out' }) } : { code: 0, out: '' });
   const raw = createPreflight({ proc: mock ? mockProbe : probe, values, env: process.env, ...(manager ? { manager } : {}) });
-  const preflight = async (): Promise<Preflight> => { const p = await raw(); last = p; driver.poke(); return p; };
-  const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
+  const preflight = async (): Promise<Preflight> => {
+    const p = await raw();
+    last = p;
+    // A sign-out or a missing Claude Code drops the proof. @req FR:reactor/sweep-driver/verify.proof.drop
+    const gone = p.checks.find((c) => (c.id === 'auth' || c.id === 'claude') && !c.ok);
+    if (gone) verifier.broke(gone.reason);
+    driver.poke();
+    return p;
+  };
+  // A proof that ended by time alone is renewed while Auto-run is on and every check passes, at most once an hour. @req FR:reactor/sweep-driver/verify.proof.renew
+  const renew = (p: Preflight) => {
+    if (!p.ok || !driver.view().enabled || !verifier.due()) return;
+    verifier.tried();
+    void verify().catch(() => undefined);
+  };
+  const recheck = () => { preflight().then(renew).catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
-    driver, routes: createDriverRoutes(driver, preflight), preflight,
+    driver, routes: createDriverRoutes(driver, preflight, verify), preflight,
     start() {
       recheck();
       checking = clock.every(recheck, CHECK_MS);

@@ -85,7 +85,22 @@ export interface Cause {
 }
 
 /** Whether the board may offer AI actions, and what to fix when not. @req FR:reactor/sweep-driver/ai.view */
-export interface AiActions { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' }
+export interface AiActions { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify' }
+
+/** The result of one AI test. @req FR:reactor/sweep-driver/$verification */
+export interface Verification {
+  ok: boolean;
+  /** ISO 8601, when it ended. */
+  at: string;
+  durationMs: number;
+  /** Why it failed, in plain words. */
+  error?: string;
+  /** The backend that ran it. */
+  backend?: string;
+}
+
+/** One request or comment the host removed because it no longer applies. @req FR:reactor/sweep-driver/clean.log */
+export interface Cleanup { at: string; key: string; kind: string; reason: string }
 
 /** One point of the load history, for the Monitoring meters. */
 export interface HistoryPoint { at: string; cpu: number; mem: number; sessions: number; servers: number }
@@ -108,6 +123,10 @@ export interface DriverView {
   capacity: Capacity;
   /** Whether the board may offer AI actions. @req FR:reactor/sweep-driver/ai.view */
   aiActions: AiActions;
+  /** The last AI test, and `running` while one runs. @req FR:reactor/sweep-driver/verify.persist */
+  verify?: Partial<Verification> & { running?: boolean };
+  /** The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log */
+  cleaned?: Cleanup[];
   /** While a metric is near or over its limit. @req FR:reactor/sweep-driver/governor.cause */
   cause?: Cause;
   /** Each metric near or over its limit, the most pressing first. @req FR:reactor/sweep-driver/governor.cause */
