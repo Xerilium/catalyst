@@ -123,6 +123,7 @@ Developer needs a structured template for defining feature requirements so that 
         - **FR:spec.scenarios.structure.interfaces.contract.no-params** (P3): Scenarios MUST NOT include interface parameters
     - **FR:spec.scenarios.structure.input** (P2): Scenarios with defined interfaces MUST have one `input` FR listing external data from any source
       - **FR:spec.scenarios.structure.input.optional** (P2): Scenarios without defined interfaces or inputs MAY omit the `input` FR
+    - **FR:spec.scenarios.structure.schema** (P2): Scenario MAY define 1 `schema` FR when the scenario maps to a defined object
     - **FR:spec.scenarios.structure.behaviors** (P2): Scenarios MUST define 1+ FRs for critical behaviors using domain-meaningful names
       - **FR:spec.scenarios.structure.behaviors.normative** (P2): Behavior FRs MUST use the form `{actor} {MUST/SHOULD/MAY} {behavior}`
         - **FR:spec.scenarios.structure.behaviors.normative.actor** (P2): `{actor}` MUST name the owner that implements the behavior
@@ -139,8 +140,10 @@ Developer needs a structured template for defining feature requirements so that 
             - Mechanics belong in the enforcing action file.
         - **FR:spec.scenarios.structure.behaviors.normative.outcome** (P2): Template MUST direct that FRs define only desired-state outcomes and the rules that assure their quality
           - Excluded: detail that can change without changing an outcome (internal types, data shapes, algorithm steps, thresholds)
-    - **FR:spec.scenarios.structure.output** (P2): Scenarios with defined interfaces MUST have 1 `output` FR that defines data emitted to any destination (not only returns)
-    - **FR:spec.scenarios.structure.schema** (P2): Scenario MAY define 1 `schema` FR when the scenario maps to a defined object
+    - **FR:spec.scenarios.structure.output** (P2): Scenarios whose interfaces emit output MUST have 1 `output` FR that defines data emitted to any destination (not only returns)
+      - **FR:spec.scenarios.structure.output.leaf** (P2): Template MUST direct that `output` FRs have no nested behavioral FRs
+        - Behavior that shapes the output is a sibling behavior FR placed before `output`.
+      - **FR:spec.scenarios.structure.output.last** (P2): Template MUST direct that no FR follows the `output` FR within a scenario
     - **FR:spec.scenarios.structure.data-model** (P2): Scenario input, output, and schema MUST use `{content} ({type}) — {optional-description}`
       - **FR:spec.scenarios.structure.data-model.type** (P2): `{type}` MUST be a simple primitive or an `@req` link to a defined data model FR
         > - @req FR:spec.data-model.id
@@ -152,7 +155,7 @@ Developer needs a structured template for defining feature requirements so that 
     > - @req FR:product-context/product.personas
 - **FR:spec.examples** (P3): Spec-authoring guidance MUST show a bad → good example for each rule that `catalyst check` enforces on specs
   - **FR:spec.examples.review-only** (P3): Spec-authoring guidance MUST show a bad → good example for each rule only review enforces
-    - Rules: Purpose stays put, and code comments link instead of restating.
+    - Rules: Purpose stays put, code comments link instead of restating, actor owns the behavior, no skill duplicates, and docs owned by the component feature.
   - **FR:spec.examples.plain-language** (P3): Spec-authoring guidance MUST point authors to the Plain Language principle in `.xe/engineering.md`
     > - @req FR:engineering-context/eng.principles.plain-language
 - **FR:spec.nfr** (P3): Template MUST include Non-functional Requirements subsection, explicitly optional with guidance to delete if no measurable targets exist

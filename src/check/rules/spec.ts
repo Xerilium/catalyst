@@ -167,7 +167,54 @@ const words = (text: string): number => stripCode(text).split(/\s+/).filter(Bool
 
 const normativeCount = (body: string): number => stripCode(body).match(NORMATIVE)?.length ?? 0;
 
+const indentOf = (raw: string): number => raw.length - raw.trimStart().length;
+
+/** A scenario-level output FR (`x.output`), with the requirements that follow it in the same scenario. */
+function outputScopes(content: string): { output: Requirement; later: Requirement[] }[] {
+  const scopes: { output: Requirement; later: Requirement[] }[] = [];
+  let current: { output: Requirement; later: Requirement[] } | undefined;
+  let scenario = '';
+  for (const r of requirements(content)) {
+    const root = r.id.split('.')[0];
+    if (root !== scenario) {
+      scenario = root;
+      current = undefined;
+    }
+    if (/^[^.]+\.output$/.test(r.id)) {
+      current = { output: r, later: [] };
+      scopes.push(current);
+    } else if (current) {
+      current.later.push(r);
+    }
+  }
+  return scopes;
+}
+
 export const SPEC_RULES: Rule[] = [
+  {
+    id: 'spec.output-nested',
+    description: 'An output requirement has no nested behavioral requirement',
+    documents: 'spec',
+    // @req FR:cli-check/spec.output-nested
+    check: ({ content }: Document) =>
+      outputScopes(content).flatMap(({ output, later }) =>
+        later
+          .filter((r) => r.id.startsWith(`${output.id}.`) && indentOf(r.raw) > indentOf(output.raw) && normativeCount(r.body) > 0)
+          .map((r) => finding(r.n, r.raw)),
+      ),
+  },
+  {
+    id: 'spec.output-last',
+    description: 'No requirement follows the output requirement in a scenario',
+    documents: 'spec',
+    // @req FR:cli-check/spec.output-last
+    check: ({ content }: Document) =>
+      outputScopes(content).flatMap(({ output, later }) =>
+        later
+          .filter((r) => !r.id.startsWith(`${output.id}.`) && indentOf(r.raw) <= indentOf(output.raw))
+          .map((r) => finding(r.n, r.raw)),
+      ),
+  },
   {
     id: 'spec.one-req',
     description: 'A requirement carries one MUST, SHOULD, or MAY',

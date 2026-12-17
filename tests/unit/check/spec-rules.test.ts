@@ -340,3 +340,50 @@ describe('spec.deps-sorted', () => {
     expect(fix(open)).toBe(open);
   });
 });
+
+describe('spec.output-nested', () => {
+  // @req FR:cli-check/spec.output-nested
+  it('flags a behavioral requirement nested under output', () => {
+    const f = run(
+      'spec.output-nested',
+      spec(scenario('- **FR:x.output** (P2): Result (string)', '  - **FR:x.output.sorted** (P2): Command MUST sort rows')),
+    );
+    expect(f).toHaveLength(1);
+  });
+
+  // @req FR:cli-check/spec.output-nested
+  it('passes an output with plain data bullets', () => {
+    expect(
+      run('spec.output-nested', spec(scenario('- **FR:x.output** (P2):', '  - Result (string) — the value'))),
+    ).toEqual([]);
+  });
+
+  // @req FR:cli-check/spec.output-nested
+  it('ignores a behavior that is not under output', () => {
+    expect(run('spec.output-nested', spec(scenario('- **FR:x.run** (P2): Command MUST run', '- **FR:x.output** (P2): Result')))).toEqual([]);
+  });
+});
+
+describe('spec.output-last', () => {
+  // @req FR:cli-check/spec.output-last
+  it('flags a requirement after the output requirement', () => {
+    const f = run(
+      'spec.output-last',
+      spec(scenario('- **FR:x.output** (P2): Result', '- **FR:x.report** (P2): Command MUST report')),
+    );
+    expect(f).toHaveLength(1);
+  });
+
+  // @req FR:cli-check/spec.output-last
+  it('passes when output is last', () => {
+    expect(
+      run('spec.output-last', spec(scenario('- **FR:x.run** (P2): Command MUST run', '- **FR:x.output** (P2): Result'))),
+    ).toEqual([]);
+  });
+
+  // @req FR:cli-check/spec.output-last
+  it('does not count the next scenario', () => {
+    const two = [scenario('- **FR:x.output** (P2): Result'), '### FR:y: Other', '', STORY, '', '- **FR:y.run** (P2): Command MUST run'].join('\n');
+    expect(run('spec.output-last', spec(two))).toEqual([]);
+  });
+});
