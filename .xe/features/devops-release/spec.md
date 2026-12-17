@@ -37,6 +37,7 @@ Maintainer needs to cut a release with one dispatch so that the tag, GitHub rele
   - **FR:release.rehearsal.push** (P2): A rehearsal MUST run pushes in `--dry-run` mode
     - **FR:release.rehearsal.sync** (P2): A rehearsal MUST rebase onto current `main` before any dry-run push
   - **FR:release.rehearsal.clean** (P2): A rehearsal MUST leave no tag, release, version commit, or publish
+  - **FR:release.rehearsal.tooling** (P2): A rehearsal MUST fail when a release tool is missing or the release API is unreachable
 - **FR:release.rehearsal-gate** (P2): Every push to main that changes `release.yml`, `scripts/e2e/**`, or `package.json` MUST run a rehearsal
 - **FR:release.secrets** (P2): Release MUST NOT fail when an e2e secret is missing
   - **FR:release.secrets.skip** (P2): Release MUST skip, with a warning, each e2e skill whose required token is not set
@@ -62,6 +63,7 @@ Maintainer needs the git side of a release to be repeatable so that a rerun afte
 
 - **FR:tag.create** (P1): Release MUST commit the release version, tag it, and create the GitHub release once validation passes
 - **FR:tag.rerun** (P1): Release MUST reuse an existing tag and GitHub release instead of failing on them
+  - **FR:tag.release-api** (P1): Release MUST create and publish the GitHub release through the REST API, with no dependency on the `gh` CLI
   - **FR:tag.stale-local** (P1): Release MUST NOT fail on a local tag of the release version left in the runner workspace by an earlier run
 - **FR:tag.bump** (P1): Release MUST bump `package.json` to the next `-dev` version, skipping the bump when main is already past the release
 

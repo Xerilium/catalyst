@@ -14,6 +14,7 @@ import * as yaml from "js-yaml";
 
 const ROOT = path.join(__dirname, "../../..");
 const WORKFLOWS = path.join(__dirname, "../../../.github/workflows");
+const RELEASE_SCRIPT = path.join(ROOT, ".github/scripts/github-release.sh");
 const VALIDATE_PATH = "./.github/workflows/validate-release.yml";
 const PUBLISH_PATH = "./.github/workflows/publish.yml";
 
@@ -172,7 +173,7 @@ describe("release rehearsal", () => {
     const push = gate.on?.push;
     expect(push?.branches).toContain("main");
     expect(push?.paths).toEqual(
-      expect.arrayContaining([".github/workflows/release.yml", "scripts/e2e/**", "package.json"]),
+      expect.arrayContaining([".github/workflows/release.yml", ".github/scripts/**", "scripts/e2e/**", "package.json"]),
     );
     const call = Object.values(gate.jobs ?? {})[0];
     expect(call.uses).toBe("./.github/workflows/release.yml");
@@ -387,7 +388,7 @@ describe("validated artifact", () => {
     const runs = (release.jobs?.[CREATE_JOB]?.steps ?? []).map((s) => s.run ?? "").join("\n");
     expect(runs).toMatch(/git commit -m "Release v/);
     expect(runs).toMatch(/git tag -f v/);
-    expect(runs).toMatch(/gh release create/);
+    expect(runs).toMatch(/github-release\.sh publish/);
   });
 
   /** @req FR:devops-release/tag.create */
@@ -400,7 +401,69 @@ describe("validated artifact", () => {
   /** @req FR:devops-release/tag.rerun */
   it("reuses an existing tag and GitHub release", () => {
     expect(releaseText).toMatch(/git ls-remote --exit-code --tags origin/);
-    expect(releaseText).toMatch(/gh release view/);
+    const script = fs.readFileSync(RELEASE_SCRIPT, "utf8");
+    expect(script).toMatch(/releases\/tags\//);
+    expect(script).toMatch(/draft/);
+  });
+
+  /** @req FR:devops-release/tag.release-api */
+  it("creates the release through the REST API without the gh CLI", () => {
+    const script = fs.readFileSync(RELEASE_SCRIPT, "utf8");
+    expect(script).toMatch(/curl/);
+    expect(script).toMatch(/GH_TOKEN/);
+    expect(script).toMatch(/api POST "\/releases"/);
+    expect(script).toMatch(/api PATCH /);
+    // create as a draft, then publish
+    expect(script).toMatch(/"draft":\s*true/);
+    expect(script).toMatch(/"draft":\s*false/);
+    for (const file of ["release.yml", "publish.yml"]) {
+      const runs = JSON.stringify(Object.values(load(file).jobs ?? {}).flatMap((j) => (j.steps ?? []).map((s) => s.run ?? "")));
+      expect({ file, usesGh: /(^|[\s"$(;|&])gh\s/.test(runs.replace(/\\n/g, " ")) }).toEqual({ file, usesGh: false });
+    }
+    expect(script).not.toMatch(/(^|[\s$(])gh\s/m);
+  });
+
+  /** @req FR:devops-release/tag.release-api */
+  it("only reads the release API when run in check mode", () => {
+    const script = fs.readFileSync(RELEASE_SCRIPT, "utf8");
+    const check = script.slice(script.indexOf("check)"), script.indexOf("publish)"));
+    expect(check).not.toMatch(/api (POST|PATCH|PUT|DELETE)/);
+  });
+
+  /** @req FR:devops-release/release.rehearsal.tooling */
+  it("makes a rehearsal check the release tooling without creating a release", () => {
+    const steps = release.jobs?.[CREATE_JOB]?.steps ?? [];
+    const check = steps.find((s) => /github-release\.sh check/.test(s.run ?? ""));
+    expect(String(check?.if)).toMatch(/inputs\.rehearsal/);
+    expect(String(check?.if)).not.toMatch(/!inputs\.rehearsal/);
+    const create = steps.find((s) => /github-release\.sh publish/.test(s.run ?? ""));
+    expect(String(create?.if)).toMatch(/!inputs\.rehearsal/);
+  });
+
+  /** @req FR:devops-release/release.rehearsal.tooling */
+  it("fails the check when a needed tool is missing or the API is unreachable", () => {
+    const stub = fs.mkdtempSync(path.join(os.tmpdir(), "relchk-"));
+    const run = (extraPath: string, curlBody: string) => {
+      fs.writeFileSync(path.join(stub, "curl"), curlBody, { mode: 0o755 });
+      try {
+        execFileSync("bash", [RELEASE_SCRIPT, "check", "v9.9", "Release", "Notes"], {
+          env: { PATH: extraPath, GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r" },
+          stdio: "pipe",
+        });
+        return 0;
+      } catch (e) {
+        return (e as { status: number }).status;
+      }
+    };
+    const nodeDir = path.dirname(process.execPath);
+    const base = `${stub}:${nodeDir}:/usr/bin:/bin`;
+    // 404 means no release yet: reachable, so the check passes
+    expect(run(base, '#!/bin/sh\nprintf "{}404"\n')).toBe(0);
+    // an unreachable or unauthorized API fails the check
+    expect(run(base, '#!/bin/sh\nprintf "{}401"\n')).not.toBe(0);
+    // a missing tool fails the check
+    fs.rmSync(path.join(stub, "curl"));
+    expect(run(stub, "#!/bin/sh\n")).not.toBe(0);
   });
 
   /** @req FR:devops-release/tag.stale-local */
