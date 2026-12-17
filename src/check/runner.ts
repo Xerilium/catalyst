@@ -5,10 +5,11 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { loadSpecs, loadTrackedRollouts } from './documents';
+import { loadPullRequestTitle, loadSpecs, loadTrackedRollouts } from './documents';
+import { loadConfig } from '../core/config';
 import { selectRules } from './registry';
 import { loadSeverityConfig, resolveSeverity } from './severity';
-import type { Finding, Rule, Severity } from './types';
+import type { Document, Finding, Rule, Severity } from './types';
 
 export interface CheckRequest {
   root: string;
@@ -18,6 +19,8 @@ export interface CheckRequest {
   patterns?: string[];
   /** Apply fixes from fixable rules before reporting */
   fix?: boolean;
+  /** Reads the pull request title document; defaults to `gh pr view` */
+  loadPullRequest?: (root: string) => Document | undefined;
 }
 
 export interface CheckResult {
@@ -32,14 +35,24 @@ export interface CheckResult {
  * @req FR:cli-check/check.fix
  * @req FR:cli-check/check.fix.report
  */
-export async function runChecks({ root, feature, patterns, fix }: CheckRequest): Promise<CheckResult> {
+export async function runChecks({ root, feature, patterns, fix, loadPullRequest = loadPullRequestTitle }: CheckRequest): Promise<CheckResult> {
   const config = await loadSeverityConfig(root);
   const specs = loadSpecs(root, feature);
   const rollouts = feature ? [] : loadTrackedRollouts(root);
-  const docsByKind = { spec: specs, rollout: rollouts };
   const active = selectRules(patterns)
     .map((rule) => ({ rule, severity: resolveSeverity(rule.id, config) }))
     .filter((r): r is { rule: Rule; severity: Exclude<Severity, 'disable'> } => r.severity !== 'disable');
+
+  // Only fetched when a selected rule needs it, and never under a feature filter.
+  // @req FR:cli-check/pr-title.filter
+  const needsPr = !feature && active.some((r) => r.rule.documents === 'pull-request');
+  const loaded = needsPr ? loadPullRequest(root) : undefined;
+  // @req FR:cli-check/pr-title.scope.allow
+  const pullRequest = loaded && {
+    ...loaded,
+    scopes: [...(loaded.scopes ?? []), ...(needsPr ? (await loadConfig(root)).check.prTitleScopes : [])],
+  };
+  const docsByKind = { spec: specs, rollout: rollouts, 'pull-request': pullRequest ? [pullRequest] : [] };
 
   if (fix) {
     for (const { rule } of active) {

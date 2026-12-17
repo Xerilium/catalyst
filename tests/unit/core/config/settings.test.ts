@@ -325,6 +325,7 @@ describe("config object definition", () => {
     expect(paths(defaults).sort()).toEqual(
       [
         "autonomy",
+        "check.prTitleScopes",
         "check.rules",
         "env.CATALYST_ACP_COMMAND",
         "env.CATALYST_CHECKS_TOKEN",

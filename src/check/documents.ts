@@ -45,6 +45,35 @@ export function loadSpecs(root: string, feature?: string): Document[] {
   return docs.sort((a, b) => a.path.localeCompare(b.path));
 }
 
+const PULL_REQUEST_PATH = 'pull-request';
+
+/** Feature IDs: every directory under `.xe/features` that holds a `spec.md`, nested IDs included. */
+export function loadFeatureIds(root: string): string[] {
+  return loadSpecs(root).map((d) => d.path.replace(/^\.xe\/features\//, '').replace(/\/spec\.md$/, ''));
+}
+
+/**
+ * The title of the pull request attached to the current branch, as a document.
+ * Undefined when there is no pull request or `gh` is missing, unauthenticated, or offline.
+ * @req FR:cli-check/pr-title.input
+ * @req FR:cli-check/pr-title.skip
+ */
+export function loadPullRequestTitle(root: string, gh = 'gh'): Document | undefined {
+  try {
+    const out = execFileSync(gh, ['pr', 'view', '--json', 'title', '--jq', '.title'], {
+      cwd: root,
+      encoding: 'utf-8',
+      maxBuffer: MAX_OUTPUT_BYTES,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 15000,
+    });
+    const title = out.replace(/\r?\n$/, '');
+    return title ? { path: PULL_REQUEST_PATH, content: title, scopes: loadFeatureIds(root) } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Git-tracked `.xe/rollouts/rollout-*.md` files except the blueprint rollout, sorted by path. Untracked rollouts are legitimate scratch.
  * @req FR:cli-check/rollout.input
