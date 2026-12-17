@@ -7,9 +7,6 @@ import type { RequirementId, RequirementType } from '../types/index.js';
 // Valid requirement types
 const VALID_TYPES: RequirementType[] = ['FR', 'NFR', 'REQ'];
 
-// Maximum path depth (5 levels)
-const MAX_PATH_DEPTH = 5;
-
 /**
  * Path token: `[a-z0-9][a-z0-9-]*` — kebab-cased segment.
  * Sigils:
@@ -61,11 +58,7 @@ function describePathError(path: string): string | null {
     return 'path starts or ends with a dot';
   }
 
-  // Check depth
-  const depth = path.split('.').length;
-  if (depth > MAX_PATH_DEPTH) {
-    return `path depth ${depth} exceeds the maximum of ${MAX_PATH_DEPTH} levels ("${path}")`;
-  }
+  // No depth limit: nesting depth is a spec-authoring choice, not a parser concern
 
   return null;
 }

@@ -241,6 +241,36 @@ describe('spec.md template validation', () => {
       expect(scenarioSection).toMatch(/Interface:/);
     });
 
+    // @req FR:feature-context/spec.scenarios.deps.format.blockquote.not-inline
+    // @req FR:feature-context/spec.scenarios.structure.interfaces.kinds.not-wire
+    // @req FR:feature-context/spec.scenarios.structure.interfaces.kinds.specific
+    // @req FR:feature-context/spec.scenarios.structure.interfaces.kinds.body
+    // @req FR:feature-context/spec.scenarios.structure.interfaces.multiple.layered
+    // @req FR:feature-context/spec.scenarios.structure.interfaces.contract.no-params
+    it('should direct interface sigil naming, literal address body, no params, and no layered grouping', () => {
+      const scenarioSection = content.split('## Scenarios')[1]?.split(/^## /m)[0] || '';
+      expect(scenarioSection).toMatch(/never its wire format/);
+      expect(scenarioSection).toMatch(/keep it specific/);
+      expect(scenarioSection).toMatch(/literal address/);
+      expect(scenarioSection).toMatch(/with no parameters/);
+      expect(scenarioSection).toMatch(/Layered surfaces never group/);
+      expect(scenarioSection).toMatch(/never inline in prose/);
+    });
+
+    // @req FR:feature-context/spec.scenarios.structure.behaviors.normative.actor.not-target
+    // @req FR:feature-context/spec.scenarios.structure.behaviors.normative.actor.consistent
+    // @req FR:feature-context/spec.scenarios.structure.behaviors.normative.single.split
+    // @req FR:feature-context/spec.scenarios.structure.behaviors.normative.what.not-why
+    // @req FR:feature-context/spec.scenarios.structure.behaviors.normative.what.not-how
+    it('should direct behavior wording: one normative per FR, what not why/how, consistent owner actor', () => {
+      const scenarioSection = content.split('## Scenarios')[1]?.split(/^## /m)[0] || '';
+      expect(scenarioSection).toMatch(/exactly ONE per FR; split multiples/);
+      expect(scenarioSection).toMatch(/never why/);
+      expect(scenarioSection).toMatch(/or how/);
+      expect(scenarioSection).toMatch(/consistent within a scenario/);
+      expect(scenarioSection).toMatch(/never the element acted upon/);
+    });
+
     // @req FR:feature-context/spec.scenarios.structure.data-model
     // @req FR:feature-context/spec.data-model.none
 
@@ -488,11 +518,14 @@ describe('spec.md template validation', () => {
     });
 
     // @req FR:feature-context/spec.data-model.format.rels.style
+    // @req FR:feature-context/spec.data-model.format.rels.style.logical
     it('should demonstrate code-formatted entity names in relationships', () => {
       const dataModelSection = content.split(/^## Data Model$/m)[1]?.split(/^## /m)[0] || '';
       // Relationships line MUST use `code` for entity names
       const relsLine = dataModelSection.split('Relationships:')[1]?.split('\n')[0] || '';
       expect(relsLine).toMatch(/`[A-Z]\w+`/);
+      // Instructions MUST allow _italic_ for logical entity names
+      expect(dataModelSection).toMatch(/MAY use _italic_ for logical entity names/);
     });
   });
 
@@ -811,7 +844,7 @@ describe('spec.md template validation', () => {
     // Cap accommodates: external-scenario rule, pattern variations, slot semantics,
     // user-story + interface-layering + behavior-verb authoring rules.
     it('should be reasonably concise overall', () => {
-      expect(content.length).toBeLessThan(8500);
+      expect(content.length).toBeLessThan(9300);
     });
   });
 
@@ -823,7 +856,7 @@ describe('spec.md template validation', () => {
       instructions.forEach(instruction => {
         // Scenarios block carries authoring rules: structure, layering, behavior verbs, deps.
         // Data Model block carries priority gradient + concrete examples.
-        expect(instruction.length).toBeLessThan(3200);
+        expect(instruction.length).toBeLessThan(3700);
       });
     });
   });

@@ -45,7 +45,7 @@ Developer needs consistent, immutable requirement identifiers so that annotation
 - **FR:id.format** (P2): Scanner MUST use requirement identifiers with format `{TYPE}:[{scope}/]{path}`
   - `TYPE`: Requirement type (`FR`, `NFR`, `REQ`)
   - `scope`: Feature or initiative ID (kebab-case segments, `/`-separated when nested per FR:feature-context/spec.@file.nesting — e.g., `portal/shell`); split between scope and path is at the LAST `/` (path always begins with the first dot-segment, entity sigil `$`, or interface sigil `@`)
-  - `path`: Hierarchical requirement path (dot-separated, up to 5 levels)
+  - `path`: Hierarchical requirement path (dot-separated, any depth)
   - **FR:id.format.short**: Spec files SHOULD use short-form IDs (without scope)
     - Format: `**{TYPE}:{path}**:` followed by description
     - Example in spec: `- **FR:sessions.lifecycle.expiry**: Sessions MUST automatically expire...`

@@ -1,4 +1,4 @@
----
+; `{actor}` is the owner that IMPLEMENTS it, not the element acted upon---
 id: [feature-id]
 title: [feature-name]
 description: [one-line scope summary — feeds the feature index]
@@ -47,10 +47,14 @@ dependencies:
 > - `FR:{scenario-id}.@{interface-kind}` — public interfaces (`@cli`, `@function`, `@json`); body is the literal address. Layered surfaces (A calls B) become root-sibling FRs. Same-kind interfaces MAY group under one `@kind` FR.
 > - `FR:{scenario-id}.input` — what flows in
 > - `FR:{scenario-id}.schema` (optional) — `@req FR:$entity` link to the Data Model entity this scenario maps to; fields and rules live in Data Model
-> - `FR:{scenario-id}.{behavior-name}` — 1+ behaviors named for the domain: `{actor} MUST/SHOULD/MAY {behavior}`; `{actor}` is the owner that IMPLEMENTS it, not the element acted upon
+> - `FR:{scenario-id}.{behavior-name}` — 1+ behaviors named for the domain: `{actor} MUST/SHOULD/MAY {behavior}`
 > - `FR:{scenario-id}.output` — what flows out, if any. No FR follows it; it nests no behavioral FRs
 >
 > Only behaviors use MUST/SHOULD/MAY, exactly ONE per FR; split multiples into siblings or nested FRs.
+>
+> **Sigil**: `@kind` names how it is invoked, never its wire format; keep it specific. Body is the literal address, with no parameters. Layered surfaces never group.
+>
+> **Behavior wording**: WHAT, never why (use `Rationale:`) or how. Keep `{actor}` consistent within a scenario, never the element acted upon.
 >
 > **Detail = nested FR, not sub-bullet**: Detail with its own requirement becomes a nested (dot-namespaced, indented) FR so it is traceable. Plain sub-bullets are for non-normative clarification only. Group related FRs under a shared parent by concern; depth is encouraged where it clarifies.
 >
@@ -108,6 +112,8 @@ dependencies:
 > - **P2**: same as P1; Validation/Relationships are SHOULD
 > - **P3**: logical **bold** entity names, logical field names allowed; type required; description and Allowed/Default SHOULD; rest optional
 > - **P4-P5**: logical **bold** entity names allowed; others not required
+>
+> **Relationships**: `code` for exact entity names; MAY use _italic_ for logical entity names.
 >
 > ```markdown
 > - **FR:$order** (P1): **`Order`** — A customer's purchase intent.

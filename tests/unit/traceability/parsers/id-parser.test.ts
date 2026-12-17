@@ -8,6 +8,7 @@ import {
   parseQualifiedId,
   buildQualifiedId,
   isValidRequirementId,
+  describeShortIdParseFailure,
 } from '@traceability/parsers/id-parser.js';
 
 /**
@@ -53,15 +54,21 @@ describe('RequirementId Parser', () => {
       expect(result!.path).toBe('v2.api.endpoint');
     });
 
-    it('should parse maximum depth (5 levels)', () => {
-      const result = parseShortFormId('FR:a.b.c.d.e');
-      expect(result).not.toBeNull();
-      expect(result!.path).toBe('a.b.c.d.e');
+    it('should parse paths of any depth (no depth limit)', () => {
+      // @req FR:req-traceability/id.format
+      for (const path of ['a.b.c.d.e', 'a.b.c.d.e.f', 'a.b.c.d.e.f.g.h.i.j']) {
+        const result = parseShortFormId(`FR:${path}`);
+        expect(result).not.toBeNull();
+        expect(result!.path).toBe(path);
+      }
     });
 
-    it('should reject path deeper than 5 levels', () => {
-      const result = parseShortFormId('FR:a.b.c.d.e.f');
-      expect(result).toBeNull();
+    it('should parse deep qualified IDs and explain only structural failures', () => {
+      // @req FR:req-traceability/id.format.full
+      const result = parseQualifiedId('FR:feat/a.b.c.d.e.f.g');
+      expect(result).not.toBeNull();
+      expect(result!.path).toBe('a.b.c.d.e.f.g');
+      expect(describeShortIdParseFailure('FR', 'a.b.c.d.e.f.g')).not.toMatch(/depth/);
     });
 
     it('should reject missing type prefix', () => {

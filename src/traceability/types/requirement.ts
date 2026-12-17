@@ -35,7 +35,7 @@ export interface RequirementId {
   type: RequirementType;
   /** Feature/initiative scope (empty for short-form) */
   scope: string;
-  /** Dot-separated hierarchical path (up to 5 levels) */
+  /** Dot-separated hierarchical path (any depth) */
   path: string;
   /** Full qualified form: {TYPE}:{scope}/{path} */
   qualified: string;
@@ -76,7 +76,7 @@ export interface RequirementDefinition {
 
 /**
  * A spec line that looked like a requirement declaration (matched the FR/NFR/REQ
- * bold or heading pattern) but whose ID failed validation — e.g. path depth exceeds
+ * bold or heading pattern) but whose ID failed validation — e.g. malformed path
  * the maximum, or the type prefix is unrecognized. Surfaced so a malformed ID does
  * not silently vanish from coverage reporting.
  * @req FR:req-traceability/id.format
