@@ -2,6 +2,7 @@
  * The runners: the only code that starts an agent process. A test replaces every one of them.
  */
 import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { spawnTool } from '../proc';
 import type { Work } from './executor';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
@@ -73,8 +74,9 @@ export function processCommand(pid: number, platform: NodeJS.Platform = process.
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/switch.never.hook
  * @req NFR:reactor/sweep-driver/safe
+ * @req FR:reactor/app/host.launch
  */
-export function cliRunner({ spawn = nodeSpawn as Spawn, command = 'claude', platform = process.platform, timer, kill, taskkill, graceMs }: { spawn?: Spawn; command?: string; platform?: NodeJS.Platform; timer?: Timer; kill?: Kill; taskkill?: (args: string[]) => void; graceMs?: number } = {}): Runner {
+export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', platform = process.platform, timer, kill, taskkill, graceMs }: { spawn?: Spawn; command?: string; platform?: NodeJS.Platform; timer?: Timer; kill?: Kill; taskkill?: (args: string[]) => void; graceMs?: number } = {}): Runner {
   return {
     name: 'cli',
     ownFolder: false,

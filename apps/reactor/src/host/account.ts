@@ -1,7 +1,7 @@
 /**
  * The account route: which source the sign-in token comes from, and a pick of the source. The token never leaves this process.
  */
-import { execFile } from 'node:child_process';
+import { execTool } from './proc';
 import { ActionError } from './actions';
 
 export type SourceId = 'env' | 'gh';
@@ -20,7 +20,7 @@ const ORDER: SourceId[] = ['env', 'gh'];
 const LABEL: Record<SourceId, string> = { env: 'GITHUB_TOKEN', gh: 'GitHub CLI' };
 
 /** True when `gh auth token` answers a token. */
-const ghHasToken = () => new Promise<boolean>((ok) => { execFile('gh', ['auth', 'token'], { timeout: 4000 }, (e, out) => ok(!e && String(out).trim() !== '')); });
+const ghHasToken = () => execTool('gh', ['auth', 'token'], { timeout: 4000 }).then((r) => r.code === 0 && r.out.trim() !== '');
 
 /**
  * @req FR:reactor/github-connection/auth.account

@@ -18,8 +18,9 @@ function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string }
     if (cmd === 'gh' && args[0] === 'pr') return { code: 0, out: 'https://github.test/acme/web/pull/7\n' };
     return { code: 0, out: '' };
   };
-  const api = createInstall({ env: { PATH: 'x' }, proc, token: async () => 'tok', make: () => '/tmp/clone', remove: (d) => { removed.push(d); }, exists: (p) => (o.files ?? []).some((f) => p.endsWith(f)) });
-  return { api, calls, removed };
+  const written: Record<string, string> = {};
+  const api = createInstall({ env: { PATH: 'x' }, proc, token: async () => 'tok', make: () => '/tmp/clone', remove: (d) => { removed.push(d); }, exists: (p) => (o.files ?? []).some((f) => p.endsWith(f)), writeText: (f, t) => { written[f] = t; } });
+  return { api, calls, removed, written };
 }
 const names = (calls: Call[]) => calls.map((c) => `${c.cmd} ${c.args.slice(0, 2).join(' ')}`);
 
@@ -28,15 +29,17 @@ describe('install Catalyst', () => {
   // @req FR:reactor/app/host.install.inputs
   // @req FR:reactor/app/host.install.title
   it('clones, installs the package, runs catalyst init with the inputs, commits, pushes, and opens one pull request', async () => {
-    const { api, calls, removed } = shell();
+    const { api, calls, removed, written } = shell();
     expect(await api.install({ repo: 'acme/web', platform: ['claude', 'cursor'], setup: 'manual' })).toEqual({ number: 7, url: 'https://github.test/acme/web/pull/7', branch: BRANCH });
     expect(names(calls)).toEqual(['gh repo clone', 'git rev-parse --abbrev-ref', 'git checkout -b', 'npm install --save-dev', 'npx catalyst init', 'git add -A', 'git status --porcelain', 'git commit -m', 'git push -u', 'gh pr create']);
     expect(calls.find((c) => c.args[0] === 'init' || c.args[1] === 'init')!.args).toEqual(['catalyst', 'init', '--platform', 'claude,cursor', '--setup', 'manual']);
     expect(calls.find((c) => c.args[0] === 'commit')!.args).toEqual(['commit', '-m', 'feat(init): Install Catalyst']);
     const pr = calls.find((c) => c.cmd === 'gh' && c.args[0] === 'pr')!.args;
     expect(pr).toEqual(expect.arrayContaining(['--title', TITLE, '--head', BRANCH, '--base', 'main', '--repo', 'acme/web']));
-    expect(pr[pr.indexOf('--body') + 1]).toBe(bodyFor(['claude', 'cursor'], 'manual'));
-    expect(removed).toEqual(['/tmp/clone']);
+    // @req FR:reactor/app/host.launch.text
+    expect(pr).not.toContain('--body');
+    expect(written[pr[pr.indexOf('--body-file') + 1]!]).toBe(bodyFor(['claude', 'cursor'], 'manual'));
+    expect(removed).toEqual(['/tmp/clone', '/tmp/clone.body.md']);
   });
   // @req FR:reactor/app/host.install.inputs
   it('defaults to Claude Code with Reactor setting it up, and refuses other values', async () => {
@@ -65,7 +68,7 @@ describe('install Catalyst', () => {
     expect(npm[1]!.env.NODE_AUTH_TOKEN).toBe('tok');
     const bad = shell({ fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'E401' } : undefined) });
     await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: expect.stringContaining('E401') });
-    expect(bad.removed).toEqual(['/tmp/clone']);
+    expect(bad.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md']);
   });
   it('uses the package manager of the repo', async () => {
     const { api, calls } = shell({ files: ['pnpm-lock.yaml'] });
@@ -77,7 +80,7 @@ describe('install Catalyst', () => {
     const { api, calls, removed } = shell({ files: ['.xe/config/catalyst.json'] });
     await expect(api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 409 });
     expect(calls.some((c) => c.args[0] === 'push' || c.args[0] === 'pr')).toBe(false);
-    expect(removed).toEqual(['/tmp/clone']);
+    expect(removed).toEqual(['/tmp/clone', '/tmp/clone.body.md']);
   });
   // @req FR:reactor/app/host.install.safe
   it('says when init fails, changes nothing, or the branch is there, and always cleans up', async () => {
@@ -89,7 +92,7 @@ describe('install Catalyst', () => {
     expect(none.calls.some((c) => c.args[0] === 'push')).toBe(false);
     const there = shell({ fail: (c) => (c.args[0] === 'push' ? { code: 1, out: 'rejected: already exists' } : undefined) });
     await expect(there.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining(BRANCH) });
-    for (const x of [init, none, there]) expect(x.removed).toEqual(['/tmp/clone']);
+    for (const x of [init, none, there]) expect(x.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md']);
   });
   // @req FR:reactor/app/host.install.can
   it('says which tool is missing, so Install is disabled with a reason', async () => {

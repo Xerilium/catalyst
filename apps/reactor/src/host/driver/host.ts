@@ -1,8 +1,8 @@
 /**
  * Builds the sweep driver for a host: the real edges, or the scripted ones when `REACTOR_MOCK_RUNNER=1`.
  */
-import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { execTool } from '../proc';
 import type { Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
@@ -31,14 +31,11 @@ export function readValues(file: string | undefined): Record<string, string> {
   } catch { return {}; }
 }
 
-const proc: Proc = (cmd, args, env) => new Promise((ok) => {
-  execFile(cmd, args, { env, windowsHide: true, shell: process.platform === 'win32', maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }, (e, out, err) => ok({ code: e ? ((e as { code?: unknown }).code as number) || 1 : 0, out: `${out}${err}` }));
-});
+/** Through the launcher. @req FR:reactor/app/host.launch */
+const proc: Proc = (cmd, args, env) => execTool(cmd, args, { env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
 /** A probe: it answers in 20 seconds at most, and never throws. */
-const probe: Proc = (cmd, args, env) => new Promise((ok) => {
-  execFile(cmd, args, { env, windowsHide: true, shell: process.platform === 'win32', timeout: 20_000 }, (e, out, err) => ok({ code: e ? ((e as { code?: unknown }).code as number) || 1 : 0, out: `${out}${err}` }));
-});
+const probe: Proc = (cmd, args, env) => execTool(cmd, args, { env, timeout: 20_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
 export interface HostDriver { driver: Driver; routes: DriverRoutes; /** The check before the switch turns on. */ preflight: () => Promise<Preflight>; /** Takes the host lock and starts the driver, or holds it while another host runs. */ start(): void; /** Stops the driver, waits for its runs, and frees the lock. */ stop(): Promise<void> }
 

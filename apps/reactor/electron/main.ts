@@ -26,6 +26,7 @@ import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
 import { createHostDriver } from '../src/host/driver/host';
 import { quitGuard } from './quit';
+import { fixPath } from '../src/host/path';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
 app.setName('Reactor');
@@ -124,6 +125,8 @@ async function open() {
   importPolicy({ appDir: __dirname, log: (e, fields) => moved.push([e, fields]) });
   const log = createLog();
   for (const [e, fields] of moved) log.write(e, fields);
+  // A Dock or Finder start has a bare PATH; take the login shell one before any tool runs. @req FR:reactor/app/host.path
+  await fixPath({ log: (e, fields) => log.write(e, fields) });
   const actions = withLog(hostActions(__dirname), log);
   const store = hostStore(__dirname, process.env, actions, log);
   const policy = createPolicy({ appDir: __dirname, env: process.env, store });

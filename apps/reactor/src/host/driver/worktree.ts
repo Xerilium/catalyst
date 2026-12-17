@@ -2,15 +2,15 @@
  * One working folder for each run. A run never works in the owner's checkout.
  */
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { reactorPath } from '../userdir';
+import { execTool } from '../proc';
 import type { Work } from './executor';
 
 export interface Worktree { dir: string; cleanup(): Promise<void> }
 export interface Worktrees { prepare(w: Work, runId: string): Promise<Worktree> }
 
-const run = (cmd: string, args: string[]): Promise<string> => new Promise((ok, no) => { execFile(cmd, args, { timeout: 60_000, windowsHide: true }, (e, out) => (e ? no(e) : ok(String(out)))); });
+const run = (cmd: string, args: string[]): Promise<string> => execTool(cmd, args, { timeout: 60_000 }).then((r) => { if (r.code !== 0) throw new Error(r.err.trim() || `${cmd} failed`); return r.out; });
 
 /** A safe owner or repo name: letters, digits, `.`, `_`, and `-`, and never `.` or `..`. */
 export const isName = (s: string): boolean => /^[A-Za-z0-9._-]+$/.test(s) && s !== '.' && s !== '..';

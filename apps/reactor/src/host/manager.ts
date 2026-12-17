@@ -13,6 +13,7 @@ import { installHook } from './driver/guard';
 import { readLists, runEnv } from './driver/safety';
 import { MANAGER_TEMPLATE } from './managerTemplate';
 import { reactorPath } from './userdir';
+import { spawnTool } from './proc';
 
 export const MANAGER_KEYS = { folder: 'queue.agent.manager.repo', session: 'queue.agent.manager.session', workers: 'queue.agent.maxWorkers' } as const;
 export const DEFAULT_WORKERS = 3;
@@ -66,7 +67,7 @@ export const runGuard = (values: () => Record<string, string>, env: NodeJS.Proce
  * With a guard it gets no token, the deny list, and the hook.
  * @req FR:reactor/sweep-driver/switch.never.manager
  */
-export function claudeRunner(spawnFn: typeof nodeSpawn = nodeSpawn, guard?: ManagerGuard): AgentRunner {
+export function claudeRunner(spawnFn: typeof nodeSpawn = spawnTool as typeof nodeSpawn, guard?: ManagerGuard): AgentRunner {
   return {
     start: ({ cwd, sessionId }) => new Promise((ok, no) => {
       let lists: string[] = [];
