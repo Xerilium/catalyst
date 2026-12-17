@@ -34,6 +34,7 @@ Developer needs to choose execution mode so that workflow autonomy aligns with p
   - **FR:execution-modes.precedence.approve** (P1): Workflows MUST issue the AUQ approval prompt at each gate unless the selected mode auto-approves that gate
     - **FR:execution-modes.precedence.approve.all** (P1): Modes `final-review` and `autonomous` MUST auto-approve every gate
     - **FR:execution-modes.precedence.approve.spec-review** (P1): Mode `spec-review` MUST auto-approve every gate except spec
+    - **FR:execution-modes.precedence.approve.scope** (P1): A request that names `final-review` or `autonomous` MUST count as the scope approval, so workflows skip the scope AUQ
 - **FR:execution-modes.enum** (P1): Output:
   - Execution mode (@req FR:$execution-mode) – execution guardrails
 - **FR:execution-modes.interactive** (P2): Workflows MUST support `interactive` mode with progressive collaboration
@@ -279,6 +280,10 @@ Playbook Engine needs the AUQ action invoked consistently and self-checked befor
   > - @req FR:context-storage/standards.auq.function
   - **FR:auq.self-check.confirm** (P1): AI MUST confirm a teammate seeing only that text could answer
   - **FR:auq.self-check.rewrite** (P1): AI MUST rewrite the question or option when a teammate could not answer
+- **FR:auq.unavailable** (P1): AUQ action MUST stop the workflow when the AskUserQuestion tool is unavailable and no mode auto-approves the question
+  - **FR:auq.unavailable.stop** (P1): Stop message MUST name the open decision
+    - **FR:auq.unavailable.stop.options** (P1): Stop message MUST offer two ways forward: the main session, or a named auto-approving mode
+  - **FR:auq.unavailable.no-workaround** (P1): AI MUST NOT skip, shorten, or replace the step it could not run
 - **FR:auq.output** (P2): Output:
   - User answer(s) — one or more selected options or free-text response per question, returned to the calling playbook for routing
 

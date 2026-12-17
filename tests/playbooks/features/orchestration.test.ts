@@ -856,6 +856,25 @@ describe('Playbook Orchestration', () => {
       expect(content).toMatch(/standalone|only message|cold reader/i);
       expect(content).toMatch(/teammate|cold reader|name the decision/i);
     });
+
+    // @req FR:workflow-context/auq.unavailable
+    // @req FR:workflow-context/auq.unavailable.stop
+    // @req FR:workflow-context/auq.unavailable.stop.options
+    // @req FR:workflow-context/auq.unavailable.no-workaround
+    it('AUQ action should stop with a clear message when the agent cannot ask', async () => {
+      const content = await readFile(join(ACTIONS_DIR, 'auq.md'), 'utf-8');
+      expect(content).toMatch(/AskUserQuestion[^\n]*(unavailable|not available)/i);
+      expect(content).toMatch(/STOP/);
+      expect(content).toMatch(/main session/);
+      expect(content).toMatch(/`final-review`|`autonomous`/);
+      expect(content).toMatch(/never skip|do not skip|NEVER skip/i);
+    });
+
+    // @req FR:workflow-context/execution-modes.precedence.approve.scope
+    it('scope step should skip its AUQ when the request names an auto-approving mode', async () => {
+      const content = await readFile(join(ACTIONS_DIR, 'feature-scope.md'), 'utf-8');
+      expect(content).toMatch(/request names[^\n]*(`final-review`|`autonomous`)[^\n]*(skip|approved)/i);
+    });
   });
 
   describe('Active State (Context Continuity)', () => {
