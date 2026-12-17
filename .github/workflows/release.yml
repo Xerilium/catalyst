@@ -267,7 +267,7 @@ jobs:
   # @req FR:ai-plugin/plugin.marketplace
   # @req FR:ai-plugin/plugin.listing
   # @req FR:ai-plugin/plugin.listing.commit
-  # @req FR:devops-release/listing.after-npm
+  # @req FR:devops-release/release.order.post
   marketplace:
     needs: [plan, publish]
     if: ${{ !inputs.rehearsal }}

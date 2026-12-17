@@ -598,7 +598,7 @@ describe("validated artifact", () => {
     expect(smoke).toBeDefined();
   });
 
-  /** @req FR:devops-release/listing.after-npm */
+  /** @req FR:devops-release/release.order.post */
   it("updates the listing only after the npm publish", () => {
     const [publishName] = jobsUsing(release, PUBLISH_PATH)[0];
     const marketplace = Object.values(release.jobs ?? {}).find((j) =>
