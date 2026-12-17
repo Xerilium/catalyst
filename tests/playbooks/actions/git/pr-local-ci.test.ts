@@ -203,6 +203,7 @@ jobs:
 
   // @req FR:playbook-actions-git/github-pr-local-ci.skipped
   // @req FR:playbook-actions-git/github-pr-local-ci.skipped.job
+  // @req FR:playbook-actions-git/github-pr-local-ci.skipped.job.report
   it('skips matrix, service, and conditional jobs, runs nothing, and posts no pass', async () => {
     setup({
       workflows: {
@@ -241,6 +242,34 @@ jobs:
     expect(skipped).toMatch(/matrix: uses a matrix/);
     expect(skipped).toMatch(/db: uses services/);
     expect(skipped).toMatch(/deploy: has a condition/);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-local-ci.skipped.job.empty
+  it('treats a reusable-workflow job and a uses-only job as skipped, and posts no pass', async () => {
+    setup({
+      workflows: {
+        'ci.yml': `
+on: pull_request
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  action:
+    steps:
+      - uses: some/test-action@v1
+  lint:
+    steps:
+      - run: echo lint
+`,
+      },
+    });
+    const r = await run();
+    expect(bashed()).toEqual([]);
+    expect(comments()).toEqual([]);
+    const v = r.value as { ran: boolean; reason: string; skipped: string[] };
+    expect(v.ran).toBe(false);
+    expect(v.reason).toMatch(/job tests.*job action/);
+    expect(v.skipped.join('\n')).toMatch(/tests: calls another workflow/);
+    expect(v.skipped.join('\n')).toMatch(/action: runs no step locally/);
   });
 
   // @req FR:playbook-actions-git/github-pr-local-ci.skipped.none

@@ -542,7 +542,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   });
   const awaitingChecks = awaitedWorkflows.length > 0;
 
-  // Local mode: the comment stands in for every GitHub check. Hybrid: it counts only when CI reports
+  // Local mode: the comment stands in for every GitHub check. Remote-local: it counts only when CI reports
   // nothing, meaning no check ran and no workflow is expected
   // @req FR:playbook-actions-git/github-pr-get.remote-local
   // @req FR:playbook-actions-git/github-pr-get.remote-local.fallback

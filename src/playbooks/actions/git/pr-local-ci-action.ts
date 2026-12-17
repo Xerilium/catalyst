@@ -58,6 +58,7 @@ function envOf(value: unknown, where: string, skipped: string[]): Record<string,
 // @req FR:playbook-actions-git/github-pr-local-ci.skipped
 // @req FR:playbook-actions-git/github-pr-local-ci.skipped.expression
 // @req FR:playbook-actions-git/github-pr-local-ci.skipped.job
+// @req FR:playbook-actions-git/github-pr-local-ci.skipped.job.empty
 // @req FR:playbook-actions-git/github-pr-local-ci.run.own-workflow
 // @req FR:playbook-actions-git/github-pr-local-ci.run.step
 export function planSteps(
@@ -95,7 +96,15 @@ export function planSteps(
     for (const [id, raw] of Object.entries(obj(flow.jobs))) {
       const job = obj(raw);
       const where = `${file} job ${id}`;
-      const why = job.services ? 'uses services' : obj(job.strategy).matrix ? 'uses a matrix' : job.if !== undefined ? 'has a condition' : '';
+      const why = job.uses
+        ? 'calls another workflow'
+        : job.services
+          ? 'uses services'
+          : obj(job.strategy).matrix
+            ? 'uses a matrix'
+            : job.if !== undefined
+              ? 'has a condition'
+              : '';
       if (why) {
         skipped.push(`${where}: ${why}`);
         skippedJobs.push(where);
@@ -104,6 +113,7 @@ export function planSteps(
       const jobEnv = envOf(job.env, where, skipped);
       const jobDefaults = obj(obj(job.defaults).run);
       const list = Array.isArray(job.steps) ? job.steps : [];
+      const before = steps.length;
       list.forEach((s, i) => {
         const step = obj(s);
         const label = `${where} step ${String(step.name ?? step.id ?? i + 1)}`;
@@ -133,6 +143,11 @@ export function planSteps(
         const stepEnv = envOf(step.env, label, skipped);
         steps.push({ label, run: step.run, cwd, env: { ...process.env, CI: 'true', ...flowEnv, ...jobEnv, ...stepEnv } });
       });
+      // A job that runs no step locally proves nothing, like a skipped one
+      if (steps.length === before) {
+        skipped.push(`${where}: runs no step locally`);
+        skippedJobs.push(where);
+      }
     }
   }
   return { steps, skipped, skippedJobs };
@@ -196,6 +211,7 @@ export class GitHubPRLocalCIAction extends GitHubActionBase<GitHubPRLocalCIConfi
   // @req FR:playbook-actions-git/github-pr-local-ci.pass-comment.head-moved
   // @req FR:playbook-actions-git/github-pr-local-ci.no-comment-on-fail
   // @req FR:playbook-actions-git/github-pr-local-ci.skipped.none
+  // @req FR:playbook-actions-git/github-pr-local-ci.skipped.job.report
   protected async executeGitHubOperation(config: GitHubPRLocalCIConfig): Promise<PRLocalCIResult> {
     const repository = config.repository || (await this.getCurrentRepository());
     const gh = (args: string[]) => this.executeGh(args);
@@ -220,12 +236,12 @@ export class GitHubPRLocalCIAction extends GitHubActionBase<GitHubPRLocalCIConfi
       added = true;
 
       const { steps, skipped, skippedJobs } = planSteps(dir, snap);
-      if (!steps.length) {
-        return { ran: false, reason: 'No CI steps to run locally.', skipped };
-      }
       // A skipped job could hold the tests, so a pass without it proves too little
       if (skippedJobs.length) {
         return { ran: false, reason: `These jobs can't run locally: ${skippedJobs.join(', ')}. Run CI and post the comment yourself.`, skipped };
+      }
+      if (!steps.length) {
+        return { ran: false, reason: 'No CI steps to run locally.', skipped };
       }
       for (const step of steps) {
         try {

@@ -437,10 +437,12 @@ Playbook author needs the local CI pass comment added when a PR lacks it, so tha
   - **FR:github-pr-local-ci.run.worktree** (P1): Action MUST remove the worktree when it finishes, whether or not a step failed
   - **FR:github-pr-local-ci.run.step** (P1): Action MUST run each step with `bash -e -c` in the step's `working-directory`, with the workflow, job, and step `env`
   - **FR:github-pr-local-ci.run.own-workflow** (P1): Action MUST NOT run the workflow that runs `catalyst pr`
-- **FR:github-pr-local-ci.skipped** (P1): Action MUST skip, and report as skipped, each job with `services`, a `strategy.matrix`, or an `if`, each `uses` step, and each step it can't resolve or run on its own
+- **FR:github-pr-local-ci.skipped** (P1): Action MUST skip, and report as skipped, each job that calls another workflow or has `services`, a `strategy.matrix`, or an `if`, each `uses` step, and each step it can't resolve or run on its own
   - **FR:github-pr-local-ci.skipped.expression** (P1): Action MUST skip a step whose `run` still contains `${{`
   - **FR:github-pr-local-ci.skipped.none** (P1): Action MUST NOT post a pass comment when no step ran
-  - **FR:github-pr-local-ci.skipped.job** (P1): Action MUST NOT post a pass comment when it skipped a whole job, and MUST say which jobs blocked it
+  - **FR:github-pr-local-ci.skipped.job** (P1): Action MUST NOT post a pass comment when it skipped a whole job
+    - **FR:github-pr-local-ci.skipped.job.empty** (P1): Action MUST treat a job with no step it can run as a skipped job
+    - **FR:github-pr-local-ci.skipped.job.report** (P1): Action MUST name each skipped job that kept it from posting the pass comment
 - **FR:github-pr-local-ci.pass-comment** (P1): Action MUST post a top-level PR comment that starts with `🤖 [AI] local CI passed` and names the full head SHA when every step that ran passed
   - **FR:github-pr-local-ci.pass-comment.head-moved** (P1): Action MUST NOT post the comment when the PR head changed during the run
 - **FR:github-pr-local-ci.no-comment-on-fail** (P1): Action MUST NOT post the comment when a step failed, and MUST return the failed step and the tail of its output
