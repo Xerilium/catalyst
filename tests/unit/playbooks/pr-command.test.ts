@@ -40,6 +40,7 @@ const ALL = [AUTOPILOT, BLOCKED, FINALIZED, PAUSED, READY, WIP, ATTENTION, LIVE_
 const HEAD = "abc1234def5678";
 /** Config that gates on GitHub checks */
 const REMOTE = JSON.stringify({ "pull-requests": { merge: { checks: "remote" } } });
+const LOCAL = JSON.stringify({ "pull-requests": { merge: { checks: "local" } } });
 
 interface Fake {
   author: string;
@@ -1056,7 +1057,7 @@ describe("pr command (reconcile)", () => {
       // @req FR:pull-request-workflow/autopilot.gates.checks.local
       // @req FR:playbook-actions-git/github-pr-get.local-ci
       it("merges with failed GitHub checks when a local CI pass comment names the head", async () => {
-        await reconcile({ ...ready, config: null, checks: ["FAILURE"], comments: [pass] });
+        await reconcile({ ...ready, config: LOCAL, checks: ["FAILURE"], comments: [pass] });
         expect(merged()).toHaveLength(1);
         expect(gh.some((c) => c.startsWith("pr checks"))).toBe(false);
       });
@@ -1064,17 +1065,17 @@ describe("pr command (reconcile)", () => {
       // @req FR:pull-request-workflow/autopilot.gates.checks.local
       // @req FR:playbook-actions-git/github-pr-get.local-ci.blocking
       it("holds a PR with passing GitHub checks until a local CI pass comment exists, and never flags attention", async () => {
-        const { said } = await hold({ config: null, checks: ["SUCCESS"] });
+        const { said } = await hold({ config: LOCAL, checks: ["SUCCESS"] });
         expect(merged()).toEqual([]);
         expect(said).toContain("Local CI (no \"🤖 [AI] local CI passed\" comment for abc1234)");
-        const failed = await hold({ config: null, checks: ["FAILURE"] });
+        const failed = await hold({ config: LOCAL, checks: ["FAILURE"] });
         expect(failed.said).toContain("Local CI");
         expect(edits().some((e) => e.includes("--add-label") && e.includes("Attention"))).toBe(false);
       });
 
       // @req FR:playbook-actions-git/github-pr-get.local-ci.author
       it("ignores a pass comment from someone else", async () => {
-        await reconcile({ ...ready, config: null, comments: [["rev", "🤖 [AI] local CI passed on abc1234"]] });
+        await reconcile({ ...ready, config: LOCAL, comments: [["rev", "🤖 [AI] local CI passed on abc1234"]] });
         expect(merged()).toEqual([]);
       });
     });
