@@ -136,7 +136,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - **FR:governor.census.server** (P2): Host MUST count a process as a dev server when its command matches `queue.agent.serverPattern`, or when a Node.js, Python, Ruby, Java, .NET, PHP, Bun, or Deno process listens on a TCP port, from one `lsof` (macOS, Linux) or `netstat` (Windows) read at most every 15 seconds
   - **FR:governor.census.degrade** (P3): Host MUST count by the pattern alone when the port read fails
   - **FR:governor.census.limit** (P2): Host MUST NOT count the servers and sessions that Reactor did not start against the limits
-- **FR:governor.cause** (P1): Host MUST answer `cause` in the view while any metric is near or over: the most pressing metric, its use and limit, `near` or `over`, the top consumers, and one text such as `Memory 87%: Google Chrome 3.1 GB, Claude Code sessions 2.4 GB, Docker 1.9 GB.`
+- **FR:governor.cause** (P1): Host MUST answer `causes` in the view while any metric is near or over: each such metric, the most pressing first, with its use and limit, `near` or `over`, the top consumers, and one text such as `Memory 87%: Google Chrome 3.1 GB, Claude Code sessions 2.4 GB, Docker 1.9 GB.`, and `cause`, the first of them
   - **FR:governor.cause.held** (P1): Host MUST name the top consumers in the reason while the governor holds for CPU or memory, such as `Memory 88% is over 85%: Google Chrome 3.1 GB, Docker 1.9 GB.`
   - **FR:governor.cause.count** (P2): Host MUST name the split for sessions and servers, such as `Servers 2 of 2: 2 by Reactor, 3 other.`
 - **FR:governor.external** (P4): Host MAY list other Claude Code sessions and count their load
@@ -200,7 +200,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 
 Project Maintainer needs to see what uses the CPU, the memory, the sessions, and the servers when one is near or over its limit, so that the owner knows what to close.
 
-- **FR:usage.block** (P1): Page MUST show the most pressing metric with `Near` or `Over` in words, then the top 3 consumers of that metric, each with its name, its figure, a bar of its share of the machine, its process count, and `By Reactor` or `Partly by Reactor` when Reactor started all or some of it
+- **FR:usage.block** (P1): Page MUST show each metric near or over its limit with `Near`, `Over`, or `At limit` in words, then the top 3 consumers of CPU or memory when one of them is near or over (the most pressing of the two), each with its name, its figure, a bar of its share of the machine, its process count, and `By Reactor` or `Partly by Reactor` when Reactor started all or some of it
   - **FR:usage.block.count** (P2): Page MUST show the dev servers and the Claude Code sessions, by Reactor and other
   - **FR:usage.block.hide** (P1): Page MUST hide the block while every metric is under its near mark
   - **FR:usage.block.fail** (P2): Page MUST show `Can't read the process list.` in place of the list when the host cannot read it
@@ -291,7 +291,8 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `hold` (string, optional) — While held: `load`, `lock`, or `stop`
   - `trip` (object, optional) — While the driver stopped itself: `failures` (number), `error` (string, optional), `at` (ISO 8601)
   - `capacity` (@req FR:$capacity)
-  - `cause` (@req FR:$cause, optional) — While a metric is near or over
+  - `causes` (Cause[], optional) — Each metric near or over, the most pressing first (@req FR:$cause)
+  - `cause` (@req FR:$cause, optional) — The first of `causes`
 - **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
   - `meters` (Meter[]) — `kind` (`sessions`, `servers`, `cpu`, or `mem`), `used` (number), `limit` (number)
   - `binding` (string) — The `kind` with the highest used over limit

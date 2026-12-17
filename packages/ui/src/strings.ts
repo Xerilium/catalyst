@@ -519,6 +519,7 @@ export const EN = {
   useLineCount: '{{name}} {{used}} of {{limit}} · {{level}}',
   useNear: 'Near',
   useOver: 'Over',
+  useAtLimit: 'At limit',
   useProcs: '{{n}} processes · {{pct}}% of machine',
   useProcOne: '1 process · {{pct}}% of machine',
   useByReactor: 'By Reactor',

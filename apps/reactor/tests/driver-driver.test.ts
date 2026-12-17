@@ -366,6 +366,9 @@ describe('capacity', () => {
     r.load.mem = 90;
     for (let i = 0; i < 3; i++) await r.driver.sample();
     expect(r.driver.view()).toMatchObject({ state: 'held', hold: 'load', reason: 'Memory 90% is over 85%: Google Chrome 3.1 GB.', cause: { level: 'over' } });
+    // Every pressing metric shows, the most pressing first.
+    r.values['queue.agent.maxSessions'] = '1';
+    expect(r.driver.view().causes!.map((c) => [c.kind, c.level])).toEqual([['mem', 'over'], ['sessions', 'over']]);
   });
 });
 

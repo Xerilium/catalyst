@@ -405,8 +405,9 @@ export function createDriver(d: DriverDeps): Driver {
       const hold: Hold = stopped ? 'stop' : lock ? 'lock' : 'load';
       const held = stopped ? STOP_REASON : lock ?? d.governor.reason(used);
       // @req FR:reactor/sweep-driver/governor.cause
-      const cause = d.governor.causes(usage(), used)[0];
-      return { enabled: enabled(), state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), ...(cause ? { cause } : {}), history: d.governor.history(), events: d.governor.events() };
+      const causes = d.governor.causes(usage(), used);
+      const cause = causes[0];
+      return { enabled: enabled(), state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
     },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {

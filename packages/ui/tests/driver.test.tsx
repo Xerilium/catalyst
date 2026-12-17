@@ -804,13 +804,26 @@ describe("what's using it", () => {
     expect(within(w).getByText('Windows shows memory only per process.')).toBeTruthy();
   });
 
+  /** @req FR:reactor/sweep-driver/usage.block */
+  it('names every pressing metric and ranks CPU or memory even when a session count binds', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    const sessions: Cause = { kind: 'sessions', used: 3, limit: 3, level: 'over', text: 'Sessions 3 of 3: 2 by Reactor, 1 other.', usage: USAGE };
+    const mem: Cause = { kind: 'mem', used: 70, limit: 85, level: 'near', text: 'Memory 70%: Google Chrome 3.1 GB.', usage: USAGE };
+    await page(drive(view({ cause: sessions, causes: [sessions, mem] })));
+    const b = block(await mon())!;
+    expect(within(b).getByRole('heading', { name: "What's using memory" })).toBeTruthy();
+    expect(within(b).getByText('Sessions 3 of 3 · At limit')).toBeTruthy();
+    expect(within(b).getByText('Memory 70% · limit 85% · Near')).toBeTruthy();
+    expect(within(b).getAllByRole('listitem')).toHaveLength(3);
+  });
+
   /** @req FR:reactor/sweep-driver/usage.block.count */
   it('shows the counts alone when sessions are the cause', async () => {
     history.replaceState(null, '', '#/monitoring');
     await page(drive(near({ kind: 'sessions', used: 3, limit: 3, level: 'over', text: 'Sessions 3 of 3: 2 by Reactor, 1 other.' })));
     const b = block(await mon())!;
     expect(within(b).getByRole('heading', { name: 'Claude Code sessions' })).toBeTruthy();
-    expect(within(b).getByText('Sessions 3 of 3 · Over')).toBeTruthy();
+    expect(within(b).getByText('Sessions 3 of 3 · At limit')).toBeTruthy();
     expect(within(b).queryByRole('list')).toBeNull();
     expect(within(b).getByText('Dev servers: 1 by Reactor, 2 other · Claude Code sessions: 2 by Reactor, 1 other')).toBeTruthy();
   });

@@ -92,7 +92,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
           <StopCard driver={driver} onSettings={onSettings ? () => { setOpen(false); onSettings(); } : undefined} />
           {driver.autoRun.blocked && <p className="rx-err" role="status">{driver.autoRun.blocked} <Link as="button" onClick={() => { setOpen(false); driver.autoRun.view(); }}>{S.pfView}</Link></p>}
           <p className="rx-capm">{sessions}<br />{load}</p>
-          <UsageBlock cause={view.cause} />
+          <UsageBlock view={view} />
           {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
           {active.length === 0
             ? <p className="rx-fe">{S.capNone}</p>

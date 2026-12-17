@@ -71,7 +71,7 @@ export function MonitoringView({ driver, onDone, onSettings }: { driver: Driver;
         <div className="rx-mgrid">
           {view ? KINDS.map(([k, w]) => { const m = view.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[w]} meter={m} history={history[k]} /> : null; }) : <p className="rx-note" role="status">{S.monLoading}</p>}
         </div>
-        <UsageBlock cause={view?.cause} className="rx-card" />
+        <UsageBlock view={view} className="rx-card" />
         <div className="rx-lab">
           <h3>{S.monActive}</h3>
           <span className="rx-labact">

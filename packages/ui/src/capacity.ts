@@ -12,7 +12,7 @@ export interface Usage { ok: boolean; memOnly?: boolean; mem: Consumer[]; cpu: C
 /** What pushes the most pressing metric. @req FR:reactor/sweep-driver/$cause */
 export interface Cause { kind: MeterKind; used: number; limit: number; level: 'near' | 'over'; text: string; usage?: Usage }
 /** @req FR:reactor/sweep-driver/$driver-view */
-export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause }
+export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'held'; /** Why it is held, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause; /** Each metric near or over, the most pressing first. */ causes?: Cause[] }
 /** @req FR:reactor/sweep-driver/$run */
 export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
@@ -188,7 +188,8 @@ export const byReactor = (c: Consumer): string => (c.reactor <= 0 ? '' : c.react
 export function causeLine(c: Cause): string {
   const level = t(c.level === 'over' ? 'useOver' : 'useNear');
   if (c.kind === 'cpu' || c.kind === 'mem') return t('useLinePct', { name: t(c.kind === 'cpu' ? 'capCpuName' : 'capMemName'), used: pct(c.used), limit: pct(c.limit), level });
-  return t('useLineCount', { name: t(c.kind === 'sessions' ? 'useSessionsName' : 'useServersName'), used: c.used, limit: c.limit, level });
+  // A count that meets its limit blocks a run, so it says At limit rather than Over.
+  return t('useLineCount', { name: t(c.kind === 'sessions' ? 'useSessionsName' : 'useServersName'), used: c.used, limit: c.limit, level: c.level === 'over' && c.used === c.limit ? t('useAtLimit') : level });
 }
 
 /** The history of one meter, newest last, kept for the sparkline. */

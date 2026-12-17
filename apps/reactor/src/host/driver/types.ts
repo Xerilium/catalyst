@@ -82,6 +82,8 @@ export interface DriverView {
   capacity: Capacity;
   /** While a metric is near or over its limit. @req FR:reactor/sweep-driver/governor.cause */
   cause?: Cause;
+  /** Each metric near or over its limit, the most pressing first. @req FR:reactor/sweep-driver/governor.cause */
+  causes?: Cause[];
   /** The last samples, oldest first. */
   history: HistoryPoint[];
   /** The last holds and resumes, oldest first. */
