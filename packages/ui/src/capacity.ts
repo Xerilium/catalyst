@@ -41,7 +41,15 @@ export function toneOf(v: DriverView): Tone {
   if (v.state === 'paused') return 'paused';
   if (v.state === 'held') return 'held';
   const m = binding(v);
-  const r = m ? ratio(m) : 0;
+  return m ? meterTone(m) : 'ok';
+}
+
+/**
+ * The pressure of one meter: ok under 70%, warn from 70%, limit at 100%.
+ * @req FR:reactor/sweep-driver/monitor.meters.tone
+ */
+export function meterTone(m: Meter): 'ok' | 'warn' | 'limit' {
+  const r = ratio(m);
   return r >= 1 ? 'limit' : r >= 0.7 ? 'warn' : 'ok';
 }
 

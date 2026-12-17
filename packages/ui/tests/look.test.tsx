@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { ready } from './rig';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { Config, getActiveI18n, initI18n } from '../src/genesis';
@@ -18,7 +19,7 @@ const css = readFileSync(join(root, 'src', 'page.css'), 'utf8');
 const sources = readdirSync(join(root, 'src')).filter((f) => /\.(tsx?|css)$/.test(f)).map((f) => [f, readFileSync(join(root, 'src', f), 'utf8')] as const);
 
 const host = (over: Partial<QueueHost> = {}): QueueHost => ({ queue: async () => golden, subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, ...over });
-const show = async (h = host()) => { const r = render(<QueuePage host={h} />); await screen.findByRole('heading', { level: 1 }); return r; };
+const show = async (h = host()) => { const r = render(<QueuePage host={h} />); await ready(); return r; };
 
 afterEach(() => { Config.load([]); document.documentElement.removeAttribute('data-gen-theme'); document.documentElement.removeAttribute('data-gen-mode'); });
 
@@ -77,6 +78,15 @@ describe('values', () => {
     for (const [f, s] of [...sources, ['mockup', mockup] as const]) {
       for (const m of s.matchAll(/(--gen-[a-z0-9-]+)/g)) expect(declared.has(m[1]!), `${f}: ${m[1]}`).toBe(true);
     }
+  });
+  // Two sheets that style one class name clash: the board comment cell once moved and greyed the Monitoring meters.
+  // @req FR:reactor/sweep-driver/monitor.meters
+  it('starts a rule for each class name in one style sheet only, except the shared note, hint, and error', () => {
+    const shared = new Set(['.rx-err', '.rx-hint', '.rx-note']);
+    const heads = (f: string) => new Set([...readFileSync(join(root, 'src', f), 'utf8').matchAll(/^(\.rx-[a-z0-9-]+)[\s{]/gm)].map((m) => m[1]!));
+    const page = heads('page.css');
+    const both = [...heads('settings.css'), ...heads('about.css')].filter((c) => page.has(c) && !shared.has(c));
+    expect(both).toEqual([]);
   });
   // @req FR:reactor/board-page/look.values.known
   it('keeps each mockup value the same as the Genesis declaration of that name', () => {

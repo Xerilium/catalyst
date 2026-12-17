@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Broom16Regular, Button, PauseCircle16Regular } from './genesis';
-import { cpuText, isActive, isFailed, memText, newestFirst, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind } from './capacity';
+import { cpuText, isActive, isFailed, memText, meterTone, newestFirst, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind } from './capacity';
 import type { Driver } from './driver';
 import { TripCard, stoppedByDriver } from './TripCard';
 import { S, ageText, t } from './strings';
@@ -17,14 +17,15 @@ const clock = (ms: number) => { const d = new Date(ms); return `${String(d.getHo
 /**
  * One meter: its value and limit, and a line of its history with the limit as a dashed line.
  * @req FR:reactor/sweep-driver/monitor.meters
+ * @req FR:reactor/sweep-driver/monitor.meters.tone
  */
 function MeterCard({ name, meter, history }: { name: string; meter: Meter; history: number[] }) {
   const pct = meter.kind === 'cpu' || meter.kind === 'mem';
   const text = t(pct ? 'monValuePct' : 'monValue', { used: Math.round(meter.used), limit: Math.round(meter.limit) });
   return (
-    <div className="rx-mc" role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={meter.limit} aria-valuenow={meter.used} aria-valuetext={text}>
-      <div className="rx-mn">{name}</div>
-      <div className="rx-mv">{pct ? `${Math.round(meter.used)}%` : meter.used}<span className="rx-m"> / {pct ? `${Math.round(meter.limit)}%` : meter.limit}</span></div>
+    <div className="rx-meter" role="meter" data-tone={meterTone(meter)} aria-label={name} aria-valuemin={0} aria-valuemax={meter.limit} aria-valuenow={meter.used} aria-valuetext={text}>
+      <div className="rx-meter-n">{name}</div>
+      <div className="rx-meter-v">{pct ? `${Math.round(meter.used)}%` : meter.used}<span className="rx-m"> / {pct ? `${Math.round(meter.limit)}%` : meter.limit}</span></div>
       <svg className="rx-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden focusable="false">
         <line className="rx-spark-l" x1="0" x2={W} y1="1" y2="1" />
         {history.length > 0 && <polyline className="rx-spark-p" points={sparkPoints(history, W, H)} fill="none" />}

@@ -100,7 +100,7 @@ function PreflightSheet({ host, result, busy, onRecheck, onEnable, onClose }: { 
   };
   return (
     <Dialog open modalType="modal" onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
-      <DialogSurface className="rx-pf" aria-label={result.ok ? S.pfPassed : S.pfTitle}>
+      <DialogSurface className="rx-pfsheet" aria-label={result.ok ? S.pfPassed : S.pfTitle}>
         <DialogBody>
           <DialogTitle>{S.pfTitle}</DialogTitle>
           <DialogContent>

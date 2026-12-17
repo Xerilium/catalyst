@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoOn, binding, emptyHistory, fillOf, labelOf, limitsOf, memText, pushHistory, railText, sparkPoints, stateWord, tipOf, toneOf, wholeIn, withHigh, type DriverView } from '../src/capacity';
+import { autoOn, binding, emptyHistory, fillOf, labelOf, limitsOf, memText, meterTone, pushHistory, railText, sparkPoints, stateWord, tipOf, toneOf, wholeIn, withHigh, type DriverView } from '../src/capacity';
 
 const view = (over: Partial<DriverView> = {}, meters = [{ kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 41, limit: 80 }, { kind: 'mem', used: 58, limit: 85 }] as DriverView['capacity']['meters'], bind: DriverView['capacity']['binding'] = 'sessions'): DriverView => ({ enabled: true, state: 'running', capacity: { meters, binding: bind }, ...over });
 
@@ -62,6 +62,13 @@ describe('the capacity view model', () => {
     expect(sparkPoints([], 100, 20)).toBe('');
     expect(memText(340)).toBe('340 MB');
     expect(memText(2048)).toBe('2.0 GB');
+  });
+
+  /** @req FR:reactor/sweep-driver/monitor.meters.tone */
+  it('tones each meter by pressure with the thresholds of the ring', () => {
+    expect(meterTone({ kind: 'cpu', used: 10, limit: 80 })).toBe('ok');
+    expect(meterTone({ kind: 'cpu', used: 56, limit: 80 })).toBe('warn');
+    expect(meterTone({ kind: 'sessions', used: 3, limit: 3 })).toBe('limit');
   });
 
   /**

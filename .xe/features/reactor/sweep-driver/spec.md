@@ -32,15 +32,19 @@ Project Maintainer needs one switch for "Run pending AI actions automatically" s
   - **FR:switch.config.file** (P1): Host MUST keep all driver settings in the user-level file `~/.xe/config/reactor.json`
     > - @req FR:reactor/queue-feed/fresh.config.user
 - **FR:switch.off** (P1): Host MUST only record requests while the switch is off
-- **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner), or `held` (by the governor)
+- **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner), or `held` (by the governor, or while another host runs the driver)
   - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
   - **FR:switch.state.pause** (P1): Host MUST start no new run while paused
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
 - **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, mark a PR Ready, close a PR, or add a label
   - **FR:switch.never.prompt** (P1): Host MUST give every run a prompt that forbids those steps
-  - **FR:switch.never.tools** (P1): Host MUST pass every run a deny list for the agent's own tool calls: `gh pr merge`, `git push` to main, `gh pr ready`, `gh pr close`, and writes of the labels Autopilot, Ready, and `Needs: Review`
+  - **FR:switch.never.tools** (P1): Host MUST pass every run a deny list for the agent's own tool calls: `gh pr merge`, `git push` to main, `gh pr ready`, `gh pr close`, `npx catalyst run merge-pull-request`, and writes of the labels Autopilot, Ready, and `Needs: Review`
+  - **FR:switch.never.hook** (P1): Host MUST enforce the deny list with a `PreToolUse` hook that checks each Bash command and the script that an `npm`, `pnpm`, or `yarn` script command runs, so a run cannot reach a denied step through a script
+  - **FR:switch.never.manager** (P1): Host MUST start the Sweep Manager with the same clean environment, deny list, and hook as a run
+    > - @req FR:reactor/app/host.manager.start
   - **FR:switch.never.writer** (P1): Host MUST keep its own GitHub writer to approve and the labels of `FR:reactor/actions/label`
-- **FR:merge** (P1): Host MAY let a run end with `npx catalyst pr {number}` as the only way a PR merges
+- **FR:merge** (P1): Host MAY end a sweep run with `npx catalyst pr {number}`, and MUST NOT merge a PR any other way: no `gh pr merge`, no merge through the GitHub API, and no merge playbook run on its own
+  > - @req FR:reactor/queue-feed/private.write
   - **FR:merge.autopilot** (P1): Host MUST allow that step only for a PR with the Autopilot label
   - **FR:merge.gates** (P1): Host MUST allow that step only when every gate is green and the PR is not a draft
   - **FR:merge.hold** (P1): Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label
@@ -71,6 +75,9 @@ Project Maintainer needs the queued Review, Sweep, Assist, and Autopilot request
 - **FR:run.comment** (P2): Host MUST run a saved comment as an Assist request with the comment as context
 - **FR:run.worktree** (P2): Host MUST run each non-manager run in its own worktree
   - **FR:run.worktree.owner** (P2): Host MUST NOT touch the owner's checkout in a run
+  - **FR:run.worktree.repo** (P1): Host MUST take a worktree of a checkout only when its `origin` remote names the PR's `owner/repo`, and use an empty folder otherwise
+  - **FR:run.worktree.root** (P2): Host MUST read the folder of the checkouts from `queue.checkouts`, with no default folder
+  - **FR:run.worktree.prune** (P3): Host MUST prune the worktree entries of the checkout when it removes a worktree
 - **FR:run.timeout** (P1): Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
 - **FR:run.retry** (P1): Host MUST retry a failed request at most `queue.agent.maxRetries` times (default 2, range 0-5), never forever
   - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
@@ -78,6 +85,13 @@ Project Maintainer needs the queued Review, Sweep, Assist, and Autopilot request
   - **FR:run.retry.backoff** (P2): Host MUST wait 30 seconds before it retries a request
   - **FR:run.retry.reason** (P2): Host MUST record why a run failed: the agent's own message, trimmed to 200 characters, never a prompt or a token
 - **FR:run.cancel** (P1): Host MUST stop a run when the owner stops it or clears its request, with a polite stop first and a forced stop after 5 seconds, on every OS
+  - **FR:run.cancel.comment** (P1): Host MUST NOT start a saved comment again after the owner stops its run, until the owner edits the comment, and MUST keep that across restarts
+- **FR:run.stop** (P1): Host MUST start no new run after the driver stops
+  - **FR:run.stop.quit** (P1): App MUST stop the driver and wait for its runs to end, up to 8 seconds, before it quits
+  - **FR:run.stop.orphan** (P2): Host MUST stop a live run that an earlier host left, found by the pid in the registry and a `claude` command, before it returns its request to queued
+- **FR:run.lock** (P1): Host MUST run the driver in one process per user, with a lock in `~/.xe/reactor/host.lock` that holds the pid
+  - **FR:run.lock.stale** (P2): Host MUST take a lock whose pid no longer runs
+  - **FR:run.lock.held** (P1): Host MUST show the state `held` with the reason while another host holds the lock, and start no run
 - **FR:run.output** (P2): Request status (@req FR:reactor/actions/$dispatch-request) — `done`, `failed`, or `cancelled`, and a change signal to the page
 
 ### FR:governor: Keep runs inside a capacity budget
@@ -150,6 +164,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 - **FR:monitor.page** (P1): Page MUST open Monitoring in the window the way it opens Settings, with a Back button
   > - @req FR:reactor/board-page/settings.@view
 - **FR:monitor.meters** (P2): Page MUST show a meter per metric with its value, its limit, and a short history line
+  - **FR:monitor.meters.tone** (P2): Page MUST color each meter value by pressure with the thresholds of the ring
 - **FR:monitor.table** (P1): Page MUST show a table of the active and the recent runs with Stop on each active run
   - **FR:monitor.table.order** (P1): Page MUST list the runs newest first, here and in the popover
   - **FR:monitor.table.gaveup** (P1): Page MUST show a run that ran out of retries as `Gave up after {n} tries`, in a warning tone that is not red
@@ -248,6 +263,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 
 - Host MUST keep the driver in four parts with injected edges: executor, runner, sampler, and clock, so tests run with no real launch
 - Host MUST start no real agent from a test
+- The deny list and the hook narrow what a run tries; branch protection on the default branch (required checks, no direct push) stays the backstop
 
 ## External Dependencies
 

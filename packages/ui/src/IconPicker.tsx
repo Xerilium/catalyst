@@ -122,17 +122,17 @@ export function IconPicker({ repo, value, auto, onPick, openKey = 0 }: { repo: s
       <div className="rx-pbody" ref={body}>
         {found ? (
           <section data-section="results" aria-label={S.sPickResults}>
-            {found.length === 0 ? <p className="rx-m rx-pnone" role="status">{t('sPickSearchEmpty', { q: q.trim() })}</p> : <div className="rx-pg" role="group" aria-label={S.sPickResults}>{tab === 'emoji' ? (found as ReturnType<typeof findIcons>).map(([e, w]) => cell(e, w)) : (found as readonly string[]).map(icell)}</div>}
+            {found.length === 0 ? <p className="rx-m rx-pnone" role="status">{t('sPickSearchEmpty', { q: q.trim() })}</p> : <div className="rx-pgrid" role="group" aria-label={S.sPickResults}>{tab === 'emoji' ? (found as ReturnType<typeof findIcons>).map(([e, w]) => cell(e, w)) : (found as readonly string[]).map(icell)}</div>}
           </section>
         ) : tab === 'emoji' ? CATEGORIES.map((c) => (
           <section key={c.name} data-section={c.name} aria-label={c.name}>
             <div className="rx-psec">{c.name}</div>
-            <div className="rx-pg" role="group" aria-label={c.name}>{c.icons.map(([e, w]) => cell(e, w))}</div>
+            <div className="rx-pgrid" role="group" aria-label={c.name}>{c.icons.map(([e, w]) => cell(e, w))}</div>
           </section>
         )) : ICON_CATEGORIES.map((c) => (
           <section key={c.name} data-section={c.name} aria-label={c.name}>
             <div className="rx-psec">{c.name}</div>
-            <div className="rx-pg" role="group" aria-label={c.name}>{c.icons.map(([n]) => icell(n))}</div>
+            <div className="rx-pgrid" role="group" aria-label={c.name}>{c.icons.map(([n]) => icell(n))}</div>
           </section>
         ))}
       </div>

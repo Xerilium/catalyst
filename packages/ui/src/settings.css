@@ -127,12 +127,12 @@
 .rx-ptabs button:hover { background: var(--gen-color-surface-2); }
 .rx-pbody { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-inline: calc(var(--gen-space-xxs) * -1); padding: var(--gen-space-xxs); }
 .rx-psec { position: sticky; top: calc(var(--gen-space-xxs) * -1); z-index: 1; padding: var(--gen-space-xs) 0; background: var(--gen-color-surface-raised); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
-.rx-pg { display: grid; grid-template-columns: repeat(8, 1fr); gap: var(--gen-space-xxs); padding: var(--gen-space-xxs); }
-.rx-pg button { height: 36px; border: 1px solid transparent; border-radius: var(--gen-radius-s); background: none; color: var(--gen-color-text-secondary); font-size: 18px; cursor: pointer; }
-.rx-pg button[aria-pressed=true] { color: var(--gen-color-brand-50); }
-.rx-pg button:hover { background: var(--gen-color-surface-2); }
-.rx-pg button:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
-.rx-pg button[aria-pressed=true] { background: var(--gen-color-brand-160); border-color: var(--gen-color-brand-50); }
+.rx-pgrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: var(--gen-space-xxs); padding: var(--gen-space-xxs); }
+.rx-pgrid button { height: 36px; border: 1px solid transparent; border-radius: var(--gen-radius-s); background: none; color: var(--gen-color-text-secondary); font-size: 18px; cursor: pointer; }
+.rx-pgrid button[aria-pressed=true] { color: var(--gen-color-brand-50); }
+.rx-pgrid button:hover { background: var(--gen-color-surface-2); }
+.rx-pgrid button:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
+.rx-pgrid button[aria-pressed=true] { background: var(--gen-color-brand-160); border-color: var(--gen-color-brand-50); }
 .rx-pnone { margin: var(--gen-space-s) 0; }
 .rx-pft { display: flex; padding-top: var(--gen-space-s); border-top: 1px solid var(--gen-color-surface-stroke); }
 @container set (max-width: 560px) {
@@ -189,9 +189,11 @@
 /* Monitoring: the meters, the table of runs, and the governor log. @req FR:reactor/sweep-driver/monitor.page */
 .rx-monc { max-width: 880px; }
 .rx-mgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--gen-space-m); }
-.rx-mc { border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-1); padding: var(--gen-space-m); }
-.rx-mn { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
-.rx-mv { font-size: var(--gen-type-title3-size, 20px); font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; }
+.rx-meter { border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-1); padding: var(--gen-space-m); min-width: 0; }
+.rx-meter-n { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-meter-v { font-size: var(--gen-type-title3-size, 20px); font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; color: var(--gen-color-text-primary); }
+.rx-meter[data-tone=warn] .rx-meter-v { color: var(--gen-color-status-warning-fg); }
+.rx-meter[data-tone=limit] .rx-meter-v { color: var(--gen-color-status-error-fg); }
 .rx-spark { display: block; width: 100%; height: 32px; margin-top: var(--gen-space-xs); overflow: visible; }
 .rx-spark-p { stroke: var(--gen-color-brand-50); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .rx-spark-l { stroke: var(--gen-color-status-error-fg); stroke-width: 1; stroke-dasharray: 3 3; opacity: .6; vector-effect: non-scaling-stroke; }
@@ -204,7 +206,7 @@
 .rx-labact { display: inline-flex; align-items: center; gap: var(--gen-space-s); margin-inline-end: var(--gen-space-s); }
 .rx-gave { vertical-align: -3px; margin-inline-end: var(--gen-space-xs); color: var(--gen-color-status-warning-fg); }
 td[data-status=gaveup] { color: var(--gen-color-status-warning-fg); }
-.rx-pf { max-width: 520px; }
+.rx-pfsheet { max-width: 520px; }
 .rx-pfl { list-style: none; margin: var(--gen-space-m) 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-s); }
 .rx-pfr { display: flex; align-items: flex-start; gap: var(--gen-space-s); min-height: 32px; }
 .rx-pfi { flex: none; display: inline-flex; padding-top: 2px; color: var(--gen-color-status-error-fg); }
