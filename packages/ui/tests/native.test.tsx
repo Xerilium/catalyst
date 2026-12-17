@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
-import { countText } from '../src/rail';
+import { countText, pinGlyph } from '../src/rail';
 import { QueuePage, type QueueHost, type ShellCommand } from '../src';
 import { GroupSection } from '../src/rows';
 import { NOW, list, mk, rig, show, wide } from './rig';
@@ -41,7 +41,7 @@ describe('scope rail', () => {
     expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveAttribute('aria-pressed', 'false');
     expect(within(rail()).getByRole('button', { name: 'Core 3' })).toBeInTheDocument();
     expect(within(rail()).getByRole('button', { name: 'Other 1' })).toBeInTheDocument();
-    expect(within(rail()).getByRole('button', { name: 'All milestones' })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: 'More' })).toBeInTheDocument();
     expect(within(rail()).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     expect(within(rail()).queryByRole('button', { name: /^app/ })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Milestone' })).toBeNull();
@@ -90,13 +90,65 @@ describe('scope rail', () => {
   it('opens a Milestones popover with Latest first, which stays open while the owner picks', async () => {
     const user = userEvent.setup();
     const r = await show(shell());
-    await user.click(within(rail()).getByRole('button', { name: 'All milestones' }));
+    await user.click(within(rail()).getByRole('button', { name: 'More' }));
     const pop = screen.getByRole('group', { name: 'Milestone' });
     await user.click(within(pop).getByRole('checkbox', { name: /Latest 1/ }));
     expect(r.saves.at(-1)!.milestones).toEqual(['latest']);
     await user.click(within(pop).getByRole('checkbox', { name: /v1 1/ }));
     expect(r.saves.at(-1)!.milestones).toEqual(['latest', 'v1']);
     expect(screen.getByRole('group', { name: 'Milestone' })).toBeInTheDocument();
+  });
+  /**
+   * @req FR:reactor/board-page/filter.milestone
+   * @req FR:reactor/board-page/filter.milestone.pin
+   * @req FR:reactor/board-page/filter.milestone.search
+   */
+  it('shows Latest and More, pins a milestone picked in More, and keeps the pin when it is deselected', async () => {
+    const user = userEvent.setup();
+    const r = await show(shell());
+    expect(within(rail()).getByRole('button', { name: 'Latest 1' })).toBeInTheDocument();
+    expect(within(rail()).queryByRole('button', { name: /^v1/ })).toBeNull();
+    await user.click(within(rail()).getByRole('button', { name: 'More' }));
+    const pop = screen.getByRole('group', { name: 'Milestone' });
+    await user.type(within(pop).getByRole('searchbox', { name: 'Search milestones' }), 'zzz');
+    expect(within(pop).getByText('No milestone matches')).toBeInTheDocument();
+    await user.clear(within(pop).getByRole('searchbox'));
+    await user.click(within(pop).getByRole('checkbox', { name: /v1 1/ }));
+    expect(r.saves.at(-1)!.pins).toEqual(['v1']);
+    expect(r.saves.at(-1)!.milestones).toEqual(['v1']);
+    expect(within(rail()).getByRole('button', { name: 'v1 1' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(within(pop).getByRole('checkbox', { name: /v1 1/ }));
+    expect(r.saves.at(-1)!.milestones).toEqual([]);
+    expect(r.saves.at(-1)!.pins).toEqual(['v1']);
+  });
+  /**
+   * @req FR:reactor/board-page/filter.milestone.pin
+   * @req FR:reactor/board-page/filter.milestone.pin.remove
+   */
+  it('restores pins, removes one with its button or Delete, and clears its selection', async () => {
+    const user = userEvent.setup();
+    const r = await show(shell({}, rig(rows, { pins: ['v1', 'v9'], milestones: ['v1'] })));
+    expect(within(rail()).getByRole('button', { name: 'v9 0' })).toBeInTheDocument();
+    await user.click(within(rail()).getByRole('button', { name: 'Remove from navigation: v1' }));
+    expect(r.saves.at(-1)!.pins).toEqual(['v9']);
+    expect(r.saves.at(-1)!.milestones).toEqual([]);
+    within(rail()).getByRole('button', { name: 'v9 0' }).focus();
+    await user.keyboard('{Delete}');
+    expect(r.saves.at(-1)!.pins).toEqual([]);
+  });
+  /** @req FR:reactor/board-page/filter.milestone.pin.closed */
+  it('drops a pin whose milestone the read data shows closed', async () => {
+    const r = await show(shell({}, rig([mk(1, 'approval', { milestone: { name: 'v1', closed: true } })], { pins: ['v1'], milestones: ['v1'] })));
+    await waitFor(() => expect(r.saves.at(-1)?.pins).toEqual([]));
+    expect(r.saves.at(-1)!.milestones).toEqual([]);
+    expect(within(rail()).queryByRole('button', { name: /^v1/ })).toBeNull();
+  });
+  /** @req FR:reactor/board-page/filter.milestone.pin.remove */
+  it('shows a short glyph for a pinned milestone and the remove button on hover and focus', () => {
+    expect(pinGlyph('v1.12')).toBe('1.12');
+    expect(pinGlyph('Q3 Launch')).toBe('QL');
+    expect(pinGlyph('GA')).toBe('GA');
+    expect(css).toMatch(/\.rx-pw:hover \.rx-px, \.rx-pw:focus-within \.rx-px/);
   });
   /** @req FR:reactor/board-page/filter.needs.state */
   it('sets aria-pressed on Needs me, filters to its groups, and names the scope in the title with a clear button', async () => {
@@ -521,7 +573,7 @@ describe('rail tiles', () => {
   /** @req FR:reactor/board-page/filter.scope.milestones.label */
   it('labels Milestones with a flag tile under a hairline, and a label when expanded', async () => {
     await show(shell());
-    const ms = within(rail()).getByRole('button', { name: 'All milestones' });
+    const ms = within(rail()).getByRole('button', { name: 'More' });
     expect(ms.querySelector('svg')).not.toBeNull();
     expect(rail().querySelector('.rx-rs + .rx-rsh')).toHaveTextContent('Milestones');
     expect(css).toMatch(/\.rx-rail\[data-wide\] \.rx-rsh/);

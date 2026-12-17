@@ -291,3 +291,19 @@ Applies to the app window, not the page code, but the page reads `host.platform`
           row ...
   > Others' PRs                      22
   ```
+
+## Two-level groups replace flat groups
+
+- **Decision**: Groups nest one level: a parent header with a rolled-up count over sub-group headers (`Needs review`, `Needs Autopilot`, `Autopilot`, `Waiting on others`). Settings offers `Layered` (default) and `Flat`; Flat titles sub-groups `Parent: Child`. Supersedes "Groups stay flat; two-level groups are a proposal".
+- **Date**: 2026-12-16
+- **Why**: The owner asked for it. The flat set grew to 14 groups and three prefix families (`Needs Autopilot ·`, `Autopilot ·`, Pending AI action as a catch-all). The owner reads the parent as the step and the child as the state.
+- **Rejected**: Sub-headers in Needs me groups only (the lens needs the same shape everywhere); three levels; a parent field on the row (the tree fixes the parent of each leaf, so the row stays one `group` id); an Others' PRs group (its rows now sit in Waiting on others by status, or stay off the board).
+- **Evidence**: Owner request, 2026-12-16; product manager and creative director review (header 13px semibold muted, 16px indent, `aria-expanded` and `aria-controls` on both levels, closed parent keeps the child state).
+
+## Pending AI action holds only queued work; Others' PRs is gone
+
+- **Decision**: Pending AI action holds a PR only while the owner has a saved action or comment on it. The 17 unreviewed PRs of others moved to Needs review > Pending AI review, and the 7 own PRs with open threads moved to Needs Autopilot > Needs attention. The Others' PRs group is removed: another person's draft goes to Waiting on others > Draft, a PR the owner approved goes to Pending merge, and a PR that does not ask the owner stays off the board. `queue.show-others` is ignored.
+- **Date**: 2026-12-16
+- **Why**: Audit of the saved list (261 rows): none of the 24 Pending AI action rows had a saved action, an agent session, or an ETA, so the group named work that nobody was doing. Others' PRs mixed four reasons the owner could not act on. The hidden rule needs no toggle: the owner can read the count in the footer line.
+- **Rejected**: Keeping a Settings toggle for Others' PRs (no group left to toggle); Sweep in progress from the holder (no holder or session was set on any row; the WIP label is the verified signal).
+- **Evidence**: `~/.catalyst/cache/queue.json` audit, 2026-12-16.

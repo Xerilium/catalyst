@@ -35,24 +35,29 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - Page MUST set the title to `Reactor` when n is zero
 - **FR:open.groups** (P1): Page MUST show one section per non-empty group, in group order, with its title and count only
   > - @req FR:reactor/queue/groups.first
-  - **FR:open.groups.titles** (P2): Page MUST title the groups, in order:
+  - **FR:open.groups.titles** (P2): Page MUST title the groups, in order, with the sub-groups under their parent:
     - ⏳ Pending AI action
-    - ✅ Needs approval
+    - 👀 Needs review: AI recommends approval, AI recommends changes, Pending AI review
     - 🧭 Needs decision
-    - 👀 Needs review
     - 🔬 Needs live test
-    - 🏷️ Needs Autopilot · approved
-    - 🏷️ Needs Autopilot
-    - 🤖 Autopilot · needs sweep
-    - 🤖 Autopilot · in progress
+    - 🏷️ Needs Autopilot: Approved, Needs attention, Pending review, Draft
+    - 🤖 Autopilot: Sweep in progress, Pending sweep
     - ⏸️ Paused
-    - ✍️ Pending changes
-    - ⌛ Waiting on others
+    - ⌛ Waiting on others: Pending merge, Pending changes, Draft
     - ❓ Does not fit a group
-    - 👥 Others' PRs
-  - **FR:open.groups.unasked** (P1): Page MUST show Others' PRs as the last group, closed on first load, with its count, and MUST NOT count it in Needs me, the window title, or any badge
-    > - @req FR:reactor/queue/groups.unasked
-    - **FR:open.groups.unasked.flat** (P2): Page MUST keep this group and every other group flat, one header level, with no sub-header
+  - **FR:open.groups.layered** (P1): Page MUST show a parent group as a header with the sum of its sub-groups' counts, and its non-empty sub-groups under it, in the order of `FR:reactor/queue/groups.tree`; a group with no sub-groups stays one header level
+    > - @req FR:reactor/queue/groups.tree
+    - **FR:open.groups.layered.style** (P3): Page MUST draw a sub-group header at 13px, weight 600, in the muted text color, 16px right of the parent header, with its own chevron and muted count, and its rows one more step right; the parent keeps its emoji and the sub-groups carry none
+    - **FR:open.groups.layered.aria** (P3): Page MUST set `aria-expanded` on both header levels, and `aria-controls` to the section each controls
+    - **FR:open.groups.layered.state** (P1): Page MUST save the open state of a parent and of each sub-group on its own, and a closed parent MUST keep the state of its sub-groups
+      - A parent opens by default when one of its sub-groups does
+    - **FR:open.groups.layered.count** (P2): Page MUST show the rolled-up count on a closed parent
+    - **FR:open.groups.layered.filtered** (P2): Page MUST drop a parent with no row after the filters, and MUST count only the rows left in a sub-group and its parent
+  - **FR:open.groups.flat** (P1): Page MUST show each sub-group as its own group, titled `Parent: Child` with the parent's emoji, when the owner sets the layout to Flat, and MUST reuse the saved open state of each sub-group
+    - A group with no sub-groups keeps its title
+  - **FR:open.groups.layout** (P1): Page MUST offer the layout in Settings (`FR:settings.layout`), keep it across visits, and default it to Layered
+  - ~~**FR:open.groups.unasked**~~: [deprecated: FR:reactor/queue/groups.others] Page MUST show Others' PRs as the last group, closed on first load, with its count, and MUST NOT count it in Needs me, the window title, or any badge
+    - ~~**FR:open.groups.unasked.flat**~~: [deprecated: FR:open.groups.layered] Page MUST keep this group and every other group flat, one header level, with no sub-header
   - **FR:open.groups.title.style** (P3): Page MUST show the count in muted small text beside the group title
   - **FR:open.groups.pad** (P3): Page MUST put 16px of space above the first group
   - **FR:open.groups.none** (P3): Page MUST NOT show a group description
@@ -93,10 +98,10 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.cap** (P2): Row MUST cut the feature and subject to fit and show the full text on hover
   - **FR:open.rows.extras** (P2): Row MUST show the extras of its group, in this order:
     - A server link in Needs live test, or a dash when no server runs
-    - Lines changed, or `.xe/` lines in the Autopilot approval groups
+    - Lines changed, or `.xe/` lines in the Needs Autopilot groups
     - `.xe ?` when the `.xe/` lines are unknown
-    - Time since update in the Autopilot sweep and progress groups
-    - The ETA in Needs review and in Pending AI action
+    - Time since update in the two Autopilot groups
+    - The ETA in Pending AI review and AI recommends changes
     - The ask tag in Needs decision
     - The pending action tag
     - The comment tag
@@ -159,13 +164,13 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
   - Context, problem, and proposal
   - The blocker, or the reason
   - Numbered live test steps
-  - Status: the author of a PR the owner did not write, the draft state, the report items, and the age of the WIP label in the Autopilot sweep group
+  - Status: the author of a PR the owner did not write, the draft state, the report items, and the age of the WIP label in the Autopilot groups
   - **FR:details.grid** (P2): Page MUST lay the fields out in a grid of one label column and one value column
     - Label: 11px, small caps, muted
     - Value: at most 64 characters wide
     - **FR:details.grid.rule** (P3): Page MUST draw a hairline between fields
     - **FR:details.grid.narrow** (P3): Page MUST stack label above value when the board column is under 720px wide
-  - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in Needs review, `Reason` in Does not fit a group, `Waiting on` in Waiting on others, and `Why` elsewhere
+  - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in AI recommends changes, `Reason` in Does not fit a group, `Waiting on` in Pending merge, and `Why` elsewhere
   - **FR:details.action** (P3): Page MUST word the action field as the one-line description of the action, then `· set {age} ago`
   - **FR:details.status** (P2): Page MUST label the status list `Status`
     - The list MUST start with the author of a PR the owner did not write
@@ -184,7 +189,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
 
 - **FR:filter.needs** (P1): Page MUST show one `Needs me` lens as the first item of the navigation, with the Needs me count in the accent color, and MUST show no Needs me or All control in the top bar; Needs me is a lens across every collection, not a collection
   - **FR:filter.needs.groups** (P1): Page MUST show only the Needs me groups while it is on
-    - Groups: Needs approval, Needs decision, Needs review, Needs live test, and the two Needs Autopilot groups
+    - Groups: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot sub-groups
   - **FR:filter.needs.tip** (P3): Lens MUST show `Only groups where the next move is yours: approve, decide, review, live test, Autopilot` on hover
   - **FR:filter.needs.state** (P2): Lens MUST set `aria-pressed`, and a second click MUST clear it
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
@@ -198,9 +203,17 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
     > - @req FR:reactor/queue/policy.first-repos
   - **FR:filter.repo.order** (P2): Page MUST order the containers as the queue lists the collections
   - **FR:filter.repo.emoji** (P2): Chip MUST show the repo emoji its rows carry, else a fixed emoji from the repo name
-- **FR:filter.milestone** (P1): Page MUST show a Milestones tile in the scope rail, which opens a popover with:
+- **FR:filter.milestone** (P1): Page MUST show a Milestones group in the scope rail with a `Latest` tile, a tile for each pinned milestone, and a `More` tile that opens a popover with:
   - A `Latest` item
   - An item for each milestone
+  - **FR:filter.milestone.search** (P2): The popover MUST filter its milestone items by a search box, matching the milestone or the repo name
+  - **FR:filter.milestone.pin** (P1): Page MUST pin a milestone into the rail when the owner selects it in the popover, keep the pins in the saved page state, and list each pin under `Latest` as a tile with its count
+    - A pinned tile toggles the milestone filter like a popover item
+    - Deselecting a milestone in the popover MUST NOT unpin it
+    - **FR:filter.milestone.pin.closed** (P2): Page MUST drop a pin when the read data shows its milestone closed
+    - **FR:filter.milestone.pin.remove** (P2): A pinned tile MUST offer a remove button on hover and focus, in the count slot when expanded and on the icon's corner when collapsed, with the tooltip `Remove from navigation`, and `Delete` on the focused tile MUST remove it too
+    - Removing a pin MUST also clear its selection
+    - Collapsed pinned tile MUST show a short form of the milestone name as its icon
   - **FR:filter.milestone.multi** (P1): Page MUST combine selected milestones with OR
   - **FR:filter.milestone.sort** (P2): Page MUST sort milestones by earliest due date, undated by count, and `None` last
   - ~~**FR:filter.milestone.expand**~~: [deprecated: FR:keep.filters] Page MUST expand every group when a milestone is selected
@@ -224,10 +237,10 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - ~~**FR:filter.sidebar.chips**~~: [deprecated: FR:filter.scope] Page MUST show the chip bar instead while the sidebar is hidden or the window is under 1100px wide
 - **FR:filter.scope** (P1): Page MUST show a scope rail at the left of the window, under the top bar, in place of the sidebar and the chip bars
   - Where this scenario says chip, it means a rail tile, a flyout row, or an active-filter token.
-  - **FR:filter.scope.tiles** (P1): Rail MUST list the Needs me lens, one tile per collection, a Milestones tile, each with its count, and Settings at its foot, and MUST NOT list All PRs
+  - **FR:filter.scope.tiles** (P1): Rail MUST list the Needs me lens, one tile per collection, the Milestones tiles of `FR:filter.milestone`, each with its count, and Settings at its foot, and MUST NOT list All PRs
     - **FR:filter.scope.tile** (P1): Collapsed tile MUST show a 24px icon with its count as a 16px pill on the icon's top-right corner, only when the count is above 0 and `99+` above 99, in a neutral tint, and in the accent while the collection has rows that need the owner
     - **FR:filter.scope.tip** (P2): Every rail item, collapsed or expanded, MUST show a Fluent tooltip to the right of the item with its name and count, and its name in `aria-label`
-    - **FR:filter.scope.milestones.label** (P2): Milestones tile MUST show a flag icon under a hairline, with the label `Milestones` when the rail is expanded, and the flyout MUST title itself with the same flag
+    - **FR:filter.scope.milestones.label** (P2): Milestones group MUST sit under a hairline, with the label `Milestones` when the rail is expanded; the `More` tile MUST show a flag icon, and the flyout MUST title itself with the same flag
   - ~~**FR:filter.scope.width**~~: [deprecated: FR:filter.scope.state] Rail MUST be 56px wide, widen to 184px with labels and counts when the owner drags its edge or Alt-clicks the toggle, and keep the width
   - **FR:filter.scope.state** (P1): Navigation MUST have three states, expanded (a 232px list of icon, name, and count, the default), collapsed (a 52px icon rail), and hidden (0px), and keep the state
     - **FR:filter.scope.state.toggle** (P1): The top bar toggle and `Cmd+B` or `Ctrl+B` MUST cycle expanded, collapsed, hidden, and expanded again; `Alt+Cmd+B` or `Alt+Ctrl+B` and an Alt-click on the toggle MUST switch between collapsed and expanded
@@ -359,8 +372,8 @@ Project Maintainer needs every board action on the keyboard so that they clear t
 - **FR:keys.comment** (P1): `c` MUST open the comment box of the focused row
 - **FR:keys.search** (P1): `/` MUST focus the search field
 - **FR:keys.scope** (P2): `s` MUST focus the scope rail
-- **FR:keys.group** (P2): `g` then a digit from 1 to 6 MUST move the focus to the first row of that group
-  - Groups 1 to 6 are Needs approval, Needs decision, Needs review, Needs live test, and the two Needs Autopilot groups
+- **FR:keys.group** (P2): `g` then a digit from 1 to 6 MUST move the focus to the first row of that group, in Flat and in Layered
+  - Groups 1 to 6 are AI recommends approval, Needs decision, AI recommends changes, Needs live test, Needs Autopilot Approved, and Needs Autopilot Pending review
   - **FR:keys.group.open** (P2): Page MUST open a closed group it jumps to
 - **FR:keys.escape** (P2): `Esc` MUST clear the search first, then close an open menu
 - **FR:keys.help** (P2): `?` MUST open a cheat sheet that lists these keys
@@ -418,11 +431,11 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
 - **FR:keep.save** (P1): Page MUST save the state of the board:
   - Which groups are open
   - Which rows show details
-  - The repo and milestone selections
+  - The repo and milestone selections, and the pinned milestones
   - The Needs me toggle
   - The comment drafts
   - The viewed PRs
-- **FR:keep.defaults** (P1): Page MUST open only the approval, decision, review, and live test groups on first load
+- **FR:keep.defaults** (P1): Page MUST open only the AI recommends approval, AI recommends changes, Needs decision, and Needs live test groups, and the parents that hold them, on first load
   - **FR:keep.defaults.write** (P3): Page MUST write those defaults to the saved state on first load
 - **FR:keep.owner** (P1): Page MUST change an open or closed group only on the owner's own toggle
   - A refresh, a filter, or a PR change never changes it
@@ -509,6 +522,8 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - ~~**FR:settings.owners.add**~~: [deprecated: FR:settings.structure.source] Page MUST add an owner from one field
   - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.structure.source] Page MUST remove an owner, which takes its repos off the board
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
+- **FR:settings.layout** (P2): Page MUST offer a Group layout setting of `Layered` and `Flat` as a segmented control in a radio group, with the hint `Layered nests sub-groups under their parent.`, defaulting to Layered; the choice applies to the board at once and persists
+  - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
 - **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
   - **FR:settings.appearance.contrast** (P2): Page MUST fill the selected segment with a brand shade darker than the page in dark mode, with text at WCAG AA contrast (4.5:1) in light and dark
   - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits

@@ -6,17 +6,40 @@ export type Owner = 'me' | 'reviewer' | 'ci' | 'runner' | 'none';
 export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' | 'validate' | 'review' | 'sweep' | 'wait';
 
 /**
- * Board groups, in attention order.
+ * Board groups (leaves), in attention order.
  * @req FR:reactor/queue/groups.first
+ * @req FR:reactor/queue/groups.tree
+ * @req FR:reactor/queue/groups.tree.id
  */
-export const GROUP_ORDER = ['pending', 'approval', 'decision', 'review', 'live', 'autopilot-approved', 'autopilot', 'sweep', 'autopilot-review', 'paused', 'changes', 'waiting', 'fit', 'others'] as const;
+export const GROUP_ORDER = [
+  'pending', 'approval', 'review', 'unreviewed', 'decision', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
+  'sweep-active', 'sweep', 'paused', 'waiting', 'changes', 'waiting-draft', 'fit',
+] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
+
+/** The parents of the group tree. @req FR:reactor/queue/groups.tree */
+export const PARENT_ORDER = ['grp-review', 'grp-needs-autopilot', 'grp-autopilot', 'grp-waiting'] as const;
+export type ParentId = (typeof PARENT_ORDER)[number];
+
+/**
+ * The sub-groups of each parent, in order. A group in no parent stands alone.
+ * @req FR:reactor/queue/groups.tree
+ */
+export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
+  'grp-review': ['approval', 'review', 'unreviewed'],
+  'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
+  'grp-autopilot': ['sweep-active', 'sweep'],
+  'grp-waiting': ['waiting', 'changes', 'waiting-draft'],
+};
+/** The parent of a leaf group, or undefined for a group that stands alone. */
+export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
 
 /**
  * The groups where the next move is the owner's: approve, decide, review, live test, Autopilot.
  * @req FR:reactor/board-page/filter.needs.groups
+ * @req FR:reactor/queue/groups.tree.needs
  */
-export const NEEDS_ME_GROUPS: readonly GroupId[] = ['approval', 'decision', 'review', 'live', 'autopilot-approved', 'autopilot'];
+export const NEEDS_ME_GROUPS: readonly GroupId[] = ['approval', 'review', 'decision', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'];
 /** True when the group is a Needs me group. */
 export const isNeedsMe = (g: GroupId | undefined): boolean => !!g && NEEDS_ME_GROUPS.includes(g);
 
@@ -78,8 +101,12 @@ export interface PrSavedComment { key: string; text: string; at: string }
 export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[] }
 /** The page state the owner keeps. @req FR:reactor/board-page/keep.save */
 export interface PageState { open?: Record<string, boolean>; details?: Record<string, boolean>; repos?: string[]; milestones?: string[];
+  /** Milestones pinned in the navigation, by name. @req FR:reactor/board-page/filter.milestone.pin */
+  pins?: string[];
   /** The Needs me toggle. @req FR:reactor/board-page/filter.needs.keep */
   act?: boolean;
+  /** How the board draws groups; Layered when unset. @req FR:reactor/board-page/open.groups.layout */
+  layout?: 'layered' | 'flat';
   /** Comment drafts by `owner/repo#n`. @req FR:reactor/board-page/keep.save */
   drafts?: Record<string, string>;
   /** Update time (ISO 8601) of each PR when the page loaded it, by `owner/repo#n`. @req FR:reactor/board-page/read.viewed.keep */
@@ -100,7 +127,7 @@ export interface PrPendingReview { url: string; body: string; comments: { path: 
  * @req FR:reactor/queue/$queue-facts
  */
 export interface QueueFacts {
-  milestone?: { name: string; dueOn?: string };
+  milestone?: { name: string; dueOn?: string; /** GitHub reports the milestone closed. @req FR:reactor/queue/rows.milestone */ closed?: boolean };
   /** When the WIP label was added. */
   wipAt?: string;
   url: string; repo: string; number: number; title: string; author: string; draft: boolean;
@@ -179,7 +206,7 @@ export interface RowDetail {
   author?: string;
   lines?: number; xeLines?: number;
   updatedAt?: string; wipAt?: string;
-  milestone?: { name: string; dueOn?: string };
+  milestone?: { name: string; dueOn?: string; /** GitHub reports the milestone closed. @req FR:reactor/queue/rows.milestone */ closed?: boolean };
   latest?: boolean;
   agent?: string;
   /** The emoji policy sets for the repo. @req FR:reactor/queue/rows.emoji */
@@ -192,7 +219,7 @@ export interface RowDetail {
   /** The saved action or comment that put the row in Pending AI action. */
   pending?: { kind: string; at: string };
 }
-/** Why a read PR is not shown: another person's draft, another person's PR the owner approved, a focus-repo PR the owner did not write or review, a PR named in `queue.exclude`, or a PR that does not ask the owner. */
+/** Why a read PR is not shown: a PR named in `queue.exclude`, a focus-repo PR the owner did not write or review, or a PR that does not ask the owner. `draft` and `approved` appear only in older saved lists. */
 export type HiddenWhy = 'draft' | 'approved' | 'focus' | 'excluded' | 'others';
 
 /**
@@ -214,7 +241,7 @@ export interface QueueList {
   stalled: number;
   /** @deprecated Older saved lists only; each stalled row carries `detail.stalled`. */
   stalledPrs?: string[];
-  /** Open PRs read and kept off the list: excluded, or Others' PRs while `queue.show-others` is off. @req FR:reactor/queue/hidden.count */
+  /** Open PRs read and kept off the list: excluded, or not asking the owner. @req FR:reactor/queue/hidden.count */
   hidden: number;
   /** The hidden PRs with the reason each is hidden; omitted when none. @req FR:reactor/queue/hidden.why */
   hiddenPrs?: { url: string; why: HiddenWhy }[];

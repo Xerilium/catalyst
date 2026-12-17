@@ -318,7 +318,7 @@ describe('filters', () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval', { milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }), mk(2, 'approval', { milestone: { name: 'v2' } }, { repo: 'acme/other' })] }));
     await user.type(screen.getByRole('searchbox'), '1');
-    await user.click(tile('All milestones'));
+    await user.click(tile('More'));
     const pop = (await screen.findByRole('checkbox', { name: /Latest/ })).closest('.rx-msp') as HTMLElement;
     expect(within(pop).getByRole('checkbox', { name: /Latest/ }).getAttribute('title')!.split('\n').at(-1)).toBe('Repos without one: no-milestone PRs');
     const item = (n: string) => within(pop).getAllByRole('checkbox').find((m) => m.textContent!.includes(n))!;
@@ -756,7 +756,7 @@ describe('board order and names', () => {
     const fly = await flyout();
     expect(within(fly).getByRole('checkbox', { name: 'The App 1' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    await user.click(tile('All milestones'));
+    await user.click(tile('More'));
     expect(screen.getByRole('checkbox', { name: /Latest/ }).getAttribute('title')).toContain('The App v1 (2026-12-20)');
   });
 });

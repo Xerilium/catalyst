@@ -332,14 +332,15 @@ describe('readFactsLight', () => {
     expect(qs.some((q) => q.endsWith('user:a archived:false'))).toBe(true);
   });
   // @req FR:reactor/github-connection/read.light.focus.sweep
+  // @req FR:reactor/queue/rows.milestone
   it('reads a tracked focus-repo PR by number when no search found it', async () => {
     const { f, urls } = fakeRest(1);
     const g: Fetch = async (u, i) => (/\/repos\/o\/f\/pulls\/5$/.test(u)
-      ? { ok: true, status: 200, json: async () => ({ state: 'open', node_id: 'N5', html_url: 'https://github.com/o/f/pull/5', number: 5, title: 'T5', user: { login: 'x' }, created_at: 'c', updated_at: 'u', labels: [], assignees: [], milestone: { title: 'v16', due_on: 'd' }, draft: false, head: { sha: 'sha5' } }) }
+      ? { ok: true, status: 200, json: async () => ({ state: 'open', node_id: 'N5', html_url: 'https://github.com/o/f/pull/5', number: 5, title: 'T5', user: { login: 'x' }, created_at: 'c', updated_at: 'u', labels: [], assignees: [], milestone: { title: 'v16', due_on: 'd', state: 'closed' }, draft: false, head: { sha: 'sha5' } }) }
       : /\/repos\/o\/f\/pulls\/6$/.test(u) ? { ok: true, status: 200, json: async () => ({ state: 'closed' }) } : f(u, i));
     const facts = await readFactsLight(new GitHub('t', g, 0, undefined, 0), 'me', ['o'], () => false, undefined, { focus: ['o/f'], tracked: ['https://github.com/o/f/pull/5', 'https://github.com/o/f/pull/6', 'https://github.com/o/other/pull/7'] });
     expect(facts.map((x) => x.number).sort()).toEqual([1, 5]);
-    expect(facts.find((x) => x.number === 5)?.milestone).toEqual({ name: 'v16', dueOn: 'd' });
+    expect(facts.find((x) => x.number === 5)?.milestone).toEqual({ name: 'v16', dueOn: 'd', closed: true });
     expect(urls.some((u) => u.includes('/other/'))).toBe(false);
   });
   // @req FR:reactor/github-connection/limit.stop

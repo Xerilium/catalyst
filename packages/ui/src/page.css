@@ -268,6 +268,24 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-frn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-ck { width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--gen-color-text-secondary); border-radius: 3px; flex: none; }
 .rx-ck[data-on] { background: var(--gen-color-brand-50); border-color: var(--gen-color-brand-50); }
+/* A pinned milestone: the remove button takes the count's place on hover and focus. @req FR:reactor/board-page/filter.milestone.pin.remove */
+.rx-pw { position: relative; display: flex; flex: none; }
+.rx-rail[data-wide] .rx-pw, .rx-rail[data-over] .rx-pw { align-self: stretch; }
+.rx-pg { font-size: 11px; line-height: 1; font-weight: var(--gen-type-weight-semibold); letter-spacing: -.02em; white-space: nowrap; }
+.rx-pf { display: none; }
+.rx-rail[data-wide] .rx-pf, .rx-rail[data-over] .rx-pf { display: block; }
+.rx-rail[data-wide] .rx-pg, .rx-rail[data-over] .rx-pg { display: none; }
+.rx-px { position: absolute; top: -1px; inset-inline-end: -3px; width: 16px; height: 16px; display: none; place-items: center; padding: 0; border: 0; border-radius: 8px; background: var(--gen-color-surface-raised); color: var(--gen-color-text-primary); box-shadow: 0 0 0 1px var(--gen-color-surface-stroke); cursor: default; }
+.rx-px:hover { background: var(--rx-press); }
+.rx-rail[data-wide] .rx-px, .rx-rail[data-over] .rx-px { top: 6px; inset-inline-end: 6px; width: 24px; height: 24px; border-radius: 4px; background: none; box-shadow: none; }
+.rx-rail[data-wide] .rx-px:hover, .rx-rail[data-over] .rx-px:hover { background: var(--rx-press); }
+.rx-pw:hover .rx-px, .rx-pw:focus-within .rx-px { display: grid; }
+.rx-pw:hover .rx-tc, .rx-pw:focus-within .rx-tc { visibility: hidden; }
+.rx-px:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 0; }
+.rx-fs { display: flex; align-items: center; gap: 6px; margin: 0 4px 6px; padding: 0 8px; height: 28px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 6px; color: var(--gen-color-text-secondary); }
+.rx-fs input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; }
+.rx-fs:focus-within { border-color: var(--gen-color-brand-50); }
+.rx-fe { padding: 6px 8px; color: var(--gen-color-text-secondary); }
 .rx-fo { visibility: hidden; border: 0; background: none; color: var(--gen-color-text-secondary); padding: 0 8px; cursor: default; }
 .rx-fr:hover .rx-fo, .rx-fo:focus-visible { visibility: visible; }
 /* Rows: chevron first, an inset rounded selection, no opacity dimming. @req FR:reactor/board-page/look.chevron.place @req FR:reactor/board-page/look.rows.select */

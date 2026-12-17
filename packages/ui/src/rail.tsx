@@ -3,9 +3,9 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { isNeedsMe, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { Flag20Regular, PersonAlert20Regular, Settings20Regular, Tooltip } from './genesis';
+import { ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Search16Regular, Settings20Regular, Tooltip } from './genesis';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
-import { LATEST, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, visible, type Container, type MilestoneChip, type Sel } from './board';
+import { LATEST, NONE, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, visible, type Container, type MilestoneChip, type Sel } from './board';
 import { S, t } from './strings';
 
 /** The window width from which the rail shows beside the board. @req FR:reactor/board-page/filter.scope.narrow */
@@ -83,7 +83,24 @@ export function scopeName(tiles: CollectionTile[], sel: Sel, needsMe: boolean, m
   return parts.join(' · ') || S.title;
 }
 
-interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; flyout?: boolean; gear?: boolean }
+/**
+ * The short form of a milestone name for a collapsed tile: the last four characters of a version, else the first letters of its words.
+ * @req FR:reactor/board-page/filter.milestone.pin.remove
+ */
+export function pinGlyph(name: string): string {
+  const v = name.match(/\d+(?:\.\d+)+/)?.[0];
+  if (v) return v.slice(-4);
+  if (name.length <= 4) return name;
+  return name.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 4).toUpperCase() || name.slice(0, 4);
+}
+
+/**
+ * The pins whose milestone the read data shows closed.
+ * @req FR:reactor/board-page/filter.milestone.pin.closed
+ */
+export const closedPins = (rows: QueueRow[], pins: string[]): string[] => pins.filter((k) => rows.some((r) => r.detail?.milestone?.name === k && r.detail.milestone.closed));
+
+interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; flyout?: boolean; gear?: boolean; /** A pinned milestone: the glyph is text, and the tile can drop its pin. */ pin?: { remove: () => void } }
 
 /** The count pill of a collapsed tile: `99+` above 99. @req FR:reactor/board-page/filter.scope.tile */
 export const countText = (n: number): string => (n > 99 ? '99+' : String(n));
@@ -127,14 +144,27 @@ function Pop({ label, className, onClose, anchor, children }: { label: string; c
  * @req FR:reactor/board-page/filter.milestone.latest.tip
  * @req FR:reactor/board-page/filter.milestone.menu.zero
  * @req FR:reactor/board-page/filter.milestone.menu.stay
+ * @req FR:reactor/board-page/filter.milestone.search
+ * @req FR:reactor/board-page/filter.milestone.pin
+ * @req FR:reactor/board-page/filter.milestone.pin.closed
+ * @req FR:reactor/board-page/filter.milestone.pin.remove
  */
-export function Rail({ disabled, settingsOn, lens, rows, sel, collections, firstRepos, icons, wide, over, navRef, onRepos, onMilestones, onSettings, onOpenRepo }: { /** Settings shows: the rail does nothing but its Settings button. @req FR:reactor/board-page/settings.busy */ disabled?: boolean; /** Settings shows, so its button is pressed. @req FR:reactor/board-page/settings.gear */ settingsOn?: boolean; /** The Needs me lens. @req FR:reactor/board-page/filter.needs */ lens?: { on: boolean; count: number; onChange: (on: boolean) => void }; rows: QueueRow[]; sel: Sel; collections?: string[]; firstRepos?: string[]; icons?: Record<string, string>; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
+export function Rail({ disabled, pins = [], onPins, settingsOn, lens, rows, sel, collections, firstRepos, icons, wide, over, navRef, onRepos, onMilestones, onSettings, onOpenRepo }: { /** Settings shows: the rail does nothing but its Settings button. @req FR:reactor/board-page/settings.busy */ disabled?: boolean; /** Settings shows, so its button is pressed. @req FR:reactor/board-page/settings.gear */ settingsOn?: boolean; /** The Needs me lens. @req FR:reactor/board-page/filter.needs */ lens?: { on: boolean; count: number; onChange: (on: boolean) => void }; rows: QueueRow[]; sel: Sel; collections?: string[]; firstRepos?: string[]; icons?: Record<string, string>; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; /** The pinned milestone names. */ pins?: string[]; /** Saves the pins, and the milestone selection when it changes with them. */ onPins?: (pins: string[], milestones?: string[]) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
   const [fly, setFly] = useState<string | null>(null);
   const [ms, setMs] = useState(false);
+  const [q, setQ] = useState('');
   const anchors = useRef(new Map<string, HTMLButtonElement | null>());
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const tiles = collectionTiles(rows, sel, collections, firstRepos, icons);
   const chips = milestoneChips(rows, sel);
+  const closed = closedPins(rows, pins);
+  useEffect(() => { if (closed.length && onPins) onPins(pins.filter((k) => !closed.includes(k)), sel.milestones.filter((k) => !closed.includes(k))); }, [closed.join('\u0001')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pinned = pins.filter((k) => !closed.includes(k));
+  const unpin = (k: string) => onPins?.(pins.filter((x) => x !== k), sel.milestones.filter((x) => x !== k));
+  const pick = (key: string, named: boolean) => {
+    if (named && onPins && !sel.milestones.includes(key)) onPins(pins.includes(key) ? pins : [...pins, key], [...sel.milestones, key]);
+    else onMilestones(toggle(sel.milestones, key));
+  };
 
   const collection = (p: CollectionTile, e: MouseEvent) => {
     const names = p.repos.map((r) => r.repo);
@@ -151,23 +181,42 @@ export function Rail({ disabled, settingsOn, lens, rows, sel, collections, first
     };
   });
   const lensItem: Item[] = lens ? [{ key: 'lens', label: S.railNeeds, count: lens.count, needs: lens.count, glyph: <PersonAlert20Regular />, on: lens.on, zero: lens.count === 0, tip: `${S.needsMeTip}\n${t('navTipNeeds', { n: lens.count })}`, onClick: () => lens.onChange(!lens.on) }] : [];
-  const all = [...lensItem, ...collectionItems];
+  const latestItem: Item = { key: 'm:latest', label: S.latest, count: latestCount(rows, sel), glyph: '⭐', on: sel.milestones.includes(LATEST), zero: latestCount(rows, sel) === 0, tip: [S.latestTip, ...latestTip(rows), S.latestNone].join('\n'), onClick: () => onMilestones(toggle(sel.milestones, LATEST)) };
+  const pinItems: Item[] = pinned.map((k) => {
+    const n = chips.find((c) => c.key === k)?.count ?? 0;
+    return { key: `m:${k}`, label: k, count: n, glyph: <><Flag20Regular className="rx-pf" aria-hidden /><span className="rx-pg">{pinGlyph(k)}</span></>, on: sel.milestones.includes(k), zero: n === 0, tip: t('pinTip', { name: k, open: n }), onClick: () => onMilestones(toggle(sel.milestones, k)), pin: { remove: () => unpin(k) } };
+  });
+  const msItems = [latestItem, ...pinItems];
+  const all = [...lensItem, ...collectionItems, ...msItems];
   const focusAt = (i: number) => { const el = document.querySelectorAll<HTMLButtonElement>('.rx-rail [data-tile]')[Math.max(0, i)]; el?.focus(); };
   const tileKey = (e: KeyboardEvent, i: number, it: Item) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = document.querySelectorAll('.rx-rail [data-tile]').length; focusAt(Math.min(n - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))); }
     else if (e.key === 'ArrowRight' && it.onMore) { e.preventDefault(); it.onMore(); }
   };
   /** One nav item in a Fluent tooltip to its right, with its name and count. @req FR:reactor/board-page/filter.scope.tip */
-  const tile = (it: Item, i: number) => (
+  const tile = (it: Item, i: number) => {
+    const el = (
     <Tooltip key={it.key} relationship="description" positioning="after" withArrow content={it.tip}>
       <button type="button" data-tile data-gear={it.gear || undefined} ref={(el) => { anchors.current.set(it.key, el); }} className="rx-tile" aria-pressed={it.on} data-partial={it.partial || undefined} data-zero={it.zero || undefined}
         aria-label={`${it.label}${it.count !== undefined ? ` ${it.count}` : ''}`} tabIndex={i === 0 ? 0 : -1} inert={(disabled && !it.gear) || undefined}
-        onClick={(e) => it.onClick(e)} onContextMenu={(e) => { if (it.onMore) { e.preventDefault(); it.onMore(); } }} onKeyDown={(e) => tileKey(e, i, it)}>
+        onClick={(e) => it.onClick(e)} onContextMenu={(e) => { if (it.onMore) { e.preventDefault(); it.onMore(); } }} onKeyDown={(e) => { if (it.pin && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); const next = e.currentTarget.closest('.rx-pw')?.nextElementSibling?.querySelector<HTMLButtonElement>('[data-tile]') ?? e.currentTarget.closest('.rx-pw')?.previousElementSibling?.querySelector<HTMLButtonElement>('[data-tile]'); it.pin.remove(); next?.focus(); } else tileKey(e, i, it); }}>
         <span className="rx-tg">{it.glyph}</span><span className="rx-tl">{it.label}</span>
         {it.count !== undefined && <span className="rx-tc" data-needs={(it.needs ?? 0) > 0 || undefined} data-empty={it.count === 0 || undefined} aria-hidden>{countText(it.count)}</span>}
       </button>
     </Tooltip>
-  );
+    );
+    if (!it.pin) return el;
+    return (
+      <div key={it.key} className="rx-pw">
+        {el}
+        <Tooltip relationship="label" positioning="after" withArrow content={S.pinRemoveKey}>
+          <button type="button" className="rx-px" tabIndex={-1} inert={disabled || undefined} aria-label={`${S.pinRemove}: ${it.label}`} onClick={() => it.pin!.remove()}><Dismiss12Regular aria-hidden /></button>
+        </Tooltip>
+      </div>
+    );
+  };
+  const needle = q.trim().toLowerCase();
+  const menu = milestoneMenu(chips).filter((m) => !needle || `${m.repos.map((r) => repoName(r.repo)).join(' ')} ${m.name || S.noMilestone}`.toLowerCase().includes(needle));
   const flyTile = fly ? tiles.find((p) => p.name === fly) : undefined;
   const picked = (repo: string) => sel.repos.includes(repo);
   return (
@@ -177,9 +226,11 @@ export function Rail({ disabled, settingsOn, lens, rows, sel, collections, first
       {collectionItems.map((it, i) => tile(it, i + lensItem.length))}
       <div className="rx-rs" role="separator" />
       <div className="rx-rsh" aria-hidden>{S.railMilestones}</div>
-      <Tooltip relationship="description" positioning="after" withArrow content={sel.milestones.length ? t('railMilestonesTip', { n: sel.milestones.length }) : S.milestoneMenu}>
-        <button type="button" className="rx-tile" data-tile tabIndex={all.length === 0 ? 0 : -1} inert={disabled || undefined} ref={(el) => { anchors.current.set('ms', el); }} aria-expanded={ms} aria-pressed={sel.milestones.length > 0} aria-label={S.milestoneMenu} onClick={() => { setMs(!ms); setFly(null); }}>
-          <span className="rx-tg"><Flag20Regular /></span><span className="rx-tl">{S.milestones}</span>{sel.milestones.length > 0 && <span className="rx-tc" aria-hidden>{countText(sel.milestones.length)}</span>}
+      {msItems.map((it, i) => tile(it, i + lensItem.length + collectionItems.length))}
+      <Tooltip relationship="description" positioning="after" withArrow content={S.milestoneMenu}>
+        <button type="button" className="rx-tile" data-tile tabIndex={all.length === 0 ? 0 : -1} inert={disabled || undefined} ref={(el) => { anchors.current.set('ms', el); }} aria-expanded={ms} aria-haspopup="dialog" aria-label={S.railMore} onClick={() => { setMs(!ms); setQ(''); setFly(null); }}
+          onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = document.querySelectorAll('.rx-rail [data-tile]'); const i = [...n].indexOf(e.currentTarget); focusAt(Math.min(n.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))); } }}>
+          <span className="rx-tg"><ChevronRight16Regular /></span><span className="rx-tl">{S.railMore}</span>
         </button>
       </Tooltip>
       <div className="rx-rsp" />
@@ -209,13 +260,15 @@ export function Rail({ disabled, settingsOn, lens, rows, sel, collections, first
       {ms && (
         <Pop label={S.milestones} className="rx-fly rx-msp" anchor={anchors.current.get('ms') ?? null} onClose={() => setMs(false)}>
           <h4><span className="rx-fh"><Flag20Regular aria-hidden />{S.milestones}</span></h4>
-          <MilestoneRow on={sel.milestones.includes(LATEST)} label={`⭐ ${S.latest}`} title={[S.latestTip, ...latestTip(rows), S.latestNone].join('\n')} count={latestCount(rows, sel)} onClick={() => onMilestones(toggle(sel.milestones, LATEST))} />
-          {milestoneMenu(chips).map((m) => (
+          <label className="rx-fs"><Search16Regular aria-hidden /><input type="search" autoFocus value={q} placeholder={S.milestoneSearch} aria-label={S.milestoneSearch} onChange={(e) => setQ(e.target.value)} /></label>
+          {(!q.trim() || S.latest.toLowerCase().includes(q.trim().toLowerCase())) && <MilestoneRow on={sel.milestones.includes(LATEST)} label={`⭐ ${S.latest}`} title={[S.latestTip, ...latestTip(rows), S.latestNone].join('\n')} count={latestCount(rows, sel)} onClick={() => onMilestones(toggle(sel.milestones, LATEST))} />}
+          {menu.map((m) => (
             <MilestoneRow key={m.key} on={sel.milestones.includes(m.key)} zero={m.count === 0 && !sel.milestones.includes(m.key)} count={m.count}
               icons={m.name ? m.repos.map((r) => r.emoji) : undefined}
               label={m.name ? `${m.repos.map((r) => repoName(r.repo)).join(', ')} · ${m.name}` : S.noMilestone}
-              title={m.name ? `${m.repos.map((r) => repoName(r.repo)).join(', ')}${m.dueOn ? ` · due ${m.dueOn.slice(0, 10)}` : ''}` : S.noMilestoneTip} onClick={() => onMilestones(toggle(sel.milestones, m.key))} />
+              title={m.name ? `${m.repos.map((r) => repoName(r.repo)).join(', ')}${m.dueOn ? ` · due ${m.dueOn.slice(0, 10)}` : ''}` : S.noMilestoneTip} onClick={() => pick(m.key, !!m.name)} />
           ))}
+          {menu.length === 0 && q.trim() !== '' && !S.latest.toLowerCase().includes(q.trim().toLowerCase()) && <div className="rx-fe">{S.milestoneNoMatch}</div>}
         </Pop>
       )}
     </nav>

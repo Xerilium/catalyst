@@ -315,7 +315,7 @@ describe('filters', () => {
   it('shows a Latest chip and a menu, selects several milestones with OR with OR', async () => {
     const user = userEvent.setup();
     await show(host(rows));
-    await user.click(tile('All milestones'));
+    await user.click(tile('More'));
     const menu = await screen.findByRole('group', { name: 'Milestone' });
     const items = within(menu).getAllByRole('checkbox');
     expect(items[0]).toHaveAccessibleName(/Latest 1$/);
@@ -336,7 +336,7 @@ describe('filters', () => {
   it('selects the rows marked latest on the Latest chip', async () => {
     const user = userEvent.setup();
     await show(host(rows));
-    await user.click(tile('All milestones'));
+    await user.click(tile('More'));
     await user.click(within(await screen.findByRole('group', { name: 'Milestone' })).getByRole('checkbox', { name: /Latest/ }));
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '2' })).toBeNull();

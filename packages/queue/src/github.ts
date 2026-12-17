@@ -58,7 +58,7 @@ const PAGE_INFO = 'pageInfo { hasNextPage hasPreviousPage startCursor endCursor 
 const listOf = (name: ListName, size: number = LISTS[name].size, cursor = '') => `${name}(${LISTS[name].dir}: ${size}${cursor}) { ${PAGE_INFO} nodes { ${LISTS[name].sel} } }`;
 const FIELDS = `
     id url number title isDraft createdAt updatedAt body headRefOid mergeable
-    milestone { title dueOn }
+    milestone { title dueOn closed }
     timelineItems(last: 30, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
     repository { nameWithOwner }
     author { login }
@@ -98,7 +98,7 @@ export function factsOf(n: Node): QueueFacts {
     requested: nodes(n.reviewRequests).flatMap((r) => (r.requestedReviewer?.login ? [r.requestedReviewer.login] : [])),
     ...(pending ? { pendingReview: { url: pending.url ?? n.url, body: pending.body ?? '', comments: nodes(pending.comments).map((c) => ({ path: c.path, body: c.body })) } } : {}),
     reviews: nodes(n.reviews).filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.author?.login ?? '', state: r.state, body: r.body ?? '', commitOid: r.commit?.oid })),
-    ...(n.milestone ? { milestone: { name: n.milestone.title, ...(n.milestone.dueOn ? { dueOn: n.milestone.dueOn } : {}) } } : {}),
+    ...(n.milestone ? { milestone: { name: n.milestone.title, ...(n.milestone.dueOn ? { dueOn: n.milestone.dueOn } : {}), ...(n.milestone.closed ? { closed: true } : {}) } } : {}),
     ...wipAtOf(n),
     mergeable: n.mergeable ?? 'UNKNOWN', checks: [], threads, comments: nodes(n.comments).map(comment),
     files: nodes(n.files).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions })),
@@ -112,7 +112,7 @@ const lightOf = (i: Node): LightPr => ({
   author: i.user?.login ?? '', draft: !!i.draft, createdAt: i.created_at, updatedAt: i.updated_at, headOid: '', body: i.body ?? '',
   labels: ((i.labels ?? []) as Node[]).map((l) => l.name), assignees: ((i.assignees ?? []) as Node[]).map((a) => a.login),
   requested: [], reviews: [], mergeable: 'UNKNOWN', checks: [],
-  ...(i.milestone ? { milestone: { name: String(i.milestone.title), ...(i.milestone.due_on ? { dueOn: String(i.milestone.due_on) } : {}) } } : {}),
+  ...(i.milestone ? { milestone: { name: String(i.milestone.title), ...(i.milestone.due_on ? { dueOn: String(i.milestone.due_on) } : {}), ...(i.milestone.state === 'closed' ? { closed: true } : {}) } } : {}),
 });
 
 /** Check runs to checks. Pending is any run not completed. */

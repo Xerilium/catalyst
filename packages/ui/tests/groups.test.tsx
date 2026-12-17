@@ -58,7 +58,7 @@ describe('group state under filters', () => {
     const state = () => screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
     const before = [['✅ Needs approval1', 'false'], ['👀 Needs review1', 'true'], ['⏸️ Paused1', 'false']];
     expect(state()).toEqual(before);
-    await user.click(screen.getByRole('button', { name: 'All milestones' }));
+    await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click((await screen.findAllByRole('checkbox'))[1]!);
     await user.keyboard('{Escape}');
     expect(state()).toEqual(before);
