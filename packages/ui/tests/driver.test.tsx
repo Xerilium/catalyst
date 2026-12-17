@@ -87,18 +87,19 @@ describe('the capacity gauge', () => {
   /**
    * @req FR:reactor/sweep-driver/gauge.popover
    * @req FR:reactor/sweep-driver/gauge.popover.switch
+   * @req FR:reactor/sweep-driver/gauge.popover.running
    * @req FR:reactor/sweep-driver/gauge.popover.list
    * @req FR:reactor/sweep-driver/gauge.popover.keys
    */
-  it('opens a dialog with the switch focused, the meters, and each active run; Escape closes and returns focus to the ring', async () => {
+  it('opens a dialog with the state in words, no switch, the meters, and each active run; Escape closes and returns focus to the ring', async () => {
     const user = userEvent.setup();
     await page();
     const b = await ring();
     await user.click(b);
     const dlg = await screen.findByRole('dialog', { name: 'Auto-run' });
     expect(b.getAttribute('aria-expanded')).toBe('true');
-    const sw = within(dlg).getByRole('switch', { name: 'Auto-run' });
-    await waitFor(() => expect(sw).toHaveFocus());
+    expect(within(dlg).queryByRole('switch')).toBeNull();
+    await waitFor(() => expect(within(dlg).getByRole('button', { name: 'Pause all' })).toHaveFocus());
     expect(within(dlg).getByRole('status').textContent).toBe('Running');
     expect(dlg.textContent).toContain('Sessions 2/3 · Servers 1/2');
     expect(dlg.textContent).toContain('CPU 41% · Memory 58%');
@@ -109,13 +110,24 @@ describe('the capacity gauge', () => {
     expect(b).toHaveFocus();
   });
 
-  /** @req FR:reactor/sweep-driver/gauge.popover.switch */
-  it('turns the switch through the policy key', async () => {
+  /**
+   * @req FR:reactor/sweep-driver/gauge.popover.setup
+   * @req FR:reactor/sweep-driver/gauge.popover.switch
+   * @req FR:reactor/sweep-driver/preflight.page
+   */
+  it('is a setup panel while not set up, with each check, and starts Auto-run once every check passes', async () => {
     const user = userEvent.setup();
     const d = await page(drive(view({ enabled: false, state: 'off' })));
     await user.click(await ring());
-    await user.click(within(await screen.findByRole('dialog')).getByRole('switch'));
+    const dlg = await screen.findByRole('dialog', { name: 'Auto-run' });
+    expect(dlg.querySelector('.rx-caph [role=status]')?.textContent).toBe('Not set up');
+    expect(within(dlg).queryByRole('switch')).toBeNull();
+    expect(within(dlg).queryByRole('region', { name: 'Why auto-run does not run' })).toBeNull();
+    const setup = within(dlg).getByRole('group', { name: 'Set up auto-run' });
+    expect(await within(setup).findByText('Claude Code is installed')).toBeTruthy();
+    await user.click(await within(setup).findByRole('button', { name: 'Start auto-run' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
+    expect(screen.queryByRole('heading', { level: 2, name: 'Settings' })).toBeNull();
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.stop */
@@ -199,31 +211,55 @@ describe('monitoring', () => {
     void user;
   });
 
-  /** @req FR:reactor/sweep-driver/monitor.table */
-  it('lists the runs in a table with Stop on each active run', async () => {
+  /**
+   * @req FR:reactor/sweep-driver/monitor.procs.active
+   * @req FR:reactor/sweep-driver/monitor.procs.once
+   * @req FR:reactor/sweep-driver/monitor.table
+   */
+  it('lists each active run once, in Sessions with Stop, and each finished run in History only', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/monitoring');
     const d = await page(drive(view(), [run('abcdef123'), run('zzz999', { status: 'done', key: 'acme/app#9' })]));
-    const table = await screen.findByRole('table', { name: 'Runs' });
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Item', 'Kind', 'ID', 'Age', 'CPU', 'Mem', 'Status', 'Stop']);
+    const ses = await screen.findByRole('region', { name: 'Sessions' });
+    const table = within(ses).getByRole('table');
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Session', 'Kind', 'Started by', 'Age', 'CPU', 'Memory', 'Status', 'Stop']);
     expect(within(table).getAllByRole('columnheader').every((h) => h.getAttribute('scope') === 'col')).toBe(true);
     expect(within(table).getAllByRole('button', { name: /^Stop / })).toHaveLength(1);
+    expect(table.textContent).not.toContain('app#9');
+    const hist = screen.getByRole('list', { name: 'History' });
+    expect(hist.textContent).toContain('app#9');
+    expect(hist.textContent).not.toContain('app#12');
     await user.click(within(table).getByRole('button', { name: 'Stop abcdef' }));
     expect(d.host.stopRun).toHaveBeenCalledWith('abcdef123');
   });
 
-  /** @req FR:reactor/sweep-driver/monitor.log */
-  it('logs each hold and resume with its time and reason', async () => {
+  /**
+   * @req FR:reactor/sweep-driver/monitor.log
+   * @req FR:reactor/sweep-driver/monitor.table.chips
+   */
+  it('logs each hold, pause, and resume in History, and filters by chip', async () => {
+    const user = userEvent.setup();
     history.replaceState(null, '', '#/monitoring');
-    const d = await page();
-    expect(await screen.findByText('No pauses yet')).toBeTruthy();
+    const d = await page(drive(view(), [run('f1', { status: 'failed', key: 'acme/app#7' }), run('ok1', { status: 'done', key: 'acme/app#8' })]));
+    const hist = await screen.findByRole('list', { name: 'History' });
     d.s.view = view({ state: 'held', reason: 'CPU 92% over 85%' });
     act(() => d.s.listeners.forEach((f) => f()));
-    const log = await screen.findByRole('list', { name: 'Pause history' });
-    expect(log.textContent).toContain('Paused: CPU 92% over 85%');
+    await waitFor(() => expect(screen.getByRole('list', { name: 'History' }).textContent).toContain('Held: CPU 92% over 85%'));
+    d.s.view = view({ state: 'paused', pausedBy: 'owner' });
+    act(() => d.s.listeners.forEach((f) => f()));
+    await waitFor(() => expect(screen.getByRole('list', { name: 'History' }).textContent).toContain('Paused by you'));
     d.s.view = view();
     act(() => d.s.listeners.forEach((f) => f()));
-    await waitFor(() => expect(screen.getByRole('list', { name: 'Pause history' }).textContent).toContain('Resumed'));
+    await waitFor(() => expect(screen.getByRole('list', { name: 'History' }).textContent).toContain('Resumed'));
+    void hist;
+    const items = () => within(screen.getByRole('list', { name: 'History' })).getAllByRole('listitem').map((i) => i.getAttribute('data-kind'));
+    expect(items()).toEqual(expect.arrayContaining(['run', 'pause']));
+    await user.click(screen.getByRole('button', { name: 'Pauses' }));
+    expect(screen.getByRole('button', { name: 'Pauses' })).toHaveAttribute('aria-pressed', 'true');
+    expect(new Set(items())).toEqual(new Set(['pause']));
+    await user.click(screen.getByRole('button', { name: 'Pauses' }));
+    await user.click(screen.getByRole('button', { name: 'Failures' }));
+    expect(within(screen.getByRole('list', { name: 'History' })).getAllByRole('listitem').map((i) => i.textContent)).toEqual([expect.stringContaining('app#7')]);
   });
 });
 
@@ -367,60 +403,28 @@ describe('the Auto-run card', () => {
 describe('the check before Auto-run turns on', () => {
   /**
    * @req FR:reactor/sweep-driver/preflight.page
-   * @req FR:reactor/sweep-driver/preflight.page.sheet
    * @req FR:reactor/sweep-driver/preflight.page.where
+   * @req FR:reactor/sweep-driver/gauge.popover.setup
    */
-  it('keeps the switch off when a check fails, lists the checks with fixes, and disables the switch with the reason', async () => {
+  it('keeps Auto-run off while a check fails, lists each check with its fix in the popover, and starts it after Recheck passes', async () => {
     const user = userEvent.setup();
     const d = await page(drive(view({ enabled: false, state: 'off' })));
     d.s.pf = SIGNED_OUT;
     await user.click(await ring());
-    await user.click(within(await screen.findByRole('dialog', { name: 'Auto-run' })).getByRole('switch'));
-    const sheet = await screen.findByRole('dialog', { name: "Cannot turn on Auto-run yet" });
+    const setup = within(await screen.findByRole('dialog', { name: 'Auto-run' })).getByRole('group', { name: 'Set up auto-run' });
+    expect(await within(setup).findByText('You are not signed in to Claude Code.')).toBeTruthy();
+    expect(within(setup).getByText('Claude Code is installed')).toBeTruthy();
+    expect(within(setup).getByText('In a terminal, run `claude auth login`. Then select Recheck.')).toBeTruthy();
+    expect(within(setup).getByText('Optional')).toBeTruthy();
+    expect(within(setup).getByRole('button', { name: 'Start auto-run' })).toBeDisabled();
     expect(d.host.policy).not.toHaveBeenCalledWith({ 'queue.agent.auto': 'true' });
-    expect(within(sheet).getByText('Claude Code is installed')).toBeTruthy();
-    expect(within(sheet).getByText("You are not signed in to Claude Code.")).toBeTruthy();
-    expect(within(sheet).getByText('In a terminal, run `claude auth login`. Then select Recheck.')).toBeTruthy();
-    expect(within(sheet).getByText('Optional')).toBeTruthy();
-    expect(within(sheet).queryByRole('button', { name: 'Turn on' })).toBeNull();
-    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: "Cannot turn on Auto-run yet" })).toBeNull());
-    // A click on the sheet is a click outside the popover, so the popover closed. The ring opens it again with the switch disabled.
-    expect(screen.queryByRole('dialog', { name: 'Auto-run' })).toBeNull();
-    await user.click(await ring());
-    const pop = await screen.findByRole('dialog', { name: 'Auto-run' });
-    expect(within(pop).getByRole('switch')).toBeDisabled();
-    expect(within(pop).getByText(/Fix failed checks to turn on\./)).toBeTruthy();
-    // Recheck passes, so Turn on shows and turns it on.
     d.s.pf = PASS;
-    await user.click(within(pop).getByRole('button', { name: 'View checks' }));
-    const again = await screen.findByRole('dialog', { name: "Cannot turn on Auto-run yet" });
-    // The sheet replaces the popover, and the focus goes to its main action.
-    expect(screen.queryByRole('dialog', { name: 'Auto-run' })).toBeNull();
-    await waitFor(() => expect(within(again).getByRole('button', { name: 'Recheck' })).toHaveFocus());
-    await user.click(await within(again).findByRole('button', { name: 'Recheck' }));
-    // Once every check passes, the sheet no longer says it cannot turn on.
-    expect(await within(again).findByText('Auto-run is ready')).toBeTruthy();
-    expect(within(again).queryByText('Cannot turn on Auto-run yet')).toBeNull();
-    expect(within(again).queryByText('Fix the items below, then select Recheck.')).toBeNull();
-    await user.click(await within(again).findByRole('button', { name: 'Turn on' }));
+    await user.click(within(setup).getByRole('button', { name: 'Recheck' }));
+    await waitFor(() => expect(within(setup).getByRole('button', { name: 'Start auto-run' })).toBeEnabled());
+    await user.click(within(setup).getByRole('button', { name: 'Start auto-run' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
   });
 
-  /** @req FR:reactor/sweep-driver/preflight.page */
-  it('turns the switch on at once when every check passes, and off with no check', async () => {
-    const user = userEvent.setup();
-    const d = await page(drive(view({ enabled: false, state: 'off' })));
-    await user.click(await ring());
-    await user.click(within(await screen.findByRole('dialog')).getByRole('switch'));
-    await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
-    expect(d.host.preflight).toHaveBeenCalledTimes(1);
-    d.s.view = view();
-    act(() => d.s.listeners.forEach((f) => f()));
-    await user.click(await screen.findByRole('switch', { name: 'Auto-run' }));
-    await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'false' }));
-    expect(d.host.preflight).toHaveBeenCalledTimes(1);
-  });
 
   /**
    * @req FR:reactor/sweep-driver/preflight.page.manager
@@ -464,12 +468,11 @@ describe('the check before Auto-run turns on', () => {
 describe('monitoring: order, gave up, clear failed, and retries', () => {
   const at = (min: number) => new Date(NOW - min * 60_000).toISOString();
   /** @req FR:reactor/sweep-driver/monitor.table.order */
-  it('lists the runs newest first', async () => {
+  it('lists the finished runs newest first in History', async () => {
     history.replaceState(null, '', '#/monitoring');
     await page(drive(view(), [run('old111', { startedAt: at(30), status: 'done', key: 'acme/app#1' }), run('new222', { startedAt: at(1), status: 'done', key: 'acme/app#3' }), run('mid333', { startedAt: at(10), status: 'done', key: 'acme/app#2' })]));
-    const table = await screen.findByRole('table', { name: 'Runs' });
-    const rows = within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('rowheader')[0]!.textContent);
-    expect(rows).toEqual(['app#3', 'app#2', 'app#1']);
+    const hist = await screen.findByRole('list', { name: 'History' });
+    expect(within(hist).getAllByRole('listitem').map((i) => /app#\d/.exec(i.textContent ?? '')?.[0])).toEqual(['app#3', 'app#2', 'app#1']);
   });
 
   /** @req FR:reactor/sweep-driver/monitor.table.gaveup */
@@ -477,8 +480,8 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     history.replaceState(null, '', '#/monitoring');
     await page(drive(view(), [run('g1', { status: 'gaveup', attempt: 3, error: 'Not logged in' }), run('f1', { status: 'failed', attempt: 1, startedAt: at(20) })]));
     const cell = await screen.findByText('Gave up after 3 tries');
-    expect(cell.closest('td')?.getAttribute('data-status')).toBe('gaveup');
-    expect(cell.closest('td')?.getAttribute('title')).toBe('Not logged in');
+    expect(cell.closest('li')?.getAttribute('data-status')).toBe('gaveup');
+    expect(cell.closest('li')?.getAttribute('title')).toBe('Not logged in');
     expect(screen.getByText('Failed')).toBeTruthy();
   });
 
@@ -491,7 +494,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     await user.click(btn);
     expect(d.host.clearFailedRuns).toHaveBeenCalled();
     expect(await screen.findByText('Cleared 2 failed runs')).toBeTruthy();
-    await waitFor(() => expect(within(screen.getByRole('table', { name: 'Runs' })).getAllByRole('row')).toHaveLength(2));
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'History' })).getAllByRole('listitem')).toHaveLength(1));
     expect(screen.getByRole('button', { name: 'Clear failed runs' })).toBeDisabled();
   });
 
@@ -547,7 +550,7 @@ describe('a driver that stopped itself', () => {
     history.replaceState(null, '', '#/monitoring');
     const d = await page(drive(stopped()));
     const mon = await screen.findByRole('main', { name: 'Monitoring' });
-    expect(await within(mon).findByText('Paused: 3 runs failed. Fix the cause, then resume.')).toBeTruthy();
+    expect(await within(within(mon).getByRole('region', { name: 'Why auto-run does not run' })).findByText('Paused: 3 runs failed. Fix the cause, then resume.')).toBeTruthy();
     d.host.pauseDriver.mockRejectedValueOnce(new Error('Cannot resume yet: Claude Code is not signed in.'));
     await user.click(within(mon).getByRole('button', { name: 'Resume' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Cannot resume yet');
@@ -744,7 +747,7 @@ describe('why auto-run does not run', () => {
    * @req FR:reactor/sweep-driver/why.card.off
    * @req FR:reactor/sweep-driver/why.tip
    */
-  it('offers Set up auto-run on Monitoring while off, and only the switch in the popover', async () => {
+  it('offers Set up auto-run on Monitoring while off', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/monitoring');
     const d = await page(drive(view({ enabled: false, state: 'off' })));
@@ -754,13 +757,17 @@ describe('why auto-run does not run', () => {
     await user.click(within(c).getByRole('button', { name: 'Set up auto-run' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
   });
-  // @req FR:reactor/sweep-driver/why.card.off
-  it('shows no card in the popover while off, because the switch is the control', async () => {
+  /**
+   * @req FR:reactor/sweep-driver/why.card.off
+   * @req FR:reactor/sweep-driver/gauge.popover.setup
+   */
+  it('shows the setup panel in the popover while off, with no stop card and no switch', async () => {
     const user = userEvent.setup();
     await page(drive(view({ enabled: false, state: 'off' })));
     const p = await pop(user);
     expect(within(p).queryByRole('region', { name: 'Why auto-run does not run' })).toBeNull();
-    expect(within(p).getByRole('switch', { name: 'Auto-run' })).toBeTruthy();
+    expect(within(p).queryByRole('switch')).toBeNull();
+    expect(within(p).getByRole('group', { name: 'Set up auto-run' })).toBeTruthy();
   });
   /**
    * @req FR:reactor/sweep-driver/why.card
@@ -822,8 +829,8 @@ describe("what's using it", () => {
   const near = (over: Partial<Cause> = {}): DriverView => view({ cause: { kind: 'mem', used: 70, limit: 85, level: 'near', text: 'Memory 70%: Google Chrome 3.1 GB, Claude 2.4 GB, Dev servers (vite) 300 MB.', usage: USAGE, ...over } });
   /** A host whose usage read answers `u`. */
   const withUsage = (d: ReturnType<typeof drive>, u: Usage = USAGE) => ({ ...d, host: { ...d.host, driverUsage: vi.fn(async () => structuredClone(u)) } });
-  const fold = (root: HTMLElement) => within(root).getByRole('button', { name: "What's using it" });
-  const block = (root: HTMLElement) => within(root).queryByRole('region', { name: "What's using it" });
+  const fold = (root: HTMLElement) => within(root).getByRole('button', { name: /^Top (memory|CPU) users$/ });
+  const block = (root: HTMLElement) => within(root).queryByRole('region', { name: /^Top (memory|CPU) users$/ });
 
   /**
    * @req FR:reactor/sweep-driver/gauge.popover.usage
@@ -851,19 +858,23 @@ describe("what's using it", () => {
    * @req FR:reactor/sweep-driver/usage.readonly
    * @req FR:reactor/sweep-driver/governor.top.@http
    */
-  it('shows the block on Monitoring folded by default, keeps the fold and the kind, and ranks by memory or CPU', async () => {
+  it('shows the top users in the Capacity card, folded by default, with the toggle on its row, and keeps the fold and the kind', async () => {
     history.replaceState(null, '', '#/monitoring');
     const user = userEvent.setup();
     const d = withUsage(drive());
     await page(d);
     const m = await mon();
-    const btn = fold(m);
+    const cap = within(m).getByRole('region', { name: 'Capacity' });
+    expect(within(cap).getAllByRole('meter')).toHaveLength(4);
+    expect(within(m).queryByRole('heading', { name: "What's using it" })).toBeNull();
+    const btn = fold(cap);
     expect(btn).toHaveAttribute('aria-expanded', 'false');
-    expect(block(m)).toBeNull();
+    expect(block(cap)).toBeNull();
+    // The toggle sits with the label, in the Capacity card.
+    expect(within(cap).getByRole('button', { name: 'Memory' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(btn);
-    const b = (await within(m).findByRole('region', { name: "What's using it" }));
+    const b = await within(cap).findByRole('region', { name: 'Top memory users' });
     expect(d.host.driverUsage).toHaveBeenCalled();
-    expect(within(m).getByRole('button', { name: 'Memory' })).toHaveAttribute('aria-pressed', 'true');
     const items = await within(b).findAllByRole('listitem');
     expect(within(b).getByRole('list').tagName).toBe('OL');
     expect(items.map((i) => i.textContent)).toEqual([
@@ -873,15 +884,17 @@ describe("what's using it", () => {
     ]);
     for (const bar of b.querySelectorAll('.rx-ubar')) expect(bar.getAttribute('aria-hidden')).toBe('true');
     expect((b.querySelector('.rx-ubar-f') as HTMLElement).style.width).toBe('19.4%');
-    await user.click(within(m).getByRole('button', { name: 'CPU' }));
-    expect(within(b).getAllByRole('listitem').map((i) => i.textContent)).toEqual(['Google Chrome20%12 processes · 20% of machine']);
-    expect(within(b).queryAllByRole('button', { name: /stop|end|kill/i })).toHaveLength(0);
+    await user.click(within(cap).getByRole('button', { name: 'CPU' }));
+    expect(within(cap).getByRole('button', { name: 'Top CPU users' })).toHaveAttribute('aria-expanded', 'true');
+    const c = within(cap).getByRole('region', { name: 'Top CPU users' });
+    expect(within(c).getAllByRole('listitem').map((i) => i.textContent)).toEqual(['Google Chrome20%12 processes · 20% of machine']);
+    expect(within(c).queryAllByRole('button', { name: /stop|end|kill/i })).toHaveLength(0);
     // The fold and the kind stay after a reload.
     cleanup();
     history.replaceState(null, '', '#/monitoring');
     await page(withUsage(drive()));
-    const again = await mon();
-    expect(fold(again)).toHaveAttribute('aria-expanded', 'true');
+    const again = within(await mon()).getByRole('region', { name: 'Capacity' });
+    expect(within(again).getByRole('button', { name: 'Top CPU users' })).toHaveAttribute('aria-expanded', 'true');
     expect(within(again).getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -925,43 +938,91 @@ describe("what's using it", () => {
 
   /**
    * @req FR:reactor/sweep-driver/monitor.procs
+   * @req FR:reactor/sweep-driver/monitor.procs.active
+   * @req FR:reactor/sweep-driver/monitor.procs.once
    * @req FR:reactor/sweep-driver/governor.census.list
    * @req FR:reactor/sweep-driver/usage.block.count
    */
-  it('shows Sessions and Servers with the split, the limit, and a row per process, Reactor first', async () => {
+  it('shows Sessions and Servers with the split, the limit, and a row per session, a run once, Reactor first', async () => {
     history.replaceState(null, '', '#/monitoring');
     await page(withUsage(drive()));
     const m = await mon();
     const ses = await within(m).findByRole('region', { name: 'Sessions' });
     expect(await within(ses).findByText('3 sessions: 2 started by Reactor, 1 outside')).toBeTruthy();
     expect(within(ses).getByText('Reactor uses 2 of 3')).toBeTruthy();
+    // The run of app#12 shows once, with its process figures; app#14 has a Reactor process and no run here.
+    await waitFor(() => expect(within(ses).getAllByRole('row')).toHaveLength(4));
     const rows = within(ses).getAllByRole('row').slice(1).map((r) => r.textContent);
-    expect(rows).toEqual(['Claudeclaude …340 MB4%Reactor app#12', 'Claudeclaude …300 MB3%Reactor app#14', 'Claudeclaude …610 MB2%Outside']);
+    expect(rows).toEqual(['app#12reviewReactor3 min ago12%340 MBRunningStop', 'Claudeclaude …Reactor app#14–3%300 MBRunning', 'Claudeclaude …Outside–2%610 MBRunning']);
     const srv = within(m).getByRole('region', { name: 'Servers' });
     expect(within(srv).getByText('3 servers: 1 started by Reactor, 2 outside')).toBeTruthy();
     expect(within(srv).getByText('Reactor uses 1 of 2')).toBeTruthy();
     expect(within(srv).getAllByRole('row')).toHaveLength(4);
     expect(srv.textContent).not.toMatch(/--|\/Users/);
+    // The order of the page: Capacity, Queued, Sessions, Servers, History.
+    const heads = within(m).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(heads.filter((h) => ['Capacity', 'Queued', 'Sessions', 'Servers', 'History'].includes(h ?? ''))).toEqual(['Capacity', 'Queued', 'Sessions', 'Servers', 'History']);
   });
 
   /**
    * @req FR:reactor/sweep-driver/monitor.queued
+   * @req FR:reactor/sweep-driver/monitor.queued.act
    * @req FR:reactor/sweep-driver/ai.queued
    */
-  it('lists the queued AI requests and comments with Cancel', async () => {
+  it('lists the queued AI requests and comments with the PR, kind, and age, and no Cancel on each row', async () => {
     history.replaceState(null, '', '#/monitoring');
-    const user = userEvent.setup();
     const d = withUsage(drive());
-    const saved = { actions: [{ key: 'acme/app#3', kind: 'review', at: new Date(NOW - 60_000).toISOString() }, { key: 'acme/app#4', kind: 'snooze', at: new Date(NOW).toISOString(), until: 'x' }], comments: [{ key: 'acme/app#5', text: 'fix the test', at: new Date(NOW - 120_000).toISOString() }] };
+    const saved = { actions: [{ key: 'acme/app#1', kind: 'review', at: new Date(NOW - 60_000).toISOString() }, { key: 'acme/app#4', kind: 'snooze', at: new Date(NOW).toISOString(), until: 'x' }], comments: [{ key: 'acme/app#5', text: 'fix the test', at: new Date(NOW - 120_000).toISOString() }] };
     const host = { ...d.host, actions: vi.fn(async () => structuredClone(saved)), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) };
     await page({ ...d, host });
     const q = await within(await mon()).findByRole('region', { name: 'Queued' });
-    const rows = (await within(q).findAllByRole('row')).slice(1);
+    await waitFor(() => expect(within(q).getAllByRole('row')).toHaveLength(3));
+    const rows = within(q).getAllByRole('row').slice(1);
     // Oldest first; a snooze is no AI request.
-    expect(rows.map((r) => r.querySelector('th')?.textContent)).toEqual(['app#5', 'app#3']);
-    await user.click(within(rows[1]!).getByRole('button', { name: 'Cancel review on acme/app#3' }));
-    expect(host.setAction).toHaveBeenCalledWith('acme/app#3', null);
-    await user.click(within(rows[0]!).getByRole('button', { name: 'Cancel comment on acme/app#5' }));
+    expect(rows.map((r) => r.textContent)).toEqual(['acme/app#5Not on the board nowComment2 min ago', 'acme/app#1Title 1Review1 min ago']);
+    expect(within(q).queryAllByRole('button', { name: /^Cancel/ })).toHaveLength(0);
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/monitor.queued.card
+   * @req FR:reactor/sweep-driver/monitor.queued.detail
+   * @req FR:reactor/sweep-driver/monitor.queued.needed
+   * @req FR:reactor/sweep-driver/monitor.queued.act
+   */
+  it('shows a card of the PR on hover of its number, and a detail flyout with the command, whether it is still needed, Cancel, and Keep', async () => {
+    history.replaceState(null, '', '#/monitoring');
+    const user = userEvent.setup();
+    const d = withUsage(drive());
+    const saved = { actions: [{ key: 'acme/app#1', kind: 'review', at: new Date(NOW - 60_000).toISOString() }], comments: [{ key: 'acme/app#5', text: 'fix the flaky test\nthen rerun', at: new Date(NOW - 120_000).toISOString() }] };
+    const host = { ...d.host, actions: vi.fn(async () => structuredClone(saved)), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) };
+    const calls = () => host.actions.mock.calls.length;
+    await page({ ...d, host });
+    const q = await within(await mon()).findByRole('region', { name: 'Queued' });
+    await waitFor(() => expect(within(q).getAllByRole('row')).toHaveLength(3));
+    // The card reads the board row only.
+    const before = calls();
+    await user.hover(within(q).getByText('#1'));
+    const tip = await screen.findByRole('tooltip');
+    expect(tip.textContent).toContain('Title 1');
+    expect(tip.textContent).toContain('Needs review');
+    expect(calls()).toBe(before);
+    // Enter opens the detail of the review.
+    within(q).getByRole('button', { name: 'Details of review on acme/app#1' }).focus();
+    await user.keyboard('{Enter}');
+    const fly = await screen.findByRole('dialog', { name: 'Details of review on acme/app#1' });
+    expect(fly.textContent).toContain('/catalyst:pr-review 1');
+    expect(within(fly).getByRole('region', { name: 'Still needed?' }).textContent).toContain('PR #1 is still in');
+    expect(within(fly).queryByRole('button', { name: /Run now/ })).toBeNull();
+    await user.click(within(fly).getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('dialog', { name: 'Details of review on acme/app#1' })).toBeNull();
+    expect(host.setAction).not.toHaveBeenCalled();
+    // A comment shows its full text, and the PR left the board.
+    await user.click(within(q).getByRole('button', { name: 'Details of comment on acme/app#5' }));
+    const c = await screen.findByRole('dialog', { name: 'Details of comment on acme/app#5' });
+    expect(c.textContent).toContain('fix the flaky test');
+    expect(c.textContent).toContain('then rerun');
+    expect(within(c).getByRole('region', { name: 'Still needed?' }).textContent).toContain('probably not needed');
+    await user.click(within(c).getByRole('button', { name: 'Cancel request' }));
     expect(host.setComment).toHaveBeenCalledWith('acme/app#5', null);
   });
 

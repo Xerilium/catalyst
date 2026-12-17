@@ -1,5 +1,5 @@
 /**
- * What's using it: the cause line of the popover, and the block of Monitoring with each pressing metric and the top consumers of memory or CPU. Read-only.
+ * What uses the machine: the cause line of the popover, and the top users of memory or CPU in the Capacity card of Monitoring. Read-only.
  */
 import { useEffect, useId, useState } from 'react';
 import { Button, ChevronRight16Regular, ErrorCircle16Regular, ToggleButton } from './genesis';
@@ -43,7 +43,8 @@ function readPref(): Pref {
 function savePref(p: Pref) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* no storage */ } }
 
 /**
- * The block of Monitoring: a fold, folded by default and open while a metric is near or over, with a Memory or CPU toggle.
+ * The top users in the Capacity card of Monitoring, under the meters: a fold with a label that names the kind, and the Memory or CPU toggle on the same row.
+ * It is folded by default and opens while a metric is near or over.
  * @req FR:reactor/sweep-driver/monitor.usage
  * @req FR:reactor/sweep-driver/monitor.usage.open
  * @req FR:reactor/sweep-driver/monitor.usage.kind
@@ -64,24 +65,20 @@ export function UsageBlock({ view, usage }: { view?: DriverView | null; /** The 
   const set = (p: Partial<Pref>) => { const next = { ...pref, ...p }; setPref(next); savePref(next); };
   const toggle = () => { setOpen(!open); set({ open: !open }); };
   const kind = pref.kind;
+  const label = kind === 'cpu' ? S.useTopCpu : S.useTopMem;
   const u = usage ?? causes.find((c) => c.usage)?.usage ?? null;
   const list = u?.ok ? u[kind] : [];
-  const top = u?.ok ? u.mem[0] : undefined;
   return (
-    <>
-      <div className="rx-lab">
-        <h3><Button appearance="transparent" className="rx-usef" aria-expanded={open} aria-controls={id} icon={<ChevronRight16Regular className="rx-gchev" data-open={open || undefined} />} onClick={toggle}>{S.useTitle}</Button></h3>
-        <span className="rx-labact">
-          {open
-            ? <span role="group" aria-label={S.useKind} className="rx-seg">
-                <ToggleButton size="small" appearance="subtle" checked={kind === 'mem'} aria-pressed={kind === 'mem'} onClick={() => set({ kind: 'mem' })}>{S.useMem}</ToggleButton>
-                <ToggleButton size="small" appearance="subtle" checked={kind === 'cpu'} aria-pressed={kind === 'cpu'} onClick={() => set({ kind: 'cpu' })}>{S.useCpu}</ToggleButton>
-              </span>
-            : top && <span className="rx-m">{t('useTop', { name: consumerName(top), figure: consumerFigure(top, 'mem') })}</span>}
+    <div className="rx-usew">
+      <div className="rx-usebar">
+        <Button appearance="transparent" size="small" className="rx-usef" aria-expanded={open} aria-controls={id} icon={<ChevronRight16Regular className="rx-gchev" data-open={open || undefined} />} onClick={toggle}>{label}</Button>
+        <span role="group" aria-label={S.useKind} className="rx-seg">
+          <ToggleButton size="small" appearance="subtle" checked={kind === 'mem'} aria-pressed={kind === 'mem'} onClick={() => set({ kind: 'mem' })}>{S.useMem}</ToggleButton>
+          <ToggleButton size="small" appearance="subtle" checked={kind === 'cpu'} aria-pressed={kind === 'cpu'} onClick={() => set({ kind: 'cpu' })}>{S.useCpu}</ToggleButton>
         </span>
       </div>
       {open && (
-        <section id={id} className="rx-use rx-card" aria-label={S.useTitle}>
+        <section id={id} className="rx-use" aria-label={label}>
           {causes.map((c) => <p key={c.kind} className="rx-use-l" data-level={c.level}>{causeLine(c)}</p>)}
           {!u && <p className="rx-use-c" role="status">{S.useLoading}</p>}
           {u && !u.ok && <p className="rx-use-x"><ErrorCircle16Regular aria-hidden />{t('useUnreadable')}</p>}
@@ -89,6 +86,6 @@ export function UsageBlock({ view, usage }: { view?: DriverView | null; /** The 
           {list.length > 0 && <ol className="rx-ulist">{list.map((c) => <Row key={c.label} c={c} kind={kind} />)}</ol>}
         </section>
       )}
-    </>
+    </div>
   );
 }

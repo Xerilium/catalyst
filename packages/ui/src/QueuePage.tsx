@@ -558,7 +558,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><div className="rx-bd">{body}</div></AiGateContext.Provider></BoardColumn.Provider>
     </div>,
-    setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side,
+    setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side,
   );
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
     <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}

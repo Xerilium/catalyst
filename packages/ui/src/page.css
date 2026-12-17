@@ -445,8 +445,39 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ubadge { display: inline-block; padding: 0 6px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 999px; color: var(--gen-color-text-primary); }
 /* The popover cause lines sit under the meters with no list. @req FR:reactor/sweep-driver/gauge.popover.usage */
 .rx-use-p { margin: 0 8px 6px; }
-/* The fold of Monitoring reads as the section label, and the toggle sits at its end. @req FR:reactor/sweep-driver/monitor.usage */
-.rx-usef.fui-Button, .rx-usef.fui-Button:hover { min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; font-size: inherit; font-weight: inherit; line-height: inherit; color: var(--gen-color-text-secondary); }
+/* Capacity of Monitoring: the meters, then the top users on one row with their toggle, in one card. @req FR:reactor/sweep-driver/monitor.usage */
+.rx-capc { padding: var(--gen-space-m); display: flex; flex-direction: column; gap: var(--gen-space-s); }
+.rx-usebar { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); }
+.rx-usew .rx-use { margin: 0; }
+.rx-usef.fui-Button, .rx-usef.fui-Button:hover { min-width: 0; height: auto; min-height: 0; padding: 0; border: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); line-height: var(--gen-type-body1-line-height); color: var(--gen-color-text-primary); }
+/* The popover has no switch: a title and the state in words. @req FR:reactor/sweep-driver/gauge.popover.switch */
+.rx-capbody:focus { outline: none; }
+.rx-capt { font-weight: var(--gen-type-weight-semibold); }
+.rx-capi { margin: 2px 8px 6px; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
+.rx-capbody .rx-setup { margin: 0 4px; }
+/* Queued: the PR, a card on its number, and the detail flyout. @req FR:reactor/sweep-driver/monitor.queued */
+.rx-qrow { cursor: pointer; }
+.rx-qrow:hover { background: var(--rx-hov); }
+.rx-qnum { margin-inline-start: 2px; font-weight: var(--gen-type-weight-semibold); text-decoration: underline dotted; text-underline-offset: 3px; border-radius: 4px; }
+.rx-qopen.fui-Button { min-width: 0; padding: 0; height: auto; justify-content: flex-start; text-align: start; font-weight: var(--gen-type-weight-regular); }
+.rx-qcard { display: flex; flex-direction: column; gap: 2px; max-width: 280px; }
+.rx-qfly { position: fixed; inset-inline-end: var(--gen-space-l); top: calc(var(--rx-hh) + var(--gen-space-l)); width: 380px; max-height: calc(100vh - var(--rx-hh) - 2 * var(--gen-space-l)); overflow: auto; box-sizing: border-box; padding: var(--gen-space-m); background: var(--gen-color-surface-raised); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; box-shadow: var(--gen-elevation-shadow16); z-index: 40; animation: rx-rise var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-qfly h4 { margin: 0 0 2px; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-qfly p { margin: 0 0 var(--gen-space-s); }
+.rx-qfly-t { font-weight: var(--gen-type-weight-semibold); }
+.rx-qfly-h { margin-top: var(--gen-space-s); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-qtext { margin: 2px 0 var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); border-inline-start: 3px solid var(--gen-color-surface-stroke); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-qneed { margin-top: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); border-radius: 6px; background: var(--gen-color-surface-2, var(--gen-color-surface-1)); }
+.rx-qneed[data-verdict=stale] { background: var(--gen-color-status-warning-bg, var(--gen-color-surface-2)); }
+.rx-qneed .rx-qfly-h { margin-top: 0; }
+.rx-qfly-a { display: flex; justify-content: flex-end; gap: var(--gen-space-s); margin-top: var(--gen-space-m); }
+/* History: filter chips beside Clear failed runs. @req FR:reactor/sweep-driver/monitor.table.chips */
+.rx-chips { display: inline-flex; gap: var(--gen-space-xs); }
+.rx-chips .fui-ToggleButton { border: 1px solid var(--gen-color-surface-stroke); }
+.rx-chips .fui-ToggleButton[aria-pressed=true] { background: var(--rx-sel); color: var(--gen-color-text-primary); }
+.rx-hst { flex: none; color: var(--gen-color-text-secondary); }
+li[data-status=failed] > .rx-hst, li[data-status=timeout] > .rx-hst { color: var(--gen-color-status-error-fg); }
+li[data-status=gaveup] > .rx-hst { color: var(--gen-color-status-warning-fg); }
 .rx-labsep > span + span::before { content: "·"; margin-inline-end: var(--gen-space-s); }
 .rx-usef .fui-Button__icon { margin-inline-end: var(--gen-space-xs); }
 .rx-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--gen-color-surface-2, var(--gen-color-surface-raised)); }
