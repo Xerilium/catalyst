@@ -115,7 +115,7 @@ export interface PageState { /** The groups the owner opened or closed, by group
   /** The pane state; `hosts` are the extra sign-in hosts the owner confirmed. @req FR:reactor/app/pane.secure.auth.keep */
   pane?: { open?: boolean; width?: number; url?: string; hosts?: string[] } }
 
-export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean }
+export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean; /** The run or status page. @req FR:reactor/github-connection/read.ci.link */ url?: string }
 export interface PrComment { author: string; body: string; url?: string; at?: string }
 export interface PrThread { resolved: boolean; lastAuthor: string; lastBody: string; url?: string; id?: number; comments?: PrComment[] }
 export interface PrFile { path: string; additions: number; deletions: number }
@@ -135,6 +135,8 @@ export interface QueueFacts {
   createdAt: string; updatedAt: string; headOid: string; headAt?: string; body: string;
   labels: string[]; assignees: string[]; requested: string[]; reviews: PrReview[];
   mergeable: string; checks: PrCheck[];
+  /** GitHub review decision, such as `REVIEW_REQUIRED`. @req FR:reactor/github-connection/read.review */
+  reviewDecision?: string;
   threads?: PrThread[]; comments?: PrComment[]; files?: PrFile[]; pendingReview?: PrPendingReview;
   /** Set when the head read failed, so the PR is hidden for that reason. */
   unread?: boolean;
@@ -192,6 +194,17 @@ export interface QueueRow {
  * @req FR:reactor/queue/rows.fields
  * @req FR:reactor/queue/overlay.fields
  */
+/**
+ * The blockers the current PR data shows; `stale` marks a Needs attention label with none.
+ * @req FR:reactor/queue/rows.blockers
+ * @req FR:reactor/queue/rows.blockers.label
+ */
+export interface RowBlockers {
+  checks?: { name: string; state: PrCheck['state']; url?: string }[];
+  threads?: { count: number; author?: string; snippet?: string; url?: string };
+  conflict?: boolean; changes?: string[]; review?: boolean; stale?: boolean;
+}
+
 export interface RowDetail {
   /** Title after its type and scope. */
   subject: string;
@@ -208,6 +221,10 @@ export interface RowDetail {
   /** Set when the owner did not write the PR. */
   author?: string;
   lines?: number; xeLines?: number;
+  /** Added lines, deleted lines, and changed files. @req FR:reactor/queue/rows.fields.size */
+  added?: number; deleted?: number; files?: number;
+  /** What the current PR data shows blocks it. @req FR:reactor/queue/rows.blockers */
+  blockers?: RowBlockers;
   updatedAt?: string; wipAt?: string;
   milestone?: { name: string; dueOn?: string; /** GitHub reports the milestone closed. @req FR:reactor/queue/rows.milestone */ closed?: boolean };
   latest?: boolean;

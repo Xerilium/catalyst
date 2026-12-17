@@ -287,12 +287,38 @@ describe('design v3 rows', () => {
   it('indents the rows of a group one step right of the group chevron', () => {
     expect(css).toMatch(/\.rx-rows \{ margin-inline-start: calc\(var\(--gen-space-l\) \+ var\(--gen-space-xxs\)\); \}/);
   });
-  // @req FR:reactor/board-page/details.groups
-  it('lists the milestone, the size, and the update age as sub-rows of the details', async () => {
-    const r = await show(rig({ rows: [mk(1, 'decision', { context: 'Ctx', milestone: { name: 'v1', dueOn: '2027-01-02T00:00:00Z' }, lines: 9, xeLines: 2, updatedAt: new Date(NOW - 3600_000).toISOString() })] }));
+  /**
+   * @req FR:reactor/board-page/details.groups
+   * @req FR:reactor/board-page/details.size
+   */
+  it('lists the milestone, the labeled size numbers, and the update age as sub-rows of the details', async () => {
+    const r = await show(rig({ rows: [mk(1, 'decision', { context: 'Ctx', milestone: { name: 'v1', dueOn: '2027-01-02T00:00:00Z' }, lines: 9, xeLines: 2, added: 7, deleted: 2, files: 3, updatedAt: new Date(NOW - 3600_000).toISOString() })] }));
     const li = await open(r, 1);
     const kv = [...li.querySelectorAll('.rx-kv')].map((e) => [e.querySelector('.rx-k')!.textContent, e.querySelector('.rx-v')!.textContent]);
-    expect(kv).toEqual([['Context', 'Ctx'], ['Milestone', 'v1 · due 2027-01-02'], ['Size', '9 ln · .xe 2'], ['Updated', '1h ago']]);
+    expect(kv).toEqual([['Context', 'Ctx'], ['Milestone', 'v1 · due 2027-01-02'], ['Lines', '+7 −2'], ['Files changed', '3'], ['Updated', '1h ago']]);
+  });
+  // @req FR:reactor/board-page/details.size
+  it('adds .xe lines with a plain tooltip in the Autopilot groups', async () => {
+    const r = await show(rig({ rows: [mk(1, 'autopilot', { added: 7, deleted: 2, files: 3, xeLines: 4 })], state: ALL }));
+    const li = await open(r, 1);
+    const k = [...li.querySelectorAll('.rx-k')].find((e) => e.textContent === '.xe lines')!;
+    expect(k.closest('.rx-kv')!.querySelector('.rx-v')).toHaveTextContent('4');
+    expect(k).toHaveAttribute('title', 'Added plus deleted lines in files under .xe/: the specs, plans, and other Catalyst files.');
+  });
+  /**
+   * @req FR:reactor/board-page/details.blockers
+   * @req FR:reactor/board-page/details.blockers.stale
+   */
+  it('lists each blocker, with failing checks as nested links, and says when the attention label has none', async () => {
+    const blockers = { checks: [{ name: 'Test', state: 'fail' as const, url: 'https://github.com/o/r/runs/1' }], threads: { count: 2, author: 'sam', snippet: 'Please rename', url: 'https://github.com/o/r/pull/1#t' }, conflict: true, changes: ['lee'], review: true };
+    const r = await show(rig({ rows: [mk(1, 'autopilot-attention', { blockers }), mk(2, 'autopilot-attention', { blockers: { stale: true } })], state: ALL }));
+    const li = await open(r, 1);
+    const kv = [...li.querySelectorAll('.rx-kv')].find((e) => e.querySelector('.rx-k')!.textContent === 'Blockers')!;
+    expect([...kv.querySelectorAll('li')].map((e) => e.textContent)).toEqual(['Test: failing', '2 open threads, first by sam: Please rename', 'Merge conflict', 'Changes requested by lee', 'A required review is missing']);
+    fireEvent.click(within(kv as HTMLElement).getByRole('link', { name: 'Test' }));
+    expect(r.h.open).toHaveBeenCalledWith('https://github.com/o/r/runs/1', { external: true });
+    const li2 = await open(r, 2);
+    expect(li2).toHaveTextContent('Needs attention label may be outdated: no failing checks or open threads.');
   });
   // @req FR:reactor/board-page/open.groups.pad
   it('puts 16px of space above the first group', () => {

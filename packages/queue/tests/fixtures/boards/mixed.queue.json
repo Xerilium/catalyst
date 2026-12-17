@@ -81,6 +81,16 @@
         "tag": "Decide",
         "lines": 80,
         "xeLines": 80,
+        "added": 80,
+        "deleted": 0,
+        "files": 1,
+        "blockers": {
+          "threads": {
+            "count": 1,
+            "author": "owner",
+            "snippet": "Hold until I ack the new limits"
+          }
+        },
         "updatedAt": "2026-11-11T11:00:00Z",
         "proposal": "Sign-off: Hold until I ack the new limits",
         "latest": true
@@ -122,6 +132,9 @@
         "needsMe": true,
         "lines": 10,
         "xeLines": 10,
+        "added": 10,
+        "deleted": 0,
+        "files": 1,
         "updatedAt": "2026-11-11T11:00:00Z",
         "latest": true
       }
@@ -180,6 +193,9 @@
         "subject": "Needs a call",
         "draft": true,
         "needsMe": true,
+        "blockers": {
+          "stale": true
+        },
         "updatedAt": "2026-11-11T11:00:00Z",
         "latest": true
       }
@@ -200,6 +216,14 @@
         "subject": "Draft with broken CI",
         "draft": true,
         "needsMe": true,
+        "blockers": {
+          "checks": [
+            {
+              "name": "ci",
+              "state": "fail"
+            }
+          ]
+        },
         "updatedAt": "2026-11-11T11:00:00Z",
         "latest": true
       }

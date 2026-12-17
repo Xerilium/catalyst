@@ -58,7 +58,7 @@ type ListName = keyof typeof LISTS;
 const PAGE_INFO = 'pageInfo { hasNextPage hasPreviousPage startCursor endCursor }';
 const listOf = (name: ListName, size: number = LISTS[name].size, cursor = '') => `${name}(${LISTS[name].dir}: ${size}${cursor}) { ${PAGE_INFO} nodes { ${LISTS[name].sel} } }`;
 const FIELDS = `
-    id url number title isDraft createdAt updatedAt body headRefOid mergeable
+    id url number title isDraft createdAt updatedAt body headRefOid mergeable reviewDecision
     milestone { title dueOn closed }
     timelineItems(last: 30, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
     repository { nameWithOwner }
@@ -101,6 +101,7 @@ export function factsOf(n: Node): QueueFacts {
     reviews: nodes(n.reviews).filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.author?.login ?? '', state: r.state, body: r.body ?? '', commitOid: r.commit?.oid })),
     ...(n.milestone ? { milestone: { name: n.milestone.title, ...(n.milestone.dueOn ? { dueOn: n.milestone.dueOn } : {}), ...(n.milestone.closed ? { closed: true } : {}) } } : {}),
     ...wipAtOf(n),
+    ...(n.reviewDecision ? { reviewDecision: String(n.reviewDecision) } : {}),
     mergeable: n.mergeable ?? 'UNKNOWN', checks: [], threads, comments: nodes(n.comments).map(comment),
     files: nodes(n.files).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions })),
   };
@@ -128,13 +129,14 @@ export function checksOf(runs: Node[]): PrCheck[] {
     const c = r.conclusion as string | null;
     const state: PrCheck['state'] = r.status !== 'completed' ? 'pending'
       : c === 'success' ? 'pass' : c === 'neutral' || c === 'skipped' || c === 'cancelled' || c === 'stale' ? 'skip' : c === 'action_required' ? 'action' : 'fail';
-    return { name: r.name, state: state === 'fail' && isAdvisory(r.name) ? 'skip' : state, startedAt: r.started_at };
+    const url = r.html_url ?? r.details_url;
+    return { name: r.name, state: state === 'fail' && isAdvisory(r.name) ? 'skip' : state, startedAt: r.started_at, ...(url ? { url: String(url) } : {}) };
   });
 }
 
-/** Legacy commit statuses to checks. */
+/** Legacy commit statuses to checks. @req FR:reactor/github-connection/read.ci.link */
 export function statusesOf(list: Node[]): PrCheck[] {
-  return list.map((s) => ({ name: s.context, state: s.state === 'success' ? 'pass' : s.state === 'pending' ? 'pending' : isAdvisory(s.context) ? 'skip' : 'fail' }));
+  return list.map((s) => ({ name: s.context, state: s.state === 'success' ? 'pass' : s.state === 'pending' ? 'pending' : isAdvisory(s.context) ? 'skip' : 'fail', ...(s.target_url ? { url: String(s.target_url) } : {}) }));
 }
 
 /**

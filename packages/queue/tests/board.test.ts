@@ -300,6 +300,35 @@ describe('order and rows', () => {
     expect(buildQueue([other({ requested: ['owner'] })], ctx(), none).rows[0]?.detail?.author).toBe('dev');
     expect(buildQueue([pr()], ctx(), none).rows[0]?.detail?.author).toBeUndefined();
   });
+  // @req FR:reactor/queue/rows.fields.size
+  it('carries the added lines, the deleted lines, and the count of changed files', () => {
+    const files = [{ path: '.xe/a.md', additions: 3, deletions: 1 }, { path: 'src/a.ts', additions: 10, deletions: 0 }];
+    expect(buildQueue([pr({ files })], ctx(), none).rows[0]?.detail).toMatchObject({ added: 13, deleted: 1, files: 2 });
+  });
+  /**
+   * @req FR:reactor/queue/rows.blockers
+   */
+  it('carries the blockers the current data shows: failing checks by name and link, open threads, a conflict, change requests, and a missing review', () => {
+    const d = buildQueue([other({
+      requested: ['owner'], mergeable: 'CONFLICTING', reviewDecision: 'REVIEW_REQUIRED',
+      checks: [{ name: 'Test', state: 'fail', url: 'https://github.com/o/r/runs/1' }, { name: 'Lint', state: 'pass' }, { name: 'Deploy', state: 'action' }],
+      threads: [{ resolved: false, lastAuthor: 'sam', lastBody: 'Please rename this variable to something clearer for readers.', url: 'https://github.com/o/r/pull/1#t1' }, { resolved: false, lastAuthor: 'kim', lastBody: 'x' }, { resolved: true, lastAuthor: 'z', lastBody: 'done' }],
+      reviews: [{ author: 'lee', state: 'CHANGES_REQUESTED' }, { author: 'ann', state: 'APPROVED' }],
+    })], ctx(), none).rows[0]?.detail?.blockers;
+    expect(d).toEqual({
+      checks: [{ name: 'Test', state: 'fail', url: 'https://github.com/o/r/runs/1' }, { name: 'Deploy', state: 'action' }],
+      threads: { count: 2, author: 'sam', snippet: 'Please rename this variable to something clearer for…', url: 'https://github.com/o/r/pull/1#t1' },
+      conflict: true, changes: ['lee'], review: true,
+    });
+    expect(buildQueue([other({ requested: ['owner'] })], ctx(), none).rows[0]?.detail?.blockers).toBeUndefined();
+  });
+  // @req FR:reactor/queue/rows.blockers.label
+  it('marks a Needs attention label that the current data does not back', () => {
+    const stale = buildQueue([pr({ labels: ['Needs: Attention'] })], ctx(), none).rows[0]?.detail?.blockers;
+    expect(stale).toEqual({ stale: true });
+    const real = buildQueue([pr({ labels: ['Needs: Attention'], checks: [{ name: 'Test', state: 'fail' }] })], ctx(), none).rows[0]?.detail?.blockers;
+    expect(real).toEqual({ checks: [{ name: 'Test', state: 'fail' }] });
+  });
   // @req FR:reactor/queue/rows.fields.age
   it('carries update and WIP label times', () => expect(buildQueue([pr({ wipAt: '2026-11-11T00:00:00Z' })], ctx(), none).rows[0]?.detail).toMatchObject({ updatedAt: '2026-11-11T11:00:00Z', wipAt: '2026-11-11T00:00:00Z' }));
   // @req FR:reactor/queue/rows.milestone

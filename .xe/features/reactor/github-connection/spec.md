@@ -69,6 +69,8 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - Lists: reviews, comments, review threads, and changed files
   - **FR:read.window.search** (P1): Reader MUST fail with a message when one search matches more PRs than GitHub returns
 - **FR:read.ci** (P2): Reader MUST fetch CI results apart from the PR search
+  - **FR:read.ci.link** (P2): Reader MUST keep the link of each check run and commit status
+- **FR:read.review** (P2): Reader MUST read the review decision of each PR, so a missing required review shows
 - **FR:read.retry** (P2): Reader MUST retry a read that GitHub answers with status 502, 503, or 504, up to twice
 - **FR:read.light** (P1): Reader MUST read every PR through REST in a light first pass
   - **FR:read.light.detail** (P1): Reader MUST fetch threads, comments, files, and CI only for the PRs the caller keeps

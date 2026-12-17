@@ -1,7 +1,7 @@
 /**
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
-import { GROUP_ORDER, isNeedsMe, type Action, type FlagKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowDetail, type RowType, type SavedActions } from './schema';
+import { GROUP_ORDER, isNeedsMe, type Action, type FlagKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
@@ -198,6 +198,30 @@ const fitWhy = (r: PrReport | undefined): string => (forcedGroup(r?.group) === '
 
 const xeLinesOf = (pr: QueueFacts): number | undefined => (pr.files ? pr.files.filter((f) => f.path.startsWith('.xe/')).reduce((n, f) => n + f.additions + f.deletions, 0) : undefined);
 const linesOf = (pr: QueueFacts): number | undefined => (pr.files ? pr.files.reduce((n, f) => n + f.additions + f.deletions, 0) : undefined);
+const sizeOf = (pr: QueueFacts) => (pr.files ? { added: pr.files.reduce((n, f) => n + f.additions, 0), deleted: pr.files.reduce((n, f) => n + f.deletions, 0), files: pr.files.length } : {});
+const attention = (pr: QueueFacts) => pr.labels.some((l) => /needs:?\s*attention/i.test(l));
+/**
+ * Blockers from the current PR data, read again with each row, so they follow the PR's update time.
+ * @req FR:reactor/queue/rows.blockers
+ * @req FR:reactor/queue/rows.blockers.label
+ */
+export function blockersOf(pr: QueueFacts, user: string): RowBlockers | undefined {
+  const checks = pr.checks.filter((c) => c.state === 'fail' || c.state === 'action').map((c) => ({ name: c.name, state: c.state, ...(c.url ? { url: c.url } : {}) }));
+  const open = (pr.threads ?? []).filter((t) => !t.resolved);
+  const first = open[0];
+  const latest = new Map<string, string>();
+  for (const v of pr.reviews) if (v.state !== 'COMMENTED') latest.set(v.author.toLowerCase(), v.state);
+  const changes = [...new Set(pr.reviews.filter((v) => latest.get(v.author.toLowerCase()) === 'CHANGES_REQUESTED' && !same(v.author, user)).map((v) => v.author))];
+  const b: RowBlockers = {
+    ...(checks.length ? { checks } : {}),
+    ...(first ? { threads: { count: open.length, ...(first.lastAuthor ? { author: first.lastAuthor } : {}), ...(first.lastBody ? { snippet: words(first.lastBody.replace(/\s+/g, ' '), 8) } : {}), ...(first.url ? { url: first.url } : {}) } } : {}),
+    ...(pr.mergeable === 'CONFLICTING' ? { conflict: true } : {}),
+    ...(changes.length ? { changes } : {}),
+    ...(pr.reviewDecision === 'REVIEW_REQUIRED' ? { review: true } : {}),
+  };
+  if (Object.keys(b).length) return b;
+  return attention(pr) ? { stale: true } : undefined;
+}
 const cut = (t: string | undefined, n: number) => (t ? words(t, n) : undefined);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const two = (n: number) => String(n).padStart(2, '0');
@@ -271,7 +295,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
     ...parseTitle(pr.title),
     ...some({
       draft: pr.draft && same(pr.author, ctx.user) ? true : undefined, needsMe: isNeedsMe(group) ? true : undefined, tag: tag ? firstWords(tag, 3) : undefined,
-      author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), updatedAt: pr.updatedAt, wipAt: pr.wipAt,
+      author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), ...sizeOf(pr), blockers: blockersOf(pr, ctx.user), updatedAt: pr.updatedAt, wipAt: pr.wipAt,
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
       milestone: pr.milestone,
       verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : same(pr.author, ctx.user) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,

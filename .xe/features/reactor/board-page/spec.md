@@ -180,6 +180,9 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
   - **FR:details.author** (P2): Page MUST show the author of a PR the owner did not write as its own field `Author`, with the login alone
   - **FR:details.state** (P2): Page MUST show the state of a draft PR as its own field `State`, worded `Draft`
   - **FR:details.where** (P2): Page MUST label `Status` only the lines that say where the PR stands: the report items, and the age of the WIP label in the two Autopilot sweep groups
+  - **FR:details.blockers** (P1): Details MUST show a `Blockers` field that lists each blocker of `FR:reactor/queue/rows.blockers`, with each failing check as a nested link that shows its name and state
+    - **FR:details.blockers.stale** (P1): Details MUST say `Needs attention label may be outdated: no failing checks or open threads.` for a PR that `FR:reactor/queue/rows.blockers.label` marks
+  - **FR:details.size** (P2): Details MUST show the size as labeled numbers, never one bare `Size` field: `Lines` as `+{added} −{deleted}`, `Files changed` as a count, and `.xe lines` in the Autopilot groups with a tooltip that says what it counts
   - **FR:details.attrs** (P2): Page MUST show each attribute the queue carries as its own field, in sentence case, in the grid of `FR:details.grid`, and MUST NOT show a field with no value
   - **FR:details.format** (P2): Page MUST put each of these on its own line in a field text:
     - Each option of `(a) (b) (c)`

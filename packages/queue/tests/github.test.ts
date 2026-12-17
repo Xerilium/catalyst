@@ -96,6 +96,17 @@ describe('facts', () => {
     expect(checksOf([run('copilot-pull-request-reviewer', 'cancelled'), run('old', 'stale'), run('Lint (advisory)', 'failure'), run('Test', 'failure'), run('Verify', 'success')]).map((c) => c.state)).toEqual(['skip', 'skip', 'skip', 'fail', 'pass']);
     expect(statusesOf([{ context: 'lint (advisory)', state: 'failure' }, { context: 'ci', state: 'failure' }]).map((c) => c.state)).toEqual(['skip', 'fail']);
   });
+  /**
+   * @req FR:reactor/github-connection/read.ci.link
+   * @req FR:reactor/github-connection/read.review
+   */
+  it('keeps the link of each run and status, and the review decision', () => {
+    expect(checksOf([{ name: 'Test', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/o/r/runs/1', details_url: 'https://ci/x' }])[0]).toMatchObject({ name: 'Test', state: 'fail', url: 'https://github.com/o/r/runs/1' });
+    expect(checksOf([{ name: 'Ext', status: 'completed', conclusion: 'failure', details_url: 'https://ci/x' }])[0]!.url).toBe('https://ci/x');
+    expect(statusesOf([{ context: 'ci', state: 'failure', target_url: 'https://ci/y' }])[0]).toMatchObject({ name: 'ci', url: 'https://ci/y' });
+    expect(factsOf(node(9, { reviewDecision: 'REVIEW_REQUIRED' })).reviewDecision).toBe('REVIEW_REQUIRED');
+    expect(factsOf(node(9)).reviewDecision).toBeUndefined();
+  });
   it('maps check runs', () => {
     expect(checksOf([
       { name: 'a', status: 'completed', conclusion: 'success' }, { name: 'b', status: 'in_progress', conclusion: null },

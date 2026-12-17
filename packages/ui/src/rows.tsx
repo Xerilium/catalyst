@@ -57,7 +57,7 @@ function statusLines(d: RowDetail | undefined, group: GroupId, now: number): str
  * @req FR:reactor/board-page/details.toggle.none
  */
 export function hasDetails(d: RowDetail | undefined, group: GroupId, saved?: SavedFor): boolean {
-  return !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || !!d?.author || !!d?.draft || statusLines(d, group, 0).length > 0;
+  return !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || !!d?.author || !!d?.draft || !!d?.blockers || d?.files !== undefined || statusLines(d, group, 0).length > 0;
 }
 
 const age = (now: number, iso?: string) => (iso ? sinceText(now - Date.parse(iso)) : '');
@@ -116,7 +116,28 @@ function Text({ value }: { value: string }) {
   return <>{fieldLines(value).map((l, i) => <div key={i} className="rx-ln" data-rec={l.rec || undefined}>{codeParts(l.text).map((p, j) => (p.code ? <code key={j}>{p.text}</code> : p.text))}</div>)}</>;
 }
 
-const Kv = ({ label, children }: { label: string; children: ReactNode }) => <div className="rx-kv"><span className="rx-k">{label}</span><div className="rx-v">{children}</div></div>;
+const Kv = ({ label, tip, children }: { label: string; tip?: string; children: ReactNode }) => <div className="rx-kv"><span className="rx-k" title={tip}>{label}</span><div className="rx-v">{children}</div></div>;
+const AUTOPILOT_GROUPS: GroupId[] = ['autopilot-approved', 'autopilot', 'autopilot-attention', 'autopilot-draft'];
+
+/**
+ * The blockers the current PR data shows, each failing check as a link to its run.
+ * @req FR:reactor/board-page/details.blockers
+ * @req FR:reactor/board-page/details.blockers.stale
+ */
+function Blockers({ b, open }: { b: NonNullable<RowDetail['blockers']>; open: Open }) {
+  if (b.stale) return <>{S.dStale}</>;
+  const th = b.threads;
+  const thText = th && `${th.count === 1 ? S.dThread : t('dThreads', { count: th.count })}${th.author ? t('dThreadBy', { author: th.author }) : ''}${th.snippet ? `: ${th.snippet}` : ''}`;
+  return (
+    <ul>
+      {b.checks?.map((c, i) => <li key={i}>{c.url ? <Link href={c.url} {...outside(c.url, open)}>{c.name}</Link> : c.name}: {c.state === 'action' ? S.dCheckAction : S.dCheckFail}</li>)}
+      {th && <li>{th.url ? <Link href={th.url} {...outside(th.url, open)}>{thText}</Link> : thText}</li>}
+      {b.conflict && <li>{S.dConflict}</li>}
+      {!!b.changes?.length && <li>{t('dChanges', { who: b.changes.join(', ') })}</li>}
+      {b.review && <li>{S.dReviewMissing}</li>}
+    </ul>
+  );
+}
 
 /**
  * The text behind a row: sub-rows of label and value, nested under the row, in the order of the spec.
@@ -129,10 +150,11 @@ const Kv = ({ label, children }: { label: string; children: ReactNode }) => <div
  * @req FR:reactor/board-page/details.state
  * @req FR:reactor/board-page/details.where
  * @req FR:reactor/board-page/details.attrs
+ * @req FR:reactor/board-page/details.size
  * @req FR:reactor/board-page/details.grid.rule
  * @req FR:reactor/board-page/details.indent
  */
-function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; now: number; saved: SavedFor }) {
+function Details({ row, group, now, saved, open }: { row: QueueRow; group: GroupId; now: number; saved: SavedFor; open: Open }) {
   const d = row.detail ?? { subject: row.title };
   const action = saved.action ?? (d.pending && d.pending.kind !== 'comment' ? { kind: d.pending.kind as ActionKind, at: d.pending.at } : undefined);
   const why = group === 'review' ? d.blocker ?? d.why : d.why ?? d.blocker;
@@ -148,11 +170,14 @@ function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; no
       {proposal && <Kv label={S.dProposal}><Text value={proposal} /></Kv>}
       {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} /></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
+      {d.blockers && <Kv label={S.dBlockers}><Blockers b={d.blockers} open={open} /></Kv>}
       {d.author && <Kv label={S.dAuthor}>{d.author}</Kv>}
       {d.draft && <Kv label={S.dState}>{S.dStateDraft}</Kv>}
       {status.length > 0 && <Kv label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
       {d.milestone && <Kv label={S.dMilestone}>{d.milestone.name}{d.milestone.dueOn ? ` · ${t('dDue', { date: d.milestone.dueOn.slice(0, 10) })}` : ''}</Kv>}
-      {(d.lines !== undefined || d.xeLines !== undefined) && <Kv label={S.dSize}>{[d.lines !== undefined && t('ln', { n: d.lines }), d.xeLines !== undefined && t('xe', { n: d.xeLines })].filter(Boolean).join(' · ')}</Kv>}
+      {d.added !== undefined && d.deleted !== undefined && <Kv label={S.dLines}>{t('dLinesText', { added: d.added, deleted: d.deleted })}</Kv>}
+      {d.files !== undefined && <Kv label={S.dFiles}>{d.files}</Kv>}
+      {AUTOPILOT_GROUPS.includes(group) && d.xeLines !== undefined && <Kv label={S.dXe} tip={S.dXeTip}>{d.xeLines}</Kv>}
       {d.updatedAt && <Kv label={S.dUpdated}>{t('dAgo', { age: age(now, d.updatedAt) })}</Kv>}
     </div></div>
   );
@@ -339,7 +364,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
         <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} />}</span>
       </div>
       {comment && <CommentArea {...comment} autoFocus={comment.focus} />}
-      {more && expanded && <Details row={row} group={group} now={now} saved={saved} />}
+      {more && expanded && <Details row={row} group={group} now={now} saved={saved} open={open} />}
     </li>
   );
 }
