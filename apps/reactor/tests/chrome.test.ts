@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { nameBundle } from '../electron/devname';
+import { devBundle, DEV_APP, DEV_EXE, nameBundle } from '../electron/devname';
 import { aboutOptions, COMMANDS, HELP_LINKS, menuTemplate, overlayColors, parseCommand, windowOptions, type MenuItem } from '../electron/chrome';
 
 const labels = (items: MenuItem[]) => items.map((i) => i.label ?? i.role ?? i.type);
@@ -152,6 +152,11 @@ describe('commands and about', () => {
     const year = new Date().getFullYear();
     expect(aboutOptions('1.2.3')).toMatchObject({ applicationName: 'Reactor', applicationVersion: '1.2.3', credits: 'Catalyst\nDevelopment in perpetual motion.', copyright: `© ${year} Xerilium LLC` });
   });
+  /** @req FR:reactor/app/host.icon */
+  it('gives the About panel the Reactor icon', () => {
+    expect(aboutOptions('1.2.3', '/app/icon.png')).toMatchObject({ iconPath: '/app/icon.png' });
+    expect(aboutOptions('1.2.3')).not.toHaveProperty('iconPath');
+  });
 });
 
 describe('dev bundle name', () => {
@@ -178,5 +183,24 @@ describe('full screen bridge', () => {
     expect(read('main.ts')).toMatch(/ipcMain\.handle\('reactor:fullscreen'/);
     expect(read('preload.ts')).toMatch(/fullscreen: \(\): Promise<boolean> => ipcRenderer\.invoke\('reactor:fullscreen'\)/);
     expect(read('preload.ts')).toMatch(/onFullscreen:/);
+  });
+});
+
+describe('dev bundle copy', () => {
+  const plist = '<dict><key>CFBundleExecutable</key><string>Electron</string><key>CFBundleIconFile</key><string>electron.icns</string><key>CFBundleIdentifier</key><string>com.github.Electron</string><key>CFBundleName</key><string>Electron</string></dict>';
+  /** @req FR:reactor/app/host.name.dev.bundle */
+  it('names the copy, its program, and its icon Reactor', () => {
+    const out = devBundle(plist);
+    expect(out).toContain('<key>CFBundleName</key><string>Reactor</string>');
+    expect(out).toContain('<key>CFBundleDisplayName</key><string>Reactor</string>');
+    expect(out).toContain(`<key>CFBundleExecutable</key><string>${DEV_EXE}</string>`);
+    expect(out).toContain('<key>CFBundleIconFile</key><string>reactor.icns</string>');
+    expect(out).toContain('<key>CFBundleIdentifier</key><string>com.xerilium.catalyst.reactor.dev</string>');
+    expect(devBundle(out)).toBe(out);
+  });
+  /** @req FR:reactor/app/host.name.dev.bundle */
+  it('keeps the copy under the cache, not in the installed Electron', () => {
+    expect(DEV_APP).toMatch(/^node_modules\/\.cache\/.+\/Reactor\.app$/);
+    expect(DEV_EXE).toBe('Reactor');
   });
 });

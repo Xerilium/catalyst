@@ -23,6 +23,14 @@ describe('installers', () => {
     expect(c.productName).toBe('Reactor');
   });
 
+  // @req FR:reactor/app/host.icon
+  it('ships the Reactor icon on every platform', () => {
+    const c = builderConfig({});
+    expect(c.mac?.icon).toBe('build/icon.icns');
+    expect(c.win?.icon).toBe('build/icon.png');
+    expect(c.linux?.icon).toBe('build/icon.png');
+  });
+
   // @req FR:reactor/app/install.start
   it('registers a launcher entry on each platform', () => {
     const c = builderConfig({});

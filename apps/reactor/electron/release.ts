@@ -38,6 +38,7 @@ export function assertSigning(platform: Platform, env: NodeJS.ProcessEnv): void 
  * The app is bundled by esbuild, so no node_modules ship with it.
  * @req FR:reactor/app/install.@installer
  * @req FR:reactor/app/install.standalone
+ * @req FR:reactor/app/host.icon
  */
 export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
   const signMac = isRelease(env);
@@ -55,16 +56,17 @@ export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
     // @req FR:reactor/app/install.@installer.mac
     mac: {
       target: ['dmg', 'zip'],
+      icon: 'build/icon.icns',
       category: 'public.app-category.developer-tools',
       ...(signMac
         ? { hardenedRuntime: true, gatekeeperAssess: false, entitlements: 'build/entitlements.mac.plist', entitlementsInherit: 'build/entitlements.mac.plist', notarize: true }
         : { identity: null, notarize: false }),
     },
     // @req FR:reactor/app/install.@installer.windows
-    win: { target: ['nsis'], ...(isRelease(env) ? {} : { signAndEditExecutable: false }) },
+    win: { target: ['nsis'], icon: 'build/icon.png', ...(isRelease(env) ? {} : { signAndEditExecutable: false }) },
     // @req FR:reactor/app/install.start
     nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, createStartMenuShortcut: true, createDesktopShortcut: 'always' },
     // @req FR:reactor/app/install.@installer.linux
-    linux: { target: ['AppImage', 'deb'], category: 'Development', desktop: { entry: { Name: 'Reactor', Comment: 'Catalyst pull request queue', Categories: 'Development;' } } },
+    linux: { target: ['AppImage', 'deb'], icon: 'build/icon.png', category: 'Development', desktop: { entry: { Name: 'Reactor', Comment: 'Catalyst pull request queue', Categories: 'Development;' } } },
   };
 }

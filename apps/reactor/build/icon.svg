@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#221d33"/><stop offset="1" stop-color="#0f0c18"/></linearGradient>
+    <linearGradient id="mg" x1="5.5" y1="0" x2="114.5" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1faeb8"/><stop offset="1" stop-color="#7e5dba"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g transform="translate(512 512) scale(5.6) translate(-60 -50)" fill="none" stroke="url(#mg)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M42 10 H30 Q20 10 20 20 V37 L9 50 L20 63 V80 Q20 90 30 90 H42" stroke-width="6.5"/>
+    <path d="M42 10 H30 Q20 10 20 20 V37 L9 50 L20 63 V80 Q20 90 30 90 H42" stroke-width="6.5" transform="translate(120 0) scale(-1 1)"/>
+    <g stroke="none" fill="#00a2ad"><circle cx="9" cy="50" r="3.2"/><circle cx="111" cy="50" r="3.2"/></g>
+    <g stroke-width="3">
+      <ellipse cx="60" cy="50" rx="25" ry="9.5"/>
+      <ellipse cx="60" cy="50" rx="25" ry="9.5" transform="rotate(60 60 50)"/>
+      <ellipse cx="60" cy="50" rx="25" ry="9.5" transform="rotate(120 60 50)"/>
+    </g>
+    <circle cx="60" cy="50" r="5.5" fill="url(#mg)" stroke="none"/>
+  </g>
+</svg>

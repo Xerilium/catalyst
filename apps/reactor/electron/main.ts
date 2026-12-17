@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, screen, session, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { startHost } from '../src/host/serve';
 import { hostActions, hostStore } from '../src/host/queue';
@@ -31,6 +31,9 @@ import { fixPath } from '../src/host/path';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
 app.setName('Reactor');
+
+/** The Reactor icon, copied next to the main bundle at build. @req FR:reactor/app/host.icon */
+const ICON = join(__dirname, 'icon.png');
 
 /** Origin of the one window; the bridge answers only to pages from it. */
 let trusted = '';
@@ -142,10 +145,12 @@ async function open() {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
   // Only the board page may write the clipboard (Copy link); every other check fails.
   session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => permission === 'clipboard-sanitized-write' && trustedSender(requestingOrigin, origin));
-  app.setAboutPanelOptions(aboutOptions(CATALYST_VERSION));
+  app.setAboutPanelOptions(aboutOptions(CATALYST_VERSION, ICON));
+  // A plain `electron .` run shows the Electron icon in the Dock; show the Reactor icon. @req FR:reactor/app/host.icon
+  if (!app.isPackaged) app.dock?.setIcon(nativeImage.createFromPath(ICON));
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ platform: process.platform, packaged: app.isPackaged, run: runCommand }) as Electron.MenuItemConstructorOptions[]));
   const saved = placeWindow(readState(), screen.getAllDisplays().map((d) => d.workArea));
-  const win = new BrowserWindow({ ...windowOptions(process.platform, nativeTheme.shouldUseDarkColors), width: saved.width, height: saved.height, ...(saved.x !== undefined && saved.y !== undefined ? { x: saved.x, y: saved.y } : {}), webPreferences: windowPrefs(preload()) });
+  const win = new BrowserWindow({ ...windowOptions(process.platform, nativeTheme.shouldUseDarkColors), ...(process.platform === 'darwin' ? {} : { icon: ICON }), width: saved.width, height: saved.height, ...(saved.x !== undefined && saved.y !== undefined ? { x: saved.x, y: saved.y } : {}), webPreferences: windowPrefs(preload()) });
   if (saved.maximized) win.maximize();
   keepState(win);
   board = win;

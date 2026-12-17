@@ -57,10 +57,11 @@ export function titleBar(platform: NodeJS.Platform, dark: boolean): BrowserWindo
 export const windowOptions = (platform: NodeJS.Platform, dark: boolean): BrowserWindowConstructorOptions => ({ ...DEFAULT_SIZE, minWidth: MIN_SIZE.width, minHeight: MIN_SIZE.height, title: 'Reactor', ...titleBar(platform, dark) });
 
 /**
- * The native About panel.
+ * The native About panel. macOS reads the icon from the bundle; Windows and Linux read `iconPath`.
  * @req FR:reactor/app/native.about.content
+ * @req FR:reactor/app/host.icon
  */
-export const aboutOptions = (version: string) => ({ applicationName: 'Reactor', applicationVersion: version, version, credits: 'Catalyst\nDevelopment in perpetual motion.', copyright: `© ${new Date().getFullYear()} Xerilium LLC` });
+export const aboutOptions = (version: string, iconPath?: string) => ({ applicationName: 'Reactor', applicationVersion: version, version, credits: 'Catalyst\nDevelopment in perpetual motion.', copyright: `© ${new Date().getFullYear()} Xerilium LLC`, ...(iconPath ? { iconPath } : {}) });
 
 /**
  * One menu template for every platform.

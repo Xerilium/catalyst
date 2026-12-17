@@ -84,7 +84,9 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.navigate.popup** (P1): Window MUST deny every new window
 - ~~**FR:host.fonts**~~: [deprecated: FR:native.font]
 - **FR:host.name** (P2): Shell MUST name the app `Reactor` in the window title, the menu, the installer, and the launcher
-  - **FR:host.name.dev** (P2): Shell MUST name the app `Reactor` before it builds the menu, and the dev launcher MUST set the macOS bundle name, so the menu title reads `Reactor` and not `Electron`
+  - **FR:host.name.dev** (P2): Shell MUST name the app `Reactor` before it builds the menu, so the menu and About panel read `Reactor` and not `Electron`
+  - **FR:host.name.dev.bundle** (P2): The macOS dev launcher MUST run a copy of the Electron bundle named `Reactor`, with the Reactor icon, kept under `node_modules/.cache`, so the menu bar, the Dock, Activity Monitor, and `ps` read `Reactor`; it MUST NOT change the installed Electron
+- **FR:host.icon** (P2): Shell MUST show the Reactor icon, and never the Electron icon, in the Dock or task bar, the window, the About panel, and the installer
 - **FR:host.csp** (P2): Host MUST serve the page with a content policy
   - **FR:host.csp.own** (P2): Policy MUST allow the host's own files
   - **FR:host.csp.fonts** (P2): Policy MUST allow `data:` fonts
@@ -157,7 +159,7 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
 - **FR:native.keys** (P1): Page MUST show `Cmd` on macOS and `Ctrl` on every other platform wherever it writes a shortcut
 - **FR:native.font** (P2): Shell MUST set all text in the platform system font through the Genesis family values
 - **FR:native.about** (P2): Shell MUST show the native About panel from the `About Reactor` item
-  - **FR:native.about.content** (P2): Panel MUST show `Reactor`, the Catalyst version, `Catalyst`, the line `Development in perpetual motion.`, and `© {year} Xerilium LLC`
+  - **FR:native.about.content** (P2): Panel MUST show the Reactor icon, `Reactor`, the Catalyst version, `Catalyst`, the line `Development in perpetual motion.`, and `© {year} Xerilium LLC`
 - **FR:native.menu.windows** (P3): Shell MUST show the menu bar on Windows when the owner presses `Alt`
   - **FR:native.menu.windows.button** (P3): Page MUST offer a Menu button in the top bar on Windows, which opens the same menu under the button
 - **FR:native.theme** (P2): Window MUST follow the system light or dark appearance when `ui.theme` is `auto`
