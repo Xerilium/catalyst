@@ -321,7 +321,8 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
     > - @req AC:auq-standard
     - **FR:sweep.autonomy.ask.unattended** (P1): Command MUST leave escalations in the report only when no one can answer
   - **FR:sweep.autonomy.no-approve** (P1): Command MUST NOT approve a PR
-  - **FR:sweep.autonomy.no-merge** (P1): Command MUST NOT merge a PR
+  - ~~**FR:sweep.autonomy.no-merge**~~: [deprecated: FR:sweep.autonomy.merge-final-only] Command MUST NOT merge a PR
+  - **FR:sweep.autonomy.merge-final-only** (P1): Command MUST NOT merge a PR by any command but the final reconcile
 - **FR:sweep.safety** (P1): Command MUST isolate each PR in its own fresh worktree
   - **FR:sweep.safety.no-recycle** (P1): Command MUST NOT reuse a worktree or folder from an earlier pass
     - **FR:sweep.safety.no-recycle.exists** (P1): Command MUST pick a new unused path and continue the pass in the new worktree when the intended worktree path already exists
@@ -340,9 +341,12 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   > - @req FR:reconcile
   - **FR:sweep.lifecycle.before** (P1): Command MUST reconcile each PR the survey finds before reading its state
   - **FR:sweep.lifecycle.after** (P1): Command MUST reconcile each PR after its last change to that PR and before the report
-  - **FR:sweep.lifecycle.skip-merge** (P1): Command MUST reconcile with `catalyst pr --skip-merge`
-    - **FR:sweep.lifecycle.skip-merge.warn** (P1): Command MUST say in its playbook that plain `catalyst pr` merges Autopilot PRs
+  - ~~**FR:sweep.lifecycle.skip-merge**~~: [deprecated: FR:sweep.lifecycle.before.skip-merge] Command MUST reconcile with `catalyst pr --skip-merge`
+    - ~~**FR:sweep.lifecycle.skip-merge.warn**~~: [deprecated: FR:sweep.lifecycle.before.skip-merge.warn] Command MUST say in its playbook that plain `catalyst pr` merges Autopilot PRs
+  - **FR:sweep.lifecycle.before.skip-merge** (P1): Command MUST reconcile with `catalyst pr --skip-merge` before it reads a PR's state
+    - **FR:sweep.lifecycle.before.skip-merge.warn** (P1): Command MUST say in its playbook that plain `catalyst pr` merges Autopilot PRs
     > - @req FR:reconcile.skip-merge
+  - **FR:sweep.lifecycle.after.merge** (P1): Command MUST run plain `catalyst pr`, without `--skip-merge`, as the final reconcile before the report, so an Autopilot PR that meets every gate merges
   - **FR:sweep.lifecycle.hold** (P1): Command MUST fix the blocker `catalyst pr` reports on an Autopilot PR it authored
     > - @req FR:autopilot.gates.policy
     - **FR:sweep.lifecycle.hold.again** (P1): Command MUST run `catalyst pr` again after the fix

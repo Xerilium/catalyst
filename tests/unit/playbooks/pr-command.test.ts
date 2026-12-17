@@ -1643,9 +1643,9 @@ describe("pr command: finops-hubs parity", () => {
     // @req FR:pull-request-workflow/review.skip-merge
     // @req FR:pull-request-workflow/update.skip-merge
     // @req FR:pull-request-workflow/loop.skip-merge
-    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge
-    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge.warn
-    it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md", "sweep-pull-requests.md"])(
+    // @req FR:pull-request-workflow/sweep.lifecycle.before.skip-merge
+    // @req FR:pull-request-workflow/sweep.lifecycle.before.skip-merge.warn
+    it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md"])(
       "%s never runs catalyst pr without --skip-merge",
       (name) => {
         const calls = pb(name).match(/npx catalyst pr[^\n`]*/g) ?? [];
@@ -1655,6 +1655,16 @@ describe("pr command: finops-hubs parity", () => {
         expect(pb(name)).toMatch(/merges Autopilot PRs/);
       },
     );
+
+    // @req FR:pull-request-workflow/sweep.lifecycle.before.skip-merge
+    // @req FR:pull-request-workflow/sweep.lifecycle.before.skip-merge.warn
+    // @req FR:pull-request-workflow/sweep.lifecycle.after.merge
+    it("sweep reconciles with --skip-merge before work and with plain catalyst pr at the end", () => {
+      const text = pb("sweep-pull-requests.md");
+      expect(text).toMatch(/Per candidate, first run `npx catalyst pr \{pr-number\} --skip-merge`/);
+      expect(text).toMatch(/merges Autopilot PRs/);
+      expect(text).toMatch(/as the final reconcile, with no `--skip-merge`/);
+    });
   });
 
   describe("merge", () => {

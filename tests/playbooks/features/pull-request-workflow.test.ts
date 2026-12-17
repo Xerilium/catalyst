@@ -1920,10 +1920,10 @@ describe("Pull Request Workflow", () => {
       "works Autopilot and Blocked PRs like any other",
       sm(/Work every PR the same way, Autopilot or Blocked or not/),
     );
-    /** @req FR:pull-request-workflow/sweep.autonomy.no-merge */
+    /** @req FR:pull-request-workflow/sweep.autonomy.merge-final-only */
     it(
-      "never merges a PR",
-      sm(/Never approve or merge a PR\. Plain `npx catalyst pr` merges Autopilot PRs, so always pass `--skip-merge`/),
+      "merges a PR only through the final reconcile",
+      sm(/Never merge a PR by any command but the final reconcile's plain `npx catalyst pr`/),
     );
     it("has no Autopilot or health phase", async () => {
       const text = await readFile(sp, "utf-8");
@@ -1972,12 +1972,13 @@ describe("Pull Request Workflow", () => {
       has("sweep-pull-requests.md", /Per candidate, first run `npx catalyst pr \{pr-number\} --skip-merge` to reconcile it[\s\S]*Then fetch once/),
     );
     /** @req FR:pull-request-workflow/sweep.lifecycle.after */
+    /** @req FR:pull-request-workflow/sweep.lifecycle.after.merge */
     /** @req FR:pull-request-workflow/sweep.lifecycle */
     it(
-      "sweep reconciles every PR it touched",
+      "sweep ends with a plain catalyst pr, so an Autopilot PR that meets every gate merges",
       has(
         "sweep-pull-requests.md",
-        /After a PR's last change \(push, reply, or review\), and for every other PR in scope: remove this run.s WIP label first, then run `npx catalyst pr \{pr-number\} --skip-merge` to reconcile labels\/assignees before the report/,
+        /remove this run.s WIP label first, then run plain `npx catalyst pr \{pr-number\}` as the final reconcile, with no `--skip-merge`/,
       ),
     );
     /** @req FR:pull-request-workflow/sweep.lifecycle.hold.behind */
