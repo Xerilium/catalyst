@@ -355,10 +355,18 @@ describe("validated artifact", () => {
   /** @req FR:e2e-gate/gate.needs-based */
   it("plans without the gh CLI installed", () => {
     // CI runners may have no gh on PATH: spawnSync then returns a null stdout.
-    const noGh = (process.env.PATH ?? "")
-      .split(path.delimiter)
-      .filter((d) => !fs.existsSync(path.join(d, "gh")))
-      .join(path.delimiter);
+    // Link every other executable into a private bin dir. Filtering whole PATH
+    // directories breaks when gh shares one (e.g. /usr/bin) with sed and uname.
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "no-gh-bin-"));
+    for (const dir of (process.env.PATH ?? "").split(path.delimiter).filter(Boolean)) {
+      let names: string[] = [];
+      try { names = fs.readdirSync(dir); } catch { continue; }
+      for (const name of names) {
+        if (name === "gh" || name === "gh.exe") continue;
+        try { fs.symlinkSync(path.join(dir, name), path.join(bin, name)); } catch { /* first PATH entry wins */ }
+      }
+    }
+    const noGh = bin;
     const out = execFileSync("pnpm", ["exec", "tsx", "scripts/e2e/run.ts", "--plan", "--out", fs.mkdtempSync(path.join(os.tmpdir(), "e2e-plan-"))], {
       cwd: ROOT,
       encoding: "utf8",
@@ -487,6 +495,44 @@ describe("release node setup", () => {
         job: name,
         setupBeforeNode: true,
       });
+    }
+  });
+});
+
+describe("npm provenance runner", () => {
+  const publish = load("publish.yml");
+  const release = load("release.yml");
+  const SELF_HOSTED = /self-hosted/;
+  const runsOnOf = (job: Job): string =>
+    JSON.stringify((job as { "runs-on"?: unknown })["runs-on"] ?? "");
+
+  /**
+   * npm trusted publishing attaches provenance, which sigstore rejects from a
+   * self-hosted runner. A rehearsal skips publish, so this check is how the
+   * mistake is caught before a real release. It reads workflow files only and
+   * never writes to the registry.
+   *
+   * @req FR:devops-release/npm.hosted-runner
+   * @req FR:devops-release/npm.hosted-runner.rehearsal
+   */
+  it("runs every OIDC publish job on a GitHub-hosted runner", () => {
+    const oidcJobs = Object.entries(publish.jobs ?? {}).filter(
+      ([, job]) =>
+        (job as { permissions?: Record<string, string> }).permissions?.["id-token"] === "write" ||
+        (job.steps ?? []).some((step) => /\bnpm publish\b/.test(step.run ?? "")),
+    );
+
+    expect(oidcJobs.length).toBeGreaterThan(0);
+    for (const [, job] of oidcJobs) {
+      expect(runsOnOf(job)).not.toMatch(SELF_HOSTED);
+      expect(runsOnOf(job)).toMatch(/ubuntu-/);
+    }
+  });
+
+  /** @req FR:devops-release/npm.hosted-runner */
+  it("does not run the publish caller job on a self-hosted runner", () => {
+    for (const [, job] of jobsUsing(release, PUBLISH_PATH)) {
+      expect(runsOnOf(job)).not.toMatch(SELF_HOSTED);
     }
   });
 });
