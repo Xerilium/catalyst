@@ -76,3 +76,19 @@ describe('counts of an excluded list', () => {
     expect(Object.fromEntries((l.hiddenPrs ?? []).map((h) => [h.url.split('/').pop(), h.why]))).toEqual({ 7: 'others', 8: 'others', 9: 'excluded' });
   });
 });
+
+describe('old focus entries', () => {
+  /** @req FR:reactor/queue/policy.focus.ignore */
+  it('ignores queue.focus and queue.focus-milestones: same groups, counts, hidden PRs, and Autopilot', () => {
+    const read = (cfg: object) => loadPolicy('p.json', { readFile: () => JSON.stringify(cfg) });
+    const base = { 'queue.owners': 'acme' };
+    const old = read({ ...base, 'queue.focus': 'acme/app,acme/web', 'queue.focus-milestones': 'acme/app=v1' });
+    expect(old).toEqual(read(base));
+    expect(Object.keys(old).some((k) => /focus/i.test(k))).toBe(false);
+    const prs = [pr({ repo: 'acme/app', url: 'https://github.com/acme/app/pull/1', number: 1 }), pr({ repo: 'acme/app', url: 'https://github.com/acme/app/pull/2', number: 2, author: 'dev', requested: ['owner'] }), pr({ repo: 'acme/web', url: 'https://github.com/acme/web/pull/3', number: 3, author: 'dev', draft: true })];
+    const a = buildQueue(prs, { ...ctx(), policy: { ...ctx().policy, ...old } });
+    const b = buildQueue(prs, { ...ctx(), policy: { ...ctx().policy, ...read(base) } });
+    expect(a.rows.map((r) => [r.number, r.group, r.autopilotAvailable])).toEqual(b.rows.map((r) => [r.number, r.group, r.autopilotAvailable]));
+    expect(a.hidden).toEqual(b.hidden);
+  });
+});

@@ -109,13 +109,14 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - It is not paused and not in live test
   - **FR:groups.autopilot.off** (P1): Queue MUST place the owner's PR here also when its repo does not support Autopilot (`FR:groups.autopilot.repo`), and the row MUST carry the reason `Autopilot isn't available in this repo.`
   - **FR:groups.autopilot.draft** (P1): Draft: the PR is a draft
+    - **FR:groups.autopilot.draft.mine** (P1): Queue MUST place every draft PR of the owner here, with or without the Autopilot label and whether or not its repo supports Autopilot, unless a snooze, a queued action, a pause, a decision, or a forced group above places it
   - **FR:groups.autopilot.attention** (P1): Needs attention: the PR has an open thread the owner started, a failing check, or a merge conflict
     - The sweep resolves these once the PR has the Autopilot label
   - **FR:groups.autopilot-approved** (P1): Approved: the PR is approved
   - **FR:groups.autopilot.review** (P1): Pending review: the PR is none of the above
   - **FR:groups.autopilot.sort** (P2): Queue MUST sort the four leaves by changed `.xe/` lines, fewest first, then by changed lines
   - ~~**FR:groups.autopilot-approved.sort**~~: [deprecated: FR:groups.autopilot.sort] Queue MUST sort this group by changed `.xe/` lines, fewest first, then by changed lines
-- **FR:groups.sweep** (P1): Autopilot: Queue MUST place the owner's PR with the Autopilot label in one of two leaves when it is not paused and not in live test
+- **FR:groups.sweep** (P1): Autopilot: Queue MUST place the owner's non-draft PR with the Autopilot label in one of two leaves when it is not paused and not in live test
   - **FR:groups.sweep.active** (P1): Sweep in progress: the PR carries the WIP label, or its report holds an open agent session
   - **FR:groups.sweep.pending** (P1): Pending sweep: any other Autopilot PR, queued for the sweep, which works a few PRs at once
   - **FR:groups.sweep.sort** (P2): Queue MUST sort both leaves by time since update, oldest first
@@ -205,6 +206,9 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - **FR:rows.fields.xe** (P2): Row MUST carry the changed lines under `.xe/`
   - **FR:rows.fields.flags** (P2): Row MUST carry `flags`: each of `live`, `blocker`, `priority`, and `stretch` whose label the PR has, so the page can offer to remove it
   - **FR:rows.fields.age** (P2): Row MUST carry the time of the last update and the age of the WIP label
+  - **FR:rows.fields.size** (P2): Row MUST carry the added lines, the deleted lines, and the count of changed files, as GitHub counts them
+- **FR:rows.blockers** (P1): Row MUST carry the blockers that the current PR data shows, never a label alone: each failing check with its name, state, and link; the count of unresolved review threads with the first author, a snippet, and a link; a merge conflict; the reviewers who asked for changes; and a missing required review
+  - **FR:rows.blockers.label** (P1): Row MUST mark a PR whose Needs attention label the current data does not back, because it has no blocker of `FR:rows.blockers`
 - **FR:rows.type** (P2): Row MUST carry a type read from the title prefix
   - Types: feature, fix, song, album, AI, FR, docs, chore, CI, refactor, spec, perf, test, build, style, revert
   - **FR:rows.type.other** (P2): Row MUST carry the type `other` when the title has no known prefix
@@ -293,6 +297,7 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - **FR:policy.owners.wildcard** (P2): Policy MUST resolve an `queue.owners` entry that has `*` against the known repos and owners, because GitHub search takes no wildcard owner; an entry that matches nothing known reads nothing
 - ~~**FR:policy.focus**~~: [deprecated] Policy MUST take the repos for `FR:mine.focus` from `queue.focus`; Policy now ignores `queue.focus`
 - ~~**FR:policy.focus-milestones**~~: [deprecated] Policy MUST take the milestones for `FR:mine.focus.milestone` from `queue.focus-milestones`; Policy now ignores `queue.focus-milestones`
+- **FR:policy.focus.ignore** (P1): Policy MUST ignore old `queue.focus` and `queue.focus-milestones` entries, so they change no group, count, hidden PR, or Autopilot availability
 - ~~**FR:policy.ignore**~~: [deprecated: FR:policy.ignore.legacy] Policy MUST take the repos for `FR:mine.ignored` from `queue.ignore`
 - **FR:policy.ignore.legacy** (P2): Policy MUST read an old `queue.ignore` entry as an exclusion: a repo entry as in `queue.exclude-repos`, and an `owner/repo#n` entry as in `queue.exclude`; Policy MUST NOT mark a row ignored, and MUST NOT write `queue.ignore`
 - ~~**FR:policy.show-others**~~: [deprecated: FR:mine.waiting.unasked] Policy MUST take from `queue.show-others` whether the Others' PRs group shows; Policy now ignores `queue.show-others`, and the Others' PRs group no longer exists
@@ -326,7 +331,7 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `minutes` (number) — Owner minutes
   - `collection` (string) — Policy collection, else the repo owner
   - `group` (string, optional) — Board group from `FR:groups.first`
-  - `detail` (object, optional) — Report fields, author, type, feature, milestone, lines, times, and marks from `FR:rows.fields` and `FR:overlay.fields`
+  - `detail` (object, optional) — Report fields, author, type, feature, milestone, lines, times, and marks from `FR:rows.fields` and `FR:overlay.fields`, and `blockers` from `FR:rows.blockers`: `checks` (`{ name, state, url? }[]`), `threads` (`{ count, author?, snippet?, url? }`), `conflict`, `changes` (string[]), `review`, and `stale`
 - **FR:$queue-facts** (P1): **`QueueFacts`** — Normalized GitHub state of one open PR.
   - `url`, `repo`, `number`, `title`, `author`, `draft`, `body` — Identity, kind, and description
   - `createdAt`, `updatedAt`, `headAt` (string, `headAt` optional) — ISO 8601 times of creation, last update, and head commit
@@ -334,7 +339,8 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `headOid` (string) — Head commit the reviews are checked against
   - `labels`, `assignees`, `requested` (string[]) — Labels, assignees, and requested reviewers
   - `reviews` (`{ author, state, body?, commitOid? }[]`) — Reviews, each with the commit it covers
-  - `checks` (`{ name, state, startedAt?, required? }[]`) — CI check results, where state is `pass`, `fail`, `pending`, `action`, or `skip`
+  - `checks` (`{ name, state, startedAt?, required?, url? }[]`) — CI check results, where state is `pass`, `fail`, `pending`, `action`, or `skip`, with the link of the run
+  - `reviewDecision` (string, optional) — GitHub review decision, such as `REVIEW_REQUIRED`
   - `threads`, `comments`, `files`, `pendingReview` (optional) — Fetched only for kept PRs
   - `milestone` (`{ name, dueOn?, closed? }`, optional) — The PR's milestone; `closed` is set when GitHub reports it closed
 

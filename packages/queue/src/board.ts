@@ -113,6 +113,7 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_
  * @req FR:reactor/queue/groups.others.never
  * @req FR:reactor/queue/groups.others.mine
  * @req FR:reactor/queue/groups.autopilot.off
+ * @req FR:reactor/queue/groups.autopilot.draft.mine
  * @req FR:reactor/queue/groups.autopilot.repo
  * @req FR:reactor/queue/groups.fit.rare
  * @req FR:reactor/queue/overlay.group.any
@@ -150,6 +151,8 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   // The owner's own PR never waits on others: a repo without the Autopilot label still lands in Needs Autopilot, with the reason on the row.
   // @req FR:reactor/queue/groups.others.mine
   // @req FR:reactor/queue/groups.autopilot.off
+  // The owner's draft is always Needs Autopilot > Draft, label or not. @req FR:reactor/queue/groups.autopilot.draft.mine
+  if (pr.draft) return 'autopilot-draft';
   if (!isAutopilot(pr, p)) {
     if (pr.draft) return 'autopilot-draft';
     // The sweep resolves these once the PR has the Autopilot label. @req FR:reactor/queue/groups.autopilot.attention

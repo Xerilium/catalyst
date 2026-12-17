@@ -384,8 +384,9 @@ describe('board scope and groups from the board', () => {
     expect(r.group).toBe('sweep');
     expect(r.detail?.why).toBeUndefined();
     expect(r.detail?.stalled).toBeUndefined();
+    // The owner's draft is always Needs Autopilot > Draft. @req FR:reactor/queue/groups.autopilot.draft.mine
     const d = buildQueue([fp({ labels: [AP], draft: true })], ctx(FOCUS), none).rows[0]!;
-    expect(d.group).toBe('sweep');
+    expect(d.group).toBe('autopilot-draft');
   });
   // @req FR:reactor/queue/groups.autopilot.off
   it('still lets a rule above place the owner PR in a repo without Autopilot', () => {
@@ -435,5 +436,25 @@ describe('board scope and groups from the board', () => {
     const c = ctx({ policy: { collections: [{ name: 'Zed', match: ['zed'] }, { name: 'Acme', match: ['acme'] }] } });
     const q = buildQueue([pr(), pr({ repo: 'zed/x', url: 'https://github.com/zed/x/pull/1', number: 1 })], c, none);
     expect(q.collections).toEqual(['Zed', 'Acme']);
+  });
+});
+
+describe('drafts', () => {
+  /**
+   * @req FR:reactor/queue/groups.autopilot.draft.mine
+   * @req FR:reactor/queue/groups.others.draft
+   */
+  it('puts every own draft in Needs Autopilot > Draft and every draft of another person in Waiting on others > Draft', () => {
+    const off = { noAutopilot: new Set(['acme/off']) };
+    for (const labels of [[], [AP], ['Status: 🚧 WIP', AP]])
+      for (const repo of [{}, { repo: 'Acme/Off', url: 'https://github.com/Acme/Off/pull/77', number: 77 }])
+        for (const c of [ctx(), ctx(off)]) {
+          expect(buildQueue([pr({ ...repo, labels, draft: true })], c, none).rows[0]!.group).toBe('autopilot-draft');
+          expect(buildQueue([pr({ ...repo, labels, draft: true, author: 'dev', requested: ['owner'] })], c, none).rows[0]!.group).toBe('waiting-draft');
+        }
+  });
+  /** @req FR:reactor/queue/groups.autopilot.draft.mine */
+  it('still lets a pause or a queued action win over an own draft', () => {
+    expect(buildQueue([pr({ draft: true, labels: ['Status: ⏸️ Paused'] })], ctx(), none).rows[0]!.group).toBe('paused');
   });
 });
