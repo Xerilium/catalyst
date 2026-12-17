@@ -81,10 +81,11 @@ Maintainer needs publishing to need no stored token so that nothing secret can l
 
 ### FR:listing: Marketplace Listing
 
-Maintainer needs the marketplace listing to follow the release so that plugin users see the new version.
+Maintainer needs the marketplace listing and portable payload to follow the release so that plugin users see the new version.
 
-- **FR:listing.after-npm** (P1): Release MUST update the `xerilium/ai-plugins` listing only after the npm publish succeeds
+- **FR:listing.after-npm** (P1): Release MUST update the `xerilium/ai-plugins` listing and payload only after the npm publish succeeds
   > - @req FR:ai-plugin/plugin.marketplace
+  > - @req FR:ai-plugin/plugin.listing
 - **FR:listing.skip** (P3): Release MUST warn and skip the listing update when its token is missing
 
 ### Non-functional Requirements

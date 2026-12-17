@@ -195,3 +195,21 @@
 - **Tell agents to read `SKILL.md` directly** — hides the stale install instead of fixing it.
 
 **Known gap**: A stale plugin ships its own old bootstrap with no pin check, so the skill Setup step cannot catch it. The CLI path (`catalyst check`, `catalyst init`) is what catches the original 0.3.0-dev case.
+
+## ai-plugins holds the portable payload
+
+**Decision**: The release commits the portable Agent Plugins payload (`plugin.json`, `skills/catalyst-*`, `com.github.copilot/agents/`) and a README to `xerilium/ai-plugins`, beside the Claude Code `.claude-plugin/marketplace.json`. The payload carries the release version and every release commits as `Release Catalyst v{tag}`. The Claude listing stays version-less and sources the npm package. This supersedes the earlier rule that nothing generated is committed, which covered this repository only.
+
+**Date**: 2026-12-17
+
+**Why**: Catalyst must not be Claude-only. Agent Plugins defines no marketplace or catalog file; a client installs a plugin from a directory holding `plugin.json`, so the files must sit in the repo. No host-neutral marketplace file exists, and each host's own format would mean one file per host. Hosts pin a portable plugin by its manifest version, so the payload declares it; the Claude listing needs none because the npm package supplies it. A commit every release also keeps the last commit tracking the release.
+
+**Rejected**:
+
+- **Per-host marketplace files** — one format per host, none in the standard. Possible follow-up.
+- **Version-less payload** — hosts pin by the manifest version.
+- **Commit only when the payload changes** — the payload version changes every release, so it would commit anyway.
+
+**Evidence**:
+
+- [Agent Plugins specification](https://agent-plugins.org/specification) — `plugin.json` at the plugin root; no marketplace, registry, or source format
