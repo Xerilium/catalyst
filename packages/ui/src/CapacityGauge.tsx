@@ -2,7 +2,8 @@
  * The capacity ring in the rail footer, and the popover it opens.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Button, Link, Switch, Tooltip } from './genesis';
+import { Button, Tooltip } from './genesis';
+import { AutoSetup } from './autoRun';
 import { cpuText, fillOf, isActive, labelOf, memText, newestFirst, statusText, meterLines, railText, shortId, shortKey, stateWord, tipOf, toneOf, type DriverView, type Run } from './capacity';
 import type { Driver } from './driver';
 import { Pop } from './pop';
@@ -51,10 +52,13 @@ function RunRow({ run, now, onStop }: { run: Run; now: number; onStop: () => voi
 }
 
 /**
- * The ring in a button with its tip, and the popover with the switch, the meters, the active runs, and the pause and monitoring buttons.
+ * The ring in a button with its tip, and the popover. It shows the real Auto-run state: a setup panel while not set up, the capacity and Pause all while running,
+ * and the stop card while paused or held. It has no on/off switch.
  * @req FR:reactor/sweep-driver/gauge.tip
  * @req FR:reactor/sweep-driver/gauge.popover
  * @req FR:reactor/sweep-driver/gauge.popover.switch
+ * @req FR:reactor/sweep-driver/gauge.popover.setup
+ * @req FR:reactor/sweep-driver/gauge.popover.running
  * @req FR:reactor/sweep-driver/gauge.popover.list
  * @req FR:reactor/sweep-driver/gauge.popover.stop
  * @req FR:reactor/sweep-driver/gauge.popover.open
@@ -69,13 +73,20 @@ function RunRow({ run, now, onStop }: { run: Run; now: number; onStop: () => voi
 export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonitoring, onSettings }: { driver: Driver; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
-  const sw = useRef<HTMLInputElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const { view } = driver;
-  useEffect(() => { if (open) sw.current?.focus(); }, [open]);
+  // The focus goes to the first action of the popover, else to the popover.
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => (body.current?.querySelector<HTMLElement>('[data-autofocus]') ?? body.current?.querySelector<HTMLElement>('button:not([disabled])') ?? body.current)?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [open]);
   if (!view) return null;
   const active = newestFirst(driver.runs.filter(isActive));
   const [sessions, load] = meterLines(view);
   const paused = view.state === 'paused';
+  const off = !view.enabled || view.state === 'off';
+  const close = () => { setOpen(false); btn.current?.focus(); };
   return (
     <>
       <Tooltip relationship="description" positioning="after" withArrow content={tipOf(view)}>
@@ -85,22 +96,30 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
       </Tooltip>
       {open && (
         <Pop role="dialog" label={S.capSwitch} className="rx-fly rx-cap" anchor={btn.current} onClose={() => setOpen(false)}>
-          <div className="rx-caph">
-            <Switch ref={sw} label={S.capSwitch} checked={view.enabled} disabled={!!driver.autoRun.blocked} onChange={(_, d) => void driver.autoRun.request(d.checked)} />
-            <span className="rx-m" role="status">{stateWord(view)}</span>
-          </div>
-          <StopCard driver={driver} onSettings={onSettings ? () => { setOpen(false); onSettings(); } : undefined} />
-          {driver.autoRun.blocked && <p className="rx-err" role="status">{driver.autoRun.blocked} <Link as="button" onClick={() => { setOpen(false); driver.autoRun.view(); }}>{S.pfView}</Link></p>}
-          <p className="rx-capm">{sessions}<br />{load}</p>
-          <CauseLines view={view} />
-          {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
-          {active.length === 0
-            ? <p className="rx-fe">{S.capNone}</p>
-            : <ul className="rx-capl" aria-label={S.monActive}>{active.map((r) => <RunRow key={r.id} run={r} now={driver.now()} onStop={() => void driver.stop(r.id)} />)}</ul>}
-          <div className="rx-capf">
-            {/* The card holds Resume, so the footer offers only Pause. @req FR:reactor/sweep-driver/why.card.one */}
-            {!paused && view.enabled && <Button size="small" onClick={() => void driver.setPaused(true)}>{S.capPause}</Button>}
-            <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onMonitoring(); }}>{S.capMonitor}</Button>
+          <div ref={body} tabIndex={-1} className="rx-capbody">
+            <div className="rx-caph">
+              <span className="rx-capt">{S.capSwitch}</span>
+              <span className="rx-m" role="status">{stateWord(view)}</span>
+            </div>
+            {off
+              ? <>
+                  <p className="rx-m rx-capi">{S.capSetupIntro}</p>
+                  <AutoSetup host={driver.host} onStart={() => driver.setEnabled(true)} onCancel={close} />
+                </>
+              : <>
+                  <StopCard driver={driver} onSettings={onSettings ? () => { setOpen(false); onSettings(); } : undefined} />
+                  <p className="rx-capm">{sessions}<br />{load}</p>
+                  <CauseLines view={view} />
+                  {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
+                  {active.length === 0
+                    ? <p className="rx-fe">{S.capNone}</p>
+                    : <ul className="rx-capl" aria-label={S.monActive}>{active.map((r) => <RunRow key={r.id} run={r} now={driver.now()} onStop={() => void driver.stop(r.id)} />)}</ul>}
+                </>}
+            <div className="rx-capf">
+              {/* The card holds Resume, so the footer offers only Pause. @req FR:reactor/sweep-driver/why.card.one */}
+              {!paused && !off && <Button size="small" data-autofocus onClick={() => void driver.setPaused(true)}>{S.capPause}</Button>}
+              <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onMonitoring(); }}>{S.capMonitor}</Button>
+            </div>
           </div>
         </Pop>
       )}

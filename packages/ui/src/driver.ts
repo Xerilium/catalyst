@@ -12,13 +12,15 @@ export const POLL_MS = 5000;
 const LOG_MAX = 50;
 
 /** One queued AI request or saved comment, which Monitoring lists with Cancel. @req FR:reactor/sweep-driver/monitor.queued */
-export interface Queued { key: string; kind: 'review' | 'sweep' | 'assist' | 'autopilot' | 'comment'; at: string }
+export interface Queued { key: string; kind: 'review' | 'sweep' | 'assist' | 'autopilot' | 'comment'; at: string; /** The text of a saved comment. */ text?: string }
 const AI_KINDS: readonly string[] = ['review', 'sweep', 'assist', 'autopilot'];
 
-/** One line of the governor log. */
-export interface LogLine { at: number; text: string }
+/** One line of the pause log: a hold, a pause, or a resume. @req FR:reactor/sweep-driver/monitor.log */
+export interface LogLine { at: number; text: string; kind?: 'hold' | 'pause' | 'resume' }
 
 export interface Driver {
+  /** The host, for the inline setup of the popover. @req FR:reactor/sweep-driver/gauge.popover.setup */
+  host: QueueHost;
   view: DriverView | null;
   runs: Run[];
   history: History;
@@ -67,8 +69,11 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
   const take = useCallback((v: DriverView) => {
     setView(v);
     setHistory((h) => pushHistory(h, v));
-    if (v.state === 'held' && last.current !== 'held') setLog((l) => [...l, { at: now(), text: t('monLogHeld', { reason: heldReason(v) }) }].slice(-LOG_MAX));
-    else if (v.state !== 'held' && last.current === 'held') setLog((l) => [...l, { at: now(), text: t('monLogResumed') }].slice(-LOG_MAX));
+    const add = (line: Omit<LogLine, 'at'>) => setLog((l) => [...l, { at: now(), ...line }].slice(-LOG_MAX));
+    const prev = last.current;
+    if (v.state === 'held' && prev !== 'held') add({ kind: 'hold', text: t('monLogHeld', { reason: heldReason(v) }) });
+    else if (v.state === 'paused' && prev !== 'paused') add({ kind: 'pause', text: v.pausedBy === 'owner' ? t('monLogPausedYou') : v.reason ? t('monLogPaused', { reason: v.reason }) : t('capPausedWord') });
+    else if (v.state === 'running' && (prev === 'held' || prev === 'paused')) add({ kind: 'resume', text: t('monLogResumed') });
     last.current = v.state;
   }, [now]);
 
@@ -98,7 +103,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
   const autoRun = useAutoRun(host, setEnabled);
   if (!has) return undefined;
   return {
-    view, runs, history, log, error, now, refresh, resumeBlock, recheck, setEnabled, autoRun,
+    host, view, runs, history, log, error, now, refresh, resumeBlock, recheck, setEnabled, autoRun,
     clearFailed: async () => { try { const n = (await host.clearFailedRuns?.()) ?? 0; refresh(); return n; } catch (e) { fail(e); return 0; } },
     setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); if (paused === false) void recheck(); } },
     stop: async (id) => { try { await host.stopRun?.(id); refresh(); } catch (e) { fail(e); } },
@@ -107,7 +112,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
       if (!host.actions) return [];
       try {
         const a = await host.actions();
-        const out: Queued[] = [...a.actions.filter((x) => AI_KINDS.includes(x.kind)).map((x) => ({ key: x.key, kind: x.kind as Queued['kind'], at: x.at })), ...a.comments.map((c) => ({ key: c.key, kind: 'comment' as const, at: c.at }))];
+        const out: Queued[] = [...a.actions.filter((x) => AI_KINDS.includes(x.kind)).map((x) => ({ key: x.key, kind: x.kind as Queued['kind'], at: x.at })), ...a.comments.map((c) => ({ key: c.key, kind: 'comment' as const, at: c.at, text: c.text }))];
         return out.sort((x, y) => x.at.localeCompare(y.at));
       } catch (e) { fail(e); return []; }
     },

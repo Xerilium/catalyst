@@ -175,7 +175,9 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
 - **FR:gauge.tip** (P2): Page MUST label the ring with the binding metric and the CPU, such as `Sessions: 2 of 3 · CPU 41%`, and the state when it is not running
   - **FR:gauge.tip.cause** (P1): Page MUST label the ring with the text of `cause` while a metric is near or over
 - **FR:gauge.popover** (P1): Page MUST open a popover on a click of the ring
-  - **FR:gauge.popover.switch** (P1): Popover MUST hold the switch and the run state
+  - **FR:gauge.popover.switch** (P1): Popover MUST show the Auto-run state in the words of Settings, `Not set up`, `Running`, `Paused`, or `Held`, and MUST NOT show an on/off switch
+  - **FR:gauge.popover.setup** (P1): While Auto-run is not set up, the popover MUST be a setup panel: each check with its state and its fix, and `Set up auto-run`, which turns Auto-run on once every required check passes; it MUST NOT send the owner to Settings
+  - **FR:gauge.popover.running** (P1): While Auto-run runs, the popover MUST show the capacity, the active runs, and Pause all; while paused or held it shows the stop card (`FR:why.card`)
   - **FR:gauge.popover.list** (P1): Popover MUST list each active session and server with its PR, kind, short id, age, CPU, memory, and status
   - **FR:gauge.popover.stop** (P1): Popover MUST offer Stop on each run and Pause all
   - **FR:gauge.popover.usage** (P1): Popover MUST show one line for each metric near or over that names its top consumers, such as `Memory 87%: Chrome, Claude, Docker`, and MUST NOT list the consumers, which only Monitoring shows
@@ -193,17 +195,25 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   > - @req FR:reactor/board-page/settings.@view
 - **FR:monitor.meters** (P2): Page MUST show a meter per metric with its value, its limit, and a short history line
   - **FR:monitor.meters.tone** (P2): Page MUST color each meter value by pressure with the thresholds of the ring
-- **FR:monitor.table** (P1): Page MUST show a table of the active and the recent runs with Stop on each active run
+- **FR:monitor.order** (P1): Page MUST show, in order: the stop card, Capacity (the meters and their top users), Queued, Sessions, Servers, and History
+- **FR:monitor.table** (P1): Page MUST show History: the finished runs and the pause, resume, and hold events in one list, newest first
   - **FR:monitor.table.order** (P1): Page MUST list the runs newest first, here and in the popover
+  - **FR:monitor.table.chips** (P2): History MUST offer the filter chips Runs, Pauses, and Failures; no chip on shows all
   - **FR:monitor.table.gaveup** (P1): Page MUST show a run that ran out of retries as `Gave up after {n} tries`, in a warning tone that is not red
   - **FR:monitor.clear** (P1): Page MUST offer Clear failed runs, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
     - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
-- **FR:monitor.usage** (P1): Page MUST show What's using it (`FR:usage`) after the meters at all times, folded by default, and keep the fold state the owner sets
+- **FR:monitor.usage** (P1): Page MUST show the top users (`FR:usage`) in the Capacity card under the meters at all times, folded by default, with no heading of its own, a label that names the kind, `Top memory users` or `Top CPU users`, and keep the fold state the owner sets
   - **FR:monitor.usage.open** (P1): Page MUST open the block while a metric is near or over its limit
-  - **FR:monitor.usage.kind** (P1): Page MUST rank the block by memory or by CPU from a two-way toggle, memory first, and keep the owner's choice
+  - **FR:monitor.usage.kind** (P1): Page MUST rank the block by memory or by CPU from a two-way toggle on the row of its label, memory first, and keep the owner's choice
 - **FR:monitor.procs** (P1): Page MUST show a Sessions section and a Servers section, each with its count split into those Reactor started and those outside Reactor, such as `3 sessions: 2 started by Reactor, 1 outside`, the Reactor count against its limit, and a row per process (`FR:governor.census.list`), Reactor first
-- **FR:monitor.queued** (P1): Page MUST list each queued AI request and saved comment with Cancel, so no request waits unseen
-- **FR:monitor.log** (P3): Page MUST list each hold and resume with its time and reason
+  - **FR:monitor.procs.active** (P1): Sessions MUST list only the active agent sessions: each active run of Reactor with its PR, kind, age, figures, status, and Stop, then each session outside Reactor, each with a started-by badge
+  - **FR:monitor.procs.once** (P1): Page MUST show a run once: in Sessions while it runs, and in History once it ends
+- **FR:monitor.queued** (P1): Page MUST list each queued AI request and saved comment with its PR (repo, number, and title), its kind, and its age, so no request waits unseen
+  - **FR:monitor.queued.card** (P2): Page MUST show a summary card of the PR on hover or focus of its number, from the board row with no network read: title, author, state, reason, group, and last update
+  - **FR:monitor.queued.detail** (P1): Page MUST open a detail flyout on a click or Enter on a request: the full text of a comment, or the command a request runs and why
+  - **FR:monitor.queued.needed** (P1): Flyout MUST say in plain words whether the request is still needed, from the board: the PR left the board, moved out of the groups the kind serves, changed since it was queued, or an agent session already works on it
+  - **FR:monitor.queued.act** (P1): Flyout MUST offer Cancel and Keep, and rows MUST NOT carry a Cancel button each
+- **FR:monitor.log** (P3): History MUST list each pause, resume, and hold with its time and reason
 
 ### FR:usage: See what uses the machine
 
@@ -241,7 +251,7 @@ Project Maintainer needs every place that shows Auto-run to say why no run start
 - **FR:why.card** (P1): Page MUST show a stop card while Auto-run is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
   - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`), by the driver (`FR:breaker.page`), or by an older build
   - **FR:why.card.held** (P1): Card MUST say why runs wait and that they start again by themselves, offer Check again, and offer Change limits for a hold by load, never Resume
-  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is not set up, with `Set up auto-run` through the check of `FR:preflight.page`; the popover shows the switch, and Settings shows `Set up auto-run` instead
+  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is not set up, with `Set up auto-run` through the check of `FR:preflight.page`; the popover shows its setup panel (`FR:gauge.popover.setup`), and Settings shows `Set up auto-run` instead
   - **FR:why.card.one** (P2): Popover MUST NOT show a second Resume or Pause beside the card
 - **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-run does not run and name the action, such as `Paused by you. Open to resume.`
 
