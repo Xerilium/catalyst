@@ -1909,7 +1909,7 @@ describe("autopilot local CI", () => {
 });
 
 describe("pr command: loop review", () => {
-  const LOOP = JSON.stringify({ "pull-requests": { merge: { checks: "remote", loop: true } } });
+  const LOOP = JSON.stringify({ pullRequests: { merge: { checks: "remote", loop: true } } });
   const looped: Fake["comments"] = [["me", `🤖 [AI] pr-loop passed on ${HEAD}`]];
 
   // @req FR:pull-request-workflow/reconcile.sync.needs-review.loop
