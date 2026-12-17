@@ -16,7 +16,25 @@ export function shouldOffer(current: string, available: string): boolean {
 }
 
 /**
- * Only an installed app checks for updates; `REACTOR_NO_UPDATE=1` turns it off.
+ * True once Reactor publishes to a release feed of its own. The updater reads the latest GitHub release of the repo, which is a Catalyst CLI release, so it stays off until then.
+ * @req FR:reactor/app/install.update.feed
+ */
+export const RELEASE_FEED = false;
+
+/**
+ * Why the shell skips its update check, or undefined when it checks.
+ * @req FR:reactor/app/install.update
+ * @req FR:reactor/app/install.update.feed
+ */
+export function updateSkip(packaged: boolean, env: NodeJS.ProcessEnv, feed: boolean = RELEASE_FEED): string | undefined {
+  if (!packaged) return 'A build that is not installed does not update.';
+  if (env.REACTOR_NO_UPDATE === '1') return 'REACTOR_NO_UPDATE is set.';
+  if (!feed) return 'Reactor has no release feed of its own yet, so the update check is off.';
+  return undefined;
+}
+
+/**
+ * Only an installed app with a release feed checks for updates; `REACTOR_NO_UPDATE=1` turns it off.
  * @req FR:reactor/app/install.update
  */
-export const updateEnabled = (packaged: boolean, env: NodeJS.ProcessEnv): boolean => packaged && env.REACTOR_NO_UPDATE !== '1';
+export const updateEnabled = (packaged: boolean, env: NodeJS.ProcessEnv, feed: boolean = RELEASE_FEED): boolean => !updateSkip(packaged, env, feed);

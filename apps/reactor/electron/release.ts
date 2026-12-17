@@ -48,7 +48,10 @@ export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
     files: ['dist/**', 'package.json', '!dist/**/*.map', '!node_modules/**'],
     asar: true,
     npmRebuild: false,
-    publish: { provider: 'github', owner: 'Xerilium', repo: 'catalyst', releaseType: 'release' },
+    // Reactor tags never take a CLI tag. @req FR:reactor/app/install.update.feed
+    publish: { provider: 'github', owner: 'Xerilium', repo: 'catalyst', releaseType: 'release', tagNamePrefix: 'reactor-v' },
+    // The app never runs as plain Node or takes Node flags, and loads only its checked archive. @req FR:reactor/app/install.fuses
+    electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, enableEmbeddedAsarIntegrityValidation: true, onlyLoadAppFromAsar: true, enableCookieEncryption: true },
     // @req FR:reactor/app/install.@installer.mac
     mac: {
       target: ['dmg', 'zip'],

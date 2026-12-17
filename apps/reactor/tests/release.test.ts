@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { builderConfig, missingSigning, assertSigning, type Platform } from '../electron/release';
-import { shouldOffer, updateEnabled } from '../electron/update';
+import { shouldOffer, updateEnabled, updateSkip } from '../electron/update';
 
 const full: Record<Platform, NodeJS.ProcessEnv> = {
   mac: { CSC_LINK: 'x', CSC_KEY_PASSWORD: 'x', APPLE_ID: 'a', APPLE_APP_SPECIFIC_PASSWORD: 'p', APPLE_TEAM_ID: 't' },
@@ -74,6 +74,17 @@ describe('update', () => {
   it('publishes releases the updater can read', () => {
     expect(builderConfig({}).publish).toMatchObject({ provider: 'github' });
   });
+  // @req FR:reactor/app/install.update.feed
+  it('tags Reactor releases apart from the CLI and skips the check, with the reason, until a feed exists', () => {
+    expect(builderConfig({}).publish).toMatchObject({ tagNamePrefix: 'reactor-v' });
+    expect(updateSkip(true, {})).toMatch(/no release feed/);
+    expect(updateSkip(true, {}, true)).toBeUndefined();
+    expect(updateSkip(false, {}, true)).toBeDefined();
+  });
+  // @req FR:reactor/app/install.fuses
+  it('turns off plain Node, NODE_OPTIONS, and inspect, and checks the app archive', () => {
+    expect(builderConfig({}).electronFuses).toEqual({ runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, enableEmbeddedAsarIntegrityValidation: true, onlyLoadAppFromAsar: true, enableCookieEncryption: true });
+  });
 
   // @req FR:reactor/app/install.update
   it('offers only a newer version, and only in an installed app', () => {
@@ -82,8 +93,8 @@ describe('update', () => {
     expect(shouldOffer('1.2.0', '1.1.0')).toBe(false);
     expect(shouldOffer('1.9.0', '1.10.0')).toBe(true);
     expect(shouldOffer('1.0.0', 'junk')).toBe(false);
-    expect(updateEnabled(true, {})).toBe(true);
-    expect(updateEnabled(false, {})).toBe(false);
-    expect(updateEnabled(true, { REACTOR_NO_UPDATE: '1' })).toBe(false);
+    expect(updateEnabled(true, {}, true)).toBe(true);
+    expect(updateEnabled(false, {}, true)).toBe(false);
+    expect(updateEnabled(true, { REACTOR_NO_UPDATE: '1' }, true)).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ import { autoUpdater } from 'electron-updater';
 import { startHost } from '../src/host/serve';
 import { hostActions, hostStore } from '../src/host/queue';
 import { stateFile, withLog } from '../src/host/actions';
-import { shouldOffer, updateEnabled } from './update';
+import { shouldOffer, updateSkip } from './update';
 import { allowedAgent, allowedExternal, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
 import { parsePaneCommand } from './pane';
 import { createPane } from './paneview';
@@ -78,9 +78,12 @@ function focusExistingWindow() {
 /**
  * Checks for a newer release. Asks before it downloads, and again before it restarts.
  * @req FR:reactor/app/install.update
+ * @req FR:reactor/app/install.update.feed
  */
-function offerUpdates(win: BrowserWindow) {
-  if (!updateEnabled(app.isPackaged, process.env)) return;
+function offerUpdates(win: BrowserWindow, log: (event: string, fields: Record<string, unknown>) => void) {
+  // A skipped check says why in the log, never silently. @req FR:reactor/app/install.update.feed
+  const skip = updateSkip(app.isPackaged, process.env);
+  if (skip) { log('update.skip', { reason: skip }); return; }
   autoUpdater.autoDownload = false;
   autoUpdater.on('update-available', async (info) => {
     if (!shouldOffer(app.getVersion(), info.version)) return;
@@ -137,6 +140,8 @@ async function open() {
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
+  // Only the board page may write the clipboard (Copy link); every other check fails.
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => permission === 'clipboard-sanitized-write' && trustedSender(requestingOrigin, origin));
   app.setAboutPanelOptions(aboutOptions(CATALYST_VERSION));
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ platform: process.platform, packaged: app.isPackaged, run: runCommand }) as Electron.MenuItemConstructorOptions[]));
   const saved = placeWindow(readState(), screen.getAllDisplays().map((d) => d.workArea));
@@ -156,7 +161,7 @@ async function open() {
   pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
   // The first address carries the secret of this launch once. @req FR:reactor/queue-feed/private.session.cookie
   await win.loadURL(host.entry);
-  offerUpdates(win);
+  offerUpdates(win, (e, f) => log.write(e, f));
   sweep.start();
   // The runs end before the app goes. @req FR:reactor/sweep-driver/run.stop.quit
   app.on('before-quit', quitGuard({ stop: () => sweep.stop(), close: () => host.close(), quit: () => app.quit() }));
@@ -252,8 +257,8 @@ ipcMain.handle('reactor:confirm', async (e, options: unknown) => {
 ipcMain.handle('reactor:theme', (e, value: unknown) => { const v = parseTheme(value); if (fromPage(e) && v) nativeTheme.themeSource = v; });
 /** @req FR:reactor/app/native.titlebar.lights */
 ipcMain.handle('reactor:fullscreen', (e) => (fromPage(e) ? !!BrowserWindow.fromWebContents(e.sender)?.isFullScreen() : false));
-/** @req FR:reactor/app/host.bridge.version */
-ipcMain.on('reactor:version', (e) => { e.returnValue = app.getVersion(); });
+/** @req FR:reactor/app/host.version */
+ipcMain.on('reactor:version', (e) => { e.returnValue = fromPage(e) ? app.getVersion() : ''; });
 ipcMain.handle('reactor:about', (e) => { if (fromPage(e)) app.showAboutPanel(); });
 
 /**
