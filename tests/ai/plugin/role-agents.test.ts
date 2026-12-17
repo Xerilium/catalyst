@@ -511,55 +511,21 @@ describe("sweep-manager agent", () => {
     expect(body).toMatch(/never do it yourself/i);
   });
 
-  // @req FR:agents/sweep-manager/agent.cycle
-  // @req FR:agents/sweep-manager/agent.cycle.find
-  // @req FR:agents/sweep-manager/agent.cycle.filter
-  // @req FR:agents/sweep-manager/agent.cycle.verify
-  it("repeats a cycle that finds, filters, and verifies pull requests", () => {
-    expect(body).toMatch(/until the caller stops you/);
-    expect(body).toMatch(/List the open pull requests that need action/);
-    expect(body).toMatch(
-      /Skip a pull request that waits on others, on CI, or on bots with no new activity/,
-    );
-    expect(body).toMatch(/Re-read each pull request's live state/);
-  });
-
   // @req FR:agents/sweep-manager/agent.workers
-  // @req FR:agents/sweep-manager/agent.workers.skill
-  it("dispatches engineer workers that run the sweep and review skills", () => {
+  it("dispatches engineer workers", () => {
     expect(body).toMatch(/`engineer` agent/);
-    expect(body).toMatch(/`\/catalyst:pr-sweep`/);
-    expect(body).toMatch(/`\/catalyst:pr-review`/);
   });
 
-  // @req FR:agents/sweep-manager/agent.workers.cap
-  // @req FR:agents/sweep-manager/agent.workers.priority
-  // @req FR:agents/sweep-manager/agent.workers.retry
-  it("caps, orders, and retries workers", () => {
-    expect(body).toMatch(/at most 3 workers at once/);
-    expect(body).toMatch(/release blockers first/);
-    expect(body).toMatch(/Retry a failed worker once/);
+  // @req FR:agents/sweep-manager/agent.poll
+  // @req FR:agents/sweep-manager/agent.poll.backoff
+  it("polls without AI and backs off", () => {
+    expect(body).toMatch(/Poll without AI/);
+    expect(body).toMatch(/15m, 30m, 1h, 4h, 12h, 1d, 3d, 7d, then stop/);
   });
 
-  // @req FR:agents/sweep-manager/agent.coverage
-  // @req FR:agents/sweep-manager/agent.coverage.rule
-  // @req FR:agents/sweep-manager/agent.coverage.gaps
-  it("checks coverage until no pull request is uncovered", () => {
-    expect(body).toMatch(/Check coverage at the end of each cycle/);
-    expect(body).toMatch(/a worker or a recorded reason it waits/);
-    expect(body).toMatch(/until none remain/);
-  });
-
-  // @req FR:agents/sweep-manager/agent.rules
-  // @req FR:agents/sweep-manager/agent.rules.others
-  // @req FR:agents/sweep-manager/agent.rules.merge
-  // @req FR:agents/sweep-manager/agent.rules.labels
-  it("gives every worker the same rules", () => {
-    expect(body).toMatch(
-      /Never push to or reply on another author's pull request/,
-    );
-    expect(body).toMatch(/Never merge a pull request/);
-    expect(body).toMatch(/Never add the Autopilot, Ready, or review labels/);
+  // @req FR:agents/sweep-manager/agent.control
+  it("takes its cycle and rules from a skill or playbook", () => {
+    expect(body).toMatch(/come from a skill or playbook/);
   });
 
   // @req FR:agents/sweep-manager/agent.escalate
