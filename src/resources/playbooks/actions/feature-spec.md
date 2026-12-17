@@ -27,7 +27,7 @@ Create or update feature specifications.
      - **Select individually** — Different precision per entity. Offer only when the feature has 2+ entities.
    - Q4+: **Scenarios and constraints** — one question per scenario or architecture constraint being created, updated, or removed:
      - Show proposed FR ID & text (no markdown formatting)
-     - Each scenario decomposes into sibling FRs ordered outside-in: `.{interface-name}`, `.input`, `.{behavior-name}`, `.output`; omit any that don't apply
+     - Each scenario decomposes into sibling FRs ordered outside-in: `.{interface-name}`, `.input`, `.schema`, `.{behavior-name}`, `.output`; omit any that don't apply
      - Use literal `.input`/`.output` by default; domain names allowed when clearer
      - Use short interface labels (`mobile`, `web`, `mcp`, `cli`, `api`, `{file-format}`), outermost-first (e.g., `.web` before `.api`); ONLY describe contract, NOT implementation
      - Each FR (except input/output) is one normative (MUST/SHOULD/MAY) line stating WHAT, not HOW; multi-statement FRs split into siblings or nested bullets
@@ -43,7 +43,7 @@ Create or update feature specifications.
    - **Purpose**: confirm 1-3 sentences, vision-stable (valid as scenarios evolve), no scenario/FR restatement
    - **Scenario opening**: confirm actor/need/value sentence only — no FR preview
    - **Actor**: confirm each actor is a recognized persona OR the product by name; never "System" or a generic undefined role
-   - **Interface ordering**: confirm interface FRs appear FIRST under each scenario, before `input`, then behaviors, `schema`, and `output` LAST — no FR follows `output`
+   - **Interface ordering**: confirm interface FRs appear FIRST under each scenario, before `input`, then `schema`, behaviors, and `output` LAST — no FR follows `output`; `output` only when the interfaces emit output
    - **Interface layering**: confirm layered external interfaces (A calls B) are root-sibling FRs, not nested; same-kind interfaces MAY group under one `@kind` FR
    - **Interface scope**: confirm interface/input/output FRs exist only for surfaces being locked against drift (external, cross-feature `@req`, etc.); no `@function` FR for internal functions/types; silently-breakable internal surfaces (persisted files, wire formats) keep their interface FR
    - **Interface order**: confirm interface FRs sit at the top of the scenario, outermost surface first
@@ -87,7 +87,7 @@ Create or update feature specifications.
 
 - [ ] `npx catalyst check {feature-id}` reports no findings for every spec touched — REQUIRED, never skipped
 - [ ] All specs finalized, written to disk, and user-approved (auto-approved for `final-review` and `autonomous` execution mode; `spec-review` still requires user approval at this gate)
-- [ ] FRs use the sibling FR shape ordered outside-in (interfaces / input / behaviors / output) where applicable
+- [ ] FRs use the sibling FR shape ordered outside-in (interfaces / input / schema / behaviors / output) where applicable
 - [ ] Entities documented as `$`-prefix entity FRs in the `## Data Model` section of `spec.md`
 - [ ] Finalized specs do NOT reference downstream features (reverse dependencies)
 - [ ] Finalized specs are "living" documents that represent the desired state and do NOT reference updates or changes from a previous state

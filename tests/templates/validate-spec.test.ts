@@ -600,7 +600,7 @@ describe('spec.md template validation', () => {
 
     // @req FR:feature-context/spec.scenarios.structure.output.last
     it('directs that no FR follows output', () => {
-      expect(content).toMatch(/what flows out\. No FR follows it/);
+      expect(content).toMatch(/what flows out[^\n]*No FR follows it/);
     });
   });
 
