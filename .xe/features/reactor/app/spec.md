@@ -78,7 +78,8 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.csp.scripts** (P2): Policy MUST NOT allow inline scripts or `eval`
   - **FR:host.csp.other** (P2): Policy MUST NOT allow any other source
 
-- **FR:host.catalyst** (P2): Host MUST answer, for each repo the board reads, whether it is a Catalyst repo (it has `.xe/config/catalyst.json`) and the Catalyst version it has installed, and the current Catalyst version of Reactor, over `GET /api/catalyst`
+- **FR:host.catalyst** (P2): Host MUST answer, for each repo the board reads, whether it is a Catalyst repo (it has `.xe/config/catalyst.json`) and the Catalyst version it has installed, and the version to compare against, over `GET /api/catalyst`
+  - **FR:host.catalyst.latest** (P1): Host MUST take that version from the latest GitHub release of `Xerilium/catalyst`, else from the npm registry for `@xerilium/catalyst`, and MUST ignore the running version of Reactor when it ends in `-dev` or has no release; with no release found it MUST answer none, so no repo is flagged
   - **FR:host.catalyst.version** (P2): Host MUST read the installed version from the `@xerilium/catalyst` entry of the repo's `package-lock.json`, else `pnpm-lock.yaml`, else the lower bound of its `package.json` range, through the GitHub contents API, and answer none when no file names it
   - **FR:host.catalyst.cache** (P3): Host MUST keep each repo's answer for 10 minutes and read at most 4 repos at once
   - **FR:host.catalyst.private** (P1): Host MUST read only; no token or file body leaves the host
@@ -90,8 +91,12 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.manager.template** (P3): Host MUST write the manager agent definition from bundled data into the folder on the first start, and keep a file that is already there
   - **FR:host.manager.workers** (P3): Host MUST keep `queue.agent.maxWorkers` as the most sessions at once, a whole number from 1 to 16, 3 by default; the capacity governor stays the real limit
 - **FR:host.commands** (P2): Host MUST list the commands and skills the owner has over `GET /api/commands`, read from `.claude/commands` and `.claude/skills` in the user's home folder (or `CLAUDE_CONFIG_DIR`) and the skills of installed plugins, by folder and file names only, and MUST NOT read a file body
-- **FR:host.install** (P2): Host MUST install Catalyst in a repo over `POST /api/catalyst/install` with no AI: it creates a branch, one commit with `.xe/config/catalyst.json`, a `.gitignore` line, and the Catalyst plugin entry in `.claude/settings.json` (keeping what is there), opens a pull request titled `chore: install Catalyst`, and answers its number and link
-  - **FR:host.install.safe** (P1): Host MUST refuse a repo that already has `.xe/config/catalyst.json`, and MUST send nothing to GitHub in a test
+- **FR:host.install** (P2): Host MUST install Catalyst in a repo over `POST /api/catalyst/install` with no AI: it clones the repo to a temp folder, installs the `@xerilium/catalyst` package, runs `npx catalyst init` with the chosen platforms and setup mode, commits what init changed, pushes a branch, opens a pull request, answers its number and link, and removes the temp folder
+  - **FR:host.install.inputs** (P2): Host MUST pass the inputs of `catalyst init`: `platform` (any of `claude`, `cursor`, `copilot`, `other`; default `claude`) and `setup` (`auto` or `manual`; default `auto`), and refuse any other value
+  - **FR:host.install.title** (P1): Host MUST title the commit and the pull request as a plain conventional commit with a capital first word after the colon: `feat(init): Install Catalyst`
+  - **FR:host.install.token** (P2): Host MUST retry the package install once with `NODE_AUTH_TOKEN` set from `gh auth token` when it fails without it
+  - **FR:host.install.can** (P1): Host MUST answer `GET /api/catalyst/install` with whether `git`, `npx`, and `gh` run, and the reason when one does not, so the page disables Install with that reason
+  - **FR:host.install.safe** (P1): Host MUST refuse a repo that already has `.xe/config/catalyst.json`, MUST clean up the temp folder on any failure, and MUST run no process or GitHub call in a test
 
 ### FR:native: Feel like a native app
 

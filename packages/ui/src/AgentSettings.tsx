@@ -2,7 +2,7 @@
  * The Settings cards that concern agents and Catalyst: the sweep manager, the commands of each repo that does not use Catalyst, and the Catalyst versions.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownload16Regular, Bot24Regular, Button, ChevronRight16Regular, Combobox, Edit16Regular, Folder16Regular, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Option, Play16Regular, ProgressBar, Slider, Warning16Regular } from './genesis';
+import { ArrowDownload16Regular, Bot24Regular, Button, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Edit16Regular, Folder16Regular, Input, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Option, Play16Regular, ProgressBar, Slider, Warning16Regular } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
 import type { CatalystView, ManagerView, QueueHost } from './host';
@@ -63,13 +63,15 @@ export function CommandsCard({ host, values, save, cat, loading, repos }: { host
     const out = stringifyRepoCommands(next);
     if (out !== (values[REPO_COMMANDS_KEY] ?? '')) void save({ [REPO_COMMANDS_KEY]: out }, t('sToastCommand', { name: `${repo} ${S[STEP_LABEL[step]]}` }));
   };
-  const install = async (repo: string) => {
+  // Install needs Git, Node.js, and the GitHub CLI; the menu item is off with the reason when one is missing. @req FR:reactor/app/host.install.can
+  const [can, setCan] = useState<{ ok: boolean; reason?: string }>({ ok: true });
+  useEffect(() => { let live = true; host.canInstallCatalyst?.().then((c) => { if (live) setCan(c); }).catch(() => undefined); return () => { live = false; }; }, [host]);
+  const [asking, setAsking] = useState<string | null>(null);
+  const install = async (repo: string, platform: string[]) => {
     if (!host.installCatalyst) return;
-    const ask = { message: t('sInstallTitle', { repo }), detail: S.sInstallDetail, confirm: S.sInstallGo, cancel: S.sInstallCancel };
-    const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? false);
-    if (!ok) return;
+    setAsking(null);
     setInstalls((m) => ({ ...m, [repo]: { state: 'busy' } }));
-    try { const r = await host.installCatalyst(repo); setInstalls((m) => ({ ...m, [repo]: { state: 'done', url: r.url } })); }
+    try { const r = await host.installCatalyst({ repo, platform, setup: 'auto' }); setInstalls((m) => ({ ...m, [repo]: { state: 'done', url: r.url } })); }
     catch (e) { setInstalls((m) => ({ ...m, [repo]: { state: 'error', message: fail(e) } })); }
   };
   return (
@@ -88,12 +90,14 @@ export function CommandsCard({ host, values, save, cat, loading, repos }: { host
                   <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sCmdMore', { repo })} /></MenuTrigger>
                   <MenuPopover>
                     <MenuList>
-                      <MenuItem icon={<ArrowDownload16Regular />} disabled={st?.state === 'busy'} onClick={() => void install(repo)}>{S.sInstall}</MenuItem>
+                      <MenuItem icon={<ArrowDownload16Regular />} disabled={st?.state === 'busy' || !can.ok} title={can.ok ? undefined : can.reason} onClick={() => setAsking(repo)}>{S.sInstall}</MenuItem>
+                      {!can.ok && <p className="rx-m rx-inst" role="status">{t('sInstallOff', { reason: can.reason ?? '' })}</p>}
                     </MenuList>
                   </MenuPopover>
                 </Menu>
               )}
             </div>
+            {asking === repo && <InstallDialog repo={repo} onGo={(p) => void install(repo, p)} onCancel={() => setAsking(null)} />}
             {st?.state === 'busy' && <div className="rx-inst" role="status"><span className="rx-m">{t('sInstalling', { repo })}</span><ProgressBar /></div>}
             {st?.state === 'done' && <p className="rx-inst rx-m" role="status">{t('sInstalled', { repo })} <Link href={st.url} onClick={(e) => { e.preventDefault(); host.open(st.url, { external: true }); }}>{S.sInstalledLink}</Link></p>}
             {st?.state === 'error' && <p className="rx-err rx-inst" role="alert">{t('sInstallFailed', { repo, reason: st.message })}</p>}
@@ -201,6 +205,40 @@ export function ManagerCard({ host, values, save }: { host: QueueHost; values: V
   );
 }
 
+const PLATFORM_LABEL = { claude: 'sInstallPlatformClaude', cursor: 'sInstallPlatformCursor', copilot: 'sInstallPlatformCopilot', other: 'sInstallPlatformOther' } as const;
+
+/**
+ * The confirm dialog of an install: what Reactor does, and the platforms `catalyst init` sets up (Claude Code by default). Nothing runs until the owner confirms.
+ * @req FR:reactor/board-page/settings.commands.install
+ * @req FR:reactor/app/host.install.inputs
+ */
+function InstallDialog({ repo, onGo, onCancel }: { repo: string; onGo: (platform: string[]) => void; onCancel: () => void }) {
+  const [picked, setPicked] = useState<string[]>(['claude']);
+  return (
+    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
+      <DialogSurface aria-label={t('sInstallTitle', { repo })}>
+        <DialogBody>
+          <DialogTitle>{t('sInstallTitle', { repo })}</DialogTitle>
+          <DialogContent>
+            <p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sInstallDetail}</p>
+            <fieldset className="rx-instp">
+              <legend>{S.sInstallPlatforms}</legend>
+              {(Object.keys(PLATFORM_LABEL) as (keyof typeof PLATFORM_LABEL)[]).map((p) => (
+                <label key={p} className="rx-instl"><input type="checkbox" checked={picked.includes(p)} onChange={(e) => setPicked((c) => (e.target.checked ? [...c, p] : c.filter((x) => x !== p)))} /> {S[PLATFORM_LABEL[p]]}</label>
+              ))}
+            </fieldset>
+            {picked.length === 0 && <p className="rx-err" role="alert">{S.sInstallNeedOne}</p>}
+          </DialogContent>
+          <DialogActions>
+            <Button appearance="primary" disabled={picked.length === 0} onClick={() => onGo(picked)}>{S.sInstallGo}</Button>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
 /**
  * The Catalyst versions: a summary row, collapsed by default, with each out-of-date repo always in view; open, it lists every Catalyst repo.
  * A `-dev` version is in progress toward its base version, so only base versions compare.
@@ -209,6 +247,7 @@ export function ManagerCard({ host, values, save }: { host: QueueHost; values: V
  * @req FR:reactor/board-page/settings.catalyst.align
  * @req FR:reactor/board-page/settings.catalyst.quiet
  * @req FR:reactor/board-page/settings.catalyst.reactor
+ * @req FR:reactor/app/host.catalyst.latest
  */
 export function CatalystCard({ cat, loading, names = {} }: { cat: CatalystView | null; loading: boolean; /** Friendly repo names by lower-case `owner/repo`. */ names?: Record<string, string> }) {
   const [open, setOpen] = useState(false);
@@ -234,7 +273,6 @@ export function CatalystCard({ cat, loading, names = {} }: { cat: CatalystView |
             : <span className="rx-m rx-mono">{r.version ? t('sCatalystRepoOk', { version: r.version }) : S.sCatalystNoVersion}</span>}
         </div>
       ))}
-      {open && /-dev\b/.test(cat.current) && <p className="rx-hint rx-srow rx-hint0">{S.sCatalystDev}</p>}
       {cat.reactor && <p className="rx-srow rx-vbehind" role="status">{t('sCatalystReactor', { version: cat.reactor.latest })}</p>}
     </div>
   );

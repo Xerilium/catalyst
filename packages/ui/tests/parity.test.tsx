@@ -243,14 +243,30 @@ describe('design v3 rows', () => {
     const cells = [...rowOf(1).querySelectorAll('.rx-rl > [data-cell]')].map((c) => c.getAttribute('data-cell'));
     expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'chips', 'action']);
     expect([...rowOf(1).querySelectorAll('.rx-chips > [data-cell]')].map((c) => c.getAttribute('data-cell'))).toEqual(['extras', 'milestone', 'lines']);
-    expect(css).toMatch(/minmax\(0, 1fr\) auto 10ch 8ch calc\(24px \+ 16px/);
+    expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) auto auto auto auto; \}/);
+    expect(css).not.toMatch(/10ch 8ch|calc\(24px \+ 16px/);
     expect(css).toMatch(/\[data-cell=action\] \{ display: flex; align-items: center; justify-content: flex-end/);
   });
   // @req FR:reactor/board-page/open.rows.widths.grow
   it('gives the subject every pixel the pinned regions leave, with the chips as wide as their content', () => {
     expect(css).toMatch(/\.rx-chips \{ display: contents; \}/);
-    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) auto /);
+    expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: [^;]*minmax\(0, 1fr\) auto auto auto auto;/);
     expect(css).not.toMatch(/clamp\(64px, 14cqw, 140px\)/);
+  });
+  // @req FR:reactor/board-page/open.rows.pinned
+  // @req FR:reactor/board-page/open.rows.widths.grow
+  it('sizes the right columns to the widest content of the group, collapses empty ones, and keeps the trailing padding to the small token', () => {
+    // The rows share the group columns through subgrid, so one width fits the whole group.
+    expect(css).toMatch(/\.rx-row \{ display: grid; grid-template-columns: subgrid; grid-column: 1 \/ -1; min-width: 0; \}/);
+    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: subgrid; grid-column: 1 \/ -1; align-items: center; column-gap: 0; padding: 3px var\(--gen-space-s\) 3px 2px; \}/);
+    // The gap sits on the cell, only when it has content, so an empty column takes no width.
+    expect(css).toMatch(/\[data-cell=milestone\]:not\(:empty\)[^{]*\[data-cell=lines\]:not\(:empty\)[^{]*\{ margin-inline-start: var\(--gen-space-s\); \}/);
+    expect(css).not.toMatch(/\.rx-rl \{[^}]*column-gap: var\(--gen-space-s\); padding: 3px 8px/);
+  });
+  it('leaves a milestone cell empty when the row has no milestone, so the column can collapse', async () => {
+    await show(rig({ rows: [mk(1, 'approval', { lines: 4 })] }));
+    expect(rowOf(1).querySelector('[data-cell=milestone]')?.childNodes.length).toBe(0);
+    expect(rowOf(1).querySelector('[data-cell=extras]')?.childNodes.length ?? 0).toBeGreaterThanOrEqual(0);
   });
   // @req FR:reactor/board-page/look.chevron.place
   it('indents the rows of a group one step right of the group chevron', () => {
@@ -602,7 +618,7 @@ describe('keys', () => {
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
-    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) auto 10ch 8ch calc\(24px \+ 16px \+ var\(--gen-space-xs\)\);/);
+    expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) auto auto auto auto;/);
     expect(css).toMatch(/rotate\(90deg\)/);
     expect(css).toMatch(/\.rx-tile\[data-zero\] \{ color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px/);

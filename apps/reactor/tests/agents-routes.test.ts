@@ -54,13 +54,18 @@ describe('Commands and install routes', () => {
     expect((await fetch(`${base}/api/commands`, { method: 'POST' })).status).toBe(405);
   });
   // @req FR:reactor/app/host.install
-  it('installs on POST with the repo, and says why it refused', async () => {
-    const install = vi.fn(async (repo: string) => { if (repo === 'o/done') throw new ActionError(409, 'It is a Catalyst repo already.'); return { number: 3, url: 'https://x.test/3', branch: 'b' }; });
-    const base = await up({ install: { install } });
-    expect((await fetch(`${base}/api/catalyst/install`)).status).toBe(405);
+  // @req FR:reactor/app/host.install.inputs
+  // @req FR:reactor/app/host.install.can
+  it('installs on POST with the repo and the init inputs, says why it refused, and answers the check on GET', async () => {
+    const install = vi.fn(async (i: { repo: string }) => { if (i.repo === 'o/done') throw new ActionError(409, 'It is a Catalyst repo already.'); return { number: 3, url: 'https://x.test/3', branch: 'b' }; });
+    const can = vi.fn(async () => ({ ok: false, reason: 'Git is not installed.' }));
+    const base = await up({ install: { install, can } });
+    expect(await (await fetch(`${base}/api/catalyst/install`)).json()).toEqual({ ok: false, reason: 'Git is not installed.' });
+    expect((await fetch(`${base}/api/catalyst/install`, { method: 'PUT' })).status).toBe(405);
     expect(install).not.toHaveBeenCalled();
-    const ok = await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/a' }) });
+    const ok = await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/a', platform: ['claude', 'cursor'], setup: 'manual' }) });
     expect(await ok.json()).toEqual({ number: 3, url: 'https://x.test/3', branch: 'b' });
+    expect(install).toHaveBeenCalledWith({ repo: 'o/a', platform: ['claude', 'cursor'], setup: 'manual' });
     const no = await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/done' }) });
     expect(no.status).toBe(409);
   });

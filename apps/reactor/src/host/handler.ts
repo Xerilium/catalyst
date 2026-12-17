@@ -169,9 +169,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   }
   if (path === '/api/catalyst/install' && extras.install) {
     try {
+      if (method === 'GET') { json(res, 200, await extras.install.can()); return true; }
       if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-      const repo = (await readBody(req) as { repo?: unknown } | undefined)?.repo;
-      json(res, 200, await extras.install.install(typeof repo === 'string' ? repo : ''));
+      const b = (await readBody(req) ?? {}) as { repo?: unknown; platform?: unknown; setup?: unknown };
+      const platform = Array.isArray(b.platform) ? b.platform.filter((p): p is string => typeof p === 'string') : undefined;
+      json(res, 200, await extras.install.install({ repo: typeof b.repo === 'string' ? b.repo : '', ...(platform ? { platform } : {}), ...(typeof b.setup === 'string' ? { setup: b.setup } : {}) }));
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });

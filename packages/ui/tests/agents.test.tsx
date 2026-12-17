@@ -84,36 +84,73 @@ describe('commands for other repos', () => {
     expect(await screen.findByText('Every repo in your collections uses Catalyst, so no command is needed.')).toBeInTheDocument();
     expect(screen.queryAllByRole('group').filter((g) => /acme\//.test(g.getAttribute('aria-label') ?? ''))).toHaveLength(0);
   });
-  /** @req FR:reactor/board-page/settings.commands.install */
-  it('asks before it installs Catalyst, shows progress, and links the pull request', async () => {
+  /**
+   * @req FR:reactor/board-page/settings.commands.install
+   * @req FR:reactor/app/host.install.inputs
+   */
+  it('asks before it installs Catalyst, with the platforms, shows progress, and links the pull request', async () => {
     const user = userEvent.setup();
     let done!: (v: { number: number; url: string }) => void;
     const installCatalyst = vi.fn(() => new Promise<{ number: number; url: string }>((ok) => { done = ok; }));
-    const confirm = vi.fn(async () => false);
-    const r = rig(START, { catalyst: async () => cat(), installCatalyst, confirm });
+    const r = rig(START, { catalyst: async () => cat(), installCatalyst });
     await show(r);
     const g = await group('acme/web');
     await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Install Catalyst in acme/web?', detail: expect.stringContaining('No AI is used'), confirm: 'Install' }));
+    const dlg = await screen.findByRole('alertdialog', { name: 'Install Catalyst in acme/web?' });
+    expect(dlg).toHaveTextContent('npx catalyst init');
+    expect(dlg).toHaveTextContent('No AI is used');
+    expect(within(dlg).getByRole('checkbox', { name: 'Claude Code' })).toBeChecked();
     expect(installCatalyst).not.toHaveBeenCalled();
-    confirm.mockResolvedValueOnce(true);
+    await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
+    expect(installCatalyst).not.toHaveBeenCalled();
     await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
+    const again = await screen.findByRole('alertdialog');
+    await user.click(within(again).getByRole('checkbox', { name: 'Cursor' }));
+    await user.click(within(again).getByRole('button', { name: 'Install' }));
     expect(await within(g).findByText('Installing Catalyst in acme/web…')).toBeInTheDocument();
-    expect(installCatalyst).toHaveBeenCalledWith('acme/web');
+    expect(installCatalyst).toHaveBeenCalledWith({ repo: 'acme/web', platform: ['claude', 'cursor'], setup: 'auto' });
     done({ number: 7, url: 'https://github.test/acme/web/pull/7' });
     const link = await within(g).findByRole('link', { name: 'View pull request' });
     await user.click(link);
     expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/web/pull/7', { external: true });
   });
+  /** @req FR:reactor/app/host.install.inputs */
+  it('will not install with no platform picked', async () => {
+    const user = userEvent.setup();
+    await show(rig(START, { catalyst: async () => cat(), installCatalyst: async () => ({ number: 1, url: 'u' }) }));
+    const g = await group('acme/web');
+    await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
+    const dlg = await screen.findByRole('alertdialog');
+    await user.click(within(dlg).getByRole('checkbox', { name: 'Claude Code' }));
+    expect(within(dlg).getByRole('button', { name: 'Install' })).toBeDisabled();
+    expect(within(dlg).getByRole('alert')).toHaveTextContent('Pick at least one platform.');
+  });
+  /** @req FR:reactor/app/host.install.can */
+  it('turns Install off with the reason when the tools are missing', async () => {
+    const user = userEvent.setup();
+    const installCatalyst = vi.fn(async () => ({ number: 1, url: 'u' }));
+    await show(rig(START, { catalyst: async () => cat(), installCatalyst, canInstallCatalyst: async () => ({ ok: false, reason: 'Git is not installed, so Reactor cannot clone the repo. Install Git, then try again.' }) }));
+    const g = await group('acme/web');
+    await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
+    const item = await screen.findByRole('menuitem', { name: 'Install Catalyst…' });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveAttribute('title', expect.stringContaining('Git is not installed'));
+    expect(await screen.findByText(/Install is off here\. Git is not installed/)).toBeInTheDocument();
+    await user.click(item);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(installCatalyst).not.toHaveBeenCalled();
+  });
   it('shows why an install failed', async () => {
     const user = userEvent.setup();
-    const r = rig(START, { catalyst: async () => cat(), installCatalyst: async () => { throw new Error('Token has no write access.'); }, confirm: async () => true });
+    const r = rig(START, { catalyst: async () => cat(), installCatalyst: async () => { throw new Error('Token has no write access.'); } });
     await show(r);
     const g = await group('acme/web');
     await user.click(within(g).getByRole('button', { name: 'More for acme/web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Install' }));
     expect(await within(g).findByRole('alert')).toHaveTextContent('Could not install Catalyst in acme/web. Token has no write access.');
   });
 });
@@ -163,7 +200,6 @@ describe('Catalyst', () => {
     expect([...document.querySelectorAll('.rx-cat .rx-srow .rx-grow')].map((e) => e.textContent).slice(1)).toEqual(['acme / app', 'acme / lib', 'acme / web', 'beta / tool']);
     expect(screen.getAllByText('0.4.2. Up to date.')).toHaveLength(2);
     expect(screen.getByText('No version found')).toBeInTheDocument();
-    expect(screen.getByText('A version ending in -dev is in progress toward that version.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Hide up-to-date repos' }));
     expect(screen.queryByText('acme / lib')).toBeNull();
   });

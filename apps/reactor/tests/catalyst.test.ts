@@ -27,7 +27,8 @@ describe('Catalyst versions', () => {
     });
     const api = createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: f });
     const v = await api.get(['o/a', 'o/b', 'o/c', 'bad name']);
-    expect(v.current).toBe('0.4.2-dev');
+    // No release answered, and Reactor's own -dev version is ignored.
+    expect(v.current).toBe('');
     expect(v.repos).toEqual({ 'o/a': { catalyst: true, version: '0.4.1' }, 'o/b': { catalyst: true }, 'o/c': { catalyst: false } });
     expect(calls.every((c) => c.method === 'GET')).toBe(true);
   });
@@ -46,9 +47,24 @@ describe('Catalyst versions', () => {
   // @req FR:reactor/app/install.update.check
   it('names a newer release, and nothing for the same or an older one', async () => {
     const newer = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v0.5.0', html_url: 'https://github.com/Xerilium/catalyst/releases/tag/v0.5.0' } });
-    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: newer.f }).get([])).reactor).toEqual({ latest: '0.5.0', url: 'https://github.com/Xerilium/catalyst/releases/tag/v0.5.0' });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: newer.f }).get([])).reactor).toEqual({ latest: '0.5.0', url: 'https://github.com/Xerilium/catalyst/releases/tag/v0.5.0' });
     const same = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v0.4.2', html_url: 'https://x' } });
     expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: same.f }).get([])).reactor).toBeUndefined();
+  });
+  // @req FR:reactor/app/host.catalyst.latest
+  it('compares repos to the latest release, not to a -dev Reactor, and offers no update from a -dev build', async () => {
+    const rel = fake({ '/repos/Xerilium/catalyst/releases/latest': { tag_name: 'v0.5.0', html_url: 'https://x' } });
+    const v = await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.6.0-dev', fetch: rel.f }).get([]);
+    expect(v.current).toBe('0.5.0');
+    expect(v.reactor).toBeUndefined();
+  });
+  // @req FR:reactor/app/host.catalyst.latest
+  it('falls back to the npm registry when GitHub has no release, and never flags with none', async () => {
+    const npm = fake({ 'https://registry.npmjs.org/@xerilium%2fcatalyst/latest': { version: '0.4.9' } });
+    const v = await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: npm.f }).get([]);
+    expect(v.current).toBe('0.4.9');
+    const none = await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2-dev', fetch: fake({}).f }).get([]);
+    expect(none.current).toBe('');
   });
   it('answers 401 with no sign-in', async () => {
     await expect(createCatalyst({ env: {}, current: '1.0.0', fetch: fake({}).f, token: async () => { throw new Error('No GitHub token.'); } }).get([])).rejects.toMatchObject({ status: 401 });

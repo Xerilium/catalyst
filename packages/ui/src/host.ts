@@ -98,7 +98,9 @@ export interface QueueHost {
   /** The commands and skills the owner has, as names with a leading slash. @req FR:reactor/app/host.commands */
   commands?(): Promise<string[]>;
   /** Installs Catalyst in a repo by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.install */
-  installCatalyst?(repo: string): Promise<{ number: number; url: string }>;
+  installCatalyst?(input: { repo: string; platform: string[]; setup?: 'auto' | 'manual' }): Promise<{ number: number; url: string }>;
+  /** Whether an install can run here, and why not. @req FR:reactor/app/host.install.can */
+  canInstallCatalyst?(): Promise<{ ok: boolean; reason?: string }>;
   /** Opens the working folder of the manager in the file manager, and makes it first when it is missing. */
   revealManager?(): Promise<void>;
   /** Asks the shell for a folder with a native picker; null when the owner cancels. The shell has none in a browser. */

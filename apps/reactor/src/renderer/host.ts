@@ -96,8 +96,9 @@ export function httpHost(): ReactorHost {
       if (!res.ok) await fail(res);
     },
     async commands() { const res = await fetch('/api/commands'); if (!res.ok) await fail(res); return ((await res.json()) as { commands: string[] }).commands; },
-    async installCatalyst(repo) {
-      const res = await fetch('/api/catalyst/install', { method: 'POST', body: JSON.stringify({ repo }) });
+    async canInstallCatalyst() { const res = await fetch('/api/catalyst/install'); if (!res.ok) await fail(res); return (await res.json()) as { ok: boolean; reason?: string }; },
+    async installCatalyst(input) {
+      const res = await fetch('/api/catalyst/install', { method: 'POST', body: JSON.stringify(input) });
       if (!res.ok) await fail(res);
       return (await res.json()) as { number: number; url: string };
     },

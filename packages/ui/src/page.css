@@ -317,8 +317,15 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-tag { font-size: var(--gen-type-caption1-size); line-height: 18px; padding: 0 6px; border-radius: var(--gen-radius-s); background: var(--rx-sel); color: var(--gen-color-brand-50); }
 /* The rows of a group sit one step right of the group chevron, so the row chevron lines up under the group title. @req FR:reactor/board-page/look.chevron.place */
 .rx-rows { margin-inline-start: calc(var(--gen-space-l) + var(--gen-space-xxs)); }
+/* The rows of a group share one set of columns (subgrid): the subject takes all the rest; extras, milestone, lines, and actions are as wide as the widest content in the group, and an empty column collapses to nothing. @req FR:reactor/board-page/open.rows.pinned @req FR:reactor/board-page/open.rows.widths.grow */
+.rx-rows { display: grid; grid-template-columns: 24px 24px 3.6rem 20px minmax(0, 9ch) minmax(0, 1fr) auto auto auto auto; }
+.rx-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; min-width: 0; }
+.rx-row > * { grid-column: 1 / -1; min-width: 0; }
 /* The row: fixed regions across every row, so chips and actions line up on the right edge. @req FR:reactor/board-page/open.rows.layout */
-.rx-rl { grid-template-columns: 24px 24px 3.6rem 20px minmax(0, 9ch) minmax(0, 1fr) auto 10ch 8ch calc(24px + 16px + var(--gen-space-xs)); align-items: center; column-gap: var(--gen-space-s); padding: 3px 8px 3px 2px; }
+.rx-rl { grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; column-gap: 0; padding: 3px var(--gen-space-s) 3px 2px; }
+@container board (min-width: 720px) {
+  .rx-rl > [data-cell=repo], .rx-rl > [data-cell=number], .rx-rl > [data-cell=type], .rx-rl > [data-cell=feature], .rx-rl > [data-cell=subject], .rx-rl [data-cell=extras]:not(:empty), .rx-rl [data-cell=milestone]:not(:empty), .rx-rl [data-cell=lines]:not(:empty), .rx-rl > [data-cell=action]:not(:empty) { margin-inline-start: var(--gen-space-s); }
+}
 .rx-rl [data-cell=type] { display: grid; place-items: center; color: var(--gen-color-text-secondary); }
 .rx-rl [data-cell=type] .rx-fi svg { width: 16px; height: 16px; }
 .rx-rl [data-cell=repo] { display: grid; place-items: center; }
@@ -351,7 +358,9 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 /* Narrow board column: the feature and extras go to a second line. @req FR:reactor/board-page/look.rows.narrow @req FR:reactor/board-page/details.grid.narrow */
 @container board (max-width: 719px) {
   .rx-bd { padding-inline: var(--gen-space-m); }
-  .rx-rl { grid-template-columns: 24px 24px 3.6rem 20px minmax(0, 1fr) calc(24px + 16px + var(--gen-space-xs)); }
+  .rx-rows { display: block; }
+  .rx-row { display: block; }
+  .rx-rl { display: grid; grid-template-columns: 24px 24px 3.6rem 20px minmax(0, 1fr) auto; column-gap: var(--gen-space-s); }
   .rx-rl > [data-cell=chevron] { grid-column: 1; grid-row: 1; }
   .rx-rl > [data-cell=subject] { grid-column: 5; grid-row: 1; }
   .rx-rl > [data-cell=action] { grid-column: 6; grid-row: 1; }

@@ -211,3 +211,5 @@ td[data-status=gaveup] { color: var(--gen-color-status-warning-fg); }
 .rx-pfa { display: inline-flex; gap: var(--gen-space-xs); flex: none; }
 
 .rx-stopped { display: flex; align-items: center; gap: var(--gen-space-m); padding: var(--gen-space-m); margin-bottom: var(--gen-space-m); color: var(--gen-color-status-warning-fg); }
+.rx-instp { border: 0; margin: var(--gen-space-m) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-xs); }
+.rx-instp legend { padding: 0; margin-bottom: var(--gen-space-xs); font-weight: var(--gen-type-weight-semibold); }
