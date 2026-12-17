@@ -115,6 +115,18 @@ Developer or AI Agent needs finished rollout plans caught mechanically so that w
 - **FR:rollout.committed** (P1): Rule `rollout.committed` MUST flag a document with no unchecked task outside the Final Review section
   > - @req FR:feature-context/rollout.ephemeral
 
+### FR:code: Code Rules
+
+Developer or AI Agent needs `@req` links in code and tests checked so that each link points to the lowest block it covers.
+
+- **FR:code.input** (P2): Every git-tracked source or test file as repo-relative path and content; declaration, generated, and fixture files are not in scope
+- **FR:code.filter** (P3): Command MUST leave code files out of scope when a feature filter is given
+- **FR:code.req-file-top** (P2): Rule `code.req-file-top` MUST flag an `@req` link in a file's opening comment in a language with `//` or `/* */` comments
+  - **FR:code.req-file-top.entity** (P3): Rule `code.req-file-top` MUST allow an `@req` link in a comment that sits directly on a declaration
+- **FR:code.req-file-top-other** (P3): Rule `code.req-file-top-other` MUST flag an `@req` link in a file's opening comment in a language with `#` comments
+  - **FR:code.req-file-top-other.entity** (P3): Rule `code.req-file-top-other` MUST allow an `@req` link in a comment that sits directly on a declaration
+- **FR:code.output** (P2): Finding (@req FR:$finding) — one per file-top `@req` link, with `line` set to the link's line
+
 ### FR:pr-title: Pull Request Title Rule
 
 Developer or AI Agent needs the pull request title checked so that titles stay machine-readable and name a real feature.
