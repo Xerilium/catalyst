@@ -61,7 +61,8 @@ Project Maintainer needs one click to approve so that no agent is needed.
 
 - **FR:approve.review** (P1): Host MUST submit an approving review on the PR with the owner's own GitHub token, and answer the result
   - **FR:approve.review.own** (P2): Host MUST refuse with GitHub's plain reason when the owner cannot approve the PR, such as their own PR
-- **FR:approve.nomerge** (P1): Host MUST NOT merge, close, mark ready, or comment on a PR
+- **FR:approve.nomerge** (P1): Host MUST NOT merge, close, mark ready, or comment on a PR as part of an approval
+  > - @req FR:reactor/queue-feed/private.write.allow
 
 ### FR:label: Set a label on a PR
 
@@ -86,7 +87,7 @@ Project Maintainer needs to park a PR until Monday and still see where it went.
 
 Project Maintainer needs to hand a step to an agent with one click, and to tell each kind of repo what to run.
 
-- **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in `.xe/reactor` of the user's home folder; the host starts an agent only when the owner turns on automatic runs (`FR:reactor/sweep-driver/switch`)
+- **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in `.xe/reactor` of the user's home folder; the host starts an agent only when the owner turns on automatic runs
   - **FR:dispatch.record.once** (P2): Host MUST keep one open request per PR and kind, so a second click does not queue it twice
   - **FR:dispatch.record.atomic** (P2): Host MUST write the file atomically
 - **FR:dispatch.command** (P1): Host MUST name the command of a `review` or `sweep` request by the repo's class

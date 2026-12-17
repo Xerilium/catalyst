@@ -35,7 +35,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
     - **FR:fresh.@http.status.step** (P1): Host MUST give the step of the read in flight, and none when no read runs
       > - @req FR:reactor/github-connection/step.report
     - **FR:fresh.@http.status.own** (P1): Host MUST set `ownOnly` when no policy file is found
-  - **FR:fresh.@http.state** (P1): `GET /api/state` and `PUT /api/state`, the page state of `FR:reactor/board-page/keep.save` as one JSON object
+  - **FR:fresh.@http.state** (P1): `GET /api/state` and `PUT /api/state`, the page state as one JSON object
     - **FR:fresh.@http.state.store** (P1): Host MUST save the state to a file in `.xe/reactor` of the user's home folder, atomically
     - **FR:fresh.@http.state.shape** (P2): Host MUST answer an empty object when the saved file is missing or not an object
 - **FR:banners** (P2): Host MUST serve banners that the owner or an agent writes to a file
@@ -112,10 +112,11 @@ Project Maintainer needs the host to reach GitHub on their sign-in so that nothi
 - **FR:private.loopback** (P1): Host MUST listen on the loopback address only
 - **FR:private.origin** (P1): Host MUST reject a request whose `Host` or `Origin` header is not the host's own address
 - **FR:private.write** (P1): Host MUST NOT write to GitHub, except as the owner's explicit click asks, with the owner's own token inside the host process
-  - **FR:private.write.allow** (P1): Host MAY submit an approving review, and add or remove one of the labels of `FR:reactor/actions/label`; it MUST NOT merge, close, mark ready, or comment
-    > - @req FR:reactor/actions/approve.nomerge
+  - **FR:private.write.allow** (P1): Host MAY submit an approving review, and add or remove one of the owner's action labels; its own writer MUST NOT merge, close, mark ready, or comment
   - **FR:private.write.audit** (P2): Host MUST record each write in a local log with the time, the PR, and the step, and never the token
-  - Every other write runs through the Catalyst CLI in the PR's own repo
+  - Every other write runs through the Catalyst CLI in the PR's own repo, and the only merge is `npx catalyst pr {number}` on an Autopilot PR whose gates are green
+- **FR:private.session** (P1): Host MUST answer an `/api/` request only when it carries the secret of this launch, so another local process cannot call the host
+  - **FR:private.session.cookie** (P1): Host MUST make a new random secret at each start, take it once from the address the shell or the web shell opens, and keep it in an `HttpOnly`, `SameSite=Strict` cookie
 
 ## Data Model
 

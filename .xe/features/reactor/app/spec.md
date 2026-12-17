@@ -28,7 +28,10 @@ Project Maintainer needs to install Reactor like any desktop app so that they ne
 - **FR:install.signed** (P1): Installer MUST be signed for its platform
 - **FR:install.start** (P1): Installed app MUST start from the platform's usual launcher
 - **FR:install.update** (P2): App MUST offer to update itself when a newer version exists
+  - **FR:install.update.feed** (P2): Shell MUST NOT run its own update check until Reactor has a release feed apart from the Catalyst CLI releases, and MUST log why it skipped the check
+    - Reactor releases MUST use the tag prefix `reactor-v`, so they never take a CLI tag
   - **FR:install.update.check** (P2): Host MUST read the latest release of the Catalyst repository on GitHub and tell the page when it is newer than the running version, so Settings can say so; the shell's own updater offers the download and the restart
+- **FR:install.fuses** (P1): Installed app MUST turn off running as plain Node, `NODE_OPTIONS`, and the inspect flags, MUST check the integrity of its app archive and load only from it, and MUST encrypt its cookies
 - **FR:install.standalone** (P1): Installed app MUST run with no checkout, package manager, or Node install on the computer
 
 ### FR:host: Host Reactor in a window
@@ -42,6 +45,10 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   > - @req FR:reactor/queue-feed/fresh.config.walk
 - **FR:host.genesis** (P1): Window MUST load the Genesis values, config, and i18n before it mounts the page
   - **FR:host.genesis.theme** (P1): Window MUST read the `ui.theme` setting from the address query, then the app default
+- **FR:host.path** (P1): Shell MUST add the PATH of the owner's login shell before the host starts, else the usual tool folders, so an app started from the Dock, Finder, or Start menu finds `gh`, `claude`, `git`, and `npx`
+  - **FR:host.path.log** (P3): Shell MUST log where the PATH came from, and never its value
+- **FR:host.launch** (P1): Host MUST start each tool through one launcher that finds the command on the PATH, with the Windows command extensions, and quotes each argument, so a `.cmd` command starts and no argument splits or runs as a command
+  - **FR:host.launch.text** (P2): Host MUST pass long text, such as a pull request body, in a file and never as an argument
 - **FR:host.single** (P2): Shell MUST open at most one window per user session
 - **FR:host.bridge** (P1): Shell MUST give the page a bridge with these calls: `open(url)`, `pane`, and `onPane`
   - **FR:host.bridge.open** (P1): `open(url)` MUST load a `https://github.com/` address in the PR pane
@@ -86,7 +93,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - **FR:host.manager** (P2): Host MUST report the Sweep Manager over `GET /api/manager` and start it over `POST /api/manager/start`
   - **FR:host.manager.discover** (P2): Host MUST find a manager as a Claude Code session whose name says Sweep Manager, `running` when it changed in the last 2 minutes and `idle` when it changed in the last 24 hours, and keep the answer 30 seconds; a pinned session id wins; no hardcoded path; the answer MUST carry the session name
   - **FR:host.manager.folder** (P2): Host MUST default the working folder to `.xe/reactor/sweep-manager` in the user's home folder, let the setting `queue.agent.manager.repo` change it, and create the folder when the owner starts the manager or opens it
-  - **FR:host.manager.start** (P1): Host MUST start the manager only on a start request the owner confirmed in the page, through the agent runner, and pin the new session id in `queue.agent.manager.session`
+  - **FR:host.manager.start** (P1): Host MUST start the manager only on a start request the owner confirmed in the page, through the agent runner, and keep the new session id in `~/.xe/reactor/manager.json`; `queue.agent.manager.session` stays the owner's own pin
     - The runner is the only code that starts a process, and a test replaces it
   - **FR:host.manager.template** (P3): Host MUST write the manager agent definition from bundled data into the folder on the first start, and keep a file that is already there
   - **FR:host.manager.workers** (P3): Host MUST keep `queue.agent.maxWorkers` as the most sessions at once, a whole number from 1 to 16, 3 by default; the capacity governor stays the real limit
