@@ -167,14 +167,28 @@ describe('details', () => {
    * @req FR:reactor/board-page/details.content
    * @req FR:reactor/board-page/details.grid
    * @req FR:reactor/board-page/details.label
-   * @req FR:reactor/board-page/details.status
+   * @req FR:reactor/board-page/details.author
+   * @req FR:reactor/board-page/details.state
+   * @req FR:reactor/board-page/details.where
+   * @req FR:reactor/board-page/details.attrs
    */
-  it('lays fields out as label and value in order, with the Status list starting with the author', async () => {
-    const r = await show(rig({ rows: [mk(1, 'decision', { context: 'Ctx', problem: 'Prob', proposal: 'Prop', why: 'Because', steps: ['One.', 'Two.'], author: 'rpatel', draft: true, items: ['Unposted: a'] })] }));
+  it('lays fields out as label and value in order, with the author, the state, and the status each a field of its own', async () => {
+    const r = await show(rig({ rows: [mk(1, 'decision', { context: 'Ctx', problem: 'Prob', proposal: 'Prop', why: 'Because', steps: ['One.', 'Two.'], author: 'rpatel', draft: true, items: ['Unposted: a'], milestone: { name: 'v1' } })] }));
     const li = await open(r, 1);
     const kv = [...li.querySelectorAll('.rx-kv')].map((e) => [e.querySelector('.rx-k')!.textContent, e.querySelector('.rx-v')!.textContent]);
-    expect(kv).toEqual([['Context', 'Ctx'], ['Problem', 'Prob'], ['Proposal', 'Prop'], ['Why', 'Because'], ['Test steps', 'One.Two.'], ['Status', 'Author: rpatelDraft PRUnposted: a']]);
-    expect(li.querySelector('.rx-kv:last-child ul li')).toHaveTextContent('Author: rpatel');
+    expect(kv).toEqual([['Context', 'Ctx'], ['Problem', 'Prob'], ['Proposal', 'Prop'], ['Why', 'Because'], ['Test steps', 'One.Two.'], ['Author', 'by rpatel'], ['State', 'Draft'], ['Status', 'Unposted: a'], ['Milestone', 'v1']]);
+  });
+  /**
+   * @req FR:reactor/board-page/details.where
+   * @req FR:reactor/board-page/details.attrs
+   */
+  it('puts the WIP age in Status only in the Autopilot sweep groups, and shows no empty field', async () => {
+    const wipAt = new Date(NOW - 5 * 86_400_000).toISOString();
+    const r = await show(rig({ rows: [mk(1, 'sweep', { wipAt }), mk(2, 'decision', { wipAt, context: 'Ctx' })], state: { open: { 'grp-autopilot': true, sweep: true, decision: true } } }));
+    const one = await open(r, 1);
+    expect([...one.querySelectorAll('.rx-kv')].map((e) => [e.querySelector('.rx-k')!.textContent, e.querySelector('.rx-v')!.textContent])).toEqual([['Status', 'WIP label added 5d ago']]);
+    const two = await open(r, 2);
+    expect([...two.querySelectorAll('.rx-k')].map((e) => e.textContent)).toEqual(['Context']);
   });
   // @req FR:reactor/board-page/details.label
   it('labels the field Blocker in Needs review, Reason in Does not fit a group, and Why elsewhere', async () => {

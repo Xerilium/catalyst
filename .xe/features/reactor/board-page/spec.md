@@ -164,7 +164,10 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
   - Context, problem, and proposal
   - The blocker, or the reason
   - Numbered live test steps
-  - Status: the author of a PR the owner did not write, the draft state, the report items, and the age of the WIP label in the Autopilot groups
+  - Author: the author of a PR the owner did not write
+  - State: the draft state
+  - Status: the report items, and the age of the WIP label in the Autopilot groups
+  - Milestone, size, and update age
   - **FR:details.grid** (P2): Page MUST lay the fields out in a grid of one label column and one value column
     - Label: 11px, small caps, muted
     - Value: at most 64 characters wide
@@ -172,8 +175,11 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
     - **FR:details.grid.narrow** (P3): Page MUST stack label above value when the board column is under 720px wide
   - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in AI recommends changes, `Reason` in Does not fit a group, `Waiting on` in Pending merge, and `Why` elsewhere
   - **FR:details.action** (P3): Page MUST word the action field as the one-line description of the action, then `· set {age} ago`
-  - **FR:details.status** (P2): Page MUST label the status list `Status`
-    - The list MUST start with the author of a PR the owner did not write
+  - ~~**FR:details.status**~~: [deprecated: FR:details.where] Page MUST label the status list `Status`, starting with the author of a PR the owner did not write
+  - **FR:details.author** (P2): Page MUST show the author of a PR the owner did not write as its own field `Author`, worded `by {author}`
+  - **FR:details.state** (P2): Page MUST show the state of a draft PR as its own field `State`, worded `Draft`
+  - **FR:details.where** (P2): Page MUST label `Status` only the lines that say where the PR stands: the report items, and the age of the WIP label in the two Autopilot sweep groups
+  - **FR:details.attrs** (P2): Page MUST show each attribute the queue carries as its own field, in sentence case, in the grid of `FR:details.grid`, and MUST NOT show a field with no value
   - **FR:details.format** (P2): Page MUST put each of these on its own line in a field text:
     - Each option of `(a) (b) (c)`
     - Each of `A:`, `B:`, and `C:`

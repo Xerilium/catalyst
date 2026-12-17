@@ -45,12 +45,9 @@ const detailId = (row: Pick<QueueRow, 'repo' | 'number'>) => `rx-dt-${row.repo.r
 /** What the row knows of its saved action and comment. */
 export interface SavedFor { action?: { kind: ActionKind; at: string }; comment?: { text: string; at: string }; error?: string }
 
-/** The lines of the Status field. @req FR:reactor/board-page/details.status */
+/** The lines of the Status field: only where the PR stands. @req FR:reactor/board-page/details.where */
 function statusLines(d: RowDetail | undefined, group: GroupId, now: number): string[] {
-  const lines: string[] = [];
-  if (d?.author) lines.push(t('dAuthorLine', { author: d.author }));
-  if (d?.draft) lines.push(S.dDraftLine);
-  lines.push(...(d?.items ?? []));
+  const lines: string[] = [...(d?.items ?? [])];
   if ((group === 'sweep' || group === 'sweep-active') && d?.wipAt) lines.push(t('dWipText', { age: age(now, d.wipAt) }));
   return lines;
 }
@@ -60,7 +57,7 @@ function statusLines(d: RowDetail | undefined, group: GroupId, now: number): str
  * @req FR:reactor/board-page/details.toggle.none
  */
 export function hasDetails(d: RowDetail | undefined, group: GroupId, saved?: SavedFor): boolean {
-  return !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || statusLines(d, group, 0).length > 0;
+  return !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || !!d?.author || !!d?.draft || statusLines(d, group, 0).length > 0;
 }
 
 const age = (now: number, iso?: string) => (iso ? sinceText(now - Date.parse(iso)) : '');
@@ -128,7 +125,10 @@ const Kv = ({ label, children }: { label: string; children: ReactNode }) => <div
  * @req FR:reactor/board-page/details.content
  * @req FR:reactor/board-page/details.grid
  * @req FR:reactor/board-page/details.action
- * @req FR:reactor/board-page/details.status
+ * @req FR:reactor/board-page/details.author
+ * @req FR:reactor/board-page/details.state
+ * @req FR:reactor/board-page/details.where
+ * @req FR:reactor/board-page/details.attrs
  * @req FR:reactor/board-page/details.grid.rule
  * @req FR:reactor/board-page/details.indent
  */
@@ -148,6 +148,8 @@ function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; no
       {proposal && <Kv label={S.dProposal}><Text value={proposal} /></Kv>}
       {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} /></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
+      {d.author && <Kv label={S.dAuthor}>{t('dAuthorBy', { author: d.author })}</Kv>}
+      {d.draft && <Kv label={S.dState}>{S.dStateDraft}</Kv>}
       {status.length > 0 && <Kv label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
       {d.milestone && <Kv label={S.dMilestone}>{d.milestone.name}{d.milestone.dueOn ? ` · ${t('dDue', { date: d.milestone.dueOn.slice(0, 10) })}` : ''}</Kv>}
       {(d.lines !== undefined || d.xeLines !== undefined) && <Kv label={S.dSize}>{[d.lines !== undefined && t('ln', { n: d.lines }), d.xeLines !== undefined && t('xe', { n: d.xeLines })].filter(Boolean).join(' · ')}</Kv>}
