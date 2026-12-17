@@ -199,6 +199,9 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 
 /* The top bar: one band across the window, three columns, the search centered. @req FR:reactor/board-page/look.titlebar */
 :focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--gen-color-brand-50) 25%, transparent); }
+/* One focus ring inside the board, the same as the rows: 2px brand, inset, no halo, so it does not clip at the rail. */
+.rx-gh.fui-Button:focus-visible, .rx-act.fui-Button:focus-visible, .rx-gh.fui-Button[data-fui-focus-visible], .rx-act.fui-Button[data-fui-focus-visible] { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; box-shadow: none; }
+.rx-gh.fui-Button[data-fui-focus-visible]::after, .rx-act.fui-Button[data-fui-focus-visible]::after { display: none; }
 .rx-head { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--gen-space-m); height: var(--rx-hh); box-sizing: border-box; padding: 0 var(--gen-space-m); background: var(--rx-chrome); border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); -webkit-app-region: drag; user-select: none; position: relative; z-index: 6; }
 /* The toggle sits beside the traffic lights while they show (they end at x=70), and at the left edge of the bar when they do not. @req FR:reactor/board-page/look.titlebar.toggle */
 .rx-hl { transition: padding-inline-start var(--gen-duration-quick) var(--gen-ease-deliberate); }
@@ -261,7 +264,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-tcv svg { width: 12px; height: 12px; }
 .rx-rail[data-wide] .rx-tcv, .rx-rail[data-over] .rx-tcv { position: static; margin-inline-start: auto; width: 16px; height: 16px; }
 .rx-rail[data-wide] .rx-tcv svg, .rx-rail[data-over] .rx-tcv svg { width: 16px; height: 16px; }
-.rx-tc { position: absolute; top: -1px; inset-inline-end: -3px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--gen-color-text-secondary) 28%, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); box-shadow: 0 0 0 2px var(--rx-chrome); font-size: 11px; line-height: 16px; text-align: center; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
+.rx-tc { position: absolute; top: -4px; inset-inline-end: -6px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--gen-color-text-secondary) 28%, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); box-shadow: 0 0 0 2px var(--rx-chrome); font-size: 11px; line-height: 16px; text-align: center; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
 .rx-tc[data-needs] { background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); }
 .rx-tc[data-empty] { display: none; }
 /* Expanded, a tile is a 36px row: icon, name with an ellipsis, and a right-aligned count. @req FR:reactor/board-page/filter.scope.state */
@@ -360,18 +363,22 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 @keyframes rx-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .rx-foot { margin: var(--gen-space-xl) var(--gen-space-s) 0; }
 .rx-rail[data-disabled] .rx-tile:not([data-gear]) { opacity: .4; }
+/* Off the board, the rail shows no selection and no counts, so no tile reads as the current page. */
+.rx-rail[data-disabled] .rx-tile:not([data-gear])[aria-pressed=true] { background: none; color: var(--gen-color-text-primary); font-weight: inherit; }
+.rx-rail[data-disabled] .rx-tile:not([data-gear])[aria-pressed=true]::before, .rx-rail[data-disabled] .rx-tile:not([data-gear]) .rx-tc { display: none; }
 /* Narrow board column: the feature and extras go to a second line. @req FR:reactor/board-page/look.rows.narrow @req FR:reactor/board-page/details.grid.narrow */
 @container board (max-width: 719px) {
   .rx-bd { padding-inline: var(--gen-space-m); }
   .rx-rows { display: block; }
   .rx-row { display: block; }
-  .rx-rl { display: grid; grid-template-columns: 24px 24px 3.6rem 20px minmax(0, 1fr) auto; column-gap: var(--gen-space-s); }
+  /* Line 2 starts at the left edge of the subject: the feature, then the extras. */
+  .rx-rl { display: grid; grid-template-columns: 24px 24px 3.6rem 20px auto minmax(0, 1fr) auto; column-gap: var(--gen-space-s); }
   .rx-rl > [data-cell=chevron] { grid-column: 1; grid-row: 1; }
-  .rx-rl > [data-cell=subject] { grid-column: 5; grid-row: 1; }
-  .rx-rl > [data-cell=action] { grid-column: 6; grid-row: 1; }
+  .rx-rl > [data-cell=subject] { grid-column: 5 / 7; grid-row: 1; }
+  .rx-rl > [data-cell=action] { grid-column: 7; grid-row: 1; }
   .rx-rl > [data-cell=repo], .rx-rl > [data-cell=number], .rx-rl > [data-cell=type] { grid-row: 1; }
-  .rx-rl > [data-cell=feature] { grid-column: 3 / 5; grid-row: 2; }
-  .rx-rl > .rx-chips { display: flex; align-items: center; gap: var(--gen-space-xs); grid-column: 5 / -1; grid-row: 2; justify-content: flex-start; }
+  .rx-rl > [data-cell=feature] { grid-column: 5; grid-row: 2; }
+  .rx-rl > .rx-chips { display: flex; align-items: center; gap: var(--gen-space-xs); grid-column: 6 / -1; grid-row: 2; justify-content: flex-start; }
   .rx-rl > .rx-chips > [data-cell=extras] { flex: 0 1 auto; }
   .rx-rl > .rx-chips > [data-cell=milestone], .rx-rl > .rx-chips > [data-cell=lines] { width: auto; }
     .rx-cm { padding-inline-start: var(--gen-space-l); }

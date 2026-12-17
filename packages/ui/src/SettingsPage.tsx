@@ -456,7 +456,7 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
       <Menu checkedValues={{ flags }} onCheckedValueChange={(_, d) => { if (d.checkedItems.includes('focus') !== l.focus) void save(setFlag(values, 'queue.focus', l.repo, !l.focus), t(!l.focus ? 'sToastFlagOn' : 'sToastFlagOff', { flag: S.sFocus, repo: name })); }}>
         <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: l.repo })} /></MenuTrigger>
         <MenuPopover>
-          <MenuList>
+          <MenuList hasCheckmarks>
             <MenuItem icon={<Rename16Regular />} onClick={() => setNameKey((k) => k + 1)}>{S.sRename}</MenuItem>
             <MenuItem icon={<Emoji16Regular />} onClick={() => setIconKey((k) => k + 1)}>{S.sChangeIcon}</MenuItem>
             <MenuItemCheckbox icon={<Target16Regular />} name="flags" value="focus" title={S.sFocusTip}>{S.sFocus}</MenuItemCheckbox>

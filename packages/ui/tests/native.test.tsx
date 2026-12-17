@@ -559,7 +559,7 @@ describe('rail tiles', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Core · 2 waiting on you · 3 open');
     expect(core.querySelector('.rx-tg svg')).not.toBeNull();
     expect(core.querySelector('.rx-tc')).toHaveAttribute('data-needs');
-    expect(css).toMatch(/\.rx-tc \{ position: absolute; top: -1px/);
+    expect(css).toMatch(/\.rx-tc \{ position: absolute; top: -4px; inset-inline-end: -6px/);
     expect(countText(150)).toBe('99+');
     expect(countText(7)).toBe('7');
   });

@@ -2,7 +2,7 @@
  * Monitoring: the four meters with their history, the table of the runs, and the log of the governor, in the window in place of the board.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Broom16Regular, Button, PauseCircle16Regular } from './genesis';
+import { Broom16Regular, Button, ErrorCircle16Regular, PauseCircle16Regular } from './genesis';
 import { cpuText, isActive, isFailed, memText, meterTone, newestFirst, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind } from './capacity';
 import type { Driver } from './driver';
 import { TripCard, stoppedByDriver } from './TripCard';
@@ -92,7 +92,7 @@ export function MonitoringView({ driver, onDone }: { driver: Driver; onDone: () 
                     <td>{Number.isNaN(age) ? '–' : ageText(age)}</td>
                     <td>{cpuText(r.cpu)}</td>
                     <td>{memText(r.memMB)}</td>
-                    <td data-status={r.status} title={r.error}>{r.status === 'gaveup' && <PauseCircle16Regular className="rx-gave" aria-hidden />}{statusText(r)}</td>
+                    <td data-status={r.status} title={r.error}>{r.status === 'gaveup' && <PauseCircle16Regular className="rx-gave" aria-hidden />}{(r.status === 'failed' || r.status === 'timeout') && <ErrorCircle16Regular className="rx-gave" aria-hidden />}{statusText(r)}</td>
                     <td>{isActive(r) && <Button size="small" appearance="subtle" aria-label={t('capStop', { id: shortId(r.id) })} onClick={() => void driver.stop(r.id)}>{S.monStop}</Button>}</td>
                   </tr>
                 );
