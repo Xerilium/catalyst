@@ -13,7 +13,7 @@ import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
-import { isFailed, type AiActions, type DriverState, type DriverView, type Hold, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -57,6 +57,8 @@ export interface DriverDeps {
   check?: () => Preflight | undefined;
   /** The AI test and its proof; leave out for a driver that needs no proof. @req FR:reactor/sweep-driver/verify.proof */
   verifier?: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke'>;
+  /** Removes the requests and comments that no longer apply, and answers them. @req FR:reactor/sweep-driver/clean.tick */
+  clean?: () => Promise<Cleanup[]>;
 }
 
 export interface Driver {
@@ -92,6 +94,8 @@ export interface Driver {
 const ORDER: Record<Work['kind'], number> = { sweep: 0, review: 1, assist: 2, comment: 3 };
 const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
 const TICK_MS = 10_000;
+/** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
+const KEEP_CLEANED = 50;
 const SAMPLE_MS = 5_000;
 
 /** @req FR:reactor/sweep-driver/switch.config */
@@ -211,6 +215,8 @@ interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortControl
  * @req FR:reactor/sweep-driver/governor.tree
  * @req FR:reactor/sweep-driver/verify.proof.drop
  * @req FR:reactor/sweep-driver/verify.persist
+ * @req FR:reactor/sweep-driver/clean.tick
+ * @req FR:reactor/sweep-driver/clean.log
  * @req NFR:reactor/sweep-driver/cost
  */
 export function createDriver(d: DriverDeps): Driver {
@@ -234,8 +240,11 @@ export function createDriver(d: DriverDeps): Driver {
   const halted = new Set<string>();
   // True from stop() to the next start(), so a run that ends at shutdown starts no other. @req FR:reactor/sweep-driver/run.stop
   let stopped = false;
+  // The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log
+  let cleaned: Cleanup[] = [];
   try {
-    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown };
+    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown; cleaned?: unknown };
+    if (Array.isArray(j.cleaned)) cleaned = (j.cleaned as Cleanup[]).filter((c) => c && typeof c.at === 'string' && typeof c.key === 'string' && typeof c.kind === 'string' && typeof c.reason === 'string').slice(-KEEP_CLEANED);
     paused = j.paused === true;
     if (paused && typeof j.why === 'string') why = j.why;
     // An older build saved no `by`: a reason means the driver paused, none means it is not known.
@@ -247,7 +256,7 @@ export function createDriver(d: DriverDeps): Driver {
   } catch { /* not paused */ }
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
-  const save = () => { try { writeAtomic(file, { paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { writeAtomic(file, { paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}) }); } catch { /* the flag lives until restart */ } };
   const limit = () => maxRetries(d.values()) + 1;
   let stops: (() => void)[] = [];
   let looking: Promise<void> | undefined;
@@ -376,7 +385,19 @@ export function createDriver(d: DriverDeps): Driver {
     });
   };
 
+  /** Removes what no longer applies, at each look, also while Auto-run is off. @req FR:reactor/sweep-driver/clean.tick */
+  const tidyQueue = async () => {
+    if (!d.clean) return;
+    const out = await d.clean();
+    if (!out.length) return;
+    for (const c of out) log('driver.clean', { key: c.key, kind: c.kind, reason: c.reason });
+    cleaned = [...cleaned, ...out].slice(-KEEP_CLEANED);
+    save();
+    emit();
+  };
+
   const look = async () => {
+    if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     reapCleared();
     if (stopped || !enabled() || paused || blocked() || failing().length) return;
     for (;;) {
@@ -452,7 +473,7 @@ export function createDriver(d: DriverDeps): Driver {
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf({ enabled: on, state: s, ...(s === 'paused' ? { pausedBy: by } : {}), ...(s === 'held' ? { hold } : {}) }, d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
+      return { enabled: on, state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf({ enabled: on, state: s, ...(s === 'paused' ? { pausedBy: by } : {}), ...(s === 'held' ? { hold } : {}) }, d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
     },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {

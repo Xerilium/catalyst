@@ -23,6 +23,8 @@ import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees } from './worktree';
 import { installHook } from './guard';
 import { createVerifier, verifyFile } from './verify';
+import { createCleaner, type PrState } from './cleanup';
+import type { QueueList } from '@xerilium/catalyst-queue/schema';
 
 /** The settings of the policy file, as text. A file that cannot be read gives none. @req FR:reactor/sweep-driver/switch.config.file */
 export function readValues(file: string | undefined): Record<string, string> {
@@ -97,9 +99,25 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     driver.start();
     return true;
   };
+  // The last board read, kept from the store with no new read. @req FR:reactor/sweep-driver/clean.merged
+  let board: QueueList | undefined;
+  const keepBoard = () => { store.get().then((l) => { board = l; driver.poke(); }, () => undefined); };
+  // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
+  const prState = async (key: string): Promise<PrState | undefined> => {
+    const [repo = '', n = ''] = key.split('#');
+    const r = await probe('gh', ['pr', 'view', n, '-R', repo, '--json', 'state', '--jq', '.state'], process.env).catch(() => undefined);
+    const s = r?.code === 0 ? r.out.trim().toLowerCase() : '';
+    return s === 'merged' || s === 'closed' || s === 'open' ? s : undefined;
+  };
+  const dispatcher = mock ? mockDispatcher({ clock }) : createDispatcher({ file: dispatchFile(env) });
+  // The mock shows one cleanup and touches no real request. @req FR:reactor/sweep-driver/clean.tick
+  let demo = mock;
+  const cleaner = mock
+    ? { sweep: async () => (demo ? ((demo = false), [{ at: new Date().toISOString(), key: 'demo/app#104', kind: 'review', reason: 'Cleaned up: PR merged' }]) : []) }
+    : createCleaner({ actions, dispatcher, runs: () => registry.list(), board: () => board, prState });
   const driver = createDriver({
     executors: [executor],
-    dispatcher: mock ? mockDispatcher({ clock }) : createDispatcher({ file: dispatchFile(env) }),
+    dispatcher,
     comments: {
       list: () => (mock ? [] : actions.get().comments),
       consume: (c) => { if (actions.get().comments.some((x) => x.key === c.key && x.at === c.at)) actions.clearComment(c.key); },
@@ -109,7 +127,11 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids) }),
     check: () => last,
     verifier,
+    clean: () => cleaner.sweep(),
   });
+  // Each board change checks the queue again. @req FR:reactor/sweep-driver/clean.tick
+  store.subscribe(keepBoard);
+  keepBoard();
   // An action saved may be a new request. @req FR:reactor/sweep-driver/run.tick
   actions.subscribe(() => driver.poke());
   // A mock run needs no Claude Code; `REACTOR_MOCK_AUTH=out` shows the signed-out check. @req FR:reactor/sweep-driver/preflight.check
