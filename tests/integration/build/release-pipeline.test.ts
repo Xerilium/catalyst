@@ -402,9 +402,50 @@ describe("validated artifact", () => {
   /** @req FR:devops-release/tag.rerun */
   it("reuses an existing tag and GitHub release", () => {
     expect(releaseText).toMatch(/git ls-remote --exit-code --tags origin/);
-    const script = fs.readFileSync(RELEASE_SCRIPT, "utf8");
-    expect(script).toMatch(/releases\/tags\//);
-    expect(script).toMatch(/draft/);
+    // stub curl answers by "METHOD URL" and logs each call, so each publish path runs for real
+    const stub = fs.mkdtempSync(path.join(os.tmpdir(), "relpub-"));
+    const log = path.join(stub, "calls.log");
+    const publish = (tagLookup: string, list: string) => {
+      fs.writeFileSync(log, "");
+      const curl = [
+        "#!/bin/sh",
+        "cat > /dev/null",
+        'm=""; p=""; for a; do [ "$p" = "-X" ] && m="$a"; p="$a"; u="$a"; done',
+        'echo "$m $u" >> "$LOG"',
+        'case "$m $u" in',
+        `  "GET "*/releases/tags/*) printf '%s' '${tagLookup}' ;;`,
+        `  "GET "*/releases?*) printf '%s' '${list}' ;;`,
+        `  "POST "*) printf '%s' '{"id":8,"draft":true}201' ;;`,
+        `  "PATCH "*) printf '%s' '{}200' ;;`,
+        "esac",
+      ].join("\n");
+      fs.writeFileSync(path.join(stub, "curl"), curl + "\n", { mode: 0o755 });
+      execFileSync(BASH, [RELEASE_SCRIPT, "publish", "v9.9", "Release v9.9", "Notes"], {
+        env: {
+          PATH: `${stub}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+          GH_TOKEN: "t",
+          GITHUB_REPOSITORY: "o/r",
+          LOG: log,
+        },
+        stdio: "pipe",
+      });
+      return fs.readFileSync(log, "utf8").trim().split("\n").map((l) => l.replace(/ \S*\/repos\/o\/r/, " "));
+    };
+    // a draft from an earlier run is not visible to the tag lookup: reuse and publish it, never a second draft
+    expect(publish('{}404', '[{"id":7,"draft":true,"tag_name":"v9.9"}]200')).toEqual([
+      "GET /releases/tags/v9.9",
+      "GET /releases?per_page=100",
+      "PATCH /releases/7",
+    ]);
+    // no release at all: create a draft, then publish it
+    expect(publish('{}404', '[]200')).toEqual([
+      "GET /releases/tags/v9.9",
+      "GET /releases?per_page=100",
+      "POST /releases",
+      "PATCH /releases/8",
+    ]);
+    // already published: reuse it and change nothing
+    expect(publish('{"id":5,"draft":false}200', "[]200")).toEqual(["GET /releases/tags/v9.9"]);
   });
 
   /** @req FR:devops-release/tag.release-api */

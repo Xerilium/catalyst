@@ -48,6 +48,12 @@ api() {
 }
 
 json_get() { printf '%s' "$BODY" | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8"));const v=process.argv[1].split(".").reduce((o,k)=>o?.[k],d);process.stdout.write(String(v??""))' "$1"; }
+# find_draft TAG: the tag lookup skips drafts, so search the release list; sets BODY to the draft, or empty
+find_draft() {
+  api GET "/releases?per_page=100"
+  [ "$STATUS" = 200 ] || { echo "::error::list of releases failed (HTTP $STATUS): $BODY"; exit 1; }
+  BODY=$(printf '%s' "$BODY" | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8")).find(x=>x.draft&&x.tag_name===process.argv[1]);if(r)process.stdout.write(JSON.stringify(r))' "$1")
+}
 json_str() { node -p 'JSON.stringify(process.argv[1])' "$1"; }
 
 cmd="${1:-}"
@@ -66,7 +72,8 @@ case "$cmd" in
     tag="${2:?tag required}"; title="${3:?title required}"; notes="${4:?notes required}"
     require_tools
     api GET "/releases/tags/$tag"
-    if [ "$STATUS" = 404 ]; then
+    [ "$STATUS" != 404 ] || find_draft "$tag"
+    if [ "$STATUS" = 200 ] && [ -z "$BODY" ]; then
       payload='{"tag_name": '"$(json_str "$tag")"', "name": '"$(json_str "$title")"', "body": '"$(json_str "$notes")"', "draft": true}'
       api POST "/releases" "$payload"
       [ "$STATUS" = 201 ] || { echo "::error::create release failed (HTTP $STATUS): $BODY"; exit 1; }
