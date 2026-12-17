@@ -1,0 +1,161 @@
+/**
+ * What uses the machine: the process list grouped by app, the top consumers, and the count of dev servers and Claude Code sessions. Pure.
+ */
+import type { ProcRow } from './sampler';
+import type { Consumer, Split, Usage } from './types';
+
+export interface Family {
+  label: string;
+  /** A short program stem; never an argument that is not a plain file name. */
+  stem?: string;
+  /** A language runtime that can serve a dev site when it listens on a port. */
+  runtime?: boolean;
+  claude?: boolean;
+}
+
+/** The known programs, by file name in lower case. */
+const KNOWN: [RegExp, string, boolean?][] = [
+  [/^node$/, 'Node.js', true], [/^bun$/, 'Bun', true], [/^deno$/, 'Deno', true], [/^python[\d.]*w?$/, 'Python', true], [/^ruby$/, 'Ruby', true],
+  [/^java$/, 'Java', true], [/^dotnet$/, '.NET', true], [/^php(-fpm)?$/, 'PHP', true],
+  [/^chrome$/, 'Google Chrome'], [/^msedge$/, 'Microsoft Edge'], [/^firefox$/, 'Firefox'], [/^code$/, 'Visual Studio Code'], [/^electron$/, 'Electron apps'],
+  [/^postgres(ql)?$/, 'PostgreSQL'], [/^mysqld$/, 'MySQL'], [/^mongod$/, 'MongoDB'], [/^redis-server$/, 'Redis'], [/^vmmem(wsl)?$/, 'WSL VM'],
+];
+const DOCKER = /(^|[/\\])(com\.docker\.[\w.-]+|docker[\w.-]*|vpnkit[\w.-]*|containerd[\w.-]*)$/i;
+const CLAUDE_CODE = /@anthropic-ai[/\\]claude-code|claude-code[/\\]cli\.js/;
+/** A stem is a plain file name; a longer word can be a token, so it is dropped. */
+const SAFE_STEM = /^[\w.@-]{1,24}$/;
+
+/** The program of a command line: the first word, or the quoted path on Windows. */
+function programOf(cmd: string): string {
+  const c = cmd.trim();
+  if (c.startsWith('"')) { const end = c.indexOf('"', 1); return end > 0 ? c.slice(1, end) : c.slice(1); }
+  return c.split(/\s+/)[0] ?? '';
+}
+const baseOf = (path: string): string => path.split(/[/\\]/).pop()!.replace(/\.exe$/i, '');
+
+/**
+ * The app of one command line. It answers app names and short stems only, never the arguments.
+ * @req FR:reactor/sweep-driver/governor.top.group
+ * @req FR:reactor/sweep-driver/governor.top.private
+ */
+export function familyOf(cmd: string, pattern: RegExp): Family {
+  const prog = programOf(cmd);
+  const base = baseOf(prog);
+  if (!base) return { label: 'Unknown' };
+  // The Claude desktop app is `Claude`; the Claude Code command is `claude`.
+  if (base === 'claude' || CLAUDE_CODE.test(cmd)) return { label: 'Claude Code sessions', claude: true };
+  if (DOCKER.test(base) || /Docker\.app[/\\]|Docker Desktop/i.test(cmd)) return { label: 'Docker' };
+  const served = pattern.exec(cmd);
+  if (served) { const stem = served[0].split(/\s+/)[0]!; return { label: 'Dev servers', ...(SAFE_STEM.test(stem) ? { stem } : {}) }; }
+  // A macOS app: the outer bundle names it, so a helper groups with its app.
+  const app = /\/([^/]+?)\.app\//.exec(cmd);
+  if (app) return { label: app[1]! };
+  const known = KNOWN.find(([re]) => re.test(base.toLowerCase()));
+  if (known) {
+    if (!known[2]) return { label: known[1] };
+    // A runtime names its script: the first argument that is no flag, by file name.
+    const c = cmd.trim();
+    const rest = c.startsWith('"') ? c.slice(c.indexOf('"', 1) + 1) : c.slice(prog.length);
+    const arg = rest.trim().split(/\s+/).find((a) => a && !a.startsWith('-'));
+    const stem = arg ? baseOf(arg) : '';
+    return { label: known[1], ...(SAFE_STEM.test(stem) ? { stem } : {}), runtime: true };
+  }
+  return { label: base.slice(0, 32) };
+}
+
+/** The pids that listen on a TCP port, from `lsof -Fp`. @req FR:reactor/sweep-driver/governor.census.server */
+export function parseLsof(text: string): Set<number> {
+  const out = new Set<number>();
+  for (const line of text.split('\n')) { const m = /^p(\d+)$/.exec(line.trim()); if (m) out.add(Number(m[1])); }
+  return out;
+}
+
+/** The pids that listen on a TCP port, from `netstat -ano -p TCP`. @req FR:reactor/sweep-driver/governor.census.server */
+export function parseNetstat(text: string): Set<number> {
+  const out = new Set<number>();
+  for (const line of text.split('\n')) { const m = /^\s*TCP\s+\S+\s+\S+\s+LISTENING\s+(\d+)\s*$/i.exec(line); if (m) out.add(Number(m[1])); }
+  return out;
+}
+
+/** Every pid under the roots, the roots included. */
+function under(rows: ProcRow[], roots: number[]): Set<number> {
+  const kids = new Map<number, number[]>();
+  for (const r of rows) kids.set(r.ppid, [...(kids.get(r.ppid) ?? []), r.pid]);
+  const seen = new Set<number>();
+  const queue = roots.filter((p) => rows.some((r) => r.pid === p));
+  while (queue.length) { const p = queue.shift()!; if (seen.has(p)) continue; seen.add(p); queue.push(...(kids.get(p) ?? [])); }
+  return seen;
+}
+
+export interface SummaryInput {
+  pattern: RegExp;
+  /** The pids that listen on a TCP port. */
+  listening: Set<number>;
+  cores: number;
+  totalMB: number;
+  /** The pids of the runs. */
+  runPids: number[];
+  /** The pid of the host. */
+  hostPid?: number;
+  /** True on Windows, where the list has memory only. */
+  memOnly?: boolean;
+  /** How many groups to rank; 3 by default. */
+  top?: number;
+}
+
+const round = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Groups the processes by app and ranks the top groups by memory and by CPU. A group counts the processes that Reactor started:
+ * the tree of a run or of the host. It counts the dev servers and the Claude Code sessions too, by Reactor and other.
+ * @req FR:reactor/sweep-driver/governor.top
+ * @req FR:reactor/sweep-driver/governor.top.figures
+ * @req FR:reactor/sweep-driver/governor.top.windows
+ * @req FR:reactor/sweep-driver/governor.census
+ * @req FR:reactor/sweep-driver/governor.census.server
+ * @req FR:reactor/sweep-driver/governor.census.degrade
+ */
+export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
+  const n = o.top ?? 3;
+  const host = o.hostPid !== undefined ? under(rows, [o.hostPid]) : new Set<number>();
+  const runs = under(rows, o.runPids);
+  const byReactor = (pid: number) => runs.has(pid) || host.has(pid);
+  const fam = new Map<number, Family>(rows.map((r) => [r.pid, familyOf(r.cmd, o.pattern)]));
+  const byPid = new Map(rows.map((r) => [r.pid, r]));
+
+  const groups = new Map<string, Consumer & { stems: Set<string | undefined>; cpuSum?: number }>();
+  for (const r of rows) {
+    const f = fam.get(r.pid)!;
+    const g = groups.get(f.label) ?? { label: f.label, procs: 0, reactor: 0, memMB: 0, memPct: 0, stems: new Set() };
+    g.procs++;
+    if (byReactor(r.pid)) g.reactor++;
+    g.memMB += r.memMB ?? 0;
+    if (r.cpu !== undefined) g.cpuSum = (g.cpuSum ?? 0) + r.cpu;
+    g.stems.add(f.stem);
+    groups.set(f.label, g);
+  }
+  const all: Consumer[] = [...groups.values()].map(({ stems, cpuSum, ...g }) => {
+    // A stem shows only when every process of the group shares it.
+    const stem = stems.size === 1 ? [...stems][0] : undefined;
+    return { ...g, ...(stem ? { stem } : {}), memPct: o.totalMB > 0 ? round((g.memMB / o.totalMB) * 100) : 0, ...(cpuSum !== undefined && !o.memOnly ? { cpu: round(cpuSum / Math.max(1, o.cores)) } : {}) };
+  });
+  const mem = [...all].sort((a, b) => b.memMB - a.memMB).slice(0, n);
+  const cpu = o.memOnly ? [] : all.filter((c) => (c.cpu ?? 0) > 0).sort((a, b) => (b.cpu ?? 0) - (a.cpu ?? 0)).slice(0, n);
+
+  // A server or a session is counted once: a child of another one is part of it.
+  const isServer = (r: ProcRow) => r.pid !== o.hostPid && (fam.get(r.pid)!.label === 'Dev servers' || (!!fam.get(r.pid)!.runtime && o.listening.has(r.pid)));
+  const isSession = (r: ProcRow) => !!fam.get(r.pid)!.claude;
+  const split = (test: (r: ProcRow) => boolean): Split => {
+    const s: Split = { reactor: 0, other: 0 };
+    for (const r of rows) {
+      const parent = byPid.get(r.ppid);
+      if (!test(r) || (parent && test(parent))) continue;
+      if (byReactor(r.pid)) s.reactor++; else s.other++;
+    }
+    return s;
+  };
+  return { ok: true, ...(o.memOnly ? { memOnly: true } : {}), mem, cpu, servers: split(isServer), sessions: split(isSession) };
+}
+
+/** The answer when the process list cannot be read. @req FR:reactor/sweep-driver/governor.top.fail */
+export const UNREADABLE: Usage = { ok: false, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } };

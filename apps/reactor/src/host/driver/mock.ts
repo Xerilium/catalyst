@@ -42,6 +42,24 @@ export function mockSampler({ now = () => Date.now() }: { now?: () => number } =
       const t = now() / 1000;
       return new Map<number, TreeStat>(pids.map((p) => [p, { cpu: Math.round((12 + 10 * Math.sin(t / 15 + p)) * 10) / 10 + 10, memMB: 300 + (p % 7) * 90, servers: p % 3 === 0 ? 1 : 0 }]));
     },
+    async usage({ runPids }) {
+      const n = runPids.length;
+      return {
+        ok: true,
+        mem: [
+          { label: 'Google Chrome', procs: 23, reactor: 0, memMB: 3174, memPct: 19.4, cpu: 14.2 },
+          { label: 'Claude Code sessions', procs: 2 + n * 2, reactor: n * 2, memMB: 1100 + n * 450, memPct: 9.5, cpu: 6 },
+          { label: 'Docker', procs: 6, reactor: 0, memMB: 1946, memPct: 11.9, cpu: 3.1 },
+        ],
+        cpu: [
+          { label: 'Google Chrome', procs: 23, reactor: 0, memMB: 3174, memPct: 19.4, cpu: 14.2 },
+          { label: 'Dev servers', stem: 'vite', procs: 2, reactor: 1, memMB: 420, memPct: 2.6, cpu: 9.4 },
+          { label: 'Claude Code sessions', procs: 2 + n * 2, reactor: n * 2, memMB: 1100 + n * 450, memPct: 9.5, cpu: 6 },
+        ],
+        servers: { reactor: Math.min(1, n), other: 2 },
+        sessions: { reactor: n, other: 1 },
+      };
+    },
   };
 }
 

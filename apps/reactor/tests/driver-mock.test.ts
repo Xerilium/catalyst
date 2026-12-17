@@ -35,6 +35,14 @@ describe('mock runner and sampler', () => {
     expect(tree.get(90_003)!.servers).toBe(1);
     expect(tree.get(90_001)!.memMB).toBeGreaterThan(0);
   });
+  // @req FR:reactor/sweep-driver/governor.top
+  it('fakes what uses the machine', async () => {
+    const u = await mockSampler({ now: () => 0 }).usage!({ runPids: [90_001], pattern: /x/ });
+    expect(u.ok).toBe(true);
+    expect(u.mem).toHaveLength(3);
+    expect(u.mem.some((c) => c.reactor > 0)).toBe(true);
+    expect(u.servers.other).toBeGreaterThan(0);
+  });
   // @req FR:reactor/sweep-driver/switch.off
   it('feeds demo requests into a file of its own', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'reactor-mock-')), 'd.json');

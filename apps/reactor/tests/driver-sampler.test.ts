@@ -72,6 +72,7 @@ describe('process tree', () => {
     const win = await mk('win32', WIN).tree([10], DEFAULT_SERVER_PATTERN);
     expect(calls[1]![0]).toMatch(/powershell/i);
     expect(calls[1]![1].join(' ')).toContain('Get-CimInstance Win32_Process');
+    expect(calls[1]![1].join(' ')).toContain('Name');
     expect(win.get(10)).toEqual({ memMB: 151, servers: 1 });
   });
   // @req FR:reactor/sweep-driver/governor.tree.windows.rate
@@ -89,6 +90,44 @@ describe('process tree', () => {
   it('answers no figures when the tree is unreadable', async () => {
     const s = createSampler({ os: { cpus: () => [], freemem: () => 1, totalmem: () => 2 }, exec: async () => { throw new Error('no ps'); }, platform: 'linux' });
     expect((await s.tree([1], DEFAULT_SERVER_PATTERN)).size).toBe(0);
+  });
+});
+
+describe('what uses the machine', () => {
+  const os = { cpus: () => [{ times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } }, { times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } }], freemem: () => 0, totalmem: () => 4 * 1024 * 1048576 };
+  // @req FR:reactor/sweep-driver/governor.top
+  // @req FR:reactor/sweep-driver/governor.census.server
+  it('reuses the one ps read of the tree and reads the ports at most every 15 seconds', async () => {
+    const calls: string[] = [];
+    let t = 0;
+    const s = createSampler({ os, platform: 'darwin', now: () => t, exec: async (c) => { calls.push(c); return c === 'ps' ? PS : 'p101\n'; } });
+    await s.tree([100], DEFAULT_SERVER_PATTERN);
+    const u = await s.usage!({ runPids: [100], hostPid: 1, pattern: DEFAULT_SERVER_PATTERN });
+    expect(calls).toEqual(['ps', 'lsof']);
+    expect(u.ok).toBe(true);
+    expect(u.mem[0]).toMatchObject({ label: 'thing', memMB: 977, cpu: 49.5 });
+    t = 5_000; await s.usage!({ runPids: [100], pattern: DEFAULT_SERVER_PATTERN });
+    expect(calls).toEqual(['ps', 'lsof', 'ps']);
+    t = 20_000; await s.usage!({ runPids: [100], pattern: DEFAULT_SERVER_PATTERN });
+    expect(calls).toEqual(['ps', 'lsof', 'ps', 'ps', 'lsof']);
+  });
+  // @req FR:reactor/sweep-driver/governor.census.degrade
+  it('counts by pattern when the port read fails', async () => {
+    const s = createSampler({ os, platform: 'linux', exec: async (c) => { if (c === 'ps') return PS; throw new Error('no lsof'); } });
+    expect((await s.usage!({ runPids: [100], pattern: DEFAULT_SERVER_PATTERN })).servers).toEqual({ reactor: 1, other: 0 });
+  });
+  // @req FR:reactor/sweep-driver/governor.top.fail
+  it('says when the process list cannot be read', async () => {
+    const s = createSampler({ os, platform: 'darwin', exec: async () => { throw new Error('no ps'); } });
+    expect(await s.usage!({ runPids: [], pattern: DEFAULT_SERVER_PATTERN })).toMatchObject({ ok: false, mem: [], cpu: [] });
+  });
+  // @req FR:reactor/sweep-driver/governor.top.windows
+  it('ranks by memory only on Windows and reads the ports with netstat', async () => {
+    const calls: string[] = [];
+    const s = createSampler({ os, platform: 'win32', exec: async (c) => { calls.push(c); return c === 'netstat' ? '' : WIN; } });
+    const u = await s.usage!({ runPids: [10], pattern: DEFAULT_SERVER_PATTERN });
+    expect(calls).toEqual(['powershell.exe', 'netstat']);
+    expect(u).toMatchObject({ ok: true, memOnly: true, cpu: [] });
   });
 });
 

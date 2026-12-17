@@ -8,7 +8,8 @@ import { BACKOFF_MS, createDriver, fatalReason, isOn, maxRetries, stopAfter, tim
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
-import type { Sampler } from '../src/host/driver/sampler';
+import type { Sampler, UsageQuery } from '../src/host/driver/sampler';
+import type { Usage } from '../src/host/driver/types';
 
 /** A clock the test moves by hand. */
 interface Timer { at: number; fn: () => void; every?: number; dead?: boolean }
@@ -335,6 +336,36 @@ describe('capacity', () => {
     await r.driver.sample();
     expect(r.registry.active()[0]!.cpu).toBeUndefined();
     expect(r.registry.active()[0]!.status).toBe('running');
+  });
+  // @req FR:reactor/sweep-driver/governor.top.idle
+  // @req FR:reactor/sweep-driver/governor.cause
+  // @req FR:reactor/sweep-driver/governor.cause.held
+  // @req FR:reactor/sweep-driver/governor.near
+  it('reads what uses the machine only while a metric is near, and names it in the view and the held reason', async () => {
+    const r = rig();
+    const asks: UsageQuery[] = [];
+    const usage: Usage = { ok: true, mem: [{ label: 'Google Chrome', procs: 9, reactor: 0, memMB: 3174, memPct: 19 }], cpu: [], servers: { reactor: 0, other: 1 }, sessions: { reactor: 1, other: 2 } };
+    r.sampler.usage = async (q) => { asks.push(q); return usage; };
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await r.driver.sample();
+    expect(asks).toHaveLength(0);
+    expect(r.driver.view().cause).toBeUndefined();
+    // Near: 85 * 80% = 68.
+    r.load.mem = 70;
+    for (let i = 0; i < 3; i++) await r.driver.sample();
+    expect(asks.at(-1)).toMatchObject({ runPids: [101], hostPid: process.pid });
+    expect(r.driver.view()).toMatchObject({ state: 'running', cause: { kind: 'mem', level: 'near', text: 'Memory 70%: Google Chrome 3.1 GB.', usage } });
+    // A higher limit moves the near mark past the load.
+    r.values['queue.agent.mem'] = '95/80';
+    const before = asks.length;
+    await r.driver.sample();
+    expect(asks).toHaveLength(before);
+    expect(r.driver.view().cause).toBeUndefined();
+    delete r.values['queue.agent.mem'];
+    r.load.mem = 90;
+    for (let i = 0; i < 3; i++) await r.driver.sample();
+    expect(r.driver.view()).toMatchObject({ state: 'held', hold: 'load', reason: 'Memory 90% is over 85%: Google Chrome 3.1 GB.', cause: { level: 'over' } });
   });
 });
 

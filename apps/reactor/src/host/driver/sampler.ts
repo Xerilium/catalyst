@@ -3,6 +3,8 @@
  */
 import { execFile } from 'node:child_process';
 import * as nodeOs from 'node:os';
+import type { Usage } from './types';
+import { parseLsof, parseNetstat, summarize, UNREADABLE } from './usage';
 
 /** @req FR:reactor/sweep-driver/governor.sample */
 export interface Sampler {
@@ -10,7 +12,10 @@ export interface Sampler {
   machine(): Promise<{ cpu: number; mem: number }>;
   /** The figures of the tree under each pid. A pid with no figures is left out. @req FR:reactor/sweep-driver/governor.tree.fail */
   tree(pids: number[], serverPattern: RegExp): Promise<Map<number, TreeStat>>;
+  /** What uses the machine, from the same process list read as `tree`. @req FR:reactor/sweep-driver/governor.top */
+  usage?(q: UsageQuery): Promise<Usage>;
 }
+export interface UsageQuery { runPids: number[]; hostPid?: number; pattern: RegExp }
 export interface TreeStat { cpu?: number; memMB?: number; servers: number }
 export interface ProcRow { pid: number; ppid: number; cpu?: number; memMB?: number; cmd: string }
 export type CpuTimes = { idle: number; total: number }[];
@@ -44,7 +49,7 @@ export function parseWin(text: string): ProcRow[] {
     const x: unknown = JSON.parse(text);
     const list = Array.isArray(x) ? x : x && typeof x === 'object' ? [x] : [];
     return list.flatMap((p: Record<string, unknown>) => (typeof p.ProcessId === 'number' && typeof p.ParentProcessId === 'number'
-      ? [{ pid: p.ProcessId, ppid: p.ParentProcessId, ...(typeof p.WorkingSetSize === 'number' ? { memMB: Math.round(p.WorkingSetSize / 1048576) } : {}), cmd: typeof p.CommandLine === 'string' ? p.CommandLine : '' }]
+      ? [{ pid: p.ProcessId, ppid: p.ParentProcessId, ...(typeof p.WorkingSetSize === 'number' ? { memMB: Math.round(p.WorkingSetSize / 1048576) } : {}), cmd: typeof p.CommandLine === 'string' ? p.CommandLine : typeof p.Name === 'string' ? p.Name : '' }]
       : []));
   } catch { return []; }
 }
@@ -77,21 +82,51 @@ const realExec: Exec = (cmd, args) => new Promise((ok, no) => { execFile(cmd, ar
 type OsLike = Pick<typeof nodeOs, 'freemem' | 'totalmem'> & { cpus(): { times: { user: number; nice: number; sys: number; idle: number; irq: number } }[] };
 const timesOf = (os: OsLike): CpuTimes => os.cpus().map((c) => ({ idle: c.times.idle, total: c.times.user + c.times.nice + c.times.sys + c.times.idle + c.times.irq }));
 
+export const WIN_TREE_MS = 15_000;
+/** The port list costs more than `ps`, so it is read at most every 15 seconds. @req FR:reactor/sweep-driver/governor.census.server */
+export const PORTS_MS = 15_000;
+/** The tree and the usage of one sample share one process list read. */
+const ROWS_MS = 1_000;
+
 /**
  * @req FR:reactor/sweep-driver/governor.sample
  * @req FR:reactor/sweep-driver/governor.sample.mem
  * @req NFR:reactor/sweep-driver/deps
  * @req FR:reactor/sweep-driver/governor.tree.windows.rate
+ * @req FR:reactor/sweep-driver/governor.top
+ * @req FR:reactor/sweep-driver/governor.top.fail
+ * @req FR:reactor/sweep-driver/governor.top.windows
+ * @req FR:reactor/sweep-driver/governor.census.server
+ * @req FR:reactor/sweep-driver/governor.census.degrade
  */
-export const WIN_TREE_MS = 15_000;
 export function createSampler({ os = nodeOs, exec = realExec, platform = process.platform, now = Date.now }: { os?: OsLike; exec?: Exec; platform?: NodeJS.Platform; now?: () => number } = {}): Sampler {
   let prev: CpuTimes = [];
   // One CIM query costs about a second of CPU, so Windows reads the tree at most every 15 seconds. @req FR:reactor/sweep-driver/governor.tree.windows.rate
   let win: { at: number; rows: ReturnType<typeof parseWin> } | undefined;
   const winRows = async () => {
     if (win && now() - win.at < WIN_TREE_MS) return win.rows;
-    win = { at: now(), rows: parseWin(await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,CommandLine | ConvertTo-Json -Compress'])) };
+    win = { at: now(), rows: parseWin(await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,Name,CommandLine | ConvertTo-Json -Compress'])) };
     return win.rows;
+  };
+  let unix: { at: number; rows: Promise<ProcRow[]> } | undefined;
+  const rows = (): Promise<ProcRow[]> => {
+    if (platform === 'win32') return winRows();
+    if (!unix || now() - unix.at >= ROWS_MS) {
+      const p = exec('ps', ['-A', '-o', 'pid=,ppid=,pcpu=,rss=,command=']).then(parsePs);
+      unix = { at: now(), rows: p };
+      p.catch(() => { if (unix?.rows === p) unix = undefined; });
+    }
+    return unix.rows;
+  };
+  let ports: { at: number; pids: Set<number> } | undefined;
+  const listening = async (): Promise<Set<number>> => {
+    if (ports && now() - ports.at < PORTS_MS) return ports.pids;
+    let pids = new Set<number>();
+    try {
+      pids = platform === 'win32' ? parseNetstat(await exec('netstat', ['-ano', '-p', 'TCP'])) : parseLsof(await exec('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fp']));
+    } catch { /* count servers by the pattern alone */ }
+    ports = { at: now(), pids };
+    return pids;
   };
   return {
     async machine() {
@@ -105,12 +140,16 @@ export function createSampler({ os = nodeOs, exec = realExec, platform = process
       const out = new Map<number, TreeStat>();
       if (!pids.length) return out;
       try {
-        const rows = platform === 'win32'
-          ? await winRows()
-          : parsePs(await exec('ps', ['-A', '-o', 'pid=,ppid=,pcpu=,rss=,command=']));
-        for (const pid of pids) { const t = treeStats(rows, pid, pattern); if (t) out.set(pid, t); }
+        const list = await rows();
+        for (const pid of pids) { const t = treeStats(list, pid, pattern); if (t) out.set(pid, t); }
       } catch { /* an unreadable tree shows a run with no figures */ }
       return out;
+    },
+    async usage(q) {
+      let list: ProcRow[];
+      try { list = await rows(); } catch { return UNREADABLE; }
+      if (!list.length) return UNREADABLE;
+      return summarize(list, { pattern: q.pattern, listening: await listening(), cores: os.cpus().length, totalMB: os.totalmem() / 1048576, runPids: q.runPids, ...(q.hostPid !== undefined ? { hostPid: q.hostPid } : {}), ...(platform === 'win32' ? { memOnly: true } : {}) });
     },
   };
 }

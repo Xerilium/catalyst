@@ -35,6 +35,9 @@ describe('preflight', () => {
   // @req FR:reactor/sweep-driver/preflight.check
   it('fails on a saved limit that is not valid, and names the key', async () => {
     expect(invalidLimits({ 'queue.agent.maxSessions': '0', 'queue.agent.cpu': '50/70', 'queue.agent.mem': '85/70', 'queue.agent.maxRetries': '9', 'queue.agent.maxServers': '' })).toEqual(['queue.agent.maxSessions', 'queue.agent.maxRetries', 'queue.agent.cpu']);
+    // @req FR:reactor/sweep-driver/governor.near
+    expect(invalidLimits({ 'queue.driver.nearPercent': '40' })).toEqual(['queue.driver.nearPercent']);
+    expect(invalidLimits({ 'queue.driver.nearPercent': '75' })).toEqual([]);
     const p = await createPreflight({ proc: proc(), values: () => ({ 'queue.agent.maxSessions': '99' }) })();
     expect(p.ok).toBe(false);
     expect(p.checks.find((c) => c.id === 'limits')!.reason).toContain('queue.agent.maxSessions');

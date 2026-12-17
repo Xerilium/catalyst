@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGovernor, parseLimits, DEFAULT_LIMITS } from '../src/host/driver/governor';
+import type { Usage } from '../src/host/driver/types';
 
 const gov = (values: Record<string, string> = {}) => {
   let t = 0;
@@ -12,14 +13,16 @@ describe('governor limits', () => {
   // @req FR:reactor/sweep-driver/governor.config
   it('defaults every limit and reads the pairs', () => {
     expect(parseLimits({})).toEqual(DEFAULT_LIMITS);
-    expect(DEFAULT_LIMITS).toEqual({ maxSessions: 3, maxServers: 2, cpuHigh: 80, cpuLow: 60, memHigh: 85, memLow: 70 });
-    expect(parseLimits({ 'queue.agent.maxSessions': '5', 'queue.agent.maxServers': '0', 'queue.agent.cpu': '90/50', 'queue.agent.mem': '95/80' })).toEqual({ maxSessions: 5, maxServers: 0, cpuHigh: 90, cpuLow: 50, memHigh: 95, memLow: 80 });
+    expect(DEFAULT_LIMITS).toEqual({ maxSessions: 3, maxServers: 2, cpuHigh: 80, cpuLow: 60, memHigh: 85, memLow: 70, nearPercent: 80 });
+    expect(parseLimits({ 'queue.agent.maxSessions': '5', 'queue.agent.maxServers': '0', 'queue.agent.cpu': '90/50', 'queue.agent.mem': '95/80', 'queue.driver.nearPercent': '60' })).toEqual({ maxSessions: 5, maxServers: 0, cpuHigh: 90, cpuLow: 50, memHigh: 95, memLow: 80, nearPercent: 60 });
   });
   // @req FR:reactor/sweep-driver/governor.config
   it('reads the old key when the new one is missing and ignores junk', () => {
     expect(parseLimits({ 'queue.agent.maxWorkers': '4' }).maxSessions).toBe(4);
     expect(parseLimits({ 'queue.agent.maxWorkers': '4', 'queue.agent.maxSessions': '2' }).maxSessions).toBe(2);
-    expect(parseLimits({ 'queue.agent.maxSessions': 'x', 'queue.agent.cpu': '30/60', 'queue.agent.mem': 'nope' })).toEqual(DEFAULT_LIMITS);
+    expect(parseLimits({ 'queue.agent.maxSessions': 'x', 'queue.agent.cpu': '30/60', 'queue.agent.mem': 'nope', 'queue.driver.nearPercent': '49' })).toEqual(DEFAULT_LIMITS);
+    expect(parseLimits({ 'queue.driver.nearPercent': '100' }).nearPercent).toBe(DEFAULT_LIMITS.nearPercent);
+    expect(parseLimits({ 'queue.driver.nearPercent': '99' }).nearPercent).toBe(99);
   });
 });
 
@@ -102,6 +105,7 @@ describe('capacity', () => {
       { kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 0, limit: 2 }, { kind: 'cpu', used: 40, limit: 80 }, { kind: 'mem', used: 50, limit: 85 },
     ]);
     expect(c.binding).toBe('sessions');
+    expect(c.near).toBe(DEFAULT_LIMITS.nearPercent);
     feed(g, 79, 50);
     expect(g.capacity({ sessions: 1, servers: 0 }).binding).toBe('cpu');
   });
@@ -110,5 +114,80 @@ describe('capacity', () => {
   it('handles a zero limit without a divide error', () => {
     const g = gov({ 'queue.agent.maxServers': '0' });
     expect(g.capacity({ sessions: 0, servers: 0 }).binding).toBe('servers');
+  });
+});
+
+const USAGE: Usage = {
+  ok: true,
+  mem: [
+    { label: 'Google Chrome', procs: 12, reactor: 0, memMB: 3174, memPct: 19.4, cpu: 20 },
+    { label: 'Claude Code sessions', procs: 4, reactor: 2, memMB: 2458, memPct: 15, cpu: 8 },
+    { label: 'Docker', procs: 3, reactor: 0, memMB: 1946, memPct: 11.9, cpu: 2 },
+  ],
+  cpu: [
+    { label: 'Google Chrome', procs: 12, reactor: 0, memMB: 3174, memPct: 19.4, cpu: 20 },
+    { label: 'Dev servers', stem: 'vite', procs: 2, reactor: 2, memMB: 300, memPct: 1.8, cpu: 12.5 },
+  ],
+  servers: { reactor: 2, other: 3 },
+  sessions: { reactor: 2, other: 1 },
+};
+const idle = { sessions: 0, servers: 0 };
+
+describe('governor cause', () => {
+  // @req FR:reactor/sweep-driver/governor.near
+  it('moves the near mark with the limit and the setting', () => {
+    // Memory limit 85 and near 80 put the mark at 68.
+    const g = gov();
+    feed(g, 10, 70);
+    expect(g.causes(idle).map((c) => [c.kind, c.level])).toEqual([['mem', 'near']]);
+    feed(g, 10, 60);
+    expect(g.causes(idle)).toEqual([]);
+    // A higher limit moves the mark up: 95 * 0.8 = 76.
+    const hi = gov({ 'queue.agent.mem': '95/80' });
+    feed(hi, 10, 70);
+    expect(hi.causes(idle)).toEqual([]);
+    // A higher setting moves the mark up too: 85 * 0.9 = 76.5.
+    const set = gov({ 'queue.driver.nearPercent': '90' });
+    feed(set, 10, 70);
+    expect(set.causes(idle)).toEqual([]);
+    // A lower setting moves it down: 85 * 0.6 = 51.
+    const low = gov({ 'queue.driver.nearPercent': '60' });
+    feed(low, 10, 55);
+    expect(low.causes(idle).map((c) => c.kind)).toEqual(['mem']);
+  });
+  // @req FR:reactor/sweep-driver/governor.cause
+  // @req FR:reactor/sweep-driver/$cause
+  it('names the top consumers of the most pressing metric', () => {
+    const g = gov();
+    feed(g, 70, 87);
+    const [first, second] = g.causes(idle, USAGE);
+    expect(first).toEqual({ kind: 'mem', used: 87, limit: 85, level: 'over', text: 'Memory 87%: Google Chrome 3.1 GB, Claude Code sessions 2.4 GB, Docker 1.9 GB.', usage: USAGE });
+    expect(second).toMatchObject({ kind: 'cpu', level: 'near', text: 'CPU 70%: Google Chrome 20%, Dev servers (vite) 12.5%.' });
+    expect(g.causes(idle)[0]!.text).toBe('Memory 87%.');
+  });
+  // @req FR:reactor/sweep-driver/governor.top.fail
+  // @req FR:reactor/sweep-driver/governor.top.windows
+  it('says when the list cannot be read, and that Windows ranks by memory only', () => {
+    const g = gov();
+    feed(g, 90, 10);
+    expect(g.causes(idle, { ...USAGE, ok: false, mem: [], cpu: [] })[0]!.text).toBe("CPU 90%. Can't read the process list.");
+    expect(g.causes(idle, { ...USAGE, memOnly: true, cpu: [] })[0]!.text).toBe('CPU 90%. Windows shows memory only per process.');
+  });
+  // @req FR:reactor/sweep-driver/governor.cause.count
+  it('names the split for sessions and servers', () => {
+    const g = gov();
+    feed(g, 10, 10);
+    expect(g.causes({ sessions: 3, servers: 2 }, USAGE).map((c) => c.text)).toEqual(['Sessions 3 of 3: 2 by Reactor, 1 other.', 'Servers 2 of 2: 2 by Reactor, 3 other.']);
+    expect(g.causes({ sessions: 3, servers: 0 })[0]!.text).toBe('Sessions 3 of 3.');
+    // A zero limit with nothing used is no cause.
+    expect(gov({ 'queue.agent.maxServers': '0' }).causes(idle)).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/governor.cause.held
+  it('names the top consumers in the held reason', () => {
+    const g = gov();
+    feed(g, 10, 88);
+    expect(g.reason()).toBe('Memory 88% is over 85%.');
+    expect(g.reason(USAGE)).toBe('Memory 88% is over 85%: Google Chrome 3.1 GB, Claude Code sessions 2.4 GB, Docker 1.9 GB.');
+    expect(g.reason({ ...USAGE, ok: false })).toBe('Memory 88% is over 85%.');
   });
 });

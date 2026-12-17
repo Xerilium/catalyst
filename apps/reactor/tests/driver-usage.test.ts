@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SERVER_PATTERN, parsePs, parseWin } from '../src/host/driver/sampler';
+import { familyOf, parseLsof, parseNetstat, summarize } from '../src/host/driver/usage';
+
+const P = DEFAULT_SERVER_PATTERN;
+// pid ppid %cpu rss(KB) command; 4 cores, 16 GB.
+const PS = `
+    1     0   0.0    1024 /sbin/launchd
+   50     1   2.0   51200 /Applications/Reactor.app/Contents/MacOS/Reactor
+  100    50   1.0  102400 /Users/me/.local/bin/claude -p --token sk-ant-secret
+  101   100  20.0  204800 node /Users/me/proj/node_modules/.bin/vite --port 5173
+  300     1  40.0 1048576 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+  301   300  60.0 2097152 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer) --type=renderer
+  400     1  10.0  524288 /Users/me/.local/bin/claude --resume abc
+  401   400   5.0  262144 /Users/me/.local/bin/claude mcp
+  500     1   4.0 1572864 /Applications/Docker.app/Contents/MacOS/com.docker.backend
+  600     1   1.0  131072 node /Users/me/other/server.js --secret=abc
+  700     1   0.5   65536 /opt/homebrew/opt/postgresql@16/bin/postgres -D /secret/data
+  800     1   0.1   32768 /usr/sbin/rapportd
+`;
+const rows = parsePs(PS);
+const base = { pattern: P, listening: new Set<number>([600, 800]), cores: 4, totalMB: 16384, runPids: [100], hostPid: 50 };
+
+describe('app family', () => {
+  // @req FR:reactor/sweep-driver/governor.top.group
+  // @req FR:reactor/sweep-driver/governor.top.private
+  it('groups by app and keeps only a short stem', () => {
+    expect(familyOf('/Users/me/.local/bin/claude -p --token sk-ant-secret', P)).toEqual({ label: 'Claude Code sessions', claude: true });
+    expect(familyOf('node /x/node_modules/@anthropic-ai/claude-code/cli.js', P).label).toBe('Claude Code sessions');
+    expect(familyOf('/Applications/Claude.app/Contents/MacOS/Claude', P).label).toBe('Claude');
+    expect(familyOf('/Applications/Docker.app/Contents/MacOS/com.docker.backend', P).label).toBe('Docker');
+    expect(familyOf('node /x/vite/bin/vite.js --port 5173', P)).toMatchObject({ label: 'Dev servers', stem: 'vite' });
+    expect(familyOf(rows.find((r) => r.pid === 301)!.cmd, P).label).toBe('Google Chrome');
+    expect(familyOf('node /Users/me/other/server.js --secret=abc', P)).toEqual({ label: 'Node.js', stem: 'server.js', runtime: true });
+    expect(familyOf('/opt/homebrew/opt/postgresql@16/bin/postgres -D /secret/data', P).label).toBe('PostgreSQL');
+    expect(familyOf('"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --type=gpu', P).label).toBe('Google Chrome');
+    expect(familyOf('C:\\Windows\\System32\\svchost.exe -k netsvcs', P)).toEqual({ label: 'svchost' });
+    expect(familyOf('python3.12 -m http.server', P)).toMatchObject({ label: 'Python', runtime: true });
+    expect(familyOf('', P)).toEqual({ label: 'Unknown' });
+    // A stem that looks like a token is dropped.
+    expect(familyOf('node eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9abcdef', P)).toEqual({ label: 'Node.js', runtime: true });
+  });
+});
+
+describe('summary', () => {
+  // @req FR:reactor/sweep-driver/governor.top
+  // @req FR:reactor/sweep-driver/governor.top.figures
+  it('ranks the top 3 groups by memory and by CPU, with Reactor counts', () => {
+    const u = summarize(rows, base);
+    expect(u.ok).toBe(true);
+    expect(u.mem.map((c) => c.label)).toEqual(['Google Chrome', 'Docker', 'Claude Code sessions']);
+    expect(u.mem[0]).toMatchObject({ procs: 2, reactor: 0, memMB: 3072, memPct: 18.8, cpu: 25 });
+    // The Claude group holds a run of Reactor and a session of the owner.
+    expect(u.mem[2]).toMatchObject({ label: 'Claude Code sessions', procs: 3, reactor: 1, memMB: 868 });
+    expect(u.cpu.map((c) => c.label)).toEqual(['Google Chrome', 'Dev servers', 'Claude Code sessions']);
+    expect(u.cpu[1]).toMatchObject({ stem: 'vite', reactor: 1, cpu: 5 });
+  });
+  // @req FR:reactor/sweep-driver/governor.top.private
+  it('never answers an argument of a command', () => {
+    const text = JSON.stringify(summarize(rows, base));
+    for (const secret of ['sk-ant', 'secret', '--port', '/Users/me', 'resume']) expect(text).not.toContain(secret);
+  });
+  // @req FR:reactor/sweep-driver/governor.census
+  // @req FR:reactor/sweep-driver/governor.census.server
+  // @req FR:reactor/sweep-driver/governor.census.limit
+  it('counts the servers and sessions by Reactor and other', () => {
+    const u = summarize(rows, base);
+    // vite (pattern, in the run tree) and node server.js (listens); rapportd listens but is no dev runtime.
+    expect(u.servers).toEqual({ reactor: 1, other: 1 });
+    // The run's claude and the owner's claude; `claude mcp` under the owner's session is no second session.
+    expect(u.sessions).toEqual({ reactor: 1, other: 1 });
+  });
+  // @req FR:reactor/sweep-driver/governor.census.degrade
+  it('counts by the pattern alone with no port list', () => {
+    expect(summarize(rows, { ...base, listening: new Set() }).servers).toEqual({ reactor: 1, other: 0 });
+  });
+  // @req FR:reactor/sweep-driver/governor.top.windows
+  it('ranks by memory only on Windows', () => {
+    const win = parseWin(JSON.stringify([
+      { ProcessId: 10, ParentProcessId: 1, WorkingSetSize: 2147483648, Name: 'chrome.exe', CommandLine: '"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"' },
+      { ProcessId: 11, ParentProcessId: 1, WorkingSetSize: 1073741824, Name: 'vmmem', CommandLine: null },
+    ]));
+    const u = summarize(win, { ...base, memOnly: true, listening: new Set() });
+    expect(u).toMatchObject({ ok: true, memOnly: true, cpu: [] });
+    expect(u.mem.map((c) => [c.label, c.memMB, c.cpu])).toEqual([['Google Chrome', 2048, undefined], ['WSL VM', 1024, undefined]]);
+  });
+});
+
+describe('listening ports', () => {
+  // @req FR:reactor/sweep-driver/governor.census.server
+  it('reads the pids from lsof and netstat', () => {
+    expect([...parseLsof('p123\nf4\np456\n')]).toEqual([123, 456]);
+    expect([...parseNetstat('  TCP    0.0.0.0:3000   0.0.0.0:0   LISTENING   4321\n  TCP    10.0.0.2:5000  1.2.3.4:443  ESTABLISHED  99\n')]).toEqual([4321]);
+  });
+});

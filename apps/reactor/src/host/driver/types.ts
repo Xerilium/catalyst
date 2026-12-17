@@ -12,7 +12,54 @@ export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 export interface Meter { kind: MeterKind; used: number; limit: number }
 
 /** @req FR:reactor/sweep-driver/$capacity */
-export interface Capacity { meters: Meter[]; binding: MeterKind }
+export interface Capacity {
+  meters: Meter[];
+  binding: MeterKind;
+  /** The near mark: the percent of each limit from which a metric counts as near. @req FR:reactor/sweep-driver/governor.near */
+  near: number;
+}
+
+/** One group of processes, by app. @req FR:reactor/sweep-driver/$usage */
+export interface Consumer {
+  /** The app, such as `Google Chrome` or `Claude Code sessions`. */
+  label: string;
+  /** A short program stem, such as `vite`, never the arguments. @req FR:reactor/sweep-driver/governor.top.private */
+  stem?: string;
+  procs: number;
+  /** The processes of the group that Reactor started. */
+  reactor: number;
+  memMB: number;
+  /** Memory as a percent of the machine. */
+  memPct: number;
+  /** CPU as a percent of the machine; left out on Windows. */
+  cpu?: number;
+}
+export interface Split { reactor: number; other: number }
+
+/** What uses the machine. @req FR:reactor/sweep-driver/$usage */
+export interface Usage {
+  /** False when the process list cannot be read. */
+  ok: boolean;
+  /** True on Windows, where the list has memory only. */
+  memOnly?: boolean;
+  /** The top 3 by memory. */
+  mem: Consumer[];
+  /** The top 3 by CPU. */
+  cpu: Consumer[];
+  servers: Split;
+  sessions: Split;
+}
+
+/** What pushes the most pressing metric. @req FR:reactor/sweep-driver/$cause */
+export interface Cause {
+  kind: MeterKind;
+  used: number;
+  limit: number;
+  level: 'near' | 'over';
+  /** The metric and its top consumers in words. */
+  text: string;
+  usage?: Usage;
+}
 
 /** One point of the load history, for the Monitoring meters. */
 export interface HistoryPoint { at: string; cpu: number; mem: number; sessions: number; servers: number }
@@ -33,6 +80,8 @@ export interface DriverView {
   /** While held: what holds. @req FR:reactor/sweep-driver/switch.state.who */
   hold?: Hold;
   capacity: Capacity;
+  /** While a metric is near or over its limit. @req FR:reactor/sweep-driver/governor.cause */
+  cause?: Cause;
   /** The last samples, oldest first. */
   history: HistoryPoint[];
   /** The last holds and resumes, oldest first. */
@@ -69,8 +118,8 @@ export interface Run {
   endedAt?: string;
 }
 
-/** True while a run holds a session. */
 /** A run that ended without success. */
 export const isFailed = (r: Pick<Run, 'status'>): boolean => r.status === 'failed' || r.status === 'gaveup' || r.status === 'timeout';
 
+/** True while a run holds a session. */
 export const isActive = (r: Pick<Run, 'status'>): boolean => r.status === 'starting' || r.status === 'running';

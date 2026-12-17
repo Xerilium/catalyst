@@ -23,6 +23,7 @@ export function invalidLimits(values: Record<string, string>): string[] {
   whole('queue.agent.maxRetries', 0, 5);
   whole('queue.agent.stopAfter', 1, 10);
   whole('queue.agent.timeoutMin', 1, 240);
+  whole('queue.driver.nearPercent', 50, 99);
   pair('queue.agent.cpu');
   pair('queue.agent.mem');
   return bad;

@@ -10,7 +10,7 @@ import type { Work, SweepExecutor, Outcome } from './executor';
 import type { Governor } from './governor';
 import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
-import { isFailed, type DriverState, type DriverView, type Hold, type PausedBy, type Run, type RunKind, type RunStatus } from './types';
+import { isFailed, type DriverState, type DriverView, type Hold, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -39,6 +39,8 @@ export interface DriverDeps {
   registry: Registry;
   governor: Governor;
   sampler: Sampler;
+  /** The pid of the host, whose tree counts as started by Reactor. Defaults to this process. */
+  hostPid?: number;
   /** The saved settings. */
   values: () => Record<string, string>;
   clock?: Clock;
@@ -215,6 +217,8 @@ export function createDriver(d: DriverDeps): Driver {
   let looking: Promise<void> | undefined;
   let again = false;
   let sampling: Promise<void> | undefined;
+  // What uses the machine, read only while a metric is near or over. @req FR:reactor/sweep-driver/governor.top.idle
+  let used: Usage | undefined;
 
   const emit = () => { for (const fn of subs) fn(); };
   const usage = () => {
@@ -384,6 +388,10 @@ export function createDriver(d: DriverDeps): Driver {
             const tree = await d.sampler.tree(live.map((r) => r.pid!), serverPattern(d.values()));
             for (const r of live) { const t = tree.get(r.pid!); if (t) d.registry.update(r.id, { servers: t.servers, ...(t.cpu !== undefined ? { cpu: t.cpu } : {}), ...(t.memMB !== undefined ? { memMB: t.memMB } : {}) }); }
           }
+          // The near mark follows the current limits at each sample. @req FR:reactor/sweep-driver/governor.near
+          used = d.sampler.usage && d.governor.causes(usage()).length
+            ? await d.sampler.usage({ runPids: live.map((r) => r.pid!), hostPid: d.hostPid ?? process.pid, pattern: serverPattern(d.values()) })
+            : undefined;
           // A resume lets the next item start.
           if (!d.governor.held() && !stopped) void api.tick();
         } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } finally { sampling = undefined; emit(); }
@@ -394,8 +402,10 @@ export function createDriver(d: DriverDeps): Driver {
       const s = state();
       const lock = blocked();
       const hold: Hold = stopped ? 'stop' : lock ? 'lock' : 'load';
-      const held = stopped ? STOP_REASON : lock ?? d.governor.reason();
-      return { enabled: enabled(), state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), history: d.governor.history(), events: d.governor.events() };
+      const held = stopped ? STOP_REASON : lock ?? d.governor.reason(used);
+      // @req FR:reactor/sweep-driver/governor.cause
+      const cause = d.governor.causes(usage(), used)[0];
+      return { enabled: enabled(), state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), ...(cause ? { cause } : {}), history: d.governor.history(), events: d.governor.events() };
     },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
