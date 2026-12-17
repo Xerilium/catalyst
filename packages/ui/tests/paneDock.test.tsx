@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GroupId, PageState, QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -30,7 +31,7 @@ function rig(opts: { rows?: QueueRow[]; saved?: PageState; pending?: string[] } 
 }
 const show = async (r = rig()) => {
   render(<QueuePage host={r.h} now={() => NOW} />);
-  await screen.findByRole('heading', { level: 1 });
+  await ready();
   return r;
 };
 const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).closest('li') as HTMLElement;

@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+/** A full parallel run slows each jsdom worker, and Fluent dialogs mount slowly, so each `find` and `waitFor` waits up to 5 s. */
+configure({ asyncUtilTimeout: 5000 });
 
 /** jsdom has no `matchMedia`; the Genesis theme hooks read it. A test sets `dark` to flip the OS mode. */
 export const media = { dark: false };

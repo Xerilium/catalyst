@@ -7,7 +7,7 @@ import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { countText, pinGlyph } from '../src/rail';
 import { QueuePage, type QueueHost, type ShellCommand } from '../src';
 import { GroupSection } from '../src/rows';
-import { NOW, list, mk, rig, show, wide } from './rig';
+import { NOW, list, mk, rig, show, wide, ready } from './rig';
 
 const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
 const rows = [
@@ -263,7 +263,7 @@ describe('top bar', () => {
   it('shows the as-of age beside Refresh only when the queue is over 10 minutes old', async () => {
     const r = rig(rows);
     render(<QueuePage host={r.h} now={() => NOW + 11 * 60_000} />);
-    await screen.findByRole('heading', { level: 1 });
+    await ready();
     expect(screen.getByText(/^Updated .+ ago$/)).toBeInTheDocument();
   });
   /** @req FR:reactor/app/pane.toolbar */

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { QueuePage, SettingsView, type DriverView, type PolicyView, type Run } from '../src';
 import type { Preflight } from '../src/capacity';
-import { mk, NOW, rig } from './rig';
+import { mk, NOW, rig, ready } from './rig';
 
 const view = (over: Partial<DriverView> = {}): DriverView => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 41, limit: 80 }, { kind: 'mem', used: 58, limit: 85 }] }, ...over });
 const run = (id: string, over: Partial<Run> = {}): Run => ({ id, key: 'acme/app#12', kind: 'review', backend: 'sdk', startedAt: new Date(NOW - 180_000).toISOString(), status: 'running', cpu: 12, memMB: 340, servers: 0, attempt: 1, ...over });
@@ -31,7 +31,7 @@ function drive(start: DriverView = view(), runs: Run[] = [run('abcdef123')]) {
 const page = async (d = drive()) => {
   const r = rig([mk(1, 'review')], {}, {}, d.host as never);
   render(<QueuePage host={r.h} now={() => NOW} />);
-  await screen.findByRole('heading', { level: 1 });
+  await ready();
   return { ...d, r };
 };
 const ring = () => screen.findByRole('button', { name: /Running|Auto-run off|Paused/ });
@@ -161,7 +161,7 @@ describe('the capacity gauge', () => {
   it('shows no ring when the host has no driver', async () => {
     const r = rig([mk(1, 'review')]);
     render(<QueuePage host={r.h} now={() => NOW} />);
-    await screen.findByRole('heading', { level: 1 });
+    await ready();
     expect(screen.queryByRole('button', { name: /Capacity|Running/ })).toBeNull();
   });
 });
@@ -329,8 +329,9 @@ describe('the check before Auto-run turns on', () => {
     expect(within(sheet).queryByRole('button', { name: 'Turn on' })).toBeNull();
     await user.click(within(sheet).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: "Can't turn on Auto-run yet" })).toBeNull());
-    // The popover closed under the sheet; the ring opens it again with the switch disabled.
-    if (!screen.queryByRole('dialog', { name: 'Auto-run' })) await user.click(await ring());
+    // A click on the sheet is a click outside the popover, so the popover closed. The ring opens it again with the switch disabled.
+    expect(screen.queryByRole('dialog', { name: 'Auto-run' })).toBeNull();
+    await user.click(await ring());
     const pop = await screen.findByRole('dialog', { name: 'Auto-run' });
     expect(within(pop).getByRole('switch')).toBeDisabled();
     expect(within(pop).getByText(/Fix failed checks to turn on\./)).toBeTruthy();
@@ -338,7 +339,7 @@ describe('the check before Auto-run turns on', () => {
     d.s.pf = PASS;
     await user.click(within(pop).getByRole('button', { name: 'View checks' }));
     const again = await screen.findByRole('dialog', { name: "Can't turn on Auto-run yet" });
-    await user.click(within(again).getByRole('button', { name: 'Recheck' }));
+    await user.click(await within(again).findByRole('button', { name: 'Recheck' }));
     await user.click(await within(again).findByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
   });
@@ -557,7 +558,7 @@ describe('page entry points toggle', () => {
     const d = await page();
     await screen.findByRole('main', { name: 'Monitoring' });
     await user.click(screen.getByRole('button', { name: /^Settings/ }));
-    await screen.findByRole('heading', { level: 3, name: 'Sweep and auto-run' }).catch(() => undefined);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
     expect(screen.queryByRole('main', { name: 'Monitoring' })).toBeNull();
     await user.click(screen.getByRole('button', { name: /^Settings/ }));
     await waitFor(() => expect(location.hash).not.toContain('settings'));

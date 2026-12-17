@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { GroupId, PageState, QueueList, QueueRow, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
@@ -40,7 +41,7 @@ function host(l: QueueList | Error = golden, over: Partial<QueueHost> = {}) {
 }
 const show = async (hh = host(board)) => {
   render(<QueuePage host={hh.h} now={() => NOW} />);
-  await screen.findByRole('heading', { level: 1 });
+  await ready();
   return hh;
 };
 const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).closest('li') as HTMLElement;
@@ -699,7 +700,7 @@ describe('states', () => {
   it('shows no own-repos line when the host reports none', async () => {
     const hh = host();
     render(<QueuePage host={{ ...hh.h, status: async () => ({}) }} now={() => NOW} />);
-    await screen.findByRole('heading', { level: 1 });
+    await ready();
     expect(screen.queryByText(/Only your own repos/)).toBeNull();
   });
   // @req FR:reactor/board-page/state.error

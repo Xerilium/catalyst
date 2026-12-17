@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, vi } from 'vitest';
 import type { GroupId, PageState, QueueList, QueueRow, RowDetail } from '@xerilium/catalyst-queue/schema';
 import { QueuePage, type QueueHost } from '../src';
 
@@ -23,5 +23,13 @@ export function rig(rows: QueueRow[], state: PageState = {}, over: Partial<Queue
   } satisfies QueueHost;
   return { h, saves };
 }
-export const show = async <T extends ReturnType<typeof rig>>(r: T) => { render(<QueuePage host={r.h} now={() => NOW} />); await screen.findByRole('heading', { level: 1 }); return r; };
+/**
+ * Waits until the board leaves the loading state. The top bar shows its heading while the board loads,
+ * so a wait for the heading alone returns too early under load.
+ */
+export const ready = async () => {
+  await screen.findByRole('heading', { level: 1 });
+  await waitFor(() => expect(document.querySelector('.rx-loading')).toBeNull());
+};
+export const show = async <T extends ReturnType<typeof rig>>(r: T) => { render(<QueuePage host={r.h} now={() => NOW} />); await ready(); return r; };
 export const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };

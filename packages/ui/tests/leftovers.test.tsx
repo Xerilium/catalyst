@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GROUP_ORDER, PARENT_ORDER, type GroupId, type PageState, type QueueList, type QueueRow, type RowDetail, type SavedActions } from '@xerilium/catalyst-queue/schema';
@@ -37,7 +38,7 @@ function rig(o: Rig = {}) {
 }
 const show = async (r = rig()) => {
   render(<QueuePage host={r.h} now={() => NOW} />);
-  await screen.findByRole('heading', { level: 1 });
+  await ready();
   return r;
 };
 const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };

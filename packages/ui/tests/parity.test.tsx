@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GROUP_ORDER, PARENT_ORDER } from '@xerilium/catalyst-queue/schema';
@@ -45,7 +46,7 @@ function rig(o: Rig = {}) {
 }
 const show = async (r = rig()) => {
   render(<QueuePage host={r.h} now={() => NOW} />);
-  await screen.findByRole('heading', { level: 1 });
+  await ready();
   return r;
 };
 const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).closest('li') as HTMLElement;
@@ -824,7 +825,7 @@ describe('traffic lights', () => {
     let send: (on: boolean) => void = () => undefined;
     const mac = rig({ rows: [mk(1, 'approval')], pane: true, host: { platform: 'darwin', fullscreen: vi.fn(async () => false), onFullscreen: vi.fn((fn: (on: boolean) => void) => { send = fn; return () => undefined; }) } });
     const { unmount } = render(<QueuePage host={mac.h} now={() => NOW} />);
-    await screen.findByRole('heading', { level: 1 });
+    await ready();
     expect(document.documentElement.dataset.lights).toBe('on');
     act(() => send(true));
     expect(document.documentElement.dataset.lights).toBeUndefined();
@@ -833,7 +834,7 @@ describe('traffic lights', () => {
     unmount();
     const full = rig({ rows: [mk(1, 'approval')], pane: true, host: { platform: 'darwin', fullscreen: vi.fn(async () => true) } });
     render(<QueuePage host={full.h} now={() => NOW} />);
-    await screen.findByRole('heading', { level: 1 });
+    await ready();
     await waitFor(() => expect(document.documentElement.dataset.lights).toBeUndefined());
   });
   it('keeps the lights off on Windows', async () => {
