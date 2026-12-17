@@ -283,7 +283,7 @@ export interface RowProps {
  * @req FR:reactor/board-page/read.active.aria
  * @req FR:reactor/board-page/keys.rows
  * @req FR:reactor/board-page/read.viewed
- * @req FR:reactor/board-page/read.viewed.dot
+ * @req FR:reactor/board-page/read.viewed.bold
  * @req FR:reactor/app/pane.active
  * @req FR:reactor/board-page/read.click.row
  * @req FR:reactor/board-page/open.rows.widths
@@ -306,8 +306,8 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
   };
   return (
     <li className="rx-row" data-key={`${row.repo}#${row.number}`} tabIndex={tabbable ? 0 : -1} data-more={more || undefined} data-open={(more && expanded) || undefined} data-active={active || undefined} data-draft={d?.draft || undefined}
-      aria-current={active ? 'true' : undefined} data-viewed={viewed} onClick={onRow}>
-      <div className="rx-rl">
+      aria-current={active ? 'true' : undefined} data-viewed={viewed} aria-description={viewed === 'updated' ? S.rowUpdated : undefined} onClick={onRow}>
+      <div className="rx-rl" title={viewed === 'updated' ? S.rowUpdated : undefined}>
         <span data-cell="chevron">{more && <Button size="small" appearance="transparent" className="rx-chev" data-open={expanded || undefined} aria-label={S.toggle} title={S.details} aria-expanded={expanded} aria-controls={detailId(row)} icon={<ChevronRight16Regular />} onClick={onToggle} />}</span>
         <span data-cell="repo" role="img" aria-label={repo} title={repo}><RepoIcon value={emojiOf(row)} /></span>
         <span data-cell="number"><Link href={row.url} data-viewed={viewed} {...linkOpen(row.url, open)}>{row.number}</Link></span>

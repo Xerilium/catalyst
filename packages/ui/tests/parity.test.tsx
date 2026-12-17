@@ -558,9 +558,9 @@ describe('viewed', () => {
   /**
    * @req FR:reactor/board-page/read.viewed
    * @req FR:reactor/board-page/read.viewed.keep
-   * @req FR:reactor/board-page/read.viewed.dot
+   * @req FR:reactor/board-page/read.viewed.bold
    */
-  it('mutes the number of a loaded PR, saves the view, and shows a dot once the PR updates', async () => {
+  it('mutes the number of a loaded PR, saves the view, and marks the row updated once the PR updates', async () => {
     const user = userEvent.setup();
     const rows = [mk(1, 'approval', { updatedAt: hoursAgo(5) }), mk(2, 'approval', { updatedAt: hoursAgo(1) })];
     const r = await show(rig({ rows, state: { viewed: { 'acme/app#2': hoursAgo(3) } } }));
@@ -569,6 +569,17 @@ describe('viewed', () => {
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     expect(within(rowOf(1)).getByRole('link', { name: '1' })).toHaveAttribute('data-viewed', 'viewed');
     expect(r.saves.at(-1)!.viewed).toMatchObject({ 'acme/app#1': hoursAgo(5), 'acme/app#2': hoursAgo(3) });
+  });
+  // @req FR:reactor/board-page/read.viewed.bold
+  it('says an updated row is updated in the tooltip and to a screen reader, and only that row', async () => {
+    const rows = [mk(1, 'approval', { updatedAt: hoursAgo(5) }), mk(2, 'approval', { updatedAt: hoursAgo(1) })];
+    await show(rig({ rows, state: { viewed: { 'acme/app#1': hoursAgo(5), 'acme/app#2': hoursAgo(3) } } }));
+    expect(rowOf(2)).toHaveAttribute('data-viewed', 'updated');
+    expect(rowOf(2)).toHaveAttribute('aria-description', 'Updated since you opened it');
+    expect(rowOf(2).querySelector('.rx-rl')).toHaveAttribute('title', 'Updated since you opened it');
+    expect(rowOf(1)).toHaveAttribute('data-viewed', 'viewed');
+    expect(rowOf(1)).not.toHaveAttribute('aria-description');
+    expect(rowOf(1).querySelector('.rx-rl')).not.toHaveAttribute('title');
   });
 });
 

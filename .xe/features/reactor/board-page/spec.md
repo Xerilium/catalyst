@@ -345,7 +345,8 @@ Project Maintainer needs a clicked PR to open beside the list so that they read 
   - **FR:read.active.aria** (P2): Row MUST set `aria-current`
   - **FR:read.active.scroll** (P3): Page MUST scroll the row into view only after a keyboard move
 - **FR:read.viewed** (P3): Page MUST show the number of a PR it loaded in muted color until the PR updates
-  - **FR:read.viewed.dot** (P3): Page MUST show a 6px accent dot before the number once the PR updates after the view
+  - ~~**FR:read.viewed.dot**~~: [deprecated: FR:read.viewed.bold] Page MUST show a 6px accent dot before the number once the PR updates after the view
+  - **FR:read.viewed.bold** (P2): Page MUST show the line of a PR that updated after the view in semibold, its number and title included, like an unread email, with no dot and no shift of a column, and MUST say `Updated since you opened it` in the row tooltip and to a screen reader
   - **FR:read.viewed.keep** (P3): Page MUST save each view as `owner/repo#n` with the update time
 - **FR:read.web** (P2): Page MUST open the address in a new tab with `noopener` when the host has no pane
   - Page MUST NOT swallow the click

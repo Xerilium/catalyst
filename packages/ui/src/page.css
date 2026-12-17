@@ -85,7 +85,8 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-rl [data-cell=number] a { font-variant-numeric: tabular-nums; font-weight: var(--gen-type-weight-semibold); }
 .rx-rl [data-cell=number] a:hover { text-decoration: underline; }
 .rx-rl [data-cell=number] a[data-viewed=viewed] { color: var(--gen-color-text-secondary); }
-.rx-rl [data-cell=number] a[data-viewed=updated]::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--gen-color-brand-50); margin-inline-end: var(--gen-space-xs); vertical-align: middle; }
+/* An update since the view reads like an unread email: the line goes semibold. The cells sit in fixed or flexible tracks, so no column moves. @req FR:reactor/board-page/read.viewed.bold */
+.rx-row[data-viewed=updated] .rx-rl [data-cell=subject], .rx-row[data-viewed=updated] .rx-rl [data-cell=feature] { font-weight: var(--gen-type-weight-semibold); }
 .rx-ex { display: flex; gap: var(--gen-space-s); justify-content: flex-end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); align-items: baseline; }
 .rx-ex > * { flex: none; }
 .rx-ask { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); font-weight: var(--gen-type-weight-semibold); }

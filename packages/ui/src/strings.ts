@@ -475,6 +475,7 @@ export const EN = {
   sCatalystLoading: 'Reading Catalyst versions…',
   sCatalystReactor: 'Reactor {{version}} is available. Reactor offers the download when it starts.',
   sAcctMore: 'More for account',
+  rowUpdated: 'Updated since you opened it',
   capLabel: 'Capacity',
   capOff: 'Auto-run off. Open to turn it on.',
   capRunning: 'Running',

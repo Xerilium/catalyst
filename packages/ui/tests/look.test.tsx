@@ -132,3 +132,14 @@ describe('crash', () => {
     log.mockRestore();
   });
 });
+
+describe('updated rows', () => {
+  // @req FR:reactor/board-page/read.viewed.bold
+  it('draws an updated row in the semibold token with no dot, and keeps the columns fixed', () => {
+    const line = (sel: string) => css.split('\n').find((l) => l.startsWith(`${sel} {`)) ?? '';
+    expect(css).not.toMatch(/data-viewed=updated\]::before/);
+    expect(line('.rx-row[data-viewed=updated] .rx-rl [data-cell=subject], .rx-row[data-viewed=updated] .rx-rl [data-cell=feature]')).toContain('font-weight: var(--gen-type-weight-semibold)');
+    // The bold cells sit in tracks of a fixed or flexible width, so a wider glyph never moves a column.
+    expect(line('.rx-rl')).toContain('minmax(0, 9ch) minmax(0, 1fr)');
+  });
+});
