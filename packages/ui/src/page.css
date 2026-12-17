@@ -94,6 +94,8 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-mn { display: block; }
 /* A leading emoji: its own box and a real gap, so it does not touch the word. */
 .rx-emo { display: inline-block; min-width: 1.25em; margin-inline-end: var(--gen-space-xxs); text-align: center; }
+/* A group title is a flex row, so its space collapses; the margin alone makes the gap. */
+.rx-gh .rx-emo { margin-inline-end: var(--gen-space-s); }
 /* A menu option: the icon column, then the name over its description. */
 .rx-mi { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: var(--gen-space-s); align-items: start; }
 .rx-mi > .rx-emo { min-width: 0; margin: 0; line-height: var(--gen-type-body1-line-height); }
@@ -374,7 +376,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
   /* Line 2 starts at the left edge of the subject: the feature, then the extras. */
   .rx-rl { display: grid; grid-template-columns: 24px 24px 3.6rem 20px auto minmax(0, 1fr) auto; column-gap: var(--gen-space-s); }
   .rx-rl > [data-cell=chevron] { grid-column: 1; grid-row: 1; }
-  .rx-rl > [data-cell=subject] { grid-column: 5 / 7; grid-row: 1; }
+  .rx-rl > [data-cell=subject] { grid-column: 5 / 7; grid-row: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
   .rx-rl > [data-cell=action] { grid-column: 7; grid-row: 1; }
   .rx-rl > [data-cell=repo], .rx-rl > [data-cell=number], .rx-rl > [data-cell=type] { grid-row: 1; }
   .rx-rl > [data-cell=feature] { grid-column: 5; grid-row: 2; }
