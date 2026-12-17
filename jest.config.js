@@ -1,6 +1,9 @@
 module.exports = {
   preset: "ts-jest",
   testEnvironment: "node", // Using 'node' since this is a CLI/command tool, not DOM-based
+  // The shared self-hosted CI runner runs the whole suite in parallel; tests that
+  // spawn the CLI or real shells run ~10x slower there than locally.
+  testTimeout: 30000,
   // Prefer .ts over .js so ts-jest processes source files (not compiled .js in src/)
   moduleFileExtensions: ["ts", "tsx", "js", "jsx", "json", "node"],
   setupFilesAfterEnv: ["<rootDir>/tests/setup.ts"],
