@@ -52,7 +52,8 @@ export function writeAtomic(f: string, data: unknown): void {
 const str = (v: unknown): v is string => typeof v === 'string';
 const opt = (v: unknown): boolean => v === undefined || str(v);
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const KEY = /^[^/\s#]+\/[^/\s#]+#\d+$/;
+/** `owner/repo#n` with safe names: no `.` or `..` part, so a key never walks out of a folder. @req FR:reactor/sweep-driver/run.worktree.repo */
+const KEY = /^(?!\.{1,2}\/)[A-Za-z0-9._-]+\/(?!\.{1,2}#)[A-Za-z0-9._-]+#\d+$/;
 
 /** @req FR:reactor/actions/set.store.shape
  * @req FR:reactor/actions/$pr-action

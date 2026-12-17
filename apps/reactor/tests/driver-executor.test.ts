@@ -221,15 +221,41 @@ describe('other backends', () => {
 describe('worktrees', () => {
   // @req FR:reactor/sweep-driver/run.worktree
   // @req FR:reactor/sweep-driver/run.worktree.owner
+  // @req FR:reactor/sweep-driver/run.worktree.prune
   it('adds a detached worktree and never changes the checkout itself', async () => {
     const calls: string[][] = [];
-    const w = createWorktrees({ checkouts: () => '/dev', root: () => '/r/wt', git: async (c, a) => { calls.push([c, ...a]); }, exists: (p) => p === join('/dev', 'r', '.git'), mkdir: () => undefined, remove: () => undefined });
+    const w = createWorktrees({ checkouts: () => '/dev', root: () => '/r/wt', git: async (c, a) => { calls.push([c, ...a]); return a.includes('get-url') ? 'git@github.com:O/R.git\n' : ''; }, exists: (p) => p === join('/dev', 'r', '.git'), mkdir: () => undefined, remove: () => undefined });
     const t = await w.prepare(work(), 'run1');
     expect(t.dir).toBe(join('/r/wt', 'run1'));
-    expect(calls[0]).toEqual(['git', '-C', join('/dev', 'r'), 'worktree', 'add', '--detach', t.dir]);
+    expect(calls[0]).toEqual(['git', '-C', join('/dev', 'r'), 'remote', 'get-url', 'origin']);
+    expect(calls[1]).toEqual(['git', '-C', join('/dev', 'r'), 'worktree', 'add', '--detach', t.dir]);
     await t.cleanup();
-    expect(calls[1]).toEqual(['git', '-C', join('/dev', 'r'), 'worktree', 'remove', '--force', t.dir]);
+    expect(calls[2]).toEqual(['git', '-C', join('/dev', 'r'), 'worktree', 'remove', '--force', t.dir]);
+    expect(calls[3]).toEqual(['git', '-C', join('/dev', 'r'), 'worktree', 'prune']);
     expect(calls.flat().some((x) => /checkout|reset|clean|pull/.test(x))).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/run.worktree.repo
+  it('uses an empty folder when the checkout of the same name is another repo or a fork', async () => {
+    const calls: string[][] = [];
+    const made: string[] = [];
+    const w = createWorktrees({ checkouts: () => '/dev', root: () => '/r/wt', git: async (c, a) => { calls.push([c, ...a]); return 'https://github.com/other/r.git'; }, exists: () => true, mkdir: (d) => made.push(d), remove: () => undefined });
+    await w.prepare(work(), 'run3');
+    expect(calls.some((c) => c.includes('worktree'))).toBe(false);
+    expect(made).toEqual([join('/r/wt', 'run3')]);
+  });
+  // @req FR:reactor/sweep-driver/run.worktree.repo
+  it('refuses a repo name that walks out of the checkouts folder', async () => {
+    const calls: string[][] = [];
+    const w = createWorktrees({ checkouts: () => '/dev', root: () => '/r/wt', git: async (c, a) => { calls.push([c, ...a]); return ''; }, exists: () => true, mkdir: () => undefined, remove: () => undefined });
+    await w.prepare(work({ key: 'o/..#5' }), 'run4');
+    expect(calls).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/run.worktree.root
+  it('uses an empty folder when no checkouts folder is set', async () => {
+    const calls: string[][] = [];
+    const w = createWorktrees({ checkouts: () => '', root: () => '/r/wt', git: async (c, a) => { calls.push([c, ...a]); return ''; }, exists: () => true, mkdir: () => undefined, remove: () => undefined });
+    await w.prepare(work(), 'run5');
+    expect(calls).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/run.worktree
   it('makes an empty folder when there is no checkout', async () => {

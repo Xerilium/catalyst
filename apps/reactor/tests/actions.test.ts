@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { GitHubWriter, WriteError } from '@xerilium/catalyst-queue/write';
-import { ActionError, createActions, nextMonday } from '../src/host/actions';
+import { ActionError, createActions, isAction, nextMonday } from '../src/host/actions';
 import { readBanners } from '../src/host/banners';
 import { createDispatcher } from '../src/host/dispatch';
 import { startHost, type RunningHost } from '../src/host/serve';
@@ -366,5 +366,17 @@ describe('banners file', () => {
   it('ignores an entry with no title or no known severity', () => {
     expect(read([{ sev: 'info' }, { title: 'x' }, { sev: 'loud', title: 'y' }, { sev: 'critical', title: 'ok', detail: ['a', 3], prs: ['o/r#1', 2] }, 4, null]))
       .toEqual([{ sev: 'critical', title: 'ok', detail: ['a'], prs: ['o/r#1'] }]);
+  });
+});
+
+describe('safe keys', () => {
+  // @req FR:reactor/sweep-driver/run.worktree.repo
+  it('refuses a key whose owner or repo is . or .. or holds other signs', () => {
+    const a = (key: string) => isAction({ key, kind: 'snooze', at: '2026-12-17T10:00:00Z' });
+    expect(a('o/r.js#1')).toBe(true);
+    expect(a('../r#1')).toBe(false);
+    expect(a('o/..#1')).toBe(false);
+    expect(a('o/.#1')).toBe(false);
+    expect(a('o/r x#1')).toBe(false);
   });
 });

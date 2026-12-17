@@ -38,7 +38,9 @@ function prKey(parts: string[]): string | undefined {
   if (parts.length !== 3) return undefined;
   try {
     const [o, r, n] = parts.map(decodeURIComponent) as [string, string, string];
-    return /^\d+$/.test(n) && o && r ? `${o}/${r}#${n}` : undefined;
+    // A safe name only, so a key never walks out of a folder. @req FR:reactor/sweep-driver/run.worktree.repo
+    const safe = (x: string) => /^[A-Za-z0-9._-]+$/.test(x) && x !== '.' && x !== '..';
+    return /^\d+$/.test(n) && safe(o) && safe(r) ? `${o}/${r}#${n}` : undefined;
   } catch { return undefined; }
 }
 
