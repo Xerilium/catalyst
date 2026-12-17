@@ -5,7 +5,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { loadPullRequestTitle, loadSpecs, loadTrackedRollouts } from './documents';
+import { loadPullRequestTitle, loadSpecs, loadTrackedCode, loadTrackedRollouts } from './documents';
 import { loadConfig } from '../core/config';
 import { selectRules } from './registry';
 import { loadSeverityConfig, resolveSeverity } from './severity';
@@ -43,7 +43,13 @@ export async function runChecks({ root, feature, patterns, fix, loadPullRequest 
     .map((rule) => ({ rule, severity: resolveSeverity(rule.id, config) }))
     .filter((r): r is { rule: Rule; severity: Exclude<Severity, 'disable'> } => r.severity !== 'disable');
 
-  // Only fetched when a selected rule needs it, and never under a feature filter.
+  // Code files and the pull request title load only when a selected rule needs them, and never under a feature filter.
+  // @req FR:cli-check/code.filter
+  const code =
+    !feature && active.some((r) => r.rule.documents === 'code')
+      ? await loadTrackedCode(root, (await loadConfig(root)).traceability.paths)
+      : [];
+
   // @req FR:cli-check/pr-title.filter
   const needsPr = !feature && active.some((r) => r.rule.documents === 'pull-request');
   const loaded = needsPr ? loadPullRequest(root) : undefined;
@@ -52,7 +58,7 @@ export async function runChecks({ root, feature, patterns, fix, loadPullRequest 
     ...loaded,
     scopes: [...(loaded.scopes ?? []), ...(needsPr ? (await loadConfig(root)).check.prTitleScopes : [])],
   };
-  const docsByKind = { spec: specs, rollout: rollouts, 'pull-request': pullRequest ? [pullRequest] : [] };
+  const docsByKind = { spec: specs, rollout: rollouts, 'pull-request': pullRequest ? [pullRequest] : [], code };
 
   if (fix) {
     for (const { rule } of active) {

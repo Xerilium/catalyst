@@ -7,6 +7,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Document } from './types';
+import { glob } from 'glob';
 import { MAX_OUTPUT_BYTES } from '../core/limits';
 
 /** Match a feature ID against an exact ID or a `*` / `?` glob. */
@@ -95,4 +96,54 @@ export function loadTrackedRollouts(root: string): Document[] {
     .filter((p) => p && !p.endsWith('/rollout-blueprint.md') && fs.existsSync(path.join(root, p)))
     .sort((a, b) => a.localeCompare(b))
     .map((p) => ({ path: p, content: fs.readFileSync(path.join(root, p), 'utf-8') }));
+}
+
+/** Largest file a code rule reads, in bytes. */
+const MAX_CODE_BYTES = 1024 * 1024;
+
+/** Scan paths for code rules: the traceability paths from config-settings. */
+export interface CodePaths {
+  code: string[];
+  test: string[];
+  exclude: string[];
+}
+
+/** A plain folder becomes a recursive glob; a pattern passes through. */
+function toGlob(entry: string): string {
+  return /[*?{]/.test(entry) ? entry : `${entry.replace(/\/+$/, '')}/**`;
+}
+
+/**
+ * Git-tracked text files under the traceability code and test paths, minus its excludes, sorted by path. Any language, no extension list.
+ * @req FR:cli-check/code.input
+ */
+export async function loadTrackedCode(root: string, paths: CodePaths): Promise<Document[]> {
+  let listed: string;
+  try {
+    listed = execFileSync('git', ['ls-files'], {
+      cwd: root,
+      encoding: 'utf-8',
+      maxBuffer: MAX_OUTPUT_BYTES,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return [];
+  }
+  const tracked = new Set(listed.split(/\r?\n/).filter(Boolean));
+  const matched = await glob([...paths.code, ...paths.test].map(toGlob), {
+    cwd: root,
+    ignore: paths.exclude,
+    nodir: true,
+    dot: true,
+    posix: true,
+  });
+  const docs: Document[] = [];
+  for (const p of matched.filter((m) => tracked.has(m)).sort((a, b) => a.localeCompare(b))) {
+    const file = path.join(root, p);
+    if (!fs.existsSync(file) || fs.statSync(file).size > MAX_CODE_BYTES) {continue;}
+    const content = fs.readFileSync(file, 'utf-8');
+    if (content.includes('\0')) {continue;}
+    docs.push({ path: p, content });
+  }
+  return docs;
 }
