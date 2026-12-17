@@ -16,7 +16,6 @@ import {
   BOOTSTRAP_SCRIPT,
   PACKAGE_BOOTSTRAP_SCRIPT,
   CLAUDE_BOOTSTRAP_COMMAND,
-  CLAUDE_PLUGIN_DIR,
   PLUGIN_NAME,
   PORTABLE_BOOTSTRAP_COMMAND,
   PORTABLE_AGENTS_DIR,
@@ -29,6 +28,7 @@ import {
   generatePortablePlugin,
   minCatalystVersion,
   parseFrontmatter,
+  publishListing,
   readPackageMeta,
   selfHost,
   type PackageMeta,
@@ -463,6 +463,78 @@ describe('marketplace', () => {
   it('declares no version on the entry', () => {
     expect(marketplace.plugins[0]).not.toHaveProperty('version');
     expect(buildClaudeManifest(meta)).toHaveProperty('version');
+  });
+});
+
+describe('ai-plugins listing', () => {
+  let repo: string;
+  const listing = () => ({
+    plugin: JSON.parse(fs.readFileSync(path.join(repo, 'plugin.json'), 'utf8')),
+    readme: fs.readFileSync(path.join(repo, 'README.md'), 'utf8'),
+  });
+
+  beforeAll(() => {
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyst-listing-'));
+    // Files an earlier release generated and this one no longer does
+    fs.mkdirSync(path.join(repo, 'skills/catalyst-retired'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'skills/catalyst-retired/SKILL.md'), 'old');
+    fs.writeFileSync(path.join(repo, 'LICENSE'), 'kept');
+    publishListing({ sourceDir: SOURCE_DIR, repoDir: repo, meta });
+  });
+
+  // @req FR:ai-plugin/plugin.listing
+  // @req FR:ai-plugin/plugin.listing.payload
+  it('writes the portable payload and the Claude listing at the repository root', () => {
+    expect(fs.existsSync(path.join(repo, '.claude-plugin/marketplace.json'))).toBe(true);
+    expect(listFiles(path.join(repo, 'skills'))).toEqual(
+      templateNames.map((n) => `${PORTABLE_PREFIX}${n}/SKILL.md`).sort(),
+    );
+    expect(listFiles(path.join(repo, PORTABLE_AGENTS_DIR))).toEqual(
+      agentNames.map((n) => `${PORTABLE_PREFIX}${n}.agent.md`).sort(),
+    );
+    expect(listing().plugin.name).toBe(PLUGIN_NAME);
+  });
+
+  // @req FR:ai-plugin/plugin.listing.version
+  // @req FR:ai-plugin/plugin.valid
+  it('declares the released version in a schema-valid plugin.json', () => {
+    const validate = new Ajv2020({ strict: false }).compile(
+      JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/agent-plugins/plugin.schema.json'), 'utf8')),
+    );
+    expect(validate(listing().plugin)).toBe(true);
+    expect(listing().plugin.version).toBe(meta.version);
+  });
+
+  // @req FR:ai-plugin/plugin.marketplace.version
+  it('keeps the Claude listing version-less', () => {
+    const claude = JSON.parse(fs.readFileSync(path.join(repo, '.claude-plugin/marketplace.json'), 'utf8'));
+    expect(claude.plugins[0]).not.toHaveProperty('version');
+  });
+
+  // @req FR:ai-plugin/plugin.listing.replace
+  it('removes payload files the release no longer generates and keeps others', () => {
+    expect(fs.existsSync(path.join(repo, 'skills/catalyst-retired'))).toBe(false);
+    expect(fs.readFileSync(path.join(repo, 'LICENSE'), 'utf8')).toBe('kept');
+  });
+
+  // @req FR:ai-plugin/plugin.listing.readme
+  it('writes a README that names each path and says both are generated', () => {
+    const { readme } = listing();
+    expect(readme).toContain('.claude-plugin/marketplace.json');
+    expect(readme).toContain('plugin.json');
+    expect(readme).toMatch(/generated/i);
+  });
+
+  // @req FR:ai-plugin/plugin.listing.readme.claude
+  it('says the Claude listing has no version and follows the latest npm release', () => {
+    expect(listing().readme).toMatch(/no version/i);
+    expect(listing().readme).toContain('latest');
+    expect(listing().readme).toContain(PACKAGE_JSON.name);
+  });
+
+  // @req FR:ai-plugin/plugin.listing.readme.portable
+  it('says the payload version is the release version', () => {
+    expect(listing().readme).toMatch(/payload.*version.*release|release.*version.*payload/is);
   });
 });
 

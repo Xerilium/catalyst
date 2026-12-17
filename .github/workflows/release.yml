@@ -265,6 +265,8 @@ jobs:
       version: ${{ needs.plan.outputs.release }}
 
   # @req FR:ai-plugin/plugin.marketplace
+  # @req FR:ai-plugin/plugin.listing
+  # @req FR:ai-plugin/plugin.listing.commit
   # @req FR:devops-release/listing.after-npm
   marketplace:
     needs: [plan, publish]
@@ -281,7 +283,7 @@ jobs:
         with:
           node-version: '18'
       # @req FR:devops-release/listing.skip
-      - name: Publish marketplace listing
+      - name: Publish marketplace listing and portable payload
         env:
           AI_PLUGINS_TOKEN: ${{ secrets.AI_PLUGINS_TOKEN }}
         run: |
@@ -290,14 +292,16 @@ jobs:
             exit 0
           fi
           git clone --depth 1 "https://x-access-token:${AI_PLUGINS_TOKEN}@github.com/xerilium/ai-plugins.git" ../ai-plugins
-          pnpm dlx tsx scripts/generate-plugin.ts --marketplace ../ai-plugins/.claude-plugin/marketplace.json
+          pnpm dlx tsx scripts/generate-plugin.ts --publish ../ai-plugins
           cd ../ai-plugins
-          if git diff --quiet; then
-            echo "Marketplace listing is up to date"
+          # The payload version changes every release, so this commits each time;
+          # the guard only covers a re-run of the same release.
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Listing is up to date"
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add .claude-plugin/marketplace.json
-          git commit -m "Update Catalyst listing for v${{ needs.plan.outputs.tag }}"
+          git add -A
+          git commit -m "Release Catalyst v${{ needs.plan.outputs.tag }}"
           git push origin HEAD:main
