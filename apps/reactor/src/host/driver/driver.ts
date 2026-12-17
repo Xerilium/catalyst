@@ -44,13 +44,17 @@ export interface DriverDeps {
   clock?: Clock;
   file?: string;
   log?: (event: string, fields: Record<string, unknown>) => void;
+  /** Why no run may start now, such as another host that holds the lock; undefined when runs may start. @req FR:reactor/sweep-driver/run.lock.held */
+  blocked?: () => string | undefined;
+  /** Stops the live runs an earlier host left, by pid. @req FR:reactor/sweep-driver/run.stop.orphan */
+  reap?: (pids: number[]) => void;
 }
 
 export interface Driver {
   /** Reconciles, then starts the tick and the sampling. */
   start(): void;
-  /** Ends the timers and stops each run. A run that stops this way goes back to queued at the next start. */
-  stop(): void;
+  /** Ends the timers and stops each run, and starts no run after it. A run that stops this way goes back to queued at the next start. Settles when the runs ended. @req FR:reactor/sweep-driver/run.stop */
+  stop(): Promise<void>;
   /** Looks for work at once: an action was saved. */
   poke(): void;
   /** One look for work. Two calls at once make one look and one more after it. */
@@ -157,6 +161,10 @@ interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortControl
  * @req FR:reactor/sweep-driver/run.retry.reason
  * @req FR:reactor/sweep-driver/monitor.clear
  * @req FR:reactor/sweep-driver/run.cancel
+ * @req FR:reactor/sweep-driver/run.cancel.comment
+ * @req FR:reactor/sweep-driver/run.stop
+ * @req FR:reactor/sweep-driver/run.stop.orphan
+ * @req FR:reactor/sweep-driver/run.lock.held
  * @req FR:reactor/sweep-driver/run.output
  * @req FR:reactor/sweep-driver/arc.seam
  * @req FR:reactor/sweep-driver/arc.seam.same
@@ -179,17 +187,22 @@ export function createDriver(d: DriverDeps): Driver {
   let streak = 0;
   const tries = new Map<string, number>();
   const failedAt = new Map<string, number>();
+  // The saved comments the owner stopped; an edit gives the comment a new id. @req FR:reactor/sweep-driver/run.cancel.comment
+  const halted = new Set<string>();
+  // True from stop() to the next start(), so a run that ends at shutdown starts no other. @req FR:reactor/sweep-driver/run.stop
+  let stopped = false;
   try {
-    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown };
+    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown };
     paused = j.paused === true;
     if (paused && typeof j.why === 'string') why = j.why;
     const tp = j.trip as Partial<Trip> | undefined;
     if (paused && why && tp && typeof tp.failures === 'number' && typeof tp.at === 'string') trip = { failures: tp.failures, at: tp.at, ...(typeof tp.error === 'string' ? { error: tp.error } : {}) };
     if (j.tries && typeof j.tries === 'object') for (const [k, v] of Object.entries(j.tries as Record<string, unknown>)) if (typeof v === 'number' && v > 0) tries.set(k, v);
+    if (Array.isArray(j.stopped)) for (const v of j.stopped) if (typeof v === 'string' && v.startsWith('comment:')) halted.add(v);
   } catch { /* not paused */ }
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
-  const save = () => { try { writeAtomic(file, { paused, ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { writeAtomic(file, { paused, ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}) }); } catch { /* the flag lives until restart */ } };
   const limit = () => maxRetries(d.values()) + 1;
   let stops: (() => void)[] = [];
   let looking: Promise<void> | undefined;
@@ -202,13 +215,18 @@ export function createDriver(d: DriverDeps): Driver {
     return { sessions: active.filter((r) => r.kind !== 'server').length, servers: active.reduce((a, r) => a + r.servers, 0) };
   };
   const enabled = () => isOn(d.values());
-  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : d.governor.held() ? 'held' : 'running');
+  const blocked = () => d.blocked?.();
+  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : blocked() || d.governor.held() ? 'held' : 'running');
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
 
   /** The pending work, in order: sweep, review, assist, comment; oldest first. @req FR:reactor/sweep-driver/run.order */
   const pending = (): Work[] => {
     const out: Work[] = d.dispatcher.list().filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), at: r.at }));
-    for (const c of d.comments.list()) out.push({ id: `comment:${c.key}:${c.at}`, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at });
+    const comments = d.comments.list();
+    // A stopped comment that the owner edited or cleared no longer needs its mark.
+    const live = new Set(comments.map((c) => `comment:${c.key}:${c.at}`));
+    for (const id of halted) if (!live.has(id)) { halted.delete(id); save(); }
+    for (const c of comments) if (!halted.has(`comment:${c.key}:${c.at}`)) out.push({ id: `comment:${c.key}:${c.at}`, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at });
     // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
     const ready = out.filter((w) => (tries.get(w.id) ?? 0) < limit() && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS));
     return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.at.localeCompare(b.at));
@@ -228,6 +246,7 @@ export function createDriver(d: DriverDeps): Driver {
     const gaveUp = failed && n >= limit();
     if (failed) { tries.set(w.id, n); failedAt.set(w.id, clock.now()); } else if (status === 'done' || status === 'cancelled') { tries.delete(w.id); failedAt.delete(w.id); }
     if (gaveUp && !comment) tries.delete(w.id);
+    if (comment && status === 'cancelled' && e.why === 'cancel') halted.add(w.id);
     save();
     const final = gaveUp ? 'gaveup' : status;
     d.registry.finish(e.runId, final, { ...(clip(error) ? { error: clip(error)! } : {}), ...(failed ? { attempt: n } : {}) });
@@ -282,14 +301,14 @@ export function createDriver(d: DriverDeps): Driver {
       inflight.delete(keyOf(w.key, rk));
       entries.delete(run.id);
       emit();
-      // A freed slot may let the next item start.
-      void api.tick();
+      // A freed slot may let the next item start, unless the driver stopped.
+      if (!stopped) void api.tick();
     });
   };
 
   const look = async () => {
     reapCleared();
-    if (!enabled() || paused) return;
+    if (stopped || !enabled() || paused || blocked()) return;
     for (;;) {
       if (!d.governor.admit(usage()).ok) return;
       const w = pending().find((x) => !inflight.has(keyOf(x.key, runKind(x))));
@@ -305,6 +324,10 @@ export function createDriver(d: DriverDeps): Driver {
 
   const api: Driver = {
     start() {
+      stopped = false;
+      // A run an earlier host left may still work; stop it before its request goes back to queued. @req FR:reactor/sweep-driver/run.stop.orphan
+      const left = d.registry.active().map((r) => r.pid).filter((p): p is number => p !== undefined);
+      if (left.length && d.reap) { try { d.reap(left); } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } log('driver.orphans', { pids: left.length }); }
       const stale = d.registry.reconcile();
       const back = d.dispatcher.reclaim(new Set());
       if (stale.length || back.length) log('driver.reconcile', { runs: stale.length, requests: back.length });
@@ -312,11 +335,13 @@ export function createDriver(d: DriverDeps): Driver {
       void api.sample().then(() => api.tick());
     },
     stop() {
+      stopped = true;
       for (const s of stops) s();
       stops = [];
       for (const e of inflight.values()) { e.why = 'shutdown'; e.ac.abort(); }
+      return api.idle();
     },
-    poke() { void api.tick(); },
+    poke() { if (!stopped) void api.tick(); },
     tick() {
       if (looking) { again = true; return looking; }
       looking = look().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) })).finally(() => {
@@ -335,14 +360,15 @@ export function createDriver(d: DriverDeps): Driver {
             for (const r of live) { const t = tree.get(r.pid!); if (t) d.registry.update(r.id, { servers: t.servers, ...(t.cpu !== undefined ? { cpu: t.cpu } : {}), ...(t.memMB !== undefined ? { memMB: t.memMB } : {}) }); }
           }
           // A resume lets the next item start.
-          if (!d.governor.held()) void api.tick();
+          if (!d.governor.held() && !stopped) void api.tick();
         } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } finally { sampling = undefined; emit(); }
       })();
       return sampling;
     },
     view() {
       const s = state();
-      return { enabled: enabled(), state: s, ...(s === 'held' && d.governor.reason() ? { reason: d.governor.reason()! } : s === 'paused' && why ? { reason: why, ...(trip ? { trip } : {}) } : {}), capacity: d.governor.capacity(usage()), history: d.governor.history(), events: d.governor.events() };
+      const held = blocked() ?? d.governor.reason();
+      return { enabled: enabled(), state: s, ...(s === 'held' && held ? { reason: held } : s === 'paused' && why ? { reason: why, ...(trip ? { trip } : {}) } : {}), capacity: d.governor.capacity(usage()), history: d.governor.history(), events: d.governor.events() };
     },
     pause() { paused = true; why = ''; trip = undefined; save(); emit(); },
     resume() {

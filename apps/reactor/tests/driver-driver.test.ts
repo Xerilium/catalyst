@@ -497,6 +497,77 @@ describe('timeout, retry, cancel', () => {
   });
 });
 
+describe('stop, lock, and orphans', () => {
+  // @req FR:reactor/sweep-driver/run.stop
+  it('starts no new run after stop, even when a stopped run frees a slot', async () => {
+    const r = rig({ values: { 'queue.agent.maxSessions': '1' } });
+    queue(r, 'o/r#1', 'sweep');
+    queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+    await r.driver.stop();
+    await flush();
+    await r.driver.tick();
+    r.driver.poke();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.dispatcher.list().find((x) => x.key === 'o/r#2')!.status).toBe('queued');
+  });
+  // @req FR:reactor/sweep-driver/run.stop
+  it('answers a promise from stop that settles when the runs ended', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await r.driver.stop();
+    expect(r.registry.active()).toHaveLength(0);
+  });
+  // @req FR:reactor/sweep-driver/run.cancel.comment
+  it('does not start a saved comment again after the owner stops it, across a restart, until the comment changes', async () => {
+    const c = { key: 'o/r#9', text: 'please fix', at: '2026-12-17T09:00:00.000Z' };
+    const r = rig({ comments: [c] });
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+    r.driver.cancel(r.registry.active()[0]!.id);
+    await r.driver.idle();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.comments.consumed).toHaveLength(0);
+    const again = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json') });
+    await again.tick();
+    expect(r.fx.started).toHaveLength(1);
+    r.comments.list = [{ ...c, text: 'please fix now', at: '2026-12-17T09:05:00.000Z' }];
+    await again.tick();
+    expect(r.fx.started).toHaveLength(2);
+  });
+  // @req FR:reactor/sweep-driver/run.lock.held
+  it('holds with the reason and starts no run while another host holds the lock', async () => {
+    const r = rig();
+    let reason: string | undefined = 'Another Reactor runs the sweep.';
+    const d = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), blocked: () => reason });
+    queue(r, 'o/r#1', 'sweep');
+    await d.tick();
+    expect(r.fx.started).toHaveLength(0);
+    expect(d.view()).toMatchObject({ state: 'held', reason: 'Another Reactor runs the sweep.' });
+    reason = undefined;
+    await d.tick();
+    expect(r.fx.started).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.orphan
+  it('stops the live runs an earlier host left before it puts their requests back', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#1', 'sweep');
+    r.dispatcher.claim(q.id);
+    const old = r.registry.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli', request: q.id });
+    r.registry.update(old.id, { pid: 4242, status: 'running' });
+    const reaped: number[][] = [];
+    const d = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), reap: (pids) => { reaped.push(pids); expect(r.dispatcher.list()[0]!.status).toBe('claimed'); } });
+    d.start();
+    expect(reaped).toEqual([[4242]]);
+    await d.stop();
+  });
+});
+
 describe('the breaker', () => {
   const cycle = async (r: ReturnType<typeof rig>, i: number, o: { status: 'failed' | 'done'; error?: string }) => {
     r.clock.fire(BACKOFF_MS);
