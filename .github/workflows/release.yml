@@ -196,16 +196,22 @@ jobs:
       - name: Remove rehearsal tag
         if: ${{ always() && inputs.rehearsal }}
         run: git tag -d v${{ needs.plan.outputs.tag }} || true
+      # The runner has no GitHub CLI, so release calls go through the REST API (curl).
+      # A rehearsal runs the same script in read-only check mode: it fails on a
+      # missing tool or an unreachable release API, and never creates a release.
+      # @req FR:devops-release/release.rehearsal.tooling
+      - name: Check release tooling (rehearsal)
+        if: ${{ inputs.rehearsal }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/github-release.sh check v${{ needs.plan.outputs.tag }}
       # @req FR:devops-release/tag.rerun
+      # @req FR:devops-release/tag.release-api
       - name: Create release
         if: ${{ !inputs.rehearsal }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if ! gh release view v${{ needs.plan.outputs.tag }} > /dev/null 2>&1; then
-            gh release create v${{ needs.plan.outputs.tag }} --title "Release v${{ needs.plan.outputs.tag }}" --notes "Automated release for version ${{ needs.plan.outputs.release }}." --draft
-            gh release edit v${{ needs.plan.outputs.tag }} --draft=false
-          fi
+        run: bash .github/scripts/github-release.sh publish v${{ needs.plan.outputs.tag }} "Release v${{ needs.plan.outputs.tag }}" "Automated release for version ${{ needs.plan.outputs.release }}."
       # Skip when main already moved past the release (rerun after the bump)
       # @req FR:devops-release/tag.bump
       - name: Update version to next dev
