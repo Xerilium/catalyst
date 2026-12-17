@@ -295,6 +295,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 - **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
   - `meters` (Meter[]) — `kind` (`sessions`, `servers`, `cpu`, or `mem`), `used` (number), `limit` (number)
   - `binding` (string) — The `kind` with the highest used over limit
+  - `near` (number) — The near mark, in percent of each limit (@req FR:governor.near)
 - **FR:$cause** (P1): **`Cause`** — What pushes the most pressing metric.
   - `kind` (string) — `sessions`, `servers`, `cpu`, or `mem`
   - `used` (number), `limit` (number)

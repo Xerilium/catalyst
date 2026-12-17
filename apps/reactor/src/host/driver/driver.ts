@@ -221,6 +221,7 @@ export function createDriver(d: DriverDeps): Driver {
   let used: Usage | undefined;
 
   const emit = () => { for (const fn of subs) fn(); };
+  // Only the runs of Reactor count; the servers and sessions it did not start never do. @req FR:reactor/sweep-driver/governor.census.limit
   const usage = () => {
     const active = d.registry.active();
     return { sessions: active.filter((r) => r.kind !== 'server').length, servers: active.reduce((a, r) => a + r.servers, 0) };

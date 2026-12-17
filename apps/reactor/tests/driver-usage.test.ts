@@ -45,6 +45,7 @@ describe('app family', () => {
 describe('summary', () => {
   // @req FR:reactor/sweep-driver/governor.top
   // @req FR:reactor/sweep-driver/governor.top.figures
+  // @req FR:reactor/sweep-driver/$usage
   it('ranks the top 3 groups by memory and by CPU, with Reactor counts', () => {
     const u = summarize(rows, base);
     expect(u.ok).toBe(true);
