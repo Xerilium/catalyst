@@ -82,9 +82,10 @@ steps:
   # - `excludeRepos`: repos that never merge (`owner/repo`, `*` = any)
   # - `approvalWaiverDays`: repo to days idle before code-owner sign-off is waived
   # - `strictCheck`: fail on `catalyst check` warnings, not just errors
-  # - `checks`: `local` (default) ignores GitHub checks and needs a top-level comment
+  # - `checks`: `remote-local` (default) gates on GitHub checks, and needs the local CI comment only when CI reports
+  #   nothing; `local` ignores GitHub checks and needs a top-level comment
   #   from the author or signed-in user that starts with `🤖 [AI] local CI passed` and
-  #   names the head SHA or is newer than the head commit; `remote` gates on GitHub checks
+  #   names the head SHA or is newer than the head commit; `remote` gates on GitHub checks only
   # A missing setting turns that rule off.
   # @req FR:pull-request-workflow/autopilot.gates.policy
   # @req FR:pull-request-workflow/autopilot.gates.policy.excluded

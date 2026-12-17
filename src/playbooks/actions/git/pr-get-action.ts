@@ -386,7 +386,7 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // only the workflow, so the head's runs say whether another workflow file took that name; if one
   // did, or the runs can't be read, no check is skipped
   // @req FR:pull-request-workflow/reconcile.own-checks
-  // In local mode no GitHub check counts, so none is read; hybrid reads them and falls back to the comment
+  // In local mode no GitHub check counts, so none is read; remote-local reads them and falls back to the comment
   // @req FR:playbook-actions-git/github-pr-get.local-ci
   const local = settings.checks === 'local';
   let nameTaken = false;
@@ -544,8 +544,8 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
 
   // Local mode: the comment stands in for every GitHub check. Hybrid: it counts only when CI reports
   // nothing, meaning no check ran and no workflow is expected
-  // @req FR:playbook-actions-git/github-pr-get.hybrid
-  const useLocal = local || (settings.checks === 'hybrid' && !states.length && !skippedChecks.length && !awaitingChecks);
+  // @req FR:playbook-actions-git/github-pr-get.remote-local
+  const useLocal = local || (settings.checks === 'remote-local' && !states.length && !skippedChecks.length && !awaitingChecks);
   // @req FR:playbook-actions-git/github-pr-get.local-ci
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
   // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh.unread

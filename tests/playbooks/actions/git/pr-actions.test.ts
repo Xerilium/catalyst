@@ -1082,18 +1082,18 @@ describe('local CI mode', () => {
     github({ view: quiet, config: null });
     const snap = await read();
     expect(snap).toMatchObject({
-      checkSource: 'hybrid', localCiUrl: '', checksPassed: false, checksFailed: false, skippedChecks: [],
+      checkSource: 'remote-local', localCiUrl: '', checksPassed: false, checksFailed: false, skippedChecks: [],
       checks: [{ name: 'Local CI', state: 'pending' }],
     });
     expect(snap.checksBlocking).toEqual(['Local CI (no "🤖 [AI] local CI passed" comment for 4f12dde)']);
   });
 
-  // @req FR:playbook-actions-git/github-pr-get.hybrid
+  // @req FR:playbook-actions-git/github-pr-get.remote-local
   it('lets real GitHub checks decide, and never lets a local pass comment override them', async () => {
     const comment = { comments: [pass('🤖 [AI] local CI passed', '2026-11-26T07:00:00Z')] };
     github({ view: rollup, config: null, headAt: '2026-11-26T06:51:51Z', said: comment });
     const snap = await read();
-    expect(snap).toMatchObject({ checkSource: 'hybrid', localCiUrl: '', checksPassed: false });
+    expect(snap).toMatchObject({ checkSource: 'remote-local', localCiUrl: '', checksPassed: false });
     expect(snap.checks.map((c) => c.name)).toEqual(['ci', 'lint', 'legacy']);
     expect(snap.checksBlocking).toEqual(['lint (running)']);
 
@@ -1136,7 +1136,7 @@ describe('local CI mode', () => {
   });
 
   // @req FR:playbook-actions-git/github-pr-gates.required-checks.local
-  it('skips the required-checks gate in local mode, and applies it in hybrid mode', async () => {
+  it('skips the required-checks gate in local mode, and applies it in remote-local mode', async () => {
     const { GitHubPRGatesAction } = await import('@playbooks/actions/git/pr-gates-action');
     github({ view: rollup, config: LOCAL });
     const base = gh.getMockImplementation()!;

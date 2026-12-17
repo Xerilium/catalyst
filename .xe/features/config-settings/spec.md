@@ -93,8 +93,8 @@ File properties read from the working tree unless marked base branch.
     - Default: `{}`
   - `strictCheck` (boolean) — Fail the Catalyst check gate on a warning
     - Default: `false`
-  - `checks` (string) — Where the merge gates read check results: `hybrid` (default; GitHub checks first, a local CI pass comment when CI reports nothing), `remote` (GitHub checks only), or `local` (a local CI pass comment only)
-    - Default: `local`; any other value is `local`
+  - `checks` (string) — Where the merge gates read check results: `remote-local` (default; GitHub checks first, a local CI pass comment when CI reports nothing), `remote` (GitHub checks only), or `local` (a local CI pass comment only)
+    - Default: `remote-local`; any other value is `remote-local`
 - **FR:$config-traceability** (P3): **`TraceabilityConfig`** — Settings for `catalyst traceability`
   - `default` (@req FR:$config-trace-modes) — Project modes
     - Default: `{}`

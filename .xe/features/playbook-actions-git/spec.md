@@ -190,7 +190,7 @@ Playbook author needs a pull request's live state from its number alone so that 
   - **FR:github-pr-get.checks-blocking** (P1): Action MUST list each check that failed or is running by its workflow and name
     - **FR:github-pr-get.checks-blocking.awaited** (P1): Action MUST list each workflow that would run on the PR but has no check yet
   - **FR:github-pr-get.local-ci** (P1): Action MUST ignore every GitHub check when `pullRequests.merge.checks` is `local`, and report checks as passed only when a local CI pass comment exists
-  - **FR:github-pr-get.hybrid** (P1): Action MUST, when `pullRequests.merge.checks` is `hybrid` (the default), let GitHub checks decide whenever any reported or any workflow is awaited, count a local CI pass comment only when CI reports nothing, and never let it override a failed, cancelled, or running check
+  - **FR:github-pr-get.remote-local** (P1): Action MUST, when `pullRequests.merge.checks` is `remote-local` (the default), let GitHub checks decide whenever any reported or any workflow is awaited, count a local CI pass comment only when CI reports nothing, and never let it override a failed, cancelled, or running check
     > - @req FR:github-pr-get.local-ci
     > - @req FR:config-settings/$config-merge
     - A local CI pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] local CI passed`, ignoring case and leading space
@@ -285,7 +285,7 @@ Playbook author needs to merge a pull request from its number alone, under the s
   - **FR:github-pr-merge.gates.open** (P1): Action MUST refuse a PR that isn't open
   - **FR:github-pr-merge.gates.draft** (P1): Action MUST refuse a draft PR
   - **FR:github-pr-merge.gates.checks** (P1): Action MUST refuse a PR unless every check passes or is skipped
-    - **FR:github-pr-merge.gates.checks.local** (P1): Action MUST refuse a PR without a local CI pass comment when the check source is `local`, or `hybrid` with CI reporting nothing, and say what comment to post
+    - **FR:github-pr-merge.gates.checks.local** (P1): Action MUST refuse a PR without a local CI pass comment when the check source is `local`, or `remote-local` with CI reporting nothing, and say what comment to post
       > - @req FR:github-pr-get.local-ci
   - **FR:github-pr-merge.gates.code-owners** (P1): Action MUST refuse a PR without code-owner approval when code owners are configured for files changed in the PR
     > - @req FR:github-pr-get.code-owner-approved

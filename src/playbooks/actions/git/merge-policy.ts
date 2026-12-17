@@ -23,17 +23,17 @@ export interface MergePolicy {
 /**
  * Where the merge gates read check results: GitHub checks only (`remote`), a local CI pass
  * comment only (`local`), or GitHub checks with the comment as the fallback when CI reports
- * nothing (`hybrid`)
+ * nothing (`remote-local`)
  */
-export type CheckSource = "local" | "remote" | "hybrid";
+export type CheckSource = "local" | "remote" | "remote-local";
 
 /** The start of a local CI pass comment */
 export const LOCAL_CI_PREFIX = "🤖 [AI] local CI passed";
 
-/** The check source a config value sets: `hybrid` unless it names `remote` or `local` */
+/** The check source a config value sets: `remote-local` unless it names `remote` or `local` */
 // @req FR:config-settings/$config-merge
 export function checkSource(value: unknown): CheckSource {
-  return value === "remote" || value === "local" ? value : "hybrid";
+  return value === "remote" || value === "local" ? value : "remote-local";
 }
 
 /** The policy when nothing is set: the catalog defaults */

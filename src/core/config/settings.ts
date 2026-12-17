@@ -103,11 +103,11 @@ const FILE = {
         false,
         "Fail the Catalyst check gate on a warning; read from the base branch",
       ),
-      // hybrid is the default: GitHub checks decide, and a local CI pass comment stands in only when CI reports nothing
+      // remote-local is the default: GitHub checks decide, and a local CI pass comment stands in only when CI reports nothing
       // @req FR:config-settings/$config-merge
       checks: str(
-        "hybrid",
-        "Where the merge gates read check results: hybrid (GitHub checks first, a local CI pass comment when CI reports nothing), remote (GitHub checks only), or local (a local CI pass comment only); read from the base branch",
+        "remote-local",
+        "Where the merge gates read check results: remote-local (GitHub checks first, a local CI pass comment when CI reports nothing), remote (GitHub checks only), or local (a local CI pass comment only); read from the base branch",
       ),
     },
   },
