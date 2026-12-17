@@ -59,6 +59,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - ~~**FR:open.groups.unasked**~~: [deprecated: FR:reactor/queue/groups.others] Page MUST show Others' PRs as the last group, closed on first load, with its count, and MUST NOT count it in Needs me, the window title, or any badge
     - ~~**FR:open.groups.unasked.flat**~~: [deprecated: FR:open.groups.layered] Page MUST keep this group and every other group flat, one header level, with no sub-header
   - **FR:open.groups.title.style** (P3): Page MUST show the count in muted small text beside the group title
+  - **FR:open.groups.info** (P2): Every group header, parent and sub-group, MUST have an info icon after its title whose balloon shows on hover and on keyboard focus, with the one-line description of that group (`FR:guide.source`) and a `Learn more` link that opens the groups guide (`FR:guide`) at that group
   - **FR:open.groups.pad** (P3): Page MUST put 16px of space above the first group
   - **FR:open.groups.none** (P3): Page MUST NOT show a group description
   - **FR:open.groups.filtered** (P1): Page MUST hide a group that has no row after the filters, with its header and its count
@@ -176,7 +177,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
   - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in AI recommends changes, `Reason` in Does not fit a group, `Waiting on` in Pending merge, and `Why` elsewhere
   - **FR:details.action** (P3): Page MUST word the action field as the one-line description of the action, then `· set {age} ago`
   - ~~**FR:details.status**~~: [deprecated: FR:details.where] Page MUST label the status list `Status`, starting with the author of a PR the owner did not write
-  - **FR:details.author** (P2): Page MUST show the author of a PR the owner did not write as its own field `Author`, worded `by {author}`
+  - **FR:details.author** (P2): Page MUST show the author of a PR the owner did not write as its own field `Author`, with the login alone
   - **FR:details.state** (P2): Page MUST show the state of a draft PR as its own field `State`, worded `Draft`
   - **FR:details.where** (P2): Page MUST label `Status` only the lines that say where the PR stands: the report items, and the age of the WIP label in the two Autopilot sweep groups
   - **FR:details.attrs** (P2): Page MUST show each attribute the queue carries as its own field, in sentence case, in the grid of `FR:details.grid`, and MUST NOT show a field with no value
@@ -545,6 +546,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - ~~**FR:settings.owners.remove**~~: [deprecated: FR:settings.includes.add] Page MUST remove an owner, which takes its repos off the board
 - ~~**FR:settings.projects**~~: [deprecated: FR:settings.structure.order] Page MAY order the collections with move up and move down buttons
 - **FR:settings.layout** (P2): Page MUST offer a `Groups` setting of `Layered` and `Flat` under its own `Board` section, as the same segmented control and row spacing as Theme, with an info icon beside the label whose tooltip holds the description (reachable by keyboard), defaulting to Layered; the choice applies to the board at once and persists
+  - **FR:settings.layout.guide** (P2): The balloon of the `Groups` info icon MUST also hold a `What are the groups?` link that opens the groups guide (`FR:guide`)
   - **FR:settings.layout.keep** (P2): Page MUST save the choice with the page state, so it holds across restarts and in a browser
 - **FR:settings.menus** (P2): Every menu in Settings MUST give each of its items an icon when any item has one
 - **FR:settings.autopilot.enable** (P2): The `⋯` menu of a repo row in Collections and in the Non-Catalyst repos Commands block MUST offer `Enable Autopilot…` only for a repo that does not have the Autopilot label, with an info tooltip `Adds the Autopilot label so Reactor can hand PRs to Autopilot.`
@@ -625,6 +627,10 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
 
 Project Maintainer needs the page to look like every Genesis app so that it follows their theme and reads the same in light and dark.
 
+- **FR:guide** (P2): Page MUST offer a groups guide: a light, doc-style flyout from the end edge that lists every group in board order, each parent with its sub-groups under it, each with its title and one-line description
+  - **FR:guide.source** (P2): Page MUST take each title and description from one string for each group id of the group tree, so the guide, the balloons, and the board cannot differ
+  - **FR:guide.target** (P3): A guide opened from one group MUST scroll to that group and mark it
+  - **FR:guide.keys** (P2): The guide MUST open on a click or `Enter`, take the focus, close on `Esc` or its close button, and give the focus back
 - **FR:look.region** (P1): Page MUST render inside a Genesis theme region
   - **FR:look.region.theme** (P1): Page MUST follow the `ui.theme` setting, with `auto` as the default
 - **FR:look.values** (P1): Page MUST take every color, font, space, radius, and motion value from the Genesis `--gen-` values

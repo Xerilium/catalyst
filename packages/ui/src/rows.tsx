@@ -3,12 +3,13 @@
  */
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, isNeedsMe, type ActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { Button, ChevronRight16Regular, ClockAlarm16Regular, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
+import { Button, ChevronRight16Regular, ClockAlarm16Regular, InfoBalloon, InfoLabel, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
 import { Emo, RepoIcon, TypeIcon, splitEmoji } from './icons';
-import { S, actionHint, actionName, actionText, actionWord, etaText, groupTitle, sinceText, stalledText, t, typeName } from './strings';
+import { S, actionHint, actionName, actionText, actionWord, etaText, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
+import { plainTitle, useGuide } from './guide';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
 export type Open = (url: string, options?: OpenOptions) => void;
@@ -147,7 +148,7 @@ function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; no
       {proposal && <Kv label={S.dProposal}><Text value={proposal} /></Kv>}
       {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} /></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
-      {d.author && <Kv label={S.dAuthor}>{t('dAuthorBy', { author: d.author })}</Kv>}
+      {d.author && <Kv label={S.dAuthor}>{d.author}</Kv>}
       {d.draft && <Kv label={S.dState}>{S.dStateDraft}</Kv>}
       {status.length > 0 && <Kv label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
       {d.milestone && <Kv label={S.dMilestone}>{d.milestone.name}{d.milestone.dueOn ? ` · ${t('dDue', { date: d.milestone.dueOn.slice(0, 10) })}` : ''}</Kv>}
@@ -344,6 +345,19 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
 }
 
 /**
+ * The info icon of a group header: its one-line description, and Learn more, which opens the groups guide at it.
+ * @req FR:reactor/board-page/open.groups.info
+ * @req FR:reactor/board-page/guide.source
+ */
+function GroupInfo({ id }: { id: GroupId | ParentId }) {
+  const guide = useGuide();
+  const label = t('gAbout', { group: plainTitle(id) });
+  return guide
+    ? <InfoBalloon text={groupDesc(id)} label={label} more={{ label: S.gGuideMore, onClick: () => guide(id) }} />
+    : <InfoLabel info={groupDesc(id)} label={label} />;
+}
+
+/**
  * One group: its title and count in a toggle, then its rows when open. A sub-group draws one level in, with a smaller header.
  * @req FR:reactor/board-page/open.groups
  * @req FR:reactor/board-page/open.groups.title.style
@@ -352,6 +366,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
  * @req FR:reactor/board-page/open.rows
  * @req FR:reactor/board-page/look.chevron
  * @req FR:reactor/board-page/look.motion.collapse
+ * @req FR:reactor/board-page/open.groups.info
  */
 export function GroupSection({ id, count, isOpen, onToggle, title, sub, parent, needs, children }: { id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
   const [closing, setClosing] = useState(false);
@@ -371,6 +386,7 @@ export function GroupSection({ id, count, isOpen, onToggle, title, sub, parent, 
         <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} aria-controls={`rx-gb-${id}`} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
           <Emo text={name} /><span className="rx-gc">{count}</span>
         </Button>
+        <GroupInfo id={id} />
       </H>
       {parent ? isOpen && <div id={`rx-gb-${id}`} className="rx-subs">{children}</div>
         : (isOpen || closing) && <ul id={`rx-gb-${id}`} className="rx-rows" data-closing={closing && !isOpen || undefined} onAnimationEnd={(e) => { if (closing && e.target === e.currentTarget) setClosing(false); }}>{children}</ul>}

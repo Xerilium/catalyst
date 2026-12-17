@@ -253,7 +253,6 @@ export const EN = {
   dUpdated: 'Updated',
   dAgo: '{{age}} ago',
   dAuthor: 'Author',
-  dAuthorBy: 'by {{author}}',
   dState: 'State',
   dStateDraft: 'Draft',
   dDraftLine: 'Draft PR',
@@ -392,6 +391,36 @@ export const EN = {
   group_changes: 'Pending changes',
   'group_waiting-draft': 'Draft',
   group_fit: '❓ Does not fit a group',
+  // One description for each group id of the group tree: the guide, the header balloons, and the Settings balloon read these. @req FR:reactor/board-page/guide.source
+  gdesc_pending: 'You queued an action or comment; you wait while the AI does it.',
+  gdesc_approval: "The AI recommends approval of another person's PR; you review and approve it.",
+  gdesc_review: "The AI recommends changes to another person's PR; you review its findings.",
+  gdesc_unreviewed: "The AI has not reviewed another person's PR yet; you wait.",
+  gdesc_decision: 'The AI cannot decide, or you asked to answer first; you decide.',
+  gdesc_live: 'A label or your test checklist asks for a live test; you test it.',
+  'gdesc_autopilot-approved': 'Your approved PR has no Autopilot label; add the label or merge it.',
+  'gdesc_autopilot-attention': 'Your PR has a thread, failed check, or conflict; fix it or add Autopilot.',
+  gdesc_autopilot: 'Your PR waits for a review and has no Autopilot label; add the label.',
+  'gdesc_autopilot-draft': 'Your draft PR has no Autopilot label; finish it or add the label.',
+  'gdesc_sweep-active': 'An Autopilot sweep works on your PR now; you do nothing.',
+  gdesc_sweep: 'Your Autopilot PR waits for the next sweep; you do nothing.',
+  gdesc_paused: 'The PR has the Paused label; remove the label to resume work.',
+  gdesc_snoozed: 'You snoozed this PR; it goes back to its group when the snooze ends.',
+  gdesc_waiting: "You approved another person's PR; you wait for its author to merge it.",
+  gdesc_changes: "You started a thread on another person's PR; you wait for their changes.",
+  'gdesc_waiting-draft': "Another person's PR is a draft; you wait for its author to publish it.",
+  gdesc_fit: 'The AI review put this PR in no group; the row says why.',
+  'gdesc_grp-review': "Another person's PR needs your review, with or without an AI recommendation.",
+  'gdesc_grp-needs-autopilot': 'Your PR has no Autopilot label; add the label or finish it yourself.',
+  'gdesc_grp-autopilot': 'Your PR has the Autopilot label; sweeps do the work, and you do nothing.',
+  'gdesc_grp-paused': 'A label or your snooze stops work on the PR for now.',
+  'gdesc_grp-waiting': "Another person's PR waits on its author; you do nothing.",
+  gGuideTitle: 'PR groups',
+  gAbout: 'About {{group}}',
+  gGuideOpen: 'What are the groups?',
+  gGuideMore: 'Learn more',
+  gGuideClose: 'Close',
+  gGuideIntro: 'Each PR is in the first group that fits it, from top to bottom.',
   sBoard: 'Board',
   sLayout: 'Groups',
   sLayoutHint: 'Layered: sub-groups sit under their parent. Flat: every group is on one level.',
@@ -796,6 +825,8 @@ export const unreadText = (n: number) => t('unread', { prs: prs(n) });
  * @req FR:reactor/board-page/open.groups.titles
  */
 export const groupTitle = (id: GroupId | ParentId): string => t(`group_${id}`);
+/** The one-line description of a group. @req FR:reactor/board-page/guide.source */
+export const groupDesc = (id: GroupId | ParentId): string => t(`gdesc_${id}`);
 /**
  * The title of a leaf group in the Flat layout: `Parent: Child`, or its own title when it has no parent.
  * @req FR:reactor/board-page/open.groups.flat

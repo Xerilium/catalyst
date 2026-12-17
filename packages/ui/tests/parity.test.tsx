@@ -176,7 +176,7 @@ describe('details', () => {
     const r = await show(rig({ rows: [mk(1, 'decision', { context: 'Ctx', problem: 'Prob', proposal: 'Prop', why: 'Because', steps: ['One.', 'Two.'], author: 'rpatel', draft: true, items: ['Unposted: a'], milestone: { name: 'v1' } })] }));
     const li = await open(r, 1);
     const kv = [...li.querySelectorAll('.rx-kv')].map((e) => [e.querySelector('.rx-k')!.textContent, e.querySelector('.rx-v')!.textContent]);
-    expect(kv).toEqual([['Context', 'Ctx'], ['Problem', 'Prob'], ['Proposal', 'Prop'], ['Why', 'Because'], ['Test steps', 'One.Two.'], ['Author', 'by rpatel'], ['State', 'Draft'], ['Status', 'Unposted: a'], ['Milestone', 'v1']]);
+    expect(kv).toEqual([['Context', 'Ctx'], ['Problem', 'Prob'], ['Proposal', 'Prop'], ['Why', 'Because'], ['Test steps', 'One.Two.'], ['Author', 'rpatel'], ['State', 'Draft'], ['Status', 'Unposted: a'], ['Milestone', 'v1']]);
   });
   /**
    * @req FR:reactor/board-page/details.where
