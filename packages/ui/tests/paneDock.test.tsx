@@ -81,10 +81,10 @@ describe('pane dock', () => {
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({ canBack: false, canForward: true }));
-    const names = within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-    expect(names).toEqual(['Back', 'Forward', 'Reload', 'Open in default browser', 'More']);
+    const names = within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    expect(names).toEqual(['Back', 'Forward', 'Core', 'app', 'Copy link: #1 Title 1', 'Reload', 'Open in default browser', 'More']);
     expect(within(toolbar()).queryByRole('button', { name: 'Close pane' })).toBeNull();
-    expect(within(toolbar()).getByLabelText('Address').closest('.rx-pill')).toContainElement(within(toolbar()).getByRole('button', { name: 'Reload' }));
+    expect(within(toolbar()).getByRole('group', { name: 'Address' })).toContainElement(within(toolbar()).getByRole('button', { name: 'Reload' }));
     expect(within(toolbar()).getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(toolbar()).getByRole('button', { name: 'Forward' }));
     expect(r.command).toHaveBeenCalledWith({ type: 'forward' });
@@ -102,18 +102,45 @@ describe('pane dock', () => {
   });
   // @req FR:reactor/app/pane.toolbar.address
   // @req FR:reactor/app/pane.toolbar.chip
-  it('shows the address read-only with the host and a chip for the PR', async () => {
+  it('shows the address as chips: collection, repo, then the PR number and title', async () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await r.push(state({ title: 'Page title by octocat · Pull Request #1 · acme/app' }));
+    const addr = within(toolbar()).getByRole('group', { name: 'Address' });
+    expect(addr.querySelector('.rx-gh')).not.toBeNull();
+    const chips = [...addr.querySelectorAll('.rx-cr')].map((c) => c.getAttribute('data-kind'));
+    expect(chips).toEqual(['collection', 'repo', 'pr']);
+    expect(within(addr).getByText('Core')).toBeInTheDocument();
+    const pr = addr.querySelector('[data-kind=pr]')!;
+    expect(pr).toHaveTextContent('#1');
+    expect(pr).toHaveTextContent('Page title');
+    expect(pr).toHaveAttribute('title', expect.stringContaining('Page title'));
+    expect(addr.querySelectorAll('.rx-csep')).toHaveLength(3);
+  });
+  // @req FR:reactor/app/pane.toolbar.chip.act
+  it('filters the board from the repo chip and copies the link from the PR chip', async () => {
+    const user = userEvent.setup();
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: write } });
+    const r = await show();
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({}));
-    const addr = within(toolbar()).getByLabelText('Address');
-    expect(addr).toHaveTextContent('github.com/acme/app/pull/1');
-    expect(addr.querySelector('[data-part=host]')).toHaveTextContent('github.com');
-    expect(addr.querySelector('[data-part=path]')).toHaveTextContent('/acme/app/pull/1');
-    expect(addr).toHaveAttribute('role', 'textbox');
-    expect(addr).toHaveAttribute('aria-readonly', 'true');
-    expect(within(toolbar()).getByText('app #1')).toBeInTheDocument();
+    const addr = within(toolbar()).getByRole('group', { name: 'Address' });
+    await user.click(addr.querySelector('[data-kind=repo]')!);
+    await waitFor(() => expect(r.saved.at(-1)?.repos).toEqual(['acme/app']));
+    await user.click(addr.querySelector('[data-kind=pr]')!);
+    expect(write).toHaveBeenCalledWith(URL1);
+  });
+  // @req FR:reactor/app/pane.toolbar.chip.other
+  it('shows the host name for a page that is no PR', async () => {
+    const user = userEvent.setup();
+    const r = await show();
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await r.push(state({ url: 'https://github.com/login', title: 'Sign in' }));
+    const addr = within(toolbar()).getByRole('group', { name: 'Address' });
+    expect(addr.querySelectorAll('.rx-cr')).toHaveLength(1);
+    expect(addr).toHaveTextContent('github.com');
   });
   /**
    * @req FR:reactor/app/pane.toolbar.menu

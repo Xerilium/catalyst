@@ -103,6 +103,31 @@ function prOf(url: string) {
  */
 export function chipOf(url: string): string | null { const m = prOf(url); return m ? `${m[2]} #${m[3]}` : null; }
 
+/** What the toolbar shows of an address: a PR, or any other page by its host. */
+export type Crumb = { kind: 'pr'; owner: string; repo: string; number: number; title: string } | { kind: 'page'; host: string };
+
+/**
+ * The title of a PR from its GitHub page title, `Title by user · Pull Request #n · owner/repo`; empty for any other title.
+ * @req FR:reactor/app/pane.toolbar.chip
+ */
+export function prTitleOf(pageTitle: string): string {
+  const parts = pageTitle.split(' · ');
+  if (parts.length < 3 || !/^Pull Request #\d+$/.test(parts[parts.length - 2] ?? '')) return '';
+  return parts.slice(0, -2).join(' · ').replace(/ by \S+$/, '');
+}
+
+/**
+ * The breadcrumb of an address, or null when there is none.
+ * @req FR:reactor/app/pane.toolbar.chip
+ * @req FR:reactor/app/pane.toolbar.chip.other
+ */
+export function crumbOf(url: string, pageTitle: string): Crumb | null {
+  const m = prOf(url);
+  if (m) return { kind: 'pr', owner: m[1]!, repo: m[2]!, number: Number(m[3]), title: prTitleOf(pageTitle) };
+  const { host } = addressParts(url);
+  return host ? { kind: 'page', host } : null;
+}
+
 /**
  * `owner/repo#n` for a PR address, as a row key.
  * @req FR:reactor/app/pane.active

@@ -139,11 +139,11 @@ describe('pane policy', () => {
    * @req FR:reactor/app/pane.notice.hidden
    */
   it('reads a 404 on a PR address as sign-in needed, or as a PR the account cannot see', () => {
-    const pr = 'https://github.com/allytehq/finops-hubs/pull/773';
+    const pr = 'https://github.com/acme-labs/hub/pull/773';
     expect(missingNotice(pr, 404, false)).toEqual({ kind: 'signin', missing: true });
     expect(missingNotice(pr, 404, true)).toEqual({ kind: 'hidden' });
     expect(missingNotice(pr, 200, false)).toBeUndefined();
-    expect(missingNotice('https://github.com/allytehq/finops-hubs/issues/1', 404, false)).toBeUndefined();
+    expect(missingNotice('https://github.com/acme-labs/hub/issues/1', 404, false)).toBeUndefined();
     expect(missingNotice('https://example.com/a/b/pull/1', 404, false)).toBeUndefined();
   });
   /** @req FR:reactor/app/pane.notice.signin */

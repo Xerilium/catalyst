@@ -7,8 +7,9 @@ import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, ArrowLeft16Regular, ArrowRight16Regular, Button, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular, ProgressBar } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
-import { addressParts, chipOf, paneKey, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
-import { rowKey } from './board';
+import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
+import { crumbOf, chipOf, paneKey, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
+import { repoName, rowKey } from './board';
 import { S, t } from './strings';
 
 type SavedPane = NonNullable<PageState['pane']>;
@@ -34,6 +35,10 @@ interface PaneInput {
   hidden?: boolean;
   /** The owner picked Allowed sign-in sites in the pane menu. */
   onSites?: () => void;
+  /** The icon of each collection, by name. */
+  icons?: Record<string, string>;
+  /** A collection or repo chip filters the board to these repos. @req FR:reactor/app/pane.toolbar.chip.act */
+  onFilter?: (repos: string[]) => void;
 }
 
 /**
@@ -52,7 +57,7 @@ interface PaneInput {
  * @req FR:reactor/app/pane.notice.hidden
  * @req FR:reactor/app/pane.toolbar.menu.native
  */
-export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hidden = false, onSites }: PaneInput) {
+export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hidden = false, onSites, icons, onFilter }: PaneInput) {
   const pane = host.pane;
   const [state, setState] = useState<PaneState>(IDLE);
   const [win, setWin] = useState(() => window.innerWidth);
@@ -165,13 +170,14 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const noticeId = notice ? `${typeof notice === 'string' ? notice : notice.kind}|${url}` : '';
   if (noticeId === dismissed) notice = undefined;
 
+  const current = rows.find((r) => r.url === url) ?? rows.find((r) => prKeyOf(r.url) === prKeyOf(url));
   const stateKind = state.notice;
   const dock = pane && open ? (
     <>
       {layout.mode === 'overlay' && <div className="rx-scrim" data-testid="pane-scrim" onClick={close} />}
       <aside className="rx-dock" data-testid="pane-dock" data-mode={layout.mode} style={{ width: layout.width }}>
         <Divider win={win} reserve={reserve} width={layout.width} onWidth={(w) => patch({ width: w })} />
-        <Toolbar state={{ ...state, url }} pane={pane.command} onExternal={() => host.open(url, { external: true })} />
+        <Toolbar state={{ ...state, url }} row={current} repos={current ? [...new Set(rows.filter((r) => r.collection === current.collection).map((r) => r.repo))] : []} icons={icons} onFilter={onFilter} pane={pane.command} onExternal={() => host.open(url, { external: true })} />
         {finding && <Find onFind={(text, forward) => pane.command({ type: 'find', text, forward })} onDone={() => { pane.command({ type: 'find', text: '' }); setFinding(false); }} />}
         {notice && <Notice notice={notice} onAllow={(h) => { pane.command({ type: 'allow', host: h }); if (!(savedRef.current.hosts ?? []).includes(h)) patch({ hosts: [...(savedRef.current.hosts ?? []), h] }); }} onRetry={() => pane.command({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
         <div className="rx-slot" ref={slot}>
@@ -218,30 +224,46 @@ function Divider({ win, reserve, width, onWidth }: { win: number; reserve: numbe
   );
 }
 
+/** The GitHub mark. */
+const GithubMark = () => (
+  <svg className="rx-gh" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden focusable="false">
+    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+  </svg>
+);
+
 /**
- * Back, Forward, the address pill with Reload or Stop at its end, Open in browser, and the menu. The top bar toggles the pane, so there is no Close.
+ * Back, Forward, the address as breadcrumb chips with Reload or Stop at their end, Open in browser, and the menu. The top bar toggles the pane, so there is no Close.
  * @req FR:reactor/app/pane.toolbar
  * @req FR:reactor/app/pane.toolbar.menu
  * @req FR:reactor/app/pane.toolbar.address
  * @req FR:reactor/app/pane.toolbar.chip
+ * @req FR:reactor/app/pane.toolbar.chip.act
+ * @req FR:reactor/app/pane.toolbar.chip.other
  * @req FR:reactor/app/pane.toolbar.loading
  */
-function Toolbar({ state, pane, onExternal }: { state: PaneState; pane: (c: PaneCommand) => void; onExternal: () => void }) {
+function Toolbar({ state, row, repos, icons, onFilter, pane, onExternal }: { state: PaneState; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onExternal: () => void }) {
   const s = toolbarState(state);
-  const { host, path } = addressParts(state.url);
-  const chip = chipOf(state.url);
+  const crumb = crumbOf(state.url, state.title);
+  const copy = () => { void navigator.clipboard?.writeText(state.url).catch(() => undefined); };
+  const sep = <span className="rx-csep" aria-hidden>/</span>;
+  const prTitle = crumb?.kind === 'pr' ? crumb.title || row?.title || '' : '';
   return (
     <div className="rx-tb-wrap">
       <div className="rx-tb" role="toolbar" aria-label={S.paneLabel}>
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneBack} icon={<ArrowLeft16Regular />} disabledFocusable={s.backDisabled} onClick={() => pane({ type: 'back' })} />
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneForward} icon={<ArrowRight16Regular />} disabledFocusable={s.forwardDisabled} onClick={() => pane({ type: 'forward' })} />
-        <div className="rx-pill" title={state.title || state.url}>
-          <LockClosed16Regular className="rx-lock" />
-          {chip && <><span className="rx-pchip">{chip}</span><span className="rx-pdiv" aria-hidden /></>}
-          <span className="rx-addr" role="textbox" aria-readonly="true" aria-label={S.paneAddress} tabIndex={0}
-            onFocus={(e) => { const sel = window.getSelection(); if (sel) { sel.selectAllChildren(e.currentTarget); } }}>
-            <span data-part="host">{host}</span><span data-part="path">{path}</span>
-          </span>
+        <div className="rx-pill" role="group" aria-label={S.paneAddress} title={state.url}>
+          <GithubMark />
+          {crumb?.kind === 'pr' && <>
+            {row && <>{sep}<button type="button" className="rx-cr" data-kind="collection" title={t('paneShowOnly', { name: row.collection })} onClick={() => onFilter?.(repos)}>
+              <RepoIcon value={icons?.[row.collection] ?? DEFAULT_COLLECTION_ICON} /><span>{row.collection}</span></button></>}
+            {sep}<button type="button" className="rx-cr" data-kind="repo" title={t('paneShowOnly', { name: `${crumb.owner}/${crumb.repo}` })} onClick={() => onFilter?.([`${crumb.owner}/${crumb.repo}`])}>
+              {row?.detail?.emoji && <RepoIcon value={row.detail.emoji} />}<span>{row ? repoName(row.repo) : crumb.repo}</span></button>
+            {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.paneCopy}: ${prTitle || `#${crumb.number}`}`} aria-label={`${S.paneCopy}: #${crumb.number} ${prTitle}`.trim()} onClick={copy}>
+              <b>#{crumb.number}</b><i className="rx-pdiv" aria-hidden /><span>{prTitle}</span></button>
+          </>}
+          {crumb?.kind === 'page' && <>{sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="page" title={state.url} aria-label={`${S.paneCopy}: ${state.url}`} onClick={copy}><span>{crumb.host}</span></button></>}
+          {!crumb && <span className="rx-cr-fill" />}
           {s.reload === 'stop'
             ? <Button size="small" appearance="subtle" className="rx-pillb" aria-label={S.paneStop} icon={<Dismiss16Regular />} onClick={() => pane({ type: 'stop' })} />
             : <Button size="small" appearance="subtle" className="rx-pillb" aria-label={S.paneReload} icon={<ArrowClockwise16Regular />} onClick={() => pane({ type: 'reload' })} />}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addressParts, chipOf, defaultPaneWidth, paneKey, paneLayout, prKeyOf, stepWidth, toolbarState } from '../src/pane';
+import { addressParts, chipOf, crumbOf, prTitleOf, defaultPaneWidth, paneKey, paneLayout, prKeyOf, stepWidth, toolbarState } from '../src/pane';
 
 describe('pane rules', () => {
   // @req FR:reactor/app/pane.layout.default
@@ -46,6 +46,17 @@ describe('pane rules', () => {
     expect(prKeyOf('https://github.com/acme/app/pull/918#x')).toBe('acme/app#918');
     expect(prKeyOf('https://github.com/acme')).toBeNull();
     expect(prKeyOf('')).toBeNull();
+  });
+  // @req FR:reactor/app/pane.toolbar.chip
+  // @req FR:reactor/app/pane.toolbar.chip.other
+  it('reads the breadcrumb of an address: a PR with its page title, or the host', () => {
+    expect(crumbOf('https://github.com/acme/app/pull/918/files', 'Fix the thing by octocat · Pull Request #918 · acme/app'))
+      .toEqual({ kind: 'pr', owner: 'acme', repo: 'app', number: 918, title: 'Fix the thing' });
+    expect(crumbOf('https://github.com/acme/app/pull/918', '')).toEqual({ kind: 'pr', owner: 'acme', repo: 'app', number: 918, title: '' });
+    expect(crumbOf('https://github.com/login', 'Sign in')).toEqual({ kind: 'page', host: 'github.com' });
+    expect(crumbOf('', '')).toBeNull();
+    expect(prTitleOf('Add x · Pull Request #5 · a/b')).toBe('Add x');
+    expect(prTitleOf('Sign in')).toBe('');
   });
   // @req FR:reactor/app/pane.toolbar.history
   // @req FR:reactor/app/pane.toolbar.loading

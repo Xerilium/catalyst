@@ -139,13 +139,15 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 - **FR:pane.toolbar** (P1): Page MUST show the pane toolbar above the pane, 36px high, with these controls in tab order:
   - Back
   - Forward
-  - The address, with Reload (Stop while loading) at its right end
+  - The address as breadcrumb chips, with Reload (Stop while loading) at its right end
   - Open in default browser
   - Menu
   - The top bar pane toggle opens and closes the pane, so the toolbar has no Close
   - **FR:pane.toolbar.history** (P1): Back and Forward MUST be disabled when the history has no entry that way
-  - **FR:pane.toolbar.address** (P1): Toolbar MUST show the address read-only, with the host in full strength and the path muted
-  - **FR:pane.toolbar.chip** (P2): Toolbar MUST show `repo #n` as a token at the start of the address for a PR, then a divider
+  - **FR:pane.toolbar.address** (P1): Toolbar MUST show the address read-only as breadcrumb chips separated by `/`: the GitHub icon, then the collection, the repo, and the PR, with the PR title chip filling the space up to the buttons and truncating with an ellipsis
+  - **FR:pane.toolbar.chip** (P2): Toolbar MUST show the collection chip with the collection's icon, the repo chip with the repo's icon and name, and the PR chip with `#n`, a divider, and the title; each truncated text MUST show its full text as a tooltip
+  - **FR:pane.toolbar.chip.act** (P3): Collection and repo chips MUST filter the board to that collection or repo, and the PR chip MUST copy the link
+  - **FR:pane.toolbar.chip.other** (P2): Toolbar MUST show a chip with the host name for a page that is no PR
   - **FR:pane.toolbar.loading** (P2): Toolbar MUST show a loading bar under it while the pane loads
   - **FR:pane.toolbar.menu** (P2): Menu MUST offer Copy link, Open in browser, Find in page, Zoom in, Zoom out, Actual size, Allowed sign-in sites, and Sign out, with the shortcuts
   - **FR:pane.toolbar.menu.native** (P1): Menu MUST open as a native menu under its button, and the pane MUST stay visible while it is open

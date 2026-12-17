@@ -11,20 +11,20 @@ export const COMMAND_STEPS: CommandStep[] = ['sweep', 'review', 'update'];
 
 /**
  * The generic guidance, bundled as data. Nothing reads it from a path at run time.
- * Source: the sweep worker for a non-Catalyst repo of the owner's own PR sweep (`.claude/commands/sweep-ftk.md`, steps 2 and 3 and the line `Per PR by author`), kept word for word.
+ * Source: the review and update steps of a PR sweep worker for a non-Catalyst repo.
  * @req FR:reactor/actions/dispatch.command.fallback
  */
 export const FALLBACK = {
-  source: 'sweep-ftk.md of the owner PR sweep workers: "Per PR by author", Run step 2 (Review), Run step 3 (Update)',
+  source: 'The review and update steps of a PR sweep worker',
   review: '/pr-review autonomous, escalate anything that changes UX/API or product quality',
-  update: "/pr-update autonomous, validate feedback, don't guess; research-analyze-act unbiased in best interest of FinOps toolkit users; escalate anything that changes UX/API or risks negative impact to product quality for human review",
+  update: "/pr-update autonomous, validate feedback, don't guess; research-analyze-act unbiased in best interest of {repo} users; escalate anything that changes UX/API or risks negative impact to product quality for human review",
   /** What Reactor changed so the guidance fits any repo and names the PR. */
-  adapted: ['"own PR" is read as a PR the signed-in owner authored', '"FinOps toolkit users" becomes "{repo} users"', '{pr} is added after the command name'],
+  adapted: ['"own PR" is read as a PR the signed-in owner authored', '{pr} is added after the command name'],
 };
 
 /** The default command of a step, with `{pr}` and `{repo}` left in, for a placeholder. */
 export function fallbackCommand(step: 'review' | 'update'): string {
-  const text = FALLBACK[step].replace('FinOps toolkit users', '{repo} users');
+  const text = FALLBACK[step];
   const space = text.indexOf(' ');
   return `${text.slice(0, space)} {pr}${text.slice(space)}`;
 }

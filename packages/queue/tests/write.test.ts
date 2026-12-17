@@ -54,7 +54,7 @@ describe('repo class and commands', () => {
     expect(commandFor('review', 'other', 'o/r', 5, {})).toBe('/pr-review 5 autonomous, escalate anything that changes UX/API or product quality');
     expect(commandFor('sweep', 'other', 'o/r', 5, {}, true)).toBe("/pr-update 5 autonomous, validate feedback, don't guess; research-analyze-act unbiased in best interest of o/r users; escalate anything that changes UX/API or risks negative impact to product quality for human review");
     expect(fallbackCommand('update')).toContain('{repo} users');
-    expect(FALLBACK.source).toContain('sweep-ftk.md');
+    expect(FALLBACK.source).toContain('PR sweep worker');
   });
   it('reads bad command text as no commands', () => {
     expect(parseRepoCommands('not json')).toEqual({});

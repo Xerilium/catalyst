@@ -201,14 +201,14 @@ describe('policy', () => {
   // @req FR:reactor/queue/policy.owners
   it('reads each owner in queue.owners and skips archived repos', async () => {
     const { queriesFor } = await import('../src/github');
-    const qs = queriesFor('owner', ['allytehq', 'TheFlantastic4']);
-    expect(qs.filter((q) => q.includes('user:allytehq') || q.includes('user:TheFlantastic4')).every((q) => q.includes('archived:false'))).toBe(true);
-    expect(qs.some((q) => q.includes('user:allytehq'))).toBe(true);
+    const qs = queriesFor('owner', ['acme-labs', 'gamma-org']);
+    expect(qs.filter((q) => q.includes('user:acme-labs') || q.includes('user:gamma-org')).every((q) => q.includes('archived:false'))).toBe(true);
+    expect(qs.some((q) => q.includes('user:acme-labs'))).toBe(true);
   });
   // @req FR:reactor/queue/policy.owners.new
   it('searches by owner on each read, so a new repo appears with no list to update', async () => {
     const { queriesFor } = await import('../src/github');
-    expect(queriesFor('owner', ['allytehq']).some((q) => /user:allytehq/.test(q) && !/repo:/.test(q))).toBe(true);
+    expect(queriesFor('owner', ['acme-labs']).some((q) => /user:acme-labs/.test(q) && !/repo:/.test(q))).toBe(true);
   });
 });
 
