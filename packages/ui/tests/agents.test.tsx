@@ -411,7 +411,7 @@ describe('Catalyst repo health', () => {
     expect(dlg).toHaveTextContent('chore(catalyst): Upgrade Catalyst to v0.4.2');
     expect(dlg).toHaveTextContent('No AI is used');
     await user.click(within(dlg).getByRole('button', { name: 'Upgrade' }));
-    expect(upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '0.4.2', pm: 'npm' });
+    expect(upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '0.4.2' });
     // The text and the bar sit on their own lines, so the text never wraps beside the bar. @req FR:reactor/board-page/settings.pr
     const busy = await screen.findByText('Upgrading Catalyst in acme / app…');
     expect(busy.closest('.rx-prun')).not.toBeNull();

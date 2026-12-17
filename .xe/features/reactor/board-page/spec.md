@@ -577,7 +577,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     > - @req FR:reactor/app/host.autopilot.enable
   - **FR:settings.health.install** (P2): The block MUST list each repo in a collection that does not use Catalyst under `Not using Catalyst`, with an `Install…` button that asks the owner to confirm, shows progress, and then links to the pull request that the host opened
     - **FR:settings.health.install.labels** (P2): The confirm dialog MUST offer `Apply recommended labels`, on by default, with a hint that labels change on GitHub when the install runs; after the run, Page MUST list each label that failed with its reason under the pull request link
-    - **FR:settings.health.install.pm** (P2): The install and upgrade confirm dialogs MUST offer the package manager (npm, pnpm, Yarn, or Bun), default to the one the host found for the repo, else for its owner, else npm, say where the default came from, and pass the pick to the host
+    - **FR:settings.health.install.pm** (P2): The install confirm dialog MUST offer the package manager (npm, pnpm, Yarn, or Bun), default to the one the host found for the repo, else for its owner, else npm, say where the default came from, and pass the pick to the host
       > - @req FR:reactor/app/host.install.pm
 - **FR:settings.catalyst** (P2): Page MUST show, in the Catalyst repo health block, one row for each Catalyst repo, named by its friendly name, with the version it has installed and whether it is up to date, in two groups: `Needs upgrade`, open by default, and `Up to date`, folded by default; each group is a row with its own chevron and its count, and an empty group MUST NOT show
   - **FR:settings.catalyst.group** (P2): Rows MUST sort by collection, in the order of the Collections list, then by friendly name, under a header with the collection icon and name
@@ -586,6 +586,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
       - **FR:settings.catalyst.all.pick** (P2): `Upgrade all…` MUST open one confirm dialog that lists each out-of-date repo with a check box, all checked, and MUST start nothing until the owner confirms
       - **FR:settings.catalyst.all.run** (P2): Page MUST upgrade the picked repos one at a time through the same upgrade as one row, show the progress and the result of each on its row, and go on past a failure
       - **FR:settings.catalyst.all.end** (P2): Page MUST say how many repos it upgraded once the run ends, and name each repo that failed
+    - **FR:settings.catalyst.upgrade.pm** (P2): The upgrade confirm dialog MUST NOT offer a package manager pick: the host uses the one that the lock file of the repo names, and the dialog MAY name it as plain text
     - **FR:settings.catalyst.upgrade.off** (P1): When the host cannot run an upgrade, the button MUST stay focusable but off, and say why in its tooltip and in one line at the top of the block
 - **FR:settings.pr** (P1): An install or an upgrade by pull request MUST show its progress as one line of text that never wraps, over a full-width bar on its own line
   - **FR:settings.pr.error** (P1): A failure MUST say in short words what failed, the cause, and what to do, with the raw tool output only behind a `Show details` toggle

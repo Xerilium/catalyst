@@ -521,7 +521,7 @@ export const EN = {
   sInstallLabelsSkipped: 'Did not apply labels. {{reason}}',
   sUpgrade: 'Upgrade via PR',
   sUpgradeTitle: 'Upgrade Catalyst in {{repo}} to {{version}}?',
-  sUpgradeDetail: 'Reactor clones the repo to a temporary folder, updates @xerilium/catalyst to the latest version with the package manager you pick, and runs `catalyst init`. It then opens a pull request titled "chore(catalyst): Upgrade Catalyst to v{{version}}" with every file that changed.\n\nThis is scripted. No AI is used. Nothing changes until you merge.',
+  sUpgradeDetail: 'Reactor clones the repo to a temporary folder, updates @xerilium/catalyst to the latest version with the package manager of the lock file in the repo, and runs `catalyst init`. It then opens a pull request titled "chore(catalyst): Upgrade Catalyst to v{{version}}" with every file that changed.\n\nThis is scripted. No AI is used. Nothing changes until you merge.',
   sUpgradeGo: 'Upgrade',
   sUpgradeAll: 'Upgrade all…',
   sUpgradeAllTitle: 'Upgrade Catalyst to {{version}} in {{n}} repos?',

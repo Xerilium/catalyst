@@ -153,18 +153,34 @@ describe('the package manager of an install or an upgrade', () => {
     await user.click(within(dlg).getByRole('button', { name: 'Install' }));
     expect(installCatalyst).toHaveBeenCalledWith(expect.objectContaining({ repo: 'acme/web', pm: 'bun' }));
   });
-  /** @req FR:reactor/board-page/settings.health.install.pm */
-  it('defaults to npm when the host cannot tell, and offers the pick in the upgrade dialog too', async () => {
+  /** @req FR:reactor/board-page/settings.catalyst.upgrade.pm */
+  it('offers no pick in the upgrade dialog, names the package manager of the lock file, and leaves it to the host', async () => {
     const user = userEvent.setup();
     const upgradeCatalyst = vi.fn(async () => ({ number: 1, url: 'u' }));
-    await show(rig({ catalyst: async () => cat(), upgradeCatalyst }).h);
+    const catalystPm = vi.fn(async () => ({ pm: 'pnpm', from: 'repo' }));
+    await show(rig({ catalyst: async () => cat(), upgradeCatalyst, catalystPm }).h);
     await user.click(await screen.findByRole('button', { name: 'Show Catalyst repo health' }));
     await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
     const dlg = await screen.findByRole('alertdialog');
-    expect(within(dlg).getByRole('radio', { name: 'npm' })).toBeChecked();
-    await user.click(within(dlg).getByRole('radio', { name: 'Yarn' }));
+    expect(within(dlg).queryAllByRole('radio')).toHaveLength(0);
+    expect(within(dlg).queryByRole('group', { name: 'Package manager' })).toBeNull();
+    expect(await within(dlg).findByText('pnpm')).toBeTruthy();
+    expect(dlg).toHaveTextContent('Package manager');
+    expect(dlg).not.toHaveTextContent('you pick');
     await user.click(within(dlg).getByRole('button', { name: 'Upgrade' }));
-    expect(upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '1.0.0', pm: 'yarn' });
+    expect(upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '1.0.0' });
+  });
+  /** @req FR:reactor/board-page/settings.catalyst.upgrade.pm */
+  it('names no package manager in the upgrade dialog when the repo has no lock file', async () => {
+    const user = userEvent.setup();
+    const catalystPm = vi.fn(async () => ({ pm: 'yarn', from: 'owner' }));
+    await show(rig({ catalyst: async () => cat(), upgradeCatalyst: vi.fn(async () => ({ number: 1, url: 'u' })), catalystPm }).h);
+    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repo health' }));
+    await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
+    const dlg = await screen.findByRole('alertdialog');
+    await waitFor(() => expect(catalystPm).toHaveBeenCalled());
+    expect(dlg).not.toHaveTextContent('Yarn');
+    expect(dlg).not.toHaveTextContent('Package manager');
   });
 });
 

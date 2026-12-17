@@ -414,12 +414,19 @@ function InstallDialog({ host, repo, onGo, onCancel }: { host?: QueueHost; repo:
 }
 
 /**
- * The confirm dialog of an upgrade: what Reactor does, the pull request title, and the package manager. Nothing runs until the owner confirms.
+ * The confirm dialog of an upgrade: what Reactor does and the pull request title. The host upgrades with the package manager of the repo's
+ * lock file, so the dialog offers no pick; it names that package manager when the repo has a lock file.
+ * Nothing runs until the owner confirms.
  * @req FR:reactor/board-page/settings.catalyst.upgrade
- * @req FR:reactor/board-page/settings.health.install.pm
+ * @req FR:reactor/board-page/settings.catalyst.upgrade.pm
  */
-function UpgradeDialog({ host, repo, name, version, onGo, onCancel }: { host?: QueueHost; repo: string; name: string; version: string; onGo: (pm: Pm) => void; onCancel: () => void }) {
-  const [pm, setPm] = useState<Pm>('npm');
+function UpgradeDialog({ host, repo, name, version, onGo, onCancel }: { host?: QueueHost; repo: string; name: string; version: string; onGo: () => void; onCancel: () => void }) {
+  const [pm, setPm] = useState<Pm | null>(null);
+  useEffect(() => {
+    let live = true;
+    host?.catalystPm?.(repo).then((v) => { if (live && v.from === 'repo') setPm(v.pm); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [host, repo]);
   const go = useFirstFocus();
   return (
     <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
@@ -428,10 +435,10 @@ function UpgradeDialog({ host, repo, name, version, onGo, onCancel }: { host?: Q
           <DialogTitle>{t('sUpgradeTitle', { repo: name, version })}</DialogTitle>
           <DialogContent>
             <p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{t('sUpgradeDetail', { version })}</p>
-            <PmField host={host} repo={repo} pm={pm} onPm={setPm} />
+            {pm && <p className="rx-instp rx-m">{S.sPm}: <span className="rx-pmv">{S[PM_LABEL[pm]]}</span></p>}
           </DialogContent>
           <DialogActions>
-            <Button ref={go} appearance="primary" onClick={() => onGo(pm)}>{S.sUpgradeGo}</Button>
+            <Button ref={go} appearance="primary" onClick={onGo}>{S.sUpgradeGo}</Button>
             <Button onClick={onCancel}>{S.sInstallCancel}</Button>
           </DialogActions>
         </DialogBody>
@@ -550,11 +557,11 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
   const noAp = ap?.can ? [...new Set(apRepos)].filter((r) => ap.off(r)).map((repo) => ({ repo, name: nameOf(repo), group: groupOf(repo) })).sort(byGroup) : [];
 
   /** One upgrade; true when it opened a PR or found one open. */
-  const upgrade = async (repo: string, o: { branch?: BranchMode; pm?: Pm } = {}): Promise<boolean> => {
+  const upgrade = async (repo: string, o: { branch?: BranchMode } = {}): Promise<boolean> => {
     if (!host?.upgradeCatalyst) return false;
     setAsking(null);
     setRuns((m) => ({ ...m, [repo]: { state: 'busy' } }));
-    try { const pr = await host.upgradeCatalyst({ repo, version: base, ...(o.branch ? { branch: o.branch } : {}), ...(o.pm ? { pm: o.pm } : {}) }); setRuns((m) => ({ ...m, [repo]: { state: 'done', pr } })); return true; }
+    try { const pr = await host.upgradeCatalyst({ repo, version: base, ...(o.branch ? { branch: o.branch } : {}) }); setRuns((m) => ({ ...m, [repo]: { state: 'done', pr } })); return true; }
     catch (e) { const run = failed(e); setRuns((m) => ({ ...m, [repo]: run })); return run.state === 'open'; }
   };
   /**
@@ -597,7 +604,7 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
           </span>
           {r.behind && canUpgrade && !settled(r.repo) && <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>}
         </div>
-        {asking === r.repo && <UpgradeDialog host={host} repo={r.repo} name={spaced(r.repo)} version={base} onGo={(pm) => void upgrade(r.repo, { pm })} onCancel={() => setAsking(null)} />}
+        {asking === r.repo && <UpgradeDialog host={host} repo={r.repo} name={spaced(r.repo)} version={base} onGo={() => void upgrade(r.repo)} onCancel={() => setAsking(null)} />}
         {host && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
       </Fragment>
     );
