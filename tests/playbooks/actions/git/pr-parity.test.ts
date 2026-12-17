@@ -212,8 +212,8 @@ describe('github-pr-get: skip checks', () => {
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.config
   it('ignores a config file that is not valid JSON instead of failing the read', async () => {
     github({ views: [failing], config: 'not json' });
-    // The defaults hold, so the read falls back to local CI mode
-    expect((await read()).checks).toMatchObject([{ name: 'Local CI', state: 'pending' }]);
+    // The defaults hold (local mode), and the failing GitHub check still decides
+    expect((await read()).checksFailed).toBe(true);
   });
 
   // @req FR:playbook-actions-git/github-pr-get.skip-checks.no-steps

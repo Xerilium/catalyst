@@ -103,11 +103,11 @@ const FILE = {
         false,
         "Fail the Catalyst check gate on a warning; read from the base branch",
       ),
-      // local is the default while GitHub Actions can't run; set remote to gate on GitHub checks again
+      // local is the default: GitHub checks decide, and a local CI pass comment stands in only when CI reports nothing
       // @req FR:config-settings/$config-merge
       checks: str(
         "local",
-        "Where the merge gates read check results: local (a local CI pass comment) or remote (GitHub checks); read from the base branch",
+        "Where the merge gates read check results: local (GitHub checks first, a local CI pass comment when CI reports nothing) or remote (GitHub checks only); read from the base branch",
       ),
     },
   },

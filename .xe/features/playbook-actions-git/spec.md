@@ -189,7 +189,8 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.checks-passed.workflow** (P1): Action MUST track each check by its workflow and job name
   - **FR:github-pr-get.checks-blocking** (P1): Action MUST list each check that failed or is running by its workflow and name
     - **FR:github-pr-get.checks-blocking.awaited** (P1): Action MUST list each workflow that would run on the PR but has no check yet
-  - **FR:github-pr-get.local-ci** (P1): Action MUST ignore every GitHub check when `pullRequests.merge.checks` is `local`, and report checks as passed only when a local CI pass comment exists
+  - **FR:github-pr-get.local-ci** (P1): Action MUST, when `pullRequests.merge.checks` is `local` and CI reports nothing, report checks as passed only when a local CI pass comment exists
+    - **FR:github-pr-get.local-ci.github-first** (P1): Action MUST let GitHub checks decide whenever any reported, or any workflow is awaited, and never let a local CI pass comment override a failed, cancelled, or running check
     > - @req FR:config-settings/$config-merge
     - A local CI pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] local CI passed`, ignoring case and leading space
     - **FR:github-pr-get.local-ci.author** (P1): Action MUST count only a comment by the PR author or the signed-in user, ignoring case
@@ -283,7 +284,7 @@ Playbook author needs to merge a pull request from its number alone, under the s
   - **FR:github-pr-merge.gates.open** (P1): Action MUST refuse a PR that isn't open
   - **FR:github-pr-merge.gates.draft** (P1): Action MUST refuse a draft PR
   - **FR:github-pr-merge.gates.checks** (P1): Action MUST refuse a PR unless every check passes or is skipped
-    - **FR:github-pr-merge.gates.checks.local** (P1): Action MUST refuse a PR without a local CI pass comment when the check source is `local`, and say what comment to post
+    - **FR:github-pr-merge.gates.checks.local** (P1): Action MUST refuse a PR without a local CI pass comment when the check source is `local` and CI reports nothing, and say what comment to post
       > - @req FR:github-pr-get.local-ci
   - **FR:github-pr-merge.gates.code-owners** (P1): Action MUST refuse a PR without code-owner approval when code owners are configured for files changed in the PR
     > - @req FR:github-pr-get.code-owner-approved
@@ -391,7 +392,8 @@ Playbook author needs the Autopilot merge policy checked from a pull request's n
 - **FR:github-pr-gates.required-checks** (P1): Action MUST fail the gates when a required check is pending, failed, cancelled, or skipped
   - **FR:github-pr-gates.required-checks.source** (P1): Action MUST read the required checks from `gh pr checks --required`, never guess
   - **FR:github-pr-gates.required-checks.optional** (P2): Action MUST ignore a skipped check that is not required
-  - **FR:github-pr-gates.required-checks.local** (P1): Action MUST skip this gate when `checks` is `local`
+  - ~~**FR:github-pr-gates.required-checks.local**~~: [deprecated: FR:github-pr-gates.required-checks.always] Action MUST skip this gate when `checks` is `local`
+  - **FR:github-pr-gates.required-checks.always** (P1): Action MUST apply this gate in every `checks` mode
     > - @req FR:github-pr-get.local-ci
 - **FR:github-pr-gates.tests** (P1): Action MUST run the repository's tests only when Tests is set
   - **FR:github-pr-gates.tests.after-code-owners** (P1): Action MUST run them only after the code-owner gates pass or are waived

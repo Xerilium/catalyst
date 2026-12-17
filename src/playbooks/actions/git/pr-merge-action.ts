@@ -4,7 +4,7 @@
  */
 
 import { GitHubActionBase } from './base';
-import { checkNames, readPullRequest } from './pr-get-action';
+import { LOCAL_CI_CHECK, checkNames, readPullRequest } from './pr-get-action';
 import type { GitHubPRMergeConfig, PRMergeResult, PRSnapshot } from './types';
 import { CatalystError } from '@core/errors';
 import { LOCAL_CI_PREFIX } from './merge-policy';
@@ -38,7 +38,8 @@ export function mergeRefusal(snap: PRSnapshot, sha?: string, codeOwnerWaived = f
   }
 
   // @req FR:playbook-actions-git/github-pr-merge.gates.checks.local
-  if (snap.checkSource === 'local' && !snap.checksPassed) {
+  // Only when CI reported nothing; real GitHub checks decide below
+  if (snap.checkSource === 'local' && !snap.checksPassed && snap.checks.every((c) => c.name === LOCAL_CI_CHECK)) {
     return {
       code: 'PullRequestChecksNotPassing',
       message: `No local CI pass for head ${snap.headSha.slice(0, 7)}. Post a comment that starts with "${LOCAL_CI_PREFIX}" and names the head SHA.`,
