@@ -196,19 +196,20 @@
 
 **Known gap**: A stale plugin ships its own old bootstrap with no pin check, so the skill Setup step cannot catch it. The CLI path (`catalyst check`, `catalyst init`) is what catches the original 0.3.0-dev case.
 
-## ai-plugins holds the portable payload
+## ai-plugins holds the portable payload in catalyst/
 
-**Decision**: The release commits the portable Agent Plugins payload (`plugin.json`, `skills/catalyst-*`, `com.github.copilot/agents/`) and a README to `xerilium/ai-plugins`, beside the Claude Code `.claude-plugin/marketplace.json`. The payload carries the release version and every release commits as `Release Catalyst v{tag}`. The Claude listing stays version-less and sources the npm package. This supersedes the earlier rule that nothing generated is committed, which covered this repository only.
+**Decision**: The release commits the portable Agent Plugins payload (`plugin.json`, `skills/catalyst-*`, `com.github.copilot/agents/`) and a README to `catalyst/` in `xerilium/ai-plugins`, and upserts the `catalyst` entry in the Claude Code `.claude-plugin/marketplace.json`. The payload carries the release version; the Claude entry stays version-less and sources the npm package. The release writes nothing else: other plugins' folders and entries, and the hand-maintained root README, are untouched. This supersedes the earlier rule that nothing generated is committed, which covered this repository only.
 
 **Date**: 2026-12-17
 
-**Why**: Catalyst must not be Claude-only. Agent Plugins defines no marketplace or catalog file; a client installs a plugin from a directory holding `plugin.json`, so the files must sit in the repo. No host-neutral marketplace file exists, and each host's own format would mean one file per host. Hosts pin a portable plugin by its manifest version, so the payload declares it; the Claude listing needs none because the npm package supplies it. A commit every release also keeps the last commit tracking the release.
+**Why**: Catalyst must not be Claude-only. Agent Plugins defines no marketplace or catalog file; a client installs a plugin from a directory holding `plugin.json`, so the files must sit in a repo. The repository holds every Xerilium plugin, so each plugin gets its own folder and the release may only touch Catalyst's. Hosts pin a portable plugin by its manifest version, so the payload declares it; the Claude entry needs none because the npm package supplies it.
 
 **Rejected**:
 
+- **Payload at the repository root** — claims the root for one plugin and collides with the others.
+- **Generated root README** — the root indexes every plugin; one release must not overwrite it.
 - **Per-host marketplace files** — one format per host, none in the standard. Possible follow-up.
 - **Version-less payload** — hosts pin by the manifest version.
-- **Commit only when the payload changes** — the payload version changes every release, so it would commit anyway.
 
 **Evidence**:
 

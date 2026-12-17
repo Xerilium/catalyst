@@ -294,14 +294,13 @@ jobs:
           git clone --depth 1 "https://x-access-token:${AI_PLUGINS_TOKEN}@github.com/xerilium/ai-plugins.git" ../ai-plugins
           pnpm dlx tsx scripts/generate-plugin.ts --publish ../ai-plugins
           cd ../ai-plugins
-          # The payload version changes every release, so this commits each time;
-          # the guard only covers a re-run of the same release.
+          # Only catalyst/ and the catalyst listing entry change; other plugins and the root README stay.
           if [ -z "$(git status --porcelain)" ]; then
             echo "Listing is up to date"
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add -A
+          git add catalyst .claude-plugin/marketplace.json
           git commit -m "Release Catalyst v${{ needs.plan.outputs.tag }}"
           git push origin HEAD:main

@@ -111,13 +111,15 @@ describe("release pipeline", () => {
   });
 
   /** @req FR:ai-plugin/plugin.listing.commit */
-  it("commits the listing repository on every release without a per-version-change check", () => {
+  it("commits as Release Catalyst only when something changed and stages nothing outside catalyst/ and the listing", () => {
     const run = Object.values(release.jobs ?? {})
       .flatMap((job) => job.steps ?? [])
       .map((step) => step.run ?? "")
       .find((r) => r.includes("--publish"))!;
     expect(run).toContain('git commit -m "Release Catalyst v${{ needs.plan.outputs.tag }}"');
-    expect(run).toContain("git add -A");
+    expect(run).toContain("git status --porcelain");
+    expect(run).toContain("git add catalyst .claude-plugin/marketplace.json");
+    expect(run).not.toContain("git add -A");
     expect(run).not.toContain("Update Catalyst listing");
   });
 });
