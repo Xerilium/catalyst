@@ -866,8 +866,8 @@ describe('spec.md template validation', () => {
     // @req FR:feature-context/spec.shaping.purpose.narrow
     it('should direct one purpose, split by purpose not layer', () => {
       expect(content).toMatch(/One distinct goal per feature/);
-      expect(content).toMatch(/Split by purpose, not by layer/);
-      expect(content).toMatch(/never one feature for a whole area/);
+      expect(content).toMatch(/Each distinct purpose is its own feature/);
+      expect(content).toMatch(/no feature covers every capability of its area folder/);
     });
 
     // @req FR:feature-context/spec.shaping.now

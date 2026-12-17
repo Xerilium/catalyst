@@ -250,8 +250,8 @@ Developer needs a structured template for defining feature requirements so that 
       > - @req FR:spec.@file.nesting
     - **FR:spec.shaping.id.reuse** (P2): Template MUST direct reuse of an existing area folder before a new one
   - **FR:spec.shaping.purpose** (P2): Template MUST direct one distinct goal per feature
-    - **FR:spec.shaping.purpose.split** (P2): Template MUST direct that features split by purpose, not by layer
-    - **FR:spec.shaping.purpose.narrow** (P2): Template MUST direct that a feature covers less than a whole area
+    - **FR:spec.shaping.purpose.split** (P2): Template MUST direct that each distinct purpose is its own feature and that each interface of one purpose, such as UI, API, or CLI, is its own scenario in that feature
+    - **FR:spec.shaping.purpose.narrow** (P2): Template MUST direct that a feature covers one capability of its area folder, not every capability in that folder
   - **FR:spec.shaping.now** (P2): Template MUST direct that a spec defines only what the feature needs now
     - **FR:spec.shaping.now.no-guess** (P2): Template MUST direct that a spec states only detail grounded in evidence
     - **FR:spec.shaping.now.waves** (P2): Template MUST direct that a wave defines only what the wave goal needs

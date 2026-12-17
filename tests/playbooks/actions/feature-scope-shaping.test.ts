@@ -21,8 +21,8 @@ describe('feature-scope action shaping step', () => {
   // @req FR:feature-context/spec.shaping.purpose.narrow
   it('splits by purpose and scopes below a whole area', () => {
     expect(content).toMatch(/One distinct purpose/);
-    expect(content).toMatch(/split by purpose, not by layer/);
-    expect(content).toMatch(/no feature that covers a whole area/);
+    expect(content).toMatch(/each distinct purpose is its own feature/);
+    expect(content).toMatch(/no feature covers every capability of its area folder/);
   });
 
   // @req FR:feature-context/spec.shaping.now
