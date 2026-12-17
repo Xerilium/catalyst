@@ -25,45 +25,35 @@ describe('reviewed gate', () => {
 });
 
 describe('gate', () => {
-  it("shows the owner's own Autopilot PR in a sweep group", () => expect(buildQueue([pr({ labels: [AP] })], ctx()).rows[0]?.group).toBe('autopilot-review'));
-  // @req FR:reactor/queue/groups.unasked
-  // @req FR:reactor/queue/groups.unasked.why
-  it("shows another person's draft in Others' PRs with the reason", () => {
+  it("shows the owner's own Autopilot PR in Pending sweep", () => expect(buildQueue([pr({ labels: [AP] })], ctx()).rows[0]?.group).toBe('sweep'));
+  // @req FR:reactor/queue/mine.waiting
+  it("shows another person's draft in Waiting on others, not hidden", () => {
     const l = buildQueue([pr({ author: 'dev', draft: true, requested: ['owner'] })], ctx());
-    expect(l.rows[0]).toMatchObject({ group: 'others', action: 'wait', detail: { why: 'Draft' } });
+    expect(l.rows[0]).toMatchObject({ group: 'waiting-draft', action: 'wait' });
     expect(l.hidden).toBe(0);
   });
-  // @req FR:reactor/queue/groups.unasked.last
-  it("lists Others' PRs after every other group", () => {
-    const l = buildQueue([pr({ author: 'dev', draft: true }), pr({ labels: [AP] }), pr()], ctx());
-    expect(l.rows.map((r) => r.group)).toEqual(['autopilot', 'autopilot-review', 'others']);
+  // @req FR:reactor/queue/groups.tree
+  it('lists groups in tree order', () => {
+    const l = buildQueue([pr({ author: 'dev', draft: true, requested: ['owner'] }), pr({ labels: [AP] }), pr(), pr({ labels: [AP, 'Status: 🚧 WIP'] }), pr({ draft: true })], ctx());
+    expect(l.rows.map((r) => r.group)).toEqual(['autopilot', 'autopilot-draft', 'sweep-active', 'sweep', 'waiting-draft']);
   });
-  // @req FR:reactor/queue/groups.unasked
-  it("names each reason an Others' PR sits there", () => {
-    const approved = pr({ author: 'dev', requested: ['owner'], reviews: [{ author: 'owner', state: 'APPROVED', body: '', commitOid: HEAD }] });
+  // @req FR:reactor/queue/mine.waiting.unasked
+  // @req FR:reactor/queue/hidden.why
+  it('keeps off the board a PR that does not ask the owner, with the reason', () => {
     const none = pr({ author: 'dev' });
     const focus = pr({ repo: 'acme/ftk', url: 'https://github.com/acme/ftk/pull/9', number: 9, author: 'dev', reviews: [] });
-    const l = buildQueue([approved, none, focus], ctx({ policy: { focus: ['acme/ftk'] } }));
-    expect(Object.fromEntries(l.rows.map((r) => [r.number, r.detail?.why]))).toEqual({ [approved.number]: 'You approved it', [none.number]: 'Does not ask you', 9: 'Focus repo, not yours' });
+    const l = buildQueue([none, focus], ctx({ policy: { focus: ['acme/ftk'] } }));
+    expect(l.rows).toEqual([]);
+    expect(l.hiddenPrs?.map((h) => h.why)).toEqual(['others', 'focus']);
+    expect(l.hidden).toBe(2);
   });
-  // @req FR:reactor/queue/groups.unasked.sort
-  it("sorts Others' PRs by repo, then number", () => {
-    const mk = (repo: string, n: number) => pr({ repo, number: n, url: `https://github.com/${repo}/pull/${n}`, author: 'dev', draft: true });
-    const l = buildQueue([mk('acme/zed', 1), mk('acme/app', 9), mk('acme/app', 2)], ctx());
-    expect(l.rows.map((r) => `${r.repo}#${r.number}`)).toEqual(['acme/app#2', 'acme/app#9', 'acme/zed#1']);
-  });
-  // @req FR:reactor/queue/groups.unasked.exclude
-  // @req FR:reactor/queue/policy.show-others
-  it("keeps an excluded PR out of Others' PRs, and hides the group when queue.show-others is off", () => {
-    const d = pr({ author: 'dev', draft: true });
-    const x = pr({ author: 'dev', draft: true, repo: 'acme/secret', url: 'https://github.com/acme/secret/pull/7', number: 7 });
-    const on = buildQueue([d, x], ctx({ policy: { excludeRepos: ['acme/secret'] } }));
-    expect(on.rows.map((r) => r.number)).toEqual([d.number]);
-    expect(on.hiddenPrs).toEqual([{ url: x.url, why: 'excluded' }]);
-    const off = buildQueue([d, x], ctx({ policy: { excludeRepos: ['acme/secret'], showOthers: false } }));
-    expect(off.rows).toEqual([]);
-    expect(off).toMatchObject({ hidden: 2 });
-    expect(off.hiddenPrs?.map((h) => h.why)).toEqual(['draft', 'excluded']);
+  // @req FR:reactor/queue/mine.excluded
+  it('keeps an excluded PR out of every group and lists it as excluded', () => {
+    const d = pr({ author: 'dev', draft: true, requested: ['owner'] });
+    const x = pr({ author: 'dev', draft: true, requested: ['owner'], repo: 'acme/secret', url: 'https://github.com/acme/secret/pull/7', number: 7 });
+    const l = buildQueue([d, x], ctx({ policy: { excludeRepos: ['acme/secret'] } }));
+    expect(l.rows.map((r) => r.number)).toEqual([d.number]);
+    expect(l.hiddenPrs).toEqual([{ url: x.url, why: 'excluded' }]);
   });
   // @req FR:reactor/queue/list.group
   // @req FR:reactor/queue/list.action
@@ -87,14 +77,14 @@ describe('gate', () => {
   });
   // @req FR:reactor/queue/hidden.unread
   it('counts a PR whose head read failed apart from other hidden PRs', () => {
-    const l = buildQueue([pr({ author: 'dev', draft: true }), pr({ author: 'dev', unread: true, headOid: '' })], ctx({ policy: { showOthers: false } }));
+    const l = buildQueue([pr({ author: 'dev', draft: true }), pr({ author: 'dev', unread: true, headOid: '' })], ctx());
     expect(l).toMatchObject({ hidden: 2, unread: 1 });
-    expect('unread' in buildQueue([pr({ author: 'dev', draft: true })], ctx({ policy: { showOthers: false } }))).toBe(false);
+    expect('unread' in buildQueue([pr({ author: 'dev', draft: true })], ctx())).toBe(false);
   });
   // @req FR:reactor/queue/rows.stalled
   // @req FR:reactor/queue/hidden.count
   it('flags a stalled row with the reason and counts hidden PRs', () => {
-    const l = buildQueue([pr({ checks: [{ name: 'ci', state: 'fail' }] }), pr({ author: 'dev', draft: true })], ctx({ policy: { showOthers: false } }));
+    const l = buildQueue([pr({ checks: [{ name: 'ci', state: 'fail' }] }), pr({ author: 'dev', draft: true })], ctx());
     expect(l).toMatchObject({ stalled: 1, hidden: 1 });
     expect(l.rows[0]?.detail?.stalled).toBe('Failing check ci. No agent works on it.');
   });

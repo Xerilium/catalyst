@@ -353,3 +353,12 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
   .rx-skr { grid-template-columns: 1.6rem 1.6rem 3.6rem 1fr; }
   .rx-skr .rx-sk:nth-child(n+5) { display: none; }
 }
+
+/* Layered groups: a parent over sub-groups. @req FR:reactor/board-page/open.groups.layered.style */
+.rx-gt { display: contents; }
+.rx-grp-sec[data-parent]:not(:first-child) { border-top: 1px solid var(--gen-color-surface-stroke); padding-top: var(--gen-space-xs); }
+.rx-grp-sec[data-sub] { margin-top: 0; margin-inline-start: 24px; }
+.rx-grp-sec[data-sub] .rx-gh.fui-Button { top: 32px; z-index: 2; height: 28px; min-height: 28px; color: var(--gen-color-text-secondary); }
+.rx-grp-sec[data-sub] .rx-gh .fui-Button__content { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-hint { display: block; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+@media (prefers-reduced-motion: reduce) { .rx-gchev { transition: none; } }

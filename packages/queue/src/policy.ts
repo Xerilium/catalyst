@@ -40,8 +40,6 @@ export interface PrPolicy {
   releaseRepos: string[];
   /** Ask tags file by `owner/repo#n`; empty means none. @req FR:reactor/queue/rows.tag.file */
   tagsFile: string;
-  /** Show the Others' PRs group; only `queue.show-others=false` turns it off. @req FR:reactor/queue/policy.show-others */
-  showOthers: boolean;
 }
 
 /**
@@ -69,7 +67,6 @@ export const DEFAULT_POLICY: PrPolicy = {
   reportsFile: '',
   releaseRepos: [],
   tagsFile: '',
-  showOthers: true,
 };
 
 const list = (s: string): string[] => s.split(',').map((x) => x.trim()).filter(Boolean);
@@ -163,7 +160,6 @@ export function knownRepos(emoji: string, owners: string[]): string[] {
  * @req FR:reactor/queue/policy.first-repos
  * @req FR:reactor/queue/policy.names
  * @req FR:reactor/queue/policy.repos
- * @req FR:reactor/queue/policy.show-others
  */
 export function policyFromConfig(): PrPolicy {
   const d = DEFAULT_POLICY;
@@ -193,6 +189,5 @@ export function policyFromConfig(): PrPolicy {
     reportsFile: str('queue.reports-file', d.reportsFile),
     releaseRepos: csv('queue.release-repos', d.releaseRepos),
     tagsFile: str('queue.tags-file', d.tagsFile),
-    showOthers: Config.get('queue.show-others').trim().toLowerCase() !== 'false',
   };
 }

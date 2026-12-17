@@ -20,7 +20,7 @@ describe('renderMd', () => {
   });
   it('says nothing waits on you, then counts stalled and hidden', () => {
     const d = () => pr({ author: 'dev', draft: true });
-    const l = { ...buildQueue([d(), d()], ctx({ policy: { showOthers: false } })), stalled: 1 };
+    const l = { ...buildQueue([d(), d()], ctx()), stalled: 1 };
     const md = renderMd(l);
     expect(md).toContain('Nothing waits on you.');
     expect(md).toContain('1 PR stalled with no agent.');
@@ -28,10 +28,10 @@ describe('renderMd', () => {
   });
   // @req FR:reactor/queue/list.md.footer.unread
   it('counts the PRs that could not be read apart from the hidden ones', () => {
-    const md = renderMd(buildQueue([pr({ author: 'dev', unread: true, headOid: '' }), pr({ author: 'dev', unread: true, headOid: '' })], ctx({ policy: { showOthers: false } })));
+    const md = renderMd(buildQueue([pr({ author: 'dev', unread: true, headOid: '' }), pr({ author: 'dev', unread: true, headOid: '' })], ctx()));
     expect(md).toContain('2 PRs not shown.');
     expect(md).toContain('2 PRs could not be read.');
-    expect(renderMd(buildQueue([pr({ author: 'dev', draft: true })], ctx({ policy: { showOthers: false } })))).not.toContain('could not be read');
+    expect(renderMd(buildQueue([pr({ author: 'dev', draft: true })], ctx()))).not.toContain('could not be read');
   });
   it('lists a live validation PR as a row, not a footer line', () => {
     const p = pr({ body: '## Live validation\n- [ ] Open it' });

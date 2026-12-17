@@ -23,10 +23,10 @@ describe('Waiting on others', () => {
     const p = other({ reviews: approved, milestone: { name: 'v16' } });
     expect(row(p, ctx({ policy: FOCUS })).group).toBe('waiting');
   });
-  // @req FR:reactor/queue/mine.others
-  it("still keeps another person's approved PR out of Waiting on others outside a focus milestone", () => {
-    expect(buildQueue([other({ reviews: approved })], ctx({ policy: FOCUS }), none).rows.map((r) => r.group)).toEqual(['others']);
-    expect(buildQueue([other({ reviews: approved, milestone: { name: 'v1' } })], ctx({ policy: FOCUS }), none).rows.map((r) => r.group)).toEqual(['others']);
+  // @req FR:reactor/queue/groups.others.merge
+  it("puts another person's approved PR in Pending merge, in a focus milestone or not", () => {
+    expect(buildQueue([other({ reviews: approved })], ctx({ policy: FOCUS }), none).rows.map((r) => r.group)).toEqual(['waiting']);
+    expect(buildQueue([other({ reviews: approved, milestone: { name: 'v1' } })], ctx({ policy: FOCUS }), none).rows.map((r) => r.group)).toEqual(['waiting']);
   });
   // @req FR:reactor/queue/groups.others.never
   it('never places the PR in an Autopilot group or Needs me', () => {
@@ -36,9 +36,11 @@ describe('Waiting on others', () => {
     expect(isNeedsMe(r.group)).toBe(false);
   });
   // @req FR:reactor/queue/groups.others
-  it('lists the group after Pending changes and before Does not fit', () => {
-    expect(GROUP_ORDER.indexOf('waiting')).toBe(GROUP_ORDER.indexOf('changes') + 1);
-    expect(GROUP_ORDER.indexOf('fit')).toBe(GROUP_ORDER.indexOf('waiting') + 1);
+  it('lists the three leaves together, after Paused and before Does not fit', () => {
+    expect(GROUP_ORDER.indexOf('waiting')).toBe(GROUP_ORDER.indexOf('paused') + 1);
+    expect(GROUP_ORDER.indexOf('changes')).toBe(GROUP_ORDER.indexOf('waiting') + 1);
+    expect(GROUP_ORDER.indexOf('waiting-draft')).toBe(GROUP_ORDER.indexOf('changes') + 1);
+    expect(GROUP_ORDER.indexOf('fit')).toBe(GROUP_ORDER.indexOf('waiting-draft') + 1);
   });
   // @req FR:reactor/queue/groups.others.sort
   it('sorts the group by fewest changed lines', () => {
@@ -157,10 +159,12 @@ describe('sessions and tags', () => {
 describe('forced groups', () => {
   // @req FR:reactor/queue/overlay.group.any
   it('honors every group a report names, by name or board number', () => {
-    for (const g of ['pending', 'sweep', 'autopilot', 'autopilot-approved', 'autopilot-review', 'waiting'] as const) {
+    for (const g of ['pending', 'sweep', 'sweep-active', 'autopilot', 'autopilot-approved', 'autopilot-attention', 'unreviewed', 'waiting', 'waiting-draft'] as const) {
       const p = pr();
       expect(row(p, ctx({ reports: rep(p, { group: g }) })).group).toBe(g);
     }
+    const old = pr();
+    expect(row(old, ctx({ reports: rep(old, { group: 'autopilot-review' }) })).group).toBe('sweep');
     const p = pr();
     expect(row(p, ctx({ reports: rep(p, { group: '7' }) })).group).toBe('sweep');
     expect(row(p, ctx({ reports: rep(p, { group: '13' }) })).group).toBe('waiting');

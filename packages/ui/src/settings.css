@@ -112,6 +112,7 @@
 .rx-segb { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-m); border: 0; border-radius: var(--gen-radius-s); background: transparent; color: var(--gen-color-text-secondary); font: inherit; font-size: var(--gen-type-caption1-size); cursor: pointer; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), color var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-segb:hover { background: var(--rx-hov, transparent); color: var(--gen-color-text-primary); }
 .rx-segb[aria-pressed=true] { background: var(--rx-seg-fill); color: var(--gen-color-text-on-brand); font-weight: var(--gen-type-weight-semibold); box-shadow: inset 0 0 0 1px var(--gen-color-primary-on-surface); }
+.rx-segb[aria-checked=true] { background: var(--rx-seg-fill); color: var(--gen-color-text-on-brand); font-weight: var(--gen-type-weight-semibold); box-shadow: inset 0 0 0 1px var(--gen-color-primary-on-surface); }
 .rx-segc { --rx-seg-fill: var(--gen-color-brand-70); }
 :is([data-gen-mode=dark]) .rx-segc { --rx-seg-fill: var(--gen-color-brand-110); }
 .rx-segi { display: inline-flex; }

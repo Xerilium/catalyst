@@ -2,10 +2,10 @@
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ACTION_ICON, GROUP_ORDER, type ActionKind, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { ACTION_ICON, GROUP_ORDER, PARENT_ORDER, parentOf, type ActionKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import { DEFAULT_OPEN, PULLS, applyMarks, baseName, groupRows, isOpen, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
+import { DEFAULT_OPEN, PULLS, applyMarks, baseName, groupRows, isOpen, layers, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -17,7 +17,7 @@ import { SettingsView } from './SettingsPage';
 import { STALE_MS, TopBar } from './topbar';
 import { BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
-import { S, ageText, actionName, limitText, shownText, stepText, t } from './strings';
+import { S, ageText, actionName, flatTitle, limitText, shownText, stepText, t } from './strings';
 // The styles read Genesis `--gen-` values only.
 // @req FR:reactor/board-page/look.values.none
 // @req FR:reactor/board-page/look.values.known
@@ -294,7 +294,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   useEffect(() => {
     if (!host.state || !psReady || !list || wroteDefaults.current) return;
     wroteDefaults.current = true;
-    if (Object.keys(psRef.current.open ?? {}).length === 0) patch({ open: Object.fromEntries(GROUP_ORDER.map((g) => [g, DEFAULT_OPEN.includes(g)])) });
+    if (Object.keys(psRef.current.open ?? {}).length === 0) patch({ open: Object.fromEntries([...GROUP_ORDER, ...PARENT_ORDER].map((g) => [g, DEFAULT_OPEN.includes(g)])) });
   }, [host, psReady, list, patch]);
 
   const needsMe = !!ps.act;
@@ -307,6 +307,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/board-page/open.groups.filtered.keep
   // @req FR:reactor/board-page/open.groups.filtered.back
   const groups = groupRows(shown, needsMe);
+  const layout = ps.layout ?? 'layered';
   const nextRow = groups[0]?.rows[0];
   const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings });
 
@@ -353,7 +354,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
  * The rows in view: those of open groups, in order.
  * @req FR:reactor/board-page/keys.rows.closed
  */
-  const view = groups.flatMap((g) => (isOpen(ps.open ?? {}, g.id) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []));
+  const view = groups.flatMap((g) => (rowsShown(ps.open ?? {}, g.id, layout) ? g.rows.map((r) => ({ row: r, group: g.id, key: rowKey(r) })) : []));
   const savedFor = (key: string, _row: QueueRow): SavedFor => ({ action: saved.actions[key], comment: saved.comments[key], error: saved.errors[key] });
   const tabKey = view.some((v) => v.key === focusKey) ? focusKey : view[0]?.key ?? null;
 
@@ -477,7 +478,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const g = groups.find((x) => x.id === id);
       if (!g) return;
       stop();
-      if (!isOpen(ps.open ?? {}, id)) patch({ open: { ...ps.open, [id]: true } });
+      const par = parentOf(id);
+      if (!rowsShown(ps.open ?? {}, id, layout)) patch({ open: { ...ps.open, [id]: true, ...(par ? { [par]: true } : {}) } });
       owe.current = { key: rowKey(g.rows[0]!) };
       setFocusKey(rowKey(g.rows[0]!));
       return;
@@ -530,7 +532,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><div className="rx-bd">{body}</div></BoardColumn.Provider>
     </div>,
-    setColumn, top, settingsOpen ? <SettingsView host={host} search={settingsSearch} onDone={closeSettings} /> : undefined, side,
+    setColumn, top, settingsOpen ? <SettingsView host={host} search={settingsSearch} onDone={closeSettings} layout={layout} onLayout={(l) => patch({ layout: l })} /> : undefined, side,
   );
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
     <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total, snoozedAll)) : undefined}
@@ -555,6 +557,27 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const side = railOn ? <Rail disabled={settingsOpen} settingsOn={settingsOpen} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
+  /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
+  const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
+    <GroupSection key={g.id} id={g.id} title={title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id)}
+      onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id) } })}>
+      {g.rows.map((r) => {
+          const key = rowKey(r);
+          const v = ps.viewed?.[key];
+          const upd = r.detail?.updatedAt;
+          return (
+            <BoardRow key={key} row={r} group={g.id} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
+              viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
+              onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
+              saved={savedFor(key, r)}
+              select={host.setAction ? { kind: saved.actions[key]?.kind, focus: isFocus(r.repo), release: isRelease(r.repo), hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
+              comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
+          );
+        })}
+
+    </GroupSection>
+  );
+
   return frame(
     <>
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
@@ -567,24 +590,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         <>
           <div className="rx-groups">
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
-            {groups.map((g) => (
-              <GroupSection key={g.id} id={g.id} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id)}
-                onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id) } })}>
-                {g.rows.map((r) => {
-                    const key = rowKey(r);
-                    const v = ps.viewed?.[key];
-                    const upd = r.detail?.updatedAt;
-                    return (
-                      <BoardRow key={key} row={r} group={g.id} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
-                        viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
-                        onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
-                        saved={savedFor(key, r)}
-                        select={host.setAction ? { kind: saved.actions[key]?.kind, focus: isFocus(r.repo), release: isRelease(r.repo), hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
-                        comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
-                    );
-                  })}
-              </GroupSection>
-            ))}
+            {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
+              ? (
+                <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} isOpen={isOpen(ps.open ?? {}, l.id)} onToggle={() => patch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id) } })}>
+                  {l.groups.map((g) => group(g, undefined, true))}
+                </GroupSection>
+              ) : group(l)))}
           </div>
         </>
       )}

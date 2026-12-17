@@ -73,8 +73,8 @@ describe('board', () => {
     await show();
     const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
     expect(names).toEqual([
-      ['✅ Needs approval2', 'true'], ['🧭 Needs decision1', 'true'], ['👀 Needs review1', 'true'], ['🔬 Needs live test1', 'true'],
-      ['🏷️ Needs Autopilot1', 'false'], ['🤖 Autopilot · needs sweep1', 'false'], ['⏸️ Paused1', 'false'],
+      ['👀 Needs review3', 'true'], ['AI recommends approval2', 'true'], ['AI recommends changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'],
+      ['🏷️ Needs Autopilot1', 'false'], ['🤖 Autopilot1', 'false'], ['⏸️ Paused1', 'false'],
     ]);
     expect(screen.queryByRole('link', { name: '6' })).toBeNull();
   });
@@ -83,10 +83,12 @@ describe('board', () => {
     const user = userEvent.setup();
     const hh = await show();
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
+    expect(screen.queryByRole('link', { name: '6' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Pending review/ }));
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
     await act(async () => hh.fire());
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Needs approval/ }));
+    await user.click(screen.getByRole('button', { name: /AI recommends approval/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: '1' })).toBeNull());
   });
   /**
@@ -130,7 +132,9 @@ describe('board', () => {
     expect(rowOf(5)).toHaveTextContent('ETA Dec 6 14:30');
     expect(rowOf(5)).toHaveTextContent('v1');
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
-    await user.click(screen.getByRole('button', { name: /needs sweep/ }));
+    await user.click(screen.getByRole('button', { name: /Pending review/ }));
+    await user.click(screen.getByRole('button', { name: /^🤖 Autopilot\s?1/ }));
+    await user.click(screen.getByRole('button', { name: /Pending sweep/ }));
     expect(rowOf(6)).toHaveTextContent('.xe 6');
     expect(rowOf(6)).not.toHaveTextContent('99 ln');
     expect(rowOf(7)).toHaveTextContent('9h');
@@ -174,21 +178,70 @@ describe('board', () => {
     expect(chip).toHaveAttribute('title', 'Stalled: Failing check ci. No agent works on it.');
     expect(within(rowOf(2)).queryByRole('img', { name: /Stalled/ })).toBeNull();
   });
-  // @req FR:reactor/board-page/open.groups.unasked
-  // @req FR:reactor/board-page/open.groups.unasked.flat
-  it("shows Others' PRs last and closed, counts it apart from Needs me, and keeps it flat", async () => {
+  // @req FR:reactor/board-page/open.groups.layered
+  // @req FR:reactor/board-page/open.groups.layered.count
+  // @req FR:reactor/board-page/open.groups.layered.state
+  // @req FR:reactor/board-page/open.groups.layered.aria
+  it('shows a parent with the rolled-up count over its sub-groups, and a lone group on one level', async () => {
     const user = userEvent.setup();
-    await show(host(list([mk(1, 'approval'), mk(2, 'others', { action: 'wait' }, { why: 'Draft' }), mk(3, 'others', { action: 'wait' }, { why: 'Does not ask you' })])));
-    const head = screen.getByRole('button', { name: /Others' PRs/ });
+    const saves: PageState[] = [];
+    const hh = host(list([mk(1, 'waiting'), mk(2, 'changes'), mk(3, 'waiting-draft'), mk(4, 'paused')]), { state: vi.fn(async (next?: PageState) => { if (next) { saves.push(structuredClone(next)); return next; } return {}; }) });
+    await show(hh);
+    const head = screen.getByRole('button', { name: /Waiting on others/ });
+    expect(head).toHaveTextContent('⌛ Waiting on others3');
     expect(head).toHaveAttribute('aria-expanded', 'false');
-    expect(head).toHaveTextContent("👥 Others' PRs2");
-    expect(document.querySelectorAll('section[data-group-id]')).toHaveLength(2);
-    expect([...document.querySelectorAll('section[data-group-id]')].at(-1)).toHaveAttribute('data-group-id', 'others');
-    expect(screen.queryByRole('link', { name: '2' })).toBeNull();
-    await waitFor(() => expect(document.title).toMatch(/\(1 /));
+    expect(screen.queryByRole('button', { name: /Pending merge/ })).toBeNull();
+    expect(document.querySelectorAll('section[data-parent]')).toHaveLength(1);
+    expect(document.querySelectorAll('section[data-sub]')).toHaveLength(0);
     await user.click(head);
-    expect(screen.getByRole('link', { name: '2' })).toBeInTheDocument();
-    expect(document.querySelectorAll('.rx-gh .rx-gh, [data-subgroup]')).toHaveLength(0);
+    const subs = [...document.querySelectorAll('section[data-sub]')];
+    expect(subs.map((x) => x.getAttribute('data-group-id'))).toEqual(['waiting', 'changes', 'waiting-draft']);
+    expect(head.getAttribute('aria-controls')).toBe('rx-gb-grp-waiting');
+    await user.click(screen.getByRole('button', { name: /Pending merge/ }));
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+    await user.click(head);
+    expect(saves.at(-1)?.open).toMatchObject({ 'grp-waiting': false, waiting: true });
+    await user.click(head);
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/open.groups.layered.filtered
+  it('drops a parent with no row after the filter and counts only the rows left in it', async () => {
+    const user = userEvent.setup();
+    await show(host(list([mk(1, 'approval'), mk(2, 'unreviewed'), mk(3, 'waiting')])));
+    expect(screen.getByRole('button', { name: /Needs review/ })).toHaveTextContent('👀 Needs review2');
+    await user.click(screen.getByRole('button', { name: /^Needs me/ }));
+    expect(screen.getByRole('button', { name: /Needs review/ })).toHaveTextContent('👀 Needs review1');
+    expect(screen.queryByRole('button', { name: /Waiting on others/ })).toBeNull();
+  });
+  // @req FR:reactor/board-page/open.groups.layered.style
+  it('draws a sub-group header one step in, smaller and muted', () => {
+    const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
+    expect(css).toMatch(/\.rx-grp-sec\[data-sub\] \{[^}]*margin-inline-start: 24px/);
+    expect(css).toMatch(/\.rx-grp-sec\[data-sub\] \.rx-gh\.fui-Button \{[^}]*color: var\(--gen-color-text-secondary\)/);
+    expect(css).toMatch(/\.rx-grp-sec\[data-sub\] \.rx-gh \.fui-Button__content \{[^}]*font-weight: var\(--gen-type-weight-semibold\)/);
+  });
+  // @req FR:reactor/board-page/open.groups.flat
+  // @req FR:reactor/board-page/open.groups.layout
+  it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {
+    const rows = list([mk(1, 'autopilot-draft'), mk(2, 'sweep-active'), mk(3, 'paused')]);
+    await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'sweep-active': true } }) }));
+    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: Sweep in progress1', '⏸️ Paused1']);
+    expect(document.querySelectorAll('section[data-parent], section[data-sub]')).toHaveLength(0);
+    expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
+  });
+  // @req FR:reactor/board-page/settings.layout.keep
+  // @req FR:reactor/board-page/open.groups.layout
+  it('saves the Group layout from Settings with the page state and applies it to the board', async () => {
+    const user = userEvent.setup();
+    const saves: PageState[] = [];
+    window.location.hash = '#/settings';
+    try {
+      const hh = host(list([mk(1, 'autopilot-draft')]), { policy: async () => ({ file: '/x', values: {}, repos: [] }), state: vi.fn(async (next?: PageState) => { if (next) { saves.push(structuredClone(next)); return next; } return {}; }) });
+      await show(hh);
+      await user.click(await screen.findByRole('radio', { name: 'Flat' }));
+      expect(saves.at(-1)?.layout).toBe('flat');
+      window.location.hash = '';
+    } finally { window.location.hash = ''; }
   });
   // @req FR:reactor/board-page/open.footer.unread
   it('shows the could-not-read count only when set', async () => {
@@ -655,7 +708,8 @@ describe('board rows', () => {
   it('shows a dash with no server, and .xe ? with unknown .xe lines', async () => {
     const user = userEvent.setup();
     await show(host(rows));
-    await user.click(screen.getByRole('button', { name: /Needs Autopilot/ }));
+    await user.click(screen.getByRole('button', { name: /^🏷️ Needs Autopilot/ }));
+    await user.click(screen.getByRole('button', { name: /Pending review/ }));
     expect(within(rowOf(2)).getByTitle('No server running')).toHaveTextContent('—');
     expect(within(rowOf(3)).getByTitle('.xe/ lines changed')).toHaveTextContent('.xe ?');
   });
@@ -663,7 +717,8 @@ describe('board rows', () => {
   it('shows the age of the WIP label in the sweep group', async () => {
     const user = userEvent.setup();
     await show(host(rows));
-    await user.click(screen.getByRole('button', { name: /needs sweep/ }));
+    await user.click(screen.getByRole('button', { name: /^🤖 Autopilot/ }));
+    await user.click(screen.getByRole('button', { name: /Pending sweep/ }));
     await user.click(rowOf(4).querySelector('[data-cell=subject]')!);
     expect(rowOf(4)).toHaveTextContent('WIP label added 5d ago');
   });

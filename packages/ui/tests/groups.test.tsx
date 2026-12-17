@@ -17,15 +17,15 @@ describe('groups with no row after the filters', () => {
    */
   it('hides a group, its header and count, when Needs me, a repo, a milestone, or the search leaves it no row', async () => {
     const user = userEvent.setup();
-    await show(rig([...rows, mk(5, 'approval', { milestone: { name: 'v1' } }, { repo: 'acme/core' })], { open: { paused: true, waiting: true } }));
-    expect(heads()).toEqual(['✅ Needs approval2', '👀 Needs review1', '⏸️ Paused1', '⌛ Waiting on others1']);
+    await show(rig([...rows, mk(5, 'approval', { milestone: { name: 'v1' } }, { repo: 'acme/core' })], { layout: 'flat', open: { paused: true, waiting: true } }));
+    expect(heads()).toEqual(['👀 Needs review: AI recommends approval2', '👀 Needs review: AI recommends changes1', '⏸️ Paused1', '⌛ Waiting on others: Pending merge1']);
     await user.click(screen.getByRole('button', { name: /^Needs me/ }));
-    expect(heads()).toEqual(['✅ Needs approval2', '👀 Needs review1']);
+    expect(heads()).toEqual(['👀 Needs review: AI recommends approval2', '👀 Needs review: AI recommends changes1']);
     await user.click(screen.getByRole('button', { name: /^Needs me/ }));
     await user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name: /^Core \d/ }) });
     await user.click(within(await screen.findByRole('group', { name: 'Core' })).getByRole('checkbox', { name: /^core \d/ }));
     await user.keyboard('{Escape}');
-    expect(heads()).toEqual(['✅ Needs approval1', '👀 Needs review1', '⏸️ Paused1']);
+    expect(heads()).toEqual(['👀 Needs review: AI recommends approval1', '👀 Needs review: AI recommends changes1', '⏸️ Paused1']);
     expect(screen.queryByRole('region', { name: /Waiting on others/ })).toBeNull();
     await user.type(screen.getByRole('searchbox'), 'Title 3');
     expect(heads()).toEqual(['⏸️ Paused1']);
@@ -36,13 +36,13 @@ describe('groups with no row after the filters', () => {
    */
   it('keeps the saved open state and the order of a hidden group, and shows it again when a row matches', async () => {
     const user = userEvent.setup();
-    const r = await show(rig(rows, { open: { approval: false, review: true, paused: true } }));
+    const r = await show(rig(rows, { layout: 'flat', open: { approval: false, review: true, paused: true } }));
     await user.type(screen.getByRole('searchbox'), 'Title 2');
-    expect(heads()).toEqual(['👀 Needs review1']);
+    expect(heads()).toEqual(['👀 Needs review: AI recommends changes1']);
     expect(r.saves.some((s) => s.open?.approval !== false)).toBe(false);
     await user.clear(screen.getByRole('searchbox'));
     const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group'));
-    expect(names.map((b) => [b.textContent, b.getAttribute('aria-expanded')])).toEqual([['✅ Needs approval1', 'false'], ['👀 Needs review1', 'true'], ['⏸️ Paused1', 'true'], ['⌛ Waiting on others1', 'false']]);
+    expect(names.map((b) => [b.textContent, b.getAttribute('aria-expanded')])).toEqual([['👀 Needs review: AI recommends approval1', 'false'], ['👀 Needs review: AI recommends changes1', 'true'], ['⏸️ Paused1', 'true'], ['⌛ Waiting on others: Pending merge1', 'false']]);
   });
 });
 
@@ -54,9 +54,9 @@ describe('group state under filters', () => {
   it('keeps every group as the owner left it when a milestone, repo, or search is applied', async () => {
     const user = userEvent.setup();
     const ms = { milestone: { name: 'v1' } };
-    const r = await show(rig([mk(1, 'approval', ms), mk(2, 'review', ms), mk(3, 'paused', ms)], { open: { approval: false, review: true } }));
+    const r = await show(rig([mk(1, 'approval', ms), mk(2, 'review', ms), mk(3, 'paused', ms)], { layout: 'flat', open: { approval: false, review: true } }));
     const state = () => screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
-    const before = [['✅ Needs approval1', 'false'], ['👀 Needs review1', 'true'], ['⏸️ Paused1', 'false']];
+    const before = [['👀 Needs review: AI recommends approval1', 'false'], ['👀 Needs review: AI recommends changes1', 'true'], ['⏸️ Paused1', 'false']];
     expect(state()).toEqual(before);
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click((await screen.findAllByRole('checkbox'))[1]!);

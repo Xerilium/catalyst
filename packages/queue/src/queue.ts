@@ -2,7 +2,7 @@
  * The queue: which PRs wait on the owner, in one order, one action each.
  */
 import { GROUP_ORDER, type GroupId, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
-import { OTHERS_WHY, actionOfGroup, boardGroupOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop } from './board';
+import { actionOfGroup, boardGroupOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop } from './board';
 import { ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 import { repoExcluded } from './exclude';
@@ -30,9 +30,8 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
  * @req FR:reactor/queue/list.reason.once
  * @req FR:reactor/queue/list.action.set
  * @req FR:reactor/queue/list.action.only
- * @req FR:reactor/queue/groups.unasked
- * @req FR:reactor/queue/groups.unasked.last
- * @req FR:reactor/queue/groups.unasked.exclude
+ * @req FR:reactor/queue/groups.tree
+ * @req FR:reactor/queue/mine.waiting.unasked
  * @req FR:reactor/queue/rows.stalled
  * @req FR:reactor/queue/hidden.count
  * @req FR:reactor/queue/hidden.unread
@@ -53,18 +52,18 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     seen.add(url);
     if (pr.unread) unread++;
     const drop = scopeDrop(pr, ctx);
-    // The owner's exclusions win over every app rule, so an excluded PR never reaches Others' PRs. @req FR:reactor/queue/groups.unasked.exclude
     if (drop === 'excluded') { hiddenPrs.push({ url: pr.url, why: drop }); continue; }
     const mine = same(pr.author, ctx.user);
     const waiting = !mine && (pr.requested.some((l) => same(l, ctx.user)) || ownsRepo(pr.repo, ctx));
+    // A PR that does not ask the owner stays off the board. @req FR:reactor/queue/mine.waiting.unasked
     const unasked = drop ?? (!mine && !waiting && !isAutopilot(pr, ctx.policy) ? 'others' : undefined);
-    if (unasked && !ctx.policy.showOthers) { hiddenPrs.push({ url: pr.url, why: unasked }); continue; }
+    if (unasked) { hiddenPrs.push({ url: pr.url, why: unasked }); continue; }
     const st = stateOf(pr, ctx);
     const s = savedFor(pr, saved, ctx.now);
     if (s.snoozed) { snoozed++; continue; }
-    if (st.stalled && !unasked) stalled++;
-    const group = unasked ? 'others' : boardGroupOf(pr, ctx, s);
-    const d = detailOf(pr, ctx, group, s, unasked ? OTHERS_WHY[unasked] : undefined);
+    if (st.stalled) stalled++;
+    const group = boardGroupOf(pr, ctx, s);
+    const d = detailOf(pr, ctx, group, s);
     const action = actionOfGroup(group);
     const lines = specLinesOf(pr);
     const m = pr.milestone?.name;

@@ -46,7 +46,7 @@ describe('exclusion of a built list', () => {
 describe('counts of an excluded list', () => {
   const fail = (repo: string, n: number) => pr({ repo, number: n, url: `https://github.com/${repo}/pull/${n}`, labels: [], reviews: [], checks: [{ name: 'ci', state: 'fail' }] });
   const draft = (repo: string, n: number) => pr({ repo, number: n, url: `https://github.com/${repo}/pull/${n}`, author: 'someone', draft: true });
-  const hideOthers = ctx({ policy: { showOthers: false } });
+  const hideOthers = ctx();
   const facts = () => [fail('acme/app', 1), fail('acme/secret', 2), draft('acme/app', 3), draft('acme/secret', 4), draft('acme/secret', 5)];
   // @req FR:reactor/queue/rows.stalled
   // @req FR:reactor/queue/hidden.why
@@ -55,14 +55,14 @@ describe('counts of an excluded list', () => {
     expect(l.stalled).toBe(2);
     expect(l.rows.filter((r) => r.detail?.stalled).map((r) => r.url)).toEqual(['https://github.com/acme/app/pull/1', 'https://github.com/acme/secret/pull/2']);
     expect(l.hidden).toBe(3);
-    expect(l.hiddenPrs?.map((h) => h.why)).toEqual(['draft', 'draft', 'draft']);
+    expect(l.hiddenPrs?.map((h) => h.why)).toEqual(['others', 'others', 'others']);
   });
   // @req FR:reactor/queue/mine.excluded.apply.counts
   it('drops an excluded PR from the stalled and hidden counts of a saved list', () => {
     const out = applyExclusions(buildQueue(facts(), hideOthers), pol({ excludeRepos: ['ACME/Secret'] }));
     expect(out.stalled).toBe(1);
     expect(out.hidden).toBe(1);
-    expect(out.hiddenPrs).toEqual([{ url: 'https://github.com/acme/app/pull/3', why: 'draft' }]);
+    expect(out.hiddenPrs).toEqual([{ url: 'https://github.com/acme/app/pull/3', why: 'others' }]);
   });
   // @req FR:reactor/queue/mine.excluded.apply.counts
   it('keeps the counts of a saved list that holds no lists, as it cannot tell which PRs they hold', () => {
@@ -71,8 +71,8 @@ describe('counts of an excluded list', () => {
     expect(applyExclusions(old, pol({ excludeRepos: ['acme/secret'] })).stalled).toBe(2);
   });
   // @req FR:reactor/queue/hidden.why
-  it('names a PR the owner does not own, approved, or excluded by number', () => {
-    const l = buildQueue([pr({ repo: 'acme/app', number: 7, url: 'https://github.com/acme/app/pull/7', author: 'someone', labels: [], reviews: [{ author: 'owner', state: 'APPROVED', body: '', commitOid: 'abc1234def' }] }), pr({ number: 8, url: 'https://github.com/acme/app/pull/8', author: 'someone', labels: [], reviews: [] }), pr({ number: 9, url: 'https://github.com/acme/app/pull/9', labels: [], reviews: [] })], ctx({ policy: { exclude: ['acme/app#9'], showOthers: false } }));
-    expect(Object.fromEntries((l.hiddenPrs ?? []).map((h) => [h.url.split('/').pop(), h.why]))).toEqual({ 7: 'approved', 8: 'others', 9: 'excluded' });
+  it('names a PR that does not ask the owner, or is excluded by number', () => {
+    const l = buildQueue([pr({ repo: 'acme/app', number: 7, url: 'https://github.com/acme/app/pull/7', author: 'someone', labels: [], reviews: [{ author: 'owner', state: 'APPROVED', body: '', commitOid: 'abc1234def' }] }), pr({ number: 8, url: 'https://github.com/acme/app/pull/8', author: 'someone', labels: [], reviews: [] }), pr({ number: 9, url: 'https://github.com/acme/app/pull/9', labels: [], reviews: [] })], ctx({ policy: { exclude: ['acme/app#9'] } }));
+    expect(Object.fromEntries((l.hiddenPrs ?? []).map((h) => [h.url.split('/').pop(), h.why]))).toEqual({ 7: 'others', 8: 'others', 9: 'excluded' });
   });
 });

@@ -1,4 +1,4 @@
-import { ACTION_ICON, ACTION_TEXT, type ActionKind, type GroupId, type ReadStep, type RowType } from '@xerilium/catalyst-queue/schema';
+import { ACTION_ICON, ACTION_TEXT, parentOf, type ActionKind, type GroupId, type ParentId, type ReadStep, type RowType } from '@xerilium/catalyst-queue/schema';
 import { resolveString } from './genesis';
 
 /**
@@ -365,19 +365,30 @@ export const EN = {
   act_comment: 'Comment…',
   act_editComment: 'Edit comment',
   group_pending: '⏳ Pending AI action',
-  group_approval: '✅ Needs approval',
+  'group_grp-review': '👀 Needs review',
+  group_approval: 'AI recommends approval',
+  group_review: 'AI recommends changes',
+  group_unreviewed: 'Pending AI review',
   group_decision: '🧭 Needs decision',
-  group_review: '👀 Needs review',
   group_live: '🔬 Needs live test',
-  'group_autopilot-approved': '🏷️ Needs Autopilot · approved',
-  group_autopilot: '🏷️ Needs Autopilot',
-  group_sweep: '🤖 Autopilot · needs sweep',
-  'group_autopilot-review': '🤖 Autopilot · in progress',
+  'group_grp-needs-autopilot': '🏷️ Needs Autopilot',
+  'group_autopilot-approved': 'Approved',
+  'group_autopilot-attention': 'Needs attention',
+  group_autopilot: 'Pending review',
+  'group_autopilot-draft': 'Draft',
+  'group_grp-autopilot': '🤖 Autopilot',
+  'group_sweep-active': 'Sweep in progress',
+  group_sweep: 'Pending sweep',
   group_paused: '⏸️ Paused',
-  group_changes: '✍️ Pending changes',
-  group_waiting: '⌛ Waiting on others',
+  'group_grp-waiting': '⌛ Waiting on others',
+  group_waiting: 'Pending merge',
+  group_changes: 'Pending changes',
+  'group_waiting-draft': 'Draft',
   group_fit: '❓ Does not fit a group',
-  group_others: '👥 Others\' PRs',
+  sLayout: 'Group layout',
+  sLayoutHint: 'Layered nests sub-groups under their parent.',
+  sLayoutLayered: 'Layered',
+  sLayoutFlat: 'Flat',
 } as const;
 
 type Key = keyof typeof EN;
@@ -423,9 +434,13 @@ export const unreadText = (n: number) => t('unread', { prs: prs(n) });
 /**
  * The title of a group, with its emoji. @req FR:reactor/board-page/open.groups
  * @req FR:reactor/board-page/open.groups.titles
- * @req FR:reactor/queue/groups.autopilot-review.title
  */
-export const groupTitle = (id: GroupId): string => t(`group_${id}`);
+export const groupTitle = (id: GroupId | ParentId): string => t(`group_${id}`);
+/**
+ * The title of a leaf group in the Flat layout: `Parent: Child`, or its own title when it has no parent.
+ * @req FR:reactor/board-page/open.groups.flat
+ */
+export const flatTitle = (id: GroupId): string => { const p = parentOf(id); return p ? `${groupTitle(p)}: ${groupTitle(id)}` : groupTitle(id); };
 /** The name of one action kind, without its icon. @req FR:reactor/board-page/act.select.words */
 export const actionName = (kind: ActionKind): string => t(`act_${kind}`);
 /** The icon and name of one action kind, as the menu shows it. */

@@ -43,8 +43,10 @@ type SettingsHost = QueueHost & { setTheme?: (mode: Theme) => void };
  * @req FR:reactor/board-page/settings.live.undo
  * @req FR:reactor/board-page/settings.repos.search
  * @req FR:reactor/board-page/settings.repos.show
+ * @req FR:reactor/board-page/settings.layout
+ * @req FR:reactor/board-page/settings.layout.keep
  */
-export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost; onDone: () => void; search?: string }) {
+export function SettingsView({ host, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; onDone: () => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
   const [view, setView] = useState<PolicyView | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);
@@ -140,6 +142,7 @@ export function SettingsView({ host, onDone, search = '' }: { host: SettingsHost
             <Label>{S.sAppearance}</Label>
             <div className="rx-card">
               <div className="rx-srow"><span className="rx-grow">{S.sTheme}</span><ThemePicker theme={theme} onPick={pickTheme} /></div>
+              {onLayout && <div className="rx-srow"><span className="rx-grow">{S.sLayout}<span className="rx-hint">{S.sLayoutHint}</span></span><LayoutPicker layout={layout} onPick={onLayout} /></div>}
             </div>
             <About host={host} />
           </>
@@ -170,6 +173,20 @@ function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => vo
         <button key={m} type="button" className="rx-segb" aria-pressed={theme === m} aria-label={label} title={label} onClick={() => onPick(m)}>
           <span className="rx-segi" data-icon={m} aria-hidden>{icon}</span><span>{label}</span>
         </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The Group layout choice: Layered or Flat, as a radio group of two segments.
+ * @req FR:reactor/board-page/settings.layout
+ */
+function LayoutPicker({ layout, onPick }: { layout: 'layered' | 'flat'; onPick: (l: 'layered' | 'flat') => void }) {
+  return (
+    <div className="rx-segc" role="radiogroup" aria-label={S.sLayout}>
+      {([['layered', S.sLayoutLayered], ['flat', S.sLayoutFlat]] as const).map(([m, label]) => (
+        <button key={m} type="button" role="radio" className="rx-segb" aria-checked={layout === m} onClick={() => onPick(m)}><span>{label}</span></button>
       ))}
     </div>
   );

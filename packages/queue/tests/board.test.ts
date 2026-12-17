@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupKey, inScope } from '../src/board';
 import { buildQueue } from '../src/queue';
-import type { RowDetail } from '../src/schema';
+import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type RowDetail } from '../src/schema';
 import type { SavedActions } from '../src/schema';
 import { HEAD, ctx, pr } from './helpers';
 
@@ -13,14 +13,22 @@ const other = (o: Partial<ReturnType<typeof pr>> = {}) => pr({ author: 'dev', re
 
 describe('groups', () => {
   // @req FR:reactor/queue/groups.first
+  // @req FR:reactor/queue/groups.autopilot.review
   it('puts the owner PR with no Autopilot label in Needs Autopilot', () => expect(groupOf(pr())).toBe('autopilot'));
   // @req FR:reactor/queue/groups.autopilot-approved
   // @req FR:reactor/queue/groups.approved
   it('treats a PR another person approved as approved', () => expect(groupOf(pr({ reviews: [{ author: 'dev', state: 'APPROVED' }] }))).toBe('autopilot-approved'));
   // @req FR:reactor/queue/groups.sweep
   it('puts an Autopilot PR the owner holds in sweep', () => expect(groupOf(pr({ labels: [AP, 'Needs: Attention'] }))).toBe('sweep'));
-  // @req FR:reactor/queue/groups.holder.fallback
-  it('uses the attention label as the holder when no report exists', () => expect(groupOf(pr({ labels: [AP] }))).toBe('autopilot-review'));
+  // @req FR:reactor/queue/groups.sweep.pending
+  it('queues an Autopilot PR with no WIP label and no session as Pending sweep', () => expect(groupOf(pr({ labels: [AP] }))).toBe('sweep'));
+  // @req FR:reactor/queue/groups.sweep.active
+  it('puts an Autopilot PR with the WIP label or an open session in Sweep in progress', () => {
+    expect(groupOf(pr({ labels: [AP, 'Status: 🚧 WIP'] }))).toBe('sweep-active');
+    const p = pr({ labels: [AP] });
+    expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1' }] }) }))).toBe('sweep-active');
+    expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1', archived: true }] }) }))).toBe('sweep');
+  });
   // @req FR:reactor/queue/groups.holder
   it('takes the holder from the report', () => {
     const p = pr({ labels: [AP] });
@@ -30,15 +38,15 @@ describe('groups', () => {
   it('puts a paused PR in Paused before any other group', () => expect(groupOf(pr({ labels: ['Status: ⏸️ Paused', AP] }))).toBe('paused'));
   // @req FR:reactor/queue/groups.live
   it('puts a live test PR in Needs live test', () => expect(groupOf(pr({ labels: ['Needs: Live test'] }))).toBe('live'));
-  // @req FR:reactor/queue/groups.review
-  it("puts another person's PR with a non-approve verdict in Needs review", () => {
+  // @req FR:reactor/queue/groups.review.changes
+  it("puts another person's PR with a non-approve verdict in AI recommends changes", () => {
     const p = other({ requested: ['owner'] });
     expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'changes', state: 'x' }) }))).toBe('review');
   });
-  // @req FR:reactor/queue/groups.pending.unreviewed
-  it("holds another person's unreviewed PR in Pending AI action", () => expect(groupOf(other({ requested: ['owner'] }))).toBe('pending'));
-  // @req FR:reactor/queue/groups.approval
-  it('puts a PR with an approve verdict in Needs approval', () => {
+  // @req FR:reactor/queue/groups.review.pending
+  it("holds another person's unreviewed PR in Pending AI review", () => expect(groupOf(other({ requested: ['owner'] }))).toBe('unreviewed'));
+  // @req FR:reactor/queue/groups.review.approve
+  it('puts a PR with an approve verdict in AI recommends approval', () => {
     const p = other({ requested: ['owner'] });
     expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'approve', state: 'x' }) }))).toBe('approval');
   });
@@ -83,12 +91,12 @@ describe('groups', () => {
   it('ignores a report whose head is not the current head', () => {
     const p = other({ requested: ['owner'] });
     const stale = new Map([[p.url.toLowerCase(), { owner: 'none', headSha: 'ffffff0', state: 'x', verdict: 'approve' }]]);
-    expect(groupOf(p, ctx({ reports: stale }))).toBe('pending');
+    expect(groupOf(p, ctx({ reports: stale }))).toBe('unreviewed');
   });
   // @req FR:reactor/queue/groups.review.eta
   it('carries the ETA of an unreviewed PR until a verdict exists', () => {
     const p = other({ requested: ['owner'] });
-    expect(buildQueue([p], ctx({ reports: rep(p, { state: 'x', eta: 'Dec 6 14:30' }) }), none).rows[0]?.group).toBe('pending');
+    expect(buildQueue([p], ctx({ reports: rep(p, { state: 'x', eta: 'Dec 6 14:30' }) }), none).rows[0]?.group).toBe('unreviewed');
     expect(buildQueue([p], ctx({ reports: rep(p, { state: 'x', eta: 'Dec 6 14:30' }) }), none).rows[0]?.detail?.eta).toBe('Dec 6 14:30');
     expect(buildQueue([p], ctx({ reports: rep(p, { state: 'x', eta: 'Dec 6 14:30', verdict: 'changes' }) }), none).rows[0]?.detail?.eta).toBeUndefined();
   });
@@ -112,16 +120,40 @@ describe('groups', () => {
   it('puts a PR that fits nowhere in Does not fit', () => expect(groupOf(pr({ draft: true, labels: [AP] }), ctx({ policy: {} }))).toBeDefined());
 });
 
+describe('group tree', () => {
+  // @req FR:reactor/queue/groups.tree
+  // @req FR:reactor/queue/groups.tree.id
+  it('fixes the parent of each leaf, so a row carries a leaf id and no parent', () => {
+    expect(GROUP_ORDER).toHaveLength(17);
+    expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(12);
+    for (const p of PARENT_ORDER) for (const g of GROUP_TREE[p]) expect(parentOf(g)).toBe(p);
+    expect(parentOf('paused')).toBeUndefined();
+    const row = buildQueue([pr({ draft: true })], ctx(), none).rows[0]!;
+    expect(row.group).toBe('autopilot-draft');
+    expect(row).not.toHaveProperty('parent');
+  });
+  // @req FR:reactor/queue/groups.tree.needs
+  it('counts the review, decision, live, and Needs Autopilot leaves as Needs me, and no waiting leaf', () => {
+    expect(NEEDS_ME_GROUPS.filter((g) => parentOf(g) === 'grp-needs-autopilot')).toHaveLength(4);
+    for (const g of ['approval', 'review', 'decision', 'live'] as const) expect(isNeedsMe(g)).toBe(true);
+    for (const g of ['pending', 'unreviewed', 'sweep', 'sweep-active', 'paused', 'waiting', 'changes', 'waiting-draft', 'fit'] as const) expect(isNeedsMe(g)).toBe(false);
+  });
+  // @req FR:reactor/queue/groups.autopilot.draft
+  it('puts the owner draft in Needs Autopilot, Draft', () => expect(groupOf(pr({ draft: true }))).toBe('autopilot-draft'));
+});
+
 describe('scope', () => {
-  // @req FR:reactor/queue/mine.others
-  it("puts another person's draft and a PR the owner approved in Others' PRs", () => {
-    expect(buildQueue([other({ draft: true, requested: ['owner'] })], ctx(), none).rows.map((r) => r.group)).toEqual(['others']);
-    expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'APPROVED', commitOid: HEAD }] })], ctx(), none).rows.map((r) => r.group)).toEqual(['others']);
+  // @req FR:reactor/queue/mine.waiting
+  // @req FR:reactor/queue/groups.others.draft
+  // @req FR:reactor/queue/groups.others.merge
+  it("puts another person's draft and a PR the owner approved in Waiting on others", () => {
+    expect(buildQueue([other({ draft: true, requested: ['owner'] })], ctx(), none).rows.map((r) => r.group)).toEqual(['waiting-draft']);
+    expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'APPROVED', commitOid: HEAD }] })], ctx(), none).rows.map((r) => r.group)).toEqual(['waiting']);
   });
   // @req FR:reactor/queue/mine.focus
   it('keeps a focus repo PR only when the owner wrote or reviewed it', () => {
     const c = ctx({ policy: { focus: ['acme/app'] } });
-    expect(buildQueue([other({ requested: ['owner'] })], c, none).rows.map((r) => r.group)).toEqual(['others']);
+    expect(buildQueue([other({ requested: ['owner'] })], c, none).rows).toHaveLength(0);
     expect(buildQueue([pr()], c, none).rows).toHaveLength(1);
     expect(buildQueue([other({ requested: ['owner'], reviews: [{ author: 'owner', state: 'COMMENTED' }] })], c, none).rows).toHaveLength(1);
   });
@@ -190,7 +222,7 @@ describe('group keys', () => {
   const d = (o: Partial<RowDetail>) => o as RowDetail;
   const s0 = { snoozed: false };
   const p = pr();
-  // @req FR:reactor/queue/groups.approval.sort
+  // @req FR:reactor/queue/groups.review.sort
   // @req FR:reactor/queue/groups.review.sort
   it('sorts approval and review by fewest changed lines', () => {
     for (const g of ['approval', 'review'] as const) expect(groupKey(g, p, d({ lines: 3 }), s0)[0]! < groupKey(g, p, d({ lines: 9 }), s0)[0]!).toBe(true);
@@ -206,10 +238,9 @@ describe('group keys', () => {
     for (const g of ['autopilot', 'autopilot-approved'] as const) expect(groupKey(g, p, d({ xeLines: 2 }), s0)[0]! < groupKey(g, p, d({ xeLines: 8 }), s0)[0]!).toBe(true);
   });
   // @req FR:reactor/queue/groups.sweep.sort
-  // @req FR:reactor/queue/groups.autopilot-review.sort
-  it('sorts the sweep and review groups by oldest update', () => {
+  it('sorts both sweep groups by oldest update', () => {
     const old = pr({ updatedAt: '2026-11-01T00:00:00Z' }), fresh = pr({ updatedAt: '2026-11-10T00:00:00Z' });
-    for (const g of ['sweep', 'autopilot-review'] as const) expect(groupKey(g, old, d({}), s0)[0]! < groupKey(g, fresh, d({}), s0)[0]!).toBe(true);
+    for (const g of ['sweep', 'sweep-active'] as const) expect(groupKey(g, old, d({}), s0)[0]! < groupKey(g, fresh, d({}), s0)[0]!).toBe(true);
   });
   // @req FR:reactor/queue/groups.autopilot.sort
   it('breaks equal .xe/ lines by changed lines', () => {
@@ -301,7 +332,7 @@ describe('board scope and groups from the board', () => {
   it('puts the owner PR in a focus repo in Waiting on others, draft or not, with the reason', () => {
     for (const draft of [false, true]) {
       const r = buildQueue([fp({ labels: [AP], draft })], ctx(FOCUS), none).rows[0]!;
-      expect(r.group).toBe('waiting');
+      expect(r.group).toBe(draft ? 'waiting-draft' : 'waiting');
       expect(r.detail?.why).toBe('Staff merge this PR. Autopilot is off here.');
       expect(r.detail?.needsMe).toBeUndefined();
     }
@@ -321,21 +352,24 @@ describe('board scope and groups from the board', () => {
     const d = buildQueue([p], ctx({ ...FOCUS, reports: rep(p, { group: 'fit', state: 'x' }) }), none).rows[0]!.detail;
     expect(d?.why).toMatch(/\S/);
   });
-  // @req FR:reactor/queue/groups.pending.unreviewed
-  // @req FR:reactor/queue/groups.review
+  // @req FR:reactor/queue/groups.review.pending
   it('routes another PR the owner once commented on, with every thread resolved, like any other', () => {
     const t = [{ resolved: true, lastAuthor: 'owner', lastBody: 'ok', comments: [{ author: 'owner', body: 'ok' }] }];
     const p = other({ requested: ['owner'], threads: t });
-    expect(buildQueue([p], ctx(), none).rows[0]?.group).toBe('pending');
+    expect(buildQueue([p], ctx(), none).rows[0]?.group).toBe('unreviewed');
     const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'approve', state: 'x' }) }), none).rows[0];
     expect(r?.group).toBe('approval');
   });
-  // @req FR:reactor/queue/groups.pending.threads
-  it('holds the owner PR with its own open thread in Pending AI action', () => {
+  // @req FR:reactor/queue/groups.autopilot.attention
+  it('puts the owner PR with its own open thread, a failing check, or a conflict in Needs attention', () => {
     const t = [{ resolved: false, lastAuthor: 'owner', lastBody: 'fix this', comments: [{ author: 'owner', body: 'fix this' }] }];
-    expect(groupOf(pr({ threads: t }))).toBe('pending');
+    expect(groupOf(pr({ threads: t }))).toBe('autopilot-attention');
     expect(groupOf(pr({ threads: t, labels: [AP, 'Needs: Attention'] }))).toBe('sweep');
     expect(groupOf(pr({ threads: t.map((x) => ({ ...x, resolved: true })) }))).toBe('autopilot');
+    expect(groupOf(pr({ checks: [{ name: 'ci', state: 'fail' }] }))).toBe('autopilot-attention');
+    expect(groupOf(pr({ mergeable: 'CONFLICTING' }))).toBe('autopilot-attention');
+    expect(groupOf(pr({ draft: true, mergeable: 'CONFLICTING' }))).toBe('autopilot-draft');
+    expect(groupOf(pr({ reviews: [{ author: 'dev', state: 'APPROVED' }], checks: [{ name: 'ci', state: 'fail' }] }))).toBe('autopilot-attention');
   });
   // @req FR:reactor/queue/groups.pending.live
   // @req FR:reactor/queue/groups.pending.except

@@ -10,5 +10,5 @@
 | 8 | [6](https://github.com/acme/app/pull/6) Waits on a teammate | Enable Autopilot | Agent review clean. No open threads. | 1 |
 | 9 | [7](https://github.com/acme/app/pull/7) Needs a call | Enable Autopilot | Agent review clean. No open threads. | 1 |
 | 10 | [8](https://github.com/acme/app/pull/8) Draft with broken CI | Enable Autopilot | Agent review clean. No open threads. | 1 |
-| 11 | [4](https://github.com/acme/app/pull/4) Release automation | Review | Your decision is due. | 3 |
+| 11 | [4](https://github.com/acme/app/pull/4) Release automation | Sweep | Your decision is due. | 1 |
 

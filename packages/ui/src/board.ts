@@ -1,7 +1,7 @@
 /**
  * Board logic with no React: grouping, filters, chips, and counts.
  */
-import { GROUP_ORDER, NEEDS_ME_GROUPS, isNeedsMe, type ActionKind, type GroupId, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type ActionKind, type GroupId, type ParentId, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { repoIcon } from './emoji';
 
 /** The selection of the `Latest` chip and of rows with no milestone. */
@@ -22,30 +22,66 @@ export const msKey = (r: QueueRow): string => r.detail?.milestone?.name ?? NONE;
 /** The icon (an emoji or a Fluent icon) a row carries for its repo, else a fixed one. @req FR:reactor/board-page/filter.repo.emoji */
 export const emojiOf = (r: Pick<QueueRow, 'repo' | 'detail'>): string => r.detail?.emoji ?? repoIcon(r.repo);
 
+/** Group ids older saved lists carry. */
+const LEGACY: Record<string, GroupId> = { 'autopilot-review': 'sweep' };
+/** The leaf group of a row; an id the page does not know sits in Does not fit. */
+export const groupOfRow = (r: Pick<QueueRow, 'group'>): GroupId => (GROUP_ORDER.includes(r.group as GroupId) ? (r.group as GroupId) : LEGACY[r.group ?? ''] ?? 'fit');
+
 /**
- * One section per non-empty group, in group order.
+ * One section per non-empty leaf group, in group order.
  * @req FR:reactor/board-page/open.groups
  */
 export function groupRows(rows: QueueRow[], needsMe = false): { id: GroupId; rows: QueueRow[] }[] {
-  return GROUP_ORDER.filter((id) => !needsMe || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => (r.group ?? 'fit') === id) })).filter((g) => g.rows.length > 0);
+  return GROUP_ORDER.filter((id) => !needsMe || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => groupOfRow(r) === id) })).filter((g) => g.rows.length > 0);
+}
+
+/** One entry of the Layered board: a group that stands alone, or a parent with its non-empty sub-groups. */
+export type Layer = { id: GroupId; rows: QueueRow[] } & { parent?: undefined } | { id: ParentId; parent: true; count: number; needs: boolean; groups: { id: GroupId; rows: QueueRow[] }[] };
+
+/**
+ * The board in order: each parent group stands where its first sub-group stands, with the rolled-up count.
+ * @req FR:reactor/board-page/open.groups.layered
+ * @req FR:reactor/board-page/open.groups.layered.count
+ * @req FR:reactor/board-page/open.groups.layered.filtered
+ */
+export function layers(groups: { id: GroupId; rows: QueueRow[] }[]): Layer[] {
+  const out: Layer[] = [];
+  for (const g of groups) {
+    const p = parentOf(g.id);
+    if (!p) { out.push(g); continue; }
+    if (out.some((l) => l.id === p)) continue;
+    const kids = GROUP_TREE[p].flatMap((id) => groups.filter((x) => x.id === id));
+    out.push({ id: p, parent: true, count: kids.reduce((n, k) => n + k.rows.length, 0), needs: kids.some((k) => isNeedsMe(k.id)), groups: kids });
+  }
+  return out;
 }
 
 /**
  * How many rows sit in the Needs me groups, for the window title.
  * @req FR:reactor/board-page/open.brand.window
  */
-export const needsMeCount = (rows: QueueRow[]): number => rows.filter((r) => isNeedsMe(r.group)).length;
+export const needsMeCount = (rows: QueueRow[]): number => rows.filter((r) => isNeedsMe(groupOfRow(r))).length;
 
-/** The groups open on first load. @req FR:reactor/board-page/keep.defaults */
-export const DEFAULT_OPEN: readonly GroupId[] = ['approval', 'decision', 'review', 'live'];
+/**
+ * The groups open on first load: the sub-groups that default open and the parents that hold them.
+ * @req FR:reactor/board-page/keep.defaults
+ */
+export const DEFAULT_OPEN: readonly (GroupId | ParentId)[] = ['approval', 'review', 'decision', 'live', ...PARENT_ORDER.filter((p) => GROUP_TREE[p].some((g) => ['approval', 'review', 'decision', 'live'].includes(g)))];
 
 /**
  * A group is open when the owner opened it, else by default. A filter never changes it.
  * @req FR:reactor/board-page/keep.defaults
  * @req FR:reactor/board-page/keep.owner
  * @req FR:reactor/board-page/keep.filters
+ * @req FR:reactor/board-page/open.groups.layered.state
  */
-export const isOpen = (open: Record<string, boolean>, id: GroupId): boolean => open[id] ?? DEFAULT_OPEN.includes(id);
+export const isOpen = (open: Record<string, boolean>, id: GroupId | ParentId): boolean => open[id] ?? DEFAULT_OPEN.includes(id);
+
+/** True when the rows of a group show: it is open, and in the Layered layout its parent is open too. */
+export const rowsShown = (open: Record<string, boolean>, id: GroupId, layout: 'layered' | 'flat'): boolean => {
+  const p = parentOf(id);
+  return isOpen(open, id) && (layout === 'flat' || !p || isOpen(open, p));
+};
 
 const hasRepo = (s: Sel, r: QueueRow) => s.repos.length === 0 || s.repos.includes(r.repo);
 const hasMs = (s: Sel, r: QueueRow) => s.milestones.length === 0 || s.milestones.some((m) => (m === LATEST ? !!r.detail?.latest : m === msKey(r)));

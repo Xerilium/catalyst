@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GROUP_ORDER, type GroupId, type PageState, type QueueList, type QueueRow, type RowDetail, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { GROUP_ORDER, PARENT_ORDER, type GroupId, type PageState, type QueueList, type QueueRow, type RowDetail, type SavedActions } from '@xerilium/catalyst-queue/schema';
 import { QueuePage, type PaneEvent, type QueueHost } from '../src';
-import { groupTitle } from '../src/strings';
+import { flatTitle, groupTitle } from '../src/strings';
 
 const NOW = Date.parse('2026-12-13T12:00:00Z');
 const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
@@ -80,23 +80,26 @@ const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).close
 
 describe('groups', () => {
   // @req FR:reactor/board-page/open.groups.titles
-  it('titles the groups in order', () => {
+  it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
-      '⏳ Pending AI action', '✅ Needs approval', '🧭 Needs decision', '👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot · approved', '🏷️ Needs Autopilot',
-      '🤖 Autopilot · needs sweep', '🤖 Autopilot · in progress', '⏸️ Paused', '✍️ Pending changes', '⌛ Waiting on others', '❓ Does not fit a group', "👥 Others' PRs",
+      '⏳ Pending AI action', 'AI recommends approval', 'AI recommends changes', 'Pending AI review', '🧭 Needs decision', '🔬 Needs live test', 'Approved', 'Needs attention', 'Pending review', 'Draft',
+      'Sweep in progress', 'Pending sweep', '⏸️ Paused', 'Pending merge', 'Pending changes', 'Draft', '❓ Does not fit a group',
     ]);
+    expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🏷️ Needs Autopilot', '🤖 Autopilot', '⌛ Waiting on others']);
   });
-  // @req FR:reactor/queue/groups.autopilot-review.title
-  it('never words the Autopilot in progress group as needs review', () => {
-    expect(groupTitle('autopilot-review')).not.toMatch(/needs review/i);
-    expect(groupTitle('autopilot-review')).toBe('🤖 Autopilot · in progress');
+  // @req FR:reactor/board-page/open.groups.flat
+  it('titles each sub-group Parent: Child in the Flat layout, and keeps a lone group title', () => {
+    expect(flatTitle('autopilot-draft')).toBe('🏷️ Needs Autopilot: Draft');
+    expect(flatTitle('waiting-draft')).toBe('⌛ Waiting on others: Draft');
+    expect(flatTitle('sweep-active')).toBe('🤖 Autopilot: Sweep in progress');
+    expect(flatTitle('paused')).toBe('⏸️ Paused');
   });
   // @req FR:reactor/board-page/open.groups.none
   // @req FR:reactor/board-page/open.groups.title.style
   it('shows a group with its title and a muted count, and no description', async () => {
-    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { approval: true } } }));
-    const sec = screen.getByRole('region', { name: '✅ Needs approval' });
-    expect(sec.querySelector('.rx-gh')).toHaveTextContent('✅ Needs approval2');
+    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { approval: true, 'grp-review': true } } }));
+    const sec = screen.getByRole('region', { name: 'AI recommends approval' });
+    expect(sec.querySelector('.rx-gh')).toHaveTextContent('AI recommends approval2');
     expect(sec.querySelector('.rx-gc')).toHaveTextContent('2');
     expect(sec.querySelectorAll('p, small')).toHaveLength(0);
     expect(css).toMatch(/\.rx-gc \{[^}]*color: var\(--gen-color-text-secondary\)[^}]*font-size: var\(--gen-type-caption1-size\)/);

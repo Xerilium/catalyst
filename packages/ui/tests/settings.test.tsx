@@ -571,6 +571,23 @@ describe('first run and sources', () => {
 });
 
 describe('appearance', () => {
+  /**
+   * @req FR:reactor/board-page/settings.layout
+   * @req FR:reactor/board-page/settings.layout.keep
+   */
+  it('offers Group layout as Layered or Flat in a radio group, with the hint, and reports the pick', async () => {
+    const user = userEvent.setup();
+    const onLayout = vi.fn();
+    const r = rig();
+    render(<SettingsView host={r.h} onDone={done} layout="layered" onLayout={onLayout} />);
+    await screen.findByRole('heading', { level: 2, name: 'Settings' });
+    const group = await screen.findByRole('radiogroup', { name: 'Group layout' });
+    expect(within(group).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Layered', 'Flat']);
+    expect(within(group).getByRole('radio', { name: 'Layered' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Layered nests sub-groups under their parent.')).toBeInTheDocument();
+    await user.click(within(group).getByRole('radio', { name: 'Flat' }));
+    expect(onLayout).toHaveBeenCalledWith('flat');
+  });
   /** @req FR:reactor/board-page/settings.appearance */
   it('picks System, Light, or Dark in a segmented control, keeps the icon of the selected one, keeps it in the window storage, and tells the shell', async () => {
     const user = userEvent.setup();

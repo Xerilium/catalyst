@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GROUP_ORDER, PARENT_ORDER } from '@xerilium/catalyst-queue/schema';
 import type { Banner, GroupId, PageState, QueueList, QueueRow, RowDetail, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { QueuePage, type PaneEvent, type QueueHost } from '../src';
 
@@ -39,7 +40,7 @@ const show = async (r = rig()) => {
 };
 const rowOf = (n: number) => screen.getByRole('link', { name: String(n) }).closest('li') as HTMLElement;
 const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action for the AI' });
-const ALL = { open: { pending: true, approval: true, decision: true, review: true, live: true, 'autopilot-approved': true, autopilot: true, sweep: true, 'autopilot-review': true, paused: true, changes: true, waiting: true, fit: true } };
+const ALL = { open: Object.fromEntries([...GROUP_ORDER, ...PARENT_ORDER].map((g) => [g, true])) };
 const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
 // The rail shows, narrow, at a wide window.
 beforeEach(() => { localStorage.setItem('reactor.rail', JSON.stringify({ hidden: false, wide: false })); wide(1440); });
@@ -125,7 +126,7 @@ describe('rows', () => {
   });
   // @req FR:reactor/board-page/open.rows.extras.age
   it('shows the time since update in the sweep and progress groups, rounded', async () => {
-    await show(rig({ rows: [mk(1, 'sweep', { updatedAt: new Date(NOW - 29.6 * 60_000).toISOString() }), mk(2, 'autopilot-review', { updatedAt: hoursAgo(26) })], state: ALL }));
+    await show(rig({ rows: [mk(1, 'sweep', { updatedAt: new Date(NOW - 29.6 * 60_000).toISOString() }), mk(2, 'sweep-active', { updatedAt: hoursAgo(26) })], state: ALL }));
     expect(rowOf(1)).toHaveTextContent('30m');
     expect(rowOf(2)).toHaveTextContent('1d');
   });
@@ -258,8 +259,8 @@ describe('design v3 rows', () => {
   });
   // @req FR:reactor/board-page/open.rows.extras.draft
   // @req FR:reactor/board-page/details.label
-  it('shows a Draft chip and labels the reason Waiting on in Waiting on others', async () => {
-    const r = await show(rig({ rows: [mk(1, 'waiting', { draft: true, why: 'Review by sam' })], state: { open: { waiting: true } } }));
+  it('shows a Draft chip and labels the reason Waiting on in Waiting on others, Draft', async () => {
+    const r = await show(rig({ rows: [mk(1, 'waiting-draft', { draft: true, why: 'Review by sam' })], state: { open: { 'waiting-draft': true, 'grp-waiting': true } } }));
     expect(within(rowOf(1)).getByText('Draft', { selector: '.rx-tag' })).toBeInTheDocument();
     const li = await open(r, 1);
     expect(li.querySelector('.rx-k')).toHaveTextContent('Waiting on');
@@ -277,7 +278,7 @@ describe('filters', () => {
    */
   it('shows a Needs me lens in the rail, filters to the Needs me groups, toggles off, and saves', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ rows, state: { open: { approval: true, paused: true, autopilot: true, sweep: true, waiting: true } } }));
+    const r = await show(rig({ rows, state: { open: { approval: true, paused: true, autopilot: true, sweep: true, waiting: true, 'grp-review': true, 'grp-needs-autopilot': true, 'grp-autopilot': true, 'grp-waiting': true } } }));
     const chip = tile(/^Needs me/);
     expect(chip.closest('.rx-rail')).not.toBeNull();
     expect(chip.closest('.rx-head')).toBeNull();
@@ -767,7 +768,7 @@ describe('marks move the row', () => {
   it('moves a marked row to Pending AI action at once, and a comment too', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval'), mk(2, 'decision')], state: ALL }));
-    expect(within(screen.getByRole('region', { name: /Needs approval/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: /AI recommends approval/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
     await pick(user, 1, /^✅ Done/);
     expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
     await pick(user, 2, /^💬 Comment/);

@@ -2,7 +2,7 @@
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
-import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, isNeedsMe, type ActionKind, type GroupId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
+import { ACTION_ICON, ACTION_KINDS, RELEASE_KINDS, isNeedsMe, type ActionKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Button, ChevronRight16Regular, ClockAlarm16Regular, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
@@ -51,7 +51,7 @@ function statusLines(d: RowDetail | undefined, group: GroupId, now: number): str
   if (d?.author) lines.push(t('dAuthorLine', { author: d.author }));
   if (d?.draft) lines.push(S.dDraftLine);
   lines.push(...(d?.items ?? []));
-  if (group === 'sweep' && d?.wipAt) lines.push(t('dWipText', { age: age(now, d.wipAt) }));
+  if ((group === 'sweep' || group === 'sweep-active') && d?.wipAt) lines.push(t('dWipText', { age: age(now, d.wipAt) }));
   return lines;
 }
 
@@ -70,7 +70,7 @@ const Tag = ({ title, className = '', children }: { title?: string; className?: 
 /** The milestone and lines columns, pinned right. */
 function Pinned({ row, group }: { row: QueueRow; group: GroupId }) {
   const d = row.detail;
-  const xe = group === 'autopilot-approved' || group === 'autopilot';
+  const xe = group === 'autopilot-approved' || group === 'autopilot' || group === 'autopilot-attention' || group === 'autopilot-draft';
   const n = xe ? d?.xeLines : d?.lines;
   return (
     <>
@@ -102,10 +102,10 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
   return (
     <>
       {group === 'live' && (d.server ? <Link href={d.server} title={S.server} aria-label={S.server} {...outside(d.server, open)}>💻</Link> : <span title={S.noServer} aria-label={S.noServer}>—</span>)}
-      {(group === 'sweep' || group === 'autopilot-review') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
+      {(group === 'sweep' || group === 'sweep-active') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
-      {group === 'waiting' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}
-      {(group === 'review' || group === 'pending') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
+      {group === 'waiting-draft' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}
+      {(group === 'review' || group === 'unreviewed') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
       {group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
       {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
       {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
@@ -146,7 +146,7 @@ function Details({ row, group, now, saved }: { row: QueueRow; group: GroupId; no
       {d.context && <Kv label={S.dContext}><Text value={d.context} /></Kv>}
       {d.problem && <Kv label={S.dProblem}><Text value={d.problem} /></Kv>}
       {proposal && <Kv label={S.dProposal}><Text value={proposal} /></Kv>}
-      {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' ? S.dWaitingOn : S.dWhy}><Text value={why} /></Kv>}
+      {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} /></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
       {status.length > 0 && <Kv label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
       {d.milestone && <Kv label={S.dMilestone}>{d.milestone.name}{d.milestone.dueOn ? ` · ${t('dDue', { date: d.milestone.dueOn.slice(0, 10) })}` : ''}</Kv>}
@@ -308,15 +308,16 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
 }
 
 /**
- * One group: its title and count in a toggle, then its rows when open.
+ * One group: its title and count in a toggle, then its rows when open. A sub-group draws one level in, with a smaller header.
  * @req FR:reactor/board-page/open.groups
  * @req FR:reactor/board-page/open.groups.title.style
- * @req FR:reactor/board-page/open.groups.unasked.flat
+ * @req FR:reactor/board-page/open.groups.layered.style
+ * @req FR:reactor/board-page/open.groups.layered.aria
  * @req FR:reactor/board-page/open.rows
  * @req FR:reactor/board-page/look.chevron
  * @req FR:reactor/board-page/look.motion.collapse
  */
-export function GroupSection({ id, count, isOpen, onToggle, children }: { id: GroupId; count: number; isOpen: boolean; onToggle: () => void; children: ReactNode }) {
+export function GroupSection({ id, count, isOpen, onToggle, title, sub, parent, needs, children }: { id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
   const [closing, setClosing] = useState(false);
   const [was, setWas] = useState(isOpen);
   // A group that closes keeps its rows until the fade out ends; reduced motion removes them at once.
@@ -326,12 +327,17 @@ export function GroupSection({ id, count, isOpen, onToggle, children }: { id: Gr
     const id = setTimeout(() => setClosing(false), 400);
     return () => clearTimeout(id);
   }, [closing]);
+  const name = title ?? groupTitle(id);
+  const H = sub ? 'h4' : 'h3';
   return (
-    <section className="rx-grp-sec" aria-label={groupTitle(id)} data-group-id={id} data-needs={isNeedsMe(id) || undefined} data-open={isOpen || undefined}>
-      <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
-        {groupTitle(id)}<span className="rx-gc">{count}</span>
-      </Button>
-      {(isOpen || closing) && <ul className="rx-rows" data-closing={closing && !isOpen || undefined} onAnimationEnd={(e) => { if (closing && e.target === e.currentTarget) setClosing(false); }}>{children}</ul>}
+    <section className="rx-grp-sec" aria-label={name} data-group-id={id} data-sub={sub || undefined} data-parent={parent || undefined} data-needs={(needs ?? isNeedsMe(id as GroupId)) || undefined} data-open={isOpen || undefined}>
+      <H className="rx-gt">
+        <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} aria-controls={`rx-gb-${id}`} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
+          {name}<span className="rx-gc">{count}</span>
+        </Button>
+      </H>
+      {parent ? isOpen && <div id={`rx-gb-${id}`} className="rx-subs">{children}</div>
+        : (isOpen || closing) && <ul id={`rx-gb-${id}`} className="rx-rows" data-closing={closing && !isOpen || undefined} onAnimationEnd={(e) => { if (closing && e.target === e.currentTarget) setClosing(false); }}>{children}</ul>}
     </section>
   );
 }
