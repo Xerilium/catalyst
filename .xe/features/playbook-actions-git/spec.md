@@ -209,8 +209,9 @@ Playbook author needs a pull request's live state from its number alone so that 
     - **FR:github-pr-get.remote-local.fallback** (P1): Action MUST count a local CI pass comment only when no check reported and no workflow is awaited
     - **FR:github-pr-get.remote-local.unstarted** (P1): Action MUST require a local CI pass comment when no check counts and a job was left out because it ran no steps, since CI never ran
     - **FR:github-pr-get.remote-local.no-override** (P1): Action MUST NOT let a local CI pass comment override a failed, cancelled, or running check
-  - **FR:github-pr-get.loop-review** (P2): Action MUST report `loopReview` as true only when `pullRequests.merge.loop` is true and no human review is needed
+  - **FR:github-pr-get.loop-review** (P2): Action MUST report `loopReview` as true only when the loop setting is on and no human review is needed
     - No human review is needed when `CODEOWNERS` has no owner rule and the base branch requires no review
+    > - @req FR:config-settings/$config-merge
     > - @req FR:github-pr-get.@json
     > - @req FR:github-pr-get.review-required
     - **FR:github-pr-get.loop-review.pass** (P2): Action MUST report the URL of the latest pr-loop pass comment, counted by the local CI comment rules

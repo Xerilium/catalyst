@@ -1403,8 +1403,8 @@ describe("Pull Request Workflow", () => {
 
     /** @req FR:pull-request-workflow/sweep.route.update.loop */
     it(
-      "should run pr-loop on an authored Autopilot PR held by a missing pr-loop pass",
-      matches(/`PullRequestNotLooped`[^\n]*loop-pull-request\.md/),
+      "should run pr-loop on an authored PR that lacks a needed pr-loop pass, Autopilot or not",
+      matches(/`loopPassUrl` is empty[^\n]*with or without the Autopilot label[^\n]*loop-pull-request\.md/),
     );
 
     /** @req FR:pull-request-workflow/sweep.route.update.checks.boy-scout */
