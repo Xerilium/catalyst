@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoOn, causeBrief, gateOf, binding, emptyHistory, fillOf, labelOf, limitsOf, memText, meterTone, pushHistory, railText, sparkPoints, stateWord, tipOf, toneOf, wholeIn, withHigh, type DriverView } from '../src/capacity';
+import { autoOn, causeBrief, durText, gateOf, binding, emptyHistory, fillOf, prUrl, labelOf, limitsOf, memText, meterTone, pushHistory, railText, sparkPoints, stateWord, tipOf, toneOf, wholeIn, withHigh, type DriverView } from '../src/capacity';
 
 const view = (over: Partial<DriverView> = {}, meters = [{ kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 41, limit: 80 }, { kind: 'mem', used: 58, limit: 85 }] as DriverView['capacity']['meters'], bind: DriverView['capacity']['binding'] = 'sessions'): DriverView => ({ enabled: true, state: 'running', capacity: { meters, binding: bind }, ...over });
 
@@ -120,5 +120,17 @@ describe('the AI action gate', () => {
     expect(gateOf({ view: null, error: 'boom' })).toEqual({ ready: false, reason: 'Auto-run did not answer' });
     expect(gateOf({ view: view({ aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), error: '' })).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
     expect(gateOf({ view: view({ aiActions: { ready: true } }), error: '' })).toEqual({ ready: true });
+  });
+});
+
+describe('the run duration and PR link', () => {
+  /** @req FR:reactor/sweep-driver/monitor.table.row */
+  it('says the duration in seconds, minutes, and hours, and a dash when unknown', () => {
+    expect([durText(42_000), durText(120_000), durText(125_000), durText(3_780_000), durText(NaN), durText(-1)]).toEqual(['42 s', '2 min', '2 min 5 s', '1 h 3 min', '–', '–']);
+  });
+  /** @req FR:reactor/sweep-driver/monitor.table.detail */
+  it('links a run key to its PR on GitHub', () => {
+    expect(prUrl('acme/app#7')).toBe('https://github.com/acme/app/pull/7');
+    expect(prUrl('bad')).toBe('');
   });
 });

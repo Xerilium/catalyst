@@ -364,7 +364,7 @@ function RunFlyout({ run, onOpen, onClose }: { run: Run | null; onOpen: (url: st
       </dl>
       <div className="rx-fsec">
         <div className="rx-qfly-h" id="rx-run-tl">{S.runDetTimeline}</div>
-        <ol className="rx-tl" aria-labelledby="rx-run-tl">
+        <ol className="rx-tline" aria-labelledby="rx-run-tl">
           <li><time className="rx-m rx-mono">{clock(Date.parse(run.startedAt))}</time>{t('runDetStarted', { n: run.attempt })}</li>
           {!Number.isNaN(ended) && <li data-status={run.status}><time className="rx-m rx-mono">{clock(ended)}</time>{statusText(run)}</li>}
         </ol>

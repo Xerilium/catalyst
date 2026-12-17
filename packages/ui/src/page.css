@@ -457,7 +457,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-useh { margin: 0; font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
 .rx-mach { margin-top: var(--gen-space-xl); }
 .rx-mach .rx-useh { margin-bottom: var(--gen-space-xs); }
-.rx-mach .rx-tbl th, .rx-mach .rx-tbl td { padding-inline: var(--gen-space-s); }
+.rx-mach .rx-tbl th, .rx-mach .rx-tbl td { padding-inline: var(--gen-space-s); white-space: nowrap; }
 .rx-mach .rx-tbl th:first-child, .rx-mach .rx-tbl td:first-child { padding-inline-start: 0; }
 /* The popover has no switch: a title and the state in words. @req FR:reactor/sweep-driver/gauge.popover.switch */
 .rx-capbody:focus { outline: none; }
@@ -478,8 +478,8 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--gen-space-xs) var(--gen-space-m); margin: 0 0 var(--gen-space-m); }
 .rx-facts dt { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.rx-tl { list-style: none; margin: 2px 0 0; padding: 0 0 0 var(--gen-space-s); border-inline-start: 2px solid var(--gen-color-surface-stroke); }
-.rx-tl li { display: flex; gap: var(--gen-space-s); padding: 2px 0; }
+.rx-tline { list-style: none; margin: 2px 0 0; padding: 0 0 0 var(--gen-space-s); border-inline-start: 2px solid var(--gen-color-surface-stroke); }
+.rx-tline li { display: flex; align-items: baseline; gap: var(--gen-space-s); padding: 2px 0; }
 .rx-qfly-h { margin-top: var(--gen-space-s); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-qtext { margin: 2px 0 var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); border-inline-start: 3px solid var(--gen-color-surface-stroke); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rx-qneed { margin-top: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); border-radius: 6px; background: var(--gen-color-surface-2, var(--gen-color-surface-1)); }
