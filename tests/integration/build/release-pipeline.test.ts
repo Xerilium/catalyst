@@ -368,7 +368,7 @@ describe("validated artifact", () => {
       }
     }
     const noGh = bin;
-    const out = execFileSync("pnpm", ["exec", "tsx", "scripts/e2e/run.ts", "--plan", "--out", fs.mkdtempSync(path.join(os.tmpdir(), "e2e-plan-"))], {
+    const out = execFileSync(process.execPath, [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), "scripts/e2e/run.ts", "--plan", "--out", fs.mkdtempSync(path.join(os.tmpdir(), "e2e-plan-"))], {
       cwd: ROOT,
       encoding: "utf8",
       env: { ...process.env, PATH: noGh, ANTHROPIC_API_KEY: "x", CLAUDE_CODE_OAUTH_TOKEN: "", GH_TOKEN: "y" },
