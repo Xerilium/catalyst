@@ -29,20 +29,45 @@ describe('commands the owner has', () => {
     json({ enabledPlugins: { 'acme@m': true, 'off@m': false } }, '.claude', 'settings.json');
     const v = createCommands({ env: {}, home }).list();
     expect(v.commands).toEqual([
-      { name: '/ship', source: 'user' },
-      { name: '/tidy', source: 'user' },
-      { name: '/acme:fix', source: 'plugin', plugin: 'acme' },
-      { name: '/acme:review', source: 'plugin', plugin: 'acme' },
-      ...CLAUDE_BUILT_INS.map((name) => ({ name, source: 'builtin' })),
+      { name: '/ship', source: 'user', platform: 'claude' },
+      { name: '/tidy', source: 'user', platform: 'claude' },
+      { name: '/acme:fix', source: 'plugin', plugin: 'acme', platform: 'claude' },
+      { name: '/acme:review', source: 'plugin', plugin: 'acme', platform: 'claude' },
+      ...CLAUDE_BUILT_INS.map((name) => ({ name, source: 'builtin', platform: 'claude' })),
     ]);
   });
   // @req FR:reactor/app/host.commands.platform
-  it('answers the platform it read and names the platforms with no provider, with the reason', () => {
+  it('answers only the platforms it finds, with Claude Code first, and says which ones Reactor cannot run yet', () => {
     const v = createCommands({ env: {}, home }).list();
-    expect(v.platform).toEqual({ id: 'claude', name: 'Claude Code', available: true });
-    const off = v.platforms.filter((p) => !p.available);
-    expect(off.map((p) => p.name)).toEqual(['Cursor', 'GitHub Copilot']);
-    for (const p of off) expect(p.reason).toMatch(/Claude Code/);
+    expect(v.platforms).toEqual([{ id: 'claude', name: 'Claude Code', runs: true }]);
+    const other = mkdtempSync(join(tmpdir(), 'rx-commands-other-'));
+    try {
+      for (const d of ['.cursor', '.codex', '.copilot']) mkdirSync(join(other, d), { recursive: true });
+      const all = createCommands({ env: {}, home: other }).list().platforms;
+      expect(all.map((p) => [p.name, p.runs])).toEqual([['Claude Code', true], ['Cursor', false], ['Codex', false], ['GitHub Copilot', false]]);
+      for (const p of all.slice(1)) expect(p.reason).toBe(`Reactor cannot run ${p.name} yet.`);
+      for (const p of all) expect(p.reason ?? '').not.toMatch(/only/);
+    } finally { rmSync(other, { recursive: true, force: true }); }
+  });
+  // @req FR:reactor/app/host.commands.others
+  it('lists Cursor commands, Codex prompts and skills, and Copilot skills, each tagged with its platform', () => {
+    const other = mkdtempSync(join(tmpdir(), 'rx-commands-other-'));
+    const at = (...p: string[]) => { mkdirSync(join(other, ...p.slice(0, -1)), { recursive: true }); writeFileSync(join(other, ...p), 'never read'); };
+    try {
+      at('.cursor', 'commands', 'polish.md');
+      at('.codex', 'prompts', 'triage.md');
+      at('.codex', 'skills', 'audit', 'SKILL.md');
+      at('.copilot', 'skills', 'ship', 'SKILL.md');
+      const c = createCommands({ env: {}, home: other }).list().commands.filter((x) => x.platform !== 'claude');
+      expect(c).toEqual([
+        { name: '/polish', source: 'user', platform: 'cursor' },
+        { name: '/prompts:triage', source: 'user', platform: 'codex' },
+        { name: '$audit', source: 'user', platform: 'codex' },
+        { name: '/ship', source: 'user', platform: 'copilot' },
+      ]);
+      // CODEX_HOME moves the Codex folder.
+      expect(createCommands({ env: { CODEX_HOME: join(other, 'none') }, home: other }).list().platforms.map((p) => p.id)).not.toContain('codex');
+    } finally { rmSync(other, { recursive: true, force: true }); }
   });
   // @req FR:reactor/app/host.commands.claude
   it('honors CLAUDE_CONFIG_DIR and answers only the built-ins when the folder is missing', () => {
@@ -78,11 +103,30 @@ describe('the commands of a repo', () => {
     json({ enabledPlugins: { 'team@m': true } }, 'work', 'web', '.claude', 'settings.json');
     const v = createCommands({ env: {}, home, checkouts: () => join(home, 'work') }).list(['acme/web', 'acme/none']);
     expect(v.repos['acme/web']).toEqual({ path: join(home, 'work', 'web'), commands: [
-      { name: '/audit', source: 'repo' },
-      { name: '/deploy', source: 'repo' },
-      { name: '/team:triage', source: 'plugin', plugin: 'team' },
+      { name: '/audit', source: 'repo', platform: 'claude' },
+      { name: '/deploy', source: 'repo', platform: 'claude' },
+      { name: '/team:triage', source: 'plugin', plugin: 'team', platform: 'claude' },
     ] });
     expect(v.repos['acme/none']).toEqual({ clone: join(home, 'work', 'none'), commands: [] });
     expect(createCommands({ env: {}, home }).list(['acme/none']).repos['acme/none']).toEqual({ commands: [] });
+  });
+});
+
+describe('the commands of a repo on other platforms', () => {
+  // @req FR:reactor/app/host.commands.others
+  // @req FR:reactor/app/host.commands.platform
+  it('lists the Cursor commands and the Copilot prompts and skills of a clone, and finds those platforms from the clone', () => {
+    origin('https://github.com/acme/multi.git', 'work', 'multi');
+    put('work', 'multi', '.cursor', 'commands', 'lint.md');
+    put('work', 'multi', '.github', 'prompts', 'plan.prompt.md');
+    put('work', 'multi', '.github', 'prompts', 'README.md');
+    put('work', 'multi', '.github', 'skills', 'qa', 'SKILL.md');
+    const v = createCommands({ env: {}, home, checkouts: () => join(home, 'work') }).list(['acme/multi']);
+    expect(v.repos['acme/multi']!.commands.filter((c) => c.platform !== 'claude')).toEqual([
+      { name: '/lint', source: 'repo', platform: 'cursor' },
+      { name: '/plan', source: 'repo', platform: 'copilot' },
+      { name: '/qa', source: 'repo', platform: 'copilot' },
+    ]);
+    expect(v.platforms.map((p) => p.id)).toEqual(['claude', 'cursor', 'copilot']);
   });
 });

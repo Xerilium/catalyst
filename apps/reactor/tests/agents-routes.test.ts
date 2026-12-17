@@ -50,9 +50,9 @@ describe('Commands and install routes', () => {
   // @req FR:reactor/app/host.commands
   // @req FR:reactor/app/host.commands.repo
   it('lists the commands on GET only, for the repos the page names', async () => {
-    const list = vi.fn((repos?: string[]) => ({ platform: { id: 'claude', name: 'Claude Code', available: true }, platforms: [], commands: [{ name: '/a', source: 'user' as const }], repos: Object.fromEntries((repos ?? []).map((r) => [r, { commands: [] }])) }));
+    const list = vi.fn((repos?: string[]) => ({ platforms: [{ id: 'claude', name: 'Claude Code', runs: true }], commands: [{ name: '/a', source: 'user' as const, platform: 'claude' }], repos: Object.fromEntries((repos ?? []).map((r) => [r, { commands: [] }])) }));
     const base = await up({ commands: { list } });
-    expect(await (await fetch(`${base}/api/commands?repos=o/a,o/b`)).json()).toEqual({ platform: { id: 'claude', name: 'Claude Code', available: true }, platforms: [], commands: [{ name: '/a', source: 'user' }], repos: { 'o/a': { commands: [] }, 'o/b': { commands: [] } } });
+    expect(await (await fetch(`${base}/api/commands?repos=o/a,o/b`)).json()).toEqual({ platforms: [{ id: 'claude', name: 'Claude Code', runs: true }], commands: [{ name: '/a', source: 'user', platform: 'claude' }], repos: { 'o/a': { commands: [] }, 'o/b': { commands: [] } } });
     expect(list).toHaveBeenCalledWith(['o/a', 'o/b']);
     expect((await fetch(`${base}/api/commands`, { method: 'POST' })).status).toBe(405);
   });

@@ -1,33 +1,31 @@
 /**
- * The commands and skills the owner has, each with its source, from the provider of the agent platform that runs sweeps.
+ * The commands and skills the owner has, each with its source and its platform, from every agent platform found on the machine.
  * It reads folder and file names, settings files, and git config files only, never the body of a command or skill.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
 /** Where a suggestion comes from. */
 export type CommandSource = 'repo' | 'user' | 'plugin' | 'builtin';
-export interface Suggestion { name: string; source: CommandSource; /** The plugin name, for a plugin source. */ plugin?: string }
-export interface PlatformInfo { id: string; name: string; available: boolean; reason?: string }
+export interface Suggestion { name: string; source: CommandSource; /** The plugin name, for a plugin source. */ plugin?: string; /** The id of the platform that has it. */ platform: string }
+/** A platform found on the machine: whether Reactor can run it yet, and why not. */
+export interface PlatformInfo { id: string; name: string; runs: boolean; reason?: string }
 export interface RepoCommands { /** The local clone; none when Reactor found no clone. */ path?: string; /** Where to clone it, when no clone was found and a checkouts folder is set. */ clone?: string; commands: Suggestion[] }
-export interface CommandsView { platform: PlatformInfo; platforms: PlatformInfo[]; commands: Suggestion[]; repos: Record<string, RepoCommands> }
+export interface CommandsView { /** The platforms found, Claude Code first. */ platforms: PlatformInfo[]; commands: Suggestion[]; repos: Record<string, RepoCommands> }
 export interface CommandsApi { list(repos?: string[]): CommandsView }
 
-/** One agent platform's way to find commands. */
-export interface CommandsProvider { platform: PlatformInfo; user(): Suggestion[]; repo(path: string): Suggestion[] }
+/** One agent platform's way to find commands. `found` says whether the platform is on the machine. */
+export interface CommandsProvider { platform: PlatformInfo; found(): boolean; user(): Suggestion[]; repo(path: string): Suggestion[] }
 
 /** The Claude Code built-in commands that fit a PR step. */
 export const CLAUDE_BUILT_INS = ['/review', '/security-review'];
 /** The code folders under the home folder where a clone is looked for, after the checkouts folder. */
 export const CODE_FOLDERS = ['dev', 'src', 'code', 'repos', 'projects', 'git', 'GitHub', join('source', 'repos'), join('Documents', 'GitHub')];
-const OFF_REASON = (name: string) => `Reactor runs sweeps with Claude Code only, so it cannot list ${name} commands.`;
-/** Every platform Catalyst sets up; only Claude Code has a provider. @req FR:reactor/app/host.commands.platform */
-export const PLATFORMS: PlatformInfo[] = [
-  { id: 'claude', name: 'Claude Code', available: true },
-  { id: 'cursor', name: 'Cursor', available: false, reason: OFF_REASON('Cursor') },
-  { id: 'copilot', name: 'GitHub Copilot', available: false, reason: OFF_REASON('GitHub Copilot') },
-];
+/** A platform with no runner in Reactor yet: its commands are suggestions only. */
+const noRunner = (id: string, name: string): PlatformInfo => ({ id, name, runs: false, reason: `Reactor cannot run ${name} yet.` });
+/** The platforms Reactor knows, in the order they show. Only Claude Code has a runner. @req FR:reactor/app/host.commands.platform */
+export const PLATFORMS: PlatformInfo[] = [{ id: 'claude', name: 'Claude Code', runs: true }, noRunner('cursor', 'Cursor'), noRunner('codex', 'Codex'), noRunner('copilot', 'GitHub Copilot')];
 
 const dirs = (p: string): string[] => { try { return readdirSync(p).filter((n) => { try { return statSync(join(p, n)).isDirectory(); } catch { return false; } }); } catch { return []; } };
 const files = (p: string): string[] => { try { return readdirSync(p); } catch { return []; } };
@@ -36,10 +34,12 @@ const json = (p: string): unknown => { const t = text(p); if (t === undefined) r
 const isMd = (n: string) => n.endsWith('.md') && !n.startsWith('.');
 const byName = (a: Suggestion, b: Suggestion) => a.name.localeCompare(b.name);
 const skillsIn = (root: string): string[] => dirs(root).filter((d) => files(join(root, d)).includes('SKILL.md'));
-const commandsIn = (root: string): string[] => files(root).filter(isMd).map((f) => f.slice(0, -3));
+const commandsIn = (root: string, ext = '.md'): string[] => files(root).filter((n) => isMd(n) && n.endsWith(ext)).map((f) => f.slice(0, -ext.length));
+/** Names as suggestions of one source and platform, sorted. */
+const as = (names: string[], source: CommandSource, platform: string): Suggestion[] => names.map((name) => ({ name, source, platform })).sort(byName);
 /** The commands and skills in one `.claude`-like folder. */
-const own = (root: string, source: CommandSource): Suggestion[] => [...commandsIn(join(root, 'commands')), ...skillsIn(join(root, 'skills'))].map((n) => ({ name: `/${n}`, source })).sort(byName);
-const pluginItems = (base: string, plugin: string): Suggestion[] => [...commandsIn(join(base, 'commands')), ...skillsIn(join(base, 'skills'))].map((n) => ({ name: `/${plugin}:${n}`, source: 'plugin' as const, plugin })).sort(byName);
+const own = (root: string, source: CommandSource): Suggestion[] => as([...commandsIn(join(root, 'commands')), ...skillsIn(join(root, 'skills'))].map((n) => `/${n}`), source, 'claude');
+const pluginItems = (base: string, plugin: string): Suggestion[] => [...commandsIn(join(base, 'commands')), ...skillsIn(join(base, 'skills'))].map((n) => ({ name: `/${plugin}:${n}`, source: 'plugin' as const, plugin, platform: 'claude' })).sort(byName);
 const enabled = (settings: unknown): string[] => {
   const e = (settings as { enabledPlugins?: Record<string, unknown> } | undefined)?.enabledPlugins;
   return e && typeof e === 'object' ? Object.entries(e).filter(([, on]) => on === true).map(([k]) => k) : [];
@@ -68,11 +68,48 @@ export function claudeProvider({ root }: { root: string }): CommandsProvider {
   const plugins = (keys: string[], project?: string): Suggestion[] => keys.flatMap((k) => { const p = pathOf(k, project); return p ? pluginItems(p, k.split('@')[0] ?? k) : []; });
   return {
     platform: PLATFORMS[0]!,
-    user: () => [...own(root, 'user'), ...plugins(enabled(json(join(root, 'settings.json')))), ...CLAUDE_BUILT_INS.map((name) => ({ name, source: 'builtin' as const }))],
+    // Reactor runs Claude Code, so it always shows, with its built-ins.
+    found: () => true,
+    user: () => [...own(root, 'user'), ...plugins(enabled(json(join(root, 'settings.json')))), ...CLAUDE_BUILT_INS.map((name) => ({ name, source: 'builtin' as const, platform: 'claude' }))],
     repo: (path) => {
       const keys = [...new Set([...enabled(json(join(path, '.claude', 'settings.json'))), ...enabled(json(join(path, '.claude', 'settings.local.json')))])];
       return [...own(join(path, '.claude'), 'repo'), ...plugins(keys, path)];
     },
+  };
+}
+
+/**
+ * The Cursor provider: `.cursor/commands` in the home folder and in a repo.
+ * @req FR:reactor/app/host.commands.others
+ */
+export function cursorProvider({ home }: { home: string }): CommandsProvider {
+  const cmds = (root: string, source: CommandSource) => as(commandsIn(join(root, '.cursor', 'commands')).map((n) => `/${n}`), source, 'cursor');
+  return { platform: PLATFORMS[1]!, found: () => existsSync(join(home, '.cursor')), user: () => cmds(home, 'user'), repo: (path) => cmds(path, 'repo') };
+}
+
+/**
+ * The Codex provider: the prompts of `CODEX_HOME` as `/prompts:{name}`, and its skills as `$name`; a repo's `.codex/skills`.
+ * @req FR:reactor/app/host.commands.others
+ */
+export function codexProvider({ root }: { root: string }): CommandsProvider {
+  return {
+    platform: PLATFORMS[2]!,
+    found: () => existsSync(root),
+    user: () => as([...skillsIn(join(root, 'skills')).map((n) => `$${n}`), ...commandsIn(join(root, 'prompts')).map((n) => `/prompts:${n}`)], 'user', 'codex'),
+    repo: (path) => as(skillsIn(join(path, '.codex', 'skills')).map((n) => `$${n}`), 'repo', 'codex'),
+  };
+}
+
+/**
+ * The GitHub Copilot provider: `~/.copilot/skills`; a repo's `.github/prompts/*.prompt.md` and `.github/skills`.
+ * @req FR:reactor/app/host.commands.others
+ */
+export function copilotProvider({ home }: { home: string }): CommandsProvider {
+  return {
+    platform: PLATFORMS[3]!,
+    found: () => existsSync(join(home, '.copilot')),
+    user: () => as(skillsIn(join(home, '.copilot', 'skills')).map((n) => `/${n}`), 'user', 'copilot'),
+    repo: (path) => as([...commandsIn(join(path, '.github', 'prompts'), '.prompt.md'), ...skillsIn(join(path, '.github', 'skills'))].map((n) => `/${n}`), 'repo', 'copilot'),
   };
 }
 
@@ -121,21 +158,26 @@ export function findClone(repo: string, { checkouts, home }: { checkouts: string
 }
 
 /**
+ * Every provider reads; a platform shows when it is on the machine or a clone has its commands.
  * @req FR:reactor/app/host.commands
  * @req FR:reactor/app/host.commands.platform
  * @req FR:reactor/app/host.commands.repo
  */
 export function createCommands({ env = process.env, home = homedir(), checkouts = () => '' }: { env?: NodeJS.ProcessEnv; home?: string; /** The checkouts folder; empty for none. */ checkouts?: () => string } = {}): CommandsApi {
-  const provider = claudeProvider({ root: env.CLAUDE_CONFIG_DIR || join(home, '.claude') });
+  const providers = [claudeProvider({ root: env.CLAUDE_CONFIG_DIR || join(home, '.claude') }), cursorProvider({ home }), codexProvider({ root: env.CODEX_HOME || join(home, '.codex') }), copilotProvider({ home })];
   return {
     list(repos = []) {
       const out: Record<string, RepoCommands> = {};
       const base = checkouts();
+      const seen = new Set(providers.filter((p) => p.found()).map((p) => p.platform.id));
       for (const repo of new Set(repos.filter((r) => /^[\w.-]+\/[\w.-]+$/.test(r)))) {
         const path = findClone(repo, { checkouts: base, home });
-        out[repo] = path ? { path, commands: provider.repo(path) } : { ...(base ? { clone: join(base, repo.split("/")[1]!) } : {}), commands: [] };
+        const commands = path ? providers.flatMap((p) => p.repo(path)) : [];
+        for (const c of commands) seen.add(c.platform);
+        out[repo] = path ? { path, commands } : { ...(base ? { clone: join(base, repo.split('/')[1]!) } : {}), commands: [] };
       }
-      return { platform: provider.platform, platforms: PLATFORMS, commands: provider.user(), repos: out };
+      const found = providers.filter((p) => seen.has(p.platform.id));
+      return { platforms: found.map((p) => p.platform), commands: found.flatMap((p) => p.user()), repos: out };
     },
   };
 }
