@@ -105,7 +105,7 @@ describe('policyFile', () => {
 describe('package rules', () => {
   it('source never imports Genesis directly', () => {
     for (const dir of ['src/host', 'src/renderer', 'electron']) {
-      for (const f of readdirSync(join(__dirname, '..', dir))) expect(readFileSync(join(__dirname, '..', dir, f), 'utf8'), f).not.toMatch(/@xerilium\/genesis-/);
+      for (const f of readdirSync(join(__dirname, '..', dir), { recursive: true }).map(String).filter((n) => /\.tsx?$/.test(n))) expect(readFileSync(join(__dirname, '..', dir, f), 'utf8'), f).not.toMatch(/@xerilium\/genesis-/);
     }
   });
   // @req FR:reactor/github-connection/auth.token

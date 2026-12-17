@@ -10,9 +10,10 @@ import type { Store } from './store';
 import type { Log } from './log';
 import type { CatalystApi } from './catalyst';
 import type { ManagerApi } from './manager';
+import type { DriverRoutes } from './driver/routes';
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi }
+export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes }
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -88,12 +89,15 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/edit.search.private
  * @req FR:reactor/app/host.catalyst
  * @req FR:reactor/app/host.manager
+ * @req FR:reactor/sweep-driver/registry.private
  */
 export async function handleApi(req: IncomingMessage, res: ServerResponse, store: Store, own: (host: string) => boolean, extras: Extras = {}): Promise<boolean> {
   const path = (req.url ?? '').split('?')[0] ?? '';
   if (!path.startsWith('/api/')) return false;
   if (!sameOrigin(req, own)) { json(res, 403, { message: 'Forbidden.' }); return true; }
   const method = req.method ?? 'GET';
+  // The driver routes sit behind the origin check above. @req FR:reactor/sweep-driver/registry.private
+  if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/runs')) && await extras.driver.handle(req, res, path)) return true;
 
   if (path === '/api/queue') {
     if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }

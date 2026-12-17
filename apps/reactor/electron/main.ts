@@ -22,6 +22,7 @@ import { createCatalyst } from '../src/host/catalyst';
 import { createManager } from '../src/host/manager';
 import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
+import { createHostDriver } from '../src/host/driver/host';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
 app.setName('Reactor');
@@ -123,7 +124,8 @@ async function open() {
   const actions = withLog(hostActions(__dirname), log);
   const store = hostStore(__dirname, process.env, actions, log);
   const policy = createPolicy({ appDir: __dirname, env: process.env, store });
-  const host = await startHost({ store, extras: { actions, log, policy, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), manager: createManager({ values: () => policy.get().values, save: (p) => policy.put(p), log: (e, f) => log.write(e, f) }), stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
+  const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log });
+  const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), manager: createManager({ values: () => policy.get().values, save: (p) => policy.put(p), log: (e, f) => log.write(e, f) }), stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
@@ -146,7 +148,8 @@ async function open() {
   pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
   await win.loadURL(origin);
   offerUpdates(win);
-  app.on('before-quit', () => void host.close());
+  sweep.start();
+  app.on('before-quit', () => { sweep.stop(); void host.close(); });
 }
 
 /**

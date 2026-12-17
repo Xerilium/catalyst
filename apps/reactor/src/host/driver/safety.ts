@@ -103,6 +103,7 @@ export interface MergeDeps {
  * @req FR:reactor/sweep-driver/merge.gates
  * @req FR:reactor/sweep-driver/merge.hold
  * @req FR:reactor/sweep-driver/merge.install
+ * @req FR:reactor/sweep-driver/merge.noshim
  * @req FR:reactor/sweep-driver/merge.audit
  */
 export async function mergeStep(o: { key: string; request?: string }, d: MergeDeps): Promise<{ merged: boolean; reason?: string }> {

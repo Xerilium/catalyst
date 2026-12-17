@@ -12,6 +12,7 @@ import { createManager } from '../src/host/manager';
 import { CATALYST_VERSION } from '../src/version';
 import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
+import { createHostDriver } from '../src/host/driver/host';
 
 const appDir = fileURLToPath(new URL('..', import.meta.url));
 // Files an earlier build kept in the old folder move to the Reactor folder once. @req FR:reactor/queue-feed/fresh.userdir.migrate
@@ -23,5 +24,7 @@ for (const [e, fields] of moved) log.write(e, fields);
 const actions = withLog(hostActions(appDir), log);
 const store = hostStore(appDir, process.env, actions, log);
 const policy = createPolicy({ appDir, env: process.env, store });
-const host = await startHost({ store, extras: { actions, log, policy, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), manager: createManager({ values: () => policy.get().values, save: (p) => policy.put(p), log: (e, f) => log.write(e, f) }), stateFile: stateFile() }, staticDir: fileURLToPath(new URL('../dist/renderer', import.meta.url)), port: Number(process.env.PORT ?? 5174) });
+const sweep = createHostDriver({ appDir, env: process.env, actions, store, log });
+const host = await startHost({ store, extras: { actions, log, policy, driver: sweep.routes, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), manager: createManager({ values: () => policy.get().values, save: (p) => policy.put(p), log: (e, f) => log.write(e, f) }), stateFile: stateFile() }, staticDir: fileURLToPath(new URL('../dist/renderer', import.meta.url)), port: Number(process.env.PORT ?? 5174) });
+sweep.start();
 console.log(`Reactor web shell: ${host.origin}`);

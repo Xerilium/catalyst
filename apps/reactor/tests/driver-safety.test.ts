@@ -23,6 +23,13 @@ describe('safety lists', () => {
     const a = DEFAULT_ALLOW.join('\n');
     for (const s of ['gh pr review', 'gh pr edit', 'gh label', 'gh api', 'gh pr merge']) expect(a).not.toContain(s);
   });
+  // @req FR:reactor/sweep-driver/merge.noshim
+  it('blocks no gh process: the deny list is tool patterns and the merge step passes the env on unchanged', async () => {
+    expect(DEFAULT_DENY.every((s) => /^(Bash\(|Edit|Write)/.test(s))).toBe(true);
+    const { go, calls } = merger(facts());
+    await go();
+    expect(calls[0]).toMatchObject({ cmd: 'npx', args: ['catalyst', 'pr', '7'], env: { PATH: '/bin' } });
+  });
   // @req FR:reactor/sweep-driver/merge.allow
   it('allows the catalyst pr step by default and reads the owner lists', () => {
     expect(DEFAULT_ALLOW).toContain('Bash(npx catalyst pr:*)');

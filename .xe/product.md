@@ -40,6 +40,9 @@ Phased implementation priorities guide feature development sequencing and trade-
 - **Quiet by default**: Use small muted text for anything that is not a decision. Badges and notifications count only what needs the owner.
 - **Least privilege browsing**: The pane reaches `github.com` only. Anything else is a deliberate, visible choice.
 - **Reversible marks**: Every mark can be cleared and undone before Run.
+- **One limit at a time**: Show the one capacity limit that matters now. Detail is one click away.
+- **Automation stays visible and stoppable**: Every automated run is listed, and the owner can pause or stop it at any time.
+- **Never color alone**: Pair every status color with a glyph or text.
 
 ## Personas
 

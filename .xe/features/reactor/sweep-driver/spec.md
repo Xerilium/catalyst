@@ -38,7 +38,7 @@ Project Maintainer needs one switch for "Run pending AI actions automatically" s
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
 - **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, mark a PR Ready, close a PR, or add a label
   - **FR:switch.never.prompt** (P1): Host MUST give every run a prompt that forbids those steps
-  - **FR:switch.never.tools** (P1): Host MUST pass every run a deny list for `gh pr merge`, `git push` to main, `gh pr ready`, `gh pr close`, and writes of the labels Autopilot, Ready, and `Needs: Review`
+  - **FR:switch.never.tools** (P1): Host MUST pass every run a deny list for the agent's own tool calls: `gh pr merge`, `git push` to main, `gh pr ready`, `gh pr close`, and writes of the labels Autopilot, Ready, and `Needs: Review`
   - **FR:switch.never.writer** (P1): Host MUST keep its own GitHub writer to approve and the labels of `FR:reactor/actions/label`
 - **FR:merge** (P1): Host MAY let a run end with `npx catalyst pr {number}` as the only way a PR merges
   - **FR:merge.autopilot** (P1): Host MUST allow that step only for a PR with the Autopilot label
@@ -47,6 +47,7 @@ Project Maintainer needs one switch for "Run pending AI actions automatically" s
   - **FR:merge.install** (P2): Host MUST set `NODE_AUTH_TOKEN` from `gh auth token` for that step when the install fails without it
   - **FR:merge.audit** (P2): Host MUST log each merge step with the request id
   - **FR:merge.allow** (P1): Host MUST read the allow and deny lists of a run from `queue.agent.allow` and `queue.agent.deny`, with `npx catalyst pr` in the default allow list
+  - **FR:merge.noshim** (P1): Host MUST NOT block `gh` inside `npx catalyst pr` or the reconcile playbook, because the deny list covers only the tool calls an agent types
 - **FR:switch.audit** (P2): Host MUST log each claim, start, stop, retry, and failure with the request id
   > - @req FR:reactor/queue-feed/fresh.log
 
