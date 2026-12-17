@@ -257,3 +257,12 @@ Applies to the app window, not the page code, but the page reads `host.platform`
 - **Icon picker**: The whole Emojibase set, nine categories, tabs and search, in a layer over the page so no card clips it. No Recent, no paste field.
 - **Settings while open**: Refresh and the rail are disabled; the search box stays, because it filters Settings.
 - **Evidence**: Owner feedback of 2026-12-15, content strategist and creative director consults.
+
+## About ribbons are moving WebGL veils, not SVG bands
+
+- **Decision**: One canvas draws the About ribbons with a small hand-written WebGL shader and no library. Each ribbon is a strip whose width vector turns in depth; the shader lights one edge, fades the fill, and adds fine strands. The dark card adds light (`screen`); the light card multiplies color.
+- **Date**: 2026-12-16
+- **Why**: The owner rejected the SVG bands as flat blocks of color. Gradient-filled paths cannot show a twist, an edge-on fold, or light that adds where ribbons cross.
+- **Cost**: Seven ribbons, two draws each, at most 30 frames a second and twice the pixel density. The loop stops off screen, in a hidden tab, and under reduced motion, which shows one still frame.
+- **No WebGL**: The canvas hides and the card stays clean.
+- **Rejected**: three.js (a heavy dependency for seven strips); canvas 2D (no shade across a strip without many gradient fills each frame); a raster crop of the mockup (does not scale, move, or follow the theme).

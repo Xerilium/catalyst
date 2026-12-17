@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react';
+import { startRibbons } from './ribbons';
+
 /**
  * The Reactor logo, `{⚛}`: geometric braces with a pointed mid-notch around an atom of a nucleus and three ellipses, with no orbit ring.
  * The brand gradient is fixed in literal stops and the mark never reads `currentColor`, so it is the same in light and dark.
@@ -22,38 +25,12 @@ export function ReactorMark({ className }: { className?: string }) {
   );
 }
 
-/** One ribbon: its two edges as cubic Bezier curves across the card, from `a` (top edge) and `b` (bottom edge) control heights. */
-const band = (a: [number, number, number, number], b: [number, number, number, number]) =>
-  `M-60 ${a[0]} C 420 ${a[1]}, 980 ${a[2]}, 1836 ${a[3]} L1836 ${b[3]} C 980 ${b[2]}, 420 ${b[1]}, -60 ${b[0]} Z`;
-
-/** The ribbons: a flowing band is a gradient from clear, to a token color, to clear. The colors are Genesis values. */
-const RIBBONS = [
-  { id: 'a', color: 'var(--gen-color-accent-60)', d: band([640, 420, 700, 330], [700, 500, 780, 420]) },
-  { id: 'b', color: 'var(--gen-color-brand-80)', d: band([560, 640, 360, 120], [650, 700, 470, 230]) },
-  { id: 'c', color: 'var(--gen-color-data-viz-10)', d: band([700, 600, 520, 560], [740, 680, 620, 640]) },
-  { id: 'd', color: 'var(--gen-color-data-viz-12)', d: band([120, 260, 150, 20], [180, 320, 250, 110]) },
-] as const;
-
 /**
- * The flowing ribbons behind the About card: generated SVG, no raster. Light multiplies them, dark screens them.
- * @req FR:reactor/board-page/settings.about.glow
+ * The flowing ribbons behind the About text: one canvas, which the ribbon module draws and moves.
+ * @req FR:reactor/board-page/settings.about.ribbons
  */
 export function Ribbons() {
-  return (
-    <svg className="rx-rib" viewBox="0 0 1776 732" preserveAspectRatio="none" aria-hidden focusable="false" data-ribbons>
-      <defs>
-        {RIBBONS.map((r) => (
-          <linearGradient key={r.id} id={`rx-rb-${r.id}`} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" style={{ stopColor: r.color }} stopOpacity="0" />
-            <stop offset=".5" style={{ stopColor: r.color }} stopOpacity=".5" />
-            <stop offset="1" style={{ stopColor: r.color }} stopOpacity="0" />
-          </linearGradient>
-        ))}
-        <filter id="rx-rb-blur" x="-5%" y="-20%" width="110%" height="140%"><feGaussianBlur stdDeviation="9" /></filter>
-      </defs>
-      <g filter="url(#rx-rb-blur)">
-        {RIBBONS.map((r) => <path key={r.id} d={r.d} fill={`url(#rx-rb-${r.id})`} />)}
-      </g>
-    </svg>
-  );
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => startRibbons(ref.current!), []);
+  return <canvas ref={ref} className="rx-rib" aria-hidden data-ribbons />;
 }

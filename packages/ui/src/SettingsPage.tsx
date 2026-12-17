@@ -176,7 +176,7 @@ function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => vo
  * The About block: a dark hero card with the lockup, an accent bar, the headline, the line, and the copyright, all on one left edge. It has no section label, no links, and names no file.
  * @req FR:reactor/board-page/settings.about
  * @req FR:reactor/board-page/settings.about.logo
- * @req FR:reactor/board-page/settings.about.glow
+ * @req FR:reactor/board-page/settings.about.ribbons
  * @req FR:reactor/board-page/settings.about.version
  * @req FR:reactor/board-page/settings.about.scale
  * @req FR:reactor/board-page/settings.about.align

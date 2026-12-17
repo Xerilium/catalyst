@@ -15,3 +15,6 @@ vi.stubGlobal('matchMedia', (query: string) => ({
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 
 afterEach(() => { cleanup(); media.dark = false; });
+
+/** jsdom has no canvas context; the About ribbons ask for one, and show nothing without it. */
+HTMLCanvasElement.prototype.getContext = (() => null) as never;

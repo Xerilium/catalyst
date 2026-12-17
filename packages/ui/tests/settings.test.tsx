@@ -636,9 +636,9 @@ describe('about', () => {
   /**
    * @req FR:reactor/board-page/settings.about
    * @req FR:reactor/board-page/settings.about.logo
-   * @req FR:reactor/board-page/settings.about.glow
+   * @req FR:reactor/board-page/settings.about.ribbons
    */
-  it('has no section label, and shows the SVG logo, with no orbit ring, beside CATALYST over Reactor, with glow layers', async () => {
+  it('has no section label, and shows the SVG logo, with no orbit ring, beside CATALYST over Reactor, with the ribbon canvas', async () => {
     await show(rig(START, { version: '1.4.0' }));
     expect(screen.queryByRole('heading', { name: 'About' })).toBeNull();
     const lockup = card().querySelector('.rx-lockup')!;
@@ -646,8 +646,7 @@ describe('about', () => {
     expect(lockup.querySelectorAll('svg ellipse')).toHaveLength(3);
     expect(lockup.querySelector('svg linearGradient')).not.toBeNull();
     expect([...lockup.querySelectorAll('.rx-asuite, .rx-aname')].map((e) => e.textContent)).toEqual(['Catalyst', 'Reactor']);
-    expect(card().querySelectorAll('svg[data-ribbons] path[fill^="url"]').length).toBeGreaterThanOrEqual(3);
-    expect(card().querySelector('svg[data-ribbons] linearGradient stop[stop-opacity=".5"]')).not.toBeNull();
+    expect(card().querySelectorAll('.rx-acard > canvas[data-ribbons]')).toHaveLength(1);
     expect(card().querySelector('img')).toBeNull();
     expect(lockup.querySelector('svg')!.outerHTML).not.toMatch(/currentColor/);
     expect(card()).not.toHaveTextContent('⚛');
