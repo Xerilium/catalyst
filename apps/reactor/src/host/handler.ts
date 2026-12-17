@@ -167,16 +167,29 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   }
   if (path === '/api/commands' && extras.commands) {
     if (method !== 'GET') json(res, 405, { message: 'Method not allowed.' });
-    else json(res, 200, { commands: extras.commands.list() });
+    else json(res, 200, extras.commands.list((new URL(req.url ?? '', 'http://x').searchParams.get('repos') ?? '').split(',').filter(Boolean)));
     return true;
   }
   if (path === '/api/catalyst/install' && extras.install) {
     try {
       if (method === 'GET') { json(res, 200, await extras.install.can()); return true; }
       if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-      const b = (await readBody(req) ?? {}) as { repo?: unknown; platform?: unknown; setup?: unknown };
+      const b = (await readBody(req) ?? {}) as { repo?: unknown; platform?: unknown; setup?: unknown; labels?: unknown };
       const platform = Array.isArray(b.platform) ? b.platform.filter((p): p is string => typeof p === 'string') : undefined;
-      json(res, 200, await extras.install.install({ repo: typeof b.repo === 'string' ? b.repo : '', ...(platform ? { platform } : {}), ...(typeof b.setup === 'string' ? { setup: b.setup } : {}) }));
+      json(res, 200, await extras.install.install({ repo: typeof b.repo === 'string' ? b.repo : '', ...(platform ? { platform } : {}), ...(typeof b.setup === 'string' ? { setup: b.setup } : {}), ...(typeof b.labels === 'boolean' ? { labels: b.labels } : {}) }));
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  // @req FR:reactor/app/host.upgrade
+  if (path === '/api/catalyst/upgrade' && extras.install) {
+    try {
+      if (method === 'GET') { json(res, 200, await extras.install.can()); return true; }
+      if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+      const b = (await readBody(req) ?? {}) as { repo?: unknown; version?: unknown };
+      json(res, 200, await extras.install.upgrade({ repo: typeof b.repo === 'string' ? b.repo : '', version: typeof b.version === 'string' ? b.version : '' }));
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });

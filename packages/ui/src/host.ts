@@ -19,6 +19,14 @@ export interface PolicyView { file: string; values: Record<string, string>; repo
 export interface AccountView { source: 'env' | 'gh' | null; picked: 'auto' | 'env' | 'gh'; order: ('env' | 'gh')[]; sources: { id: 'env' | 'gh'; label: string; has: boolean }[] }
 
 /** Each repo's Catalyst class and installed version, and a newer Reactor release when there is one. @req FR:reactor/app/host.catalyst */
+/** Where a command suggestion comes from. @req FR:reactor/app/host.commands */
+export type CommandSource = 'repo' | 'user' | 'plugin' | 'builtin';
+export interface CommandSuggestion { name: string; source: CommandSource; plugin?: string }
+export interface CommandPlatform { id: string; name: string; available: boolean; reason?: string }
+/** The commands of the agent platform, and of each repo's local clone (no path when none was found). */
+export interface CommandsView { platform: CommandPlatform; platforms: CommandPlatform[]; commands: CommandSuggestion[]; repos: Record<string, { path?: string; clone?: string; commands: CommandSuggestion[] }> }
+/** What an install or upgrade opened; `labels` is set when the owner asked for them. */
+export interface CatalystPr { number: number; url: string; labels?: { applied: boolean; failed: { label: string; reason: string }[]; note?: string } }
 export interface CatalystView { current: string; repos: Record<string, { catalyst: boolean; version?: string }>; reactor?: { latest: string; url: string } }
 
 /** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */
@@ -95,12 +103,14 @@ export interface QueueHost {
   manager?(): Promise<ManagerView>;
   /** Starts the Sweep Manager; the page asks the owner first. @req FR:reactor/app/host.manager.start */
   startManager?(): Promise<ManagerView>;
-  /** The commands and skills the owner has, as names with a leading slash. @req FR:reactor/app/host.commands */
-  commands?(): Promise<string[]>;
+  /** The commands and skills the owner has, with their source, and those of each named repo. @req FR:reactor/app/host.commands */
+  commands?(repos: string[]): Promise<CommandsView>;
   /** Installs Catalyst in a repo by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.install */
-  installCatalyst?(input: { repo: string; platform: string[]; setup?: 'auto' | 'manual' }): Promise<{ number: number; url: string }>;
-  /** Whether an install can run here, and why not. @req FR:reactor/app/host.install.can */
+  installCatalyst?(input: { repo: string; platform: string[]; setup?: 'auto' | 'manual'; labels?: boolean }): Promise<CatalystPr>;
+  /** Whether an install or upgrade can run here, and why not. @req FR:reactor/app/host.install.can */
   canInstallCatalyst?(): Promise<{ ok: boolean; reason?: string }>;
+  /** Upgrades Catalyst in a repo to a version by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.upgrade */
+  upgradeCatalyst?(input: { repo: string; version: string }): Promise<CatalystPr>;
   /** Opens the working folder of the manager in the file manager, and makes it first when it is missing. */
   revealManager?(): Promise<void>;
   /** Asks the shell for a folder with a native picker; null when the owner cancels. The shell has none in a browser. */

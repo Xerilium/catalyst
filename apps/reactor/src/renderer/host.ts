@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type CatalystView, type DriverView, type Preflight, type Run, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type CatalystPr, type CatalystView, type CommandsView, type DriverView, type Preflight, type Run, type ManagerView, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 
 /** What the page asks the host to do. */
@@ -95,12 +95,17 @@ export function httpHost(): ReactorHost {
       const res = await fetch('/api/manager/reveal', { method: 'POST' });
       if (!res.ok) await fail(res);
     },
-    async commands() { const res = await fetch('/api/commands'); if (!res.ok) await fail(res); return ((await res.json()) as { commands: string[] }).commands; },
+    async commands(repos) { const res = await fetch(`/api/commands?repos=${encodeURIComponent(repos.join(','))}`); if (!res.ok) await fail(res); return (await res.json()) as CommandsView; },
     async canInstallCatalyst() { const res = await fetch('/api/catalyst/install'); if (!res.ok) await fail(res); return (await res.json()) as { ok: boolean; reason?: string }; },
     async installCatalyst(input) {
       const res = await fetch('/api/catalyst/install', { method: 'POST', body: JSON.stringify(input) });
       if (!res.ok) await fail(res);
-      return (await res.json()) as { number: number; url: string };
+      return (await res.json()) as CatalystPr;
+    },
+    async upgradeCatalyst(input) {
+      const res = await fetch('/api/catalyst/upgrade', { method: 'POST', body: JSON.stringify(input) });
+      if (!res.ok) await fail(res);
+      return (await res.json()) as CatalystPr;
     },
     // A browser has no folder picker, so the page shows a path field only.
     get pickFolder() { const r = bridge(); return r?.pickFolder ? () => r.pickFolder!() : undefined; },
