@@ -1,0 +1,60 @@
+/**
+ * A scripted runner and sampler for visual checks (`REACTOR_MOCK_RUNNER=1`). They start no process and read no machine state.
+ */
+import { createDispatcher, type AgentDispatcher } from '../dispatch';
+import { reactorPath } from '../userdir';
+import type { Clock } from './driver';
+import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
+import type { Sampler, TreeStat } from './sampler';
+import type { Worktrees } from './worktree';
+
+/** A cheap seeded random, so a scripted session looks the same on each start. */
+function rng(seed: number): () => number {
+  let s = seed;
+  return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+}
+
+/** A runner whose runs last 25 to 60 seconds and end by themselves. */
+export function mockRunner({ after = (fn: () => void, ms: number) => { const t = setTimeout(fn, ms); t.unref?.(); }, random = rng(7) }: { after?: (fn: () => void, ms: number) => void; random?: () => number } = {}): Runner {
+  let pid = 90_000;
+  return {
+    name: 'cli',
+    ownFolder: true,
+    canLaunch: () => true,
+    async launch(_spec: LaunchSpec): Promise<RunHandle> {
+      let finish: (r: RunResult) => void = () => undefined;
+      const done = new Promise<RunResult>((ok) => { finish = ok; });
+      const fails = random() < 0.15;
+      after(() => finish(fails ? { ok: false, error: 'Scripted failure.', retryable: false } : { ok: true }), 25_000 + Math.floor(random() * 35_000));
+      return { pid: ++pid, done, cancel: () => finish({ ok: false, cancelled: true }) };
+    },
+  };
+}
+
+/** A sampler whose load rises and falls in waves, so the ring, the hold, and the resume show. */
+export function mockSampler({ now = () => Date.now() }: { now?: () => number } = {}): Sampler {
+  return {
+    async machine() {
+      const t = now() / 1000;
+      return { cpu: Math.round((50 + 38 * Math.sin(t / 45)) * 10) / 10, mem: Math.round((58 + 18 * Math.sin(t / 90 + 1)) * 10) / 10 };
+    },
+    async tree(pids) {
+      const t = now() / 1000;
+      return new Map<number, TreeStat>(pids.map((p) => [p, { cpu: Math.round((12 + 10 * Math.sin(t / 15 + p)) * 10) / 10 + 10, memMB: 300 + (p % 7) * 90, servers: p % 3 === 0 ? 1 : 0 }]));
+    },
+  };
+}
+
+/** A worktree provider that makes nothing. */
+export const mockWorktrees: Worktrees = { prepare: async () => ({ dir: '', cleanup: async () => undefined }) };
+
+/** A dispatcher on a file of its own, fed with demo requests, so the real queue stays as it is. */
+export function mockDispatcher({ file = reactorPath('mock', 'dispatches.json'), clock }: { file?: string; clock: Clock }): AgentDispatcher {
+  const d = createDispatcher({ file });
+  const kinds = ['sweep', 'review', 'assist', 'sweep'] as const;
+  let n = 0;
+  const feed = () => { n++; d.dispatch({ key: `demo/app#${100 + (n % 9)}`, kind: kinds[n % kinds.length]!, repoClass: 'other' }); };
+  for (let i = 0; i < 6; i++) feed();
+  clock.every(() => { if (d.list().filter((r) => r.status === 'queued').length < 2) feed(); }, 20_000);
+  return d;
+}

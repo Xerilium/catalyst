@@ -1,0 +1,81 @@
+import { mkdtempSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { createDriver } from '../src/host/driver/driver';
+import { createGovernor, parseLimits } from '../src/host/driver/governor';
+import { createRegistry } from '../src/host/driver/registry';
+import { createDriverRoutes } from '../src/host/driver/routes';
+import { createDispatcher } from '../src/host/dispatch';
+import { startHost, type RunningHost } from '../src/host/serve';
+import { createStore } from '../src/host/store';
+
+let host: RunningHost | undefined;
+afterEach(async () => { await host?.close(); host = undefined; });
+const empty: QueueList = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 };
+
+const start = async (values: Record<string, string> = { 'queue.agent.auto': 'true' }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'reactor-routes-'));
+  const registry = createRegistry({ file: join(dir, 'runs.json') });
+  const governor = createGovernor({ limits: () => parseLimits(values) });
+  const driver = createDriver({ executors: [], dispatcher: createDispatcher({ file: join(dir, 'd.json') }), comments: { list: () => [], consume: () => undefined }, registry, governor, sampler: { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() }, values: () => values, file: join(dir, 'driver.json') });
+  host = await startHost({ store: createStore({ read: async () => empty, ttlMs: 60_000, now: Date.now }), port: 0, extras: { driver: createDriverRoutes(driver) } });
+  return { host, driver, registry };
+};
+const url = (h: RunningHost, p: string) => `http://127.0.0.1:${h.port}${p}`;
+const raw = (h: RunningHost, headers: Record<string, string>, path: string, method = 'GET') => new Promise<number>((ok) => { request({ host: '127.0.0.1', port: h.port, path, method, headers }, (res) => { res.resume(); ok(res.statusCode ?? 0); }).end(); });
+
+describe('driver routes', () => {
+  // @req FR:reactor/sweep-driver/switch.@http.get
+  // @req FR:reactor/sweep-driver/$driver-view
+  it('answers the switch, the state, and the capacity', async () => {
+    const { host } = await start();
+    const v = await (await fetch(url(host, '/api/driver'))).json();
+    expect(v).toMatchObject({ enabled: true, state: 'running', capacity: { binding: expect.any(String), meters: expect.any(Array) } });
+    expect(v.capacity.meters.map((m: { kind: string }) => m.kind)).toEqual(['sessions', 'servers', 'cpu', 'mem']);
+  });
+  // @req FR:reactor/sweep-driver/switch.@http.pause
+  it('pauses and resumes', async () => {
+    const { host } = await start();
+    expect((await (await fetch(url(host, '/api/driver/pause'), { method: 'POST' })).json()).state).toBe('paused');
+    expect((await (await fetch(url(host, '/api/driver'))).json()).state).toBe('paused');
+    expect((await (await fetch(url(host, '/api/driver/resume'), { method: 'POST' })).json()).state).toBe('running');
+    expect((await fetch(url(host, '/api/driver/pause'))).status).toBe(405);
+  });
+  // @req FR:reactor/sweep-driver/registry.@http.list
+  // @req FR:reactor/sweep-driver/registry.private.body
+  it('lists the runs with no prompt or token field', async () => {
+    const { host, registry } = await start();
+    registry.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli', request: 'q1' });
+    const list = await (await fetch(url(host, '/api/runs'))).json();
+    expect(list).toHaveLength(1);
+    expect(Object.keys(list[0]).sort()).toEqual(['attempt', 'backend', 'id', 'key', 'kind', 'request', 'servers', 'startedAt', 'status']);
+    expect(JSON.stringify(list)).not.toMatch(/prompt|token/i);
+  });
+  // @req FR:reactor/sweep-driver/registry.@http.stop
+  it('stops one run, and answers 404 for an unknown one', async () => {
+    const { host } = await start();
+    expect((await fetch(url(host, '/api/runs/nope/cancel'), { method: 'POST' })).status).toBe(404);
+    expect((await fetch(url(host, '/api/runs/nope/cancel'))).status).toBe(405);
+  });
+  // @req FR:reactor/sweep-driver/registry.@http.events
+  it('streams a change signal when a run changes', async () => {
+    const { host, registry } = await start();
+    const ac = new AbortController();
+    const res = await fetch(url(host, '/api/runs/events'), { signal: ac.signal });
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const reader = res.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(': ready');
+    registry.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli' });
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain('event: change');
+    ac.abort();
+  });
+  // @req FR:reactor/sweep-driver/registry.private
+  it('refuses a request from another origin', async () => {
+    const { host } = await start();
+    for (const p of ['/api/driver', '/api/runs', '/api/runs/events']) expect(await raw(host, { host: 'evil.test' }, p)).toBe(403);
+    expect(await raw(host, { host: `127.0.0.1:${host.port}`, origin: 'http://evil.test' }, '/api/driver/pause', 'POST')).toBe(403);
+  });
+});

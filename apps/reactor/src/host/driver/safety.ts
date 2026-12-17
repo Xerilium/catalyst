@@ -89,7 +89,7 @@ export type Proc = (cmd: string, args: string[], env: NodeJS.ProcessEnv) => Prom
 export interface MergeDeps {
   facts(key: string): Promise<PrFacts>;
   /** The logins whose comment can hold a merge: the owner and the chief of staff. */
-  holders(): string[];
+  holders(): string[] | Promise<string[]>;
   autopilotLabel: string;
   run: Proc;
   log(event: string, fields: Record<string, unknown>): void;
@@ -112,7 +112,7 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
   if (!f.labels.some((l) => l.toLowerCase() === d.autopilotLabel.toLowerCase())) return refuse(`The PR does not have the ${d.autopilotLabel} label.`);
   if (f.draft) return refuse('The PR is a draft.');
   if (f.gates !== 'green') return refuse(f.gates === 'none' ? 'The PR has no checks.' : `The checks are ${f.gates}.`);
-  const hold = holdOf(f, d.holders());
+  const hold = holdOf(f, await d.holders());
   if (hold) return refuse(`Hold: ${hold}`);
   const n = o.key.slice(o.key.indexOf('#') + 1);
   d.log('merge.start', base);

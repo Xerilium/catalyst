@@ -37,7 +37,8 @@ export function parsePs(text: string): ProcRow[] {
   return out;
 }
 
-/** @req FR:reactor/sweep-driver/governor.tree.windows */
+/** @req FR:reactor/sweep-driver/governor.tree.windows
+ * @req FR:reactor/sweep-driver/governor.tree.windows.mem */
 export function parseWin(text: string): ProcRow[] {
   try {
     const x: unknown = JSON.parse(text);

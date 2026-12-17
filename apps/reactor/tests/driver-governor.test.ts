@@ -31,6 +31,12 @@ describe('governor admit', () => {
     expect(g.admit({ sessions: 3, servers: 0 })).toEqual({ ok: false, reason: 'Sessions at the limit of 3.' });
     expect(g.admit({ sessions: 4, servers: 0 }).ok).toBe(false);
   });
+  // @req FR:reactor/sweep-driver/governor.external.limit
+  it('counts only the sessions it is given, so other Claude Code sessions never count against the limit', () => {
+    const g = gov();
+    expect(g.admit({ sessions: 0, servers: 0 }).ok).toBe(true);
+    expect(g.capacity({ sessions: 0, servers: 0 }).meters[0]).toEqual({ kind: 'sessions', used: 0, limit: 3 });
+  });
   // @req FR:reactor/sweep-driver/governor.servers
   it('refuses at the server limit', () => {
     const g = gov();
@@ -87,6 +93,7 @@ describe('governor hold', () => {
 
 describe('capacity', () => {
   // @req FR:reactor/sweep-driver/governor.output
+  // @req FR:reactor/sweep-driver/$capacity
   it('lists each metric and the binding one', () => {
     const g = gov();
     feed(g, 40, 50);
@@ -99,6 +106,7 @@ describe('capacity', () => {
     expect(g.capacity({ sessions: 1, servers: 0 }).binding).toBe('cpu');
   });
   // @req FR:reactor/sweep-driver/governor.output
+  // @req FR:reactor/sweep-driver/$capacity
   it('handles a zero limit without a divide error', () => {
     const g = gov({ 'queue.agent.maxServers': '0' });
     expect(g.capacity({ sessions: 0, servers: 0 }).binding).toBe('servers');

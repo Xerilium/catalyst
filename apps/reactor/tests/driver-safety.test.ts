@@ -18,6 +18,11 @@ describe('safety lists', () => {
     const d = DEFAULT_DENY.join('\n');
     for (const s of ['gh pr merge', 'git push origin main', 'gh pr ready', 'gh pr close', 'gh pr edit', 'gh label']) expect(d).toContain(s);
   });
+  // @req FR:reactor/sweep-driver/switch.never.writer
+  it('leaves approve and label writes to the host writer: no default allow entry can do either', () => {
+    const a = DEFAULT_ALLOW.join('\n');
+    for (const s of ['gh pr review', 'gh pr edit', 'gh label', 'gh api', 'gh pr merge']) expect(a).not.toContain(s);
+  });
   // @req FR:reactor/sweep-driver/merge.allow
   it('allows the catalyst pr step by default and reads the owner lists', () => {
     expect(DEFAULT_ALLOW).toContain('Bash(npx catalyst pr:*)');

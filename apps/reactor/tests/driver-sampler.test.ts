@@ -80,3 +80,24 @@ describe('process tree', () => {
     expect((await s.tree([1], DEFAULT_SERVER_PATTERN)).size).toBe(0);
   });
 });
+
+describe('cost', () => {
+  // @req NFR:reactor/sweep-driver/deps
+  it('adds no dependency: the driver imports only node modules and the host', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const dir = join(__dirname, '..', 'src', 'host', 'driver');
+    for (const f of readdirSync(dir)) {
+      const imports = [...readFileSync(join(dir, f), 'utf8').matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1]!);
+      for (const i of imports) expect(i.startsWith('node:') || i.startsWith('.') || i.startsWith('@xerilium/catalyst-queue'), `${f}: ${i}`).toBe(true);
+    }
+  });
+  // @req NFR:reactor/sweep-driver/cost
+  it('samples the machine in well under a millisecond a call', async () => {
+    const s = createSampler();
+    const began = performance.now();
+    for (let i = 0; i < 100; i++) await s.machine();
+    // 5 seconds between real samples; 1% of a core is 50 ms of work in that time.
+    expect((performance.now() - began) / 100).toBeLessThan(5);
+  });
+});

@@ -13,6 +13,7 @@ const make = (max?: number) => {
 
 describe('registry', () => {
   // @req FR:reactor/sweep-driver/registry.record
+  // @req FR:reactor/sweep-driver/$run
   // @req FR:reactor/sweep-driver/arc.backend
   it('records a run with its PR, kind, backend, pid, start, status, and figures', () => {
     const r = make().make();

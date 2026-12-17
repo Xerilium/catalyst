@@ -64,6 +64,8 @@ const round = (n: number) => Math.round(n * 10) / 10;
  * @req FR:reactor/sweep-driver/governor.hold.smooth
  * @req FR:reactor/sweep-driver/governor.nokill
  * @req FR:reactor/sweep-driver/governor.output
+ * @req FR:reactor/sweep-driver/governor.external
+ * @req FR:reactor/sweep-driver/governor.external.limit
  */
 export function createGovernor({ limits, now = () => new Date() }: { limits: () => Limits; now?: () => Date }): Governor {
   const recent: LoadSample[] = [];

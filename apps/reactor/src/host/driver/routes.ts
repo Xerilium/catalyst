@@ -1,0 +1,69 @@
+/**
+ * The driver routes. The host handler checks the origin before it calls them, and no answer carries a token or a prompt.
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Driver } from './driver';
+import type { Run } from './types';
+
+export interface DriverRoutes {
+  /** Answers true when the path is one of its own. */
+  handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean>;
+}
+
+const json = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowed.' });
+
+/** Only the fields of `Run`: nothing else of a run reaches a page. @req FR:reactor/sweep-driver/registry.private.body */
+export const publicRun = (r: Run): Run => ({
+  id: r.id, key: r.key, kind: r.kind, backend: r.backend, startedAt: r.startedAt, status: r.status, servers: r.servers, attempt: r.attempt,
+  ...(r.pid !== undefined ? { pid: r.pid } : {}), ...(r.cpu !== undefined ? { cpu: r.cpu } : {}), ...(r.memMB !== undefined ? { memMB: r.memMB } : {}),
+  ...(r.request ? { request: r.request } : {}), ...(r.endedAt ? { endedAt: r.endedAt } : {}),
+});
+
+/**
+ * @req FR:reactor/sweep-driver/switch.@http
+ * @req FR:reactor/sweep-driver/switch.@http.get
+ * @req FR:reactor/sweep-driver/switch.@http.pause
+ * @req FR:reactor/sweep-driver/registry.@http
+ * @req FR:reactor/sweep-driver/registry.@http.list
+ * @req FR:reactor/sweep-driver/registry.@http.stop
+ * @req FR:reactor/sweep-driver/registry.@http.events
+ * @req FR:reactor/sweep-driver/registry.private
+ * @req FR:reactor/sweep-driver/registry.private.body
+ */
+export function createDriverRoutes(driver: Driver): DriverRoutes {
+  return {
+    async handle(req, res, path) {
+      const method = req.method ?? 'GET';
+      if (path === '/api/driver') { if (method !== 'GET') no(res); else json(res, 200, driver.view()); return true; }
+      if (path === '/api/driver/pause' || path === '/api/driver/resume') {
+        if (method !== 'POST') { no(res); return true; }
+        if (path.endsWith('/pause')) driver.pause(); else driver.resume();
+        json(res, 200, driver.view());
+        return true;
+      }
+      if (path === '/api/runs') { if (method !== 'GET') no(res); else json(res, 200, driver.runs().map(publicRun)); return true; }
+      if (path === '/api/runs/events') {
+        if (method !== 'GET') { no(res); return true; }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+        res.write(': ready\n\n');
+        const off = driver.subscribe(() => res.write('event: change\ndata: {}\n\n'));
+        req.on('close', off);
+        return true;
+      }
+      const cancel = /^\/api\/runs\/([^/]+)\/cancel$/.exec(path);
+      if (cancel) {
+        if (method !== 'POST') { no(res); return true; }
+        let id = '';
+        try { id = decodeURIComponent(cancel[1]!); } catch { json(res, 404, { message: 'Not found.' }); return true; }
+        const run = driver.cancel(id);
+        if (run) json(res, 200, publicRun(run)); else json(res, 404, { message: 'That run does not exist.' });
+        return true;
+      }
+      return false;
+    },
+  };
+}
