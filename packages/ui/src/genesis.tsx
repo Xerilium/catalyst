@@ -30,7 +30,8 @@ const JOIN = '\u2060';
 export function InfoLabel({ info, children, className, more, label = 'Information' }: { info: string; children?: ReactNode; className?: string; /** A link in the balloon, which makes it a popover the owner can reach. */ more?: InfoMore; /** The name of the icon and of its balloon. */ label?: string }) {
   return (
     <span className={className ? `rx-infol ${className}` : 'rx-infol'}>
-      {children}{children != null && children !== '' ? JOIN : null}
+      {/* The words keep their own element, so the joiner does not change their text. */}
+      {children != null && children !== '' ? <><span className="rx-infoc">{children}</span>{JOIN}</> : null}
       {more ? <InfoBalloon text={info} more={more} label={label} />
         : <Tooltip content={{ children: info, className: 'rx-infotip' }} relationship="description" withArrow positioning="above">
             <button type="button" className="rx-infob" aria-label={label} onClick={(e) => e.currentTarget.focus()}><Info16Regular aria-hidden /></button>

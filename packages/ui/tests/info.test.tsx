@@ -21,7 +21,7 @@ describe('info icon', () => {
   /** @req FR:reactor/board-page/look.controls.info.inline */
   it('sits on the line of the last word of its label', () => {
     inCard(<InfoLabel info="What it does.">Auto-run limits</InfoLabel>);
-    const label = screen.getByText(/Auto-run limits/);
+    const label = screen.getByText('Auto-run limits').closest('.rx-infol') as HTMLElement;
     // A word joiner keeps the icon on the line of the last word; the label flows as text.
     expect(label.textContent).toBe('Auto-run limits⁠');
     expect(within(label).getByRole('button', { name: 'Information' })).toBeInTheDocument();
