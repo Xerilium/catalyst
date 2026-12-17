@@ -51,9 +51,9 @@ function ProcSection({ kind, usage, meter }: { kind: 'sessions' | 'servers'; usa
     <section aria-labelledby={id}>
       <div className="rx-lab">
         <h3 id={id}>{S[kind === 'sessions' ? 'procSessions' : 'procServers']}</h3>
-        <span className="rx-labact rx-m">{count && <span>{count}</span>}{meter && <span>{t('procLimit', { used: meter.used, limit: meter.limit })}</span>}</span>
+        <span className="rx-labact rx-labsep rx-m">{count && <span>{count}</span>}{meter && <span>{t('procLimit', { used: meter.used, limit: meter.limit })}</span>}</span>
       </div>
-      <div className="rx-card rx-tbl">
+      <div className="rx-card rx-tbl rx-mtbl">
         <table>
           <thead><tr>{[S.procColApp, S.procColCommand, S.procColMem, S.procColCpu, S.procColBy].map((h, i) => <th key={h} scope="col" className={i === 2 || i === 3 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
           <tbody>
@@ -86,7 +86,7 @@ function QueuedSection({ items, now, onCancel }: { items: Queued[]; now: number;
   return (
     <section aria-labelledby="rx-queued">
       <div className="rx-lab"><h3 id="rx-queued">{S.queuedTitle}</h3></div>
-      <div className="rx-card rx-tbl">
+      <div className="rx-card rx-tbl rx-mtbl">
         <table>
           <thead><tr>{[S.queuedColItem, S.queuedColKind, S.queuedColAge, S.queuedColCancel].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
           <tbody>
@@ -172,7 +172,7 @@ export function MonitoringView({ driver, onDone, onSettings }: { driver: Driver;
             <Button size="small" appearance="subtle" icon={<Broom16Regular />} disabled={failed === 0} onClick={() => void clear()}>{S.monClearFailed}</Button>
           </span>
         </div>
-        <div className="rx-card rx-tbl">
+        <div className="rx-card rx-tbl rx-mtbl">
           <table aria-label={S.monActive}>
             <thead>
               <tr>{[S.monColItem, S.monColKind, S.monColId, S.monColAge, S.monColCpu, S.monColMem, S.monColStatus, S.monColStop].map((h) => <th key={h} scope="col">{h}</th>)}</tr>
