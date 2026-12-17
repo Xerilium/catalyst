@@ -8,7 +8,7 @@
 export type Severity = 'error' | 'warning' | 'disable';
 
 /** Kind of document a rule inspects. */
-export type DocumentKind = 'spec' | 'rollout' | 'pull-request';
+export type DocumentKind = 'spec' | 'rollout' | 'pull-request' | 'code';
 
 /** A document a rule inspects. */
 export interface Document {

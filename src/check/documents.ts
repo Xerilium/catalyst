@@ -7,6 +7,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Document } from './types';
+import { CODE_EXTENSIONS } from './rules/code';
 import { MAX_OUTPUT_BYTES } from '../core/limits';
 
 /** Match a feature ID against an exact ID or a `*` / `?` glob. */
@@ -93,6 +94,31 @@ export function loadTrackedRollouts(root: string): Document[] {
   return listed
     .split(/\r?\n/)
     .filter((p) => p && !p.endsWith('/rollout-blueprint.md') && fs.existsSync(path.join(root, p)))
+    .sort((a, b) => a.localeCompare(b))
+    .map((p) => ({ path: p, content: fs.readFileSync(path.join(root, p), 'utf-8') }));
+}
+
+const SKIPPED_CODE = /(^|\/)(node_modules|fixtures|dist|coverage)\/|\.d\.[cm]?ts$/;
+
+/**
+ * Git-tracked source and test files in a language the code rules read, sorted by path. Declaration, fixture, and dependency files are skipped.
+ * @req FR:cli-check/code.input
+ */
+export function loadTrackedCode(root: string): Document[] {
+  let listed: string;
+  try {
+    listed = execFileSync('git', ['ls-files', '--', ...CODE_EXTENSIONS.map((e) => `*.${e}`)], {
+      cwd: root,
+      encoding: 'utf-8',
+      maxBuffer: MAX_OUTPUT_BYTES,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return [];
+  }
+  return listed
+    .split(/\r?\n/)
+    .filter((p) => p && !SKIPPED_CODE.test(p) && fs.existsSync(path.join(root, p)))
     .sort((a, b) => a.localeCompare(b))
     .map((p) => ({ path: p, content: fs.readFileSync(path.join(root, p), 'utf-8') }));
 }

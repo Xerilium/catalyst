@@ -6,7 +6,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { loadSpecs, loadTrackedRollouts } from '../../../src/check/documents';
+import { loadSpecs, loadTrackedCode, loadTrackedRollouts } from '../../../src/check/documents';
 
 describe('loadSpecs', () => {
   let root: string;
@@ -99,5 +99,70 @@ describe('loadTrackedRollouts', () => {
       '.xe/rollouts/rollout-signoff.md',
       '.xe/rollouts/rollout-tracked.md',
     ]);
+  });
+});
+
+describe('loadTrackedCode', () => {
+  let root: string;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
+  const write = (rel: string, body = '// @req FR:a/b\n') => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  };
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-code-'));
+    git('init', '-q');
+    write('src/b.ts');
+    write('src/a.ts');
+    write('tests/a.test.ts');
+    write('scripts/run.sh', '# x\n');
+    write('src/types.d.ts');
+    write('tests/fixtures/f.ts');
+    write('node_modules/x/i.js');
+    write('README.md', '# readme\n');
+    write('untracked.ts');
+    git('add', 'src', 'tests', 'scripts', 'node_modules', 'README.md');
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  // @req FR:cli-check/code.input
+  it('loads git-tracked source and test files, sorted, skipping declaration, fixture, and dependency files', () => {
+    expect(loadTrackedCode(root).map((d) => d.path)).toEqual([
+      'scripts/run.sh',
+      'src/a.ts',
+      'src/b.ts',
+      'tests/a.test.ts',
+    ]);
+  });
+
+  // @req FR:cli-check/code.input
+  it('returns nothing outside a git repo', () => {
+    const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'check-nogit-'));
+    try {
+      expect(loadTrackedCode(plain)).toEqual([]);
+    } finally {
+      fs.rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
+  // @req FR:cli-check/code.output
+  it('reports file-top links through runChecks and ignores links lower in a file', async () => {
+    const { runChecks } = await import('../../../src/check/runner');
+    write('src/c.ts', 'import x from "x";\n\n// @req FR:a/b\nexport const c = 1;\n');
+    git('add', 'src/c.ts');
+    const result = await runChecks({ root, patterns: ['code.*'] });
+    expect(result.findings.map((f) => [f.file, f.rule, f.line, f.severity])).toEqual([
+      ['src/a.ts', 'code.req-file-top', 1, 'warning'],
+      ['src/b.ts', 'code.req-file-top', 1, 'warning'],
+      ['tests/a.test.ts', 'code.req-file-top', 1, 'warning'],
+    ]);
+  });
+
+  // @req FR:cli-check/code.filter
+  it('leaves code files out of scope under a feature filter', async () => {
+    const { runChecks } = await import('../../../src/check/runner');
+    write('.xe/features/a/spec.md', '# a');
+    const result = await runChecks({ root, feature: 'a', patterns: ['code.*'] });
+    expect(result.findings).toEqual([]);
   });
 });
