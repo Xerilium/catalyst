@@ -24,21 +24,21 @@ Tool author needs a documented, versioned comment format so that a program in an
 - **FR:format.@doc** (P2): Interface: `docs/pr-state.md`
 - **FR:format.@markdown** (P1): Interface: a PR conversation comment whose body starts with `<!-- catalyst:pr-state v={version} -->`
 - **FR:format.schema** (P1): State (@req FR:$pr-state)
-- **FR:format.view** (P2): Writer MUST put a human-readable view of each section below the marker
-  - **FR:format.view.prefix** (P2): Writer MUST start the view with `⚛️ [Catalyst] PR state`
-  - **FR:format.view.order** (P3): Writer MUST show the sections in this order: decisions, open threads, last report, follow-ups, session
-- **FR:format.data** (P1): Writer MUST store the state as JSON in a hidden `<!-- catalyst:pr-state:data {json} -->` block at the end of the body
-  - **FR:format.data.truth** (P1): Reader MUST take the state from the data block only, never from the view
-  - **FR:format.data.escape** (P1): Writer MUST escape `<` and `>` in the JSON as `<` and `>`
-- **FR:format.version** (P1): Reader MUST reject a state whose marker version is newer than the versions it supports
-- **FR:format.unknown** (P2): Writer MUST keep each unknown top-level field and section unchanged
-  - **FR:format.unknown.read** (P2): Reader MUST ignore unknown fields and sections
+- **FR:format.view** (P2): Set action MUST put a human-readable view of each section below the marker
+  - **FR:format.view.prefix** (P2): Set action MUST start the view with `⚛️ [Catalyst] PR state`
+  - **FR:format.view.order** (P3): Set action MUST show the sections in this order: decisions, open threads, last report, follow-ups, session
+- **FR:format.data** (P1): Set action MUST store the state as JSON in a hidden `<!-- catalyst:pr-state:data {json} -->` block at the end of the body
+  - **FR:format.data.truth** (P1): Get and set actions MUST take the state from the data block only, never from the view
+  - **FR:format.data.escape** (P1): Set action MUST escape `<` and `>` in the JSON as `<` and `>`
+- **FR:format.version** (P1): Get and set actions MUST reject a state whose marker version is newer than the versions they support
+- **FR:format.unknown** (P2): Set action MUST keep each unknown top-level field and section unchanged
+  - **FR:format.unknown.read** (P2): Get action MUST ignore unknown fields and sections
 
 ### FR:get: Read PR state
 
 Agent needs to read a PR's state so that it can continue the work where the last session stopped.
 
-- **FR:get.@cli** (P2): Interface: `catalyst pr-state <pr-number> [--repository <owner/repo>]`
+- **FR:get.@playbook** (P2): Interface: `src/resources/cli-commands/pr-state.yaml`, which reads when it gets no patch
   > - @req FR:cli-engine/cli.dynamic
 - **FR:get.@action** (P2): Interface: `github-pr-state-get`
 - **FR:get.input** (P2):
@@ -58,7 +58,7 @@ Agent needs to read a PR's state so that it can continue the work where the last
 
 Agent needs to record what it decided, found, and left open on a PR so that the next session, person, or program can act on it.
 
-- **FR:set.@cli** (P2): Interface: `catalyst pr-state <pr-number> --patch <json> [--repository <owner/repo>]`, and `catalyst pr-state <pr-number> --close`
+- **FR:set.@playbook** (P2): Interface: `src/resources/cli-commands/pr-state.yaml`, which writes when it gets a patch or Close
   > - @req FR:cli-engine/cli.dynamic
 - **FR:set.@action** (P2): Interface: `github-pr-state-set`
 - **FR:set.input** (P2):
@@ -95,7 +95,7 @@ Agent needs to record what it decided, found, and left open on a PR so that the 
 
 ### Non-functional Requirements
 
-- **NFR:size** (P1): Writer MUST keep the comment under GitHub's 65,536-character comment limit
+- **NFR:size** (P1): Set action MUST keep the comment under GitHub's 65,536-character comment limit
 - **NFR:secrets** (P1): Action MUST NOT log the patch or the state body
   > - @req NFR:playbook-actions-git/security.no-token-logging
 
@@ -114,7 +114,7 @@ Agent needs to record what it decided, found, and left open on a PR so that the 
   - `session` (Session?) — The last session that wrote the state
   - Validation: unknown fields are allowed and kept
 - **FR:$state-item** (P1): **`StateItem`** — One entry in a list section.
-  - `id` (string) — Stable key the writer picks, unique in its section; Validation: 1-100 characters
+  - `id` (string) — Stable key the caller picks, unique in its section; Validation: 1-100 characters
   - `text` (string) — Human-readable entry
   - `status` (string?) — Allowed: open, resolved, done. Default: open
   - `url` (string?) — Link to the thread, issue, or commit
@@ -127,7 +127,7 @@ Agent needs to record what it decided, found, and left open on a PR so that the 
   - `kind` (string) — Allowed: local, cloud
   - `url` (string?) — Link to the session, when it has one
   - `at` (string) — ISO 8601 time
-- **FR:$state-patch** (P1): **`StatePatch`** — The changes a writer applies.
+- **FR:$state-patch** (P1): **`StatePatch`** — The changes a caller applies.
   - `decisions`, `threads`, `followUps` (StateItem[]?) — Items to add or replace
   - `report` (Report?) — Replaces the last report
   - `session` (Session?) — Replaces the session
