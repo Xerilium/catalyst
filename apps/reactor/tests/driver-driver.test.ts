@@ -80,13 +80,13 @@ describe('switch', () => {
     expect(isOn({ 'queue.agent.auto': 'true' })).toBe(true);
     expect(isOn({ 'queue.agent.auto': 'on' })).toBe(true);
   });
-  // @req FR:reactor/sweep-driver/switch.off
-  it('only records requests while off', async () => {
+  // @req FR:reactor/sweep-driver/run.now
+  it('runs a request the owner asks for while Auto-run is off', async () => {
     const r = rig({ values: { 'queue.agent.auto': 'false' } });
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
-    expect(r.fx.started).toHaveLength(0);
-    expect(r.dispatcher.list()[0]!.status).toBe('queued');
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.dispatcher.list()[0]!.status).toBe('claimed');
     expect(r.driver.view().state).toBe('off');
     expect(r.driver.view().enabled).toBe(false);
   });
@@ -94,7 +94,8 @@ describe('switch', () => {
   // @req FR:reactor/sweep-driver/switch.state.pause
   // @req FR:reactor/sweep-driver/switch.state.keep
   // @req FR:reactor/sweep-driver/switch.state.persist
-  it('pauses new runs, keeps the one going, and keeps the flag across restarts', async () => {
+  // @req FR:reactor/sweep-driver/run.now
+  it('keeps running the owner requests while paused, keeps the one going, and keeps the flag across restarts', async () => {
     const r = rig();
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
@@ -104,8 +105,9 @@ describe('switch', () => {
     expect(r.driver.view().state).toBe('paused');
     queue(r, 'o/r#2', 'sweep');
     await r.driver.tick();
-    expect(r.fx.started).toHaveLength(1);
-    expect(r.registry.active()).toHaveLength(1);
+    // Pause holds only the background sweeps; a request the owner asked for still runs.
+    expect(r.fx.started).toHaveLength(2);
+    expect(r.registry.active()).toHaveLength(2);
     expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
     expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toEqual({ paused: true, by: 'owner', tries: {} });
     // A new driver on the same file starts paused.
@@ -830,20 +832,20 @@ describe('AI actions offered only when they run', () => {
   it('answers aiActions for each state', async () => {
     // Running.
     expect(withCheck(rig(), () => pass).view().aiActions).toEqual({ ready: true });
-    // Not set up, with and without a failed check.
-    expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => undefined).view().aiActions).toEqual({ ready: false, reason: 'Auto-run is not set up', fix: 'setup' });
+    // Not set up: a click still runs now.
+    expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => undefined).view().aiActions).toEqual({ ready: true });
     expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('auth')).view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
     expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('claude')).view().aiActions).toEqual({ ready: false, reason: 'Install Claude Code', fix: 'setup' });
     // Held by a failed check.
     expect(withCheck(rig(), () => fail('limits')).view()).toMatchObject({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Fix the Auto-run limits', fix: 'setup' } });
-    // Paused by the owner: Resume runs them.
+    // Paused by the owner: a click still runs.
     const owner = withCheck(rig(), () => pass);
     owner.pause();
     expect(owner.view().aiActions).toEqual({ ready: true });
     // Paused by the owner while a check fails: Resume would be refused.
     const ownerFail = withCheck(rig(), () => fail('auth'));
     ownerFail.pause();
-    expect(ownerFail.view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'monitoring' });
+    expect(ownerFail.view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
     // Paused by the driver.
     const r = rig({ values: { 'queue.agent.stopAfter': '1' } });
     const tripped = withCheck(r, () => pass);
@@ -851,7 +853,8 @@ describe('AI actions offered only when they run', () => {
     await tripped.tick();
     r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
     await flush();
-    expect(tripped.view()).toMatchObject({ state: 'paused', pausedBy: 'driver', aiActions: { ready: false, reason: 'Auto-run paused after failed runs', fix: 'monitoring' } });
+    // The breaker pauses only the background sweeps, so a click still runs.
+    expect(tripped.view()).toMatchObject({ state: 'paused', pausedBy: 'driver', aiActions: { ready: true } });
     // Held by load or another Reactor: runs start by themselves.
     const load = rig();
     for (let i = 0; i < 3; i++) load.governor.push({ cpu: 95, mem: 10 });

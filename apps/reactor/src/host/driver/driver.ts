@@ -145,20 +145,17 @@ const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude
 const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter((c) => !c.ok && !c.optional && c.id in FIX) : []);
 
 /**
- * Whether the board may offer AI actions: only when Auto-run runs them now, or on Resume, and a test or a real run proved they work.
+ * Whether the board may offer AI actions: when every required check passes and a test or a real run proved they work, whatever Auto-run says.
  * @req FR:reactor/sweep-driver/ai.view
  * @req FR:reactor/sweep-driver/ai.view.ready
  * @req FR:reactor/sweep-driver/ai.view.reason
  * @req FR:reactor/sweep-driver/verify.proof
  */
-export function aiActionsOf(v: Pick<DriverView, 'enabled' | 'state' | 'pausedBy' | 'hold'>, check?: Preflight, proof: Proof = { ok: true }): AiActions {
+export function aiActionsOf(check?: Preflight, proof: Proof = { ok: true }): AiActions {
   const failed = failedChecks(check)[0];
   const fix = failed ? FIX[failed.id] : undefined;
-  if (!v.enabled || v.state === 'off') return { ready: false, reason: fix ?? 'Auto-run is not set up', fix: 'setup' };
-  if (v.state === 'paused') {
-    if (v.pausedBy === 'driver') return { ready: false, reason: fix ?? 'Auto-run paused after failed runs', fix: 'monitoring' };
-    if (fix) return { ready: false, reason: fix, fix: 'monitoring' };
-  } else if (fix) return { ready: false, reason: fix, fix: 'setup' };
+  // The Auto-run state does not matter: a click runs now. @req FR:reactor/sweep-driver/ai.view.ready
+  if (fix) return { ready: false, reason: fix, fix: 'setup' };
   // Queued is not enough: only a proof that runs end well offers the actions. @req FR:reactor/sweep-driver/verify.proof
   return proof.ok ? { ready: true } : { ready: false, reason: proof.reason ?? 'Run a test to confirm AI actions work', fix: 'verify' };
 }
@@ -182,7 +179,7 @@ interface Trip { failures: number; error?: string; at: string }
 interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortController; why?: 'timeout' | 'cancel' | 'shutdown'; request?: string; done: Promise<void> }
 
 /**
- * @req FR:reactor/sweep-driver/switch.off
+ * @req FR:reactor/sweep-driver/run.now
  * @req FR:reactor/sweep-driver/switch.state
  * @req FR:reactor/sweep-driver/switch.state.persist
  * @req FR:reactor/sweep-driver/switch.state.pause
@@ -286,7 +283,8 @@ export function createDriver(d: DriverDeps): Driver {
     const comments = d.comments.list();
     for (const c of comments) if (!halted.has(`comment:${c.key}:${c.at}`)) out.push({ id: `comment:${c.key}:${c.at}`, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at });
     // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
-    const ready = out.filter((w) => (tries.get(w.id) ?? 0) < limit() && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS));
+    // A pause holds the retries, which run on their own, and leaves a first try the owner asked for. @req FR:reactor/sweep-driver/switch.state.pause
+    const ready = out.filter((w) => (tries.get(w.id) ?? 0) < limit() && !(paused && (tries.get(w.id) ?? 0) > 0) && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS));
     return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.at.localeCompare(b.at));
   };
 
@@ -401,7 +399,8 @@ export function createDriver(d: DriverDeps): Driver {
   const look = async () => {
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     reapCleared();
-    if (stopped || !enabled() || paused || blocked() || failing().length) return;
+    // A request the owner asks for runs at once, whatever Auto-run says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
+    if (stopped || blocked() || failing().length) return;
     for (;;) {
       if (!d.governor.admit(usage()).ok) return;
       const w = pending().find((x) => !inflight.has(keyOf(x.key, runKind(x))));
@@ -475,7 +474,7 @@ export function createDriver(d: DriverDeps): Driver {
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf({ enabled: on, state: s, ...(s === 'paused' ? { pausedBy: by } : {}), ...(s === 'waiting' ? { hold } : {}) }, d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
     },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {

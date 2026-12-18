@@ -158,17 +158,15 @@ describe('proof', () => {
 });
 
 describe('AI actions gate', () => {
-  const on = { enabled: true, state: 'running' as const };
   /**
    * @req FR:reactor/sweep-driver/ai.view.ready
    * @req FR:reactor/sweep-driver/ai.view.reason
    */
   it('offers AI actions only with a proof, and names the test as the fix', () => {
-    expect(aiActionsOf(on, undefined, { ok: true })).toEqual({ ready: true });
-    expect(aiActionsOf(on, undefined, { ok: false, reason: NEED_TEST })).toEqual({ ready: false, reason: NEED_TEST, fix: 'verify' });
-    expect(aiActionsOf({ enabled: true, state: 'paused', pausedBy: 'owner' }, undefined, { ok: false, reason: NEED_TEST })).toEqual({ ready: false, reason: NEED_TEST, fix: 'verify' });
+    expect(aiActionsOf(undefined, { ok: true })).toEqual({ ready: true });
+    expect(aiActionsOf(undefined, { ok: false, reason: NEED_TEST })).toEqual({ ready: false, reason: NEED_TEST, fix: 'verify' });
     // A setup fix comes first.
-    expect(aiActionsOf({ enabled: false, state: 'off' }, undefined, { ok: false, reason: NEED_TEST })).toMatchObject({ reason: 'Auto-run is not set up', fix: 'setup' });
+    expect(aiActionsOf({ ok: false, checks: [{ id: 'auth', ok: false, reason: 'Claude Code is not signed in.' }] }, { ok: false, reason: NEED_TEST })).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
   });
   /**
    * @req FR:reactor/sweep-driver/verify.proof

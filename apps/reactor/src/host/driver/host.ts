@@ -24,6 +24,7 @@ import { createWorktrees } from './worktree';
 import { installHook } from './guard';
 import { createVerifier, verifyFile } from './verify';
 import { createCleaner, type PrState } from './cleanup';
+import { createScheduler } from './scheduler';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 
 /** The settings of the policy file, as text. A file that cannot be read gives none. @req FR:reactor/sweep-driver/switch.config.file */
@@ -46,6 +47,8 @@ export interface HostDriver { driver: Driver; routes: DriverRoutes; /** The chec
 const LOCK_RETRY_MS = 30_000;
 /** How often the host checks again what runs need. @req FR:reactor/sweep-driver/switch.state.check */
 const CHECK_MS = 60_000;
+/** How often the host asks the scheduler whether a look is due. */
+const AUTO_CHECK_MS = 60_000;
 
 /**
  * @req FR:reactor/sweep-driver/switch.never.writer
@@ -129,6 +132,18 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     verifier,
     clean: () => cleaner.sweep(),
   });
+  // The background sweeps queue a sweep the way a click does, so the driver runs it like any request. @req FR:reactor/sweep-driver/auto.tick
+  const scheduler = createScheduler({
+    values,
+    paused: () => driver.paused(),
+    board: () => board,
+    busy: (key) => dispatcher.list().some((q) => q.key.toLowerCase() === key.toLowerCase() && (q.status === 'queued' || q.status === 'claimed')) || registry.active().some((x) => x.key.toLowerCase() === key.toLowerCase()),
+    sweep: async (key) => (await actions.act(key, { kind: 'sweep' })).request?.id,
+    status: (id) => dispatcher.list().find((q) => q.id === id)?.status,
+    now: clock.now,
+    log: write,
+  });
+  let auto: (() => void) | undefined;
   // Each board change checks the queue again. @req FR:reactor/sweep-driver/clean.tick
   store.subscribe(keepBoard);
   keepBoard();
@@ -158,6 +173,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     start() {
       recheck();
       checking = clock.every(recheck, CHECK_MS);
+      auto = clock.every(() => { if (!mock && scheduler.due()) void scheduler.tick(); }, AUTO_CHECK_MS);
       if (begin()) return;
       log.write('driver.locked', { pid: holder });
       retry = clock.every(() => { begin(); }, LOCK_RETRY_MS);
@@ -165,6 +181,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     async stop() {
       retry?.(); retry = undefined;
       checking?.(); checking = undefined;
+      auto?.(); auto = undefined;
       if (running) { running = false; await driver.stop(); }
       lock.release();
     },

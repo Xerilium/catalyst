@@ -36,7 +36,7 @@ Project Maintainer needs one switch for Auto-run, the background sweeps, so that
   - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, `driver`, or `unknown` for a pause an older build saved with no reason) and what holds new runs (`load`, `check`, `lock`, or `stop` while the host quits)
   - **FR:switch.state.check** (P1): Host MUST hold new runs with the hold `check` and the reasons of the failed required checks while a required check of `FR:preflight.check` fails, from a check it keeps fresh at start, every 60 seconds, and on each `GET /api/driver/preflight`
   - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
-  - **FR:switch.state.pause** (P1): Host MUST start no background sweep while paused, and MUST still run the requests the owner asks for
+  - **FR:switch.state.pause** (P1): Host MUST start no background sweep and no retry while paused, and MUST still run the first try of each request the owner asks for
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
 - **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, mark a PR Ready, close a PR, or add a label
   - **FR:switch.never.prompt** (P1): Host MUST give every run a prompt that forbids those steps
