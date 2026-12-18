@@ -34,6 +34,8 @@ Developer needs to choose execution mode so that workflow autonomy aligns with p
   - **FR:execution-modes.precedence.approve** (P1): Workflows MUST issue the AUQ approval prompt at each gate unless the selected mode auto-approves that gate
     - **FR:execution-modes.precedence.approve.all** (P1): Modes `final-review` and `autonomous` MUST auto-approve every gate
     - **FR:execution-modes.precedence.approve.spec-review** (P1): Mode `spec-review` MUST auto-approve every gate except spec
+    - **FR:execution-modes.precedence.approve.scope** (P1): Feature-scope action MUST skip the scope AUQ when the request names `final-review` or `autonomous`
+      - Feature-scope action MUST record the effort overview in the rollout Overview
 - **FR:execution-modes.enum** (P1): Output:
   - Execution mode (@req FR:$execution-mode) – execution guardrails
 - **FR:execution-modes.interactive** (P2): Workflows MUST support `interactive` mode with progressive collaboration
@@ -285,6 +287,11 @@ Playbook Engine needs the AUQ action invoked consistently and self-checked befor
   > - @req FR:context-storage/standards.auq.function
   - **FR:auq.self-check.confirm** (P1): AI MUST confirm a teammate seeing only that text could answer
   - **FR:auq.self-check.rewrite** (P1): AI MUST rewrite the question or option when a teammate could not answer
+- **FR:auq.unavailable** (P1): AUQ action MUST fall back to `checkpoint-review` when the AskUserQuestion tool is unavailable and no mode auto-approves the question
+  - **FR:auq.unavailable.continue** (P1): AUQ action MUST NOT end the request; the workflow runs on to its next checkpoint
+  - **FR:auq.unavailable.record** (P1): AUQ action MUST record each open decision, with its recommended answer, in the rollout
+  - **FR:auq.unavailable.pr** (P1): Workflow MUST commit the rollout and publish a pull request at the checkpoint
+  - **FR:auq.unavailable.no-workaround** (P1): AUQ action MUST NOT skip, shorten, or replace the step it could not run
 - **FR:auq.output** (P2): Output:
   - User answer(s) — one or more selected options or free-text response per question, returned to the calling playbook for routing
 

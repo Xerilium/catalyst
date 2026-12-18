@@ -388,6 +388,17 @@ describe("Pull Request Workflow", () => {
   describe("update-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "update-pull-request.md");
 
+    /**
+     * @req FR:pull-request-workflow/update.rollout
+     * @req FR:pull-request-workflow/update.rollout.rerun
+     */
+    it("should finish an incomplete rollout after the comments are addressed", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(/checkpoint-review[^\n]*spec-review/);
+      expect(content).toMatch(/\/catalyst:rollout \{rollout-id\}/);
+      expect(content).toMatch(/Re-run the previous phase/);
+    });
+
     /** @req FR:pull-request-workflow/update.validate.mutation */
     it("should mutation-verify each fix that adds or changes a test", async () => {
       const content = await readFile(playbookPath, "utf-8");
