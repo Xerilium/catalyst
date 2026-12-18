@@ -3,7 +3,7 @@
  */
 
 /** @req FR:reactor/sweep-driver/switch.state */
-export type DriverState = 'off' | 'running' | 'paused' | 'held';
+export type DriverState = 'off' | 'running' | 'paused' | 'waiting';
 export type PausedBy = 'owner' | 'driver' | 'unknown';
 export type Hold = 'load' | 'check' | 'lock' | 'stop';
 export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
@@ -112,13 +112,13 @@ export interface HoldEvent { at: string; event: 'hold' | 'resume'; reason: strin
 export interface DriverView {
   enabled: boolean;
   state: DriverState;
-  /** Why the state is `held`, or `paused` by the driver itself. */
+  /** Why the state is `waiting`, or `paused` by the driver itself. */
   reason?: string;
   /** While the driver stopped itself: the failed runs in a row, the last error, and when. @req FR:reactor/sweep-driver/breaker.status */
   trip?: { failures: number; error?: string; at: string };
   /** While paused: who paused. `unknown` is a pause an older build saved with no reason. @req FR:reactor/sweep-driver/switch.state.who */
   pausedBy?: PausedBy;
-  /** While held: what holds. @req FR:reactor/sweep-driver/switch.state.who */
+  /** While waiting: what holds new runs. @req FR:reactor/sweep-driver/switch.state.who */
   hold?: Hold;
   capacity: Capacity;
   /** Whether the board may offer AI actions. @req FR:reactor/sweep-driver/ai.view */
@@ -135,9 +135,17 @@ export interface DriverView {
   history: HistoryPoint[];
   /** The last holds and resumes, oldest first. */
   events: HoldEvent[];
+  /** Each agent session on the machine, Reactor first. @req FR:reactor/sweep-driver/view.sessions */
+  sessions?: Session[];
+  /** Each dev server on the machine, Reactor first. @req FR:reactor/sweep-driver/view.servers */
+  servers?: Server[];
+  /** @req FR:reactor/sweep-driver/view.workspace */
+  workspace?: Workspace;
+  /** The last notes, oldest first. @req FR:reactor/sweep-driver/context.history */
+  notes?: Note[];
 }
 
-export type RunKind = 'review' | 'sweep' | 'assist' | 'server';
+export type RunKind = 'review' | 'sweep' | 'assist' | 'update-status' | 'server';
 export type RunStatus = 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout';
 
 /** @req FR:reactor/sweep-driver/$run */
@@ -174,3 +182,64 @@ export const isFailed = (r: Pick<Run, 'status'>): boolean => r.status === 'faile
 
 /** True while a run holds a session. */
 export const isActive = (r: Pick<Run, 'status'>): boolean => r.status === 'starting' || r.status === 'running';
+
+/** How a session started. @req FR:reactor/sweep-driver/view.sessions */
+export type SessionKind = 'desktop' | 'cli' | 'reactor' | 'other';
+
+/** One agent session on the machine, as Monitoring lists it. @req FR:reactor/sweep-driver/view.sessions */
+export interface Session {
+  /** The run id for a Reactor run, else `pid:{pid}`. */
+  id: string;
+  /** The session title or its first prompt when the host can read it, else the folder name. */
+  name: string;
+  kind: SessionKind;
+  /** `Claude Desktop`, `CLI`, `Reactor run`, or `Other`. */
+  kindLabel: string;
+  /** The last folder name of where it works; empty when not known. */
+  folder: string;
+  /** ISO 8601, from the process start time. */
+  startedAt: string;
+  /** Percent of the machine. */
+  cpu: number;
+  memMB: number;
+  /** `active` while its tree uses CPU, else `idle`. */
+  status: 'active' | 'idle';
+  owner: 'reactor' | 'outside';
+  pid: number;
+  /** True only for a session Reactor started. */
+  stoppable: boolean;
+  /** The id of the session that started it, when known. */
+  parentId?: string;
+}
+
+/** One dev server on the machine. @req FR:reactor/sweep-driver/view.servers */
+export interface Server {
+  pid: number;
+  /** The program and the stem, with `…` for the arguments. */
+  command: string;
+  port?: number;
+  /** The last folder name of where it runs. */
+  cwd?: string;
+  owner: 'reactor' | 'outside';
+  /** The session that started it, by `Session.id`, when found up its parent chain. */
+  sessionId?: string;
+  cpu: number;
+  memMB: number;
+  /** ISO 8601, from the process start time. */
+  startedAt: string;
+}
+
+/** The folders Reactor works in. @req FR:reactor/sweep-driver/view.workspace */
+export interface Workspace {
+  /** The fixed worktrees root, read-only, with `~` for the home folder. */
+  root: string;
+  /** Worktrees under the root. */
+  worktrees: number;
+  /** Run-local branches Reactor made. */
+  branches: number;
+  /** Disk used by the root and the cache clones. */
+  diskMB: number;
+}
+
+/** One History entry that is not a run or a hold: follow-up items of a run, or a PR context removed. @req FR:reactor/sweep-driver/context.history */
+export interface Note { at: string; key: string; kind: 'followups' | 'context'; text: string; items?: string[] }

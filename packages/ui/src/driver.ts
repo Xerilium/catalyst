@@ -13,6 +13,36 @@ const LOG_MAX = 50;
 
 /** One queued AI request or saved comment, which Monitoring lists with Cancel. @req FR:reactor/sweep-driver/monitor.queued */
 export interface Queued { key: string; kind: 'review' | 'sweep' | 'assist' | 'autopilot' | 'comment'; at: string; /** The text of a saved comment. */ text?: string }
+/** How a session started. @req FR:reactor/sweep-driver/view.sessions */
+export type SessionKind = 'desktop' | 'cli' | 'reactor' | 'other';
+/** One agent session on the machine. `id` is the run id for a Reactor run, else `pid:{pid}`. @req FR:reactor/sweep-driver/view.sessions */
+export interface Session { id: string; /** The title or first prompt when known, else the folder name. */ name: string; kind: SessionKind; /** `Claude Desktop`, `CLI`, `Reactor run`, or `Other`. */ kindLabel: string; /** The last folder name; empty when not known. */ folder: string; /** ISO 8601, from the process start. */ startedAt: string; cpu: number; memMB: number; status: 'active' | 'idle'; owner: 'reactor' | 'outside'; pid: number; /** True only for a session Reactor started. */ stoppable: boolean; /** The session that started it, when known. */ parentId?: string }
+/** One dev server on the machine. @req FR:reactor/sweep-driver/view.servers */
+export interface Server { pid: number; /** The program and stem, with `…` for the arguments. */ command: string; port?: number; /** The last folder name. */ cwd?: string; owner: 'reactor' | 'outside'; /** The `Session.id` that started it, when found. */ sessionId?: string; cpu: number; memMB: number; startedAt: string }
+/** The folders Reactor works in. `root` is read-only, with `~` for the home folder. @req FR:reactor/sweep-driver/view.workspace */
+export interface Workspace { root: string; worktrees: number; branches: number; diskMB: number }
+/** One History entry that is not a run or a hold. @req FR:reactor/sweep-driver/context.history */
+export interface Note { at: string; key: string; kind: 'followups' | 'context'; text: string; items?: string[] }
+
+/** Sample sessions for tests and previews. */
+export const FIXTURE_SESSIONS: Session[] = [
+  { id: 'run-1', name: 'Sweep acme/api#54', kind: 'reactor', kindLabel: 'Reactor run', folder: 'run-1', startedAt: '2026-12-17T10:00:00.000Z', cpu: 12.5, memMB: 410, status: 'active', owner: 'reactor', pid: 4101, stoppable: true },
+  { id: 'pid:3001', name: 'Fix the login redirect', kind: 'desktop', kindLabel: 'Claude Desktop', folder: 'web', startedAt: '2026-12-17T08:30:00.000Z', cpu: 0.2, memMB: 280, status: 'idle', owner: 'outside', pid: 3001, stoppable: false },
+  { id: 'pid:3002', name: 'catalyst', kind: 'cli', kindLabel: 'CLI', folder: 'catalyst', startedAt: '2026-12-17T09:15:00.000Z', cpu: 4, memMB: 190, status: 'active', owner: 'outside', pid: 3002, stoppable: false },
+];
+/** Sample servers for tests and previews. */
+export const FIXTURE_SERVERS: Server[] = [
+  { pid: 4120, command: 'node vite …', port: 5173, cwd: 'run-1', owner: 'reactor', sessionId: 'run-1', cpu: 1.1, memMB: 120, startedAt: '2026-12-17T10:02:00.000Z' },
+  { pid: 3050, command: 'node next dev …', port: 3000, cwd: 'web', owner: 'outside', sessionId: 'pid:3001', cpu: 0.4, memMB: 300, startedAt: '2026-12-17T08:40:00.000Z' },
+];
+/** A sample workspace for tests and previews. */
+export const FIXTURE_WORKSPACE: Workspace = { root: '~/.xe/reactor/worktrees', worktrees: 1, branches: 1, diskMB: 640 };
+/** Sample notes for tests and previews. */
+export const FIXTURE_NOTES: Note[] = [
+  { at: '2026-12-17T10:20:00.000Z', key: 'acme/api#54', kind: 'followups', text: '2 follow-up items', items: ['Add a test for the retry path', 'Update the API docs'] },
+  { at: '2026-12-17T10:30:00.000Z', key: 'acme/web#12', kind: 'context', text: 'Removed the saved context: PR merged' },
+];
+
 const AI_KINDS: readonly string[] = ['review', 'sweep', 'assist', 'autopilot'];
 
 /** One line of the pause log: a hold, a pause, or a resume. @req FR:reactor/sweep-driver/monitor.log */
@@ -73,9 +103,9 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
     setHistory((h) => pushHistory(h, v));
     const add = (line: Omit<LogLine, 'at'>) => setLog((l) => [...l, { at: now(), ...line }].slice(-LOG_MAX));
     const prev = last.current;
-    if (v.state === 'held' && prev !== 'held') add({ kind: 'hold', text: t('monLogHeld', { reason: heldReason(v) }) });
+    if (v.state === 'waiting' && prev !== 'waiting') add({ kind: 'hold', text: t('monLogHeld', { reason: heldReason(v) }) });
     else if (v.state === 'paused' && prev !== 'paused') add({ kind: 'pause', text: v.pausedBy === 'owner' ? t('monLogPausedYou') : v.reason ? t('monLogPaused', { reason: v.reason }) : t('capPausedWord') });
-    else if (v.state === 'running' && (prev === 'held' || prev === 'paused')) add({ kind: 'resume', text: t('monLogResumed') });
+    else if (v.state === 'running' && (prev === 'waiting' || prev === 'paused')) add({ kind: 'resume', text: t('monLogResumed') });
     last.current = v.state;
   }, [now]);
 

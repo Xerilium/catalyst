@@ -95,7 +95,7 @@ function Runner({ host, driver, values, save }: { host: QueueHost; driver?: Driv
   const v = driver?.view;
   // The driver knows best; the saved setting stands in until it answers.
   const on = v ? v.enabled && v.state !== 'off' : autoOn(values);
-  const status = !on ? 'off' : v?.state === 'paused' ? 'paused' : v?.state === 'held' ? 'held' : 'running';
+  const status = !on ? 'off' : v?.state === 'paused' ? 'paused' : v?.state === 'waiting' ? 'held' : 'running';
   const trip = status === 'paused' ? v?.trip : undefined;
   const word = { off: S.sAutoNotSet, running: S.sAutoRunning, held: S.capHeldWord, paused: S.sAutoPaused }[status];
   const line = status === 'paused' && v ? whyText(v) : { off: S.sAutoOffLine, running: S.sAutoRunningLine, held: S.sAutoHeldLine, paused: '' }[status];

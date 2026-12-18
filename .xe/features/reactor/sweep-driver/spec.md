@@ -15,13 +15,13 @@ dependencies:
 
 ## Purpose
 
-Let Reactor run the sweep itself: it starts the agent work the owner queued, keeps that work inside a capacity budget, and shows what runs and where. The owner turns it on and can stop it at any time. A run never merges by hand, marks Ready, or adds Autopilot.
+Let Reactor run the agent work itself: it runs each AI action the owner asks for at once, sweeps the PRs that need it in the background while Auto-run is on, keeps the work inside a capacity budget, and shows what runs and where. Each run is an ephemeral session in its own worktree. A run never merges by hand, marks Ready, or adds Autopilot.
 
 ## Scenarios
 
-### FR:switch: Turn automatic runs on or off
+### FR:switch: Turn background sweeps on or off
 
-Project Maintainer needs one switch for "Run pending AI actions automatically" so that nothing starts until the owner allows it.
+Project Maintainer needs one switch for Auto-run, the background sweeps, so that no sweep starts on its own until the owner allows it.
 
 - **FR:switch.@http** (P1): Interface: HTTP on the loopback address
   > - @req FR:reactor/queue-feed/fresh.@http
@@ -31,19 +31,18 @@ Project Maintainer needs one switch for "Run pending AI actions automatically" s
   - **FR:switch.config.default** (P1): Host MUST treat a missing key as off
   - **FR:switch.config.file** (P1): Host MUST keep all driver settings in the user-level file `~/.xe/config/reactor.json`
     > - @req FR:reactor/queue-feed/fresh.config.user
-- **FR:switch.off** (P1): Host MUST only record requests while the switch is off
-- **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner, or by the driver itself), or `held` (by the governor, or while another host runs the driver)
-  - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, `driver`, or `unknown` for a pause an older build saved with no reason) and what holds (`load`, `check`, `lock`, or `stop` while the host quits)
-  - **FR:switch.state.check** (P1): Host MUST hold new runs with the hold `check` and the reasons of the failed required checks while the switch is on and a required check of `FR:preflight.check` fails, from a check it keeps fresh at start, every 60 seconds, and on each `GET /api/driver/preflight`
+- ~~**FR:switch.off**~~: [deprecated: FR:run.now] Host MUST only record requests while the switch is off
+- **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner, or by the driver itself), or `waiting` (for capacity, a check, or another host that runs the driver), with the reason; the page names `waiting` `Waiting for capacity`
+  - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, `driver`, or `unknown` for a pause an older build saved with no reason) and what holds new runs (`load`, `check`, `lock`, or `stop` while the host quits)
+  - **FR:switch.state.check** (P1): Host MUST hold new runs with the hold `check` and the reasons of the failed required checks while a required check of `FR:preflight.check` fails, from a check it keeps fresh at start, every 60 seconds, and on each `GET /api/driver/preflight`
   - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
-  - **FR:switch.state.pause** (P1): Host MUST start no new run while paused
+  - **FR:switch.state.pause** (P1): Host MUST start no background sweep while paused, and MUST still run the requests the owner asks for
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
 - **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, mark a PR Ready, close a PR, or add a label
   - **FR:switch.never.prompt** (P1): Host MUST give every run a prompt that forbids those steps
   - **FR:switch.never.tools** (P1): Host MUST pass every run a deny list for the agent's own tool calls: `gh pr merge`, `git push` to main, `gh pr ready`, `gh pr close`, `npx catalyst run merge-pull-request`, and writes of the labels Autopilot, Ready, and `Needs: Review`
   - **FR:switch.never.hook** (P1): Host MUST enforce the deny list with a `PreToolUse` hook that checks each Bash command and the script that an `npm`, `pnpm`, or `yarn` script command runs, so a run cannot reach a denied step through a script
-  - **FR:switch.never.manager** (P1): Host MUST start the Sweep Manager with the same clean environment, deny list, and hook as a run
-    > - @req FR:reactor/app/host.manager.start
+  - ~~**FR:switch.never.manager**~~: [deprecated: FR:run.input] Host MUST start the Sweep Manager with the same clean environment, deny list, and hook as a run
   - **FR:switch.never.writer** (P1): Host MUST keep its own GitHub writer to approve and the labels of `FR:reactor/actions/label`
 - **FR:merge** (P1): Host MUST merge a PR only with `npx catalyst pr {number}` at the end of a sweep run: no `gh pr merge`, no merge through the GitHub API, and no merge playbook run on its own
   > - @req FR:reactor/queue-feed/private.write
@@ -59,28 +58,33 @@ Project Maintainer needs one switch for "Run pending AI actions automatically" s
 
 ### FR:run: Run the pending AI actions
 
-Project Maintainer needs the queued Review, Sweep, Assist, and Autopilot requests and the saved comments to run on their own so that the sweep moves without a click.
+Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and each saved comment to run at once so that an AI action never waits for a switch.
 
 - **FR:run.@function** (P1): Interface: `SweepExecutor` with `name`, `canRun(work)`, and `run(work, ctx)`, where `ctx` has an abort signal and a spawn report
   - **FR:run.@function.swap** (P1): Host MUST run work only through the executor interface, so another executor replaces the UI executor and nothing else changes
+- **FR:run.now** (P1): Host MUST run each request the owner asks for as soon as the governor admits it, whether Auto-run is on, off, or paused
 - **FR:run.input** (P1): Pending work (@req FR:reactor/actions/$dispatch-request) — each queued request, and each saved comment (@req FR:reactor/actions/$pr-comment)
 - **FR:run.order** (P2): Host MUST take work in this order: sweep, review, assist, comment; oldest first in each
 - **FR:run.claim** (P1): Host MUST claim a request before it starts a run
-  - **FR:run.claim.once** (P1): Host MUST NOT start two runs for one PR and kind
+  - **FR:run.claim.once** (P1): Host MUST NOT start two runs for one PR at once, of any kind, so each PR has one session
   - **FR:run.claim.reconcile** (P2): Host MUST return a claimed request that has no live run to queued at start
 - **FR:run.tick** (P2): Host MUST look for work every 10 seconds and when an action is saved
   - **FR:run.tick.single** (P2): Host MUST NOT run two looks at once
-- **FR:run.backend** (P1): Host MUST try the backends in this order: the Sweep Manager session, the Agent SDK, `claude -p`
+- **FR:run.backend** (P1): Host MUST try the backends in this order: the Agent SDK, `claude -p`
   - **FR:run.backend.fallback** (P1): Host MUST try the next backend only when a launch fails
     - **FR:run.backend.runfail** (P1): Host MUST NOT try the next backend when a run fails
-  - **FR:run.backend.manager** (P2): Host MUST use the manager only for a repo it covers
+  - ~~**FR:run.backend.manager**~~: [deprecated: FR:run.backend] Host MUST use the manager only for a repo it covers
   - **FR:run.backend.stub** (P3): Host MUST report a backend that is not built as one that cannot launch, so the next backend runs
 - **FR:run.comment** (P2): Host MUST run a saved comment as an Assist request with the comment as context
-- **FR:run.worktree** (P2): Host MUST run each non-manager run in its own worktree
-  - **FR:run.worktree.owner** (P2): Host MUST NOT touch the owner's checkout in a run
-  - **FR:run.worktree.repo** (P1): Host MUST take a worktree of a checkout only when its `origin` remote names the PR's `owner/repo`, and use an empty folder otherwise
-  - **FR:run.worktree.root** (P2): Host MUST read the folder of the checkouts from `queue.checkouts`, with no default folder
-  - **FR:run.worktree.prune** (P3): Host MUST prune the worktree entries of the checkout when it removes a worktree
+- **FR:run.worktree** (P1): Host MUST run each run in its own git worktree on a run-local branch `reactor/run-{run id}`, under the fixed root `~/.xe/reactor/worktrees`
+  - **FR:run.worktree.owner** (P1): Host MUST NOT change the owner's checkout, the owner's branches, or a remote PR branch; it removes only the worktrees and branches it made
+  - **FR:run.worktree.repo** (P1): Host MUST take the worktree from the owner's checkout only when its `origin` remote names the PR's `owner/repo`, and from a cache clone at `~/.xe/reactor/repos/{owner}/{repo}` otherwise
+  - ~~**FR:run.worktree.root**~~: [deprecated: FR:run.worktree] Host MUST read the folder of the checkouts from `queue.checkouts`, with no default folder
+  - **FR:run.worktree.checkouts** (P2): Host MUST find the owner's checkout in the folder of `queue.checkouts`, and use the cache clone when none is set
+  - **FR:run.worktree.prune** (P3): Host MUST prune the worktree entries of the source repo when it removes a worktree
+  - **FR:run.worktree.clean** (P1): Host MUST remove the worktree and its run-local branch when the run ends, in every end state
+  - **FR:run.worktree.orphan** (P1): Host MUST remove, at start, each worktree under the root and each `reactor/run-*` branch of its source repos that no live run owns
+- **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context file (`FR:context.file`) and add a History note (`FR:$note`)
 - **FR:run.timeout** (P1): Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
 - **FR:run.retry** (P1): Host MUST retry a failed request at most `queue.agent.maxRetries` times (default 2, range 0-5), never forever
   - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
@@ -99,6 +103,18 @@ Project Maintainer needs the queued Review, Sweep, Assist, and Autopilot request
   - **FR:run.lock.held** (P1): Host MUST show the state `held` with the reason while another host holds the lock, and start no run
 - **FR:run.output** (P2): Request status (@req FR:reactor/actions/$dispatch-request) — `done`, `failed`, or `cancelled`, and a change signal to the page
 
+### FR:auto: Sweep in the background
+
+Project Maintainer needs Auto-run to sweep the PRs that need AI action on a schedule so that Autopilot PRs move with no click.
+
+- **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 10, range 1-120) while Auto-run is on and not paused, and queue a sweep for each PR that needs AI action
+  - **FR:auto.needs** (P1): A PR needs AI action when the last board read places it in Pending sweep (`FR:reactor/queue/groups.sweep.pending`)
+  - **FR:auto.dedupe** (P1): Host MUST NOT queue a sweep for a PR that has an open request or a live run
+  - **FR:auto.cooldown** (P1): Host MUST NOT queue a sweep for a PR within 60 minutes of the last sweep it queued for that PR
+  - **FR:auto.retries** (P1): Host MUST NOT queue a sweep for a PR whose last scheduled sweep gave up (`FR:run.retry.giveup`), until the PR changes on the board
+  - **FR:auto.governor** (P1): Host MUST start the queued sweeps only through the governor, as any other run
+- **FR:auto.audit** (P2): Host MUST log each sweep it queues with the PR and the reason
+
 ### FR:governor: Keep runs inside a capacity budget
 
 Project Maintainer needs a cap on sessions, servers, CPU, and memory so that automatic runs never bog the machine down.
@@ -112,12 +128,13 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
 - **FR:governor.sessions** (P1): Host MUST start no run while the active sessions equal or exceed the session limit
 - **FR:governor.servers** (P1): Host MUST start no run while the active servers equal or exceed the server limit
 - **FR:governor.hold** (P1): Host MUST hold new runs when CPU or memory rises above its high mark
-  - **FR:governor.hold.resume** (P1): Host MUST resume new runs only when both CPU and memory are below their low marks
+  - **FR:governor.hold.resume** (P1): Host MUST resume new runs when both CPU and memory are below their release mark: the low mark, or 5 points under the high mark when that is higher
+  - **FR:governor.hold.live** (P1): Host MUST compute the hold again from a fresh sample at each sample and at each check the page asks for, so a hold never outlives its cause
   - **FR:governor.hold.smooth** (P3): Host MUST average the last 3 samples before it compares them
 - **FR:governor.nokill** (P1): Host MUST NOT stop a run because of load
 - **FR:governor.sample** (P1): Host MUST sample every 5 seconds with `node:os` for machine CPU and memory, on macOS and Windows
   - **FR:governor.sample.cpu** (P2): Host MUST compute CPU from the change in `os.cpus()` times between two samples
-  - **FR:governor.sample.mem** (P2): Host MUST compute memory as used over total, from `os.freemem()` and `os.totalmem()`
+  - **FR:governor.sample.mem** (P1): Host MUST compute memory as used over total, from `os.freemem()` and `os.totalmem()`, except on macOS, where it MUST count the free, inactive, and speculative pages of `vm_stat` as available, because `os.freemem()` leaves out the file cache
 - **FR:governor.tree** (P2): Host MUST measure CPU, memory, and server count of each run from the process tree under the run's pid
   - **FR:governor.tree.mac** (P2): Host MUST read the tree with one `ps` call on macOS and Linux
   - **FR:governor.tree.windows** (P2): Host MUST read the tree on Windows with a CIM query
@@ -149,6 +166,30 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
 - **FR:governor.external** (P4): Host MAY list other Claude Code sessions and count their load
   - **FR:governor.external.limit** (P3): Host MUST NOT count those sessions against the session limit
 - **FR:governor.output** (P2): Capacity (@req FR:$capacity) — each metric with `used` and `limit`, and the binding metric
+
+### FR:view: See each session, server, and folder
+
+Project Maintainer needs Monitoring to name each session and server in plain words so that the owner knows what runs and what Reactor can stop.
+
+- **FR:view.sessions** (P1): Host MUST answer `sessions` in the view at each sample (`FR:$session`): each Claude Code session on the machine, Reactor first
+  - **FR:view.sessions.name** (P2): Host MUST name a session by its title or first prompt when the host can read it, else by its folder name, never by its command
+  - **FR:view.sessions.kind** (P1): Host MUST tell the kind from the program and its flags: `Claude Desktop`, `CLI`, `Reactor run`, or `Other`
+  - **FR:view.sessions.age** (P1): Host MUST read the start time from the process start, such as the `etime` of `ps`
+  - **FR:view.sessions.status** (P2): Host MUST call a session `active` while its tree uses at least 1% CPU, and `idle` otherwise
+  - **FR:view.sessions.stop** (P1): Host MUST mark only the sessions Reactor started as stoppable
+- **FR:view.servers** (P1): Host MUST answer `servers` in the view at each sample (`FR:$server`), each with the session that started it when its parent chain leads to one
+- **FR:view.workspace** (P1): Host MUST answer `workspace` in the view: the worktrees root as a read-only path, the worktrees under it, the run-local branches, and the disk the root and the cache clones use, read again at most every 60 seconds
+
+### FR:context: Carry what a run learned to the next run of the PR
+
+Project Maintainer needs each run of a PR to start from what the last run learned so that no run starts cold.
+
+- **FR:context.file** (P1): Host MUST keep one context file per PR at `~/.xe/reactor/context/{owner}/{repo}/{n}.md`, and the last session id beside it
+- **FR:context.resume** (P1): Host MUST start the next run of the PR with `claude --resume {session id}`, from the id in the `stream-json` output of the last run
+  - **FR:context.resume.fallback** (P1): Host MUST start a new session with the context file in the prompt when there is no id or the resume fails
+- **FR:context.clean** (P1): Host MUST delete the context of a PR once the PR is merged or closed (`FR:clean.merged`)
+- **FR:context.history** (P2): Host MUST answer the last 50 notes as `notes` in the view and keep them in `~/.xe/reactor/driver.json`
+- **FR:context.seam** (P2): Host MUST pass the context through the executor interface, so a backend other than Claude Code can carry it
 
 ### FR:registry: Know what runs and where
 
@@ -288,7 +329,8 @@ Project Maintainer needs the switch to refuse to turn on when runs cannot work, 
 
 - **FR:preflight.check** (P1): Host MUST check before the switch turns on: the `claude` command is found, Claude Code is signed in, and each saved capacity limit is valid
   - **FR:preflight.check.@http** (P1): `GET /api/driver/preflight` answers `ok` and each check with its `id`, `ok`, and a plain reason
-  - **FR:preflight.check.manager** (P2): Host MUST report the Sweep Manager as an optional check that never blocks the switch, because runs use `claude -p`
+  - ~~**FR:preflight.check.manager**~~: [deprecated: FR:preflight.check] Host MUST report the Sweep Manager as an optional check that never blocks the switch
+  - **FR:preflight.check.legacy** (P2): Host MUST ignore the saved key `queue.agent.manager.repo` on read
 - **FR:preflight.block** (P1): Host MUST refuse to save `queue.agent.auto` as on while a required check fails
 - **FR:preflight.page** (P1): Page MUST run the check when the owner turns the switch on, keep the switch off when it fails, and disable it with the reason until a recheck passes
   - **FR:preflight.page.sheet** (P1): Page MUST open a dialog that lists each check with a fix hint, a Recheck button, and Turn on once every required check passes; its title says Auto-run is ready once they pass
@@ -299,21 +341,21 @@ Project Maintainer needs the switch to refuse to turn on when runs cannot work, 
 
 Project Maintainer needs every control to work end to end or to be off with a reason, so that nothing silently does nothing.
 
-- **FR:audit.disabled** (P1): Page MUST grey a control that cannot work now and show the reason and what unblocks it, such as Start of the sweep manager while Claude Code is missing or signed out, the Auto-run switch while a check fails, Install Catalyst while Git, Node.js, or the GitHub CLI is missing, and Clear failed runs when no run failed
+- **FR:audit.disabled** (P1): Page MUST grey a control that cannot work now and show the reason and what unblocks it, such as the Auto-run switch while a check fails, Install Catalyst while Git, Node.js, or the GitHub CLI is missing, and Clear failed runs when no run failed
 
 ### FR:ai: Offer AI actions only when they run
 
-Project Maintainer needs the board to offer an AI action only when Auto-run runs it, now or on Resume, so that no request waits in a void.
+Project Maintainer needs the board to offer an AI action only when a run can start it, so that no request waits in a void.
 
 - **FR:ai.view** (P1): Host MUST answer `aiActions` in the view, with `ready`, and a `reason` and a `fix` (`setup`, `monitoring`, or `verify`) while not ready
-  - **FR:ai.view.ready** (P1): Host MUST answer ready only while Auto-run runs, is paused by the owner, or is held by load, another Reactor, or a stop, and a proof of `FR:verify.proof` holds
-  - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, `Auto-run is not set up`, `Auto-run paused after failed runs`, then `Run a test to confirm AI actions work` or `The AI test failed: {error}` with the fix `verify`
+  - **FR:ai.view.ready** (P1): Host MUST answer ready while every required check passes and a proof of `FR:verify.proof` holds, whatever the Auto-run state
+  - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, then `Run a test to confirm AI actions work` or `The AI test failed: {error}` with the fix `verify`
 - **FR:ai.menu** (P1): Action menu MUST offer Review, Sweep, Assist, Autopilot, and Comment only while `aiActions` is ready, and the page MUST NOT start a comment by key otherwise
   - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix: `Set up auto-run` opens the check dialog of `FR:preflight.page.sheet`, `Open monitoring` opens Monitoring, and `Run a test` runs the test of `FR:verify`
   - **FR:ai.menu.other** (P1): Menu MUST keep Done, Refresh, Snooze, Approve, the labels, and Clear in every state
   - **FR:ai.menu.icons** (P2): Menu MUST show an icon on every item
   - **FR:ai.menu.host** (P2): Menu MUST offer every action for a host with no driver, because such a host runs its actions itself
-- **FR:ai.queued** (P1): Host MUST keep the requests queued before Auto-run turned off, for a run on Resume or a Cancel in Monitoring (`FR:monitor.queued`)
+- **FR:ai.queued** (P1): Host MUST keep each queued request until it runs or the owner cancels it in Monitoring (`FR:monitor.queued`)
 
 ### FR:verify: Prove that AI actions run
 
@@ -324,9 +366,9 @@ Project Maintainer needs proof that a run starts and ends well on this machine s
   - **FR:verify.pass** (P1): Host MUST pass the test only when the run ends well and the agent answers `OK`
   - **FR:verify.once** (P2): Host MUST run one test at a time and give a second request the result of the first
 - **FR:verify.persist** (P2): Host MUST keep the last result and the proof in `~/.xe/reactor/verify.json`, and answer the last result as `verify` in the view
-- **FR:verify.proof** (P1): Host MUST hold a proof for 24 hours after the last test that passed or the last real run that ended well
+- **FR:verify.proof** (P1): Host MUST hold a proof from the last test that passed or the last real run that ended well until `FR:verify.proof.drop` drops it, with no time limit
   - **FR:verify.proof.drop** (P1): Host MUST drop the proof on a later run failure that no retry can mend (`FR:breaker.fatal`), on a sign-out, or when the runner changes: the backends or the version of Claude Code
-  - **FR:verify.proof.renew** (P2): Host MUST run the test again by itself, at most once an hour, while Auto-run is on, every required check passes, and the proof ended by time alone
+  - ~~**FR:verify.proof.renew**~~: [deprecated: FR:verify.proof] Host MUST run the test again by itself, at most once an hour, while Auto-run is on, every required check passes, and the proof ended by time alone
 - **FR:verify.page** (P1): Page MUST run the test from the fix of `FR:ai.menu.off`, say that it runs, and read the state again when it ends
 
 ### FR:clean: Drop requests that no longer apply
@@ -358,10 +400,10 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 
 - **FR:$driver-view** (P1): **`DriverView`** — The state of the driver.
   - `enabled` (boolean) — The switch
-  - `state` (string) — `off`, `running`, `paused`, or `held`
-  - `reason` (string, optional) — Why the state is `held`, or `paused` by the driver itself
+  - `state` (string) — `off`, `running`, `paused`, or `waiting`
+  - `reason` (string, optional) — Why the state is `waiting`, or `paused` by the driver itself
   - `pausedBy` (string, optional) — While paused: `owner`, `driver`, or `unknown`
-  - `hold` (string, optional) — While held: `load`, `check`, `lock`, or `stop`
+  - `hold` (string, optional) — While waiting: `load`, `check`, `lock`, or `stop`
   - `aiActions` (object) — `ready` (boolean), `reason` (string, optional), `fix` (`setup`, `monitoring`, or `verify`, optional) (@req FR:ai.view)
   - `verify` (@req FR:$verification, optional) — The last AI test, and `running` while one runs (@req FR:verify.persist)
   - `cleaned` (object[], optional) — The last cleanups, oldest first: `at` (ISO 8601), `key`, `kind`, and `reason` (@req FR:clean.log)
@@ -369,6 +411,27 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `capacity` (@req FR:$capacity)
   - `causes` (Cause[], optional) — Each metric near or over, the most pressing first (@req FR:$cause)
   - `cause` (@req FR:$cause, optional) — The first of `causes`
+  - `sessions` (@req FR:$session[], optional), `servers` (@req FR:$server[], optional) — Reactor first (@req FR:view.sessions, @req FR:view.servers)
+  - `workspace` (object, optional) — `root` (string, `~` for the home folder), `worktrees`, `branches`, `diskMB` (@req FR:view.workspace)
+  - `notes` (@req FR:$note[], optional) — The last notes, oldest first (@req FR:context.history)
+- **FR:$session** (P1): **`Session`** — One agent session on the machine.
+  - `id` (string) — The run id for a Reactor run, else `pid:{pid}`
+  - `name`, `folder` (string) — The title, first prompt, or folder name; the last folder name
+  - `kind` (string) — `desktop`, `cli`, `reactor`, or `other`, with `kindLabel` in words
+  - `startedAt` (string) — ISO 8601
+  - `cpu`, `memMB`, `pid` (number)
+  - `status` (string) — `active` or `idle`
+  - `owner` (string) — `reactor` or `outside`
+  - `stoppable` (boolean), `parentId` (string, optional)
+- **FR:$server** (P1): **`Server`** — One dev server on the machine.
+  - `pid`, `cpu`, `memMB` (number), `port` (number, optional)
+  - `command` (string) — The program and stem, with `…` for the arguments
+  - `cwd` (string, optional) — The last folder name
+  - `owner` (string), `sessionId` (string, optional), `startedAt` (string)
+- **FR:$note** (P2): **`Note`** — One History entry that is not a run or a hold.
+  - `at` (string), `key` (string)
+  - `kind` (string) — `followups` or `context`
+  - `text` (string), `items` (string[], optional)
 - **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
   - `meters` (Meter[]) — `kind` (`sessions`, `servers`, `cpu`, or `mem`), `used` (number), `limit` (number)
   - `binding` (string) — The `kind` with the highest used over limit
@@ -395,7 +458,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `id` (string) — Unique
   - `key` (string) — `owner/repo#n`
   - `kind` (string) — `review`, `sweep`, `assist`, or `server`
-  - `backend` (string) — `manager`, `sdk`, `cli`, or another executor name
+  - `backend` (string) — `sdk`, `cli`, or another executor name
   - `pid` (number, optional)
   - `startedAt` (string) — ISO 8601
   - `status` (string) — `starting`, `running`, `done`, `failed`, `gaveup`, `cancelled`, or `timeout`
@@ -409,6 +472,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 ## Architecture Constraints
 
 - Host MUST keep the driver in four parts with injected edges: executor, runner, sampler, and clock, so tests run with no real launch
+- Reactor schedules and runs ephemeral sessions; it MUST NOT depend on a long-lived manager session
 - Host MUST start no real agent from a test
 - The deny list and the hook narrow what a run tries; branch protection on the default branch (required checks, no direct push) stays the backstop
 

@@ -26,7 +26,7 @@ describe('the capacity view model', () => {
   it('shows off, paused, and held as states of their own', () => {
     expect(toneOf(view({ state: 'off', enabled: false }))).toBe('off');
     expect(toneOf(view({ state: 'paused' }))).toBe('paused');
-    expect(toneOf(view({ state: 'held', reason: 'CPU 92% over 85%' }))).toBe('held');
+    expect(toneOf(view({ state: 'waiting', reason: 'CPU 92% over 85%' }))).toBe('held');
   });
 
   /**
@@ -39,13 +39,13 @@ describe('the capacity view model', () => {
     expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Auto-run is not set up. Open to set it up.');
     expect(tipOf(view({ state: 'paused', pausedBy: 'owner' }))).toBe('Paused by you. Open to resume.');
     expect(tipOf(view({ state: 'paused' }))).toBe('Auto-run is paused. Open to resume.');
-    expect(tipOf(view({ state: 'held', reason: 'CPU 92% over 85%' }))).toBe('Held: CPU 92% over 85%. Runs start again by themselves.');
-    expect(tipOf(view({ state: 'held' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Held: CPU 92% over 85%. Runs start again by themselves.');
+    expect(tipOf(view({ state: 'waiting', reason: 'CPU 92% over 85%' }))).toBe('Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.');
+    expect(tipOf(view({ state: 'waiting' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.');
     expect(labelOf(view())).toBe('Sessions: 2 of 3 · CPU 41%. Running');
-    expect(stateWord(view({ state: 'held' }))).toBe('Held');
+    expect(stateWord(view({ state: 'waiting' }))).toBe('Waiting for capacity');
     expect(stateWord(view({ state: 'off', enabled: false }))).toBe('Not set up');
     // A failed check holds until it is fixed, so the tip names the fix, not a wait. @req FR:reactor/sweep-driver/switch.state.check
-    expect(tipOf(view({ state: 'held', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Held: Can't run: Claude Code is not signed in. Set up auto-run to fix it.");
+    expect(tipOf(view({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Waiting for capacity: Can't run: Claude Code is not signed in. Set up auto-run to fix it.");
   });
 
   /** @req FR:reactor/sweep-driver/gauge.ring */
@@ -55,7 +55,7 @@ describe('the capacity view model', () => {
     expect(railText(view({ state: 'off', enabled: false }))).toBe('Not set up');
     // @req FR:reactor/sweep-driver/why.tip
     expect(railText(view({ state: 'paused' }))).toBe('Paused');
-    expect(railText(view({ state: 'held' }))).toBe('Held');
+    expect(railText(view({ state: 'waiting' }))).toBe('Waiting for capacity');
   });
 
   /** @req FR:reactor/sweep-driver/monitor.meters */

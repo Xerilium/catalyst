@@ -121,7 +121,7 @@ describe('switch', () => {
   it('shows held with a reason while the governor holds', async () => {
     const r = rig();
     for (let i = 0; i < 3; i++) r.governor.push({ cpu: 95, mem: 10 });
-    expect(r.driver.view()).toMatchObject({ state: 'held', reason: expect.stringMatching(/CPU/) });
+    expect(r.driver.view()).toMatchObject({ state: 'waiting', reason: expect.stringMatching(/CPU/) });
   });
   // @req FR:reactor/sweep-driver/switch.audit
   it('logs claim, start, stop, retry, and failure with the request id', async () => {
@@ -292,7 +292,7 @@ describe('capacity', () => {
     queue(r, 'o/r#2', 'sweep');
     r.load.cpu = 99;
     for (let i = 0; i < 3; i++) await r.driver.sample();
-    expect(r.driver.view().state).toBe('held');
+    expect(r.driver.view().state).toBe('waiting');
     await r.driver.tick();
     expect(r.fx.started).toHaveLength(1);
     expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
@@ -365,7 +365,7 @@ describe('capacity', () => {
     delete r.values['queue.agent.mem'];
     r.load.mem = 90;
     for (let i = 0; i < 3; i++) await r.driver.sample();
-    expect(r.driver.view()).toMatchObject({ state: 'held', hold: 'load', reason: 'Memory 90% is over 85%: Google Chrome 3.1 GB.', cause: { level: 'over' } });
+    expect(r.driver.view()).toMatchObject({ state: 'waiting', hold: 'load', reason: 'Memory 90% is over 85%: Google Chrome 3.1 GB.', cause: { level: 'over' } });
     // Every pressing metric shows, the most pressing first.
     r.values['queue.agent.maxSessions'] = '1';
     expect(r.driver.view().causes!.map((c) => [c.kind, c.level])).toEqual([['mem', 'over'], ['sessions', 'over']]);
@@ -582,7 +582,7 @@ describe('stop, lock, and orphans', () => {
     queue(r, 'o/r#1', 'sweep');
     await d.tick();
     expect(r.fx.started).toHaveLength(0);
-    expect(d.view()).toMatchObject({ state: 'held', reason: 'Another Reactor runs the sweep.' });
+    expect(d.view()).toMatchObject({ state: 'waiting', reason: 'Another Reactor runs the sweep.' });
     reason = undefined;
     await d.tick();
     expect(r.fx.started).toHaveLength(1);
@@ -747,13 +747,13 @@ describe('why auto-run does not run', () => {
   it('answers what holds: the load, the lock, or a stop', async () => {
     const r = rig();
     for (let i = 0; i < 3; i++) r.governor.push({ cpu: 95, mem: 10 });
-    expect(r.driver.view()).toMatchObject({ state: 'held', hold: 'load' });
+    expect(r.driver.view()).toMatchObject({ state: 'waiting', hold: 'load' });
     const lock = at(rig(), {}, { blocked: () => 'Another Reactor runs the sweep.' });
-    expect(lock.view()).toMatchObject({ state: 'held', hold: 'lock', reason: 'Another Reactor runs the sweep.' });
+    expect(lock.view()).toMatchObject({ state: 'waiting', hold: 'lock', reason: 'Another Reactor runs the sweep.' });
     const s = rig();
     s.driver.start();
     await s.driver.stop();
-    expect(s.driver.view()).toMatchObject({ state: 'held', hold: 'stop', reason: expect.any(String) });
+    expect(s.driver.view()).toMatchObject({ state: 'waiting', hold: 'stop', reason: expect.any(String) });
     expect(s.driver.view().pausedBy).toBeUndefined();
   });
   /**
@@ -819,7 +819,7 @@ describe('AI actions offered only when they run', () => {
     expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('auth')).view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
     expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('claude')).view().aiActions).toEqual({ ready: false, reason: 'Install Claude Code', fix: 'setup' });
     // Held by a failed check.
-    expect(withCheck(rig(), () => fail('limits')).view()).toMatchObject({ state: 'held', hold: 'check', aiActions: { ready: false, reason: 'Fix the Auto-run limits', fix: 'setup' } });
+    expect(withCheck(rig(), () => fail('limits')).view()).toMatchObject({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Fix the Auto-run limits', fix: 'setup' } });
     // Paused by the owner: Resume runs them.
     const owner = withCheck(rig(), () => pass);
     owner.pause();
@@ -839,7 +839,7 @@ describe('AI actions offered only when they run', () => {
     // Held by load or another Reactor: runs start by themselves.
     const load = rig();
     for (let i = 0; i < 3; i++) load.governor.push({ cpu: 95, mem: 10 });
-    expect(withCheck(load, () => pass).view()).toMatchObject({ state: 'held', hold: 'load', aiActions: { ready: true } });
+    expect(withCheck(load, () => pass).view()).toMatchObject({ state: 'waiting', hold: 'load', aiActions: { ready: true } });
   });
 
   /**
@@ -864,7 +864,7 @@ describe('AI actions offered only when they run', () => {
     queue(r, 'o/r#1', 'review');
     await d.tick();
     expect(r.fx.started).toHaveLength(0);
-    expect(d.view()).toMatchObject({ state: 'held', hold: 'check', reason: "Can't run: Claude Code is not signed in." });
+    expect(d.view()).toMatchObject({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." });
     expect(r.dispatcher.list()[0]!.status).toBe('queued');
     check = pass;
     await d.tick();

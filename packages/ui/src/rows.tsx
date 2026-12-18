@@ -33,11 +33,12 @@ export const linkOpen = (url: string, open: Open) => ({
 const outside = (url: string, open: Open) => ({ onClick: (e: MouseEvent) => { e.preventDefault(); open(url, { external: true }); }, onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } } });
 
 /**
- * The choices of the action select, every kind in order.
+ * The choices of the action select, every kind in order, less Update status, which only a row that offers it shows.
  * @req FR:reactor/board-page/act.select.kinds
  * @req FR:reactor/board-page/act.select.release
+ * @req FR:reactor/actions/status.offer
  */
-export const actionChoices = (): ActionKind[] => [...ACTION_KINDS];
+export const actionChoices = (): ActionKind[] => ACTION_KINDS.filter((k) => k !== 'update-status');
 
 /** The DOM id of a row's details, for `aria-controls`. */
 const detailId = (row: Pick<QueueRow, 'repo' | 'number'>) => `rx-dt-${row.repo.replace(/[^a-zA-Z0-9]+/g, '-')}-${row.number}`;

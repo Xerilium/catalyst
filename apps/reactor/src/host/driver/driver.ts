@@ -91,7 +91,7 @@ export interface Driver {
   idle(): Promise<void>;
 }
 
-const ORDER: Record<Work['kind'], number> = { sweep: 0, review: 1, assist: 2, comment: 3 };
+const ORDER: Record<Work['kind'], number> = { 'update-status': -1, sweep: 0, review: 1, assist: 2, comment: 3 };
 const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
 const TICK_MS = 10_000;
 /** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
@@ -275,7 +275,7 @@ export function createDriver(d: DriverDeps): Driver {
   const blocked = () => d.blocked?.();
   // A failed required check holds runs, so none starts only to fail. @req FR:reactor/sweep-driver/switch.state.check
   const failing = () => failedChecks(d.check?.());
-  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || d.governor.held() ? 'held' : 'running');
+  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || d.governor.held() ? 'waiting' : 'running');
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
 
   /** The pending work, in order: sweep, review, assist, comment; oldest first. @req FR:reactor/sweep-driver/run.order */
@@ -475,7 +475,7 @@ export function createDriver(d: DriverDeps): Driver {
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'held' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf({ enabled: on, state: s, ...(s === 'paused' ? { pausedBy: by } : {}), ...(s === 'held' ? { hold } : {}) }, d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf({ enabled: on, state: s, ...(s === 'paused' ? { pausedBy: by } : {}), ...(s === 'waiting' ? { hold } : {}) }, d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
     },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {

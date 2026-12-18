@@ -34,7 +34,7 @@ const page = async (d = drive()) => {
   await ready();
   return { ...d, r };
 };
-const ring = () => screen.findByRole('button', { name: /Running|not set up|Paused|Held/ });
+const ring = () => screen.findByRole('button', { name: /Running|not set up|Paused|Waiting for capacity/ });
 
 beforeEach(() => { localStorage.clear(); history.replaceState(null, '', '/'); });
 afterEach(() => { vi.useRealTimers(); });
@@ -67,10 +67,10 @@ describe('the capacity gauge', () => {
     expect(b.getAttribute('aria-label')).toBe('Auto-run is not set up. Open to set it up.');
     expect(b.querySelector('.rx-ring-t')?.getAttribute('stroke-dasharray')).toBeTruthy();
     expect(b.querySelector('.rx-ring-p')).toBeNull();
-    off.s.view = view({ state: 'held', reason: 'CPU 92% over 85%' });
+    off.s.view = view({ state: 'waiting', reason: 'CPU 92% over 85%' });
     fireEvent.click(await screen.findByRole('button', { name: /not set up/ }));
     act(() => off.s.listeners.forEach((f) => f()));
-    const held = await screen.findByRole('button', { name: 'Held: CPU 92% over 85%. Runs start again by themselves.' });
+    const held = await screen.findByRole('button', { name: 'Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.' });
     expect(held.querySelector('.rx-ring-p')).not.toBeNull();
     expect(held.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('held');
   });
@@ -242,9 +242,9 @@ describe('monitoring', () => {
     history.replaceState(null, '', '#/monitoring');
     const d = await page(drive(view(), [run('f1', { status: 'failed', key: 'acme/app#7' }), run('ok1', { status: 'done', key: 'acme/app#8' })]));
     const hist = await screen.findByRole('list', { name: 'History' });
-    d.s.view = view({ state: 'held', reason: 'CPU 92% over 85%' });
+    d.s.view = view({ state: 'waiting', reason: 'CPU 92% over 85%' });
     act(() => d.s.listeners.forEach((f) => f()));
-    await waitFor(() => expect(screen.getByRole('list', { name: 'History' }).textContent).toContain('Held: CPU 92% over 85%'));
+    await waitFor(() => expect(screen.getByRole('list', { name: 'History' }).textContent).toContain('Waiting for capacity: CPU 92% over 85%'));
     d.s.view = view({ state: 'paused', pausedBy: 'owner' });
     act(() => d.s.listeners.forEach((f) => f()));
     await waitFor(() => expect(screen.getByRole('list', { name: 'History' }).textContent).toContain('Paused by you'));
@@ -781,11 +781,11 @@ describe('why auto-run does not run', () => {
    */
   it('says why a hold by load waits, and offers Check again and Change limits, never Resume', async () => {
     const user = userEvent.setup();
-    const d = await page(drive(view({ state: 'held', hold: 'load', reason: 'CPU 92% over 85%' })));
-    expect((await ring()).getAttribute('aria-label')).toBe('Held: CPU 92% over 85%. Runs start again by themselves.');
+    const d = await page(drive(view({ state: 'waiting', hold: 'load', reason: 'CPU 92% over 85%' })));
+    expect((await ring()).getAttribute('aria-label')).toBe('Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.');
     const p = await pop(user);
     const c = card(p);
-    expect(within(c).getByText('Held: CPU 92% over 85%. Runs start again by themselves.')).toBeTruthy();
+    expect(within(c).getByText('Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.')).toBeTruthy();
     expect(within(p).queryByRole('button', { name: 'Resume' })).toBeNull();
     const calls = d.host.driver.mock.calls.length;
     await user.click(within(c).getByRole('button', { name: 'Check again' }));
@@ -796,9 +796,9 @@ describe('why auto-run does not run', () => {
   // @req FR:reactor/sweep-driver/why.card.held
   it('says why a hold by another Reactor waits, on Monitoring, with Check again and no Change limits', async () => {
     history.replaceState(null, '', '#/monitoring');
-    await page(drive(view({ state: 'held', hold: 'lock', reason: 'Another Reactor (process 42) runs the sweep. Quit it to run the sweep here.' })));
+    await page(drive(view({ state: 'waiting', hold: 'lock', reason: 'Another Reactor (process 42) runs the sweep. Quit it to run the sweep here.' })));
     const c = card(await mon());
-    expect(within(c).getByText('Held: Another Reactor (process 42) runs the sweep. Quit it to run the sweep here. Runs start again by themselves.')).toBeTruthy();
+    expect(within(c).getByText('Waiting for capacity: Another Reactor (process 42) runs the sweep. Quit it to run the sweep here. Runs start again by themselves.')).toBeTruthy();
     expect(within(c).getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect(within(c).queryByRole('button', { name: 'Change limits' })).toBeNull();
     expect(within(c).queryByRole('button', { name: 'Resume' })).toBeNull();
@@ -853,9 +853,9 @@ describe('why auto-run does not run', () => {
   /** @req FR:reactor/sweep-driver/settings.card.live */
   it('shows a hold by load as Held in Settings, in the words of Monitoring, with no resource reason', async () => {
     history.replaceState(null, '', '#/settings');
-    await page(drive(view({ state: 'held', hold: 'load', reason: 'Memory 92% over 85%' })));
+    await page(drive(view({ state: 'waiting', hold: 'load', reason: 'Memory 92% over 85%' })));
     const sweep = await screen.findByRole('region', { name: 'Sweep' });
-    expect(await within(sweep).findByText('Held', { selector: '[role=status] *, [role=status]' })).toBeTruthy();
+    expect(await within(sweep).findByText('Waiting for capacity', { selector: '[role=status] *, [role=status]' })).toBeTruthy();
     expect(within(sweep).getByRole('button', { name: 'Pause' })).toBeTruthy();
     expect(within(sweep).queryByText(/Memory 92%/)).toBeNull();
     expect(within(sweep).queryByRole('region', { name: 'Why auto-run does not run' })).toBeNull();
@@ -1157,9 +1157,9 @@ describe('AI actions offered only when they run', () => {
   it.each([
     ['running', view({ aiActions: { ready: true } }), true, ''],
     ['paused by the owner', view({ state: 'paused', pausedBy: 'owner', aiActions: { ready: true } }), true, ''],
-    ['held by load', view({ state: 'held', hold: 'load', aiActions: { ready: true } }), true, ''],
+    ['held by load', view({ state: 'waiting', hold: 'load', aiActions: { ready: true } }), true, ''],
     ['not set up', view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Auto-run is not set up', fix: 'setup' } }), false, 'Set up auto-run'],
-    ['held by a failed check', view({ state: 'held', hold: 'check', aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), false, 'Set up auto-run'],
+    ['held by a failed check', view({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), false, 'Set up auto-run'],
     ['paused by the driver', view({ state: 'paused', pausedBy: 'driver', reason: '3 runs failed.', aiActions: { ready: false, reason: 'Auto-run paused after failed runs', fix: 'monitoring' } }), false, 'Open monitoring'],
   ] as const)('%s', async (_name, v, ready, fix) => {
     const { items } = await open(v);
