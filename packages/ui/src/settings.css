@@ -89,6 +89,11 @@
 .rx-adisc[aria-expanded=true] svg { transform: rotate(90deg); }
 .rx-asrc { display: grid; justify-items: start; gap: var(--gen-space-xs); padding: var(--gen-space-xs) 0 var(--gen-space-s); }
 .rx-asrc .fui-Select { min-width: 180px; }
+.rx-mrow .fui-Select { min-width: 200px; }
+.rx-msel { display: inline-flex; align-items: center; gap: var(--gen-space-s); }
+.rx-mact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-s); padding: var(--gen-space-xs) 0; }
+.rx-mactn { flex: none; width: 4.5rem; }
+.rx-mact .fui-Select { min-width: 150px; }
 .rx-acmore + .rx-err, .rx-acrow + .rx-err { margin: 0; padding: 0 var(--gen-space-l) var(--gen-space-m); }
 /* A repo row has columns that line up across the rows of a collection: icon, name, owner/repo, open count, switch, menu. */
 /* A nested row, and a warning or an error in a nested block, starts at the shared indent. */

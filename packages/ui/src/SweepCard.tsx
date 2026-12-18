@@ -3,8 +3,8 @@
  * Details (how often it looks, the worktrees folder, and Run a test), Limits, and the blocks Settings passes in (Catalyst repos and Other repos).
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
-import { useId, useState, type ReactElement, type ReactNode } from 'react';
-import { ArrowSync16Regular, Badge, Beaker16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, PauseCircle16Regular, Play16Regular, Slider, Stop16Regular, Tooltip, Warning16Regular } from './genesis';
+import { useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
+import { ArrowSync16Regular, Badge, ChevronRight16Regular, Beaker16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, Select, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, PauseCircle16Regular, Play16Regular, Slider, Stop16Regular, Tooltip, Warning16Regular } from './genesis';
 import { Flyout } from './flyout';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { RunInMenu, runInOf, useCloudReady } from './RunInRow';
@@ -168,6 +168,7 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
           </Menu>
         </div>
       </div>
+      <ModelRows host={host} values={values} save={save} />
       {why && <p className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
       {paused && driver?.resumeBlock && <div className="rx-srow"><span className="rx-grow rx-err" role="status">{t('tripBlocked', { reason: driver.resumeBlock })}</span><Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void driver.recheck()}>{S.tripRecheck}</Button></div>}
       <Flyout open={open && health === 'fail'} onClose={() => setOpen(false)} title={S.sAiErrTitle}>
@@ -181,6 +182,80 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
         </div>
       </Flyout>
     </div>
+  );
+}
+
+/** The model choices after Default, as the value saved and the words shown. */
+const MODELS = [['sonnet', 'sModelSonnet'], ['opus', 'sModelOpus'], ['haiku', 'sModelHaiku'], ['fable', 'sModelFable']] as const;
+/** The effort choices after Default. */
+const EFFORTS = [['low', 'sEffortLow'], ['medium', 'sEffortMedium'], ['high', 'sEffortHigh'], ['xhigh', 'sEffortXhigh'], ['max', 'sEffortMax']] as const;
+const ACTIONS = [['sweep', 'sCmdSweep'], ['review', 'sCmdReview'], ['update', 'sCmdUpdate']] as const;
+
+/**
+ * One model pick: a dropdown with Default (or Same as default) first, the aliases, and Custom model id, which shows a field for any other id.
+ * An id that is no alias shows as custom. The key holds the alias or the id, and nothing for the default.
+ */
+function ModelSelect({ label, value, first, disabled, onSave }: { label: string; value: string; first: string; disabled: boolean; onSave: (v: string) => void }) {
+  const known = MODELS.some(([id]) => id === value);
+  const [custom, setCustom] = useState(false);
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const showCustom = custom || (value !== '' && !known);
+  return (
+    <span className="rx-msel">
+      <Select size="small" aria-label={label} disabled={disabled} value={showCustom ? 'custom' : value}
+        onChange={(_, d) => { if (d.value === 'custom') { setCustom(true); return; } setCustom(false); onSave(d.value); }}>
+        <option value="">{first}</option>
+        {MODELS.map(([id, key]) => <option key={id} value={id}>{S[key]}</option>)}
+        <option value="custom">{S.sModelCustom}</option>
+      </Select>
+      {showCustom && <Input size="small" aria-label={S.sModelCustom} placeholder={S.sModelCustomPlace} disabled={disabled} value={text} onChange={(_, d) => setText(d.value)}
+        onBlur={() => { const v = text.trim(); if (v !== value) onSave(v); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const v = text.trim(); if (v !== value) onSave(v); } }} />}
+    </span>
+  );
+}
+
+/** One effort pick: a dropdown with Default (or Same as default) first, then Low to Max. */
+function EffortSelect({ label, value, first, disabled, onSave }: { label: string; value: string; first: string; disabled: boolean; onSave: (v: string) => void }) {
+  return (
+    <Select size="small" aria-label={label} disabled={disabled} value={EFFORTS.some(([id]) => id === value) ? value : ''} onChange={(_, d) => onSave(d.value)}>
+      <option value="">{first}</option>
+      {EFFORTS.map(([id, key]) => <option key={id} value={id}>{S[key]}</option>)}
+    </Select>
+  );
+}
+
+/**
+ * The Model and Effort rows under the platform row: each shows the global default, and By action opens one more of each for Sweep, Review, and Update.
+ * A key that the host does not know yet reads as Default. When the host says cloud runs cannot set them and runs go to the cloud, the controls are off with the reason.
+ * @req FR:reactor/sweep-driver/settings.card.model
+ * @req FR:reactor/sweep-driver/settings.card.model.action
+ * @req FR:reactor/sweep-driver/settings.card.model.cloud
+ */
+function ModelRows({ host, values, save }: { host: QueueHost; values: Values; save: Save }) {
+  const [open, setOpen] = useState(false);
+  const [cloudOk, setCloudOk] = useState(true);
+  useEffect(() => { let live = true; host.aiSettings?.().then((s) => { if (live) setCloudOk(s.cloud); }).catch(() => undefined); return () => { live = false; }; }, [host]);
+  const off = runInOf(values) === 'cloud' && !cloudOk;
+  const read = (k: string) => (values[k] ?? '').trim();
+  const putModel = (key: string) => (v: string) => void save({ [key]: v }, S.sToastModel);
+  const putEffort = (key: string) => (v: string) => void save({ [key]: v }, S.sToastEffort);
+  return (
+    <>
+      <div className="rx-srow rx-mrow"><span className="rx-grow"><Labeled info={S.sModelInfo}>{S.sModelLabel}</Labeled></span><ModelSelect label={S.sModelLabel} value={read('queue.agent.model')} first={S.sModelDefault} disabled={off} onSave={putModel('queue.agent.model')} /></div>
+      <div className="rx-srow rx-mrow"><span className="rx-grow"><Labeled info={S.sEffortInfo}>{S.sEffortLabel}</Labeled></span><EffortSelect label={S.sEffortLabel} value={read('queue.agent.effort')} first={S.sModelDefault} disabled={off} onSave={putEffort('queue.agent.effort')} /></div>
+      {off && <p className="rx-m rx-srow" role="status">{S.sModelCloudOff}</p>}
+      <div className="rx-acmore">
+        <button type="button" className="rx-adisc" aria-expanded={open} onClick={() => setOpen(!open)}><ChevronRight16Regular aria-hidden />{S.sByAction}</button>
+        {open && ACTIONS.map(([id, name]) => (
+          <div key={id} className="rx-mact">
+            <span className="rx-m rx-mactn">{S[name]}</span>
+            <ModelSelect label={t('sModelFor', { action: S[name] })} value={read(`queue.agent.model.${id}`)} first={S.sSameAsDefault} disabled={off} onSave={putModel(`queue.agent.model.${id}`)} />
+            <EffortSelect label={t('sEffortFor', { action: S[name] })} value={read(`queue.agent.effort.${id}`)} first={S.sSameAsDefault} disabled={off} onSave={putEffort(`queue.agent.effort.${id}`)} />
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

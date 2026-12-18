@@ -168,6 +168,8 @@ export interface QueueHost {
   stopRun?(id: string, opts?: { save?: boolean }): Promise<void>;
   /** Calls `fn` when a run or the capacity changed. Returns the unsubscribe. @req FR:reactor/sweep-driver/registry.@http.events */
   onRuns?(fn: () => void): () => void;
+  /** Whether cloud runs can set a model and effort; `cloud: false` turns those controls off for cloud runs. @req FR:reactor/sweep-driver/settings.card.model.cloud */
+  aiSettings?(): Promise<{ cloud: boolean }>;
   /** The cloud check of each repo, and the runs that wait for a result. @req FR:reactor/sweep-driver/cloud.validate.keep */
   cloud?(): Promise<CloudView>;
   /** Starts a cloud check of a repo, only on request; answers the state at once. @req FR:reactor/sweep-driver/cloud.validate */
