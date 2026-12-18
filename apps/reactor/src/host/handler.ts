@@ -213,6 +213,23 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     const pr = e.detail.pr as { number?: unknown; url?: unknown } | undefined;
     return typeof pr?.number === 'number' && typeof pr.url === 'string' ? { ...e.detail, pr: await landed(repo, { number: pr.number, url: pr.url }) } : e.detail;
   };
+  /**
+   * Reads one repo again: its Catalyst config, install branch, and install PR. An open install PR is read into the board too.
+   * @req FR:reactor/app/host.catalyst.refresh
+   */
+  if (path === '/api/catalyst/refresh' && extras.catalyst?.refresh) {
+    try {
+      if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+      const repo = String(((await readBody(req) ?? {}) as { repo?: unknown }).repo ?? '');
+      const v = await extras.catalyst.refresh(repo);
+      const pr = v.installPr?.state === 'open' ? await landed(repo, v.installPr) : v.installPr;
+      json(res, 200, { ...v, ...(pr ? { installPr: pr } : {}) });
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
   if (path === '/api/catalyst/install' && extras.install) {
     let repo = '';
     try {

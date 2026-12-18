@@ -7,14 +7,97 @@ const pkg = (r: string) => JSON.stringify({ devDependencies: { '@xerilium/cataly
 const lock = (v: string) => JSON.stringify({ packages: { 'node_modules/@xerilium/catalyst': { version: v } } });
 
 function fake(routes: Record<string, unknown>) {
-  const calls: { method: string; url: string }[] = [];
+  const calls: { method: string; url: string; body?: string }[] = [];
   const f: Fetch = async (url, init) => {
-    calls.push({ method: init.method, url });
+    calls.push({ method: init.method, url, ...(init.body ? { body: init.body } : {}) });
     const hit = routes[url.replace('https://api.github.com', '')];
     return { ok: hit !== undefined, status: hit === undefined ? 404 : 200, json: async () => hit };
   };
   return { f, calls };
 }
+
+type Pr = { number: number; url: string; state: 'OPEN' | 'MERGED' | 'CLOSED'; title: string };
+/** A GitHub that answers the Catalyst config of o/x by `catalyst`, and the one GraphQL read of its install state. */
+function github(o: { catalyst?: boolean; branch?: boolean; fromBranch?: Pr[]; byTitle?: Pr[]; remaining?: number }) {
+  const calls: { method: string; url: string; body?: string }[] = [];
+  const f: Fetch = async (url, init) => {
+    calls.push({ method: init.method, url, ...(init.body ? { body: init.body } : {}) });
+    const headers = { get: (k: string) => ({ 'x-ratelimit-remaining': String(o.remaining ?? 4000), 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': String(9e9) } as Record<string, string>)[k] ?? null };
+    if (url.endsWith('/graphql')) return { ok: true, status: 200, headers, json: async () => ({ data: { repository: { ref: o.branch ? { name: 'feat/install-catalyst' } : null, pullRequests: { nodes: o.fromBranch ?? [] } }, search: { nodes: o.byTitle ?? [] } } }) };
+    if (url.endsWith('/contents/.xe/config/catalyst.json') && o.catalyst) return { ok: true, status: 200, json: async () => b64('{}') };
+    return { ok: false, status: 404, json: async () => undefined };
+  };
+  return { f, calls, gql: () => calls.filter((c) => c.url.endsWith('/graphql')) };
+}
+const pr = (number: number, state: Pr['state'], title = 'feat(init): Install Catalyst'): Pr => ({ number, url: `https://github.com/o/x/pull/${number}`, state, title });
+
+describe('install state of another repo', () => {
+  // @req FR:reactor/app/host.catalyst.install
+  it('answers no state when there is no install branch and no install PR', async () => {
+    const g = github({});
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: g.f }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: false });
+    expect(g.gql()).toHaveLength(1);
+    const q = JSON.parse(g.gql()[0]!.body!) as { query: string; variables: Record<string, string> };
+    expect(q.query).not.toMatch(/mutation/);
+    expect(q.variables).toMatchObject({ owner: 'o', name: 'x', ref: 'refs/heads/feat/install-catalyst', branch: 'feat/install-catalyst' });
+  });
+  // @req FR:reactor/app/host.catalyst.install
+  it('answers the branch alone when the branch is there with no PR', async () => {
+    const g = github({ branch: true });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: g.f }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: false, installBranch: 'feat/install-catalyst' });
+  });
+  // @req FR:reactor/app/host.catalyst.install
+  it('answers an open install PR first, from the branch or by its title', async () => {
+    const g = github({ branch: true, fromBranch: [pr(3, 'CLOSED'), pr(5, 'OPEN')] });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: g.f }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: false, installBranch: 'feat/install-catalyst', installPr: { number: 5, url: 'https://github.com/o/x/pull/5', state: 'open' } });
+    // A PR from another branch counts by its title; a PR with another title does not.
+    const t = github({ byTitle: [pr(8, 'OPEN', 'fix: Other'), pr(9, 'OPEN', 'feat(init): Install Catalyst (retry)')] });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: t.f }).get(['o/x'])).repos['o/x']!.installPr).toMatchObject({ number: 9, state: 'open' });
+  });
+  // @req FR:reactor/app/host.catalyst.install
+  it('answers a merged install PR with its state, and no branch once the branch is gone', async () => {
+    const g = github({ fromBranch: [pr(5, 'MERGED')] });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: g.f }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: false, installPr: { number: 5, url: 'https://github.com/o/x/pull/5', state: 'merged' } });
+  });
+  // @req FR:reactor/app/host.catalyst.install
+  it('reads no install state for a Catalyst repo', async () => {
+    const g = github({ catalyst: true, branch: true, fromBranch: [pr(5, 'OPEN')] });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: g.f }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: true });
+    expect(g.gql()).toHaveLength(0);
+  });
+  // @req FR:reactor/app/host.catalyst.install.budget
+  it('reads no install state while the quota is low, and says it is unknown', async () => {
+    const held = github({ branch: true });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: held.f, held: () => true }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: false, installUnknown: true });
+    expect(held.gql()).toHaveLength(0);
+    // Its own read sees the quota fall under 10%, so the next repo waits.
+    const g = github({ remaining: 100 });
+    const api = createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: g.f });
+    await api.get(['o/x']);
+    expect((await api.get(['o/y'])).repos['o/y']).toEqual({ catalyst: false, installUnknown: true });
+    expect(g.gql()).toHaveLength(1);
+  });
+  // @req FR:reactor/app/host.catalyst.refresh
+  it('reads a repo again on refresh, past the kept answer, with one GraphQL read', async () => {
+    let merged = false;
+    const calls: string[] = [];
+    const f: Fetch = async (url, init) => {
+      calls.push(url);
+      if (url.endsWith('/graphql')) return { ok: true, status: 200, json: async () => ({ data: { repository: { ref: merged ? null : { name: 'feat/install-catalyst' }, pullRequests: { nodes: [pr(5, merged ? 'MERGED' : 'OPEN')] } }, search: { nodes: [] } } }) };
+      if (url.endsWith('/contents/.xe/config/catalyst.json') && merged) return { ok: true, status: 200, json: async () => b64('{}') };
+      return { ok: false, status: 404, json: async () => undefined };
+    };
+    const api = createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: f });
+    expect((await api.get(['o/x'])).repos['o/x']!.installPr!.state).toBe('open');
+    merged = true;
+    // The kept answer still says open; a refresh reads the repo, which now has Catalyst.
+    expect((await api.get(['o/x'])).repos['o/x']!.installPr!.state).toBe('open');
+    const n = calls.filter((u) => u.endsWith('/graphql')).length;
+    expect(await api.refresh!('o/x')).toEqual({ catalyst: true });
+    expect(calls.filter((u) => u.endsWith('/graphql')).length).toBe(n);
+    await expect(api.refresh!('bad name')).rejects.toMatchObject({ status: 400 });
+  });
+});
 
 describe('Catalyst versions', () => {
   // @req FR:reactor/app/host.catalyst
@@ -29,12 +112,13 @@ describe('Catalyst versions', () => {
     const v = await api.get(['o/a', 'o/b', 'o/c', 'bad name']);
     // No release answered, and Reactor's own -dev version is ignored.
     expect(v.current).toBe('');
-    expect(v.repos).toEqual({ 'o/a': { catalyst: true, version: '0.4.1' }, 'o/b': { catalyst: true }, 'o/c': { catalyst: false } });
-    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+    // No install state answered for o/c, so it is unknown.
+    expect(v.repos).toEqual({ 'o/a': { catalyst: true, version: '0.4.1' }, 'o/b': { catalyst: true }, 'o/c': { catalyst: false, installUnknown: true } });
+    expect(calls.every((c) => c.method === 'GET' || (c.url.endsWith('/graphql') && !/mutation/.test(c.body ?? '')))).toBe(true);
   });
   // @req FR:reactor/app/host.catalyst.cache
   it('keeps each answer for ten minutes', async () => {
-    const { f, calls } = fake({ '/repos/o/c/contents/.xe/config/catalyst.json': undefined });
+    const { f, calls } = github({});
     let t = 0;
     const api = createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: f, now: () => t });
     await api.get(['o/c']);
@@ -43,6 +127,14 @@ describe('Catalyst versions', () => {
     expect(calls.length).toBe(n);
     t = 11 * 60_000; await api.get(['o/c']);
     expect(calls.length).toBeGreaterThan(n);
+    // An unknown install state is not kept, so the next ask reads it again.
+    const u = fake({});
+    const once = createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: u.f });
+    await once.get(['o/c']);
+    const m = u.calls.length;
+    await once.get(['o/c']);
+    expect(u.calls.filter((c) => c.url.endsWith('/graphql'))).toHaveLength(2);
+    expect(u.calls.length).toBeGreaterThan(m);
   });
   // @req FR:reactor/app/install.update.check
   it('names a newer release, and nothing for the same or an older one', async () => {

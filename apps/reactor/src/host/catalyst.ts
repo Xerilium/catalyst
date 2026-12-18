@@ -4,19 +4,35 @@
 import { getToken, type Fetch } from '@xerilium/catalyst-queue/github';
 import { cleanVersion, compareVersions, installedVersion, type VersionFiles } from '@xerilium/catalyst-queue/versions';
 import { ActionError } from './actions';
+import { BRANCH, TITLE } from './install';
 
 export interface CatalystView {
   /** The version repos are compared to: the npm `latest`, which an upgrade can install. Empty when none is found, so no repo is flagged. @req FR:reactor/app/host.catalyst.latest */
   current: string;
-  /** Each asked repo: whether it is a Catalyst repo, and the version it has installed when a file names it. */
-  repos: Record<string, { catalyst: boolean; version?: string }>;
+  /** Each asked repo: whether it is a Catalyst repo, the version it has installed when a file names it, and, for another repo, its install state. */
+  repos: Record<string, RepoCatalyst>;
   /** The newest release, only when it is newer than `current`. */
   reactor?: { latest: string; url: string };
 }
 /** The package manager an install should use, and where it came from. @req FR:reactor/app/host.install.pm */
+/** An install PR of a repo and its state. @req FR:reactor/app/host.catalyst.install */
+export interface InstallPr { number: number; url: string; state: 'open' | 'merged' | 'closed' }
+/** What Reactor knows of Catalyst in one repo. */
+export interface RepoCatalyst {
+  catalyst: boolean;
+  version?: string;
+  /** The install branch, while it is on GitHub. @req FR:reactor/app/host.catalyst.install */
+  installBranch?: string;
+  /** The newest install PR, an open one first. @req FR:reactor/app/host.catalyst.install */
+  installPr?: InstallPr;
+  /** The install state was not read, because the GraphQL quota is low. @req FR:reactor/app/host.catalyst.install.budget */
+  installUnknown?: boolean;
+}
 export interface PmView { pm: 'npm' | 'pnpm' | 'yarn' | 'bun'; from: 'repo' | 'owner' | 'default' }
 export interface CatalystApi {
   get(repos: string[]): Promise<CatalystView>;
+  /** Drops the kept answer of a repo and reads it again. @req FR:reactor/app/host.catalyst.refresh */
+  refresh?(repo: string): Promise<RepoCatalyst>;
   /** The package manager of a repo, else the one its owner uses most, else npm. */
   pm?(repo: string): Promise<PmView>;
 }
@@ -31,6 +47,18 @@ const SAMPLE = 10;
 /** Lock file names, in the order a repo with two of them is read. */
 const LOCKS: [string, PmView['pm']][] = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lockb', 'bun'], ['bun.lock', 'bun'], ['package-lock.json', 'npm']];
 const REPO = /^[\w.-]+\/[\w.-]+$/;
+/** The part of the quota kept back, as the poll keeps it. @req FR:reactor/app/host.catalyst.install.budget */
+const RESERVE = 0.1;
+/** The install title, with any words after it, as an older Reactor wrote. */
+const isInstallTitle = (t: string | undefined): boolean => (t ?? '').trim().toLowerCase().startsWith(TITLE.toLowerCase());
+/** The install branch, the PRs from it, and PRs with the install title, in one read. @req FR:reactor/app/host.catalyst.install */
+const INSTALL_QUERY = `query($owner: String!, $name: String!, $ref: String!, $branch: String!, $q: String!) {
+  repository(owner: $owner, name: $name) {
+    ref(qualifiedName: $ref) { name }
+    pullRequests(headRefName: $branch, first: 5, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number url state title } }
+  }
+  search(query: $q, type: ISSUE, first: 5) { nodes { ... on PullRequest { number url state title } } }
+}`;
 /** The repository whose releases carry Reactor. */
 export const RELEASES = 'Xerilium/catalyst';
 
@@ -43,9 +71,35 @@ export const RELEASES = 'Xerilium/catalyst';
  * @req FR:reactor/app/install.update.check
  * @req FR:reactor/app/host.install.pm
  */
-export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => getToken(env) }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string> }): CatalystApi {
+export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => getToken(env), held = () => false }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string>; /** Whether the poll holds reads for a low quota. @req FR:reactor/app/host.catalyst.install.budget */ held?: () => boolean }): CatalystApi {
   const f: Fetch = fetchFn ?? ((url, init) => fetch(url, init) as never);
-  const cache = new Map<string, { at: number; v: { catalyst: boolean; version?: string } }>();
+  const cache = new Map<string, { at: number; v: RepoCatalyst }>();
+  /** The GraphQL quota from the last answer. */
+  let quota: { remaining: number; limit: number; resetAt: number } | undefined;
+  const low = () => held() || (!!quota && quota.resetAt > now() && quota.remaining < quota.limit * RESERVE);
+  /**
+   * The install branch and the newest install PR, an open one first, in one GraphQL read. Undefined when the read fails.
+   * @req FR:reactor/app/host.catalyst.install
+   */
+  const installOf = async (token: string, repo: string): Promise<Pick<RepoCatalyst, 'installBranch' | 'installPr'> | undefined> => {
+    const [owner, name] = repo.split('/') as [string, string];
+    const r = await f(`${API}/graphql`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'catalyst-reactor' }, body: JSON.stringify({ query: INSTALL_QUERY, variables: { owner, name, ref: `refs/heads/${BRANCH}`, branch: BRANCH, q: `repo:${repo} is:pr in:title "${TITLE}"` } }) });
+    const h = (k: string) => Number(r.headers?.get(k) ?? NaN);
+    if (Number.isFinite(h('x-ratelimit-remaining')) && h('x-ratelimit-limit') > 0) quota = { remaining: h('x-ratelimit-remaining'), limit: h('x-ratelimit-limit'), resetAt: h('x-ratelimit-reset') * 1000 };
+    if (!r.ok) return undefined;
+    type Node = { number?: number; url?: string; state?: string; title?: string };
+    const j = (await r.json()) as { data?: { repository?: { ref?: { name?: string } | null; pullRequests?: { nodes?: Node[] } } | null; search?: { nodes?: Node[] } } };
+    const repoData = j.data?.repository;
+    if (!repoData) return undefined;
+    const prs = [...(repoData.pullRequests?.nodes ?? []), ...(j.data?.search?.nodes ?? []).filter((n) => isInstallTitle(n.title))]
+      .filter((n): n is Required<Pick<Node, 'number' | 'url' | 'state'>> & Node => typeof n.number === 'number' && typeof n.url === 'string' && typeof n.state === 'string');
+    // The list keeps the newest first, so the first open one, else the first one, wins.
+    const pr = prs.find((p) => p.state === 'OPEN') ?? prs[0];
+    return {
+      ...(repoData.ref?.name ? { installBranch: BRANCH } : {}),
+      ...(pr ? { installPr: { number: pr.number, url: pr.url, state: pr.state.toLowerCase() as InstallPr['state'] } } : {}),
+    };
+  };
   let latest: { at: number; v: { version: string; url: string } | undefined } | undefined;
   let published: { at: number; v: string | undefined } | undefined;
 
@@ -60,11 +114,16 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
     const j = (await get(token, `/repos/${repo}/contents/${path}`)) as { content?: string } | undefined;
     return j?.content ? Buffer.from(j.content, 'base64').toString('utf8') : undefined;
   };
-  const read = async (token: string, repo: string): Promise<{ catalyst: boolean; version?: string }> => {
+  const read = async (token: string, repo: string): Promise<RepoCatalyst> => {
     const hit = cache.get(repo.toLowerCase());
     if (hit && now() - hit.at < TTL_MS) return hit.v;
     const catalyst = (await get(token, `/repos/${repo}/contents/.xe/config/catalyst.json`)) !== undefined;
-    let v: { catalyst: boolean; version?: string } = { catalyst };
+    let v: RepoCatalyst = { catalyst };
+    // Another repo answers its install state, so the page never offers an install that fails. @req FR:reactor/app/host.catalyst.install @req FR:reactor/app/host.catalyst.install.budget
+    if (!catalyst) {
+      const install = low() ? undefined : await installOf(token, repo).catch(() => undefined);
+      v = install ? { catalyst, ...install } : { catalyst, installUnknown: true };
+    }
     if (catalyst) {
       const files: VersionFiles = {};
       files.packageJson = await text(token, repo, 'package.json');
@@ -76,7 +135,8 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
       const version = installedVersion(files)?.version;
       v = { catalyst, ...(version ? { version } : {}) };
     }
-    cache.set(repo.toLowerCase(), { at: now(), v });
+    // An unknown install state is read again on the next ask.
+    if (!v.installUnknown) cache.set(repo.toLowerCase(), { at: now(), v });
     return v;
   };
   /** The latest GitHub release, for the update offer of Reactor itself. @req FR:reactor/app/install.update.check */
@@ -144,6 +204,13 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
       if (own) return { pm: own, from: 'repo' };
       const most = await ownerPm(token, repo.split('/')[0]!);
       return most ? { pm: most, from: 'owner' } : { pm: 'npm', from: 'default' };
+    },
+    /** @req FR:reactor/app/host.catalyst.refresh */
+    async refresh(repo) {
+      if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
+      const token = await signIn();
+      cache.delete(repo.toLowerCase());
+      return read(token, repo);
     },
     async get(repos) {
       const token = await signIn();

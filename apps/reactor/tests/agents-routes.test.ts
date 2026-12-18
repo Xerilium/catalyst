@@ -28,6 +28,24 @@ describe('Catalyst route', () => {
   });
 });
 
+describe('Catalyst refresh route', () => {
+  // @req FR:reactor/app/host.catalyst.refresh
+  it('reads one repo again on POST, and reads an open install PR into the board', async () => {
+    const refresh = vi.fn(async (repo: string) => repo === 'o/open'
+      ? { catalyst: false, installBranch: 'feat/install-catalyst', installPr: { number: 5, url: 'https://github.com/o/open/pull/5', state: 'open' as const } }
+      : { catalyst: false, installPr: { number: 2, url: 'https://github.com/o/m/pull/2', state: 'merged' as const } });
+    const refreshPr = vi.fn(async () => true);
+    const base = await up({ catalyst: { get: vi.fn(), refresh }, refreshPr });
+    expect((await fetch(`${base}/api/catalyst/refresh`)).status).toBe(405);
+    const open = await (await fetch(`${base}/api/catalyst/refresh`, { method: 'POST', body: JSON.stringify({ repo: 'o/open' }) })).json();
+    expect(open).toEqual({ catalyst: false, installBranch: 'feat/install-catalyst', installPr: { number: 5, url: 'https://github.com/o/open/pull/5', state: 'open', key: 'o/open#5', listed: true } });
+    expect(refreshPr).toHaveBeenCalledWith('o/open#5');
+    // A merged PR is not read into the board.
+    expect(await (await fetch(`${base}/api/catalyst/refresh`, { method: 'POST', body: JSON.stringify({ repo: 'o/m' }) })).json()).toEqual({ catalyst: false, installPr: { number: 2, url: 'https://github.com/o/m/pull/2', state: 'merged' } });
+    expect(refreshPr).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('no Sweep Manager', () => {
   // @req FR:reactor/sweep-driver/preflight.check.legacy
   it('answers 404 on the old manager routes', async () => {
