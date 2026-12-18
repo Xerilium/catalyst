@@ -94,6 +94,22 @@ export function parseNetstat(text: string): Set<number> {
   return out;
 }
 
+/**
+ * The folder of the app of the host: its bundle on macOS, else the folder of its program. A helper of the app starts with it.
+ * @req FR:reactor/sweep-driver/governor.top.group.reactor
+ */
+export function appOf(cmd: string | undefined): string | undefined {
+  if (!cmd) return undefined;
+  const bundle = /^.*?\.app[/\\]/.exec(cmd);
+  if (bundle) return bundle[0];
+  // A Windows program path may have spaces; its `.exe` ends it.
+  const win = /^"?([^"]*?[\\/])[^\\/"]*\.exe\b/i.exec(cmd);
+  if (win) return win[1];
+  const exe = cmd.trim().split(/\s+/)[0] ?? '';
+  const cut = Math.max(exe.lastIndexOf('/'), exe.lastIndexOf('\\'));
+  return cut > 0 ? exe.slice(0, cut + 1) : undefined;
+}
+
 /** Every pid under the roots, the roots included. */
 function under(rows: ProcRow[], roots: number[]): Set<number> {
   const kids = new Map<number, number[]>();
@@ -170,12 +186,14 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   const runs = under(rows, o.runPids);
   const byReactor = (pid: number) => runs.has(pid) || host.has(pid);
   const fam = new Map<number, Family>(rows.map((r) => [r.pid, familyOf(r.cmd, o.pattern)]));
-  // The host and its helpers are Reactor, whatever the program; a run, a session, or a server keeps its group. @req FR:reactor/sweep-driver/governor.top.group.reactor
+  const byPid = new Map(rows.map((r) => [r.pid, r]));
+  // The host and the helpers of its app are Reactor, whatever the program; a command it runs, a run, a session, or a server keeps its group. @req FR:reactor/sweep-driver/governor.top.group.reactor
+  const app = appOf(o.hostPid !== undefined ? byPid.get(o.hostPid)?.cmd : undefined);
   for (const pid of host) {
     const f = fam.get(pid)!;
-    if (pid === o.hostPid || (!runs.has(pid) && !f.claude && f.label !== 'Dev servers' && !(f.runtime && o.listening.has(pid)))) fam.set(pid, { label: 'Reactor' });
+    const helper = !!app && (byPid.get(pid)?.cmd.startsWith(app) ?? false);
+    if (pid === o.hostPid || (helper && !runs.has(pid) && !f.claude && f.label !== 'Dev servers' && !(f.runtime && o.listening.has(pid)))) fam.set(pid, { label: 'Reactor' });
   }
-  const byPid = new Map(rows.map((r) => [r.pid, r]));
 
   // One group per name, whatever its case. @req FR:reactor/sweep-driver/governor.top.group.case
   const groups = new Map<string, Consumer & { stems: Set<string | undefined>; cpuSum?: number }>();

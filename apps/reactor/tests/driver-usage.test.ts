@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SERVER_PATTERN, parsePs, parseWin } from '../src/host/driver/sampler';
-import { familyOf, parseLsof, parseNetstat, summarize } from '../src/host/driver/usage';
+import { appOf, familyOf, parseLsof, parseNetstat, summarize } from '../src/host/driver/usage';
 
 const P = DEFAULT_SERVER_PATTERN;
 // pid ppid %cpu rss(KB) command; 4 cores, 16 GB.
@@ -167,6 +167,24 @@ describe('own processes', () => {
     expect(u.mem.find((c) => c.label === 'Dev servers')).toMatchObject({ procs: 1, reactor: 1 });
     expect(u.mem.find((c) => c.label === 'Slack')).toMatchObject({ procs: 1, reactor: 0 });
     expect(u.sessions).toEqual({ reactor: 1, other: 0 });
+  });
+  /** @req FR:reactor/sweep-driver/governor.top.group.reactor */
+  it('keeps a command the host runs, such as an install, in the group of its program, counted as by Reactor', () => {
+    const rows = parsePs(`${EL}
+  200    50   0.0 1048576 node /usr/local/bin/npm install
+  201    50   0.0  524288 node /w/1/node_modules/.bin/catalyst pr 5
+  202    50   0.0   51200 /opt/homebrew/bin/gh api graphql
+`);
+    const u = summarize(rows, { ...base, listening: new Set<number>(), top: 10 });
+    expect(u.mem.find((c) => c.label === 'Reactor')).toMatchObject({ procs: 3, memMB: 350 });
+    const others = u.mem.filter((c) => c.label !== 'Reactor' && c.reactor > 0 && c.label !== 'Claude' && c.label !== 'Dev servers');
+    expect(others.reduce((a, c) => a + c.memMB, 0)).toBe(1586);
+  });
+  it('finds the app of the host on each OS', () => {
+    expect(appOf('/x/Reactor.app/Contents/MacOS/Reactor .')).toBe('/x/Reactor.app/');
+    expect(appOf('C:\\Program Files\\Reactor\\Reactor.exe --flag')).toBe('C:\\Program Files\\Reactor\\');
+    expect(appOf('/opt/reactor/reactor --no-sandbox')).toBe('/opt/reactor/');
+    expect(appOf('node scripts/dev.ts')).toBeUndefined();
   });
 });
 
