@@ -84,6 +84,12 @@ export interface Driver {
   /** Removes the failed runs. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed: () => Promise<number>;
   setPaused: (paused: boolean) => Promise<void>;
+  /** Pauses, then asks every running session to save and stop. @req FR:reactor/sweep-driver/gauge.popover.state */
+  stopAndSave: () => Promise<void>;
+  /** Ends every session now. @req FR:reactor/sweep-driver/monitor.force */
+  forceStop: () => Promise<void>;
+  /** The sessions left while a stop and save runs, else null. */
+  stopping: number | null;
   /** Why Resume cannot work now (the failed required checks), or an empty text. @req FR:reactor/sweep-driver/breaker.page.blocked */
   resumeBlock: string;
   /** Runs the check again. */
@@ -149,9 +155,21 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
   const stoppedAt = view?.state === 'paused' ? (view.trip?.at ?? view.reason ?? view.pausedBy ?? 'paused') : '';
   useEffect(() => { if (stoppedAt) void recheck(); else setResumeBlock(''); }, [stoppedAt, recheck]);
   const autoRun = useAutoRun(host, setEnabled);
+  // Stopping: the host says so, else the page tracks it until no run is active. @req FR:reactor/sweep-driver/gauge.popover.state
+  const [saving, setSaving] = useState(false);
+  const live = runs.filter((r) => r.status === 'starting' || r.status === 'running').length;
+  useEffect(() => { if (saving && live === 0) setSaving(false); }, [saving, live]);
   if (!has) return undefined;
   return {
-    host, view, runs, history, log, error, now, refresh, resumeBlock, recheck, setEnabled, autoRun,
+    host, view, stopping: view?.stopping ? view.stopping.left : saving ? live : null,
+    stopAndSave: async () => {
+      try {
+        if (host.stopAndSave) take(await host.stopAndSave());
+        else { setSaving(true); take(await host.pauseDriver!(true)); await Promise.all(runs.filter((r) => r.status === 'starting' || r.status === 'running').map((r) => host.stopRun?.(r.id, { save: true }))); }
+        refresh();
+      } catch (e) { setSaving(false); fail(e); }
+    },
+    forceStop: async () => { try { if (host.forceStop) take(await host.forceStop()); else { take(await host.pauseDriver!(true)); await Promise.all(runs.filter((r) => r.status === 'starting' || r.status === 'running').map((r) => host.stopRun?.(r.id))); } refresh(); } catch (e) { fail(e); } }, runs, history, log, error, now, refresh, resumeBlock, recheck, setEnabled, autoRun,
     verify: async () => { if (!host.verifyAi) return undefined; refresh(); try { return await host.verifyAi(); } catch (e) { fail(e); return undefined; } finally { refresh(); } },
     clearFailed: async () => { try { const n = (await host.clearFailedRuns?.()) ?? 0; refresh(); return n; } catch (e) { fail(e); return 0; } },
     setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); if (paused === false) void recheck(); } },

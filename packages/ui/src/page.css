@@ -417,7 +417,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ring[data-tone=ok] { color: var(--gen-color-status-success-fg); }
 .rx-ring[data-tone=warn], .rx-ring[data-tone=held] { color: var(--gen-color-status-warning-fg); }
 /* A full count is normal: the brand color, never the error color. @req FR:reactor/sweep-driver/gauge.ring.tone */
-.rx-ring[data-tone=full] { color: var(--gen-color-brand-50); }
+.rx-ring[data-tone=over] { color: var(--gen-color-status-error-fg); }
 .rx-ring[data-tone=paused] { color: var(--gen-color-text-secondary); }
 .rx-ring[data-tone=held] .rx-ring-t, .rx-ring[data-tone=paused] .rx-ring-t { opacity: .5; }
 .rx-capb[data-on] { background: var(--rx-sel); }
@@ -425,17 +425,8 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-capg { position: relative; }
 .rx-capdot { position: absolute; inset-inline-end: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px var(--gen-color-surface-1, var(--gen-color-surface-2)); background: var(--gen-color-status-success-fg); }
 .rx-capdot[data-tone=warn], .rx-capdot[data-tone=held], .rx-capdot[data-tone=paused] { background: var(--gen-color-status-warning-fg); }
-.rx-capdot[data-tone=full] { background: var(--gen-color-brand-50); }
+.rx-capdot[data-tone=over] { background: var(--gen-color-status-error-fg); }
 .rx-capdot[data-tone=off] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gen-color-text-secondary), 0 0 0 2px var(--gen-color-surface-1, var(--gen-color-surface-2)); }
-.rx-fly.rx-cap { top: auto; bottom: 8px; width: 340px; }
-.rx-caph { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); padding: 2px 8px; }
-.rx-capm { margin: 4px 8px 6px; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
-.rx-capl { list-style: none; margin: 0; padding: 0; }
-.rx-capr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gen-space-s); padding: 4px 8px; border-radius: 6px; }
-.rx-capr:hover { background: var(--rx-hov); }
-.rx-capk { flex: 1 1 100%; font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rx-capr .fui-Button { margin-inline-start: auto; }
-.rx-capf { display: flex; justify-content: space-between; gap: var(--gen-space-s); padding: 6px 8px 2px; }
 @media (prefers-reduced-motion: reduce) { .rx-ring-f { transition: none; } }
 
 /* What's using it: the cause line takes the tone; the bars stay neutral, because the machine is over, not the group. @req FR:reactor/sweep-driver/usage.block */
@@ -520,7 +511,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-hid { flex: none; font-size: var(--gen-type-caption1-size); }
 .rx-hstat { display: flex; align-items: center; gap: var(--gen-space-xs); font-weight: var(--gen-type-weight-semibold); }
 /* The stop card keeps clear of the Monitoring title. */
-.rx-mon .rx-st + .rx-err, .rx-mon .rx-st + .rx-stopped { margin-top: var(--gen-space-l); }
+.rx-mon .rx-monh + .rx-err, .rx-mon .rx-monh + .rx-stopped { margin-top: var(--gen-space-l); }
 .rx-labsep > span + span::before { content: "·"; margin-inline-end: var(--gen-space-s); }
 .rx-usef .fui-Button__icon { margin-inline-end: var(--gen-space-xs); }
 .rx-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--gen-color-surface-2, var(--gen-color-surface-raised)); }
@@ -545,3 +536,34 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-trip-d { margin: 0; padding: 0; list-style: none; }
 .rx-trip-a { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); margin-top: var(--gen-space-xs); }
 .rx-cap .rx-trip { margin: var(--gen-space-xs) 0; }
+
+/* The Auto-sweep flyout: header, a band of four meters, one notice, and the active sessions. @req FR:reactor/sweep-driver/gauge.popover.running */
+.rx-fly.rx-cap { top: auto; bottom: 8px; width: min(400px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 32px)); padding: 0; overflow: auto; }
+.rx-caph { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); padding: var(--gen-space-m) var(--gen-space-l); }
+.rx-capst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: 14px; background: var(--gen-color-surface-1, var(--gen-color-surface-2)); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-caption1-size); cursor: default; }
+.rx-capst:hover { background: var(--rx-hov); }
+.rx-capsd { width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
+.rx-capsd[data-state=running] { background: var(--gen-color-status-success-fg); }
+.rx-capsd[data-state=held] { background: var(--gen-color-status-warning-fg); }
+.rx-capsg { color: var(--gen-color-text-secondary); }
+.rx-mi { display: flex; flex-direction: column; }
+.rx-mid { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); max-width: 280px; white-space: normal; }
+.rx-kpib { display: flex; align-items: stretch; gap: var(--gen-space-xs); padding: var(--gen-space-m) var(--gen-space-s) var(--gen-space-m) var(--gen-space-l); background: var(--gen-color-surface-2); }
+.rx-kpig { flex: 1 1 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gen-space-s); }
+.rx-kpic.fui-Button { flex: none; width: 40px; min-width: 40px; height: auto; align-self: stretch; }
+.rx-kpil { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); white-space: nowrap; }
+.rx-kpiv { display: flex; align-items: center; gap: var(--gen-space-xs); font-family: var(--gen-type-subtitle1-family, var(--gen-type-family)); font-size: var(--gen-type-subtitle1-size, 20px); font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; }
+.rx-kpi[data-tone=warn] .rx-kpiv svg { color: var(--gen-color-status-warning-fg); }
+.rx-kpi[data-tone=over] .rx-kpiv svg { color: var(--gen-color-status-error-fg); }
+.rx-kpis { font-size: var(--gen-type-caption1-size); font-variant-numeric: tabular-nums; }
+.rx-capn { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); margin: 0; padding: var(--gen-space-s) var(--gen-space-l); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-primary); }
+.rx-capn[data-tone=warn] { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 14%, transparent); }
+.rx-capn[data-tone=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
+.rx-sesb { padding: var(--gen-space-m) var(--gen-space-l) var(--gen-space-l); }
+.rx-sesh { display: flex; justify-content: space-between; margin-bottom: var(--gen-space-s); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-sesl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-m); }
+.rx-sesr { font-weight: var(--gen-type-weight-semibold); }
+.rx-sesk { display: flex; gap: var(--gen-space-s); margin-top: var(--gen-space-xxs, 2px); }
+.rx-sesa { flex: none; width: 64px; }
+.rx-sesp { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs) var(--gen-space-s); }
+@media (max-width: 440px) { .rx-kpig { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

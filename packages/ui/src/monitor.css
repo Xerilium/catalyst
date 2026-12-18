@@ -48,3 +48,7 @@
 /* A setting the owner changed: muted, with its key, so it does not read as a run. */
 .rx-cfgl { color: var(--gen-color-text-secondary); }
 .rx-cfgl .rx-hico { color: var(--gen-color-text-secondary); }
+
+.rx-monh { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); }
+.rx-scope { margin-bottom: var(--gen-space-xs); }
+.rx-danger.fui-Button { color: var(--gen-color-status-error-fg); border-color: var(--gen-color-status-error-fg); }

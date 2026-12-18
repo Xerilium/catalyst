@@ -3,7 +3,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
+import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
 import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Note, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
@@ -52,6 +52,30 @@ const kindWord = (kind: string): string => (['review', 'sweep', 'assist', 'autop
 
 const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMeterCpu' | 'monMeterMem'> = { sessions: 'monMeterSessions', servers: 'monMeterServers', cpu: 'monMeterCpu', mem: 'monMeterMem' };
 
+type Scope = 'system' | 'reactor';
+
+/** The System and Reactor toggle of the CPU and Memory meters. @req FR:reactor/sweep-driver/monitor.scope */
+function ScopeToggle({ name, value, onChange }: { name: string; value: Scope; onChange: (v: Scope) => void }) {
+  return (
+    <span role="group" aria-label={t('monScopeOf', { name })} className="rx-chips rx-scope">
+      {(['system', 'reactor'] as const).map((v) => <ToggleButton key={v} size="small" shape="circular" appearance="subtle" checked={value === v} aria-pressed={value === v} onClick={() => onChange(v)}>{v === 'system' ? S.monScopeSystem : S.monScopeReactor}</ToggleButton>)}
+    </span>
+  );
+}
+
+/** What Reactor and the processes it started use, in place of the use of the whole machine. @req FR:reactor/sweep-driver/monitor.scope */
+function ReactorMeter({ kind, usage }: { kind: 'cpu' | 'mem'; usage: Usage | null }) {
+  const r = usage?.reactor;
+  const cpu = r?.parts.some((p) => p.cpu !== undefined) ? r.parts.reduce((n, p) => n + (p.cpu ?? 0), 0) : undefined;
+  const value = kind === 'mem' ? (r ? memText(r.totalMB) : '–') : cpu !== undefined ? `${Math.round(cpu * 10) / 10}%` : '–';
+  return (
+    <div className="rx-meter" role="group" aria-label={t('monReactorOf', { name: S[NAMES[kind]] })} data-tone="ok">
+      <div className="rx-meter-n">{S[NAMES[kind]]}</div>
+      <div className="rx-meter-v">{value}</div>
+    </div>
+  );
+}
+
 /**
  * Capacity: the four meters with no card around them, and `See details`, with no icon, directly under the CPU meter and under the Memory meter.
  * @req FR:reactor/sweep-driver/monitor.meters
@@ -60,6 +84,18 @@ const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMete
  */
 function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: (kind: 'cpu' | 'mem') => void }) {
   const { view, history } = driver;
+  const [scope, setScope] = useState<Record<'cpu' | 'mem', Scope>>({ cpu: 'system', mem: 'system' });
+  const reactorOn = scope.cpu === 'reactor' || scope.mem === 'reactor';
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const ref = useRef(driver);
+  ref.current = driver;
+  useEffect(() => {
+    if (!reactorOn) return;
+    const get = () => { void ref.current.readUsage().then((u) => { if (u) setUsage(u); }); };
+    get();
+    const id = setInterval(get, POLL_MS);
+    return () => clearInterval(id);
+  }, [reactorOn]);
   const meter = (k: MeterKind) => { const m = view?.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[NAMES[k]]} meter={m} history={history[k]} /> : null; };
   return (
     <section aria-labelledby="rx-mon-cap" className="rx-capw">
@@ -70,7 +106,8 @@ function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: (ki
             <div className="rx-mgrp">
               {(['cpu', 'mem'] as const).map((k) => (
                 <div key={k} className="rx-mcol">
-                  {meter(k)}
+                  <ScopeToggle name={S[NAMES[k]]} value={scope[k]} onChange={(v) => setScope((s) => ({ ...s, [k]: v }))} />
+                  {scope[k] === 'reactor' ? <ReactorMeter kind={k} usage={usage} /> : meter(k)}
                   <Button appearance="transparent" size="small" className="rx-capmore" aria-label={t('monDetailsFor', { name: S[NAMES[k]] })} aria-haspopup="dialog" onClick={() => onDetails(k)}>{S.monMachineLink}</Button>
                 </div>
               ))}
@@ -211,6 +248,24 @@ function StopConfirm({ s: now, onStop, onCancel }: { s: Session | null; onStop: 
             {s.canSaveStop && <Button appearance="primary" icon={<Save16Regular />} onClick={() => onStop(s, 'save')}>{S.sesSaveStop}</Button>}
             <Button appearance={s.canSaveStop ? 'secondary' : 'primary'} icon={<Stop16Filled />} onClick={() => onStop(s, 'stop')}>{S.monStop}</Button>
             <Button icon={<Dismiss16Regular />} data-autofocus onClick={onCancel}>{S.sesStopCancel}</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
+/** The confirm of Force stop: sessions end now. Cancel has the focus. @req FR:reactor/sweep-driver/monitor.force */
+function ForceConfirm({ open, onForce, onCancel }: { open: boolean; onForce: () => void; onCancel: () => void }) {
+  return (
+    <Dialog open={open} modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
+      <DialogSurface aria-label={S.monForceTitle}>
+        <DialogBody>
+          <DialogTitle>{S.monForceTitle}</DialogTitle>
+          <DialogContent><p className="rx-m">{S.monForceBody}</p></DialogContent>
+          <DialogActions>
+            <Button className="rx-danger" icon={<Stop16Filled />} onClick={onForce}>{S.monForce}</Button>
+            <Button appearance="primary" icon={<Dismiss16Regular />} autoFocus data-autofocus onClick={onCancel}>{S.monForceCancel}</Button>
           </DialogActions>
         </DialogBody>
       </DialogSurface>
@@ -701,10 +756,20 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
   const [details, setDetails] = useState<'cpu' | 'mem' | null>(null);
   const live = useLive(driver, !!details);
   const cancel = async (q: Queued) => { await driver.cancelQueued(q); live.read(); };
+  const [force, setForce] = useState(false);
   return (
     <main className="rx-set rx-mon" aria-label={S.monTitle}>
       <div className="rx-sc rx-monc">
-        <h2 className="rx-st">{S.monTitle}</h2>
+        <div className="rx-monh">
+          <h2 className="rx-st">{S.monTitle}</h2>
+          {view && view.enabled && (
+            <Menu>
+              <MenuTrigger disableButtonEnhancement><Button appearance="subtle" icon={<MoreHorizontal16Regular />} aria-label={S.monGlobal} /></MenuTrigger>
+              <MenuPopover><MenuList><MenuItem icon={<Stop16Filled />} onClick={() => setForce(true)}>{S.monForce}</MenuItem></MenuList></MenuPopover>
+            </Menu>
+          )}
+        </div>
+        <ForceConfirm open={force} onForce={() => { setForce(false); void driver.forceStop(); }} onCancel={() => setForce(false)} />
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
         {view && view.enabled && view.state !== 'running' && view.state !== 'off' && <div className="rx-stopped"><StopCard driver={driver} onSettings={onSettings} /></div>}
         <CapacitySection driver={driver} onDetails={setDetails} />

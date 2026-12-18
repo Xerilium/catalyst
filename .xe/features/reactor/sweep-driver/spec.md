@@ -91,7 +91,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.worktree.os** (P1): Host MUST build each path with the path rules of the OS and the home folder the OS names, so worktrees work on macOS and Windows
 - **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context (`FR:context.comment`) and add a History note (`FR:$note`)
 - ~~**FR:run.timeout**~~: [deprecated: FR:run.timeout.flag] Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
-- **FR:run.timeout.flag** (P1): Host MUST NOT stop a run on this Mac when it passes the wall clock in `queue.agent.timeoutMin` (default 15 minutes); it MUST show a notice (`FR:$notice`) that names the PR until the run ends, and a cloud run past its wall clock ends only its tracking (`FR:cloud.track.timeout`)
+- **FR:run.timeout.flag** (P1): Host MUST NOT stop a run on this Mac when it passes the wall clock in `queue.agent.timeoutMin` (default 15 minutes); it MUST show no notice for it, because a slow run is normal, and a cloud run past its wall clock ends only its tracking (`FR:cloud.track.timeout`)
 - **FR:run.retry** (P1): Host MUST retry a failed action at most `queue.agent.maxRetries` times (default 3, range 0-5), never forever, whether the owner or Auto-sweep asked for it
   - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
   - **FR:run.retry.giveup** (P1): Host MUST park an action once it has failed `maxRetries + 1` times, or at once on a failure that no retry can mend: mark the last run `gaveup`, mark a dispatch request `failed`, keep a saved comment, and show it as failed in History; a parked worklist item comes back only by `FR:park`
@@ -297,22 +297,25 @@ Project Maintainer needs a list of every session and server Reactor started so t
 Project Maintainer needs a capacity ring in the left nav so that the load and the state show without a click.
 
 - **FR:gauge.ring** (P1): Page MUST show a ring in the rail footer, filled by used over limit of the binding metric
-  - **FR:gauge.ring.tone** (P2): Page MUST color the ring by pressure: for CPU and memory, ok under 70% and warn from 70%; for sessions and servers, ok under the limit and `full` at the limit in the brand color, because a full count is normal; Page MUST NOT use the error color for any pressure
+  - **FR:gauge.ring.tone** (P2): Page MUST color the ring by pressure: for CPU and memory, ok up to 90% of the limit, warn above 90% of it, and over above the limit (the error color); sessions and servers are always ok, because a full count is normal
   - **FR:gauge.ring.state** (P1): Page MUST show a dashed ring when off and a pause glyph when paused or waiting for capacity
   - **FR:gauge.ring.glyph** (P2): Page MUST NOT use color alone to show a state
 - **FR:gauge.label** (P1): The rail item MUST read `Auto-sweep`, never `Capacity`, with a dot on the ring in the tone of its state (running, waiting, paused, or off)
 - **FR:gauge.tip** (P2): Page MUST label the ring with `Auto-sweep:` and the state, then, while it runs, the binding metric and the CPU, such as `Auto-sweep: Running · Sessions: 2 of 3 · CPU 41%`
   - **FR:gauge.tip.cause** (P1): Page MUST label the ring with the text of `cause` while a metric is near or over
 - **FR:gauge.popover** (P1): Page MUST open a popover on a click of the ring
-  - **FR:gauge.popover.switch** (P1): Popover MUST be titled `Auto-sweep` and show its state: `Off`, `Running`, `Paused`, or `Waiting for capacity`, and MUST NOT show an on/off switch
+  - **FR:gauge.popover.switch** (P1): Popover MUST be titled `Auto-sweep` and show its state as a button with a menu (`FR:gauge.popover.state`): `Running`, `Paused`, `Held`, or `Stopping`, each with a dot or glyph, and `Off` as plain text; it MUST NOT show an on/off switch
+  - **FR:gauge.popover.state** (P1): The state button MUST open a menu, each item with an icon and a one-line description: `Pause` while Running or Held, `Resume` while Paused or Stopping, `Stop and save`, and `Check again` while Held; `Stop and save` MUST pause Auto-sweep, ask every running session to save and stop, show `Stopping` with the number left until none runs, and then show `Paused`, with no confirm dialog
+  - **FR:gauge.popover.kpi** (P1): The meter band MUST show Sessions, Servers, CPU, and Memory, each as a label with an info icon whose tooltip says what it counts, the value, and `of {limit}`, with `+{n} outside` under Sessions and Servers when sessions or servers that Reactor did not start run; the info of Servers MUST say it counts the long-running dev servers that match the server pattern against the max servers limit; each meter MUST be `role=meter` with a value text, and CPU and Memory MUST show a warning icon above 90% of the limit and an error icon above it
   - **FR:gauge.popover.setup** (P1): While Auto-sweep is off, the popover MUST be a setup panel: each check with its state and its fix, and `Set up Auto-sweep`, which turns Auto-sweep on once every required check passes; it MUST NOT send the owner to Settings
-  - **FR:gauge.popover.running** (P1): While Auto-sweep runs, the popover MUST show the capacity, the active runs, and Pause all; while paused or waiting it shows the stop card (`FR:why.card`)
-  - **FR:gauge.popover.list** (P1): Popover MUST list each active run with its PR, kind, short id, age, CPU, memory, and status
-  - **FR:gauge.popover.stop** (P1): Popover MUST offer Pause all and MUST NOT offer to stop a session, because only Monitoring stops a session (`FR:monitor.procs.stop`)
-  - **FR:gauge.popover.usage** (P1): Popover MUST show one line for each metric near or over that names its top consumers, such as `Memory 87%: Chrome, Claude, Docker`, and MUST NOT list the consumers, which only Monitoring shows
-  - **FR:gauge.popover.open** (P2): Popover MUST offer `Open monitoring`
+  - **FR:gauge.popover.running** (P1): While Auto-sweep is not off, the popover MUST show three bands: the header, a band of four meters (`FR:gauge.popover.kpi`), and the active sessions (`FR:gauge.popover.list`), with one notice line between them when there is something to say (`FR:gauge.popover.usage`)
+  - **FR:gauge.popover.list** (P1): Popover MUST list the active sessions under `Active sessions` and their count, grouped by repo by its friendly name (owner/repo in its tooltip), the most recently started first, with one row for each of Sweep, Review, and Update that has sessions and its PR numbers as links in ascending order; a click on a link MUST open the PR inside Reactor and a modifier click MUST open GitHub; with none it MUST say `No sessions running.`
+  - **FR:gauge.popover.stop** (P1): Popover MUST NOT offer Force stop, which only Monitoring offers; it MAY offer Stop and save (`FR:gauge.popover.state`)
+  - **FR:gauge.popover.usage** (P1): Popover MUST show at most one notice line between the meters and the list, by priority: a driver error, CPU or memory near or over its limit with its top consumers (cut to three names), the hold reason, and `Paused. No new sessions start. Running ones finish.`; it MUST NOT list the consumers, which only Monitoring shows
+  - **FR:gauge.popover.open** (P2): The meter band MUST end in a large chevron button, `Open monitoring`, which closes the popover and opens Monitoring
   - **FR:gauge.popover.keys** (P2): Popover MUST close on Escape and return focus to the ring
 - **FR:gauge.toggle** (P1): Page MUST close Monitoring when the ring is clicked while Monitoring shows, the way the Settings gear closes Settings, and MUST open Monitoring and close Settings from their own buttons
+  - **FR:gauge.dblclick** (P2): A double click on the Auto-sweep rail button MUST close the popover and open Monitoring, and the button tooltip MUST say so; a single click MUST toggle the popover at once
 - **FR:gauge.live** (P2): Page MUST update the ring on the change signal
   - **FR:gauge.live.rate** (P3): Page MUST NOT poll faster than every 5 seconds
 
@@ -325,6 +328,8 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 - **FR:monitor.meters** (P2): Page MUST show a meter per metric with its value, its limit, and a short history line
   - **FR:monitor.checks** (P2): Monitoring MUST show a `GitHub checks` section, last on the page, with two label and value rows: `Next check`, such as `In 3 min`, or the reset time while the quota holds the reads, and `Requests left`, such as `2,100 of 5,000`; it MUST show no section when the host gives no checks
   - **FR:monitor.meters.tone** (P2): Page MUST color each meter value by pressure with the tones of the ring (`FR:gauge.ring.tone`)
+  - **FR:monitor.scope** (P2): The Memory and CPU meters MUST each offer a `System` and `Reactor` toggle, `System` by default: `System` shows the use of the whole machine against its limit, and `Reactor` shows what Reactor and the processes it started use
+  - **FR:monitor.force** (P2): Monitoring MUST offer `Force stop` in a menu of global actions, after a confirm dialog titled `Force stop all sessions?` that says sessions end now and can lose unsaved progress and points to `Stop and save`, with `Force stop` as the danger button and `Cancel` as the default
 - **FR:monitor.order** (P1): Page MUST show, in order: the stop card, Capacity (the meters with no card around them), Queued for AI, Sessions, Servers, History, and GitHub checks
 - **FR:monitor.flyout** (P1): Page MUST show each detail in a full-height flyout from the right of the board region that never covers the browser pane, opened by a click or Enter anywhere on its row, with no underlined text on the row
   - **FR:monitor.flyout.pin** (P2): While the board region is at least the `xlarge` breakpoint of the design system wide, the details flyout of a row MUST sit beside the content, with no scrim, so the rows stay clickable and the flyout shows each row clicked; Close MUST still close it; a narrower region MUST show the overlay flyout

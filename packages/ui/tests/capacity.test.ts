@@ -14,14 +14,17 @@ describe('the capacity view model', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.ring.tone */
-  it('tones CPU and memory ok under 70% and warn from 70%, and sessions ok under the limit and full at it, never an error', () => {
+  it('tones CPU and memory ok to 90% of the limit, warn above it, and over above the limit, and sessions always ok', () => {
     const cpu = (used: number) => toneOf(view({}, [{ kind: 'cpu', used, limit: 100 }]));
-    expect(cpu(60)).toBe('ok');
-    expect(cpu(70)).toBe('warn');
-    expect(cpu(120)).toBe('warn');
+    expect(cpu(70)).toBe('ok');
+    expect(cpu(90)).toBe('ok');
+    expect(cpu(90.5)).toBe('warn');
+    expect(cpu(100)).toBe('warn');
+    expect(cpu(100.2)).toBe('over');
     const ses = (used: number) => toneOf(view({}, [{ kind: 'sessions', used, limit: 10 }]));
     expect(ses(9)).toBe('ok');
-    expect(ses(10)).toBe('full');
+    expect(ses(10)).toBe('ok');
+    expect(ses(37)).toBe('ok');
   });
 
   /** @req FR:reactor/sweep-driver/gauge.ring.state */
@@ -70,10 +73,11 @@ describe('the capacity view model', () => {
   /** @req FR:reactor/sweep-driver/monitor.meters.tone */
   it('tones each meter by pressure with the thresholds of the ring', () => {
     expect(meterTone({ kind: 'cpu', used: 10, limit: 80 })).toBe('ok');
-    expect(meterTone({ kind: 'cpu', used: 56, limit: 80 })).toBe('warn');
-    expect(meterTone({ kind: 'sessions', used: 3, limit: 3 })).toBe('full');
+    expect(meterTone({ kind: 'cpu', used: 72, limit: 80 })).toBe('ok');
+    expect(meterTone({ kind: 'cpu', used: 73, limit: 80 })).toBe('warn');
+    expect(meterTone({ kind: 'sessions', used: 3, limit: 3 })).toBe('ok');
     expect(meterTone({ kind: 'servers', used: 2, limit: 3 })).toBe('ok');
-    expect(meterTone({ kind: 'mem', used: 90, limit: 85 })).toBe('warn');
+    expect(meterTone({ kind: 'mem', used: 90, limit: 85 })).toBe('over');
   });
 
   /**

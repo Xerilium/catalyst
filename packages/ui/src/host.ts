@@ -152,6 +152,10 @@ export interface QueueHost {
   driver?(): Promise<DriverView>;
   /** Pauses or resumes new runs; the runs that go on. @req FR:reactor/sweep-driver/switch.@http.pause */
   pauseDriver?(paused: boolean): Promise<DriverView>;
+  /** Pauses Auto-sweep, then asks every running session to save and stop. An older host leaves it out; the page then pauses and stops each run with save. @req FR:reactor/sweep-driver/gauge.popover.state */
+  stopAndSave?(): Promise<DriverView>;
+  /** Ends every session now, with no save. @req FR:reactor/sweep-driver/monitor.force */
+  forceStop?(): Promise<DriverView>;
   /** Each repo's last and next check of GitHub and the rate-limit budget. @req FR:reactor/github-connection/poll.view */
   polling?(): Promise<PollView>;
   /** What uses the machine now, read on request. @req FR:reactor/sweep-driver/governor.top.@http */
