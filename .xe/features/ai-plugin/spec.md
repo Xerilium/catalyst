@@ -51,7 +51,6 @@ Developer needs Catalyst delivered as an AI agent plugin so that any plugin-capa
   - **FR:plugin.listing.readme** (P2): Release MUST write `README.md` in the plugin's folder with the plugin name, version, and install steps
     - **FR:plugin.listing.readme.agent-plugins** (P2): README MUST give install steps for Agent Plugins clients
     - **FR:plugin.listing.readme.claude** (P2): README MUST give install steps for Claude Code
-      - The Claude Code entry carries no version and follows the latest `@xerilium/catalyst` release
 
 ### FR:skills: Workflow Skills
 
