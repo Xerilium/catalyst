@@ -215,6 +215,7 @@ Project Maintainer needs Monitoring to name each session and server in plain wor
   - **FR:view.sessions.stop** (P1): Host MUST mark only the sessions Reactor started as stoppable
 - **FR:view.servers** (P1): Host MUST answer `servers` in the view at each sample (`FR:$server`), each with the session that started it when its parent chain leads to one
 - **FR:view.workspace** (P1): Host MUST answer `workspace` in the view: the worktrees root as a read-only path, the worktrees under it, the run-local branches, and the disk the root and the cache clones use, read again at most every 60 seconds
+- **FR:view.agent** (P2): Host MUST answer `agent` in the view: the email that `claude auth status` names, read only from the last check (`FR:preflight.check`), and `via` as `Claude CLI`; Host MUST NOT write the email to the log
 
 ### FR:context: Carry what a run learned to the next run of the PR
 
@@ -521,6 +522,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `sessions` (@req FR:$session[], optional), `servers` (@req FR:$server[], optional) — Reactor first (@req FR:view.sessions, @req FR:view.servers)
   - `workspace` (object, optional) — `root` (string, `~` for the home folder), `worktrees`, `branches`, `diskMB` (@req FR:view.workspace)
   - `autoWaiting` (number, optional) — The Auto-sweep worklist items that wait to start (@req FR:auto.count)
+  - `agent` (object, optional) — `email` (string, optional) and `via` (string) of the signed-in AI platform (@req FR:view.agent)
   - `notes` (@req FR:$note[], optional) — The last notes, oldest first (@req FR:context.history)
   - `notices` (@req FR:$notice[], optional) — The open notices, oldest first (@req FR:verify.notice)
 - **FR:$session** (P1): **`Session`** — One agent session on the machine.

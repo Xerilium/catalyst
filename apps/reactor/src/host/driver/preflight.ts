@@ -6,7 +6,7 @@ import type { Proc } from './safety';
 
 export type CheckId = 'claude' | 'auth' | 'limits' | 'cloud';
 export interface Check { id: CheckId; ok: boolean; /** An optional check never blocks the switch. */ optional?: boolean; /** Plain words; empty when the check passed. */ reason: string }
-export interface Preflight { ok: boolean; checks: Check[]; /** The version line of Claude Code, when found; a change drops the proof of AI actions. @req FR:reactor/sweep-driver/verify.proof.drop */ version?: string }
+export interface Preflight { ok: boolean; checks: Check[]; /** The version line of Claude Code, when found; a change drops the proof of AI actions. @req FR:reactor/sweep-driver/verify.proof.drop */ version?: string; /** The email of the signed-in account; never logged. @req FR:reactor/sweep-driver/view.agent */ email?: string }
 
 /** The saved limits that are present but not valid, by key. @req FR:reactor/sweep-driver/preflight.check */
 export function invalidLimits(values: Record<string, string>): string[] {
@@ -49,10 +49,15 @@ export function createPreflight({ proc, values, env = process.env }: {
     checks.push({ id: 'claude', ok: found, reason: found ? '' : 'The `claude` command was not found.' });
     let signed = false;
     let auth = '';
+    let email: string | undefined;
     if (found) {
       const r = await proc('claude', ['auth', 'status'], env).catch(() => ({ code: 1, out: '' }));
       auth = r.out;
-      try { signed = (JSON.parse(r.out.slice(r.out.indexOf('{'))) as { loggedIn?: unknown }).loggedIn === true; } catch { signed = false; }
+      try {
+        const j = JSON.parse(r.out.slice(r.out.indexOf('{'))) as { loggedIn?: unknown; email?: unknown };
+        signed = j.loggedIn === true;
+        if (signed && typeof j.email === 'string' && j.email.includes('@')) email = j.email;
+      } catch { signed = false; }
     }
     checks.push({ id: 'auth', ok: signed, reason: signed ? '' : found ? 'Claude Code is not signed in.' : 'Claude Code must be installed first.' });
     const bad = invalidLimits(values());
@@ -60,6 +65,6 @@ export function createPreflight({ proc, values, env = process.env }: {
     // @req FR:reactor/sweep-driver/cloud.ready
     // It holds no run on this Mac: while it fails, every run goes to this Mac. @req FR:reactor/sweep-driver/cloud.choose.ready
     if (anyCloud(values())) checks.push({ ...(await cloudCheck((c, a) => proc(c, a, env), found ? ver!.out : undefined, auth)), optional: true });
-    return { ok: checks.every((c) => c.ok || c.optional), checks, ...(version ? { version } : {}) };
+    return { ok: checks.every((c) => c.ok || c.optional), checks, ...(version ? { version } : {}), ...(email ? { email } : {}) };
   };
 }

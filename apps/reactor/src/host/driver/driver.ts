@@ -562,6 +562,9 @@ export function createDriver(d: DriverDeps): Driver {
   /** The worklist items that wait to start. @req FR:reactor/sweep-driver/auto.count */
   const waitingAuto = () => (enabled() ? autoItems().filter((w) => !busy(w.key)).length : 0);
 
+  /** The signed-in account, from the last check, with no new read. @req FR:reactor/sweep-driver/view.agent */
+  const agentView = () => { const c = d.check?.(); return c?.checks.some((x) => x.id === 'auth' && x.ok) ? { agent: { ...(c.email ? { email: c.email } : {}), via: 'Claude CLI' } } : {}; };
+
   const sessionsView = () => {
     const other = d.otherSessions?.() ?? [];
     // A session reports Save and stop only while its run takes a message. @req FR:reactor/sweep-driver/live.savestop.report
@@ -633,7 +636,7 @@ export function createDriver(d: DriverDeps): Driver {
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...sessionsView() };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },

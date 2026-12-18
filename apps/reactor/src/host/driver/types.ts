@@ -143,6 +143,8 @@ export interface DriverView {
   workspace?: Workspace;
   /** The Auto-sweep worklist items that wait to start. @req FR:reactor/sweep-driver/auto.count */
   autoWaiting?: number;
+  /** Who the AI platform is signed in as, from the last check. @req FR:reactor/sweep-driver/view.agent */
+  agent?: { email?: string; via: string };
   /** The last notes, oldest first. @req FR:reactor/sweep-driver/context.history */
   notes?: Note[];
   /** The open notices, oldest first. @req FR:reactor/sweep-driver/verify.notice */

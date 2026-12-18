@@ -10,7 +10,6 @@ import type { Store } from './store';
 import type { PollView } from '@xerilium/catalyst-queue/schema';
 import type { Log } from './log';
 import type { CatalystApi } from './catalyst';
-import { repoHealth } from './health';
 import type { CommandsApi } from './commands';
 import type { InstallApi, Pm } from './install';
 import type { AutopilotApi } from './autopilot';
@@ -237,19 +236,6 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
         json(res, 200, policy.put(body));
       }
       else json(res, 405, { message: 'Method not allowed.' });
-    } catch (e) {
-      if (e instanceof ActionError) json(res, e.status, { message: e.message });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
-    }
-    return true;
-  }
-  // @req FR:reactor/app/host.health.@http
-  if (path === '/api/repos/health' && extras.catalyst && extras.autopilot) {
-    try {
-      if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-      const repos = (new URL(req.url ?? '', 'http://x').searchParams.get('repos') ?? '').split(',').filter(Boolean);
-      const [view, ap] = await Promise.all([extras.catalyst.get(repos), extras.autopilot.get(repos)]);
-      json(res, 200, repoHealth(view, ap.missing));
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });

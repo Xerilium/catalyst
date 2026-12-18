@@ -6,7 +6,7 @@ import type { Proc } from '../src/host/driver/safety';
 const proc = (o: { found?: boolean; signed?: boolean } = {}): Proc => async (_c, args) => {
   const { found = true, signed = true } = o;
   if (!found) return { code: 127, out: '' };
-  if (args[0] === 'auth') return { code: signed ? 0 : 1, out: JSON.stringify({ loggedIn: signed, authMethod: signed ? 'claude.ai' : 'none' }) };
+  if (args[0] === 'auth') return { code: signed ? 0 : 1, out: JSON.stringify({ loggedIn: signed, authMethod: signed ? 'claude.ai' : 'none', ...(signed ? { email: 'me@example.com' } : {}) }) };
   return { code: 0, out: '2.1.0 (Claude Code)' };
 };
 
@@ -16,6 +16,11 @@ describe('preflight', () => {
     const p = await createPreflight({ proc: proc(), values: () => ({ 'queue.agent.maxSessions': '4' }) })();
     expect(p.ok).toBe(true);
     expect(p.checks.map((c) => [c.id, c.ok])).toEqual([['claude', true], ['auth', true], ['limits', true]]);
+  });
+  // @req FR:reactor/sweep-driver/view.agent
+  it('answers the email of the signed-in account, and none when signed out', async () => {
+    expect((await createPreflight({ proc: proc(), values: () => ({}) })()).email).toBe('me@example.com');
+    expect((await createPreflight({ proc: proc({ signed: false }), values: () => ({}) })()).email).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/verify.proof.drop
   it('answers the version of Claude Code, so a change of runner drops the proof', async () => {

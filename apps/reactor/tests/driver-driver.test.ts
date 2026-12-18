@@ -1107,3 +1107,16 @@ describe('config history', () => {
     expect(d2.view().notes?.[0]).toMatchObject({ kind: 'config', by: 'owner', from: '10', to: '20' });
   });
 });
+
+describe('agent account', () => {
+  // @req FR:reactor/sweep-driver/view.agent
+  it('answers the signed-in email from the last check, and nothing while signed out', () => {
+    const r = rig();
+    let check: Parameters<typeof createDriver>[0]['check'] extends (() => infer P) | undefined ? P : never = { ok: true, checks: [{ id: 'auth', ok: true, reason: '' }], email: 'me@example.com' };
+    const d = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'd2.json'), check: () => check, log: (e, f) => r.logs.push([e, f]) });
+    expect(d.view().agent).toEqual({ email: 'me@example.com', via: 'Claude CLI' });
+    check = { ok: false, checks: [{ id: 'auth', ok: false, reason: 'Claude Code is not signed in.' }] };
+    expect(d.view().agent).toBeUndefined();
+    expect(JSON.stringify(r.logs)).not.toContain('me@example.com');
+  });
+});

@@ -103,9 +103,6 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.catalyst.version** (P2): Host MUST read the installed version from the `@xerilium/catalyst` entry of the repo's `package-lock.json`, else `pnpm-lock.yaml`, else the lower bound of its `package.json` range, through the GitHub contents API, and answer none when no file names it
   - **FR:host.catalyst.cache** (P3): Host MUST keep each repo's answer for 10 minutes and read at most 4 repos at once
   - **FR:host.catalyst.private** (P1): Host MUST read only; no token or file body leaves the host
-- **FR:host.health** (P2): Host MUST answer, for the named repos, the Catalyst repos and the other repos that do not have the Autopilot label, as lists and as counts, from the answers of `FR:host.catalyst` and `FR:host.autopilot`
-  - **FR:host.health.@http** (P2): Interface: `GET /api/repos/health?repos=a/b,c/d` returns `{ catalyst: { repos, missing, noAutopilot, fix }, other: { repos, missing, noAutopilot } }`: `repos` counts the repos of that kind, `missing` counts the ones without the label, and `noAutopilot` lists them
-  - **FR:host.health.fix** (P2): A Catalyst repo with no Autopilot label MUST name its fix as `init`, because `catalyst init` adds the labels through the Upgrade or the Install pull request (`FR:host.install.labels`)
 - ~~**FR:host.manager**~~: [deprecated: FR:reactor/sweep-driver/run.worktree] Host MUST report the Sweep Manager over `GET /api/manager` and start it over `POST /api/manager/start`
   > - @req FR:reactor/board-page/settings.manager
   - ~~**FR:host.manager.discover**~~: [deprecated: FR:reactor/sweep-driver/run.worktree] Host MUST find a manager as a Claude Code session whose name says Sweep Manager, `running` when it changed in the last 2 minutes and `idle` when it changed in the last 24 hours, and keep the answer 30 seconds; a pinned session id wins; no hardcoded path; the answer MUST carry the session name
