@@ -19,7 +19,7 @@ import { NoticeLog, OUTCOME } from './resolved';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage, type CacheStat, runFacts } from './types';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
 import type { RunHandle } from './runner';
 
 /** The edge to time. A test drives it by hand. */
@@ -62,6 +62,10 @@ export interface DriverDeps {
   reap?: (pids: number[]) => void;
   /** Takes over a run an earlier host left, when its process still runs. @req FR:reactor/sweep-driver/run.survive */
   adopt?: (run: Run) => RunHandle | undefined;
+  /** Kills the process tree of a run Reactor started, and nothing else. @req FR:reactor/sweep-driver/stop.all.force */
+  kill?: (run: Run) => void;
+  /** How long Stop and save waits for the runs to save, in ms. @req FR:reactor/sweep-driver/stop.all.save */
+  saveWaitMs?: number;
   /** The last check before runs, kept fresh by the host; undefined before the first. @req FR:reactor/sweep-driver/switch.state.check */
   check?: () => Preflight | undefined;
   /** The AI test and its proof; leave out for a driver that needs no proof. @req FR:reactor/sweep-driver/verify.proof */
@@ -109,6 +113,8 @@ export interface Driver {
   paused(): boolean;
   /** Stops one run; with `save`, it asks the run to save its work and stop, when the run takes a message. Answers it, or undefined when there is none. @req FR:reactor/sweep-driver/live.savestop */
   cancel(runId: string, opts?: { save?: boolean }): Run | undefined;
+  /** Stops every run Reactor started: `save` asks each local run to save and stop, then stops what is left after a wait; `force` kills their process trees. Pauses the driver first. @req FR:reactor/sweep-driver/stop.all */
+  stopAll(mode: 'save' | 'force'): Promise<StopReport>;
   /** True while Save and stop can reach the run. @req FR:reactor/sweep-driver/live.savestop */
   canSaveStop(runId: string): boolean;
   /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
@@ -145,6 +151,8 @@ const SAMPLE_MS = 5_000;
 const KEEP_NOTES = 50;
 /** The backend name of a cloud run, which lists its own sessions. */
 const CLOUD_BACKEND = 'cloud';
+/** How long Stop and save waits for the runs to save. */
+const SAVE_WAIT_MS = 120_000;
 /** The groups a usage read on request ranks. @req FR:reactor/sweep-driver/governor.top.reactor */
 const TOP_ON_ASK = 10;
 /** How often the sessions and servers are read. */
@@ -908,6 +916,43 @@ export function createDriver(d: DriverDeps): Driver {
       if (opts?.save && e?.live?.open() && e.live.send(SAVE_STOP_PROMPT)) { log('driver.savestop', { key: e.key, run: runId }); return run ? d.registry.get(runId) : undefined; }
       if (e && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); }
       return run ? d.registry.get(runId) : undefined;
+    },
+    async stopAll(mode) {
+      if (!paused) api.pause();
+      const results: StopResult[] = [];
+      const waiting: Entry[] = [];
+      const stop = (e: Entry | undefined, r: Run) => { if (e && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); } };
+      for (const r of d.registry.active()) {
+        // A cloud session has no process here and takes no message from here. @req FR:reactor/sweep-driver/stop.all.cloud
+        if (r.backend === CLOUD_BACKEND) { results.push({ id: r.id, key: r.key, result: 'not-stopped', reason: 'A cloud session cannot be messaged or stopped from here. Stop it in Claude.' }); continue; }
+        const e = entries.get(r.id);
+        if (mode === 'force') {
+          stop(e, r);
+          try { d.kill?.(r); } catch (x) { log('driver.failure', { run: r.id, error: x instanceof Error ? x.message : String(x) }); }
+          if (!e) d.registry.finish(r.id, 'cancelled');
+          results.push({ id: r.id, key: r.key, result: 'stopped' });
+        } else if (e?.live?.open() && e.live.send(SAVE_STOP_PROMPT)) { waiting.push(e); log('driver.savestop', { key: e.key, run: r.id }); }
+        else { stop(e, r); if (!e) d.registry.finish(r.id, 'cancelled'); results.push({ id: r.id, key: r.key, result: 'stopped', reason: 'It takes no message, so it stopped at once.' }); }
+      }
+      // Each run that took the message gets time to save; then what is left stops. @req FR:reactor/sweep-driver/stop.all.save
+      if (waiting.length) {
+        let timer: (() => void) | undefined;
+        const late = new Promise<void>((ok) => { timer = clock.after(ok, d.saveWaitMs ?? SAVE_WAIT_MS); });
+        await Promise.race([Promise.all(waiting.map((e) => e.done)), late]);
+        timer?.();
+        for (const e of waiting) {
+          const key = e.key;
+          const still = entries.get(e.runId) === e;
+          if (still) stop(e, d.registry.get(e.runId)!);
+          const status = d.registry.get(e.runId)?.status;
+          results.push(still ? { id: e.runId, key, result: 'stopped', reason: 'It did not finish saving in time, so it stopped.' } : { id: e.runId, key, result: status === 'done' ? 'saved' : 'stopped', ...(status === 'done' ? {} : { reason: 'It ended without a saved report.' }) });
+        }
+      }
+      const count = (x: StopResult['result']) => results.filter((r) => r.result === x).length;
+      const text = mode === 'save' ? `You chose Stop and save: ${count('saved')} saved, ${count('stopped')} stopped, ${count('not-stopped')} not stopped.` : `You chose Force stop: ${count('stopped')} stopped, ${count('not-stopped')} not stopped.`;
+      addNote({ key: mode === 'save' ? 'stop-and-save' : 'force-stop', kind: 'config', level: count('not-stopped') ? 'warning' : 'info', text, by: 'owner', items: results.map((r) => `${prLabel(r.key, d.values()['queue.names'])}: ${r.result === 'not-stopped' ? 'not stopped' : r.result}${r.reason ? `. ${r.reason}` : ''}`) });
+      log(mode === 'save' ? 'driver.stop-save' : 'driver.force-stop', { saved: count('saved'), stopped: count('stopped'), notStopped: count('not-stopped') });
+      return { mode, results };
     },
     canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),
     clearFailed: () => d.registry.clearFailed(),

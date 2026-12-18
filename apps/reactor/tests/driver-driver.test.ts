@@ -1212,3 +1212,75 @@ describe('memory of Reactor in the usage', () => {
     await d.stop();
   });
 });
+
+describe('global stop actions', () => {
+  /** Two local runs, one that takes a message and one that does not, and a cloud session. */
+  const setup = (over: { saveWaitMs?: number } = {}) => {
+    const sent: string[] = [];
+    const killed: string[] = [];
+    const pending: Pending[] = [];
+    const ex: SweepExecutor = { name: 'ui', canRun: () => true, run: (work, ctx) => new Promise<Outcome>((ok) => {
+      pending.push({ work, ctx, finish: ok });
+      ctx.signal.addEventListener('abort', () => ok({ status: 'cancelled' }), { once: true });
+      ctx.spawned({ backend: 'cli', pid: 200 + pending.length });
+      if (work.key === 'o/r#1') ctx.live?.({ open: () => true, send: (t) => { sent.push(t); return true; } });
+    }) };
+    const r = rig({ executors: [ex] });
+    const driver = createDriver({ executors: [ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd9.json'), kill: (run) => killed.push(run.id), ...over });
+    return { r, driver, sent, killed, pending };
+  };
+  /**
+   * @req FR:reactor/sweep-driver/stop.all
+   * @req FR:reactor/sweep-driver/stop.all.save
+   * @req FR:reactor/sweep-driver/stop.all.cloud
+   */
+  it('pauses, asks each local run that takes a message to save, stops one that takes none, lists a cloud session as not stopped, and writes one History entry', async () => {
+    const t = setup();
+    queue(t.r, 'o/r#1', 'sweep');
+    queue(t.r, 'o/r#2', 'sweep');
+    t.driver.start();
+    await t.driver.tick();
+    await flush();
+    t.r.registry.start({ key: 'o/c#3', kind: 'review', backend: 'cloud' });
+    t.r.registry.update('run' + t.r.registry.list().length, { status: 'running' });
+    const done = t.driver.stopAll('save');
+    await flush();
+    expect(t.driver.paused()).toBe(true);
+    expect(t.sent).toHaveLength(1);
+    // The run that saved ends done before the wait ends.
+    t.pending.find((p) => p.work.key === 'o/r#1')!.finish({ status: 'done', report: 'Saved.' });
+    const report = await done;
+    expect(report.results.map((x) => [x.key, x.result])).toEqual(expect.arrayContaining([['o/r#1', 'saved'], ['o/r#2', 'stopped'], ['o/c#3', 'not-stopped']]));
+    expect(report.results.find((x) => x.key === 'o/c#3')!.reason).toContain('cloud');
+    const notes = t.driver.view().notes!.filter((n) => n.key === 'stop-and-save');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ kind: 'config', by: 'owner', level: 'warning', text: 'You chose Stop and save: 1 saved, 1 stopped, 1 not stopped.' });
+  });
+  /** @req FR:reactor/sweep-driver/stop.all.save */
+  it('stops a run that did not save before the wait ends', async () => {
+    const t = setup({ saveWaitMs: 5000 });
+    queue(t.r, 'o/r#1', 'sweep');
+    t.driver.start();
+    await t.driver.tick();
+    await flush();
+    const done = t.driver.stopAll('save');
+    await flush();
+    t.r.clock.fire(5000);
+    const report = await done;
+    expect(report.results).toEqual([{ id: expect.any(String), key: 'o/r#1', result: 'stopped', reason: 'It did not finish saving in time, so it stopped.' }]);
+  });
+  /** @req FR:reactor/sweep-driver/stop.all.force */
+  it('kills the process tree of each run Reactor started with no message, and leaves a cloud session alone', async () => {
+    const t = setup();
+    queue(t.r, 'o/r#1', 'sweep');
+    t.driver.start();
+    await t.driver.tick();
+    await flush();
+    t.r.registry.start({ key: 'o/c#3', kind: 'review', backend: 'cloud' });
+    const report = await t.driver.stopAll('force');
+    expect(t.sent).toEqual([]);
+    expect(t.killed).toHaveLength(1);
+    expect(report.results.map((x) => x.result).sort()).toEqual(['not-stopped', 'stopped']);
+    expect(t.driver.view().notes!.find((n) => n.key === 'force-stop')).toMatchObject({ text: 'You chose Force stop: 1 stopped, 1 not stopped.' });
+  });
+});

@@ -39,6 +39,15 @@ describe('driver routes', () => {
     expect(v).toMatchObject({ enabled: true, state: 'running', capacity: { binding: expect.any(String), meters: expect.any(Array) } });
     expect(v.capacity.meters.map((m: { kind: string }) => m.kind)).toEqual(['sessions', 'servers', 'cpu', 'mem']);
   });
+  // @req FR:reactor/sweep-driver/stop.all
+  it('answers the report of Stop and save and of Force stop on POST only, and pauses the driver', async () => {
+    const { host, driver } = await start();
+    expect((await fetch(url(host, '/api/driver/stop-save'))).status).toBe(405);
+    const save = await (await fetch(url(host, '/api/driver/stop-save'), { method: 'POST' })).json();
+    expect(save).toEqual({ mode: 'save', results: [] });
+    expect(driver.paused()).toBe(true);
+    expect(await (await fetch(url(host, '/api/driver/force-stop'), { method: 'POST' })).json()).toEqual({ mode: 'force', results: [] });
+  });
   // @req FR:reactor/sweep-driver/status.details
   it('answers the details of a notice by its id, 404 when it is gone, and no other method', async () => {
     const { host, driver } = await start();

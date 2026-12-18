@@ -182,6 +182,9 @@ export type RunKind = 'review' | 'sweep' | 'assist' | 'update-status' | 'server'
 export type RunStatus = 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout';
 
 /** @req FR:reactor/sweep-driver/$run */
+/** What Stop and save or Force stop did to one session. @req FR:reactor/sweep-driver/stop.all */
+export interface StopResult { id: string; key: string; result: 'saved' | 'stopped' | 'not-stopped'; /** Why, in plain words, for a result that is not `saved`. */ reason?: string }
+export interface StopReport { mode: 'save' | 'force'; results: StopResult[] }
 export interface Run {
   id: string;
   /** `owner/repo#n` */

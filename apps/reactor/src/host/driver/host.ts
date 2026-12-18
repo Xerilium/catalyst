@@ -26,8 +26,8 @@ import { createGovernor, parseLimits } from './governor';
 import { mockCloudSetup, mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
 import { createRegistry, runsFile } from './registry';
 import { agentChoice } from '@xerilium/catalyst-queue/settings';
-import { adoptRun, prepareRuns, processStart } from './adopt';
-import { cliRunner, reapOrphans, sdkRunner } from './runner';
+import { adoptRun, prepareRuns, processStart, sameProcess } from './adopt';
+import { cliRunner, killTree, reapOrphans, sdkRunner } from './runner';
 import { createLock, lockFile } from './lock';
 import { createDriverRoutes, type DriverRoutes } from './routes';
 import { createSampler } from './sampler';
@@ -223,7 +223,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     },
     registry, governor, sampler: mock ? mockSampler(env.REACTOR_MOCK_USAGE === 'real' ? { real: createSampler().usage } : {}) : createSampler(), values, clock, file: mock ? reactorPath('mock', 'driver.json') : undefined, log: write,
     blocked: () => (holder !== undefined ? `Another Reactor (process ${holder}) runs the sweep. Quit it to run the sweep here.` : undefined),
-    ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids), adopt: (r: Run) => adoptRun(r) }),
+    ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids), adopt: (r: Run) => adoptRun(r), kill: (r: Run) => { if (r.pid !== undefined && (r.procStart === undefined || sameProcess((p) => processStart(p), r.pid, r.procStart))) killTree({ pid: r.pid, graceMs: 0 }); } }),
     check: () => last,
     verifier: placed,
     clean: () => cleaner.sweep(),
