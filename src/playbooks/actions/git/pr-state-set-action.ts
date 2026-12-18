@@ -3,7 +3,7 @@
  * @module playbooks/actions/git/pr-state-set-action
  */
 
-// @req FR:pr-state/set.@action
+// @req FR:playbook-actions-git/github-pr-state-set.@action
 // @req FR:playbook-actions-git/common.validation
 // @req FR:playbook-actions-git/common.result-structure
 
@@ -17,7 +17,7 @@ import type { PrState, StatePatch } from '../../../pr-state/format';
 import { CatalystError } from '@core/errors';
 
 /** Most write attempts before the action gives up */
-// @req FR:pr-state/set.concurrency.retry
+// @req FR:playbook-actions-git/github-pr-state-set.concurrency.retry
 const MAX_ATTEMPTS = 3;
 
 /** The state as written, the comment, and what the write did */
@@ -30,7 +30,7 @@ export interface PRStateWriteResult {
 }
 
 function invalidConfig(message: string): CatalystError {
-  return new CatalystError(message, 'GitHubPRStateConfigInvalid', 'Pass the patch as a JSON object, or set close');
+  return new CatalystError(message, 'GitHubPRStateConfigInvalid', 'Pass the patch as a JSON object');
 }
 
 /** Patch as an object, from an object or a JSON string */
@@ -62,33 +62,33 @@ export class GitHubPRStateSetAction extends GitHubActionBase<GitHubPRStateSetCon
 
   protected validateConfig(config: GitHubPRStateSetConfig): void {
     validatePR(config.pr);
-    if (Object.keys(toPatch(config.patch)).length === 0 && !config.close) {
-      throw invalidConfig('Patch or close is required');
+    if (Object.keys(toPatch(config.patch)).length === 0) {
+      throw invalidConfig('Patch is required');
     }
   }
 
   /** Leave the patch out of the debug log; it may hold content that must not be logged */
-  // @req NFR:pr-state/secrets
+  // @req NFR:playbook-actions-git/pr-state.secrets
   // @req NFR:playbook-actions-git/security.no-token-logging
   protected describeConfig(config: GitHubPRStateSetConfig): string {
-    return JSON.stringify({ pr: config.pr, close: config.close, repository: config.repository });
+    return JSON.stringify({ pr: config.pr, repository: config.repository });
   }
 
-  // @req NFR:pr-state/secrets
+  // @req NFR:playbook-actions-git/pr-state.secrets
   protected describeResult(value: unknown): unknown {
     const { id, changed, redacted, state } = value as PRStateWriteResult;
     return { id, changed, redacted, rev: state.rev };
   }
 
-  // @req FR:pr-state/set.concurrency
-  // @req FR:pr-state/set.concurrency.verify
+  // @req FR:playbook-actions-git/github-pr-state-set.concurrency
+  // @req FR:playbook-actions-git/github-pr-state-set.concurrency.verify
   protected async executeGitHubOperation(config: GitHubPRStateSetConfig): Promise<PRStateWriteResult> {
     const repository = config.repository || (await this.getCurrentRepository());
     const store = new PRStateStore((args, input) => this.executeGh(args, undefined, input), repository, config.pr);
-    // @req FR:pr-state/set.redact
+    // @req FR:playbook-actions-git/github-pr-state-set.redact
     const { value: patch, count: redacted } = redact(toPatch(config.patch));
-    // @req FR:pr-state/set.close
-    const close = config.close === true || store.closed();
+    // @req FR:playbook-actions-git/github-pr-state-set.close
+    const close = store.closed();
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       const current = store.list()[0];
@@ -98,24 +98,24 @@ export class GitHubPRStateSetAction extends GitHubActionBase<GitHubPRStateSetCon
         next.status = 'closed';
       }
 
-      // @req FR:pr-state/set.idempotent
+      // @req FR:playbook-actions-git/github-pr-state-set.idempotent
       if (current && sameState(base, next)) {
         return { state: base, id: current.id, url: current.html_url, changed: false, redacted };
       }
 
-      // @req FR:pr-state/set.revision
+      // @req FR:playbook-actions-git/github-pr-state-set.revision
       next.rev = base.rev + 1;
       next.updated = new Date().toISOString();
-      // @req FR:pr-state/set.size
+      // @req FR:playbook-actions-git/github-pr-state-set.size
       const { state, body } = fitBody(next);
 
       if (!current) {
-        // @req FR:pr-state/set.create
+        // @req FR:playbook-actions-git/github-pr-state-set.create
         const created = store.create(body);
         const oldest = store.list()[0];
         if (oldest && oldest.id !== created.id) {
-          // @req FR:pr-state/set.create.race
-          // @req FR:pr-state/set.create.race.pointer
+          // @req FR:playbook-actions-git/github-pr-state-set.create.race
+          // @req FR:playbook-actions-git/github-pr-state-set.create.race.pointer
           store.edit(created.id, pointerBody(oldest.html_url));
           continue;
         }
@@ -125,7 +125,7 @@ export class GitHubPRStateSetAction extends GitHubActionBase<GitHubPRStateSetCon
       if (store.read(current.id).updated_at !== current.updated_at) {
         continue;
       }
-      // @req FR:pr-state/set.close.keep
+      // @req FR:playbook-actions-git/github-pr-state-set.close.keep
       store.edit(current.id, body);
       if (this.landed(store.read(current.id), state)) {
         return { state, id: current.id, url: current.html_url, changed: true, redacted };
@@ -148,8 +148,8 @@ export class GitHubPRStateSetAction extends GitHubActionBase<GitHubPRStateSetCon
     return data.changed ? `Wrote PR state rev ${data.state.rev}` : 'PR state already up to date';
   }
 
-  // @req FR:pr-state/set.output
-  // @req FR:pr-state/set.redact.count
+  // @req FR:playbook-actions-git/github-pr-state-set.output
+  // @req FR:playbook-actions-git/github-pr-state-set.redact.count
   protected formatResultValue(data: PRStateWriteResult): PRStateWriteResult {
     return data;
   }

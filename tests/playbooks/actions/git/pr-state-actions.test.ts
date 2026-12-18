@@ -101,10 +101,10 @@ const set = (config: Record<string, unknown>) =>
   new GitHubPRStateSetAction().execute({ pr: 7, repository: 'o/r', ...config } as never);
 
 describe('github-pr-state-get', () => {
-  // @req FR:pr-state/get.@action
-  // @req FR:pr-state/get.input
-  // @req FR:pr-state/get.empty
-  // @req FR:pr-state/get.output
+  // @req FR:playbook-actions-git/github-pr-state-get.@action
+  // @req FR:playbook-actions-git/github-pr-state-get.input
+  // @req FR:playbook-actions-git/github-pr-state-get.empty
+  // @req FR:playbook-actions-git/github-pr-state-get.output
   it('returns an empty open state when the PR has no state comment', async () => {
     fake.comments = [comment(1, 'LGTM')];
     const result = await get();
@@ -112,9 +112,9 @@ describe('github-pr-state-get', () => {
     expect(result.value).toEqual({ state: emptyState() });
   });
 
-  // @req FR:pr-state/get.remote
-  // @req FR:pr-state/get.find
-  // @req FR:pr-state/get.output
+  // @req FR:playbook-actions-git/github-pr-state-get.remote
+  // @req FR:playbook-actions-git/github-pr-state-get.find
+  // @req FR:playbook-actions-git/github-pr-state-get.output
   it('reads the oldest trusted state comment through the GitHub API', async () => {
     fake.comments = [
       comment(1, 'hi'),
@@ -130,7 +130,7 @@ describe('github-pr-state-get', () => {
     expect(gh.mock.calls.every((c) => (c[1] as string[])[0] === 'api')).toBe(true);
   });
 
-  // @req FR:pr-state/get.find.trusted
+  // @req FR:playbook-actions-git/github-pr-state-get.find.trusted
   it('ignores a marker comment from an untrusted author but trusts a bot', async () => {
     fake.comments = [
       comment(1, stateBody({ decisions: [{ id: 'd', text: 'spoof' }] }), { author_association: 'CONTRIBUTOR' }),
@@ -141,7 +141,7 @@ describe('github-pr-state-get', () => {
     expect(value.state.decisions[0].text).toBe('bot');
   });
 
-  // @req FR:pr-state/get.closed
+  // @req FR:playbook-actions-git/github-pr-state-get.closed
   it('reports closed when the PR is merged or closed', async () => {
     fake.prState = 'closed';
     fake.comments = [comment(1, stateBody())];
@@ -156,12 +156,12 @@ describe('github-pr-state-get', () => {
 });
 
 describe('github-pr-state-set', () => {
-  // @req FR:pr-state/set.@action
-  // @req FR:pr-state/set.input
-  // @req FR:pr-state/set.create
-  // @req FR:pr-state/set.remote
-  // @req FR:pr-state/set.revision
-  // @req FR:pr-state/set.output
+  // @req FR:playbook-actions-git/github-pr-state-set.@action
+  // @req FR:playbook-actions-git/github-pr-state-set.input
+  // @req FR:playbook-actions-git/github-pr-state-set.create
+  // @req FR:playbook-actions-git/github-pr-state-set.remote
+  // @req FR:playbook-actions-git/github-pr-state-set.revision
+  // @req FR:playbook-actions-git/github-pr-state-set.output
   it('creates the state comment when the PR has none', async () => {
     const result = await set({ patch: { decisions: [{ id: 'd', text: 'Ship it' }] } });
     expect(result.code).toBe('Success');
@@ -187,8 +187,8 @@ describe('github-pr-state-set', () => {
     expect((await set({})).code).toBe('GitHubPRStateConfigInvalid');
   });
 
-  // @req FR:pr-state/set.merge
-  // @req FR:pr-state/set.merge.keep
+  // @req FR:playbook-actions-git/github-pr-state-set.merge
+  // @req FR:playbook-actions-git/github-pr-state-set.merge.keep
   it('edits the existing comment in place and merges by section', async () => {
     fake.comments = [comment(1, stateBody({ rev: 4, decisions: [{ id: 'a', text: 'A' }] }))];
     await set({ patch: { threads: [{ id: 't', text: 'T' }] } });
@@ -199,7 +199,7 @@ describe('github-pr-state-set', () => {
     expect(written.rev).toBe(5);
   });
 
-  // @req FR:pr-state/set.idempotent
+  // @req FR:playbook-actions-git/github-pr-state-set.idempotent
   it('does not edit when the patch changes nothing', async () => {
     fake.comments = [comment(1, stateBody({ rev: 4, decisions: [{ id: 'a', text: 'A' }] }))];
     const result = await set({ patch: { decisions: [{ id: 'a', text: 'A' }] } });
@@ -207,7 +207,7 @@ describe('github-pr-state-set', () => {
     expect((result.value as { changed: boolean }).changed).toBe(false);
   });
 
-  // @req FR:pr-state/set.concurrency
+  // @req FR:playbook-actions-git/github-pr-state-set.concurrency
   it('merges again when another writer edited the comment after the first read', async () => {
     fake.comments = [comment(1, stateBody({ rev: 1 }))];
     fake.onRead = (c, reads) => {
@@ -222,8 +222,8 @@ describe('github-pr-state-set', () => {
     expect(written.rev).toBe(3);
   });
 
-  // @req FR:pr-state/set.concurrency.verify
-  // @req FR:pr-state/set.concurrency.retry
+  // @req FR:playbook-actions-git/github-pr-state-set.concurrency.verify
+  // @req FR:playbook-actions-git/github-pr-state-set.concurrency.retry
   it('retries when the read-back lacks its revision and fails after 3 attempts', async () => {
     fake.comments = [comment(1, stateBody({ rev: 1 }))];
     // Every read after a write shows another writer's revision
@@ -237,8 +237,8 @@ describe('github-pr-state-set', () => {
     expect(fake.writes.length).toBe(3);
   });
 
-  // @req FR:pr-state/set.create.race
-  // @req FR:pr-state/set.create.race.pointer
+  // @req FR:playbook-actions-git/github-pr-state-set.create.race
+  // @req FR:playbook-actions-git/github-pr-state-set.create.race.pointer
   it('merges into an older comment another writer created first and points its own comment there', async () => {
     // A racing writer posted its comment after this writer listed the comments
     fake.comments = [comment(1, stateBody({ rev: 1, decisions: [{ id: 'other', text: 'Other' }] }))];
@@ -251,8 +251,8 @@ describe('github-pr-state-set', () => {
     expect(parseBody(mine.body)).toBeNull();
   });
 
-  // @req FR:pr-state/set.redact
-  // @req FR:pr-state/set.redact.count
+  // @req FR:playbook-actions-git/github-pr-state-set.redact
+  // @req FR:playbook-actions-git/github-pr-state-set.redact.count
   it('redacts secrets before it writes', async () => {
     const token = `ghp_${'b'.repeat(36)}`;
     const result = await set({ patch: { report: { summary: `used ${token}`, at: 'now' } } });
@@ -261,18 +261,18 @@ describe('github-pr-state-set', () => {
     expect((result.value as { redacted: number }).redacted).toBe(1);
   });
 
-  // @req FR:pr-state/set.size
+  // @req FR:playbook-actions-git/github-pr-state-set.size
   it('writes a body within the size budget', async () => {
     const result = await set({ patch: { report: { summary: 's', detail: 'x'.repeat(80000), at: 'now' } } });
     expect(result.code).toBe('Success');
     expect(fake.writes[0].body.length).toBeLessThanOrEqual(60000);
   });
 
-  // @req FR:pr-state/set.close
-  // @req FR:pr-state/set.close.keep
-  it('sets status closed when Close is set or the PR is closed, and never deletes', async () => {
+  // @req FR:playbook-actions-git/github-pr-state-set.close
+  // @req FR:playbook-actions-git/github-pr-state-set.close.keep
+  it('sets status closed when the patch says closed or the PR is closed, and never deletes', async () => {
     fake.comments = [comment(1, stateBody({ rev: 1 }))];
-    await set({ close: true });
+    await set({ patch: { status: 'closed' } });
     expect(parseBody(fake.comments[0].body)!.state.status).toBe('closed');
 
     fake.comments = [comment(1, stateBody({ rev: 1 }))];
@@ -282,7 +282,7 @@ describe('github-pr-state-set', () => {
     expect(gh.mock.calls.some((c) => (c[1] as string[]).includes('DELETE'))).toBe(false);
   });
 
-  // @req NFR:pr-state/secrets
+  // @req NFR:playbook-actions-git/pr-state.secrets
   it('does not log the patch or the body', async () => {
     const lines: string[] = [];
     const capture = (...args: unknown[]) => { lines.push(JSON.stringify(args)); };

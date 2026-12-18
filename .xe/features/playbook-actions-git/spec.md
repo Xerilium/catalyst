@@ -452,6 +452,60 @@ Playbook author needs the local CI pass comment added when a PR lacks it, so tha
 - **FR:github-pr-local-ci.no-shell** (P1): Action MUST run `gh` and `git` without a shell, for cross-platform support
 - **FR:github-pr-local-ci.output** (P1): Local CI result (@req FR:$pr-local-ci-result)
 
+### FR:github-pr-state-get: PR State Read
+
+Agent needs to read a PR's state so that it can continue the work where the last session stopped. The comment format is in the `pr-state` feature.
+
+- **FR:github-pr-state-get.@action** (P2): Interface: `github-pr-state-get`
+- **FR:github-pr-state-get.input** (P2):
+  - PR (number) — Required. PR number; primary property
+  - Repository (string?) — `owner/repo`; defaults to the current repository
+- **FR:github-pr-state-get.remote** (P1): Action MUST read state through the GitHub API only
+  - Rationale: Cloud sessions have no local checkout.
+  > - @req FR:common.validation
+- **FR:github-pr-state-get.find** (P1): Action MUST select the oldest comment that starts with the marker and comes from a trusted author
+  - **FR:github-pr-state-get.find.trusted** (P1): Action MUST trust only an author whose association is `OWNER`, `MEMBER`, or `COLLABORATOR`, or whose account type is `Bot`
+- **FR:github-pr-state-get.empty** (P2): Action MUST return an empty open state when the PR has no state comment
+- **FR:github-pr-state-get.closed** (P2): Action MUST report status `closed` when the PR is merged or closed
+- **FR:github-pr-state-get.output** (P2): State (@req FR:$pr-state), with the comment `id` and `url` when the comment exists
+  > - @req FR:common.result-structure
+
+### FR:github-pr-state-set: PR State Write
+
+Agent needs to record what it decided, found, and left open on a PR so that the next session, person, or program can act on it. The comment format is in the `pr-state` feature.
+
+- **FR:github-pr-state-set.@action** (P2): Interface: `github-pr-state-set`
+- **FR:github-pr-state-set.input** (P2):
+  - PR (number) — Required. PR number; primary property
+  - Patch (@req FR:$state-patch) — Required. The changes to apply; a patch of `{"status":"closed"}` closes the state
+  - Repository (string?) — `owner/repo`; defaults to the current repository
+- **FR:github-pr-state-set.remote** (P1): Action MUST write state through the GitHub API only
+- **FR:github-pr-state-set.create** (P2): Action MUST create the state comment when the PR has none
+  - **FR:github-pr-state-set.create.race** (P2): Action MUST merge its state into the older state comment when another writer created one first
+    - **FR:github-pr-state-set.create.race.pointer** (P3): Action MUST replace its own newer comment body with a link to the older comment
+- **FR:github-pr-state-set.merge** (P1): Action MUST merge the patch into the current state section by section
+  - **FR:github-pr-state-set.merge.items** (P1): Action MUST replace the list item that has the same `id`
+    - **FR:github-pr-state-set.merge.items.new** (P1): Action MUST add an item with a new `id` at the end of its section
+  - **FR:github-pr-state-set.merge.single** (P2): Action MUST replace the last report and the session as a whole
+  - **FR:github-pr-state-set.merge.keep** (P1): Action MUST leave sections the patch does not name unchanged
+- **FR:github-pr-state-set.idempotent** (P1): Action MUST NOT edit the comment when the merged state equals the current state
+- **FR:github-pr-state-set.revision** (P2): Action MUST increase `rev` by one and set `updated` on each edit
+- **FR:github-pr-state-set.concurrency** (P1): Action MUST read the comment again before it edits, and merge again when the comment changed since the first read
+  - **FR:github-pr-state-set.concurrency.verify** (P1): Action MUST read the comment after it edits and retry when its revision is not there
+  - **FR:github-pr-state-set.concurrency.retry** (P2): Action MUST stop with an error after 3 failed attempts
+- **FR:github-pr-state-set.redact** (P1): Action MUST replace secrets in every string with `[REDACTED]` before it writes
+  - **FR:github-pr-state-set.redact.shapes** (P1): Action MUST detect the secret shapes listed in `docs/pr-state.md`
+    - Shapes: GitHub tokens, AWS access keys, bearer tokens, JWTs, private key blocks, `password`/`secret`/`token`/`key` assignments
+  - **FR:github-pr-state-set.redact.count** (P3): Action MUST return the number of values it redacted
+- **FR:github-pr-state-set.size** (P1): Action MUST keep the comment body at or below 60,000 characters
+  - **FR:github-pr-state-set.size.order** (P2): Action MUST shorten in this order until the body fits: last report detail, resolved threads, done follow-ups, oldest decisions
+  - **FR:github-pr-state-set.size.keep** (P1): Action MUST NOT remove the marker, the session, open threads, or open follow-ups
+  - **FR:github-pr-state-set.size.fail** (P2): Action MUST stop with an error when the body still does not fit
+  - **FR:github-pr-state-set.size.mark** (P3): Action MUST set `truncated` to the number of items it shortened or removed
+- **FR:github-pr-state-set.close** (P2): Action MUST set status `closed` when the PR is merged or closed, or when the patch sets status `closed`
+  - **FR:github-pr-state-set.close.keep** (P1): Action MUST NOT delete a state comment
+- **FR:github-pr-state-set.output** (P2): State (@req FR:$pr-state) as written, with the comment `id`, `url`, `changed` (boolean), and `redacted` (number)
+
 ### FR:errors: Error Handling
 
 Playbook author needs graceful failure handling and actionable error messages so that GitHub operation failures are diagnosable and recoverable.
@@ -525,6 +579,12 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
 - **NFR:security.no-token-logging**: System MUST never log or expose authentication tokens
 - **NFR:security.input-validation**: System MUST validate all user inputs before execution
 - **NFR:security.no-sensitive-errors**: Error messages MUST NOT include sensitive information
+
+**NFR:pr-state**: PR State
+
+- **NFR:pr-state.size**: PR state actions MUST keep the comment under GitHub's 65,536-character comment limit
+- **NFR:pr-state.secrets**: PR state actions MUST NOT log the patch or the state body
+  > - @req NFR:security.no-token-logging
 
 ## Data Model
 
@@ -602,9 +662,42 @@ Playbook author needs to add or remove patterns within a named section of a `.gi
   - `message` (string?) — Friendly explanation; set only when not passed
   - `waived` (bool) — `true` when the approval waiver applied
 
+- **FR:$pr-state** (P1): **`PrState`** — The working state of one pull request.
+  - `v` (int) — Format version. Allowed: 1
+  - `rev` (int) — Revision; starts at 0 for an empty state
+  - `status` (string) — Allowed: open, closed. Default: open
+  - `updated` (string?) — ISO 8601 time of the last edit
+  - `truncated` (int?) — Items shortened or removed by the last edit
+  - `rollout` (string?) — Repository path of the rollout file that holds the run state, in a Catalyst repo
+  - `decisions` (StateItem[]) — Choices made on the PR, with the reason in `text`
+  - `threads` (StateItem[]) — Review threads and questions; `status` open or resolved
+  - `followUps` (StateItem[]) — Work left for later; `status` open or done
+  - `report` (Report?) — The last report a session gave
+  - `session` (Session?) — The last session that wrote the state
+  - Validation: unknown fields are allowed and kept
+- **FR:$state-item** (P1): **`StateItem`** — One entry in a list section.
+  - `id` (string) — Stable key the caller picks, unique in its section; Validation: 1-100 characters
+  - `text` (string) — Human-readable entry
+  - `status` (string?) — Allowed: open, resolved, done. Default: open
+  - `url` (string?) — Link to the thread, issue, or commit
+- **FR:$report** (P2): **`Report`** — The last report a session gave.
+  - `summary` (string) — One-line result
+  - `detail` (string?) — Full report; removed first when the body is too large
+  - `at` (string) — ISO 8601 time
+- **FR:$session** (P1): **`Session`** — The session that wrote the state.
+  - `id` (string) — Opaque session ID; never a local path, user name, or email
+  - `kind` (string) — Allowed: local, cloud
+  - `url` (string?) — Link to the session, when it has one
+  - `at` (string) — ISO 8601 time
+- **FR:$state-patch** (P1): **`StatePatch`** — The changes a caller applies.
+  - `decisions`, `threads`, `followUps` (StateItem[]?) — Items to add or replace
+  - `report` (Report?) — Replaces the last report
+  - `session` (Session?) — Replaces the session
+  - Validation: any other field replaces the same field in the state, except `v`, `rev`, `updated`, and `truncated`, which the writer owns
+
 ## Architecture Constraints
 
-None
+- **Moves to Arc in 0.5**: This feature moves to Arc in 0.5. The PR state actions and data model move with it.
 
 ## External Dependencies
 

@@ -62,10 +62,10 @@ describe('format', () => {
 
   // @req FR:pr-state/format.data
   // @req FR:pr-state/format.data.truth
-  // @req FR:pr-state/$pr-state
-  // @req FR:pr-state/$state-item
-  // @req FR:pr-state/$report
-  // @req FR:pr-state/$session
+  // @req FR:playbook-actions-git/$pr-state
+  // @req FR:playbook-actions-git/$state-item
+  // @req FR:playbook-actions-git/$report
+  // @req FR:playbook-actions-git/$session
   it('round-trips the state through the hidden data block and ignores the view', () => {
     const s = state({
       rev: 3,
@@ -114,9 +114,17 @@ describe('format', () => {
 });
 
 describe('applyPatch', () => {
-  // @req FR:pr-state/set.merge
-  // @req FR:pr-state/set.merge.items
-  // @req FR:pr-state/set.merge.items.new
+  // @req FR:pr-state/process.rollout
+  // @req FR:pr-state/process.rollout.nocopy
+  it('shows the rollout link and keeps it through a patch', () => {
+    const next = applyPatch(state(), { rollout: '.xe/rollouts/rollout-x.md' });
+    expect(next.rollout).toBe('.xe/rollouts/rollout-x.md');
+    expect(renderBody(next)).toContain('rollout `.xe/rollouts/rollout-x.md`');
+  });
+
+  // @req FR:playbook-actions-git/github-pr-state-set.merge
+  // @req FR:playbook-actions-git/github-pr-state-set.merge.items
+  // @req FR:playbook-actions-git/github-pr-state-set.merge.items.new
   it('replaces items by id and appends new ones', () => {
     const s = state({ threads: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }] });
     const merged = applyPatch(s, { threads: [{ id: 'a', text: 'A2', status: 'resolved' }, { id: 'c', text: 'C' }] });
@@ -127,9 +135,9 @@ describe('applyPatch', () => {
     ]);
   });
 
-  // @req FR:pr-state/set.merge.single
-  // @req FR:pr-state/$state-patch
-  // @req FR:pr-state/set.merge.keep
+  // @req FR:playbook-actions-git/github-pr-state-set.merge.single
+  // @req FR:playbook-actions-git/$state-patch
+  // @req FR:playbook-actions-git/github-pr-state-set.merge.keep
   it('replaces report and session whole and keeps unnamed sections', () => {
     const s = state({
       decisions: [{ id: 'd', text: 'D' }],
@@ -152,7 +160,7 @@ describe('applyPatch', () => {
     expect(() => applyPatch(state(), { decisions: 'x' as never })).toThrow(/list/);
   });
 
-  // @req FR:pr-state/set.idempotent
+  // @req FR:playbook-actions-git/github-pr-state-set.idempotent
   it('yields the same state when a patch is applied twice', () => {
     const patch = { followUps: [{ id: 'f', text: 'F' }] };
     const once = applyPatch(state(), patch);
@@ -166,16 +174,16 @@ describe('applyPatch', () => {
 });
 
 describe('redact', () => {
-  // @req FR:pr-state/set.redact.shapes
+  // @req FR:playbook-actions-git/github-pr-state-set.redact.shapes
   it('lists each secret shape in the format doc', () => {
     for (const shape of ['ghp_', 'github_pat_', 'AKIA', 'Bearer', 'JWT', 'PRIVATE KEY', 'password']) {
       expect(DOC).toContain(shape);
     }
   });
 
-  // @req FR:pr-state/set.redact
-  // @req FR:pr-state/set.redact.shapes
-  // @req FR:pr-state/set.redact.count
+  // @req FR:playbook-actions-git/github-pr-state-set.redact
+  // @req FR:playbook-actions-git/github-pr-state-set.redact.shapes
+  // @req FR:playbook-actions-git/github-pr-state-set.redact.count
   it.each([
     ['GitHub token', `ghp_${'a'.repeat(36)}`],
     ['GitHub fine-grained token', `github_pat_${'A1'.repeat(30)}`],
@@ -204,8 +212,8 @@ describe('redact', () => {
 describe('fitBody', () => {
   const big = (n: number) => 'x'.repeat(n);
 
-  // @req FR:pr-state/set.size
-  // @req NFR:pr-state/size
+  // @req FR:playbook-actions-git/github-pr-state-set.size
+  // @req NFR:playbook-actions-git/pr-state.size
   it('returns the body unchanged when it fits', () => {
     const s = state({ decisions: [{ id: 'd', text: 'small' }] });
     const fit = fitBody(s);
@@ -213,8 +221,8 @@ describe('fitBody', () => {
     expect(fit.state.truncated).toBeUndefined();
   });
 
-  // @req FR:pr-state/set.size.order
-  // @req FR:pr-state/set.size.mark
+  // @req FR:playbook-actions-git/github-pr-state-set.size.order
+  // @req FR:playbook-actions-git/github-pr-state-set.size.mark
   it('cuts report detail before resolved threads', () => {
     const s = state({
       report: { summary: 'sum', detail: big(40000), at: '1' },
@@ -228,8 +236,8 @@ describe('fitBody', () => {
     expect(fit.state.truncated).toBe(1);
   });
 
-  // @req FR:pr-state/set.size.order
-  // @req FR:pr-state/set.size.keep
+  // @req FR:playbook-actions-git/github-pr-state-set.size.order
+  // @req FR:playbook-actions-git/github-pr-state-set.size.keep
   it('drops resolved threads, then done follow-ups, then oldest decisions, keeping open work', () => {
     const s = state({
       threads: [{ id: 'open', text: big(3000) }, { id: 'res', text: big(6000), status: 'resolved' }],
@@ -247,7 +255,7 @@ describe('fitBody', () => {
     expect(fit.body.startsWith('<!-- catalyst:pr-state v=1 -->')).toBe(true);
   });
 
-  // @req FR:pr-state/set.size.fail
+  // @req FR:playbook-actions-git/github-pr-state-set.size.fail
   it('throws when open work alone is too large', () => {
     const s = state({ threads: [{ id: 'open', text: big(70000) }] });
     expect(() => fitBody(s)).toThrow(/too large/);
@@ -255,7 +263,7 @@ describe('fitBody', () => {
 });
 
 describe('pointerBody', () => {
-  // @req FR:pr-state/set.create.race.pointer
+  // @req FR:playbook-actions-git/github-pr-state-set.create.race.pointer
   it('links to the older comment and is not a state body', () => {
     const body = pointerBody('https://github.com/o/r/pull/1#issuecomment-9');
     expect(body).toContain('https://github.com/o/r/pull/1#issuecomment-9');

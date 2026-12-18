@@ -12,8 +12,8 @@ import { CatalystError } from '../core/errors';
 export const FORMAT_VERSION = 1;
 
 /** Largest body a writer produces, below GitHub's 65,536-character comment limit */
-// @req FR:pr-state/set.size
-// @req NFR:pr-state/size
+// @req FR:playbook-actions-git/github-pr-state-set.size
+// @req NFR:playbook-actions-git/pr-state.size
 export const BODY_LIMIT = 60000;
 
 const MARKER = (v: number) => `<!-- catalyst:pr-state v=${v} -->`;
@@ -22,7 +22,7 @@ const DATA_OPEN = '<!-- catalyst:pr-state:data';
 const DATA_PATTERN = /<!-- catalyst:pr-state:data\n([\s\S]*?)\n-->/;
 const REDACTED = '[REDACTED]';
 
-// @req FR:pr-state/$state-item
+// @req FR:playbook-actions-git/$state-item
 export interface StateItem {
   id: string;
   text: string;
@@ -30,14 +30,14 @@ export interface StateItem {
   url?: string;
 }
 
-// @req FR:pr-state/$report
+// @req FR:playbook-actions-git/$report
 export interface Report {
   summary: string;
   detail?: string;
   at: string;
 }
 
-// @req FR:pr-state/$session
+// @req FR:playbook-actions-git/$session
 export interface Session {
   id: string;
   kind: 'local' | 'cloud';
@@ -45,7 +45,7 @@ export interface Session {
   at: string;
 }
 
-// @req FR:pr-state/$pr-state
+// @req FR:playbook-actions-git/$pr-state
 // @req FR:pr-state/format.schema
 export interface PrState {
   v: number;
@@ -53,6 +53,8 @@ export interface PrState {
   status: 'open' | 'closed';
   updated?: string;
   truncated?: number;
+  /** Repository path of the rollout file that holds the run state */
+  rollout?: string;
   decisions: StateItem[];
   threads: StateItem[];
   followUps: StateItem[];
@@ -61,7 +63,7 @@ export interface PrState {
   [unknown: string]: unknown;
 }
 
-// @req FR:pr-state/$state-patch
+// @req FR:playbook-actions-git/$state-patch
 export interface StatePatch {
   decisions?: StateItem[];
   threads?: StateItem[];
@@ -78,7 +80,7 @@ type ListSection = (typeof LIST_SECTIONS)[number];
 const WRITER_FIELDS = new Set(['v', 'rev', 'updated', 'truncated']);
 
 /** A new, empty, open state */
-// @req FR:pr-state/get.empty
+// @req FR:playbook-actions-git/github-pr-state-get.empty
 export function emptyState(): PrState {
   return { v: FORMAT_VERSION, rev: 0, status: 'open', decisions: [], threads: [], followUps: [] };
 }
@@ -180,6 +182,9 @@ function renderView(state: PrState): string {
   if (state.truncated) {
     head.push(`${state.truncated} items cut to fit`);
   }
+  if (state.rollout) {
+    head.push(`rollout \`${oneLine(state.rollout)}\``);
+  }
   const report = state.report
     ? [`${oneLine(state.report.summary)} (${state.report.at})`, ...(state.report.detail ? ['', state.report.detail] : [])].join('\n')
     : 'None';
@@ -232,7 +237,7 @@ function checkItems(key: string, items: unknown): StateItem[] {
 }
 
 /** Merge a patch into a state, section by section. Returns a new state. */
-// @req FR:pr-state/set.merge
+// @req FR:playbook-actions-git/github-pr-state-set.merge
 export function applyPatch(state: PrState, patch: StatePatch): PrState {
   const next = structuredClone(state);
   for (const [key, value] of Object.entries(patch)) {
@@ -242,16 +247,16 @@ export function applyPatch(state: PrState, patch: StatePatch): PrState {
     if ((LIST_SECTIONS as readonly string[]).includes(key)) {
       next[key as ListSection] = upsert(next[key as ListSection], checkItems(key, value));
     } else {
-      // @req FR:pr-state/set.merge.single
+      // @req FR:playbook-actions-git/github-pr-state-set.merge.single
       next[key] = structuredClone(value);
     }
   }
-  // @req FR:pr-state/set.merge.keep
+  // @req FR:playbook-actions-git/github-pr-state-set.merge.keep
   return next;
 }
 
-// @req FR:pr-state/set.merge.items
-// @req FR:pr-state/set.merge.items.new
+// @req FR:playbook-actions-git/github-pr-state-set.merge.items
+// @req FR:playbook-actions-git/github-pr-state-set.merge.items.new
 function upsert(current: StateItem[], items: StateItem[]): StateItem[] {
   const out = [...current];
   for (const item of items) {
@@ -275,14 +280,14 @@ function stable(value: unknown): string {
 }
 
 /** True when two states hold the same content, ignoring the writer fields */
-// @req FR:pr-state/set.idempotent
+// @req FR:playbook-actions-git/github-pr-state-set.idempotent
 export function sameState(a: PrState, b: PrState): boolean {
   const strip = (s: PrState) => Object.fromEntries(Object.entries(s).filter(([k]) => !WRITER_FIELDS.has(k)));
   return stable(strip(a)) === stable(strip(b));
 }
 
 /** Secret shapes, matched in order */
-// @req FR:pr-state/set.redact.shapes
+// @req FR:playbook-actions-git/github-pr-state-set.redact.shapes
 const SECRET_PATTERNS: RegExp[] = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
   /\bgh[pousr]_[A-Za-z0-9]{36,}\b/g,
@@ -315,8 +320,8 @@ function redactString(text: string): { text: string; count: number } {
 }
 
 /** Replace secrets in every string of a value. Returns the new value and how many it replaced. */
-// @req FR:pr-state/set.redact
-// @req FR:pr-state/set.redact.count
+// @req FR:playbook-actions-git/github-pr-state-set.redact
+// @req FR:playbook-actions-git/github-pr-state-set.redact.count
 export function redact<T>(value: T): { value: T; count: number } {
   let count = 0;
   const walk = (v: unknown): unknown => {
@@ -339,11 +344,11 @@ export function redact<T>(value: T): { value: T; count: number } {
 /**
  * Shorten a state until its body fits the size budget. Open work, the session, and the marker always stay.
  */
-// @req FR:pr-state/set.size
-// @req FR:pr-state/set.size.order
-// @req FR:pr-state/set.size.keep
-// @req FR:pr-state/set.size.mark
-// @req FR:pr-state/set.size.fail
+// @req FR:playbook-actions-git/github-pr-state-set.size
+// @req FR:playbook-actions-git/github-pr-state-set.size.order
+// @req FR:playbook-actions-git/github-pr-state-set.size.keep
+// @req FR:playbook-actions-git/github-pr-state-set.size.mark
+// @req FR:playbook-actions-git/github-pr-state-set.size.fail
 export function fitBody(state: PrState): { state: PrState; body: string } {
   const s = structuredClone(state);
   delete s.truncated;
@@ -388,7 +393,7 @@ export function fitBody(state: PrState): { state: PrState; body: string } {
 }
 
 /** Body for a newer duplicate state comment: a link to the state comment that wins */
-// @req FR:pr-state/set.create.race.pointer
+// @req FR:playbook-actions-git/github-pr-state-set.create.race.pointer
 export function pointerBody(url: string): string {
   return `⚛️ [Catalyst] PR state moved to ${url}`;
 }

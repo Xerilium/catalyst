@@ -143,7 +143,7 @@ export interface GitHubPRCommentConfig {
 /**
  * Configuration for reading the PR state comment
  */
-// @req FR:pr-state/get.input
+// @req FR:playbook-actions-git/github-pr-state-get.input
 export interface GitHubPRStateGetConfig {
   /** PR number (primary) */
   pr: number;
@@ -154,14 +154,12 @@ export interface GitHubPRStateGetConfig {
 /**
  * Configuration for writing the PR state comment
  */
-// @req FR:pr-state/set.input
+// @req FR:playbook-actions-git/github-pr-state-set.input
 export interface GitHubPRStateSetConfig {
   /** PR number (primary) */
   pr: number;
   /** Changes to apply, as an object or a JSON string */
   patch?: Record<string, unknown> | string;
-  /** Set status closed */
-  close?: boolean;
   /** Target repository (owner/repo format, defaults to current repository) */
   repository?: string;
 }
