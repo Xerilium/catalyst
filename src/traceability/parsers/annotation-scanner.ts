@@ -267,9 +267,10 @@ export class AnnotationScanner {
   }
 
   /**
-   * Scan a directory recursively for @req annotations.
+   * Scan a directory recursively (or a single file) for @req annotations.
    * Returns both the annotations found and the total number of source files traversed.
    * @req FR:req-traceability/scan.code
+   * @req FR:req-traceability/scan.code.discovery
    * @req FR:req-traceability/scan.tests
    * @req FR:req-traceability/scan.gitignore
    * @req FR:req-traceability/scan.gitignore.hierarchical
@@ -287,10 +288,13 @@ export class AnnotationScanner {
       // dir (inclusive) so root-anchored patterns like src/**/*.js are honored.
       // Per-subdirectory .gitignore files are loaded as we descend (see
       // scanDirectoryRecursive), so only the ancestor chain needs pre-loading here.
+      // A single-file path (e.g. paths.code: ["pnpm-workspace.yaml"]) is scanned
+      // directly; its parent directory anchors the .gitignore chain.
+      const isFilePath = (await fs.stat(dirPath)).isFile();
       let gitignorePatterns: string[] = [];
       if (options.respectGitignore) {
         const cwd = process.cwd();
-        const resolvedDir = path.resolve(dirPath);
+        const resolvedDir = path.resolve(isFilePath ? path.dirname(dirPath) : dirPath);
         // Walk from cwd down to the scan dir, collecting .gitignore files.
         // Each file's patterns are prefixed with that dir's cwd-relative path
         // so they remain cwd-relative in the exclude set.
@@ -314,7 +318,21 @@ export class AnnotationScanner {
       const mergedOptions = { ...options, exclude: mergedExclude };
 
       const counter = { filesTraversed: 0 };
-      await this.scanDirectoryRecursive(dirPath, dirPath, mergedOptions, annotations, counter);
+      if (isFilePath) {
+        const cwdRelativePath = path.relative(process.cwd(), dirPath);
+        if (
+          this.isSourceFile(path.basename(dirPath)) &&
+          !this.shouldExclude(path.basename(dirPath), mergedOptions.exclude) &&
+          !this.shouldExclude(cwdRelativePath, mergedOptions.exclude)
+        ) {
+          counter.filesTraversed++;
+          annotations.push(
+            ...(await this.scanFile(dirPath, this.isTestFile(dirPath, options.testPaths)))
+          );
+        }
+      } else {
+        await this.scanDirectoryRecursive(dirPath, dirPath, mergedOptions, annotations, counter);
+      }
       filesTraversed = counter.filesTraversed;
     } catch (error) {
       // Directory doesn't exist - return empty result
