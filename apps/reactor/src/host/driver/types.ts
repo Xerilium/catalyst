@@ -128,7 +128,22 @@ export interface HistoryPoint { at: string; cpu: number; mem: number; sessions: 
 export interface HoldEvent { at: string; event: 'hold' | 'resume'; reason: string }
 
 /** @req FR:reactor/sweep-driver/$driver-view */
+/**
+ * What the Auto-sweep flyout shows: the sessions and servers of Reactor against those outside it, CPU and memory of each as a percent of the machine and of its threshold, and the active sessions by repo.
+ * @req FR:reactor/sweep-driver/flyout.data
+ */
+export interface FlyoutData {
+  sessions: { reactor: number; outside: number; limit: number };
+  servers: { reactor: number; outside: number; limit: number };
+  /** Percent of the machine for Reactor and for the rest, the threshold of the metric, and each as a percent of that threshold. */
+  cpu: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
+  mem: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
+  /** The active sessions by repo, with the friendly name of the repo. */
+  active: { repo: string; name: string; runs: { id: string; number?: number; kind: RunKind; cloud: boolean }[] }[];
+}
 export interface DriverView {
+  /** @req FR:reactor/sweep-driver/flyout.data */
+  flyout?: FlyoutData;
   enabled: boolean;
   state: DriverState;
   /** Why the state is `waiting`, or `paused` by the driver itself. */

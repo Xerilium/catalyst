@@ -1284,3 +1284,29 @@ describe('global stop actions', () => {
     expect(t.driver.view().notes!.find((n) => n.key === 'force-stop')).toMatchObject({ text: 'You chose Force stop: 1 stopped, 1 not stopped.' });
   });
 });
+
+describe('flyout data', () => {
+  /** @req FR:reactor/sweep-driver/flyout.data */
+  it('splits sessions, servers, CPU, and memory between Reactor and the rest, as a percent of the machine and of the threshold, and groups the active sessions by repo', async () => {
+    const r = rig({ values: { 'queue.agent.cpu': '80', 'queue.agent.mem': '50', 'queue.names': 'o/r=FinOps hubs' } });
+    const driver = createDriver({ executors: [r.fx.ex, { ...r.fx.ex, name: 'cloud', place: 'cloud' }], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.cpu': '80', 'queue.agent.mem': '50', 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'f.json'), machine: () => ({ cores: 4, memMB: 10_000 }) });
+    const a = r.registry.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli', pid: 1 });
+    const b = r.registry.start({ key: 'o/r#2', kind: 'review', backend: 'cli', pid: 2 });
+    const c = r.registry.start({ key: 'o/x#3', kind: 'review', backend: 'cloud' });
+    for (const x of [a, b, c]) r.registry.update(x.id, { status: 'running' });
+    // Reactor uses 80 percent of one core in all, so 20 percent of four cores; 2,000 MB of 10,000, so 20 percent.
+    r.load.cpu = 30; r.load.mem = 45;
+    await driver.sample();
+    r.registry.update(a.id, { cpu: 50, memMB: 1500, servers: 1 });
+    r.registry.update(b.id, { cpu: 30, memMB: 500 });
+    const f = driver.view().flyout!;
+    expect(f.sessions).toMatchObject({ reactor: 2, outside: 0 });
+    expect(f.servers).toMatchObject({ reactor: 1, outside: 0 });
+    expect(f.cpu).toMatchObject({ reactor: 20, outside: 10, limit: 80, reactorOfLimit: 25, outsideOfLimit: 12.5 });
+    expect(f.mem).toMatchObject({ reactor: 20, outside: 25, limit: 85, reactorOfLimit: 23.5, outsideOfLimit: 29.4 });
+    expect(f.active).toEqual([
+      { repo: 'o/r', name: 'FinOps hubs', runs: [{ id: a.id, number: 1, kind: 'sweep', cloud: false }, { id: b.id, number: 2, kind: 'review', cloud: false }] },
+      { repo: 'o/x', name: 'o/x', runs: [{ id: c.id, number: 3, kind: 'review', cloud: true }] },
+    ]);
+  });
+});

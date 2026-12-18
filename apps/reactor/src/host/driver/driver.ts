@@ -2,6 +2,7 @@
  * The sweep driver: it looks for pending work, asks the governor, and runs each item through an executor. Every edge is injected.
  */
 import { readFileSync } from 'node:fs';
+import { cpus, totalmem } from 'node:os';
 import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from '../actions';
 import type { AgentDispatcher } from '../dispatch';
@@ -19,7 +20,7 @@ import { NoticeLog, OUTCOME } from './resolved';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
 import type { RunHandle } from './runner';
 
 /** The edge to time. A test drives it by hand. */
@@ -64,6 +65,8 @@ export interface DriverDeps {
   adopt?: (run: Run) => RunHandle | undefined;
   /** Kills the process tree of a run Reactor started, and nothing else. @req FR:reactor/sweep-driver/stop.all.force */
   kill?: (run: Run) => void;
+  /** The cores and the memory of this machine in MB, to turn the figures of a run into a percent of the machine. */
+  machine?: () => { cores: number; memMB: number };
   /** How long Stop and save waits for the runs to save, in ms. @req FR:reactor/sweep-driver/stop.all.save */
   saveWaitMs?: number;
   /** The last check before runs, kept fresh by the host; undefined before the first. @req FR:reactor/sweep-driver/switch.state.check */
@@ -401,6 +404,39 @@ export function createDriver(d: DriverDeps): Driver {
   const usage = () => {
     const active = d.registry.active().filter((r) => !remote.has(r.backend));
     return { sessions: active.filter((r) => r.kind !== 'server').length, servers: active.reduce((a, r) => a + r.servers, 0) };
+  };
+  /**
+   * The data of the flyout. Sessions and servers count what Reactor started against what it did not.
+   * @req FR:reactor/sweep-driver/flyout.data
+   */
+  const flyoutData = (): FlyoutData => {
+    const cap = d.governor.capacity(usage());
+    const m = d.machine?.() ?? { cores: Math.max(1, cpus().length), memMB: totalmem() / 1048576 };
+    const lim = (k: string) => cap.meters.find((x) => x.kind === k)?.limit ?? 0;
+    const load = d.governor.load();
+    const mine = d.registry.active().filter((r) => !remote.has(r.backend));
+    const round = (n: number) => Math.round(n * 10) / 10;
+    const split = (used: number, limit: number, machineLoad: number) => {
+      const reactor = Math.min(100, Math.max(0, used));
+      const outside = Math.max(0, Math.min(100, machineLoad) - reactor);
+      const of = (x: number) => (limit > 0 ? round((x / limit) * 100) : 0);
+      return { reactor: round(reactor), outside: round(outside), limit, reactorOfLimit: of(reactor), outsideOfLimit: of(outside) };
+    };
+    const outside = (list: { owner: string }[] | undefined) => (list ?? []).filter((x) => x.owner === 'outside').length;
+    const by = new Map<string, FlyoutData['active'][number]>();
+    for (const r of d.registry.active()) {
+      const repo = r.key.includes('#') ? r.key.slice(0, r.key.indexOf('#')) : r.key;
+      const g = by.get(repo.toLowerCase()) ?? { repo, name: repoLabel(repo, d.values()['queue.names']), runs: [] };
+      g.runs.push({ id: r.id, ...(r.number !== undefined ? { number: r.number } : {}), kind: r.kind, cloud: remote.has(r.backend) });
+      by.set(repo.toLowerCase(), g);
+    }
+    return {
+      sessions: { reactor: mine.filter((r) => r.kind !== 'server').length, outside: outside(inv?.sessions), limit: lim('sessions') },
+      servers: { reactor: mine.reduce((a, r) => a + r.servers, 0), outside: outside(inv?.servers), limit: lim('servers') },
+      cpu: split(mine.reduce((a, r) => a + (r.cpu ?? 0), 0) / m.cores, lim('cpu'), load.cpu),
+      mem: split((mine.reduce((a, r) => a + (r.memMB ?? 0), 0) / m.memMB) * 100, lim('mem'), load.mem),
+      active: [...by.values()],
+    };
   };
   const enabled = () => isOn(d.values());
   const blocked = () => d.blocked?.();
@@ -872,7 +908,7 @@ export function createDriver(d: DriverDeps): Driver {
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { flyout: flyoutData(), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     prompt: (id) => prompts.get(id.toLowerCase()),
