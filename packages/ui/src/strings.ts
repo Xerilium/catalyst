@@ -379,7 +379,6 @@ export const EN = {
   act_blocker: 'Release: Blocker',
   act_priority: 'Release: Priority',
   act_stretch: 'Release: Stretch',
-  'act_update-status': 'Update status',
   act_remove: '✖ Remove {{name}}',
   act_comment: 'Comment…',
   act_editComment: 'Edit comment',

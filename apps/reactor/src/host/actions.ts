@@ -116,7 +116,7 @@ const DISPATCH = new Set<string>(DISPATCH_KINDS);
 /** The longest wait of one timer; a longer snooze waits in more than one step. */
 const MAX_TIMER = 2 ** 31 - 1;
 const short = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const A_AN: Record<DispatchKind, string> = { review: 'a review of', sweep: 'a sweep of', assist: 'an assist on', 'update-status': 'a status update of' };
+const A_AN: Record<DispatchKind, string> = { review: 'a review of', sweep: 'a sweep of', assist: 'an assist on' };
 
 /** The status an `ActionError` takes for a refusal from GitHub. */
 const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >= 500 ? 502 : 409);
@@ -213,12 +213,11 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           await refresh(key).catch((e: unknown) => { throw new ActionError(502, e instanceof Error ? e.message : 'The read failed.'); });
           return { key, kind: k, message: `Refreshed ${at}.` };
         }
-        if (k === 'update-status') throw new ActionError(400, 'That is not an action.');
         if (DISPATCH.has(k) || k === 'autopilot') {
           const w = await signedIn();
           let label: { label: string; added: boolean } | undefined;
           if (k === 'autopilot') label = await w.setLabel(repo, n, 'autopilot', 'add', autopilotLabel()).catch((e: unknown) => { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; });
-          const dk = (k === 'autopilot' ? 'sweep' : k) as Exclude<DispatchKind, 'update-status'>;
+          const dk: DispatchKind = k === 'autopilot' ? 'sweep' : (k as DispatchKind);
           const repoClass = repoClassOf(await w.repoInfo(repo));
           const authored = dk === 'sweep' && repoClass === 'other' ? await w.authored(repo, n) : false;
           const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings(), authored);

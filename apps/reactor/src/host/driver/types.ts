@@ -143,6 +143,8 @@ export interface DriverView {
   workspace?: Workspace;
   /** The last notes, oldest first. @req FR:reactor/sweep-driver/context.history */
   notes?: Note[];
+  /** The open notices, oldest first. @req FR:reactor/sweep-driver/verify.notice */
+  notices?: Notice[];
 }
 
 export type RunKind = 'review' | 'sweep' | 'assist' | 'update-status' | 'server';
@@ -242,4 +244,7 @@ export interface Workspace {
 }
 
 /** One History entry that is not a run or a hold: follow-up items of a run, or a PR context removed. @req FR:reactor/sweep-driver/context.history */
-export interface Note { at: string; key: string; kind: 'followups' | 'context'; text: string; items?: string[] }
+export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status'; text: string; items?: string[] }
+
+/** One thing the owner must fix, for the Notifications tray. `id` is stable, so the page shows it once. @req FR:reactor/sweep-driver/verify.notice */
+export interface Notice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string }

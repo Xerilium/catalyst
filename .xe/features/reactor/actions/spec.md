@@ -103,15 +103,6 @@ Project Maintainer needs to hand a step to an agent with one click so that each 
   - **FR:dispatch.command.fallback** (P1): With no Review or Update command for the repo, the command MUST be the bundled generic guidance, copied word for word from the owner's own PR sweep worker for a non-Catalyst repo; the data MUST name its source and each change made to it, and Reactor MUST NOT read it from any path at run time
 - **FR:dispatch.assist** (P2): An `assist` request MUST carry no command; the agent that takes it decides what the PR needs
 
-### FR:status: Update the status of a PR
-
-Project Maintainer needs a stale Catalyst PR to update its own labels with one click so that the board shows where it really stands.
-
-- **FR:status.offer** (P1): Host MUST mark a row `updateStatus` only when its repo is a Catalyst repo, the PR has no Autopilot label, and it is not a draft
-- **FR:status.@http** (P1): `POST /api/actions/{owner}/{repo}/{number}` with the kind `update-status` queues the step, and the host MUST refuse it with 409 when the row does not offer it
-- **FR:status.run** (P1): Host MUST run `npx catalyst pr {number}` through the executor in a worktree of the PR's repo, with no agent, as soon as the governor admits it
-  - **FR:status.run.merge** (P1): Host MUST NOT add any merge step of its own; the command merges only when the PR is ready
-
 ### FR:comment: Leave an instruction on a PR
 
 Project Maintainer needs to leave a note on a PR so that AI acts on it as an instruction.

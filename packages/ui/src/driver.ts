@@ -22,7 +22,9 @@ export interface Server { pid: number; /** The program and stem, with `…` for 
 /** The folders Reactor works in. `root` is read-only, with `~` for the home folder. @req FR:reactor/sweep-driver/view.workspace */
 export interface Workspace { root: string; worktrees: number; branches: number; diskMB: number }
 /** One History entry that is not a run or a hold. @req FR:reactor/sweep-driver/context.history */
-export interface Note { at: string; key: string; kind: 'followups' | 'context'; text: string; items?: string[] }
+export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status'; text: string; items?: string[] }
+/** One thing the owner must fix; the page puts each new `id` in the Notifications tray. @req FR:reactor/sweep-driver/verify.notice */
+export interface DriverNotice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string }
 
 /** Sample sessions for tests and previews. */
 export const FIXTURE_SESSIONS: Session[] = [
@@ -40,7 +42,12 @@ export const FIXTURE_WORKSPACE: Workspace = { root: '~/.xe/reactor/worktrees', w
 /** Sample notes for tests and previews. */
 export const FIXTURE_NOTES: Note[] = [
   { at: '2026-12-17T10:20:00.000Z', key: 'acme/api#54', kind: 'followups', text: '2 follow-up items', items: ['Add a test for the retry path', 'Update the API docs'] },
-  { at: '2026-12-17T10:30:00.000Z', key: 'acme/web#12', kind: 'context', text: 'Removed the saved context: PR merged' },
+  { at: '2026-12-17T10:30:00.000Z', key: 'acme/web#12', kind: 'context', text: 'Closed the saved context: PR merged' },
+  { at: '2026-12-17T10:40:00.000Z', key: 'acme/api#61', kind: 'status', text: 'Updated the status: the label was out of date' },
+];
+/** Sample notices for tests and previews. */
+export const FIXTURE_NOTICES: DriverNotice[] = [
+  { id: 'verify:2026-12-17T10:00:00.000Z', at: '2026-12-17T10:00:00.000Z', kind: 'error', text: 'The AI check failed: Claude Code is not signed in.', fix: 'Sign in to Claude Code.' },
 ];
 
 const AI_KINDS: readonly string[] = ['review', 'sweep', 'assist', 'autopilot'];

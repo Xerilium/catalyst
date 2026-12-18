@@ -84,7 +84,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.worktree.prune** (P3): Host MUST prune the worktree entries of the source repo when it removes a worktree
   - **FR:run.worktree.clean** (P1): Host MUST remove the worktree and its run-local branch when the run ends, in every end state
   - **FR:run.worktree.orphan** (P1): Host MUST remove, at start, each worktree under the root and each `reactor/run-*` branch of its source repos that no live run owns
-- **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context file (`FR:context.file`) and add a History note (`FR:$note`)
+- **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context (`FR:context.comment`) and add a History note (`FR:$note`)
 - **FR:run.timeout** (P1): Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
 - **FR:run.retry** (P1): Host MUST retry a failed request at most `queue.agent.maxRetries` times (default 2, range 0-5), never forever
   - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
@@ -184,12 +184,24 @@ Project Maintainer needs Monitoring to name each session and server in plain wor
 
 Project Maintainer needs each run of a PR to start from what the last run learned so that no run starts cold.
 
-- **FR:context.file** (P1): Host MUST keep one context file per PR at `~/.xe/reactor/context/{owner}/{repo}/{n}.md`, and the last session id beside it
-- **FR:context.resume** (P1): Host MUST start the next run of the PR with `claude --resume {session id}`, from the id in the `stream-json` output of the last run
-  - **FR:context.resume.fallback** (P1): Host MUST start a new session with the context file in the prompt when there is no id or the resume fails
-- **FR:context.clean** (P1): Host MUST delete the context of a PR once the PR is merged or closed (`FR:clean.merged`)
+- **FR:context.comment** (P1): Host MUST keep the context of a PR in one PR comment that it edits in place, marked `<!-- reactor-context -->` and starting `🤖 [AI]`, with the sections Decisions, Open threads, Last report, Follow-ups, and Session
+  - **FR:context.write** (P1): Host MUST write the comment itself from the agent's final report after each run, so the agent needs no file access
+  - **FR:context.cache** (P2): Host MUST keep a cache of the comment at `~/.xe/reactor/context/{owner}/{repo}/{n}.md`, and read the comment when the cache is missing
+- **FR:context.prompt** (P1): Host MUST load the context into the prompt of every run, local or cloud
+- **FR:context.resume** (P2): Host MAY start a local run with `claude --resume {session id}`, from the id in the `stream-json` output of the last run
+  - **FR:context.resume.fallback** (P1): Host MUST start a new session with the context in the prompt when there is no id or the resume fails
+- **FR:context.clean** (P1): Host MUST delete the cache and mark the comment closed in its header once the PR is merged or closed (`FR:clean.merged`)
 - **FR:context.history** (P2): Host MUST answer the last 50 notes as `notes` in the view and keep them in `~/.xe/reactor/driver.json`
 - **FR:context.seam** (P2): Host MUST pass the context through the executor interface, so a backend other than Claude Code can carry it
+
+### FR:status: Update a stale status by itself
+
+Project Maintainer needs a Catalyst PR whose label is out of date to update itself so that the board shows where it really stands, with no click.
+
+- **FR:status.run** (P1): Host MUST run `npx catalyst pr {number}` through the executor, with no agent, for each row marked stale (`FR:reactor/queue/rows.stale`) in a Catalyst repo, with no Autopilot label, that is not a draft, whether Auto-run is on or off
+  - **FR:status.cooldown** (P1): Host MUST run it at most once per PR in 60 minutes, and not while another run of the PR goes
+  - **FR:status.merge** (P1): Host MUST NOT add a merge step of its own; the command merges only when the PR is ready
+- **FR:status.history** (P2): Host MUST add a History note (`FR:$note`) for each run, and a notice (`FR:$notice`) for each failure
 
 ### FR:registry: Know what runs and where
 
@@ -348,7 +360,7 @@ Project Maintainer needs every control to work end to end or to be off with a re
 Project Maintainer needs the board to offer an AI action only when a run can start it, so that no request waits in a void.
 
 - **FR:ai.view** (P1): Host MUST answer `aiActions` in the view, with `ready`, and a `reason` and a `fix` (`setup`, `monitoring`, or `verify`) while not ready
-  - **FR:ai.view.ready** (P1): Host MUST answer ready while every required check passes and a proof of `FR:verify.proof` holds, whatever the Auto-run state
+  - **FR:ai.view.ready** (P1): Host MUST answer ready while every required check passes and a proof of `FR:verify.proof` holds or no test has run yet, whatever the Auto-run state, because the host tests before the first run
   - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, then `Run a test to confirm AI actions work` or `The AI test failed: {error}` with the fix `verify`
 - **FR:ai.menu** (P1): Action menu MUST offer Review, Sweep, Assist, Autopilot, and Comment only while `aiActions` is ready, and the page MUST NOT start a comment by key otherwise
   - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix: `Set up auto-run` opens the check dialog of `FR:preflight.page.sheet`, `Open monitoring` opens Monitoring, and `Run a test` runs the test of `FR:verify`
@@ -361,7 +373,9 @@ Project Maintainer needs the board to offer an AI action only when a run can sta
 
 Project Maintainer needs proof that a run starts and ends well on this machine so that the board never offers an AI action that only waits in a queue.
 
-- **FR:verify.@http** (P1): `POST /api/driver/verify` runs the AI test and answers its result (`FR:$verification`)
+- **FR:verify.@http** (P1): `POST /api/driver/verify` runs the AI test and answers its result (`FR:$verification`), for a hidden Test action only
+- **FR:verify.auto** (P1): Host MUST run the test by itself, with no page step: at start when no proof holds, and before the first run that needs a proof
+  - **FR:verify.notice** (P1): Host MUST answer a failed test as a notice in the view (`FR:$notice`) with the reason and the fix
 - **FR:verify.same** (P1): Host MUST run the test through the executor, the backends, the deny list, the hook, and the clean environment of a real run, in an empty folder with no repo, with one short prompt, one turn, and a limit of 90 seconds
   - **FR:verify.pass** (P1): Host MUST pass the test only when the run ends well and the agent answers `OK`
   - **FR:verify.once** (P2): Host MUST run one test at a time and give a second request the result of the first
@@ -369,7 +383,7 @@ Project Maintainer needs proof that a run starts and ends well on this machine s
 - **FR:verify.proof** (P1): Host MUST hold a proof from the last test that passed or the last real run that ended well until `FR:verify.proof.drop` drops it, with no time limit
   - **FR:verify.proof.drop** (P1): Host MUST drop the proof on a later run failure that no retry can mend (`FR:breaker.fatal`), on a sign-out, or when the runner changes: the backends or the version of Claude Code
   - ~~**FR:verify.proof.renew**~~: [deprecated: FR:verify.proof] Host MUST run the test again by itself, at most once an hour, while Auto-run is on, every required check passes, and the proof ended by time alone
-- **FR:verify.page** (P1): Page MUST run the test from the fix of `FR:ai.menu.off`, say that it runs, and read the state again when it ends
+- **FR:verify.page** (P1): Page MUST show each new notice of `FR:$notice` in the Notifications tray
 
 ### FR:clean: Drop requests that no longer apply
 
@@ -414,6 +428,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `sessions` (@req FR:$session[], optional), `servers` (@req FR:$server[], optional) — Reactor first (@req FR:view.sessions, @req FR:view.servers)
   - `workspace` (object, optional) — `root` (string, `~` for the home folder), `worktrees`, `branches`, `diskMB` (@req FR:view.workspace)
   - `notes` (@req FR:$note[], optional) — The last notes, oldest first (@req FR:context.history)
+  - `notices` (@req FR:$notice[], optional) — The open notices, oldest first (@req FR:verify.notice)
 - **FR:$session** (P1): **`Session`** — One agent session on the machine.
   - `id` (string) — The run id for a Reactor run, else `pid:{pid}`
   - `name`, `folder` (string) — The title, first prompt, or folder name; the last folder name
@@ -430,8 +445,11 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `owner` (string), `sessionId` (string, optional), `startedAt` (string)
 - **FR:$note** (P2): **`Note`** — One History entry that is not a run or a hold.
   - `at` (string), `key` (string)
-  - `kind` (string) — `followups` or `context`
+  - `kind` (string) — `followups`, `context`, or `status`
   - `text` (string), `items` (string[], optional)
+- **FR:$notice** (P1): **`Notice`** — One thing the owner must fix, for the Notifications tray.
+  - `id` (string) — Stable, so the page shows each notice once
+  - `at` (string), `kind` (`warning` or `error`), `text` (string), `fix` (string, optional)
 - **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
   - `meters` (Meter[]) — `kind` (`sessions`, `servers`, `cpu`, or `mem`), `used` (number), `limit` (number)
   - `binding` (string) — The `kind` with the highest used over limit

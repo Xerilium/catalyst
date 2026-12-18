@@ -20,6 +20,28 @@ export interface Work {
   /** The text of a saved comment. */
   comment?: string;
   at: string;
+  /** What earlier runs of the PR learned; every executor puts it in the prompt. @req FR:reactor/sweep-driver/context.prompt */
+  context?: PrContext;
+  /** A session a local executor may resume; a cloud executor ignores it. @req FR:reactor/sweep-driver/context.resume */
+  resume?: string;
+}
+
+/**
+ * The context of one PR, kept in one PR comment. Platform-neutral: any executor reads it, and the host writes it.
+ * @req FR:reactor/sweep-driver/context.comment
+ * @req FR:reactor/sweep-driver/context.seam
+ */
+export interface PrContext {
+  decisions: string[];
+  /** The review threads still open, one line each. */
+  threads: string[];
+  /** The final report of the last run, trimmed. */
+  lastReport: string;
+  followups: string[];
+  /** The session id of the last local run. */
+  sessionId?: string;
+  /** True once the PR is merged or closed. */
+  closed?: boolean;
 }
 
 /** What an executor can tell the driver while it runs. */
@@ -28,7 +50,17 @@ export interface RunContext {
   /** Reports the backend and the pid, once the run started. */
   spawned(info: { backend: string; pid?: number }): void;
 }
-export interface Outcome { status: 'done' | 'failed' | 'cancelled'; error?: string; retryable?: boolean; /** The exit code of the agent process, when it exited. */ exitCode?: number }
+export interface Outcome {
+  status: 'done' | 'failed' | 'cancelled';
+  error?: string;
+  retryable?: boolean;
+  /** The exit code of the agent process, when it exited. */
+  exitCode?: number;
+  /** The final report of the agent, which the host turns into the PR context. @req FR:reactor/sweep-driver/context.write */
+  report?: string;
+  /** The session id the run used, for a later resume. @req FR:reactor/sweep-driver/context.resume */
+  sessionId?: string;
+}
 /** The end of an AI test: the outcome, the backend that ran it, and the answer. @req FR:reactor/sweep-driver/verify.same */
 export interface TestOutcome extends Outcome { backend?: string; text?: string }
 

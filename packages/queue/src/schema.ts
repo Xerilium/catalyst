@@ -57,18 +57,17 @@ export const TYPE_NAME: Record<RowType, string> = {
 };
 
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'update-status'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
 export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
-/** The kinds a run does; the host records a request for each. `update-status` runs `npx catalyst pr`, no agent. @req FR:reactor/actions/dispatch.record
- * @req FR:reactor/actions/status.run */
-export const DISPATCH_KINDS = ['review', 'sweep', 'assist', 'update-status'] as const;
+/** The kinds an agent does; the host records a request for each. @req FR:reactor/actions/dispatch.record */
+export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 /** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_ICON: Record<ActionKind, string> = {
-  done: '✅', review: '🔍', snooze: '💤', approve: '👍', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒', 'update-status': '🏷️',
+  done: '✅', review: '🔍', snooze: '💤', approve: '👍', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
 };
 
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
@@ -85,7 +84,6 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   blocker: 'Release blocker: add or remove the label',
   priority: 'Release priority: add or remove the label',
   stretch: 'Release stretch: add or remove the label',
-  'update-status': 'Update status: run npx catalyst pr to update the labels',
 };
 /** @req FR:reactor/actions/$dispatch-request */
 export interface DispatchRequest { id: string; key: string; kind: DispatchKind; repoClass: 'catalyst' | 'other'; command?: string; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
@@ -192,8 +190,6 @@ export interface QueueRow {
   stale?: boolean;
   /** Why the label is stale, in plain words. @req FR:reactor/queue/rows.stale */
   staleReason?: string;
-  /** True when the host offers Update status: a Catalyst repo, no Autopilot label, not a draft. @req FR:reactor/actions/status.offer */
-  updateStatus?: boolean;
   detail?: RowDetail;
 }
 
