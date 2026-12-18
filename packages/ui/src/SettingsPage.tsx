@@ -13,6 +13,7 @@ import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
 import { SweepCard } from './SweepCard';
+import { RunInRow } from './RunInRow';
 import { ReactorMark, Ribbons } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, commandRepos, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseEmoji, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { detectPlatform } from './platform';
@@ -182,7 +183,8 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
             )}
             {/* Catalyst repo health and Non-Catalyst repos are folds of the Sweep card, not sections. @req FR:reactor/board-page/settings.order */}
             <Label>{S.sSweep}</Label>
-            <SweepCard host={host} driver={driver} values={view.values} save={save}>
+            {/* Where runs go, when the host runs them. @req FR:reactor/sweep-driver/cloud.settings */}
+            <SweepCard host={host} driver={driver} values={view.values} save={save} runIn={host.preflight ? <RunInRow host={host} values={view.values} save={save} onChange={() => driver?.refresh()} /> : undefined}>
               {host.catalyst && <CatalystHealth host={host} cat={cat} loading={!catDone} names={names} icons={icons} plain={plainRepos(cat, cmdRepos)} ap={ap} apRepos={[...read.map((r) => r.repo), ...cmdRepos]}
                 groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} />}
               {/* After the health block, so "non-Catalyst" reads in context; it needs the Catalyst answer to know which repos it lists. */}

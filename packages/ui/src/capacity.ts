@@ -23,7 +23,7 @@ export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paus
 /** @req FR:reactor/sweep-driver/$run */
 export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string; /** The exit code of the agent process, when the host knows it. */ exitCode?: number }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
-export interface PreflightCheck { id: 'claude' | 'auth' | 'limits' | 'manager'; ok: boolean; optional?: boolean; reason: string }
+export interface PreflightCheck { id: 'claude' | 'auth' | 'limits' | 'manager' | 'cloud'; ok: boolean; optional?: boolean; reason: string }
 export interface Preflight { ok: boolean; checks: PreflightCheck[] }
 /** The look of the ring: `ok`, `warn`, and `limit` follow the pressure. */
 export type Tone = 'off' | 'ok' | 'warn' | 'limit' | 'paused' | 'held';

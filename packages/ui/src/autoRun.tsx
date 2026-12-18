@@ -68,6 +68,9 @@ export function useAutoRun(host: QueueHost, turn: (on: boolean) => Promise<void>
 export function firstFix(p: Preflight): string {
   const c = p.checks.find((x) => !x.ok && !x.optional && WORDS[x.id]);
   const w = c && WORDS[c.id];
+  // The cloud check names its own fix. @req FR:reactor/sweep-driver/cloud.ready
+  const cloud = p.checks.find((x) => x.id === 'cloud' && !x.ok && x.reason);
+  if ((!c || !w) && cloud) return cloud.reason;
   if (!c || !w) return S.pfBlockedShort;
   const what = c.id === 'limits' && c.reason ? `${S[w.fail]} ${c.reason}` : S[w.fail];
   const fix = ({ claude: S.sFixClaude, auth: S.sFixAuth, limits: S.sFixLimits } as Partial<Record<PreflightCheck['id'], string>>)[c.id];
