@@ -17,14 +17,14 @@ npx @xerilium/catalyst pr-state 123 --repository owner/repo \
   --patch '{"threads":[{"id":"r-1","text":"Rename the flag?","url":"https://github.com/owner/repo/pull/123#discussion_r1"}]}'
 
 # Mark the state closed
-npx @xerilium/catalyst pr-state 123 --repository owner/repo --close
+npx @xerilium/catalyst pr-state 123 --repository owner/repo --patch '{"status":"closed"}'
 ```
 
 Output is JSON. A read returns `{ state, id?, url? }`. A write returns `{ state, id, url, changed, redacted }`.
 
 Without `--repository`, the CLI uses `GH_REPO` or the repository of the current folder.
 
-In a playbook, use the `github-pr-state-get` and `github-pr-state-set` actions with the same inputs (`pr`, `patch`, `close`, `repository`).
+In a playbook, use the `github-pr-state-get` and `github-pr-state-set` actions with the same inputs (`pr`, `patch`, `repository`).
 
 ## Find the comment
 
@@ -64,6 +64,7 @@ A reader MUST stop when the marker version is newer than the versions it support
 | `status`    | string        | `open` or `closed`                                      |
 | `updated`   | string?       | ISO 8601 time of the last edit                          |
 | `truncated` | int?          | Items the last write cut to fit the size limit          |
+| `rollout`   | string?       | Repository path of the rollout file, in a Catalyst repo |
 | `decisions` | StateItem[]   | Choices made on the PR, with the reason in `text`       |
 | `threads`   | StateItem[]   | Review threads and questions; `open` or `resolved`      |
 | `followUps` | StateItem[]   | Work left for later; `open` or `done`                   |
@@ -75,6 +76,12 @@ A reader MUST stop when the marker version is newer than the versions it support
 `session.id` is an opaque ID. Never put a local path, user name, or email in it.
 
 Readers MUST ignore fields and sections they do not know. Writers MUST keep them.
+
+## Rollouts
+
+In a repository without Catalyst, the state comment is the only record of the PR's working state.
+
+In a Catalyst repository, the rollout file in `.xe/rollouts/` holds the run state while work is active. Set `rollout` to its path. Do not copy the rollout's content into the state.
 
 ## Write
 
@@ -88,7 +95,7 @@ A write merges a **patch** into the current state:
 The writer then:
 
 1. Skips the write when the merged state equals the current state (ignoring `rev`, `updated`, and `truncated`).
-2. Sets `status` to `closed` when asked, or when the PR is merged or closed. It never deletes a state comment.
+2. Sets `status` to `closed` when the PR is merged or closed, or when the patch sets it. It never deletes a state comment.
 3. Adds 1 to `rev` and sets `updated`.
 4. Redacts secrets (below) and cuts to fit (below).
 5. When there is no state comment, creates one, then lists again. If an older trusted state comment now exists, it merges into that one and replaces its own body with a link to it.

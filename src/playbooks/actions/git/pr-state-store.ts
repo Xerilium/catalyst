@@ -24,7 +24,7 @@ export interface StateComment {
 
 const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
-// @req FR:pr-state/get.find.trusted
+// @req FR:playbook-actions-git/github-pr-state-get.find.trusted
 function trusted(c: StateComment): boolean {
   return TRUSTED.has(c.author_association) || c.user?.type === 'Bot';
 }
@@ -38,8 +38,8 @@ function parse<T>(output: string): T {
 }
 
 /** Store bound to one pull request */
-// @req FR:pr-state/get.remote
-// @req FR:pr-state/set.remote
+// @req FR:playbook-actions-git/github-pr-state-get.remote
+// @req FR:playbook-actions-git/github-pr-state-set.remote
 export class PRStateStore {
   constructor(
     private readonly gh: GhRunner,
@@ -48,7 +48,7 @@ export class PRStateStore {
   ) {}
 
   /** Trusted state comments, oldest first */
-  // @req FR:pr-state/get.find
+  // @req FR:playbook-actions-git/github-pr-state-get.find
   list(): StateComment[] {
     const pages = parse<StateComment[][]>(
       this.gh(['api', `repos/${this.repository}/issues/${this.pr}/comments`, '--paginate', '--slurp']),
@@ -60,7 +60,7 @@ export class PRStateStore {
   }
 
   /** True when the PR is merged or closed */
-  // @req FR:pr-state/get.closed
+  // @req FR:playbook-actions-git/github-pr-state-get.closed
   closed(): boolean {
     return this.gh(['api', `repos/${this.repository}/pulls/${this.pr}`, '--jq', '.state']).trim() === 'closed';
   }

@@ -49,3 +49,43 @@
 **Why**: The CLI and the format work from any language. A Node export adds a public API surface to keep stable before anyone needs it.
 
 **Rejected**: A package `exports` entry for the format library (YAGNI until a Node consumer needs it in-process).
+
+## PR state is not a rollout; it links to one
+
+**Decision**: Keep PR state separate from rollout files. In a Catalyst repository, the state's `rollout` field links to the rollout file. The state never copies its content.
+
+**Date**: 2026-12-17
+
+**Why**: A rollout is a local markdown file written by one agent and deleted when the work is done. PR state is a shared remote comment, written by many tools and kept after merge, so it needs JSON, stable item IDs, and merge rules. One owner per fact avoids two copies that drift.
+
+**Rejected**: Reusing the rollout structure (wrong lifecycle and writers); copying Active State into the comment (two owners); making a rollout section the source (needs a checkout).
+
+## `docs/pr-state.md` is the format reference
+
+**Decision**: Keep the format reference in `docs/`, the end-user docs folder (`.xe/architecture.md`).
+
+**Date**: 2026-12-17
+
+**Why**: Outside tool authors read it. It is not a template, and no Catalyst skill needs to load it: skills use the `pr-state` command. A standard under `src/resources/standards/` ships to every project and targets agents.
+
+**Rejected**: A template (nothing is instantiated from it); an XML schema (the data is JSON, and the contract is the marker, the data block, and the merge rules, which no schema describes).
+
+## The actions live in `playbook-actions-git`
+
+**Decision**: `github-pr-state-get` and `github-pr-state-set`, and the `PrState` data model, belong to `playbook-actions-git`. `pr-state` keeps the comment format, the command, and the process rules.
+
+**Date**: 2026-12-17
+
+**Why**: All playbook actions live in a `playbook-actions-*` feature, and the data model is the actions' input and output. `playbook-actions-git` moves to Arc in 0.5; the PR state actions move with it.
+
+**Rejected**: Actions in `pr-state` (breaks the convention, and `playbook-actions-git` could not reference them).
+
+## Closing is a patch, not a flag
+
+**Decision**: No `--close` flag. A patch of `{"status":"closed"}` closes the state, and the set action closes it when the PR is merged or closed.
+
+**Date**: 2026-12-17
+
+**Why**: One way to do one thing. The flag duplicated the patch.
+
+**Rejected**: A separate close flag or action.

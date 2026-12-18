@@ -51,7 +51,7 @@ const run = async (inputs: Record<string, unknown>) => {
 };
 
 describe('pr-state command', () => {
-  // @req FR:pr-state/get.@cli
+  // @req FR:pr-state/cli.read
   it('reads the state as JSON with only the GitHub API', async () => {
     body = renderBody({ ...emptyState(), rev: 2, decisions: [{ id: 'd', text: 'D' }] });
     const result = await run({ 'pr-number': 3, repository: 'o/r' });
@@ -63,7 +63,7 @@ describe('pr-state command', () => {
     expect(shell).not.toHaveBeenCalled();
   });
 
-  // @req FR:pr-state/set.@cli
+  // @req FR:pr-state/cli.write
   it('merges a JSON patch and writes it', async () => {
     const result = await run({ 'pr-number': 3, repository: 'o/r', patch: '{"followUps":[{"id":"f","text":"Docs"}]}' });
     expect(result.status).toBe('completed');
@@ -71,10 +71,11 @@ describe('pr-state command', () => {
     expect(parseBody(body!)!.state.followUps).toEqual([{ id: 'f', text: 'Docs' }]);
   });
 
-  // @req FR:pr-state/set.@cli
-  it('closes the state with --close', async () => {
+  // @req FR:pr-state/cli.write
+  // @req FR:pr-state/cli.close
+  it('closes the state with a closed status patch', async () => {
     body = renderBody(emptyState());
-    const result = await run({ 'pr-number': 3, repository: 'o/r', close: true });
+    const result = await run({ 'pr-number': 3, repository: 'o/r', patch: '{"status":"closed"}' });
     expect(result.status).toBe('completed');
     expect(parseBody(body!)!.state.status).toBe('closed');
   });

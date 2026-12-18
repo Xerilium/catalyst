@@ -3,7 +3,7 @@
  * @module playbooks/actions/git/pr-state-get-action
  */
 
-// @req FR:pr-state/get.@action
+// @req FR:playbook-actions-git/github-pr-state-get.@action
 // @req FR:playbook-actions-git/common.validation
 // @req FR:playbook-actions-git/common.result-structure
 
@@ -44,9 +44,9 @@ export class GitHubPRStateGetAction extends GitHubActionBase<GitHubPRStateGetCon
     validatePR(config.pr);
   }
 
-  // @req FR:pr-state/get.find
-  // @req FR:pr-state/get.empty
-  // @req FR:pr-state/get.closed
+  // @req FR:playbook-actions-git/github-pr-state-get.find
+  // @req FR:playbook-actions-git/github-pr-state-get.empty
+  // @req FR:playbook-actions-git/github-pr-state-get.closed
   protected async executeGitHubOperation(config: GitHubPRStateGetConfig): Promise<PRStateReadResult> {
     const repository = config.repository || (await this.getCurrentRepository());
     const store = new PRStateStore((args, input) => this.executeGh(args, undefined, input), repository, config.pr);
@@ -63,13 +63,13 @@ export class GitHubPRStateGetAction extends GitHubActionBase<GitHubPRStateGetCon
   }
 
   /** Leave the state out of the trace log */
-  // @req NFR:pr-state/secrets
+  // @req NFR:playbook-actions-git/pr-state.secrets
   protected describeResult(value: unknown): unknown {
     const { id, state } = value as PRStateReadResult;
     return { id, rev: state.rev, status: state.status };
   }
 
-  // @req FR:pr-state/get.output
+  // @req FR:playbook-actions-git/github-pr-state-get.output
   protected formatResultValue(data: PRStateReadResult): PRStateReadResult {
     return data;
   }
