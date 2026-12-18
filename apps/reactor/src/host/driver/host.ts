@@ -182,6 +182,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     busy: (key) => dispatcher.list().some((q) => q.key.toLowerCase() === key.toLowerCase() && (q.status === 'queued' || q.status === 'claimed')) || registry.active().some((x) => x.key.toLowerCase() === key.toLowerCase()),
     queue: async (key, kind) => (await actions.act(key, { kind })).request?.id,
     waiting: () => dispatcher.list().some((q) => q.status === 'queued'),
+    lastRun: (key) => registry.list().filter((x) => x.key.toLowerCase() === key.toLowerCase()).map((x) => x.startedAt).sort().at(-1),
     status: (id) => dispatcher.list().find((q) => q.id === id)?.status,
     now: clock.now,
     log: write,

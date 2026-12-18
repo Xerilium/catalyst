@@ -112,7 +112,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
     - **FR:groups.autopilot.draft.mine** (P1): Queue MUST place every draft PR of the owner here, with or without the Autopilot label and whether or not its repo supports Autopilot, unless a snooze, a queued action, a pause, a decision, or a forced group above places it
   - **FR:groups.autopilot.attention** (P1): Needs attention: the PR has an open thread the owner started, a failing check, or a merge conflict
     - The sweep resolves these once the PR has the Autopilot label
-  - **FR:groups.autopilot-approved** (P1): Approved: the PR is approved
+  - **FR:groups.autopilot-approved** (P1): Approved: others approved the PR, and it waits for the owner to add Autopilot as the owner's sign-off
   - **FR:groups.autopilot.review** (P1): Pending review: the PR is none of the above
   - **FR:groups.autopilot.sort** (P2): Queue MUST sort the four leaves by changed `.xe/` lines, fewest first, then by changed lines
   - ~~**FR:groups.autopilot-approved.sort**~~: [deprecated: FR:groups.autopilot.sort] Queue MUST sort this group by changed `.xe/` lines, fewest first, then by changed lines

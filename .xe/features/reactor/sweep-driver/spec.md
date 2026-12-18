@@ -128,7 +128,16 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
 - **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 10, range 1-120) while Auto-sweep is on and not paused, and queue the AI action of each PR that needs one
   - ~~**FR:auto.needs**~~: [deprecated: FR:auto.map] A PR needs AI action when the last board read places it in Pending sweep (`FR:reactor/queue/groups.sweep.pending`)
   - **FR:auto.drain** (P1): Host MUST queue no new action while a queued request waits, so the queue drains first, oldest first (`FR:run.order.oldest`)
-  - **FR:auto.map** (P1): Host MUST map the group of the last board read to the action: Needs review > Pending AI review (`FR:reactor/queue/groups.review.pending`), a PR of another person that asks the owner, to a review; Needs Autopilot > Needs attention and Pending review (`FR:reactor/queue/groups.autopilot.attention`, `FR:reactor/queue/groups.autopilot.review`), and Autopilot > Pending sweep (`FR:reactor/queue/groups.sweep.pending`), to a sweep; no other group, so no draft, no approved PR, and no PR in a session; the command of each action follows the repo (`FR:reactor/actions/dispatch.command.catalyst`)
+  - **FR:auto.map** (P1): Host MUST map the group of the last board read to the action, and give no other group an action:
+
+    | Group | Action |
+    | --- | --- |
+    | Needs review > Pending AI review (`FR:reactor/queue/groups.review.pending`) | review |
+    | Needs Autopilot > Approved, Needs attention, Pending review, Draft (`FR:reactor/queue/groups.autopilot`) | sweep, only when changed (`FR:auto.changed`) |
+    | Autopilot > Pending sweep (`FR:reactor/queue/groups.sweep.pending`) | sweep |
+
+    The owner's drafts get a sweep, because they can have comments; a draft of another person gets an action only when the owner asks for it. A PR in a session gets none. The command of each action follows the repo (`FR:reactor/actions/dispatch.command.catalyst`)
+  - **FR:auto.changed** (P1): Host MUST queue a sweep for a Needs Autopilot PR only when the PR was updated after the start of its last run
   - **FR:auto.dedupe** (P1): Host MUST NOT queue an action for a PR that has an open request or a live run
   - **FR:auto.cooldown** (P1): Host MUST NOT queue an action for a PR within 60 minutes of the last action it queued for that PR
   - **FR:auto.retries** (P1): Host MUST NOT queue an action for a PR whose last scheduled action is parked (`FR:run.retry.giveup`), until the PR changes on the board

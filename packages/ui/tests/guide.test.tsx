@@ -22,6 +22,11 @@ describe('groups guide source', () => {
     expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p]).every((g) => ids.includes(g))).toBe(true);
   });
 
+  /** @req FR:reactor/queue/groups.autopilot-approved */
+  it('says that others approved the PR and the owner signs off with Autopilot', () => {
+    expect(groupDesc('autopilot-approved')).toBe('Others approved it. Add Autopilot to sign off.');
+  });
+
   /**
    * @req FR:reactor/board-page/open.groups.titles
    * @req FR:reactor/board-page/act.mark.group

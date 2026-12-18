@@ -8,7 +8,9 @@ import { isOn } from './driver';
  * The action of each group that needs one; no other group gets an action.
  * @req FR:reactor/sweep-driver/auto.map
  */
-export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unreviewed: 'review', 'autopilot-attention': 'sweep', autopilot: 'sweep', sweep: 'sweep' };
+export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unreviewed: 'review', 'autopilot-approved': 'sweep', 'autopilot-attention': 'sweep', autopilot: 'sweep', 'autopilot-draft': 'sweep', sweep: 'sweep' };
+/** The groups that get a sweep only when the PR changed after its last run. @req FR:reactor/sweep-driver/auto.changed */
+const ON_CHANGE: ReadonlySet<GroupId> = new Set<GroupId>(['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft']);
 
 /** The least time between two actions the scheduler queues for one PR. @req FR:reactor/sweep-driver/auto.cooldown */
 export const COOLDOWN_MS = 60 * 60_000;
@@ -32,6 +34,8 @@ export interface SchedulerDeps {
   queue: (key: string, kind: 'review' | 'sweep') => Promise<string | undefined>;
   /** True while a queued request waits to start. */
   waiting: () => boolean;
+  /** The start of the last run of the PR, ISO 8601, or undefined. @req FR:reactor/sweep-driver/auto.changed */
+  lastRun?: (key: string) => string | undefined;
   /** The status of a request, or undefined when it is gone. */
   status: (id: string) => DispatchRequest['status'] | undefined;
   now: () => number;
@@ -52,6 +56,7 @@ interface Mark { at: number; request?: string; updatedAt?: string }
  * @req FR:reactor/sweep-driver/auto.tick
  * @req FR:reactor/sweep-driver/auto.map
  * @req FR:reactor/sweep-driver/auto.drain
+ * @req FR:reactor/sweep-driver/auto.changed
  * @req FR:reactor/sweep-driver/auto.dedupe
  * @req FR:reactor/sweep-driver/auto.cooldown
  * @req FR:reactor/sweep-driver/auto.retries
@@ -76,6 +81,11 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         if (!kind || r.detail?.agent) continue;
         const key = `${r.repo}#${r.number}`;
         if (d.busy(key)) continue;
+        // A Needs Autopilot PR that did not change since its last run has nothing new. @req FR:reactor/sweep-driver/auto.changed
+        if (ON_CHANGE.has(r.group!)) {
+          const ran = d.lastRun?.(key);
+          if (ran && !(Date.parse(r.detail?.updatedAt ?? '') > Date.parse(ran))) continue;
+        }
         const m = marks.get(key);
         if (m && d.now() - m.at < COOLDOWN_MS) continue;
         // A parked action waits for the PR to change. @req FR:reactor/sweep-driver/auto.retries

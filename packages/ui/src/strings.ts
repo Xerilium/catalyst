@@ -414,7 +414,7 @@ export const EN = {
   gdesc_unreviewed: "The AI has not reviewed another person's PR yet; you wait.",
   gdesc_decision: 'The AI cannot decide, or you asked to answer first; you decide.',
   gdesc_live: 'A label or your test checklist asks for a live test; you test it.',
-  'gdesc_autopilot-approved': 'Your approved PR is not on Autopilot. Hand it to Autopilot, or merge it.',
+  'gdesc_autopilot-approved': 'Others approved it. Add Autopilot to sign off.',
   'gdesc_autopilot-attention': 'Your PR has a thread, failed check, or conflict; fix it or add Autopilot.',
   gdesc_autopilot: 'Your PR waits for review and is not on Autopilot. Hand it to Autopilot.',
   'gdesc_autopilot-draft': 'Your PR is a draft; finish it and mark it ready for review.',

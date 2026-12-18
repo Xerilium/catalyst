@@ -15,6 +15,7 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[] } = {}) 
   const swept: string[] = [];
   const kinds: string[] = [];
   let waiting = false;
+  const ran = new Map<string, string>();
   const logs: [string, Record<string, unknown>][] = [];
   let n = 0;
   const s = createScheduler({
@@ -24,6 +25,7 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[] } = {}) 
     busy: (key) => open.has(key),
     queue: async (key, kind) => { swept.push(key); kinds.push(`${kind}:${key}`); const id = `q${++n}`; status.set(id, 'queued'); return id; },
     waiting: () => waiting,
+    lastRun: (key) => ran.get(key),
     status: (id) => status.get(id),
     now: () => t,
     log: (e, f) => logs.push([e, f]),
@@ -31,6 +33,7 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[] } = {}) 
   return {
     s, values, swept, kinds, logs, open, status,
     wait: (w: boolean) => { waiting = w; },
+    ran,
     advance: (ms: number) => { t += ms; },
     setBoard: (rows: QueueRow[]) => { board = list(rows); },
     pause: (p: boolean) => { paused = p; },
@@ -52,10 +55,16 @@ describe('Auto-sweep', () => {
    */
   it('queues the action of each group that needs one, and skips a PR in a session', async () => {
     const inSession = { ...row(8, 'unreviewed'), detail: { subject: 's', agent: 'https://claude.ai/s/1' } };
-    const r = rig({ rows: [row(1, 'sweep'), row(2, 'sweep-active'), row(3, 'review'), row(4, 'unreviewed'), row(5, 'autopilot'), row(6, 'autopilot-attention'), row(7, 'autopilot-draft'), row(9, 'autopilot-approved'), row(10, 'approval'), inSession] });
-    expect(await r.s.tick()).toEqual(['o/r#1', 'o/r#4', 'o/r#5', 'o/r#6']);
-    expect(r.kinds).toEqual(['sweep:o/r#1', 'review:o/r#4', 'sweep:o/r#5', 'sweep:o/r#6']);
+    const r = rig({ rows: [row(1, 'sweep'), row(2, 'sweep-active'), row(3, 'review'), row(4, 'unreviewed'), row(5, 'autopilot'), row(6, 'autopilot-attention'), row(7, 'autopilot-draft'), row(9, 'autopilot-approved'), row(10, 'approval'), row(11, 'waiting'), inSession] });
+    expect(await r.s.tick()).toEqual(['o/r#1', 'o/r#4', 'o/r#5', 'o/r#6', 'o/r#7', 'o/r#9']);
+    expect(r.kinds).toEqual(['sweep:o/r#1', 'review:o/r#4', 'sweep:o/r#5', 'sweep:o/r#6', 'sweep:o/r#7', 'sweep:o/r#9']);
     expect(r.logs).toContainEqual(['driver.auto', { key: 'o/r#4', kind: 'review', group: 'unreviewed', request: 'q2' }]);
+  });
+  // @req FR:reactor/sweep-driver/auto.changed
+  it('sweeps a Needs Autopilot PR only when it changed after its last run, and a Pending sweep PR by the cooldown alone', async () => {
+    const r = rig({ rows: [row(5, 'autopilot', '2026-12-17T09:00:00Z'), row(9, 'autopilot-approved', '2026-12-17T09:30:00Z'), row(1, 'sweep', '2026-12-17T08:00:00Z')] });
+    for (const k of ['o/r#5', 'o/r#9', 'o/r#1']) r.ran.set(k, '2026-12-17T09:15:00Z');
+    expect(await r.s.tick()).toEqual(['o/r#9', 'o/r#1']);
   });
   // @req FR:reactor/sweep-driver/auto.drain
   it('queues nothing new while a queued request waits', async () => {
