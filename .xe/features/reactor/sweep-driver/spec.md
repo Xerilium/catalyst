@@ -396,6 +396,24 @@ Project Maintainer needs the queue to drop the requests that no longer apply so 
 - **FR:clean.keep** (P1): Host MUST NOT remove a request or a comment that is less than 2 minutes old, whose own run goes, or that the last board read is older than
 - **FR:clean.log** (P1): Host MUST record each removal with its PR, its kind, and the reason, such as `Cleaned up: PR merged`, keep the last 50 in `~/.xe/reactor/driver.json`, and answer them as `cleaned` in the view
 
+### FR:cloud: Run AI actions as cloud sessions
+
+Project Maintainer who works only in cloud sessions needs Reactor to run its AI actions as Claude Code cloud sessions, so that no local worktree is needed and the full board works.
+
+- **FR:cloud.choose** (P1): Host MUST run each AI action in the cloud while `queue.agent.runIn` is `cloud`, and on this Mac otherwise, and MUST pick the executor per run by `canRun` (`FR:arc.seam`), so a run can name its own place
+- **FR:cloud.start** (P1): Host MUST start a cloud session with `claude --cloud {prompt}` from a temporary shallow clone of the PR head branch, read the session link from the output, and delete the clone right after the start
+  - **FR:cloud.start.fork** (P2): Host MUST refuse a PR whose head branch is in a fork, with the reason
+- **FR:cloud.prompt** (P1): Host MUST put the task, the PR context (`FR:context.prompt`), and the rules of a run in the prompt, and tell the session to write its final report into the PR context comment (`FR:context.comment`) and end the comment with the line `reactor-run:{run id}`
+- **FR:cloud.track** (P1): Host MUST read the comments of the PR with read-only `gh` every minute, and end the run as done when the context comment has the line of the run, with the comment text as the report
+  - **FR:cloud.track.timeout** (P1): Host MUST end a cloud run with no result after `queue.agent.cloudTimeoutMin` minutes (default 60, range 5-240) with the error `No result in {n} min. Open the session: {link}`, and MUST NOT retry it, because a retry starts a second session
+  - **FR:cloud.track.link** (P1): Registry MUST keep the session link as `url` of the run, and the view MUST show an active cloud run as a session of owner `reactor`, kind `cloud` (`Cloud`), with the link and not stoppable
+- **FR:cloud.stop** (P1): A cancel MUST end only the tracking; Page MUST say that the session stops at its link, and MUST NOT show a Stop button for a cloud session
+- **FR:cloud.capacity** (P1): Host MUST NOT count a cloud run against the sessions, servers, CPU, or memory of this Mac, and MUST hold a new cloud run while `queue.agent.cloudMax` cloud runs are active (default 5, range 1-20)
+- **FR:cloud.fail** (P1): Host MUST name the failure class of a start and its fix: Claude Code not signed in with a Claude account, cloud sessions off for the account, GitHub not connected or no cloud environment, the branch not on GitHub, and the GitHub CLI not signed in
+- **FR:cloud.ready** (P1): While `queue.agent.runIn` is `cloud`, Host MUST add the required check `cloud` to the preflight: Claude Code 2.1.215 or later, signed in with a Claude account, and the GitHub CLI signed in; while it fails, `aiActions` MUST NOT be ready, with the check reason and the fix `setup`, so no AI action is queued
+- **FR:cloud.settings** (P1): Page MUST show a `Run in` row in the place for where runs go (`FR:settings.card`): a menu of `This Mac` and `Cloud` with an icon on each item and an info balloon, and while `Cloud` is chosen one line under it: `Cloud runs: Ready` or `Cloud runs: Not ready. {reason}`
+- **FR:cloud.safe** (P1): Host MUST pass no GitHub token to a cloud run; the session uses the GitHub connection of the account, and the prompt rules and branch protection are its guard, because the hook and the deny list do not reach the cloud
+
 ### FR:arc: Swap in a playbook executor
 
 Project Maintainer needs the executor to be replaceable so that an Arc playbook can drive the sweep later.
@@ -432,7 +450,8 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 - **FR:$session** (P1): **`Session`** — One agent session on the machine.
   - `id` (string) — The run id for a Reactor run, else `pid:{pid}`
   - `name`, `folder` (string) — The title, first prompt, or folder name; the last folder name
-  - `kind` (string) — `desktop`, `cli`, `reactor`, or `other`, with `kindLabel` in words
+  - `kind` (string) — `desktop`, `cli`, `reactor`, `cloud`, or `other`, with `kindLabel` in words
+  - `url` (string, optional) — The link of a cloud session (@req FR:cloud.track.link)
   - `startedAt` (string) — ISO 8601
   - `cpu`, `memMB`, `pid` (number)
   - `status` (string) — `active` or `idle`
@@ -486,6 +505,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `attempt` (number) — The try of the request: 1, then 2, up to `maxRetries + 1`
   - `error` (string, optional) — Why a failed run failed
   - `exitCode` (number, optional) — The exit code of the agent process, when it exited (@req FR:registry.record)
+  - `url` (string, optional) — The link of a cloud session (@req FR:cloud.track.link)
 
 ## Architecture Constraints
 
