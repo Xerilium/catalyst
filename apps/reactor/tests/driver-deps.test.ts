@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDeps, installOf, localBin, type DepsExec } from '../src/host/driver/deps';
+import { catalystCmd, createDeps, installOf, localBin, type DepsExec, type DepsResult } from '../src/host/driver/deps';
 
 const fake = (out: { code: number; out: string } = { code: 0, out: '' }) => {
   const calls: { cmd: string; args: string[]; cwd: string }[] = [];
@@ -16,6 +16,11 @@ describe('install of the repo before catalyst runs', () => {
     expect(installOf('/r', has('bun.lock'))).toEqual(['bun', ['install']]);
     expect(installOf('/r', has('package-lock.json'))).toEqual(['npm', ['install']]);
     expect(installOf('/r', has())).toEqual(['npm', ['install']]);
+    // The command a customer runs, with no download. @req FR:reactor/sweep-driver/status.deps
+    expect(catalystCmd('npm', ['pr', '7'])).toEqual(['npx', ['--no', 'catalyst', 'pr', '7']]);
+    expect(catalystCmd('pnpm', ['pr', '7'])).toEqual(['pnpm', ['exec', 'catalyst', 'pr', '7']]);
+    expect(catalystCmd('yarn', ['pr'])).toEqual(['yarn', ['catalyst', 'pr']]);
+    expect(catalystCmd('bun', ['pr'])).toEqual(['bunx', ['catalyst', 'pr']]);
     expect(localBin('/r', 'darwin')).toBe('/r/node_modules/.bin/catalyst');
     expect(localBin('/r', 'win32')).toMatch(/catalyst\.cmd$/);
   });
@@ -23,11 +28,12 @@ describe('install of the repo before catalyst runs', () => {
   it('installs once per folder, and not at all when Catalyst is in node_modules', async () => {
     const f = fake();
     const deps = createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('.bin/catalyst'), platform: 'darwin' });
-    expect(await deps.ensure('/a', 'o/a', f.exec, {})).toEqual({ ok: true, bin: '/a/node_modules/.bin/catalyst' });
-    expect(await deps.ensure('/a', 'o/a', f.exec, {})).toEqual({ ok: true, bin: '/a/node_modules/.bin/catalyst' });
+    const cmd = (r: DepsResult) => (r.ok ? r.cmd(['pr', '1']) : r.error);
+    expect(cmd(await deps.ensure('/a', 'o/a', f.exec, {}))).toEqual(['pnpm', ['exec', 'catalyst', 'pr', '1']]);
+    expect(cmd(await deps.ensure('/a', 'o/a', f.exec, {}))).toEqual(['pnpm', ['exec', 'catalyst', 'pr', '1']]);
     expect(f.calls).toEqual([{ cmd: 'pnpm', args: ['install'], cwd: '/a' }]);
     const there = fake();
-    expect(await createDeps({ exists: (p) => p.endsWith('node_modules/@xerilium/catalyst/package.json') || p.endsWith('.bin/catalyst'), platform: 'darwin' }).ensure('/b', 'o/b', there.exec, {})).toEqual({ ok: true, bin: '/b/node_modules/.bin/catalyst' });
+    expect(await createDeps({ exists: (p) => p.endsWith('node_modules/@xerilium/catalyst/package.json') || p.endsWith('.bin/catalyst'), platform: 'darwin' }).ensure('/b', 'o/b', there.exec, {})).toMatchObject({ ok: true });
     expect(there.calls).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/status.deps

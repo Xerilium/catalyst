@@ -6,11 +6,12 @@ import { join } from 'node:path';
 import { causeOf, detailLine } from './errors';
 
 export type DepsExec = (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal?: AbortSignal }) => Promise<{ code: number; out: string }>;
-/** A folder ready for `catalyst`: the path of its own bin. */
-export type DepsResult = { ok: true; bin: string } | { ok: false; error: string; details?: string; output: string };
+/** A folder ready for `catalyst`: the command that runs the copy of the repo. */
+export type DepsResult = { ok: true; cmd: (args: string[]) => [string, string[]] } | { ok: false; error: string; details?: string; output: string };
 
 /** The install command of each package manager, by the lock file that names it. @req FR:reactor/sweep-driver/status.deps */
-const LOCKS: [string, string, string[]][] = [
+export type Pm = 'npm' | 'pnpm' | 'yarn' | 'bun';
+const LOCKS: [string, Pm, string[]][] = [
   ['pnpm-lock.yaml', 'pnpm', ['install']],
   ['yarn.lock', 'yarn', ['install']],
   ['bun.lockb', 'bun', ['install']],
@@ -19,15 +20,18 @@ const LOCKS: [string, string, string[]][] = [
 ];
 
 /** The install command of the repo in `dir`: the one its lock file names, else npm. */
-export function installOf(dir: string, exists: (p: string) => boolean = existsSync): [string, string[]] {
+export function installOf(dir: string, exists: (p: string) => boolean = existsSync): [Pm, string[]] {
   const hit = LOCKS.find(([f]) => exists(join(dir, f)));
   return hit ? [hit[1], hit[2]] : ['npm', ['install']];
 }
 
 /**
- * The `catalyst` bin of the repo in `dir`. Reactor runs it directly, never through npx, which can fall back to its own cache or to another package of that name.
+ * The `catalyst` command a customer runs with each package manager; `npx --no` never downloads, so npx cannot fall back to the registry or its own cache.
  * @req FR:reactor/sweep-driver/status.deps
  */
+export const catalystCmd = (pm: Pm, args: string[]): [string, string[]] =>
+  pm === 'pnpm' ? ['pnpm', ['exec', 'catalyst', ...args]] : pm === 'yarn' ? ['yarn', ['catalyst', ...args]] : pm === 'bun' ? ['bunx', ['catalyst', ...args]] : ['npx', ['--no', 'catalyst', ...args]];
+/** The `catalyst` bin that the install of the repo puts in `dir`; with none, the repo has no copy of its own. */
 export const localBin = (dir: string, platform: NodeJS.Platform = process.platform): string => join(dir, 'node_modules', '.bin', platform === 'win32' ? 'catalyst.cmd' : 'catalyst');
 /** The plain cause when the repo has no Catalyst of its own. @req FR:reactor/sweep-driver/cause */
 export const notInstalled = (repo: string): string => `Catalyst is not installed in ${repo}.`;
@@ -43,8 +47,9 @@ export function createDeps({ exists = existsSync, platform = process.platform }:
   return {
     ensure(dir: string, repo: string, exec: DepsExec, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<DepsResult> {
       const bin = localBin(dir, platform);
-      // After the install, a missing bin is a plain cause, not a retry. @req FR:reactor/sweep-driver/cause
-      const ready = (): DepsResult => (exists(bin) ? { ok: true, bin } : { ok: false, error: notInstalled(repo), output: '' });
+      const pm = installOf(dir, exists)[0];
+      // After the install, a missing copy is a plain cause, not a retry. @req FR:reactor/sweep-driver/cause
+      const ready = (): DepsResult => (exists(bin) ? { ok: true, cmd: (args) => catalystCmd(pm, args) } : { ok: false, error: notInstalled(repo), output: '' });
       if (exists(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json'))) return Promise.resolve(ready());
       const hit = done.get(dir);
       if (hit) return hit;

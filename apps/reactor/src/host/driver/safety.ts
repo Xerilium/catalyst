@@ -116,7 +116,7 @@ export interface MergeDeps {
   log(event: string, fields: Record<string, unknown>): void;
   env: NodeJS.ProcessEnv;
   /** A folder of the PR with the install of the repo done, and a run in it; the step runs `catalyst` there. @req FR:reactor/sweep-driver/status.deps */
-  inRepo?: () => Promise<{ run: Proc; bin: string; cleanup(): Promise<void> } | { error: string }>;
+  inRepo?: () => Promise<{ run: Proc; cmd: (args: string[]) => [string, string[]]; cleanup(): Promise<void> } | { error: string }>;
 }
 
 /**
@@ -142,12 +142,12 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
   const n = o.key.slice(o.key.indexOf('#') + 1);
   d.log('merge.start', base);
   // The step runs in a folder of the repo after its install, so npx never fetches another package. @req FR:reactor/sweep-driver/status.deps
-  // The bin of the repo, never npx, which can run a cached or unrelated package.
+  // The copy of the repo after its install, with no download.
   if (!d.inRepo) { d.log('merge.failed', { ...base, step: 'install' }); return { merged: false, reason: 'Reactor has no folder of the repo to run Catalyst in.' }; }
   const place = await d.inRepo();
   if ('error' in place) { d.log('merge.failed', { ...base, step: 'install', error: place.error }); return { merged: false, reason: place.error }; }
-  const { run, bin: cmd } = place;
-  const args = ['pr', n];
+  const { run } = place;
+  const [cmd, args] = place.cmd(['pr', n]);
   try {
     let r = await run(cmd, args, d.env);
     if (r.code !== 0 && !d.env.NODE_AUTH_TOKEN && /E401|ENEEDAUTH|Unable to authenticate|need auth|NODE_AUTH_TOKEN/i.test(r.out)) {

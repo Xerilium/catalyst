@@ -257,8 +257,9 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         log('status.failed', { key: w.key, step: 'install', output });
         return { status: 'failed', error: ready.error, retryable: false, ...(output ? { output } : {}) };
       }
-      // The bin of the repo, never npx. @req FR:reactor/sweep-driver/status.deps
-      const r = await exec(ready.bin, ['pr', n], { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
+      // The copy of the repo, with no download. @req FR:reactor/sweep-driver/status.deps
+      const [cmd, args] = ready.cmd(['pr', n]);
+      const r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
       if (ctx.signal.aborted) return { status: 'cancelled' };
       const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
       if (r.code === 0) return { status: 'done', exitCode: 0, ...(tail ? { report: tail } : {}) };
@@ -281,7 +282,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
       const run = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
       const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env));
       if (!ready.ok) { await wt.cleanup().catch(() => undefined); return { error: ready.error }; }
-      return { run, bin: ready.bin, cleanup: () => wt.cleanup() };
+      return { run, cmd: ready.cmd, cleanup: () => wt.cleanup() };
     } : undefined;
     try { await mergeStep({ key: w.key, request: w.id }, { ...m, env, ...(inRepo ? { inRepo } : {}) }); } catch (e) { log('merge.failed', { key: w.key, request: w.id, error: e instanceof Error ? e.message : String(e) }); }
   }

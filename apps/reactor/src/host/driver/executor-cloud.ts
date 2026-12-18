@@ -232,7 +232,7 @@ export function catalystFix(repo: string, report: string): string | undefined {
   const m = new RegExp(`${NO_CATALYST}:?\\s*(.*)`, 'i').exec(report);
   if (!m) return undefined;
   const why = m[1]?.trim().replace(/\.$/, '');
-  return `${NO_CATALYST} in the cloud${why ? `: ${why}` : ''}. Add @xerilium/catalyst to the dev dependencies of ${repo}, or let the cloud environment reach registry.npmjs.org.`;
+  return `${NO_CATALYST} in the cloud${why ? `: ${why}` : ''}. Add Catalyst to the dev dependencies of ${repo}, or let the cloud environment reach registry.npmjs.org.`;
 }
 
 /**
