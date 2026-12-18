@@ -144,6 +144,8 @@ export interface FlyoutData {
 export interface DriverView {
   /** @req FR:reactor/sweep-driver/flyout.data */
   flyout?: FlyoutData;
+  /** Set while Stop and save waits: the runs that have not stopped yet. @req FR:reactor/sweep-driver/stop.all.save */
+  stopping?: { left: number };
   enabled: boolean;
   state: DriverState;
   /** Why the state is `waiting`, or `paused` by the driver itself. */

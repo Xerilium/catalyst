@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, statSync, writeFileSync, chmodSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createCloudSetup, loadPty, terminalApp, type Pty, type SetupEvent, type SpawnPty } from '../src/host/driver/executor-cloud-setup';
+import { createCloudSetup, loadPty, setupCause, terminalApp, type Pty, type SetupEvent, type SpawnPty } from '../src/host/driver/executor-cloud-setup';
 import type { RepoCheck } from '../src/host/driver/executor-cloud-store';
 
 const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -44,6 +44,29 @@ function rig(o: { trusted?: boolean; base?: { dir: string } | { error: string };
     steps: () => events.filter((e) => e.type === 'state').map((e) => (e.type === 'state' ? e.state.step : '')),
   };
 }
+
+describe('cause of a failed setup', () => {
+  // @req FR:reactor/sweep-driver/cloud.setup.cause
+  it.each([
+    ['Reactor could not clone o / r. Reactor could not reach GitHub.', 'no-network'],
+    ['Reactor could not clone o / r. GitHub did not find the repo.', 'no-access'],
+    ['Reactor could not clone o / r. GitHub denied your account access to the repo.', 'no-access'],
+    ['Reactor could not clone o / r. A folder with that name already exists.', 'folder-exists'],
+    ['Reactor could not clone o / r. The disk is full.', 'disk'],
+    ['Claude Code closed before the folder was trusted.', 'declined'],
+    ['Claude Code is not installed.', 'no-claude'],
+    ['Sign in to GitHub to run in the cloud. Run `gh auth login`.', 'signed-out'],
+    ['Open a PR in this repo, then check again.', 'no-pr'],
+    ['No result in 5 min. Open the session: https://x', 'timeout'],
+    ['Your Claude usage limit is reached.', 'usage'],
+    ['The cloud session did not start. See the run log for the output of Claude Code.', 'no-answer'],
+  ])('maps %s to %s', (reason, cause) => { expect(setupCause(reason)).toBe(cause); });
+  it('leaves a reason with no clear cause with none, and puts the cause on the failed state', async () => {
+    expect(setupCause('Something odd.')).toBeUndefined();
+    const r = rig({ base: { error: 'Reactor could not clone o / r. Reactor could not reach GitHub.' } });
+    expect(await r.setup.start('o/r')).toMatchObject({ step: 'fail', cause: 'no-network' });
+  });
+});
 
 describe('cloud setup of a repo', () => {
   // @req FR:reactor/sweep-driver/cloud.setup

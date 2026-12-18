@@ -1250,11 +1250,14 @@ describe('global stop actions', () => {
     await flush();
     expect(t.driver.paused()).toBe(true);
     expect(t.sent).toHaveLength(1);
+    // The view counts the runs still stopping, until the wait ends.
+    expect(t.driver.view().stopping).toEqual({ left: 1 });
     // The run that saved ends done before the wait ends.
     t.pending.find((p) => p.work.key === 'o/r#1')!.finish({ status: 'done', report: 'Saved.' });
     const report = await done;
     expect(report.results.map((x) => [x.key, x.result])).toEqual(expect.arrayContaining([['o/r#1', 'saved'], ['o/r#2', 'stopped'], ['o/c#3', 'not-stopped']]));
     expect(report.results.find((x) => x.key === 'o/c#3')!.reason).toContain('cloud');
+    expect(t.driver.view().stopping).toBeUndefined();
     const notes = t.driver.view().notes!.filter((n) => n.key === 'stop-and-save');
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ kind: 'config', by: 'owner', level: 'warning', text: 'You chose Stop and save: 1 saved, 1 stopped, 1 not stopped.' });

@@ -125,6 +125,10 @@ export function httpHost(): ReactorHost {
     // The sweep driver. @req FR:reactor/sweep-driver/switch.@http
     async driver() { const res = await fetch('/api/driver'); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async pauseDriver(paused) { const res = await fetch(`/api/driver/${paused ? 'pause' : 'resume'}`, { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
+    /** @req FR:reactor/sweep-driver/stop.all.save */
+    async stopAndSave() { const res = await fetch('/api/driver/stop-save', { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
+    /** @req FR:reactor/sweep-driver/stop.all.force */
+    async forceStop() { const res = await fetch('/api/driver/force-stop', { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
     /** @req FR:reactor/github-connection/poll.view */
     async polling() { const res = await fetch('/api/polling'); if (!res.ok) await fail(res); return (await res.json()) as PollView; },
     async driverUsage() { const res = await fetch('/api/driver/usage'); if (!res.ok) await fail(res); return (await res.json()) as Usage; },

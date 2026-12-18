@@ -20,6 +20,29 @@ export interface Pty {
 /** Starts a command under a pseudo terminal. */
 export type SpawnPty = (cmd: string, args: string[], opts: { cwd: string; env: NodeJS.ProcessEnv; cols: number; rows: number }) => Pty;
 
+/** Why a setup step failed, as the dialog words it. @req FR:reactor/sweep-driver/cloud.setup.cause */
+export type SetupCause = 'no-network' | 'no-access' | 'folder-exists' | 'disk' | 'declined' | 'no-answer' | 'no-claude' | 'timeout' | 'signed-out' | 'no-pr' | 'usage';
+
+/**
+ * The cause of a failed setup, from the reason the host has. Undefined when none fits, so the dialog shows the reason as is.
+ * @req FR:reactor/sweep-driver/cloud.setup.cause
+ */
+export function setupCause(reason: string | undefined): SetupCause | undefined {
+  const r = reason ?? '';
+  if (/usage limit/i.test(r)) return 'usage';
+  if (/disk is full|no space left/i.test(r)) return 'disk';
+  if (/already exists|not an empty|blocked the install/i.test(r)) return 'folder-exists';
+  if (/could not reach|cannot reach the network|ENOTFOUND|network/i.test(r)) return 'no-network';
+  if (/did not find the repo|denied your account|denied access|permission/i.test(r)) return 'no-access';
+  if (/closed before the folder was trusted/i.test(r)) return 'declined';
+  if (/Claude Code is not installed/i.test(r)) return 'no-claude';
+  if (/sign in to|not signed in/i.test(r)) return 'signed-out';
+  if (/open a PR in this repo|no open PR/i.test(r)) return 'no-pr';
+  if (/showed no link in|No result in|timed out|did not finish/i.test(r)) return 'timeout';
+  if (/did not start|gave no answer|no answer/i.test(r)) return 'no-answer';
+  return undefined;
+}
+
 export type SetupStep = 'copy' | 'trust' | 'check' | 'done' | 'fail';
 /** The state of the setup of one repo. */
 export interface SetupState {
@@ -30,6 +53,8 @@ export interface SetupState {
   /** The folder of the base clone. */
   dir?: string;
   reason?: string;
+  /** The typed cause of a failure. @req FR:reactor/sweep-driver/cloud.setup.cause */
+  cause?: SetupCause;
   check?: RepoCheck;
 }
 export type SetupEvent = { type: 'out'; data: string } | { type: 'state'; state: SetupState };
@@ -99,7 +124,11 @@ export function createCloudSetup({ cloud, pty, openApp, env = process.env, every
   const lives = new Map<string, Live>();
   const k = (repo: string) => repo.toLowerCase();
   const emit = (l: Live, e: SetupEvent) => { for (const fn of l.subs) fn(e); };
-  const set = (l: Live, s: Partial<SetupState>) => { l.state = { ...l.state, ...s }; emit(l, { type: 'state', state: l.state }); };
+  const set = (l: Live, s: Partial<SetupState>) => {
+    // A failure carries its cause; a new step clears it.
+    const cause = s.step === 'fail' ? setupCause(s.reason) : undefined;
+    const { cause: _old, ...rest } = l.state;
+    l.state = { ...rest, ...s, ...(cause ? { cause } : {}) }; emit(l, { type: 'state', state: l.state }); };
   const end = (l: Live) => { for (const s of l.stops.splice(0)) s(); try { l.term?.kill(); } catch { /* it ended */ } l.term = undefined; };
 
   /** Starts the cloud check, and follows it until it passes or fails. */

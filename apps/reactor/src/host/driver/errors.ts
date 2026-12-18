@@ -95,6 +95,7 @@ export const detailLine = (output: string | undefined): string | undefined => {
  */
 export function gitCause(out: string): string | undefined {
   if (/Could not resolve host|ENOTFOUND|ETIMEDOUT|Connection timed out|Connection reset/i.test(out)) return 'Reactor could not reach GitHub.';
+  if (/already exists and is not an empty/i.test(out)) return 'A folder with that name already exists.';
   if (/Repository not found|HTTP 404|Could not resolve to a Repository/i.test(out)) return 'GitHub did not find the repo.';
   if (/Permission to .* denied|permission denied|HTTP 403|returned error: 403/i.test(out)) return 'GitHub denied your account access to the repo.';
   return causeOf(out);

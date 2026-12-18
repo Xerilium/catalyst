@@ -286,7 +286,7 @@ describe('Poller learned run time', () => {
     const c = { now: T0 };
     const poll = new Poller({}, () => c.now, { durations: samples(3, 3, 3) }, () => 0.5);
     poll.setRepos(['o/a'], c.now);
-    poll.track('o/a', { url: 'u', repo: 'o/a', number: 1, title: '', author: '', draft: false, createdAt: '', updatedAt: '', headOid: 'h', body: '', labels: [], assignees: [], requested: [], reviews: [], checks: [{ name: 'other', state: 'pending', startedAt: new Date(T0).toISOString() }] } as never);
+    poll.track('o/a', { url: 'u', repo: 'o/a', number: 1, title: '', author: '', draft: false, createdAt: '', updatedAt: '', headOid: 'h', body: '', labels: [], assignees: [], requested: [], reviews: [], mergeable: 'MERGEABLE', checks: [{ name: 'other', state: 'pending', startedAt: new Date(T0).toISOString() }] } as never, 'PENDING', c.now);
     poll.schedule('o/a', c.now, false);
     expect(poll.nextAt('o/a')! - c.now).toBe(3 * MIN);
   });
