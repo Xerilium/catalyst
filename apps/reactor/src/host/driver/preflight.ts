@@ -1,7 +1,7 @@
 /**
  * The check before the switch turns on: what a run needs to work at all.
  */
-import { cloudCheck, runInOf } from './executor-cloud';
+import { anyCloud, cloudCheck } from './executor-cloud';
 import type { Proc } from './safety';
 
 export type CheckId = 'claude' | 'auth' | 'limits' | 'cloud';
@@ -58,7 +58,7 @@ export function createPreflight({ proc, values, env = process.env }: {
     const bad = invalidLimits(values());
     checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `Not valid: ${bad.join(', ')}.` : '' });
     // @req FR:reactor/sweep-driver/cloud.ready
-    if (runInOf(values()) === 'cloud') checks.push(await cloudCheck((c, a) => proc(c, a, env), found ? ver!.out : undefined, auth));
+    if (anyCloud(values())) checks.push(await cloudCheck((c, a) => proc(c, a, env), found ? ver!.out : undefined, auth));
     return { ok: checks.every((c) => c.ok || c.optional), checks, ...(version ? { version } : {}) };
   };
 }

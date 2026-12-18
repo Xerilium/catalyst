@@ -9,7 +9,7 @@ import { isActive, isFailed, type Run, type RunKind, type RunStatus } from './ty
 
 export interface Registry {
   start(o: { key: string; kind: RunKind; backend: string; request?: string; pid?: number; attempt?: number }): Run;
-  update(id: string, patch: Partial<Pick<Run, 'pid' | 'status' | 'cpu' | 'memMB' | 'servers' | 'attempt' | 'backend' | 'url'>>): Run | undefined;
+  update(id: string, patch: Partial<Pick<Run, 'pid' | 'status' | 'cpu' | 'memMB' | 'servers' | 'attempt' | 'backend' | 'url' | 'error'>>): Run | undefined;
   finish(id: string, status: Exclude<RunStatus, 'starting' | 'running'>, extra?: { error?: string; attempt?: number; exitCode?: number }): Run | undefined;
   /** Removes each failed, timed-out, and gave-up run. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed(): number;
@@ -83,7 +83,7 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
       return run;
     },
     // A change of status is saved; a new figure only reaches the page.
-    update: (rid, p) => patch(rid, p, p.status !== undefined || p.pid !== undefined || p.attempt !== undefined || p.backend !== undefined || p.url !== undefined),
+    update: (rid, p) => patch(rid, p, p.status !== undefined || p.pid !== undefined || p.attempt !== undefined || p.backend !== undefined || p.url !== undefined || 'error' in p),
     finish: (rid, status, extra) => patch(rid, { status, endedAt: now().toISOString(), ...(extra?.error ? { error: extra.error } : {}), ...(extra?.attempt !== undefined ? { attempt: extra.attempt } : {}), ...(extra?.exitCode !== undefined ? { exitCode: extra.exitCode } : {}) }, true),
     clearFailed() {
       const n = runs.filter(isFailed).length;

@@ -12,6 +12,8 @@ import { reactorPath } from '../userdir';
 import { createDriver, realClock, type Driver } from './driver';
 import { createUiExecutor } from './executor';
 import { cloudSessions, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
+import { createCloudRoutes } from './executor-cloud-routes';
+import { createCloudStore } from './executor-cloud-store';
 import { createContextStore } from './context';
 import { createStatusPlanner } from './status';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
@@ -47,6 +49,9 @@ const proc: Proc = (cmd, args, env) => execTool(cmd, args, { env, maxBuffer: 8 *
 const probe: Proc = (cmd, args, env) => execTool(cmd, args, { env, timeout: 20_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
 export interface HostDriver { driver: Driver; routes: DriverRoutes; /** The check before the switch turns on. */ preflight: () => Promise<Preflight>; /** Takes the host lock and starts the driver, or holds it while another host runs. */ start(): void; /** Stops the driver, waits for its runs, and frees the lock. */ stop(): Promise<void> }
+
+/** The cloud routes first, then the driver routes. */
+const both = (a: DriverRoutes, b: DriverRoutes): DriverRoutes => ({ handle: async (req, res, path) => (await a.handle(req, res, path)) || b.handle(req, res, path) });
 
 /** How often a host that waits for the lock tries again. */
 const LOCK_RETRY_MS = 30_000;
@@ -93,9 +98,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
         log: write,
       }),
     });
-  // Through the launcher, in the folder of a clone. The mock never starts a cloud session. @req FR:reactor/sweep-driver/cloud.start
-  const cloudExec: CloudExec = mock ? async () => ({ code: 1, out: 'Cloud runs are not available in the mock.' }) : (cmd, args, o) => execTool(cmd, args, { env: o.env, ...(o.cwd ? { cwd: o.cwd } : {}), maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
-  const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, log: write });
+  // Through the launcher, in the base clone of the repo. The mock never starts a cloud session. @req FR:reactor/sweep-driver/cloud.start
+  const cloudExec: CloudExec = mock ? async () => ({ code: 1, out: 'Cloud runs are not available in the mock.' }) : (cmd, args, o) => execTool(cmd, args, { env: o.env, ...(o.cwd ? { cwd: o.cwd } : {}), maxBuffer: 8 * 1024 * 1024, timeout: o.timeoutMs ?? 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
+  const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: createCloudStore(mock ? reactorPath('mock', 'cloud.json') : undefined), log: write });
   // The PR context comment, written with the owner's GitHub sign-in. The mock writes none. @req FR:reactor/sweep-driver/context.comment
   const writer = async () => new GitHubWriter(await getToken(env), (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) });
   const contexts = mock ? undefined : createContextStore({ writer });
@@ -201,7 +206,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   };
   const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
-    driver, routes: createDriverRoutes(driver, preflight, verify), preflight,
+    driver, routes: both(createCloudRoutes(cloud, registry, () => driver.poke()), createDriverRoutes(driver, preflight, verify)), preflight,
     start() {
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto

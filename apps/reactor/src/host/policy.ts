@@ -21,7 +21,7 @@ export const POLICY_KEYS = ['queue.owners', 'queue.exclude-repos', 'queue.emoji'
   // The sweep driver. @req FR:reactor/sweep-driver/switch.config @req FR:reactor/sweep-driver/governor.config @req FR:reactor/sweep-driver/merge.allow
   'queue.agent.auto', 'queue.agent.maxSessions', 'queue.agent.maxServers', 'queue.agent.cpu', 'queue.agent.mem', 'queue.agent.timeoutMin', 'queue.agent.maxRetries', 'queue.agent.stopAfter', 'queue.agent.serverPattern', 'queue.agent.allow', 'queue.agent.deny', 'queue.agent.chief',
   // @req FR:reactor/sweep-driver/cloud.choose @req FR:reactor/sweep-driver/cloud.capacity @req FR:reactor/sweep-driver/cloud.track.timeout
-  'queue.agent.runIn', 'queue.agent.cloudMax', 'queue.agent.cloudTimeoutMin',
+  'queue.agent.runIn', 'queue.agent.runIn.repos', 'queue.agent.runIn.collections', 'queue.agent.cloudMax', 'queue.agent.cloudTimeoutMin',
   // @req FR:reactor/sweep-driver/governor.near
   'queue.driver.nearPercent'] as const;
 
