@@ -91,7 +91,7 @@ export const EN = {
   sThemeSystem: 'System',
   sAboutTitle: 'About Reactor',
   sAboutHeadline: 'Development in perpetual motion.',
-  sAboutTagline: 'Autonomous engineering orchestration across your entire repository ecosystem.',
+  sAboutTagline: 'Autonomous engineering across all your repositories.',
   sAboutVersion: 'v{{version}}',
   sAboutCopyright: '© {{year}} Xerilium LLC',
   sToastRemoveOwner: 'Removed {{name}}. Its repos left the board.',

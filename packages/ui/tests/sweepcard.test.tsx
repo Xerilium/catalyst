@@ -68,6 +68,25 @@ describe('the AI platform row of the Sweep card', () => {
     card = await show(r.h, driver(r.h as never, VIEW));
     expect(line(card).textContent).toBe('Not checked yet');
   });
+  /** @req FR:reactor/sweep-driver/settings.card.platform.icon */
+  it('shows the icon of the AI tool, grey until a tool is connected', async () => {
+    const r = rig({ verifyAi: vi.fn() });
+    const av = (card: HTMLElement) => row(card).querySelector('.rx-aiav') as HTMLElement;
+    let card = await show(r.h, driver(r.h as never, { ...VIEW, agent: { email: 'me@example.org', via: 'Claude CLI' } }));
+    expect(av(card)).toHaveAttribute('data-tool', 'claude');
+    expect(av(card)).toHaveAttribute('data-linked');
+    cleanup();
+    card = await show(r.h, driver(r.h as never, VIEW));
+    expect(av(card)).toHaveAttribute('data-tool', 'claude');
+    expect(av(card)).not.toHaveAttribute('data-linked');
+    cleanup();
+    card = await show(r.h, driver(r.h as never, { ...VIEW, verify: { ok: false, at: new Date().toISOString(), durationMs: 10, error: 'Signed out.' }, agent: { email: 'me@example.org', via: 'Claude CLI' } }));
+    expect(av(card)).not.toHaveAttribute('data-linked');
+    cleanup();
+    card = await show(r.h, driver(r.h as never, { ...VIEW, agent: { via: 'Some CLI' } }));
+    expect(av(card)).toHaveAttribute('data-tool', 'other');
+    expect(av(card).querySelector('svg')).not.toBeNull();
+  });
   /** @req FR:reactor/sweep-driver/settings.card.status */
   it('shows one badge for each state: Running, Waiting, Paused, and Off', async () => {
     const r = rig();

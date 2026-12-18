@@ -161,6 +161,10 @@
 .rx-cmdname { flex: 1 1 auto; min-width: 0; font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-noap { flex: none; white-space: nowrap; }
 .rx-inst { display: grid; gap: var(--gen-space-xs); margin: 0; }
+/* The result of an install or an upgrade: its lines as one compact block, with no gap of their own. @req FR:reactor/board-page/settings.pr.compact */
+.rx-prdone { display: grid; gap: 0; }
+.rx-prdone p, .rx-inst > p, .rx-catn > p { margin: 0; }
+.rx-prdone > .fui-MessageBar { margin-top: var(--gen-space-xs); }
 .rx-cmdf { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: var(--gen-space-s); }
 .rx-cmdf .fui-Input, .rx-cmdf .fui-Combobox { width: 100%; min-width: 0; }
 .rx-cmdf .fui-Combobox { box-sizing: border-box; }
@@ -293,10 +297,11 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 /* The AI platform row: the Account row, with one state badge before the menu. @req FR:reactor/sweep-driver/settings.card.platform @req FR:reactor/sweep-driver/settings.card.status */
 .rx-vic { display: inline-flex; flex: none; color: var(--gen-color-status-warning-fg); }
 .rx-airow { flex-wrap: nowrap; }
-.rx-aiav { background: color-mix(in srgb, var(--gen-color-brand-50) 14%, var(--gen-color-surface-2)); color: var(--gen-color-brand-60, var(--gen-color-brand-50)); }
+/* The AI tool icon: grey until a tool is connected, then the tool's own color; the badge and the line carry the state. @req FR:reactor/sweep-driver/settings.card.platform.icon */
+.rx-aiav { --rx-tool: var(--gen-color-brand-60, var(--gen-color-brand-50)); color: var(--gen-color-text-secondary); background: var(--gen-color-surface-2); transition: color .2s, background-color .2s; }
+.rx-aiav[data-tool=claude] { --rx-tool: #d97757; }
+.rx-aiav[data-linked] { color: var(--rx-tool); background: color-mix(in srgb, var(--rx-tool) 14%, var(--gen-color-surface-2)); }
 .rx-aiav svg { width: 24px; height: 24px; }
-.rx-airow[data-health=fail] .rx-aiav { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, var(--gen-color-surface-2)); color: var(--gen-color-status-error-fg); }
-.rx-airow[data-health=off] .rx-aiav { color: var(--gen-color-text-secondary); background: var(--gen-color-surface-2); }
 .rx-aibadge { flex: none; }
 /* The reason takes the place of the sign-in line; Details stays on its line. @req FR:reactor/sweep-driver/settings.card.error */
 .rx-aierr { color: var(--gen-color-status-error-fg); overflow-wrap: anywhere; }

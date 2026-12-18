@@ -2,7 +2,7 @@
  * The Settings blocks that concern agents and Catalyst: the Catalyst repos, and the other repos with their commands, Install, and Autopilot.
  * Each block folds behind a row with its own chevron and a one-line summary, inside the Sweep card.
  */
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
@@ -73,6 +73,12 @@ function CommandField({ repo, step, saved, place, tip, groups, onSave }: { repo:
   );
 }
 
+/**
+ * Opens a pull request inside Reactor, in the pane beside the board, as a click on a board row does. Settings gets it from the board page.
+ * @req FR:reactor/board-page/settings.pr.open
+ */
+export const OpenPr = createContext<((url: string) => void) | undefined>(undefined);
+
 /** The state of one install or upgrade run. */
 type Run = { state: 'busy' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string } } | { state: 'branch'; branch: string } | { state: 'error'; message: string; details?: string };
 
@@ -92,14 +98,18 @@ const failed = (e: unknown): Run => {
  * @req FR:reactor/board-page/settings.pr
  * @req FR:reactor/board-page/settings.pr.error
  * @req FR:reactor/board-page/settings.pr.branch
+ * @req FR:reactor/board-page/settings.pr.open
+ * @req FR:reactor/board-page/settings.pr.compact
  */
 function PrRun({ run, host, busy, done, failure, onRetry, onBranch, className = '', children }: { run?: Run; host: QueueHost; busy: string; done: string; failure: (reason: string) => string; onRetry: () => void; onBranch: (mode: BranchMode) => void; className?: string; /** Shown under the link when done. */ children?: ReactNode }) {
   const [more, setMore] = useState(false);
   const id = useId();
+  const openPr = useContext(OpenPr);
   if (!run) return null;
-  const link = (url: string, text: string) => <Link href={url} onClick={(e) => { e.preventDefault(); host.open(url, { external: true }); }}>{text}</Link>;
+  // A plain click opens the PR in Reactor; with no board page, the host loads it in its pane or a new tab.
+  const link = (url: string, text: string) => <Link href={url} onClick={(e) => { e.preventDefault(); if (openPr) openPr(url); else host.open(url); }}>{text}</Link>;
   if (run.state === 'busy') return <div className={`rx-prun ${className}`} role="status" aria-live="polite"><p className="rx-m rx-progt">{busy}</p><ProgressBar /></div>;
-  if (run.state === 'done') return <div className={className}><p className="rx-m" role="status">{done} {link(run.pr.url, S.sInstalledLink)}</p>{children}</div>;
+  if (run.state === 'done') return <div className={`rx-prdone ${className}`}><p className="rx-m" role="status">{done} {link(run.pr.url, S.sInstalledLink)}</p>{children}</div>;
   if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{S.sBranchPrOpen} {link(run.pr.url, t('sBranchPrLink', { n: run.pr.number }))}</p>;
   if (run.state === 'branch') {
     return (

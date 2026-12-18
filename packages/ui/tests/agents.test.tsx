@@ -216,7 +216,29 @@ describe('Other repos', () => {
     done({ number: 7, url: 'https://github.test/acme/web/pull/7' });
     const link = await within(g).findByRole('link', { name: 'View PR' });
     await user.click(link);
-    expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/web/pull/7', { external: true });
+    // With no board page, a click asks the host to load the PR in its pane, not the browser. @req FR:reactor/board-page/settings.pr.open
+    expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/web/pull/7');
+  });
+  /**
+   * @req FR:reactor/board-page/settings.pr.open
+   * @req FR:reactor/board-page/settings.pr.compact
+   */
+  it('opens the pull request inside Reactor through the board, and shows the result lines as one compact block', async () => {
+    const user = userEvent.setup();
+    const onOpenPr = vi.fn();
+    const installCatalyst = vi.fn(async () => ({ number: 7, url: 'https://github.test/acme/web/pull/7', labels: { applied: true, failed: [] } }));
+    const r = rig(START, { catalyst: async () => cat(), installCatalyst });
+    render(<SettingsView host={r.h} onDone={vi.fn()} onOpenPr={onOpenPr} />);
+    await screen.findByRole('heading', { level: 2, name: 'Settings' });
+    const g = await install('acme/web');
+    await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Install' }));
+    const link = await within(g).findByRole('link', { name: 'View PR' }, { timeout: 5000 });
+    const block = link.closest('.rx-prdone') as HTMLElement;
+    expect(block).not.toBeNull();
+    expect(within(block).getByText('Applied the recommended labels.')).toBeInTheDocument();
+    await user.click(link);
+    expect(onOpenPr).toHaveBeenCalledWith('https://github.test/acme/web/pull/7');
+    expect(r.h.open).not.toHaveBeenCalled();
   });
   /** @req FR:reactor/board-page/settings.commands.repos.install.labels */
   it('offers Apply recommended labels on by default, passes the choice, and lists each label that failed under the PR link', async () => {
@@ -332,7 +354,7 @@ describe('Other repos', () => {
     await go();
     expect(await within(g).findByText('Already open:')).toBeInTheDocument();
     await user.click(within(g).getByRole('link', { name: 'PR #12' }));
-    expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/web/pull/12', { external: true });
+    expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/web/pull/12');
     expect(within(g).queryByRole('alert')).toBeNull();
     // Start over runs again on a new branch.
     installCatalyst.mockImplementationOnce(async () => { throw Object.assign(new Error('x'), { code: 'branch-exists', branch: 'feat/install-catalyst' }); });
@@ -439,7 +461,7 @@ describe('Catalyst repos', () => {
     expect(busy.contains(within(busy.closest('.rx-prun') as HTMLElement).getByRole('progressbar'))).toBe(false);
     done({ number: 9, url: 'https://github.test/acme/app/pull/9' });
     await user.click(await screen.findByRole('link', { name: 'View PR' }));
-    expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/app/pull/9', { external: true });
+    expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/app/pull/9');
   });
   /** @req FR:reactor/board-page/settings.catalyst.upgrade */
   it('runs no upgrade when the owner cancels', async () => {

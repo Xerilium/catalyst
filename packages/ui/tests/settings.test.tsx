@@ -787,7 +787,7 @@ describe('about', () => {
     await show(rig(START, { version: '1.2.3' }));
     const c = card();
     expect(within(c).getByText('Development in perpetual motion.')).toBeInTheDocument();
-    expect(within(c).getByText('Autonomous engineering orchestration across your entire repository ecosystem.')).toBeInTheDocument();
+    expect(within(c).getByText('Autonomous engineering across all your repositories.')).toBeInTheDocument();
     expect(within(c).getByText(`© ${new Date().getFullYear()} Xerilium LLC`)).toBeInTheDocument();
     const ver = within(c).getByText('v1.2.3');
     expect(ver.previousElementSibling).toHaveTextContent('Reactor');

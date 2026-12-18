@@ -4,8 +4,9 @@
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
 import { useId, useState, type ReactElement, type ReactNode } from 'react';
-import { ArrowSync16Regular, Badge, Beaker16Regular, Bot24Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, PauseCircle16Regular, Play16Regular, Slider, Stop16Regular, Tooltip, Warning16Regular } from './genesis';
+import { ArrowSync16Regular, Badge, Beaker16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, PauseCircle16Regular, Play16Regular, Slider, Stop16Regular, Tooltip, Warning16Regular } from './genesis';
 import { Flyout } from './flyout';
+import { AiToolIcon, aiToolOf } from './aiTool';
 import { RunInMenu, runInOf, useCloudReady } from './RunInRow';
 import { Fold } from './AgentSettings';
 import type { Driver } from './driver';
@@ -95,10 +96,11 @@ const BADGE: Record<Health, { word: 'sAiStRunning' | 'sAiStWaiting' | 'sAiStPaus
 };
 
 /**
- * The AI platform row, like the Account row: the platform in a round icon, its name over one line of who it is signed in as, one state badge, and a `⋯` menu.
+ * The AI platform row, like the Account row: the icon of the AI tool in a round avatar, grey until a tool is connected, its name over one line of who it is signed in as, one state badge, and a `⋯` menu.
  * The menu holds Turn on or Turn off Auto-sweep, Pause or Resume, and the Run in default. A failed check takes the place of the sign-in line, with Details for the flyout.
  * Reactor checks the connection by itself; Details keeps Run a test. Turning Auto-sweep on runs the check first; a failed check keeps it off and says the first fix in one line.
  * @req FR:reactor/sweep-driver/settings.card.platform
+ * @req FR:reactor/sweep-driver/settings.card.platform.icon
  * @req FR:reactor/sweep-driver/settings.card.status
  * @req FR:reactor/sweep-driver/settings.card.menu
  * @req FR:reactor/sweep-driver/settings.card.error
@@ -126,6 +128,8 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
   const via = v?.agent?.via ?? S.sAiVia;
   const line = health === 'busy' ? S.sAiChecking : v?.agent?.email ? t('sAiSignedAs', { email: v.agent.email, via }) : ver?.ok === true ? t('sAiSigned', { via }) : S.sAiNotChecked;
   const badge = BADGE[health];
+  // A tool counts as connected once the host names its account or a check passed.
+  const linked = health !== 'fail' && (!!v?.agent || ver?.ok === true);
   const turn = async (next: boolean) => {
     setWhy('');
     if (!next) { await save({ 'queue.agent.auto': 'false' }, S.sToastAuto); driver?.refresh(); return; }
@@ -140,7 +144,7 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
   return (
     <div className="rx-basic">
       <div className="rx-acrow rx-airow" data-health={health}>
-        <span className="rx-av rx-aiav" aria-hidden><Bot24Regular /></span>
+        <span className="rx-av rx-aiav" aria-hidden data-tool={aiToolOf(via)} data-linked={linked || undefined}><AiToolIcon tool={aiToolOf(via)} /></span>
         <div className="rx-aid">
           <div className="rx-wn"><InfoLabel info={S.sAutoTip}>{runInOf(values) === 'cloud' ? S.sAiCloud : S.sAiLocal}</InfoLabel></div>
           {health === 'fail'
