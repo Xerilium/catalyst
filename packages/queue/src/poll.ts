@@ -23,14 +23,12 @@ export interface PollOptions {
   groupSize: number;
   /** The part of a quota under which scheduled reads wait for the reset. */
   reserve: number;
-  /** Quiet checks on one rung before the next rung. */
-  rungChecks: number;
-  /** Each rung is this many times the one before. */
-  rungGrowth: number;
+  /** The ladder after a change: the interval and the quiet checks of each rung; past it, the max interval. The first rung takes the start interval. */
+  ladder: readonly (readonly [ms: number, checks: number])[];
 }
 
 /** @req FR:reactor/github-connection/poll.due.config */
-export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 300_000, maxMs: 3_600_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, groupSize: 4, reserve: 0.1, rungChecks: 3, rungGrowth: 3 };
+export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 300_000, maxMs: 3_600_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, groupSize: 4, reserve: 0.1, ladder: [[300_000, 1], [900_000, 2], [1_800_000, 3], [2_700_000, 4]] };
 
 /** What a host keeps across restarts: learned check times by `repo\nname`, and learned times between changes by repo. */
 export interface PollSaved { durations?: Record<string, number[]>; gaps?: Record<string, number[]>; changedAt?: Record<string, number> }
@@ -102,15 +100,22 @@ export class Poller {
     return g.length >= MIN_GAPS ? median(g) : undefined;
   }
 
-  /** The interval of one rung: the start interval grown each rung, never past the max. */
-  rung(r: number): number { return Math.min(this.opts.maxMs, this.opts.idleMs * this.opts.rungGrowth ** r); }
+  /** The interval of one rung: the start interval first, then the ladder, then the max; never past the max. */
+  rung(r: number): number { return Math.min(this.opts.maxMs, r === 0 ? this.opts.idleMs : this.opts.ladder[r]?.[0] ?? this.opts.maxMs); }
+
+  /** The rung of a repo after `idle` quiet checks: each rung holds its count of checks; past the ladder, the top. */
+  private rungOf(idle: number): number {
+    let n = idle;
+    for (let r = 0; r < this.opts.ladder.length; r++) { n -= this.opts.ladder[r]![1]; if (n < 0) return r; }
+    return this.opts.ladder.length;
+  }
 
   /** The highest rung no longer than a quarter of the median gap; 0 for a busy repo or one not learned yet. */
   private quietRung(repo: string): number {
     const gap = this.quietGap(repo);
     if (gap === undefined) return 0;
     let r = 0;
-    while (this.rung(r + 1) <= gap / 4 && this.rung(r + 1) > this.rung(r)) r++;
+    while (r < this.opts.ladder.length && this.rung(r + 1) <= gap / 4 && this.rung(r + 1) > this.rung(r)) r++;
     return r;
   }
 
@@ -268,7 +273,7 @@ export class Poller {
       return pending.map((c) => { const at = Date.parse(c.startedAt ?? ''); return (Number.isFinite(at) ? at : e.seenAt) + (this.duration(e.facts.repo, c.name) ?? o.ciDefaultMs); });
     });
     // The first check after a change is on the start rung; a quiet repo then skips to its learned rung.
-    let delay = s.idle === 0 ? this.rung(0) : this.rung(Math.max(this.quietRung(s.name), Math.floor(s.idle / o.rungChecks)));
+    let delay = s.idle === 0 ? this.rung(0) : this.rung(Math.max(this.quietRung(s.name), this.rungOf(s.idle)));
     // An agent or running CI keeps the repo on the start rung; CI may call for a check sooner.
     if (this.active.has(lc(repo)) || finishes.length) delay = Math.min(delay, this.rung(0));
     if (finishes.length) {

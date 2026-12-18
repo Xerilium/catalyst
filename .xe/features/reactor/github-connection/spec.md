@@ -109,8 +109,8 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
     - Expected finish: start of the check plus its learned duration in that repo; 10 minutes when none is learned
     - Never sooner than the fast floor
     - **FR:poll.due.ci.late** (P2): Reader MUST check a late check again after half its delay, from the fast floor up to 5 minutes
-  - **FR:poll.due.idle** (P1): Reader MUST check a repo at the start interval after a change, then climb one rung each 3 quiet checks
-    - Rungs: the start interval times 3 for each rung, up to the max interval
+  - **FR:poll.due.idle** (P1): Reader MUST check a repo at the start interval after a change, then climb the ladder one quiet check at a time
+    - Ladder: 1 check at 5 minutes (the start interval), 2 at 15 minutes, 3 at 30 minutes, 4 at 45 minutes, then the max interval (60 minutes) for good
   - **FR:poll.due.never** (P1): Reader MUST keep checking each repo at the max interval, and never stop
     - Rationale: A stopped poll misses updates after a long quiet time or a sleep
   - **FR:poll.due.quiet** (P2): Reader MUST skip to the rung near a quarter of the median time between changes of a repo

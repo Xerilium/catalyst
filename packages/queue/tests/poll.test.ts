@@ -109,7 +109,8 @@ describe('readFactsPolled', () => {
     await read();
     // The first gate read of a repo stores its ETag.
     gh.log.length = 0; stats.requests = 0; stats.notModified = 0;
-    c.advance(6 * MIN);
+    // The second quiet check is on the 15-minute rung.
+    c.advance(16 * MIN);
     const facts = await read();
     expect(facts).toHaveLength(180);
     expect(gh.log).toEqual(Object.keys(repos).map((r) => `gate304 ${r}`));
@@ -126,7 +127,7 @@ describe('readFactsPolled', () => {
     repos['o/a'][7] = { ...repos['o/a'][7]!, rollup: 'FAILURE' };
     gh.touch('o/a');
     gh.log.length = 0;
-    c.advance(6 * MIN);
+    c.advance(16 * MIN);
     const facts = await read();
     expect(gh.log.slice(0, 4)).toEqual(['gate o/a', 'gate304 o/b', 'summary o/a', 'hydrate 1']);
     expect(gh.log.slice(4).sort()).toEqual(['check-runs o/a', 'check-runs o/a', 'status o/a', 'status o/a']);
@@ -240,9 +241,9 @@ describe('Poller timing', () => {
   const run = (next: (changed?: boolean) => number, n: number) => Array.from({ length: n }, () => next());
 
   // @req FR:reactor/github-connection/poll.due.idle
-  it('checks at 5 minutes after a change, then climbs a rung (x3) each 3 quiet checks, up to 60 minutes', () => {
+  it('checks once at 5 minutes after a change, then twice at 15, 3 times at 30, 4 times at 45, then at 60 minutes', () => {
     const { next } = one([]);
-    expect([next(true), ...run(next, 11)]).toEqual(mins([5, 5, 5, 15, 15, 15, 45, 45, 45, 60, 60, 60]));
+    expect([next(true), ...run(next, 11)]).toEqual(mins([5, 15, 15, 30, 30, 30, 45, 45, 45, 45, 60, 60]));
     expect(next(true)).toBe(5 * MIN);
   });
 
@@ -264,10 +265,10 @@ describe('Poller timing', () => {
     const weekly = one([], { gaps: { 'o/a': [7 * 24 * 60 * MIN, 6 * 24 * 60 * MIN, 8 * 24 * 60 * MIN] } });
     expect([weekly.next(true), ...run(weekly.next, 3)]).toEqual(mins([5, 60, 60, 60]));
     const hourly = one([], { gaps: { 'o/a': [2 * 60 * MIN, 2 * 60 * MIN, 2 * 60 * MIN] } });
-    expect([hourly.next(true), ...run(hourly.next, 6)]).toEqual(mins([5, 15, 15, 15, 15, 15, 45]));
+    expect([hourly.next(true), ...run(hourly.next, 6)]).toEqual(mins([5, 30, 30, 30, 30, 30, 45]));
     // Fewer than 3 gaps: the plain ladder.
     const fresh = one([], { gaps: { 'o/a': [7 * 24 * 60 * MIN] } });
-    expect([fresh.next(true), fresh.next()]).toEqual(mins([5, 5]));
+    expect([fresh.next(true), fresh.next()]).toEqual(mins([5, 15]));
   });
 
   // @req FR:reactor/github-connection/poll.due.quiet
@@ -344,6 +345,6 @@ describe('Poller timing', () => {
     poll.setRepos(['o/a'], c.now());
     poll.schedule('o/a', c.now(), false);
     poll.budget.core = { remaining: 4000, limit: 5000, resetAt: 'x' };
-    expect(poll.view()).toEqual({ repos: [{ repo: 'o/a', checkedAt: new Date(c.now()).toISOString(), nextAt: new Date(c.now() + 5 * MIN).toISOString(), running: 0 }], budget: { core: { remaining: 4000, limit: 5000, resetAt: 'x' } } });
+    expect(poll.view()).toEqual({ repos: [{ repo: 'o/a', checkedAt: new Date(c.now()).toISOString(), nextAt: new Date(c.now() + 15 * MIN).toISOString(), running: 0 }], budget: { core: { remaining: 4000, limit: 5000, resetAt: 'x' } } });
   });
 });
