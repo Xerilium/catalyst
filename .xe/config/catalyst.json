@@ -46,7 +46,7 @@
   },
   "pullRequests": {
     "merge": {
-      "loop": "missing-codeowners"
+      "requireLoop": "missing-codeowners"
     }
   }
 }

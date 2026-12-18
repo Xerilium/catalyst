@@ -336,7 +336,7 @@ describe("config object definition", () => {
         "pullRequests.merge.approvalWaiverDays",
         "pullRequests.merge.checks",
         "pullRequests.merge.excludeRepos",
-        "pullRequests.merge.loop",
+        "pullRequests.merge.requireLoop",
         "pullRequests.merge.strictCheck",
         "pullRequests.reconcile.skipChecks",
         "traceability.default",
@@ -420,7 +420,7 @@ describe("config object definition", () => {
     expect(pr.merge.approvalWaiverDays).toEqual({});
     expect(pr.merge.strictCheck).toBe(false);
     expect(pr.merge.checks).toBe("remote-local");
-    expect(pr.merge.loop).toBe("never");
+    expect(pr.merge.requireLoop).toBe("never");
   });
 
   // @req FR:config-settings/$config-traceability

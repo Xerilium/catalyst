@@ -28,7 +28,7 @@ steps:
   - name: answered
     script: |
       const config = get('config');
-      return typeof config?.pullRequests?.merge?.loop === 'string';
+      return typeof config?.pullRequests?.merge?.requireLoop === 'string';
   - if: "{{answered}}"
     then:
       - return: PullRequestLoopSkipped
@@ -84,8 +84,8 @@ steps:
     script: |
       const config = get('config') || {};
       const prs = config.pullRequests || {};
-      return { ...config, pullRequests: { ...prs, merge: { ...(prs.merge || {}), loop: get('ask').selected === 'yes' ? 'missing-codeowners' : 'never' } } };
+      return { ...config, pullRequests: { ...prs, merge: { ...(prs.merge || {}), requireLoop: get('ask').selected === 'yes' ? 'missing-codeowners' : 'never' } } };
   - json-write:
       path: "{{config-path}}"
       value: "{{merged}}"
-  - display: "\n✓ Pull request review: set pullRequests.merge.loop to {{merged.pullRequests.merge.loop}} in .xe/config/catalyst.json."
+  - display: "\n✓ Pull request review: set pullRequests.merge.requireLoop to {{merged.pullRequests.merge.requireLoop}} in .xe/config/catalyst.json."

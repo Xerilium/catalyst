@@ -127,7 +127,7 @@ export function reconcileSettings(text: string | undefined): ReconcileSettings {
       longLived: strings(config.pullRequests.longLivedBranches),
       skipChecks: strings(config.pullRequests.reconcile.skipChecks),
       checks: checkSource(config.pullRequests.merge.checks),
-      loop: loopMode(config.pullRequests.merge.loop),
+      loop: loopMode(config.pullRequests.merge.requireLoop),
     };
   } catch {
     return { longLived: [], skipChecks: [], checks: checkSource(undefined), loop: 'never' };
