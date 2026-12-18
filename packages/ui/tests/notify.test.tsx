@@ -201,6 +201,51 @@ describe('host notices', () => {
     sync([]);
     expect(screen.queryByText('Auto-sweep paused: Boom.')).toBeNull();
   });
+  /**
+   * @req FR:reactor/board-page/notify.resolved
+   * @req FR:reactor/board-page/notify.resolved.keep
+   */
+  it.each([
+    ['setup:c/r', 'C / r needs cloud setup.', 'Set up cloud', 'Cloud set up'],
+    ['setup:c/s', 'C / s needs cloud setup.', 'Set up cloud', 'Switched to Local'],
+    ['check', "AI actions can't run: Sign in to Claude Code.", 'Set up Auto-sweep', 'Signed in'],
+    ['local:run1', 'The cloud run of c / r #1 stopped.', 'Run locally', 'Running locally'],
+    ['breaker', 'Auto-sweep paused: Boom.', 'Resume', 'Resumed'],
+  ])('shows the %s notice as resolved in place, muted, with a check and the outcome, no action, and not unread', async (id, text, action, outcome) => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([h(id, text, action)]);
+    expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
+    sync([{ ...h(id, text), resolved: outcome }]);
+    expect(bell()).toHaveAccessibleName('Notifications');
+    // The toast of the open notice goes once it is resolved.
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(bell());
+    const l = screen.getByRole('dialog', { name: 'Notifications' });
+    const item = within(l).getByRole('listitem');
+    expect(item).toHaveAttribute('data-resolved', 'true');
+    expect(item).not.toHaveAttribute('data-unread');
+    expect(within(item).getByRole('img', { name: 'Resolved' })).toBeInTheDocument();
+    expect(item).toHaveTextContent(text);
+    expect(item).toHaveTextContent(`Resolved: ${outcome}`);
+    expect(within(item).queryByRole('button', { name: action })).toBeNull();
+    // It stays after the host drops it, until the owner clears the list.
+    sync([]);
+    expect(within(l).getAllByRole('listitem')).toHaveLength(1);
+    await user.click(within(l).getByRole('button', { name: 'Clear all' }));
+    expect(within(screen.getByRole('dialog', { name: 'Notifications' })).queryByRole('listitem')).toBeNull();
+  });
+  /** @req FR:reactor/board-page/notify.resolved */
+  it('adds no notice that the host resolved before the page saw it open, and opens a resolved one again when its cause comes back', async () => {
+    render(<Rig />);
+    sync([{ ...h('check'), resolved: 'Signed in' }]);
+    expect(tray!.items).toHaveLength(0);
+    sync([h('breaker', undefined, 'Resume')]);
+    sync([{ ...h('breaker'), resolved: 'Resumed' }]);
+    sync([h('breaker', undefined, 'Resume')]);
+    expect(tray!.items).toEqual([expect.objectContaining({ hostId: 'breaker', action: 'Resume' })]);
+    expect(tray!.items[0]!.resolved).toBeUndefined();
+  });
 });
 
 describe('a blocked Auto-sweep', () => {

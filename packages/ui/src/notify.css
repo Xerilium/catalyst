@@ -19,6 +19,10 @@
 [data-kind=warning] > .rx-nico { color: var(--gen-color-status-warning-fg); }
 [data-kind=error] > .rx-nico { color: var(--gen-color-status-error-fg); }
 .rx-ntext { min-width: 0; overflow-wrap: anywhere; }
+/* A resolved notice: muted, with a green check and what fixed it. @req FR:reactor/board-page/notify.resolved */
+.rx-nitem[data-resolved] .rx-ntext { color: var(--gen-color-text-secondary); }
+.rx-nitem[data-resolved] > .rx-nico { color: var(--gen-color-status-success-fg); }
+.rx-nout { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: 16px; }
 
 .rx-npop { position: absolute; z-index: 60; width: 360px; max-width: calc(100% - 16px); display: flex; flex-direction: column; pointer-events: auto; background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; box-shadow: var(--gen-elevation-shadow16); overflow: hidden; animation: rx-rise var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-npanel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }

@@ -461,6 +461,10 @@ Project Maintainer needs every cause that stops runs to show in Notifications wi
   - **FR:block.notice.names** (P2): Host MUST name a repo in the text of a notice, a prompt, a prompt choice, and a held run by its friendly name in `queue.names` when one is set, else `owner / repo`
 - **FR:block.flag** (P1): Host MUST answer `blocked` with the `reason` and the `notice` id of the first cause in the view while any cause of `FR:block.notice` other than a blocked cloud run holds, so the page marks the Notifications icon
   - **FR:block.flag.clear** (P1): Host MUST clear the flag and the notice when the cause clears or the owner resolves it, with no page step
+- **FR:block.resolve** (P1): When the cause of a notice clears or the owner resolves it, Host MUST answer the notice in `resolved` of the view with `resolved.at` and a short `resolved.outcome`, and with no `action`, in place of dropping it
+  > - @req FR:reactor/board-page/notify.resolved
+  - **FR:block.resolve.outcome** (P2): The outcome MUST say what fixed the cause: `Cloud set up` for a setup the owner started, `Switched to Local` for a choice of a place on this Mac, `No longer needed` for a prompt whose work left, `Running locally` for Run locally, `Resumed` for a pause by the driver, `Signed in`, `Claude Code installed`, `Limits fixed`, or `Cloud set up` for one failed check, `Checks pass` for more, `AI check passed` for a failed AI test, and `Resolved` for any other notice
+  - **FR:block.resolve.keep** (P2): Host MUST keep a resolved notice for 1 hour, at most the last 20, and MUST open it again when its cause comes back
 
 ### FR:cloud: Run AI actions as cloud sessions
 
@@ -554,6 +558,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `agent` (object, optional) — `email` (string, optional) and `via` (string) of the signed-in AI platform (@req FR:view.agent)
   - `notes` (@req FR:$note[], optional) — The last notes, oldest first (@req FR:context.history)
   - `notices` (@req FR:$notice[], optional) — The open notices, oldest first (@req FR:verify.notice)
+  - `resolved` (@req FR:$notice[], optional) — The notices whose cause cleared, oldest first (@req FR:block.resolve)
   - `blocked` (object, optional) — `reason` (string) and `notice` (string, the `id` of its notice) while a cause blocks runs (@req FR:block.flag)
   - `prompts` (@req FR:$prompt[], optional) — The open setup prompts, oldest first (@req FR:cloud.hold)
 - **FR:$session** (P1): **`Session`** — One agent session on the machine.
@@ -581,6 +586,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `id` (string) — Stable, so the page shows each notice once
   - `at` (string), `kind` (`warning` or `error`), `text` (string), `fix` (string, optional)
   - `action` (object, optional) — `label` (string), and `path` (string), the host route the page posts to, or `open` (`auto-setup`), the page step it opens (@req FR:block.notice.action)
+  - `resolved` (object, optional) — `at` (string) and `outcome` (string), set once its cause cleared (@req FR:block.resolve)
 - **FR:$prompt** (P1): **`Prompt`** — One choice the owner must make before held work runs.
   - `id` (string) — Stable: `setup:{owner/repo}`
   - `at` (string), `kind` (`cloud-setup`), `repo`, `collection` (string), `keys` (string[]) — The held PRs

@@ -15,6 +15,7 @@ import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
 import type { Scheduler } from './scheduler';
+import { NoticeLog, OUTCOME } from './resolved';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage } from './types';
@@ -117,6 +118,8 @@ export interface Driver {
   setupStarted(id: string): void;
   /** Queues the action of a cloud run the driver offered to run on this Mac. Answers the request, or undefined when there is no such offer. @req FR:reactor/sweep-driver/cloud.local */
   runLocal(runId: string): DispatchRequest | { comment: string } | undefined;
+  /** Names the outcome of a notice the owner resolves now, so the tray says what fixed it. @req FR:reactor/sweep-driver/block.resolve.outcome */
+  resolveNotice(id: string, outcome: string): void;
 }
 
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.oldest */
@@ -171,6 +174,20 @@ export const BACKOFF_MS = 30_000;
 
 /** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
 const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-sweep limits', cloud: 'Set up cloud runs' };
+
+/**
+ * The outcome of a notice if its cause clears with no hint from the owner.
+ * @req FR:reactor/sweep-driver/block.resolve.outcome
+ */
+export function outcomeOf(n: Pick<Notice, 'id'>, checks: string[], prompts: ReadonlyMap<string, Pick<Prompt, 'started'>>): string {
+  if (n.id === 'breaker') return OUTCOME.resumed;
+  if (n.id === 'check') return checks.length !== 1 ? OUTCOME.checks : checks[0] === 'auth' ? OUTCOME.signedIn : checks[0] === 'claude' ? OUTCOME.installed : checks[0] === 'limits' ? OUTCOME.limits : checks[0] === 'cloud' ? OUTCOME.cloud : OUTCOME.checks;
+  if (n.id.startsWith('verify:')) return OUTCOME.verified;
+  if (prompts.has(n.id)) return prompts.get(n.id)!.started ? OUTCOME.cloud : OUTCOME.gone;
+  if (n.id.startsWith('local:') || n.id.startsWith('overdue:')) return OUTCOME.runEnded;
+  if (n.id.startsWith('status:')) return OUTCOME.status;
+  return OUTCOME.other;
+}
 
 /** The required checks that failed and block runs. */
 const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter((c) => !c.ok && !c.optional && c.id in FIX) : []);
@@ -311,6 +328,8 @@ export function createDriver(d: DriverDeps): Driver {
   const runNotices = new Map<string, Notice>();
   // The setup prompts, by repo in lowercase, recomputed at each look. @req FR:reactor/sweep-driver/cloud.hold
   let prompts = new Map<string, Prompt>();
+  // @req FR:reactor/sweep-driver/block.resolve
+  const noticeLog = new NoticeLog(() => clock.now());
   // The cloud runs the owner may run on this Mac, by run id. @req FR:reactor/sweep-driver/cloud.local
   const offers = new Map<string, Work>();
   // The saved comments the owner sent to this Mac. @req FR:reactor/sweep-driver/cloud.local
@@ -723,6 +742,9 @@ export function createDriver(d: DriverDeps): Driver {
       ];
       const aiNotice = d.verifier?.notice?.();
       const notices = [aiNotice, ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()].filter((n): n is Notice => !!n);
+      // A notice whose cause cleared stays as resolved, with what fixed it. @req FR:reactor/sweep-driver/block.resolve @req FR:reactor/sweep-driver/block.resolve.outcome
+      noticeLog.observe(notices.map((n) => ({ notice: n, outcome: outcomeOf(n, checks.map((c) => c.id), prompts) })));
+      const resolved = noticeLog.resolved();
       // The first cause, for the red mark of Notifications; it clears with its cause. @req FR:reactor/sweep-driver/block.flag @req FR:reactor/sweep-driver/block.flag.clear
       const firstPrompt = [...prompts.values()][0];
       const blockedBy = tripped ?? checkText ?? ai ?? firstPrompt?.text;
@@ -732,7 +754,7 @@ export function createDriver(d: DriverDeps): Driver {
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...agentView(), ...sessionsView() };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     prompt: (id) => prompts.get(id.toLowerCase()),
@@ -741,6 +763,7 @@ export function createDriver(d: DriverDeps): Driver {
       const w = offers.get(runId);
       if (!w) return undefined;
       offers.delete(runId);
+      noticeLog.hint(`local:${runId}`, OUTCOME.runLocal);
       runNotices.delete(`local:${runId}`);
       log('driver.local', { key: w.key, request: w.id, run: runId });
       let out: DispatchRequest | { comment: string } | undefined;
@@ -757,6 +780,7 @@ export function createDriver(d: DriverDeps): Driver {
       log('driver.resume', { failures: trip?.failures ?? streak, ...(why ? { reason: why } : {}) });
       paused = false; why = ''; trip = undefined; streak = 0; save(); emit(); void api.tick();
     },
+    resolveNotice(id, outcome) { noticeLog.hint(id, outcome); },
     paused: () => paused,
     cancel(runId, opts) {
       const run = d.registry.get(runId);

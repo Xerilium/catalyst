@@ -235,3 +235,91 @@ describe('causes that block runs', () => {
     expect(v.blocked).toEqual({ reason: "AI actions can't run: Sign in to Claude Code (`claude auth login`).", notice: 'check' });
   });
 });
+
+describe('notices whose cause cleared', () => {
+  const resolvedOf = (r: ReturnType<typeof rig>, id: string) => r.driver.view().resolved?.find((n) => n.id === id);
+  // @req FR:reactor/sweep-driver/block.resolve
+  // @req FR:reactor/sweep-driver/block.resolve.outcome
+  it('marks the prompt notice resolved as Cloud set up when the setup the owner started completes', async () => {
+    const r = rig();
+    r.queue('c/r#1');
+    await r.driver.tick();
+    const id = promptId('c/r');
+    expect(r.driver.view().notices?.map((n) => n.id)).toEqual([id]);
+    await call(r.routes, `/api/driver/prompts/${encodeURIComponent(id)}`);
+    r.missing.length = 0;
+    await r.driver.tick();
+    const v = r.driver.view();
+    expect(v.notices).toBeUndefined();
+    expect(v.blocked).toBeUndefined();
+    const n = resolvedOf(r, id)!;
+    expect(n.resolved).toEqual({ at: new Date(0).toISOString(), outcome: 'Cloud set up' });
+    // A resolved notice offers no action.
+    expect(n.action).toBeUndefined();
+    expect(n.text).toContain('needs cloud setup');
+  });
+  // @req FR:reactor/sweep-driver/block.resolve.outcome
+  it('marks the prompt notice resolved as Switched to Local when the owner picks a place on this Mac', async () => {
+    const r = rig();
+    r.queue('c/r#1');
+    await r.driver.tick();
+    r.driver.view();
+    const id = promptId('c/r');
+    expect(await call(r.routes, `/api/driver/prompts/${encodeURIComponent(id)}`, { choice: 'local-repo' })).toMatchObject({ status: 200 });
+    await flush();
+    await r.driver.tick();
+    expect(resolvedOf(r, id)?.resolved?.outcome).toBe('Switched to Local');
+  });
+  // @req FR:reactor/sweep-driver/block.resolve.outcome
+  it('marks the prompt notice resolved as No longer needed when its work leaves with no setup', async () => {
+    const r = rig();
+    r.queue('c/r#1');
+    await r.driver.tick();
+    r.driver.view();
+    r.dispatcher.cancel('c/r#1');
+    await r.driver.tick();
+    expect(resolvedOf(r, promptId('c/r'))?.resolved?.outcome).toBe('No longer needed');
+  });
+  // @req FR:reactor/sweep-driver/block.resolve.outcome
+  it('marks the Run locally notice resolved as Running locally when the owner accepts it', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '1' } });
+    r.missing.length = 0;
+    r.queue('c/r#1');
+    await r.driver.tick();
+    const runId = r.cloud.started[0]!.ctx.runId!;
+    r.cloud.started[0]!.finish({ status: 'failed', error: 'The cloud session is blocked.', noRetry: true, offerLocal: true });
+    await flush();
+    expect(r.driver.view().notices?.map((n) => n.id)).toEqual([`local:${runId}`]);
+    await call(r.routes, `/api/runs/${runId}/local`);
+    expect(resolvedOf(r, `local:${runId}`)?.resolved?.outcome).toBe('Running locally');
+  });
+  // @req FR:reactor/sweep-driver/block.resolve.outcome
+  it('marks the breaker notice resolved as Resumed, and clears the blocked flag', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '0', [RUN_IN_REPOS]: '' } });
+    r.queue('l/r#1');
+    await r.driver.tick();
+    r.local.started[0]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    expect(r.driver.view().blocked?.notice).toBe('breaker');
+    r.driver.resume();
+    const v = r.driver.view();
+    expect(v.blocked).toBeUndefined();
+    expect(v.resolved?.find((n) => n.id === 'breaker')?.resolved?.outcome).toBe('Resumed');
+  });
+  // @req FR:reactor/sweep-driver/block.resolve.outcome
+  it.each([
+    ['auth', 'Signed in'],
+    ['claude', 'Claude Code installed'],
+    ['cloud', 'Cloud set up'],
+  ] as const)('marks the check notice resolved when the %s check passes again', (id, outcome) => {
+    const check: Preflight = { ok: false, checks: [{ id, ok: false, reason: 'Fix it.' }] };
+    const r = rig({ check });
+    expect(r.driver.view().blocked?.notice).toBe('check');
+    // The rig reads the same check object each time, so the check passes now.
+    check.ok = true;
+    check.checks[0]!.ok = true;
+    const v = r.driver.view();
+    expect(v.blocked).toBeUndefined();
+    expect(v.resolved?.find((n) => n.id === 'check')?.resolved?.outcome).toBe(outcome);
+  });
+});

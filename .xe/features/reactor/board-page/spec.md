@@ -651,6 +651,8 @@ Project Maintainer needs every notice in one place so that a notice they missed 
     - **FR:notify.list.place** (P2): The list MUST open above a rail bell and below a top bar bell, aligned to the edge of the bell, and stay inside the window
   - **FR:notify.blocked** (P1): While the host reports that Auto-sweep is blocked, the bell MUST show in the error color, and the list MUST show the reason and the action of its notice first, with no other hard-coded action
   - **FR:notify.host** (P1): Page MUST put each notice of the host (`FR:reactor/sweep-driver/$notice`) in the tray once, with its fix after its text and its action as a button, and remove it when the host drops it; a host notice the owner dismissed MUST stay dismissed while the host keeps it
+  - **FR:notify.resolved** (P1): Page MUST show a host notice that the host resolves (`FR:reactor/sweep-driver/block.resolve`) as resolved in its place: muted, with a check icon and the outcome after its text, with no action button, read, and counted neither in the unread count nor in the blocked mark
+    - **FR:notify.resolved.keep** (P2): Page MUST keep a resolved notice after the host drops it, until the owner dismisses it or clears the list; Clear all MUST remove it
   - **FR:notify.action** (P1): A notice action MUST open the setup prompt of its notice (`FR:prompt`), open the page step it names, or post to its host route, and MUST say a failure as an error notice
   - **FR:notify.toast** (P2): Page MUST show each new notice next to the tray for 5 seconds, then keep it in the tray as unread until the owner opens the list or clears it
   - **FR:notify.error** (P2): An error notice MUST stay next to the tray until the owner dismisses it or opens the list

@@ -452,6 +452,8 @@ export const EN = {
   notifyKind_info: 'Information',
   notifyKind_warning: 'Warning',
   notifyKind_error: 'Error',
+  notifyKind_resolved: 'Resolved',
+  notifyResolved: 'Resolved: {{outcome}}',
   notifyFailed: 'That did not work: {{error}}',
   promptTitle: '{{repo}} needs cloud setup',
   promptWait1: '1 PR is waiting. Finish setup to run it in the cloud.',

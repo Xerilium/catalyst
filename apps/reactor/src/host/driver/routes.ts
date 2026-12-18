@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Driver } from './driver';
 import type { Preflight } from './preflight';
 import { choicePatch, PROMPT_CHOICES } from './prompts';
+import { OUTCOME } from './resolved';
 import type { PromptChoiceId, Run, Verification } from './types';
 
 export interface DriverRoutes {
@@ -115,7 +116,8 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         if (choice === 'setup') { driver.setupStarted(p.id); json(res, 200, { open: 'cloud-setup', repo: p.repo, view: driver.view() }); return true; }
         if (!settings) { json(res, 409, { message: 'This host cannot save settings.' }); return true; }
         const patch = choicePatch(settings.values(), p, choice, typeof b.key === 'string' ? b.key : undefined);
-        try { if (patch) settings.put(patch); } catch (e) { json(res, 400, { message: e instanceof Error ? e.message : 'The save failed.' }); return true; }
+        // The owner moved the work to this Mac, so the notice of the prompt says so. @req FR:reactor/sweep-driver/block.resolve.outcome
+        try { if (patch) { settings.put(patch); driver.resolveNotice(p.id, OUTCOME.local); } } catch (e) { json(res, 400, { message: e instanceof Error ? e.message : 'The save failed.' }); return true; }
         driver.poke();
         json(res, 200, { view: driver.view() });
         return true;
