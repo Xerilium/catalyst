@@ -854,10 +854,10 @@ describe('AI actions offered only when they run', () => {
     expect(withCheck(rig(), () => pass).view().aiActions).toEqual({ ready: true });
     // Not set up: a click still runs now.
     expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => undefined).view().aiActions).toEqual({ ready: true });
-    expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('auth')).view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
-    expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('claude')).view().aiActions).toEqual({ ready: false, reason: 'Install Claude Code', fix: 'setup' });
+    expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('auth')).view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code' });
+    expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('claude')).view().aiActions).toEqual({ ready: false, reason: 'Install Claude Code' });
     // Held by a failed check.
-    expect(withCheck(rig(), () => fail('limits')).view()).toMatchObject({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Fix the Auto-sweep limits', fix: 'setup' } });
+    expect(withCheck(rig(), () => fail('limits')).view()).toMatchObject({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Fix the Auto-sweep limits' } });
     // Paused by the owner: a click still runs.
     const owner = withCheck(rig(), () => pass);
     owner.pause();
@@ -865,7 +865,7 @@ describe('AI actions offered only when they run', () => {
     // Paused by the owner while a check fails: Resume would be refused.
     const ownerFail = withCheck(rig(), () => fail('auth'));
     ownerFail.pause();
-    expect(ownerFail.view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
+    expect(ownerFail.view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code' });
     // Paused by the driver.
     const r = rig({ values: { 'queue.agent.stopAfter': '1' } });
     const tripped = withCheck(r, () => pass);
@@ -912,7 +912,7 @@ describe('AI actions offered only when they run', () => {
     await r.driver.sample();
     expect(asks).toHaveLength(0);
     expect((await r.driver.usage()).sessions).toEqual({ reactor: 1, other: 0 });
-    expect(asks[0]).toMatchObject({ runPids: [101], top: 8, runs: [{ pid: 101, key: 'o/r#1' }] });
+    expect(asks[0]).toMatchObject({ runPids: [101], top: 10, withReactor: true, runs: [{ pid: 101, key: 'o/r#1' }] });
     const none = rig();
     expect(await none.driver.usage()).toMatchObject({ ok: false });
   });
@@ -925,6 +925,7 @@ describe('PR context and status in the driver', () => {
    * @req FR:reactor/sweep-driver/context.write
    * @req FR:reactor/sweep-driver/run.followups
    * @req FR:reactor/sweep-driver/context.history
+   * @req FR:reactor/sweep-driver/$note
    */
   it('loads the context into the work, resumes on this Mac, and saves the report with a History note', async () => {
     const saved: unknown[] = [];
@@ -954,6 +955,7 @@ describe('PR context and status in the driver', () => {
     expect(fx.started[0]!.work.resume).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/status.history
+  // @req FR:reactor/sweep-driver/$notice
   it('notes each status update, and adds a notice for a failure until the next one ends well', async () => {
     const started: string[] = [];
     let due = true;

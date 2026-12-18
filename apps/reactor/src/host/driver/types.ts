@@ -85,7 +85,7 @@ export interface Cause {
 }
 
 /** Whether the board may offer AI actions, and what to fix when not. @req FR:reactor/sweep-driver/ai.view */
-export interface AiActions { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify' }
+export interface AiActions { ready: boolean; reason?: string; fix?: 'monitoring' | 'verify' }
 
 /** The result of one AI test. @req FR:reactor/sweep-driver/$verification */
 export interface Verification {
@@ -190,7 +190,7 @@ export const isActive = (r: Pick<Run, 'status'>): boolean => r.status === 'start
 /** How a session started. @req FR:reactor/sweep-driver/view.sessions */
 export type SessionKind = 'desktop' | 'cli' | 'reactor' | 'cloud' | 'other';
 
-/** One agent session on the machine, as Monitoring lists it. @req FR:reactor/sweep-driver/view.sessions */
+/** One agent session on the machine, as Monitoring lists it. @req FR:reactor/sweep-driver/view.sessions @req FR:reactor/sweep-driver/$session */
 export interface Session {
   /** The run id for a Reactor run, else `pid:{pid}`. */
   id: string;
@@ -218,7 +218,7 @@ export interface Session {
   url?: string;
 }
 
-/** One dev server on the machine. @req FR:reactor/sweep-driver/view.servers */
+/** One dev server on the machine. @req FR:reactor/sweep-driver/view.servers @req FR:reactor/sweep-driver/$server */
 export interface Server {
   pid: number;
   /** The program and the stem, with `…` for the arguments. */
@@ -247,8 +247,8 @@ export interface Workspace {
   diskMB: number;
 }
 
-/** One History entry that is not a run or a hold: follow-up items of a run, or a PR context removed. @req FR:reactor/sweep-driver/context.history */
+/** One History entry that is not a run or a hold: follow-up items of a run, or a PR context removed. @req FR:reactor/sweep-driver/context.history @req FR:reactor/sweep-driver/$note */
 export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status'; text: string; items?: string[] }
 
-/** One thing the owner must fix, for the Notifications tray. `id` is stable, so the page shows it once. @req FR:reactor/sweep-driver/verify.notice */
+/** One thing the owner must fix, for the Notifications tray. `id` is stable, so the page shows it once. @req FR:reactor/sweep-driver/verify.notice @req FR:reactor/sweep-driver/$notice */
 export interface Notice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string }

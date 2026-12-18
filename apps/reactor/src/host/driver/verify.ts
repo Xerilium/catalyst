@@ -143,3 +143,19 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     },
   };
 }
+
+/**
+ * The verifier as the driver sees it: while runs go to the cloud, the cloud check stands for the AI test, so no local session starts and no notice of a local test shows.
+ * @req FR:reactor/sweep-driver/verify.place
+ */
+export function placeVerifier(v: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke' | 'needed' | 'run' | 'notice'>, cloud: () => boolean): Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke' | 'needed' | 'run' | 'notice'> {
+  return {
+    proof: () => (cloud() ? { ok: true } : v.proof()),
+    view: () => v.view(),
+    ran: () => v.ran(),
+    broke: (why) => v.broke(why),
+    needed: () => !cloud() && v.needed(),
+    run: () => v.run(),
+    notice: () => (cloud() ? undefined : v.notice()),
+  };
+}

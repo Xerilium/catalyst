@@ -4,7 +4,8 @@
 import { execFile } from 'node:child_process';
 import { readlinkSync } from 'node:fs';
 import * as nodeOs from 'node:os';
-import type { Usage } from './types';
+import { etimeSeconds, inventoryOf, type InventoryQuery } from './inventory';
+import type { Server, Session, Usage } from './types';
 import { familyOf, parseLsof, parseNetstat, summarize, UNREADABLE } from './usage';
 
 /** @req FR:reactor/sweep-driver/governor.sample */
@@ -15,10 +16,12 @@ export interface Sampler {
   tree(pids: number[], serverPattern: RegExp): Promise<Map<number, TreeStat>>;
   /** What uses the machine, from the same process list read as `tree`. @req FR:reactor/sweep-driver/governor.top */
   usage?(q: UsageQuery): Promise<Usage>;
+  /** The sessions and the dev servers, from the same process list read. @req FR:reactor/sweep-driver/view.sessions */
+  inventory?(q: Omit<InventoryQuery, 'listening' | 'folders' | 'cores' | 'now'>): Promise<{ sessions: Session[]; servers: Server[] }>;
 }
-export interface UsageQuery { runPids: number[]; hostPid?: number; pattern: RegExp; /** How many groups to rank; 3 by default. */ top?: number; /** The root pid and the PR key of each run. */ runs?: { pid: number; key: string }[] }
+export interface UsageQuery { runPids: number[]; hostPid?: number; pattern: RegExp; /** How many groups to rank; 3 by default. */ top?: number; /** Adds the Reactor group after the top ones. @req FR:reactor/sweep-driver/governor.top.reactor */ withReactor?: boolean; /** The root pid and the PR key of each run. */ runs?: { pid: number; key: string }[] }
 export interface TreeStat { cpu?: number; memMB?: number; servers: number }
-export interface ProcRow { pid: number; ppid: number; cpu?: number; memMB?: number; cmd: string }
+export interface ProcRow { pid: number; ppid: number; cpu?: number; memMB?: number; cmd: string; /** Seconds since the process started. @req FR:reactor/sweep-driver/view.sessions.age */ etimeS?: number }
 export type CpuTimes = { idle: number; total: number }[];
 
 /** @req FR:reactor/sweep-driver/governor.tree.server */
@@ -37,20 +40,28 @@ export function cpuPercent(prev: CpuTimes, next: CpuTimes): number {
 export function parsePs(text: string): ProcRow[] {
   const out: ProcRow[] = [];
   for (const line of text.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s*(.*)$/.exec(line);
-    if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), cpu: Number(m[3]), memMB: Math.round(Number(m[4]) / 1024), cmd: (m[5] ?? '').trim() });
+    // The `etime` column is there when the call asks for it. @req FR:reactor/sweep-driver/view.sessions.age
+    const m = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(?:((?:\d+-)?(?:\d+:)?\d+:\d+)\s+)?(.*)$/.exec(line) ?? /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)()\s*$/.exec(line);
+    const e = m?.[5] ? etimeSeconds(m[5]) : undefined;
+    if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), cpu: Number(m[3]), memMB: Math.round(Number(m[4]) / 1024), cmd: (m[6] ?? '').trim(), ...(e !== undefined ? { etimeS: e } : {}) });
   }
   return out;
 }
 
+/** The age of a Windows process from its `CreationDate`, as PowerShell writes it: `/Date(ms)/` or an ISO time. @req FR:reactor/sweep-driver/view.sessions.age */
+function winStart(v: unknown, now: number): { etimeS?: number } {
+  const ms = typeof v === 'string' ? (/\/Date\((\d+)\)\//.exec(v)?.[1] ? Number(/\/Date\((\d+)\)\//.exec(v)![1]) : Date.parse(v)) : NaN;
+  return Number.isFinite(ms) && ms <= now ? { etimeS: Math.round((now - ms) / 1000) } : {};
+}
+
 /** @req FR:reactor/sweep-driver/governor.tree.windows
  * @req FR:reactor/sweep-driver/governor.tree.windows.mem */
-export function parseWin(text: string): ProcRow[] {
+export function parseWin(text: string, now = Date.now()): ProcRow[] {
   try {
     const x: unknown = JSON.parse(text);
     const list = Array.isArray(x) ? x : x && typeof x === 'object' ? [x] : [];
     return list.flatMap((p: Record<string, unknown>) => (typeof p.ProcessId === 'number' && typeof p.ParentProcessId === 'number'
-      ? [{ pid: p.ProcessId, ppid: p.ParentProcessId, ...(typeof p.WorkingSetSize === 'number' ? { memMB: Math.round(p.WorkingSetSize / 1048576) } : {}), cmd: typeof p.CommandLine === 'string' ? p.CommandLine : typeof p.Name === 'string' ? p.Name : '' }]
+      ? [{ pid: p.ProcessId, ppid: p.ParentProcessId, ...(typeof p.WorkingSetSize === 'number' ? { memMB: Math.round(p.WorkingSetSize / 1048576) } : {}), cmd: typeof p.CommandLine === 'string' ? p.CommandLine : typeof p.Name === 'string' ? p.Name : '', ...winStart(p.CreationDate, now) }]
       : []));
   } catch { return []; }
 }
@@ -140,14 +151,14 @@ export function createSampler({ os = nodeOs, exec = realExec, platform = process
   let win: { at: number; rows: ReturnType<typeof parseWin> } | undefined;
   const winRows = async () => {
     if (win && now() - win.at < WIN_TREE_MS) return win.rows;
-    win = { at: now(), rows: parseWin(await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,Name,CommandLine | ConvertTo-Json -Compress'])) };
+    win = { at: now(), rows: parseWin(await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize,Name,CommandLine,CreationDate | ConvertTo-Json -Compress'])) };
     return win.rows;
   };
   let unix: { at: number; rows: Promise<ProcRow[]> } | undefined;
   const rows = (): Promise<ProcRow[]> => {
     if (platform === 'win32') return winRows();
     if (!unix || now() - unix.at >= ROWS_MS) {
-      const p = exec('ps', ['-A', '-o', 'pid=,ppid=,pcpu=,rss=,command=']).then(parsePs);
+      const p = exec('ps', ['-A', '-o', 'pid=,ppid=,pcpu=,rss=,etime=,command=']).then(parsePs);
       unix = { at: now(), rows: p };
       p.catch(() => { if (unix?.rows === p) unix = undefined; });
     }
@@ -174,6 +185,11 @@ export function createSampler({ os = nodeOs, exec = realExec, platform = process
     try { return parseCwd(await exec('lsof', ['-a', '-d', 'cwd', '-Fpn', '-p', pids.join(',')])); } catch { return new Map(); }
   };
   return {
+    async inventory(q) {
+      let list: ProcRow[];
+      try { list = await rows(); } catch { return { sessions: [], servers: [] }; }
+      return inventoryOf(list, { ...q, listening: await listening(), folders: await folders(list, q.pattern), cores: os.cpus().length, now: now() });
+    },
     async machine() {
       const next = timesOf(os);
       const cpu = cpuPercent(prev, next);
@@ -195,7 +211,7 @@ export function createSampler({ os = nodeOs, exec = realExec, platform = process
       let list: ProcRow[];
       try { list = await rows(); } catch { return UNREADABLE; }
       if (!list.length) return UNREADABLE;
-      return summarize(list, { pattern: q.pattern, listening: await listening(), cores: os.cpus().length, totalMB: os.totalmem() / 1048576, runPids: q.runPids, ...(q.top ? { top: q.top } : {}), ...(q.runs ? { runs: q.runs } : {}), ...(q.hostPid !== undefined ? { hostPid: q.hostPid } : {}), ...(platform === 'win32' ? { memOnly: true } : {}), folders: await folders(list, q.pattern) });
+      return summarize(list, { pattern: q.pattern, listening: await listening(), cores: os.cpus().length, totalMB: os.totalmem() / 1048576, runPids: q.runPids, ...(q.top ? { top: q.top } : {}), ...(q.withReactor ? { withReactor: true } : {}), ...(q.runs ? { runs: q.runs } : {}), ...(q.hostPid !== undefined ? { hostPid: q.hostPid } : {}), ...(platform === 'win32' ? { memOnly: true } : {}), folders: await folders(list, q.pattern) });
     },
   };
 }

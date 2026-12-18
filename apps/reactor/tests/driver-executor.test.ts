@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { mkdtempSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
 import { createUiExecutor, type Work } from '../src/host/driver/executor';
@@ -386,9 +386,14 @@ describe('worktrees', () => {
     expect(tilde(join(homedir(), '.xe', 'reactor', 'worktrees'))).toBe(join('~', '.xe', 'reactor', 'worktrees'));
   });
   // @req FR:reactor/sweep-driver/run.worktree.orphan
+  // @req FR:reactor/sweep-driver/run.worktree.os
   it('finds the source repo of a worktree from its .git file', () => {
     expect(sourceOf('gitdir: /dev/r/.git/worktrees/run1\n')).toBe(join('/dev', 'r'));
     expect(sourceOf('nonsense')).toBeUndefined();
+    // Windows writes the gitdir with forward or back slashes.
+    expect(sourceOf('gitdir: C:/dev/r/.git/worktrees/run1', win32)).toBe('C:\\dev\\r');
+    expect(sourceOf('gitdir: C:\\dev\\r\\.git\\worktrees\\run1', win32)).toBe('C:\\dev\\r');
+    expect(tilde('C:\\Users\\me\\.xe\\reactor\\worktrees', 'C:\\Users\\me', win32)).toBe('~\\.xe\\reactor\\worktrees');
   });
 });
 

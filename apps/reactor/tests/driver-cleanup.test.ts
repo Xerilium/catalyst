@@ -26,7 +26,7 @@ function saved(actions: PrAction[] = [], comments: PrSavedComment[] = []) {
   };
 }
 
-function rig(o: { actions?: PrAction[]; comments?: PrSavedComment[]; list?: QueueList; runs?: Run[]; state?: Record<string, 'open' | 'merged' | 'closed'>; now?: number } = {}) {
+function rig(o: { actions?: PrAction[]; comments?: PrSavedComment[]; list?: QueueList; runs?: Run[]; state?: Record<string, 'open' | 'merged' | 'closed'>; now?: number; contexts?: { keys(): string[]; close(key: string): Promise<boolean> } } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-clean-'));
   const dispatcher = createDispatcher({ file: join(dir, 'd.json'), now: () => new Date(T0) });
   const a = saved(o.actions, o.comments);
@@ -35,6 +35,7 @@ function rig(o: { actions?: PrAction[]; comments?: PrSavedComment[]; list?: Queu
   const c = createCleaner({
     actions: a, dispatcher, runs: () => o.runs ?? [], board: () => o.list, now: () => now,
     prState: async (key) => { reads.push(key); return o.state?.[key]; },
+    ...(o.contexts ? { contexts: o.contexts } : {}),
   });
   return { c, a, dispatcher, reads, dir, at: (ms: number) => { now = ms; } };
 }
@@ -130,5 +131,19 @@ describe('cleanup in the driver', () => {
     expect(v.cleaned![49]!.key).toBe('o/r#60');
     expect(logs.filter((e) => e === 'driver.clean')).toHaveLength(60);
     expect(JSON.parse(readFileSync(join(dir, 'drv.json'), 'utf8')).cleaned).toHaveLength(50);
+  });
+});
+
+describe('PR context cleanup', () => {
+  /**
+   * @req FR:reactor/sweep-driver/context.clean
+   * @req FR:reactor/sweep-driver/context.history
+   */
+  it('closes the context of a PR that left the board merged, and keeps one still open', async () => {
+    const closed: string[] = [];
+    const r = rig({ list: board([row(2)]), state: { 'o/r#1': 'merged' }, contexts: { keys: () => ['o/r#1', 'o/r#2'], close: async (k) => { closed.push(k); return true; } } });
+    const out = await r.c.sweep();
+    expect(closed).toEqual(['o/r#1']);
+    expect(out).toEqual([expect.objectContaining({ key: 'o/r#1', kind: 'context', reason: 'Closed the PR context: PR merged' })]);
   });
 });

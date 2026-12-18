@@ -118,6 +118,8 @@ export interface SummaryInput {
   memOnly?: boolean;
   /** How many groups to rank; 3 by default. */
   top?: number;
+  /** Adds the Reactor group after the top ones when it is not among them. @req FR:reactor/sweep-driver/governor.top.reactor */
+  withReactor?: boolean;
   /** The root pid and the PR key of each run, to name the run of a session or a server. */
   runs?: { pid: number; key: string }[];
   /** The working folder of each session, by pid, as read; only its last name is answered. @req FR:reactor/sweep-driver/governor.census.folder */
@@ -192,8 +194,10 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
     const stem = stems.size === 1 ? [...stems][0] : undefined;
     return { ...g, ...(stem ? { stem } : {}), memPct: o.totalMB > 0 ? round((g.memMB / o.totalMB) * 100) : 0, ...(cpuSum !== undefined && !o.memOnly ? { cpu: round(cpuSum / Math.max(1, o.cores)) } : {}) };
   });
-  const mem = [...all].sort((a, b) => b.memMB - a.memMB).slice(0, n);
-  const cpu = o.memOnly ? [] : all.filter((c) => (c.cpu ?? 0) > 0).sort((a, b) => (b.cpu ?? 0) - (a.cpu ?? 0)).slice(0, n);
+  // The Reactor group shows after the top ones when it is not among them. @req FR:reactor/sweep-driver/governor.top.reactor
+  const reactorTail = (list: Consumer[], rest: Consumer[]) => (!o.withReactor || list.some((c) => c.label === 'Reactor') ? list : [...list, ...rest.filter((c) => c.label === 'Reactor')]);
+  const mem = reactorTail([...all].sort((a, b) => b.memMB - a.memMB).slice(0, n), all);
+  const cpu = o.memOnly ? [] : reactorTail(all.filter((c) => (c.cpu ?? 0) > 0).sort((a, b) => (b.cpu ?? 0) - (a.cpu ?? 0)).slice(0, n), all.filter((c) => (c.cpu ?? 0) > 0));
 
   // A server or a session is counted once: a child of another one is part of it.
   const isServer = (r: ProcRow) => r.pid !== o.hostPid && (fam.get(r.pid)!.label === 'Dev servers' || (!!fam.get(r.pid)!.runtime && o.listening.has(r.pid)));

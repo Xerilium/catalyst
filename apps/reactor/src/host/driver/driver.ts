@@ -14,7 +14,7 @@ import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type PausedBy, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -64,6 +64,10 @@ export interface DriverDeps {
   clean?: () => Promise<Cleanup[]>;
   /** The status updates due now, as `update-status` work with the id `status:{key}`; `started` begins the cooldown of the PR. @req FR:reactor/sweep-driver/status.run */
   status?: { pending(): Work[]; started(key: string): void };
+  /** The sessions no process list shows, such as cloud runs. @req FR:reactor/sweep-driver/cloud.track.link */
+  otherSessions?: () => Session[];
+  /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
+  workspace?: () => Promise<Workspace>;
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
   context?: Pick<ContextStore, 'load' | 'save'>;
 }
@@ -108,6 +112,10 @@ const KEEP_CLEANED = 50;
 const SAMPLE_MS = 5_000;
 /** The notes the view and the file keep. @req FR:reactor/sweep-driver/context.history */
 const KEEP_NOTES = 50;
+/** The groups a usage read on request ranks. @req FR:reactor/sweep-driver/governor.top.reactor */
+const TOP_ON_ASK = 10;
+/** How often the sessions and servers are read. */
+const INVENTORY_MS = 15_000;
 
 /** @req FR:reactor/sweep-driver/switch.config */
 export const isOn = (values: Record<string, string>): boolean => /^(true|on|yes|1)$/i.test((values['queue.agent.auto'] ?? '').trim());
@@ -167,7 +175,8 @@ export function aiActionsOf(check?: Preflight, proof: Proof = { ok: true }): AiA
   // The cloud check names its own fix. @req FR:reactor/sweep-driver/cloud.ready
   const fix = failed ? (failed.id === 'cloud' && failed.reason ? failed.reason : FIX[failed.id]) : undefined;
   // The Auto-sweep state does not matter: a click runs now. @req FR:reactor/sweep-driver/ai.view.ready
-  if (fix) return { ready: false, reason: fix, fix: 'setup' };
+  // A failed check names its fix in the reason; the page offers no setup action. @req FR:reactor/sweep-driver/ai.view
+  if (fix) return { ready: false, reason: fix };
   // Queued is not enough: only a proof that runs end well offers the actions. @req FR:reactor/sweep-driver/verify.proof
   return proof.ok ? { ready: true } : { ready: false, reason: proof.reason ?? 'Run a test to confirm AI actions work', fix: 'verify' };
 }
@@ -253,6 +262,10 @@ export function createDriver(d: DriverDeps): Driver {
   let cleaned: Cleanup[] = [];
   // The History notes, oldest first. @req FR:reactor/sweep-driver/context.history
   let notes: Note[] = [];
+  // The sessions, the servers, and the workspace of the last sample. @req FR:reactor/sweep-driver/view.sessions @req FR:reactor/sweep-driver/view.servers @req FR:reactor/sweep-driver/view.workspace
+  let inv: { sessions: Session[]; servers: Server[] } | undefined;
+  let ws: Workspace | undefined;
+  let invAt = 0;
   // The notices of runs: a status update that failed, by PR, and a run past its wall clock, by run. @req FR:reactor/sweep-driver/status.history @req FR:reactor/sweep-driver/run.timeout.flag
   const runNotices = new Map<string, Notice>();
   try {
@@ -497,6 +510,11 @@ export function createDriver(d: DriverDeps): Driver {
 
   const query = (live: Run[], top?: number) => ({ runPids: live.map((r) => r.pid!), runs: live.map((r) => ({ pid: r.pid!, key: r.key })), hostPid: d.hostPid ?? process.pid, pattern: serverPattern(d.values()), ...(top ? { top } : {}) });
 
+  const sessionsView = () => {
+    const other = d.otherSessions?.() ?? [];
+    return { ...(inv || other.length ? { sessions: [...other, ...(inv?.sessions ?? [])], servers: inv?.servers ?? [] } : {}), ...(ws ? { workspace: ws } : {}) };
+  };
+
   const api: Driver = {
     start() {
       stopped = false;
@@ -538,6 +556,9 @@ export function createDriver(d: DriverDeps): Driver {
           used = d.sampler.usage && d.governor.causes(usage()).length
             ? await d.sampler.usage(query(live))
             : undefined;
+          // The census costs a process list and a folder read, so it runs at most every 15 seconds. @req NFR:reactor/sweep-driver/cost
+          if (d.sampler.inventory && (!invAt || clock.now() - invAt >= INVENTORY_MS)) { invAt = clock.now(); inv = await d.sampler.inventory({ runs: live.map((r) => ({ pid: r.pid!, id: r.id, key: r.key })), hostPid: d.hostPid ?? process.pid, pattern: serverPattern(d.values()) }).catch(() => inv); }
+          if (d.workspace) ws = await d.workspace().catch(() => ws);
           // A resume lets the next item start.
           if (!d.governor.held() && !stopped) void api.tick();
         } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } finally { sampling = undefined; emit(); }
@@ -558,7 +579,7 @@ export function createDriver(d: DriverDeps): Driver {
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(notes.length ? { notes: [...notes] } : {}) };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...sessionsView() };
     },
     note: addNote,
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
@@ -577,7 +598,8 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     async usage() {
       if (!d.sampler.usage) return UNREADABLE;
-      try { return await d.sampler.usage(query(d.registry.active().filter((r) => r.pid !== undefined), 8)); } catch { return UNREADABLE; }
+      // The top 10, with the Reactor group after them when it is not among them. @req FR:reactor/sweep-driver/governor.top.reactor
+      try { return await d.sampler.usage({ ...query(d.registry.active().filter((r) => r.pid !== undefined), TOP_ON_ASK), withReactor: true }); } catch { return UNREADABLE; }
     },
     runs: () => d.registry.list(),
     subscribe(fn) {

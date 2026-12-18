@@ -84,6 +84,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.worktree.prune** (P3): Host MUST prune the worktree entries of the source repo when it removes a worktree
   - **FR:run.worktree.clean** (P1): Host MUST remove the worktree and its run-local branch when the run ends, in every end state
   - **FR:run.worktree.orphan** (P1): Host MUST remove, at start, each worktree under the root and each `reactor/run-*` branch of its source repos that no live run owns
+  - **FR:run.worktree.os** (P1): Host MUST build each path with the path rules of the OS and the home folder the OS names, so worktrees work on macOS and Windows
 - **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context (`FR:context.comment`) and add a History note (`FR:$note`)
 - ~~**FR:run.timeout**~~: [deprecated: FR:run.timeout.flag] Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
 - **FR:run.timeout.flag** (P1): Host MUST NOT stop a run on this Mac when it passes the wall clock in `queue.agent.timeoutMin` (default 15 minutes); it MUST show a notice (`FR:$notice`) that names the PR until the run ends, and a cloud run past its wall clock ends only its tracking (`FR:cloud.track.timeout`)
@@ -154,6 +155,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - **FR:governor.top.@http** (P1): `GET /api/driver/usage` answers the usage now (`FR:$usage`), read on request
   - **FR:governor.top.fail** (P2): Host MUST say `Can't read the process list.` when the read fails, and keep the driver going
   - **FR:governor.top.windows** (P3): Host MUST rank by memory only on Windows, and say so
+  - **FR:governor.top.reactor** (P1): Host MUST rank the top 10 when the page asks (`FR:governor.top.@http`), and MUST add the Reactor group after them when it is not among them
 - **FR:governor.census** (P2): Host MUST count the dev servers and the Claude Code sessions on the machine, split into those Reactor started and the others
   - **FR:governor.census.server** (P2): Host MUST count a process as a dev server when its command matches `queue.agent.serverPattern`, or when a Node.js, Python, Ruby, Java, .NET, PHP, Bun, or Deno process listens on a TCP port, from one `lsof` (macOS, Linux) or `netstat` (Windows) read at most every 15 seconds
   - **FR:governor.census.degrade** (P3): Host MUST count by the pattern alone when the port read fails
@@ -367,7 +369,7 @@ Project Maintainer needs every control to work end to end or to be off with a re
 
 Project Maintainer needs the board to offer an AI action only when a run can start it, so that no request waits in a void.
 
-- **FR:ai.view** (P1): Host MUST answer `aiActions` in the view, with `ready`, and a `reason` and a `fix` (`setup`, `monitoring`, or `verify`) while not ready
+- **FR:ai.view** (P1): Host MUST answer `aiActions` in the view, with `ready`, and a `reason` while not ready, and a `fix` only for the AI test (`verify`) or a wait for capacity (`monitoring`); a failed check has its fix in the reason
   - **FR:ai.view.ready** (P1): Host MUST answer ready while every required check passes and a proof of `FR:verify.proof` holds or no test has run yet, whatever the Auto-sweep state, because the host tests before the first run
   - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-sweep limits`, then `The AI test failed: {error}` with the fix `verify`
 - **FR:ai.menu** (P1): Action menu MUST offer Review, Sweep, Assist, Autopilot, and Comment only while `aiActions` is ready, and the page MUST NOT start a comment by key otherwise
@@ -384,6 +386,7 @@ Project Maintainer needs proof that a run starts and ends well on this machine s
 - **FR:verify.@http** (P1): `POST /api/driver/verify` runs the AI test and answers its result (`FR:$verification`), for a hidden Test action only
 - **FR:verify.auto** (P1): Host MUST run the test by itself, with no page step: at start when no proof holds, and before the first run that needs a proof, and again at most every 15 minutes after a failed test; a failed test MUST hold new runs with the hold `check`
   - **FR:verify.notice** (P1): Host MUST answer a failed test as a notice in the view (`FR:$notice`) with the reason and the fix
+  - **FR:verify.place** (P1): Host MUST NOT run the AI test on this Mac while `queue.agent.runIn` is `cloud`; the cloud check (`FR:cloud.ready`) stands for it
 - **FR:verify.same** (P1): Host MUST run the test through the executor, the backends, the deny list, the hook, and the clean environment of a real run, in an empty folder with no repo, with one short prompt, one turn, and a limit of 90 seconds
   - **FR:verify.pass** (P1): Host MUST pass the test only when the run ends well and the agent answers `OK`
   - **FR:verify.once** (P2): Host MUST run one test at a time and give a second request the result of the first
@@ -418,7 +421,7 @@ Project Maintainer who works only in cloud sessions needs Reactor to run its AI 
 - **FR:cloud.stop** (P1): A cancel MUST end only the tracking; Page MUST say that the session stops at its link, and MUST NOT show a Stop button for a cloud session
 - **FR:cloud.capacity** (P1): Host MUST NOT count a cloud run against the sessions, servers, CPU, or memory of this Mac, and MUST hold a new cloud run while `queue.agent.cloudMax` cloud runs are active (default 5, range 1-20)
 - **FR:cloud.fail** (P1): Host MUST name the failure class of a start and its fix: Claude Code not signed in with a Claude account, cloud sessions off for the account, GitHub not connected or no cloud environment, the branch not on GitHub, and the GitHub CLI not signed in
-- **FR:cloud.ready** (P1): While `queue.agent.runIn` is `cloud`, Host MUST add the required check `cloud` to the preflight: Claude Code 2.1.215 or later, signed in with a Claude account, and the GitHub CLI signed in; while it fails, `aiActions` MUST NOT be ready, with the check reason and the fix `setup`, so no AI action is queued
+- **FR:cloud.ready** (P1): While `queue.agent.runIn` is `cloud`, Host MUST add the required check `cloud` to the preflight: Claude Code 2.1.215 or later, signed in with a Claude account, and the GitHub CLI signed in; while it fails, `aiActions` MUST NOT be ready, with the check reason, so no AI action is queued
 - **FR:cloud.settings** (P1): Page MUST show a `Run in` row in the place for where runs go (`FR:settings.card`): a menu of `This Mac` and `Cloud` with an icon on each item and an info balloon, and while `Cloud` is chosen one line under it: `Cloud runs: Ready` or `Cloud runs: Not ready. {reason}`
 - **FR:cloud.safe** (P1): Host MUST pass no GitHub token to a cloud run; the session uses the GitHub connection of the account, and the prompt rules and branch protection are its guard, because the hook and the deny list do not reach the cloud
 
@@ -444,7 +447,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `reason` (string, optional) — Why the state is `waiting`, or `paused` by the driver itself
   - `pausedBy` (string, optional) — While paused: `owner`, `driver`, or `unknown`
   - `hold` (string, optional) — While waiting: `load`, `check`, `lock`, or `stop`
-  - `aiActions` (object) — `ready` (boolean), `reason` (string, optional), `fix` (`setup`, `monitoring`, or `verify`, optional) (@req FR:ai.view)
+  - `aiActions` (object) — `ready` (boolean), `reason` (string, optional), `fix` (`monitoring` or `verify`, optional) (@req FR:ai.view)
   - `verify` (@req FR:$verification, optional) — The last AI test, and `running` while one runs (@req FR:verify.persist)
   - `cleaned` (object[], optional) — The last cleanups, oldest first: `at` (ISO 8601), `key`, `kind`, and `reason` (@req FR:clean.log)
   - `trip` (object, optional) — While the driver stopped itself: `failures` (number), `error` (string, optional), `at` (ISO 8601)

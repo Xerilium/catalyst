@@ -151,6 +151,12 @@ describe('own processes', () => {
   101   100  20.0  204800 node /Users/me/proj/node_modules/.bin/vite --port 5173
   900     1   1.0  102400 /Applications/Slack.app/Contents/Frameworks/Electron Framework.framework/Helpers/x
 `;
+  // @req FR:reactor/sweep-driver/governor.top.reactor
+  it('adds the Reactor group after the top ones when it is not among them', () => {
+    const u = summarize(parsePs(EL), { ...base, listening: new Set<number>(), top: 1, withReactor: true });
+    expect(u.cpu.map((c) => c.label)).toEqual(['Dev servers', 'Reactor']);
+    expect(summarize(parsePs(EL), { ...base, listening: new Set<number>(), top: 1 }).cpu).toHaveLength(1);
+  });
   /** @req FR:reactor/sweep-driver/governor.top.group.reactor */
   it('names the host and its helpers Reactor, and keeps runs, sessions, and servers in their own groups', () => {
     const u = summarize(parsePs(EL), { ...base, listening: new Set<number>(), top: 8 });

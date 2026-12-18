@@ -8,7 +8,7 @@ import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
 import { createDriverRoutes } from '../src/host/driver/routes';
 import { LaunchError, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
-import { createVerifier, RETEST_MS, VERIFY_MS, NEED_TEST } from '../src/host/driver/verify';
+import { createVerifier, RETEST_MS, VERIFY_MS, NEED_TEST, placeVerifier } from '../src/host/driver/verify';
 import { createDispatcher } from '../src/host/dispatch';
 import { startHost, type RunningHost } from '../src/host/serve';
 import { createStore } from '../src/host/store';
@@ -170,7 +170,7 @@ describe('AI actions gate', () => {
     expect(aiActionsOf(undefined, { ok: true })).toEqual({ ready: true });
     expect(aiActionsOf(undefined, { ok: false, reason: NEED_TEST })).toEqual({ ready: false, reason: NEED_TEST, fix: 'verify' });
     // A setup fix comes first.
-    expect(aiActionsOf({ ok: false, checks: [{ id: 'auth', ok: false, reason: 'Claude Code is not signed in.' }] }, { ok: false, reason: NEED_TEST })).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
+    expect(aiActionsOf({ ok: false, checks: [{ id: 'auth', ok: false, reason: 'Claude Code is not signed in.' }] }, { ok: false, reason: NEED_TEST })).toEqual({ ready: false, reason: 'Sign in to Claude Code' });
   });
   /**
    * @req FR:reactor/sweep-driver/verify.proof
@@ -252,5 +252,17 @@ describe('verify route', () => {
     expect(await res.json()).toEqual({ ok: true, at: '2026-12-17T10:00:00.000Z', durationMs: 900, backend: 'cli' });
     expect(runs).toBe(1);
     await host.close();
+  });
+});
+
+describe('verify by place', () => {
+  // @req FR:reactor/sweep-driver/verify.place
+  it('runs no local test and shows no local notice while runs go to the cloud', () => {
+    let cloud = true;
+    const v = { proof: () => ({ ok: false, reason: 'r' }), view: () => undefined, ran: () => undefined, broke: () => undefined, needed: () => true, run: async () => ({ ok: true }), notice: () => ({ id: 'n', at: '', kind: 'error' as const, text: 't' }) } as never;
+    const p = placeVerifier(v, () => cloud);
+    expect([p.needed(), p.proof().ok, p.notice()]).toEqual([false, true, undefined]);
+    cloud = false;
+    expect([p.needed(), p.proof().ok, p.notice()?.id]).toEqual([true, false, 'n']);
   });
 });

@@ -122,7 +122,7 @@ describe('cloud check', () => {
     const cloud = await createPreflight({ proc, values: () => ({ 'queue.agent.runIn': 'cloud' }) })();
     expect(cloud.ok).toBe(false);
     const ai = aiActionsOf(cloud);
-    expect(ai).toEqual({ ready: false, reason: 'Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.', fix: 'setup' });
+    expect(ai).toEqual({ ready: false, reason: 'Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.' });
   });
 });
 

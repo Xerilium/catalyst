@@ -1,7 +1,7 @@
 /**
  * The PR context: one PR comment that Reactor edits in place, with a local cache. It carries what a run learned to the next run of the PR.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import { reactorPath } from '../userdir';
@@ -106,6 +106,8 @@ export interface ContextStore {
   save(key: string, out: { report: string; sessionId?: string }): Promise<PrContext>;
   /** Deletes the cache and marks the comment closed. Answers true when there was a context. @req FR:reactor/sweep-driver/context.clean */
   close(key: string): Promise<boolean>;
+  /** The PRs with a cached context. @req FR:reactor/sweep-driver/context.clean */
+  keys(): string[];
 }
 
 type CommentIo = Pick<GitHubWriter, 'findComment' | 'putComment'>;
@@ -124,13 +126,14 @@ export function partsOf(key: string): { owner: string; repo: string; n: number }
  */
 export function createContextStore({
   writer, dir = () => reactorPath('context'),
-  read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : undefined), write = (f: string, text: string) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text, { mode: 0o600 }); }, remove = (f: string) => rmSync(f, { force: true }),
+  read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : undefined), write = (f: string, text: string) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text, { mode: 0o600 }); }, remove = (f: string) => rmSync(f, { force: true }), list = (d: string) => { try { return readdirSync(d); } catch { return []; } },
 }: {
   writer: () => Promise<CommentIo>;
   dir?: () => string;
   read?: (f: string) => string | undefined;
   write?: (f: string, text: string) => void;
   remove?: (f: string) => void;
+  list?: (d: string) => string[];
 }): ContextStore {
   const cacheOf = (p: { owner: string; repo: string; n: number }) => join(dir(), p.owner, p.repo, `${p.n}.md`);
   const fromComment = async (p: { owner: string; repo: string; n: number }) => (await (await writer()).findComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER))?.body;
@@ -145,6 +148,9 @@ export function createContextStore({
     return body === undefined ? undefined : parseContext(body);
   };
   return {
+    keys() {
+      return list(dir()).flatMap((o) => list(join(dir(), o)).flatMap((r) => list(join(dir(), o, r)).flatMap((n) => (/^\d+\.md$/.test(n) ? [`${o}/${r}#${n.slice(0, -3)}`] : [])))).filter((k) => !!partsOf(k));
+    },
     async load(key) {
       const c = await current(key);
       return c && !c.closed ? c : undefined;

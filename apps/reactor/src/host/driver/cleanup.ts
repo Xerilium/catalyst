@@ -21,6 +21,8 @@ export interface CleanerDeps {
   board: () => QueueList | undefined;
   /** The state of one PR; undefined when it cannot be read. */
   prState?: (key: string) => Promise<PrState | undefined>;
+  /** The PR contexts to close once their PR is merged or closed. @req FR:reactor/sweep-driver/context.clean */
+  contexts?: { keys(): string[]; close(key: string): Promise<boolean> };
   now?: () => number;
 }
 
@@ -110,6 +112,13 @@ export function createCleaner(d: CleanerDeps): Cleaner {
       else if (comment) d.actions.clearComment(it.key);
       else d.dispatcher.cancel(it.key, it.kind as DispatchKind);
       out.push({ at: new Date(now()).toISOString(), key: it.key, kind: it.kind, reason });
+    }
+    // A PR that left the board merged or closed: its context cache goes, and its comment says closed. @req FR:reactor/sweep-driver/context.clean @req FR:reactor/sweep-driver/context.history
+    for (const key of d.contexts?.keys() ?? []) {
+      if (!leftBoard(list, { key, kind: 'context', at: new Date(0).toISOString(), source: 'request' })) continue;
+      const s = await stateOf(key);
+      if (s !== 'merged' && s !== 'closed') continue;
+      if (await d.contexts!.close(key).catch(() => false)) out.push({ at: new Date(now()).toISOString(), key, kind: 'context', reason: `Closed the PR context: PR ${s}` });
     }
     return out;
   };

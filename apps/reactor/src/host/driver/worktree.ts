@@ -4,7 +4,8 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, sep } from 'node:path';
+import * as nodePath from 'node:path';
+import { dirname, join } from 'node:path';
 import { writeAtomic } from '../actions';
 import { reactorPath } from '../userdir';
 import { execTool } from '../proc';
@@ -36,16 +37,16 @@ export const BRANCH_PREFIX = 'reactor/run-';
 /** The run-local branch of a run. */
 export const branchOf = (runId: string): string => `${BRANCH_PREFIX}${runId.replace(/[^\w.-]/g, '-')}`;
 
-/** The source repo of a worktree, from the `gitdir:` line of its `.git` file, or undefined. */
-export function sourceOf(gitFile: string): string | undefined {
+/** The source repo of a worktree, from the `gitdir:` line of its `.git` file, or undefined. @req FR:reactor/sweep-driver/run.worktree.os */
+export function sourceOf(gitFile: string, path: Pick<typeof nodePath, 'sep'> = nodePath): string | undefined {
   const m = /^gitdir:\s*(.+?)\s*$/m.exec(gitFile);
   if (!m) return undefined;
   const i = m[1]!.replace(/\\/g, '/').lastIndexOf('/.git/worktrees/');
-  return i > 0 ? m[1]!.slice(0, i).split('/').join(sep) : undefined;
+  return i > 0 ? m[1]!.replace(/\\/g, '/').slice(0, i).split('/').join(path.sep) : undefined;
 }
 
-/** A path with the home folder as `~`, so no user name shows. */
-export const tilde = (p: string, home = homedir()): string => (p === home || p.startsWith(home + sep) ? `~${p.slice(home.length)}` : p);
+/** A path with the home folder as `~`, so no user name shows. @req FR:reactor/sweep-driver/run.worktree.os */
+export const tilde = (p: string, home = homedir(), path: Pick<typeof nodePath, 'sep'> = nodePath): string => (p === home || p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p);
 
 /** How long one read of the workspace numbers serves. @req FR:reactor/sweep-driver/view.workspace */
 export const STATS_MS = 60_000;

@@ -6,12 +6,16 @@ import { execTool } from '../proc';
 import type { Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
-import { autopilotLabelOf, policyFile } from '../queue';
+import { auditFile, auditTo, autopilotLabelOf, policyFile } from '../queue';
 import type { Store } from '../store';
 import { reactorPath } from '../userdir';
 import { createDriver, realClock, type Driver } from './driver';
 import { createUiExecutor } from './executor';
-import { createCloudExecutor, type CloudExec } from './executor-cloud';
+import { cloudSessions, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
+import { createContextStore } from './context';
+import { createStatusPlanner } from './status';
+import { GitHubWriter } from '@xerilium/catalyst-queue/write';
+import { getToken } from '@xerilium/catalyst-queue/github';
 import { createPreflight, type Preflight } from './preflight';
 import { createGovernor, parseLimits } from './governor';
 import { mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
@@ -23,7 +27,7 @@ import { createSampler } from './sampler';
 import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees } from './worktree';
 import { installHook } from './guard';
-import { createVerifier, verifyFile } from './verify';
+import { createVerifier, placeVerifier, verifyFile } from './verify';
 import { createCleaner, type PrState } from './cleanup';
 import { createScheduler } from './scheduler';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
@@ -77,6 +81,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       worktrees: trees,
       env,
       log: write,
+      // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
+      exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
       // The only merge path. @req FR:reactor/sweep-driver/merge
       merge: () => ({
         facts: ghFacts(gh),
@@ -89,6 +95,18 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // Through the launcher, in the folder of a clone. The mock never starts a cloud session. @req FR:reactor/sweep-driver/cloud.start
   const cloudExec: CloudExec = mock ? async () => ({ code: 1, out: 'Cloud runs are not available in the mock.' }) : (cmd, args, o) => execTool(cmd, args, { env: o.env, ...(o.cwd ? { cwd: o.cwd } : {}), maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
   const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, log: write });
+  // The PR context comment, written with the owner's GitHub sign-in. The mock writes none. @req FR:reactor/sweep-driver/context.comment
+  const writer = async () => new GitHubWriter(await getToken(env), (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) });
+  const contexts = mock ? undefined : createContextStore({ writer });
+  // Whether each repo has a Catalyst config, read once a board change names it. @req FR:reactor/sweep-driver/status.run
+  const catalystRepos = new Map<string, boolean>();
+  const learnRepos = (l: QueueList) => {
+    for (const r of l.rows) {
+      const k = r.repo.toLowerCase();
+      if (!r.stale || catalystRepos.has(k)) continue;
+      void writer().then((w) => w.repoInfo(r.repo)).then((i) => { catalystRepos.set(k, i.catalyst); driver.poke(); }, () => undefined);
+    }
+  };
   // The last check, kept fresh at start, every minute, and on each check the page asks for. @req FR:reactor/sweep-driver/switch.state.check
   let last: Preflight | undefined;
   // The proof that AI actions run: a test through the executor of the runs, or a real run that ended well. @req FR:reactor/sweep-driver/verify.proof
@@ -112,7 +130,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   };
   // The last board read, kept from the store with no new read. @req FR:reactor/sweep-driver/clean.merged
   let board: QueueList | undefined;
-  const keepBoard = () => { store.get().then((l) => { board = l; driver.poke(); }, () => undefined); };
+  const keepBoard = () => { store.get().then((l) => { board = l; if (!mock) learnRepos(l); driver.poke(); }, () => undefined); };
   // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
   const prState = async (key: string): Promise<PrState | undefined> => {
     const [repo = '', n = ''] = key.split('#');
@@ -125,7 +143,12 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   let demo = mock;
   const cleaner = mock
     ? { sweep: async () => (demo ? ((demo = false), [{ at: new Date().toISOString(), key: 'demo/app#104', kind: 'review', reason: 'Cleaned up: PR merged' }]) : []) }
-    : createCleaner({ actions, dispatcher, runs: () => registry.list(), board: () => board, prState });
+    : createCleaner({ actions, dispatcher, runs: () => registry.list(), board: () => board, prState, ...(contexts ? { contexts } : {}) });
+  // A stale status updates by itself, whatever Auto-sweep says. @req FR:reactor/sweep-driver/status.run
+  const statusPlan = createStatusPlanner({ board: () => board, catalyst: (repo) => catalystRepos.get(repo.toLowerCase()) });
+  // The AI test follows where runs go: with cloud runs, the cloud check stands for it, and no local session starts. @req FR:reactor/sweep-driver/verify.place
+  const cloudOn = () => runInOf(values()) === 'cloud';
+  const placed = placeVerifier(verifier, cloudOn);
   const driver = createDriver({
     // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
     executors: [cloud, executor],
@@ -138,8 +161,12 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     blocked: () => (holder !== undefined ? `Another Reactor (process ${holder}) runs the sweep. Quit it to run the sweep here.` : undefined),
     ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids) }),
     check: () => last,
-    verifier,
+    verifier: placed,
     clean: () => cleaner.sweep(),
+    ...(mock ? {} : { status: statusPlan }),
+    ...(contexts ? { context: contexts } : {}),
+    otherSessions: () => cloudSessions(registry.list()),
+    workspace: () => trees.stats!(),
   });
   // The background sweeps queue a sweep the way a click does, so the driver runs it like any request. @req FR:reactor/sweep-driver/auto.tick
   const scheduler = createScheduler({
@@ -176,7 +203,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     start() {
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto
-      if (verifier.needed()) void verify().catch(() => undefined);
+      if (placed.needed()) void verify().catch(() => undefined);
       checking = clock.every(recheck, CHECK_MS);
       auto = clock.every(() => { if (!mock && scheduler.due()) void scheduler.tick(); }, AUTO_CHECK_MS);
       if (begin()) return;
