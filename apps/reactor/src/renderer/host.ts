@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type CatalystView, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 import { createKeyQueue, createStreams } from './streams';
 
@@ -86,6 +86,12 @@ export function httpHost(): ReactorHost {
       const res = await fetch(`/api/catalyst?repos=${encodeURIComponent(repos.join(','))}`);
       if (!res.ok) await fail(res);
       return (await res.json()) as CatalystView;
+    },
+    // @req FR:reactor/app/host.catalyst.refresh
+    async refreshCatalyst(repo) {
+      const res = await fetch('/api/catalyst/refresh', { method: 'POST', body: JSON.stringify({ repo }) });
+      if (!res.ok) await fail(res);
+      return (await res.json()) as RepoCatalyst;
     },
     async commands(repos) { const res = await fetch(`/api/commands?repos=${encodeURIComponent(repos.join(','))}`); if (!res.ok) await fail(res); return (await res.json()) as CommandsView; },
     // @req FR:reactor/app/host.install.pm

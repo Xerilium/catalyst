@@ -42,7 +42,9 @@ export interface AutopilotView { missing: string[]; label: { name: string; color
 export type Pm = 'npm' | 'pnpm' | 'yarn' | 'bun';
 /** The package manager of a repo, and where it came from: its lock file, its owner's repos, or the default. */
 export interface PmView { pm: Pm; from: 'repo' | 'owner' | 'default' }
-export interface CatalystView { current: string; repos: Record<string, { catalyst: boolean; version?: string }>; reactor?: { latest: string; url: string } }
+/** What the host knows of Catalyst in one repo; another repo has its install state too. @req FR:reactor/app/host.catalyst.install */
+export interface RepoCatalyst { catalyst: boolean; version?: string; installBranch?: string; installPr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean }; installUnknown?: boolean }
+export interface CatalystView { current: string; repos: Record<string, RepoCatalyst>; reactor?: { latest: string; url: string } }
 
 /** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */
 export interface ManagerView { status: 'running' | 'idle' | 'not-found'; session?: string; sessionName?: string; pinned?: string; folder: string; defaultFolder: string; maxWorkers: number }
@@ -112,6 +114,8 @@ export interface QueueHost {
   account?(pick?: AccountView['picked']): Promise<AccountView>;
   /** Which of the repos are Catalyst repos and the version each runs. @req FR:reactor/app/host.catalyst */
   catalyst?(repos: string[]): Promise<CatalystView>;
+  /** Reads one repo again: its Catalyst config, install branch, and install PR. @req FR:reactor/app/host.catalyst.refresh */
+  refreshCatalyst?(repo: string): Promise<RepoCatalyst>;
   /** The Sweep Manager now. @req FR:reactor/app/host.manager */
   manager?(): Promise<ManagerView>;
   /** Starts the Sweep Manager; the page asks the owner first. @req FR:reactor/app/host.manager.start */

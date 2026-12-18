@@ -4,10 +4,10 @@
  */
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
-import { ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
+import { ArrowClockwise16Regular, ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
-import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost } from './host';
+import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost, RepoCatalyst } from './host';
 import type { Values } from './policy';
 import type { OpenOptions } from './pane';
 import { S, t } from './strings';
@@ -82,7 +82,7 @@ function CommandField({ repo, step, saved, place, tip, groups, onSave }: { repo:
 export const OpenPr = createContext<((url: string, o?: OpenOptions) => void) | undefined>(undefined);
 
 /** The state of one install or upgrade run. */
-type Run = { state: 'busy' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string; listed?: boolean } } | { state: 'branch'; branch: string } | { state: 'error'; message: string; details?: string };
+type Run = { state: 'busy' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string; listed?: boolean }; /** Found on load or refresh, not by a run. */ found?: boolean } | { state: 'branch'; branch: string; found?: boolean } | { state: 'error'; message: string; details?: string };
 
 /**
  * A failure as a run state: the open PR of a leftover branch is the result, and a branch with no PR offers its two ways on.
@@ -114,11 +114,11 @@ function PrRun({ run, host, busy, done, failure, onRetry, onBranch, className = 
   const link = (pr: { url: string; listed?: boolean }, text: string) => { const o = pr.listed === false ? { plain: true } : undefined; return <Link href={pr.url} onClick={(e) => { e.preventDefault(); if (openPr) { if (o) openPr(pr.url, o); else openPr(pr.url); } else if (o) host.open(pr.url, o); else host.open(pr.url); }}>{text}</Link>; };
   if (run.state === 'busy') return <div className={`rx-prun ${className}`} role="status" aria-live="polite"><p className="rx-m rx-progt">{busy}</p><ProgressBar /></div>;
   if (run.state === 'done') return <div className={`rx-prdone ${className}`}><p className="rx-m" role="status">{done} {link(run.pr, S.sInstalledLink)}</p>{children}</div>;
-  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { n: run.pr.number }))}</p>;
+  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{run.found ? S.sInstallPrOpen : S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { n: run.pr.number }))}</p>;
   if (run.state === 'branch') {
     return (
       <div className={`rx-brn ${className}`}>
-        <p className="rx-m" role="status">{t('sBranchNoPr', { branch: run.branch })}</p>
+        <p className="rx-m" role="status">{run.found ? S.sInstallBranchNoPr : t('sBranchNoPr', { branch: run.branch })}</p>
         <span className="rx-pfa"><Button size="small" appearance="primary" onClick={() => onBranch('reuse')}>{S.sBranchOpenPr}</Button><Button size="small" onClick={() => onBranch('new')}>{S.sBranchRestart}</Button></span>
       </div>
     );
@@ -191,6 +191,13 @@ export const plainRepos = (cat: CatalystView | null, repos: string[]): string[] 
 export const commandsSummary = (cat: CatalystView | null, count: number, noAp = 0): string => (!cat ? S.sHealthReading
   : [count === 0 ? S.sCommandsNoRepos : count === 1 ? S.sCommandsOneRepo : t('sCommandsRepos', { count }), noAp === 1 ? S.sHealthNoAutopilotOne : noAp > 1 ? t('sHealthNoAutopilot', { n: noAp }) : ''].filter(Boolean).join(' · '));
 
+/**
+ * The install state a load or a refresh found: an open install PR, else the install branch with no PR. A merged or closed PR shows nothing.
+ * @req FR:reactor/board-page/settings.install.state
+ */
+export const installRun = (i?: RepoCatalyst): Run | undefined =>
+  i?.installPr?.state === 'open' ? { state: 'open', pr: i.installPr, found: true } : i?.installBranch ? { state: 'branch', branch: i.installBranch, found: true } : undefined;
+
 /** The inputs of an install. */
 type InstallInput = { platform: string[]; labels: boolean; pm: Pm };
 
@@ -202,9 +209,19 @@ type InstallInput = { platform: string[]; labels: boolean; pm: Pm };
  * @req FR:reactor/board-page/settings.commands.repos.install.labels
  * @req FR:reactor/board-page/settings.menus
  * @req FR:reactor/app/host.install.can
+ * @req FR:reactor/board-page/settings.install.state
+ * @req FR:reactor/board-page/settings.install.refresh
  */
-function OtherRepoHead({ host, repo, can, ap }: { host: QueueHost; repo: string; /** Whether an install can run here, and why not. */ can: { ok: boolean; reason?: string }; ap?: AutopilotHandle }) {
-  const [run, setRun] = useState<Run>();
+function OtherRepoHead({ host, repo, can, ap, info, onRefresh }: { host: QueueHost; repo: string; /** Whether an install can run here, and why not. */ can: { ok: boolean; reason?: string }; ap?: AutopilotHandle; /** What the host knows of Catalyst here. */ info?: RepoCatalyst; /** Reads the repo again. */ onRefresh?: () => Promise<void> }) {
+  const [run, setRun] = useState<Run | undefined>(() => installRun(info));
+  // A new read shows its state, unless a run is busy.
+  useEffect(() => { setRun((r) => (r?.state === 'busy' ? r : installRun(info) ?? (r?.state === 'done' ? r : undefined))); }, [info]);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    if (!onRefresh) return;
+    setRefreshing(true);
+    try { await onRefresh(); } catch (e) { setRun({ state: 'error', message: t('sRepoRefreshFailed', { repo, reason: fail(e) }) }); } finally { setRefreshing(false); }
+  };
   const [asking, setAsking] = useState(false);
   // The inputs of the last install, so a leftover-branch choice runs with the same ones.
   const last = useRef<InstallInput>({ platform: ['claude'], labels: true, pm: 'npm' });
@@ -216,7 +233,8 @@ function OtherRepoHead({ host, repo, can, ap }: { host: QueueHost; repo: string;
     try { setRun({ state: 'done', pr: await host.installCatalyst({ repo, platform: i.platform, setup: 'auto', labels: i.labels, pm: i.pm, ...(branch ? { branch } : {}) }) }); }
     catch (e) { setRun(failed(e)); }
   };
-  const settled = run?.state === 'done' || run?.state === 'open';
+  // An install from a branch that is there fails, so the branch offers its own ways on in place of Install.
+  const settled = run?.state === 'done' || run?.state === 'open' || run?.state === 'branch';
   const noAp = !!ap?.off(repo);
   const canInstall = !!host.installCatalyst && !settled;
   const canAp = noAp && !!ap?.can;
@@ -225,12 +243,13 @@ function OtherRepoHead({ host, repo, can, ap }: { host: QueueHost; repo: string;
       <div className="rx-cmdhead">
         <div className="rx-cmdname" title={repo}>{repo}</div>
         {noAp && <span className="rx-m rx-noap" title={S.sEnableAutopilotTip}>{S.sOtherNoAutopilot}</span>}
-        {(canInstall || canAp) && (
+        {(canInstall || canAp || onRefresh) && (
           <Menu>
             <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: repo })} /></MenuTrigger>
             <MenuPopover>
               <MenuList>
                 {canInstall && <MenuItem icon={<ArrowDownload16Regular />} disabled={!can.ok || run?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(true)}>{S.sInstallItem}</MenuItem>}
+                {onRefresh && <MenuItem icon={<ArrowClockwise16Regular />} disabled={refreshing || run?.state === 'busy'} onClick={() => void refresh()}>{S.sRepoRefresh}</MenuItem>}
                 {canAp && <MenuItem icon={<Bot16Regular />} disabled={ap!.busy(repo)} title={S.sEnableAutopilotTip} onClick={() => ap!.ask(repo)}>{S.sHealthAutopilotGo}</MenuItem>}
               </MenuList>
             </MenuPopover>
@@ -261,8 +280,12 @@ function OtherRepoHead({ host, repo, can, ap }: { host: QueueHost; repo: string;
  * @req FR:reactor/board-page/settings.commands.suggest.clone
  * @req FR:reactor/board-page/settings.nest
  */
-export function CommandsBlock({ host, values, save, cat, loading, repos, file = '', ap }: { host: QueueHost; values: Values; save: Save; cat: CatalystView | null; loading: boolean; /** The repos that the policy names in a collection and that show on the board. */ repos: string[]; /** The config file, for the fix when no clone is found. */ file?: string; /** Autopilot per repo. */ ap?: AutopilotHandle }) {
+export function CommandsBlock({ host, values, save, cat: loaded, loading, repos, file = '', ap }: { host: QueueHost; values: Values; save: Save; cat: CatalystView | null; loading: boolean; /** The repos that the policy names in a collection and that show on the board. */ repos: string[]; /** The config file, for the fix when no clone is found. */ file?: string; /** Autopilot per repo. */ ap?: AutopilotHandle }) {
   const saved = parseRepoCommands(values[REPO_COMMANDS_KEY]);
+  // A refresh of one repo puts its new answer over the loaded one; a repo that now has Catalyst leaves. @req FR:reactor/board-page/settings.install.refresh
+  const [over, setOver] = useState<Record<string, RepoCatalyst>>({});
+  const cat = loaded && Object.keys(over).length ? { ...loaded, repos: { ...loaded.repos, ...over } } : loaded;
+  const refreshOf = host.refreshCatalyst ? (repo: string) => async () => { const v = await host.refreshCatalyst!(repo); setOver((o) => ({ ...o, [repo]: v })); } : undefined;
   // Install needs Git, Node.js, and the GitHub CLI; the item is off with the reason when one is missing. @req FR:reactor/app/host.install.can
   const [can, setCan] = useState<{ ok: boolean; reason?: string }>({ ok: true });
   useEffect(() => { let live = true; if (host.installCatalyst) host.canInstallCatalyst?.().then((c) => { if (live) setCan(c); }).catch(() => undefined); return () => { live = false; }; }, [host]);
@@ -291,7 +314,7 @@ export function CommandsBlock({ host, values, save, cat, loading, repos, file = 
         const groups = groupCommands(found?.commands ?? [], mine?.commands, cannot);
         return (
           <div className="rx-cmdrepo" key={repo} role="group" aria-label={repo}>
-            <OtherRepoHead host={host} repo={repo} can={can} ap={ap} />
+            <OtherRepoHead host={host} repo={repo} can={can} ap={ap} info={cat?.repos[repo]} {...(refreshOf ? { onRefresh: refreshOf(repo) } : {})} />
             {mine && (mine.path
               ? <p className="rx-m rx-inst" data-testid="commands-clone">{t('sCmdClone', { path: mine.path })}</p>
               : <p className="rx-vbehind rx-inst" data-testid="commands-clone">{mine.clone ? t('sCmdNoClone', { repo, path: mine.clone }) : t('sCmdNoCloneSet', { repo, file: file || '~/.xe/config/reactor.json' })}</p>)}

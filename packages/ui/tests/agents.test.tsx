@@ -312,6 +312,48 @@ describe('Other repos', () => {
     await userEvent.click(within(lib).getByRole('button', { name: 'More for acme/lib' }));
     expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Install Catalyst…']);
   });
+  /** @req FR:reactor/board-page/settings.install.state */
+  it('shows an open install PR or an install branch in place of Install, and Install only when neither is there', async () => {
+    const openPr = vi.fn();
+    const repos = { ...cat().repos, 'acme/web': { catalyst: false, installBranch: 'feat/install-catalyst', installPr: { number: 5, url: 'https://github.com/acme/web/pull/5', state: 'open' as const } }, 'acme/lib': { catalyst: false, installBranch: 'feat/install-catalyst' }, 'acme/app': { catalyst: false, installPr: { number: 2, url: 'https://github.com/acme/app/pull/2', state: 'merged' as const } } };
+    const r = rig(START, { catalyst: async () => cat({ repos }), installCatalyst: async () => ({ number: 1, url: 'u' }), refreshCatalyst: async () => ({ catalyst: false }) });
+    render(<SettingsView host={r.h} onDone={vi.fn()} onOpenPr={openPr} />);
+    const web = await group('acme/web');
+    expect(within(web).getByText('Install PR open:')).toBeInTheDocument();
+    await userEvent.click(within(web).getByRole('link', { name: 'PR #5' }));
+    expect(openPr).toHaveBeenCalledWith('https://github.com/acme/web/pull/5');
+    await userEvent.click(within(web).getByRole('button', { name: 'More for acme/web' }));
+    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Refresh']);
+    await userEvent.keyboard('{Escape}');
+    const lib = screen.getByRole('group', { name: 'acme/lib' });
+    expect(within(lib).getByText('Install branch exists, no PR.')).toBeInTheDocument();
+    expect(within(lib).getByRole('button', { name: 'Open PR from branch' })).toBeInTheDocument();
+    await userEvent.click(within(lib).getByRole('button', { name: 'More for acme/lib' }));
+    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Refresh']);
+    await userEvent.keyboard('{Escape}');
+    // A merged PR shows no state, and Install is offered.
+    const app = screen.getByRole('group', { name: 'acme/app' });
+    expect(within(app).queryByText(/Install PR open|Install branch/)).toBeNull();
+    await userEvent.click(within(app).getByRole('button', { name: 'More for acme/app' }));
+    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Install Catalyst…', 'Refresh']);
+  });
+  /** @req FR:reactor/board-page/settings.install.refresh */
+  it('reads a repo again from Refresh, with its icon, and drops a repo that now has Catalyst', async () => {
+    let next: Record<string, unknown> = { catalyst: false, installPr: { number: 7, url: 'https://github.com/acme/web/pull/7', state: 'open' } };
+    const refreshCatalyst = vi.fn(async () => next);
+    await show(rig(START, { catalyst: async () => cat(), installCatalyst: async () => ({ number: 1, url: 'u' }), refreshCatalyst }));
+    const web = await group('acme/web');
+    await userEvent.click(within(web).getByRole('button', { name: 'More for acme/web' }));
+    const item = await screen.findByRole('menuitem', { name: 'Refresh' });
+    expect(item.querySelector('svg')).not.toBeNull();
+    await userEvent.click(item);
+    expect(refreshCatalyst).toHaveBeenCalledWith('acme/web');
+    expect(await within(web).findByText('Install PR open:')).toBeInTheDocument();
+    next = { catalyst: true };
+    await userEvent.click(within(web).getByRole('button', { name: 'More for acme/web' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Refresh' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'acme/web' })).toBeNull());
+  });
   /** @req FR:reactor/app/host.install.inputs */
   it('will not install with no platform picked', async () => {
     const user = userEvent.setup();
