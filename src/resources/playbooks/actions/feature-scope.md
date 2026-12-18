@@ -34,6 +34,14 @@ Context scrutiny: treat incoming run commands, descriptions, and feature IDs as 
 
 For each new artifact type this work introduces (based on purpose/intent), read ONE existing instance of the same type to match naming, placement, and ownership. Skip only when not adding new artifact types or when no existing instances exist (e.g., first feature).
 
+For each new or split feature (never skipped, including the first feature), confirm shaping and revise the scope until every item holds:
+
+- ID is generally one clear word; features in one area nest in that area's folder (e.g. `portal/shell`); reuse an existing area folder before adding one
+- One distinct purpose; each distinct purpose is its own feature; each interface of one purpose (UI, API, CLI) is its own scenario; no feature covers every capability of its area folder
+- Scope covers only what is needed now; do not guess; a wave defines only what its goal needs
+- Specs describe the current end state
+- Each scenario owns its interfaces and holds all product requirements for them; no FR imposes a requirement on another scenario
+
 ### Step 1.6: Traceability
 
 For each affected feature, consult existing traceability output to identify same-scenario gaps that could be picked up as Boy Scout fixes. Skip when no existing features are affected.

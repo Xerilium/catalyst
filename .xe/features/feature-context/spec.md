@@ -247,6 +247,21 @@ Developer needs a structured template for defining feature requirements so that 
   - **FR:spec.ste.idioms** (P2): FR prose MUST NOT use idioms or figurative phrases.
   - **FR:spec.ste.terms** (P2): FR prose MUST use the project's existing term for each concept.
     - Catalyst defines no term list: each project owns its terms, such as `entity` and `field` for one stack or `table` and `column` for another.
+- **FR:spec.shaping** (P2): Template MUST direct how to shape a feature: one clear ID, one purpose, and only the detail needed now
+  - **FR:spec.shaping.id** (P2): Template MUST direct that a feature ID is generally one clear word
+    - **FR:spec.shaping.id.area** (P2): Template MUST direct that features in one area nest in that area's folder, such as `portal/shell`
+      > - @req FR:spec.@file.nesting
+    - **FR:spec.shaping.id.reuse** (P2): Template MUST direct reuse of an existing area folder before a new one
+  - **FR:spec.shaping.purpose** (P2): Template MUST direct one distinct goal per feature
+    - **FR:spec.shaping.purpose.split** (P2): Template MUST direct that each distinct purpose is its own feature and that each interface of one purpose, such as UI, API, or CLI, is its own scenario in that feature
+    - **FR:spec.shaping.purpose.narrow** (P2): Template MUST direct that a feature covers one capability of its area folder, not every capability in that folder
+  - **FR:spec.shaping.now** (P2): Template MUST direct that a spec defines only what the feature needs now
+    - **FR:spec.shaping.now.no-guess** (P2): Template MUST direct that a spec states only detail grounded in evidence
+    - **FR:spec.shaping.now.waves** (P2): Template MUST direct that a wave defines only what the wave goal needs
+      - Rationale: Later waves get defined when work reaches them.
+  - **FR:spec.shaping.end-state** (P2): Template MUST direct that a spec describes the current end state only
+  - **FR:spec.shaping.interfaces** (P2): Template MUST direct that each scenario own its interfaces and hold all product requirements for them
+    - **FR:spec.shaping.interfaces.isolated** (P2): Template MUST direct that no FR imposes a requirement on another scenario
 
 ### FR:rollout: Rollout plan template
 

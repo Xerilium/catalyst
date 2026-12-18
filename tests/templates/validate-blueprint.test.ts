@@ -67,6 +67,13 @@ describe('blueprint.md template validation', () => {
   });
 
   // @req FR:blueprint-context/blueprint.roadmap.detail
+  // @req FR:blueprint-context/blueprint.roadmap.waves
+  describe('FR:blueprint.roadmap.waves: Waves define only what the goal needs', () => {
+    it('should direct that later waves are defined when reached', () => {
+      expect(content).toMatch(/later waves are defined when reached/);
+    });
+  });
+
   describe('FR:blueprint.roadmap.detail: Per-feature detail', () => {
     it('should require id, complexity, purpose, scope, and dependencies', () => {
       const section = content.split('## Roadmap')[1]?.split(/^## /m)[0] || '';
