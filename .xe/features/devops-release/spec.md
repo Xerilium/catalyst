@@ -86,6 +86,8 @@ Maintainer needs the released plugin's marketplace entry and portable payload to
 - **FR:listing.skip** (P3): Release MUST warn and skip the plugin's listing update when its token is missing
   > - @req FR:ai-plugin/plugin.marketplace
   > - @req FR:ai-plugin/plugin.listing
+- **FR:listing.guard** (P1): Release MUST fail the marketplace job when the tagged checkout's generator has no `--publish` mode
+  - **FR:listing.guard.message** (P1): The failure MUST name the tag and say that its generator predates listing publish
 
 ### Non-functional Requirements
 
