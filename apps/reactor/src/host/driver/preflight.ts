@@ -1,9 +1,10 @@
 /**
  * The check before the switch turns on: what a run needs to work at all.
  */
+import { cloudCheck, runInOf } from './executor-cloud';
 import type { Proc } from './safety';
 
-export type CheckId = 'claude' | 'auth' | 'limits';
+export type CheckId = 'claude' | 'auth' | 'limits' | 'cloud';
 export interface Check { id: CheckId; ok: boolean; /** An optional check never blocks the switch. */ optional?: boolean; /** Plain words; empty when the check passed. */ reason: string }
 export interface Preflight { ok: boolean; checks: Check[]; /** The version line of Claude Code, when found; a change drops the proof of AI actions. @req FR:reactor/sweep-driver/verify.proof.drop */ version?: string }
 
@@ -23,6 +24,9 @@ export function invalidLimits(values: Record<string, string>): string[] {
   whole('queue.agent.maxRetries', 0, 5);
   whole('queue.agent.stopAfter', 1, 10);
   whole('queue.agent.timeoutMin', 1, 240);
+  // @req FR:reactor/sweep-driver/cloud.capacity @req FR:reactor/sweep-driver/cloud.track.timeout
+  whole('queue.agent.cloudMax', 1, 20);
+  whole('queue.agent.cloudTimeoutMin', 5, 240);
   whole('queue.driver.nearPercent', 50, 99);
   pair('queue.agent.cpu');
   pair('queue.agent.mem');
@@ -45,13 +49,17 @@ export function createPreflight({ proc, values, env = process.env }: {
     const version = found ? ver!.out.trim().split('\n')[0]?.trim().slice(0, 80) : undefined;
     checks.push({ id: 'claude', ok: found, reason: found ? '' : 'The `claude` command was not found.' });
     let signed = false;
+    let auth = '';
     if (found) {
       const r = await proc('claude', ['auth', 'status'], env).catch(() => ({ code: 1, out: '' }));
+      auth = r.out;
       try { signed = (JSON.parse(r.out.slice(r.out.indexOf('{'))) as { loggedIn?: unknown }).loggedIn === true; } catch { signed = false; }
     }
     checks.push({ id: 'auth', ok: signed, reason: signed ? '' : found ? 'Claude Code is not signed in.' : 'Claude Code must be installed first.' });
     const bad = invalidLimits(values());
     checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `Not valid: ${bad.join(', ')}.` : '' });
+    // @req FR:reactor/sweep-driver/cloud.ready
+    if (runInOf(values()) === 'cloud') checks.push(await cloudCheck((c, a) => proc(c, a, env), found ? ver!.out : undefined, auth));
     return { ok: checks.every((c) => c.ok || c.optional), checks, ...(version ? { version } : {}) };
   };
 }

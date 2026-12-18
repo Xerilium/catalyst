@@ -24,7 +24,12 @@ export interface Work {
   context?: PrContext;
   /** A session a local executor may resume; a cloud executor ignores it. @req FR:reactor/sweep-driver/context.resume */
   resume?: string;
+  /** Where this one run goes, over the setting. @req FR:reactor/sweep-driver/cloud.choose */
+  runIn?: RunIn;
 }
+
+/** Where a run goes: this Mac or a cloud session. @req FR:reactor/sweep-driver/cloud.choose */
+export type RunIn = 'local' | 'cloud';
 
 /**
  * The context of one PR, kept in one PR comment. Platform-neutral: any executor reads it, and the host writes it.
@@ -47,8 +52,10 @@ export interface PrContext {
 /** What an executor can tell the driver while it runs. */
 export interface RunContext {
   signal: AbortSignal;
-  /** Reports the backend and the pid, once the run started. */
-  spawned(info: { backend: string; pid?: number }): void;
+  /** Reports the backend and the pid, or the link of a cloud session, once the run started. @req FR:reactor/sweep-driver/cloud.track.link */
+  spawned(info: { backend: string; pid?: number; url?: string }): void;
+  /** The id of the run in the registry. @req FR:reactor/sweep-driver/cloud.prompt */
+  runId?: string;
 }
 export interface Outcome {
   status: 'done' | 'failed' | 'cancelled';
@@ -60,6 +67,8 @@ export interface Outcome {
   report?: string;
   /** The session id the run used, for a later resume. @req FR:reactor/sweep-driver/context.resume */
   sessionId?: string;
+  /** True when a retry must not start: a cloud run with no result would start a second session. @req FR:reactor/sweep-driver/cloud.track.timeout */
+  noRetry?: boolean;
 }
 /** The end of an AI test: the outcome, the backend that ran it, and the answer. @req FR:reactor/sweep-driver/verify.same */
 export interface TestOutcome extends Outcome { backend?: string; text?: string }
@@ -87,6 +96,12 @@ export interface SweepExecutor {
   run(work: Work, ctx: RunContext): Promise<Outcome>;
   /** Runs the AI test through the same backends as a run. Leave out when the executor cannot test. @req FR:reactor/sweep-driver/verify.same */
   verify?(signal: AbortSignal): Promise<TestOutcome>;
+  /** `cloud` when a run uses no session, server, CPU, or memory of this Mac; the governor then does not admit it. Default `local`. @req FR:reactor/sweep-driver/cloud.capacity */
+  place?: RunIn;
+  /** Why a new run must wait, such as a full cloud limit; undefined when it may start. Only a `cloud` executor asks. @req FR:reactor/sweep-driver/cloud.capacity */
+  admit?(): string | undefined;
+  /** The wall clock of a run, in ms, over `queue.agent.timeoutMin`. @req FR:reactor/sweep-driver/cloud.track.timeout */
+  timeoutMs?(): number;
 }
 
 export interface UiExecutorDeps {

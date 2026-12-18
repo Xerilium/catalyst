@@ -177,6 +177,8 @@ export interface Run {
   endedAt?: string;
   /** The exit code of the agent process, when the host knows it. @req FR:reactor/sweep-driver/registry.record */
   exitCode?: number;
+  /** The link of a cloud session. @req FR:reactor/sweep-driver/cloud.track.link */
+  url?: string;
 }
 
 /** A run that ended without success. */
@@ -186,7 +188,7 @@ export const isFailed = (r: Pick<Run, 'status'>): boolean => r.status === 'faile
 export const isActive = (r: Pick<Run, 'status'>): boolean => r.status === 'starting' || r.status === 'running';
 
 /** How a session started. @req FR:reactor/sweep-driver/view.sessions */
-export type SessionKind = 'desktop' | 'cli' | 'reactor' | 'other';
+export type SessionKind = 'desktop' | 'cli' | 'reactor' | 'cloud' | 'other';
 
 /** One agent session on the machine, as Monitoring lists it. @req FR:reactor/sweep-driver/view.sessions */
 export interface Session {
@@ -195,7 +197,7 @@ export interface Session {
   /** The session title or its first prompt when the host can read it, else the folder name. */
   name: string;
   kind: SessionKind;
-  /** `Claude Desktop`, `CLI`, `Reactor run`, or `Other`. */
+  /** `Claude Desktop`, `CLI`, `Reactor run`, `Cloud`, or `Other`. */
   kindLabel: string;
   /** The last folder name of where it works; empty when not known. */
   folder: string;
@@ -212,6 +214,8 @@ export interface Session {
   stoppable: boolean;
   /** The id of the session that started it, when known. */
   parentId?: string;
+  /** The link of a cloud session, where it stops. @req FR:reactor/sweep-driver/cloud.track.link */
+  url?: string;
 }
 
 /** One dev server on the machine. @req FR:reactor/sweep-driver/view.servers */

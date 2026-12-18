@@ -11,6 +11,7 @@ import type { Store } from '../store';
 import { reactorPath } from '../userdir';
 import { createDriver, realClock, type Driver } from './driver';
 import { createUiExecutor } from './executor';
+import { createCloudExecutor, type CloudExec } from './executor-cloud';
 import { createPreflight, type Preflight } from './preflight';
 import { createGovernor, parseLimits } from './governor';
 import { mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
@@ -85,6 +86,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
         log: write,
       }),
     });
+  // Through the launcher, in the folder of a clone. The mock never starts a cloud session. @req FR:reactor/sweep-driver/cloud.start
+  const cloudExec: CloudExec = mock ? async () => ({ code: 1, out: 'Cloud runs are not available in the mock.' }) : (cmd, args, o) => execTool(cmd, args, { env: o.env, ...(o.cwd ? { cwd: o.cwd } : {}), maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
+  const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, log: write });
   // The last check, kept fresh at start, every minute, and on each check the page asks for. @req FR:reactor/sweep-driver/switch.state.check
   let last: Preflight | undefined;
   // The proof that AI actions run: a test through the executor of the runs, or a real run that ended well. @req FR:reactor/sweep-driver/verify.proof
@@ -123,7 +127,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ? { sweep: async () => (demo ? ((demo = false), [{ at: new Date().toISOString(), key: 'demo/app#104', kind: 'review', reason: 'Cleaned up: PR merged' }]) : []) }
     : createCleaner({ actions, dispatcher, runs: () => registry.list(), board: () => board, prState });
   const driver = createDriver({
-    executors: [executor],
+    // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
+    executors: [cloud, executor],
     dispatcher,
     comments: {
       list: () => (mock ? [] : actions.get().comments),

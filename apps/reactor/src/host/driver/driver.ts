@@ -141,7 +141,7 @@ export function fatalReason(error: string | undefined): string | undefined {
 export const BACKOFF_MS = 30_000;
 
 /** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
-const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-run limits' };
+const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-run limits', cloud: 'Set up cloud runs' };
 
 /** The required checks that failed and block runs. */
 const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter((c) => !c.ok && !c.optional && c.id in FIX) : []);
@@ -155,7 +155,8 @@ const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter
  */
 export function aiActionsOf(check?: Preflight, proof: Proof = { ok: true }): AiActions {
   const failed = failedChecks(check)[0];
-  const fix = failed ? FIX[failed.id] : undefined;
+  // The cloud check names its own fix. @req FR:reactor/sweep-driver/cloud.ready
+  const fix = failed ? (failed.id === 'cloud' && failed.reason ? failed.reason : FIX[failed.id]) : undefined;
   // The Auto-run state does not matter: a click runs now. @req FR:reactor/sweep-driver/ai.view.ready
   if (fix) return { ready: false, reason: fix, fix: 'setup' };
   // Queued is not enough: only a proof that runs end well offers the actions. @req FR:reactor/sweep-driver/verify.proof
@@ -266,8 +267,10 @@ export function createDriver(d: DriverDeps): Driver {
 
   const emit = () => { for (const fn of subs) fn(); };
   // Only the runs of Reactor count; the servers and sessions it did not start never do. @req FR:reactor/sweep-driver/governor.census.limit
+  // A cloud run uses nothing of this Mac. @req FR:reactor/sweep-driver/cloud.capacity
+  const remote = new Set(d.executors.filter((x) => x.place === 'cloud').map((x) => x.name));
   const usage = () => {
-    const active = d.registry.active();
+    const active = d.registry.active().filter((r) => !remote.has(r.backend));
     return { sessions: active.filter((r) => r.kind !== 'server').length, servers: active.reduce((a, r) => a + r.servers, 0) };
   };
   const enabled = () => isOn(d.values());
@@ -316,12 +319,13 @@ export function createDriver(d: DriverDeps): Driver {
     for (const e of inflight.values()) if (e.request && !e.request.startsWith('comment:') && !open.has(e.request) && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); }
   };
 
-  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number) => {
+  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean) => {
     const comment = w.id.startsWith('comment:');
     const failed = status === 'failed' || status === 'timeout';
     // Only a try that ran counts; a stop by the owner or by shutdown does not. @req FR:reactor/sweep-driver/run.retry.count
     const n = failed ? (tries.get(w.id) ?? 0) + 1 : (tries.get(w.id) ?? 0);
-    const gaveUp = failed && n >= limit();
+    // A cloud run with no result is not tried again: a retry starts a second session. @req FR:reactor/sweep-driver/cloud.track.timeout
+  const gaveUp = failed && (n >= limit() || !!noRetry);
     if (failed) { tries.set(w.id, n); failedAt.set(w.id, clock.now()); } else if (status === 'done' || status === 'cancelled') { tries.delete(w.id); failedAt.delete(w.id); }
     if (gaveUp) { tries.delete(w.id); failedAt.delete(w.id); if (comment) halted.add(w.id); }
     if (comment && status === 'cancelled' && e.why === 'cancel') halted.add(w.id);
@@ -355,20 +359,23 @@ export function createDriver(d: DriverDeps): Driver {
   };
 
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
-    const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, timeoutMs(d.values()));
+    // @req FR:reactor/sweep-driver/cloud.track.timeout
+    const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, ex.timeoutMs?.() ?? timeoutMs(d.values()));
     let status: Exclude<RunStatus, 'starting' | 'running'> = 'failed';
     let error: string | undefined;
     let exitCode: number | undefined;
+    let noRetry: boolean | undefined;
     try {
       let out: Outcome;
       try {
-        out = await ex.run(w, { signal: e.ac.signal, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}) }); } });
+        out = await ex.run(w, { signal: e.ac.signal, runId: e.runId, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}) }); } });
       } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
       error = out.error;
       exitCode = out.exitCode;
+      noRetry = out.noRetry;
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
     } finally { stopTimer(); }
-    end(w, e, status, error, exitCode);
+    end(w, e, status, error, exitCode, noRetry);
   };
 
   const begin = (w: Work, ex: SweepExecutor): void => {
@@ -411,12 +418,14 @@ export function createDriver(d: DriverDeps): Driver {
       if (v.needed?.() && v.run) { void v.run().then(() => api.poke(), () => undefined); return; }
       if (unproved()) return;
     }
+    // A held item is passed over, so a full cloud limit does not hold a run on this Mac, nor the other way. @req FR:reactor/sweep-driver/cloud.capacity
+    const held = new Set<string>();
     for (;;) {
-      if (!d.governor.admit(usage()).ok) return;
-      const w = pending().find((x) => !inflight.has(keyOf(x.key, runKind(x))));
+      const w = pending().find((x) => !held.has(x.id) && !inflight.has(keyOf(x.key, runKind(x))));
       if (!w) return;
       const ex = d.executors.find((x) => x.canRun(w));
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
+      if (ex.place === 'cloud' ? ex.admit?.() : !d.governor.admit(usage()).ok) { held.add(w.id); continue; }
       const before = inflight.size;
       begin(w, ex);
       // A claim another process won leaves nothing started; stop the loop rather than spin.
