@@ -19,5 +19,17 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 
 afterEach(() => { cleanup(); media.dark = false; });
 
+/**
+ * jsdom has no layout: the body has a 0 x 0 box and each `offsetParent` is null.
+ * Tabster (in Fluent) then finds no visible control in a dialog, so the dialog focuses its own surface and its modalizer never becomes active.
+ * 250 ms later, Tabster sets `aria-hidden` on the dialog, and a role query fails when it runs late.
+ * Give the body the box of a window, and give each connected element its parent as `offsetParent`, as a browser does.
+ */
+Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get(this: HTMLElement) { return this.isConnected && this !== document.body ? this.parentElement : null; } });
+const boxOf = HTMLElement.prototype.getBoundingClientRect;
+HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+  return this === document.body ? ({ x: 0, y: 0, top: 0, left: 0, right: 1440, bottom: 900, width: 1440, height: 900, toJSON: () => ({}) } as DOMRect) : boxOf.call(this);
+};
+
 /** jsdom has no canvas context; the About ribbons ask for one, and show nothing without it. */
 HTMLCanvasElement.prototype.getContext = (() => null) as never;
