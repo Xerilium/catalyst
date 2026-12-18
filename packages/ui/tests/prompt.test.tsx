@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueuePage, type DriverView } from '../src';
 import type { DriverNotice, DriverPrompt } from '../src/driver';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { mk, NOW, rig, ready } from './rig';
 
 const view = (over: Partial<DriverView> = {}): DriverView => ({ enabled: true, state: 'running', aiActions: { ready: true }, capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 0, limit: 3 }, { kind: 'servers', used: 0, limit: 2 }, { kind: 'cpu', used: 10, limit: 80 }, { kind: 'mem', used: 40, limit: 85 }] }, ...over });
@@ -35,14 +37,14 @@ async function board(first: Partial<DriverView>, extra: Record<string, unknown> 
     preflight: vi.fn(async () => ({ ok: false, checks: [{ id: 'auth', ok: false, reason: 'Sign in to Claude Code.' }] })),
     ...extra,
   };
-  const r = rig([mk(1, 'review')], {}, {}, host as never);
+  const r = rig([mk(1, 'review')], {}, { names: { 'acme/app': 'Acme App' } }, host as never);
   render(<QueuePage host={r.h} now={() => NOW} />);
   await ready();
   await waitFor(() => expect(host.driver).toHaveBeenCalled());
   await act(async () => { await new Promise((f) => setTimeout(f, 0)); });
   return { s, host, user: userEvent.setup() };
 }
-const PROMPT_NAME = 'acme/app needs cloud setup';
+const PROMPT_NAME = 'Acme App needs cloud setup';
 /** A dialog by its label, now; Tabster may hide it, so the query reads the label and not the accessible name. */
 const dialogNow = (name: string) => [...document.querySelectorAll<HTMLElement>('[role=alertdialog]')].find((x) => x.getAttribute('aria-label') === name) ?? null;
 const dialog = (name: string) => waitFor(() => { const d = dialogNow(name); if (!d) throw new Error(`No dialog: ${name}`); return d; });
@@ -111,7 +113,8 @@ describe('setup prompt', () => {
     const l = await list(user);
     await user.click(within(within(l).getByRole('alert')).getByRole('button', { name: 'Set up cloud' }));
     const d = await dialog(PROMPT_NAME);
-    expect(d).toHaveTextContent('1 PR waits. Steps left: Trust the folder.');
+    expect(d).toHaveTextContent('1 PR is waiting. Finish setup to run it in the cloud.');
+    expect([...d.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Trust the folder']);
     // The dialog opens in the layer beside the pane.
     expect(screen.getByTestId('layer-root').contains(d)).toBe(true);
     await user.click(within(d).getByRole('button', { name: 'Set up now', hidden: true }));
@@ -139,7 +142,7 @@ describe('setup prompt', () => {
     for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'This repo', hidden: true }));
     await waitFor(() => expect(host.post).toHaveBeenCalledWith('/api/driver/prompts/setup%3Aacme%2Fapp', { choice: 'local-repo' }));
-    expect(await screen.findByText('acme/app runs locally now.')).toBeTruthy();
+    expect(await screen.findByText('Acme App runs locally now.')).toBeTruthy();
     await waitFor(() => expect(dialogNow(PROMPT_NAME)).toBeNull());
   });
 
@@ -155,4 +158,17 @@ describe('setup prompt', () => {
     await act(async () => { await new Promise((f) => setTimeout(f, 5100)); });
     expect(dialogNow(PROMPT_NAME)).toBeNull();
   }, 20_000);
+});
+
+describe('setup prompt layout', () => {
+  const css = readFileSync(join(__dirname, '..', 'src', 'notify.css'), 'utf8');
+  const rule = (sel: string) => { const i = css.indexOf(`${sel} {`); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+  /** @req FR:reactor/board-page/prompt.dialog */
+  it('keeps each button on one line, the actions across the row at its end, and the dialog compact, over the Fluent width', () => {
+    expect(rule('.rx-prompt .fui-DialogActions .fui-Button, .rx-prompt .fui-DialogActions .fui-MenuButton')).toMatch(/white-space: nowrap/);
+    expect(rule('.rx-prompt .fui-DialogActions')).toMatch(/grid-column: 1 \/ -1/);
+    expect(rule('.rx-prompt .fui-DialogActions')).toMatch(/justify-content: flex-end/);
+    expect(rule('.rx-prompt .fui-DialogActions')).toMatch(/flex-wrap: nowrap/);
+    expect(rule('.fui-DialogSurface.rx-prompt')).toMatch(/max-width: 480px/);
+  });
 });

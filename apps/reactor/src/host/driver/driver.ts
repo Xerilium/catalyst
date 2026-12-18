@@ -16,6 +16,7 @@ import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
 import type { Scheduler } from './scheduler';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
@@ -193,10 +194,10 @@ export function aiActionsOf(check?: Preflight, proof: Proof = { ok: true }): AiA
 }
 
 /** The choices of a setup prompt, in order. @req FR:reactor/sweep-driver/cloud.hold.choices */
-export const promptChoices = (repo: string, collection: string): Prompt['choices'] => [
+export const promptChoices = (repo: string, collection: string, names?: string): Prompt['choices'] => [
   { id: 'setup', label: 'Set up now' },
   { id: 'local-pr', label: 'Run this PR locally' },
-  { id: 'local-repo', label: `Run ${repo} locally` },
+  { id: 'local-repo', label: `Run ${repoLabel(repo, names)} locally` },
   ...(collection ? [{ id: 'local-collection' as const, label: `Run ${collection} locally` }] : []),
   { id: 'local-all', label: 'Run all repos locally' },
 ];
@@ -401,7 +402,7 @@ export function createDriver(d: DriverDeps): Driver {
   const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean } = {}) => {
     // A place that needs setup holds the work: no try, no breaker, back to pending; the next look raises the prompt. @req FR:reactor/sweep-driver/cloud.hold.start @req FR:reactor/sweep-driver/cloud.hold.breaker
     if (more.setup && status === 'failed') {
-      d.registry.finish(e.runId, 'cancelled', { error: clip(`Cloud setup needed for ${more.setup.repo}: ${more.setup.missing.join(', ')}.`)! });
+      d.registry.finish(e.runId, 'cancelled', { error: clip(`${repoLabel(more.setup.repo, d.values()['queue.names'])} needs cloud setup: ${more.setup.missing.join(', ')}.`)! });
       if (e.why !== 'shutdown' && !isAuto(w.id) && !w.id.startsWith('comment:') && !w.id.startsWith('status:')) d.dispatcher.release(w.id);
       log('driver.setup', { key: w.key, request: w.id, run: e.runId, missing: more.setup.missing });
       return;
@@ -461,7 +462,7 @@ export function createDriver(d: DriverDeps): Driver {
    */
   const offer = (w: Work, runId: string, error?: string) => {
     offers.set(runId, w);
-    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The cloud run of ${w.key} stopped: ${clip(error) ?? 'No result.'}`, fix: 'Run it locally, or open the session to help it.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
+    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The cloud run of ${repoLabel(w.key, d.values()['queue.names'])} stopped: ${clip(error) ?? 'No result.'}`, fix: 'Run it locally, or open the session to help it.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
 
@@ -594,8 +595,10 @@ export function createDriver(d: DriverDeps): Driver {
       const cur = next.get(id) ?? prompts.get(id);
       const keys = [...new Set([...(next.get(id)?.keys ?? []), w.key])];
       const collection = d.collectionOf?.(need.repo) ?? '';
-      const text = `Cloud setup needed for ${need.repo}: ${need.missing.join(', ')}. ${plural(keys.length, '1 PR waits', '{n} PRs wait')}.`;
-      next.set(id, { id, at: cur?.at ?? new Date(clock.now()).toISOString(), kind: 'cloud-setup', repo: need.repo, collection, keys, text, missing: need.missing, choices: promptChoices(need.repo, collection), ...(cur?.started ? { started: true } : {}) });
+      // The owner reads the friendly name of the repo. @req FR:reactor/sweep-driver/block.notice.names
+      const names = d.values()['queue.names'];
+      const text = `${repoLabel(need.repo, names)} needs cloud setup: ${need.missing.join(', ')}. ${plural(keys.length, '1 PR is waiting', '{n} PRs are waiting')}.`;
+      next.set(id, { id, at: cur?.at ?? new Date(clock.now()).toISOString(), kind: 'cloud-setup', repo: need.repo, collection, keys, text, missing: need.missing, choices: promptChoices(need.repo, collection, names), ...(cur?.started ? { started: true } : {}) });
     }
     const before = JSON.stringify([...prompts.values()].map((p) => [p.id, p.text, p.started]));
     const after = JSON.stringify([...next.values()].map((p) => [p.id, p.text, p.started]));

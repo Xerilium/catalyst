@@ -38,3 +38,22 @@ export const isSettingKey = (k: string): k is SettingKey => (SETTING_KEYS as rea
 
 /** The minutes between the looks of Auto-sweep when `queue.agent.autoMin` is not set. @req FR:reactor/sweep-driver/auto.tick */
 export const AUTO_MIN_DEFAULT = 20;
+
+/** The display names of `queue.names` (`owner/repo=Name;…`), by `owner/repo` in lowercase. */
+const namesOf = (names: Record<string, string> | string | undefined): Record<string, string> => {
+  if (typeof names !== 'string') return names ?? {};
+  return Object.fromEntries(names.split(';').flatMap((e) => { const i = e.indexOf('='); const k = e.slice(0, i).trim().toLowerCase(); const v = e.slice(i + 1).trim(); return i > 0 && k && v ? [[k, v]] : []; }));
+};
+
+/**
+ * The name the owner reads for a repo, or for a PR key `owner/repo#n`: the friendly name in `queue.names` when one is set, else `owner / repo`.
+ * `names` is the map of the list (lowercase keys) or the raw `queue.names` setting.
+ * @req FR:reactor/board-page/names.label
+ * @req FR:reactor/sweep-driver/block.notice.names
+ */
+export function repoLabel(repoOrKey: string, names?: Record<string, string> | string): string {
+  const hash = repoOrKey.indexOf('#');
+  const repo = hash < 0 ? repoOrKey : repoOrKey.slice(0, hash);
+  const name = (namesOf(names)[repo.toLowerCase()] ?? repo).replaceAll(/\s*\/\s*/g, ' / ');
+  return hash < 0 ? name : `${name} ${repoOrKey.slice(hash)}`;
+}

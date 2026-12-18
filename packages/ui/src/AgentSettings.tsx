@@ -3,6 +3,7 @@
  * Each block folds behind a row with its own chevron and a one-line summary, inside the Sweep card.
  */
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
@@ -516,7 +517,7 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
 
   const base = cat ? cleanVersion(cat.current) ?? cat.current : '';
   const groupOf = (repo: string) => { const i = groups.findIndex((g) => g.repos.some((r) => r.toLowerCase() === repo.toLowerCase())); return i < 0 ? groups.length : i; };
-  const nameOf = (repo: string) => spaced(names[repo.toLowerCase()] ?? repo);
+  const nameOf = (repo: string) => repoLabel(repo, names);
   const byGroup = (a: { group: number; name: string }, b: { group: number; name: string }) => a.group - b.group || a.name.localeCompare(b.name);
   const all_: CatRow[] = cat ? Object.entries(cat.repos).filter(([, v]) => v.catalyst).map(([repo, v]) => ({ repo, ...(v.version ? { version: v.version } : {}), behind: isBehind(v.version, cat.current), name: nameOf(repo), group: groupOf(repo) })).sort(byGroup) : [];
   const behind = all_.filter((r) => r.behind);

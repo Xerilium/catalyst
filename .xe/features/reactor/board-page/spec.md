@@ -660,10 +660,12 @@ Project Maintainer needs every notice in one place so that a notice they missed 
 
 Project Maintainer needs one plain choice when cloud work waits for setup, so that they set it up or run it locally in one step.
 
-- **FR:prompt.dialog** (P1): Page MUST show a setup prompt (`FR:reactor/sweep-driver/$prompt`) as a dialog in the board region, beside the pane: the repo, the count of held PRs, and what is missing, with `Set up now`, a `Run locally` menu of `This PR` (or `These {n} PRs`), `This repo`, `This collection`, and `All repos`, each with an icon, and `Not now`
+- **FR:prompt.dialog** (P1): Page MUST show a setup prompt (`FR:reactor/sweep-driver/$prompt`) as a compact dialog, 480px at most, centered in the board region, beside the pane: `{repo} needs cloud setup`, `{n} PRs are waiting. Finish setup to run them in the cloud.`, and the steps left as a short list while they fit, with one row of single-line buttons at its end: `Set up now`, a `Run locally` menu of `This PR` (or `These {n} PRs`), `This repo`, `This collection`, and `All repos`, each with an icon, and `Not now`
   - **FR:prompt.setup** (P1): `Set up now` MUST post the choice and open `Set up cloud` for the repo (`FR:reactor/sweep-driver/cloud.setup.prompt`)
   - **FR:prompt.place** (P1): A `Run locally` choice MUST post the choice, close the dialog, and say the effect as a notice
 - **FR:prompt.open** (P1): Page MUST open the dialog from the action of its notice, and once when a prompt holds a PR whose AI action the owner just asked for on the board
+
+- **FR:names.label** (P2): Page MUST name a repo in the setup prompt, its notices, and the Catalyst repos rows by its friendly name in `queue.names` when one is set, else `owner / repo`
 
 ### FR:look: See the board in the Genesis look
 

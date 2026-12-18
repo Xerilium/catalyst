@@ -47,5 +47,16 @@
 .rx-nblock { flex: none; display: grid; grid-template-columns: 20px 1fr; align-items: start; gap: var(--gen-space-s); padding: 10px 12px 10px 16px; border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); font-size: var(--gen-type-body1-size); line-height: 20px; }
 .rx-nblock .rx-nico { color: var(--gen-color-status-error-fg); }
 .rx-nact { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); margin-top: var(--gen-space-xs); }
-/* The setup prompt: one short line and its choices. @req FR:reactor/board-page/prompt.dialog */
-.rx-prompt { max-width: 480px; }
+/*
+ * The setup prompt: compact, with its choices on one line at the end. Fluent puts the actions in the last two of three columns,
+ * which leaves too little room for three buttons, so they span the row; two classes win over the Fluent width.
+ * @req FR:reactor/board-page/prompt.dialog
+ */
+.fui-DialogSurface.rx-prompt { max-width: 480px; width: calc(100% - 32px); }
+.rx-prompt .fui-DialogBody { gap: 8px; }
+.rx-prompt .fui-DialogTitle { font-size: var(--fontSizeBase500, 20px); line-height: var(--lineHeightBase500, 28px); }
+.rx-prompt .fui-DialogContent { display: grid; gap: 4px; }
+.rx-prompt .fui-DialogContent p, .rx-prompt .fui-DialogContent ul { margin: 0; }
+.rx-prompt .fui-DialogContent ul { padding-inline-start: 20px; color: var(--colorNeutralForeground2); }
+.rx-prompt .fui-DialogActions { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: nowrap; gap: 8px; margin-top: 8px; }
+.rx-prompt .fui-DialogActions .fui-Button, .rx-prompt .fui-DialogActions .fui-MenuButton { white-space: nowrap; min-width: 0; flex: none; }

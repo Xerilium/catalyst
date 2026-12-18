@@ -5,12 +5,15 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { openCloudSetup } from './CloudSetup';
 import type { Driver, DriverPrompt, PromptChoiceId } from './driver';
 import { Apps16Regular, BranchRequest16Regular, Button, CloudSync16Regular, Collections16Regular, Desktop16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Folder16Regular, Menu, MenuButton, MenuItem, MenuList, MenuPopover, MenuTrigger } from './genesis';
+import { repoTitle } from './board';
 import type { QueueHost } from './host';
 import { blockedOf, useNotifyApi, type Blocked } from './notify';
 import { S, t } from './strings';
 
 /** How long a PR the owner just asked an AI action for may still open its prompt. */
 export const WATCH_MS = 120_000;
+/** The most steps the prompt lists. */
+const MAX_STEPS = 3;
 
 /** The route of a choice of a prompt. @req FR:reactor/sweep-driver/cloud.hold.@http */
 const promptPath = (id: string) => `/api/driver/prompts/${encodeURIComponent(id)}`;
@@ -19,7 +22,7 @@ const lower = (s: string) => s.toLowerCase();
 /** The words of a place choice once it saved. */
 function doneText(p: DriverPrompt, choice: PromptChoiceId): string {
   if (choice === 'local-pr') return p.keys.length > 1 ? t('promptDonePrN', { n: p.keys.length }) : S.promptDonePr1;
-  if (choice === 'local-repo') return t('promptDoneRepo', { repo: p.repo });
+  if (choice === 'local-repo') return t('promptDoneRepo', { repo: repoTitle(p.repo) });
   if (choice === 'local-collection') return t('promptDoneCollection', { collection: p.collection });
   return S.promptDoneAll;
 }
@@ -36,14 +39,19 @@ export function PromptDialog({ prompt: p, onChoose, onClose }: { prompt: DriverP
   const [busy, setBusy] = useState(false);
   const has = (id: PromptChoiceId) => p.choices.some((c) => c.id === id);
   const choose = (choice: PromptChoiceId) => { setBusy(true); void onChoose(choice).finally(() => setBusy(false)); };
-  const title = t('promptTitle', { repo: p.repo });
+  const title = t('promptTitle', { repo: repoTitle(p.repo) });
   const wait = p.keys.length === 1 ? S.promptWait1 : t('promptWaitN', { n: p.keys.length });
+  // The steps show as a short list only while they fit.
+  const steps = p.missing.length > 0 && p.missing.length <= MAX_STEPS ? p.missing : [];
   return (
     <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
       <DialogSurface aria-label={title} className="rx-prompt">
         <DialogBody>
           <DialogTitle>{title}</DialogTitle>
-          <DialogContent>{t('promptBody', { wait, missing: p.missing.join(', ') })}</DialogContent>
+          <DialogContent>
+            <p>{wait}</p>
+            {steps.length > 0 && <ul aria-label={S.promptSteps}>{steps.map((m) => <li key={m}>{m}</li>)}</ul>}
+          </DialogContent>
           <DialogActions>
             {has('setup') && <Button appearance="primary" icon={<CloudSync16Regular />} disabled={busy} onClick={() => choose('setup')}>{S.promptSetup}</Button>}
             <Menu positioning={{ position: 'below', align: 'start' }}>

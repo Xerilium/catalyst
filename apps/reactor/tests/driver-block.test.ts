@@ -65,8 +65,9 @@ describe('work whose cloud setup is not done', () => {
   // @req FR:reactor/sweep-driver/cloud.hold.choices
   // @req FR:reactor/sweep-driver/block.notice
   // @req FR:reactor/sweep-driver/block.flag
-  it('starts no run, keeps the request queued, and raises one prompt for the repo with what is missing', async () => {
-    const r = rig();
+  // @req FR:reactor/sweep-driver/block.notice.names
+  it('starts no run, keeps the request queued, and raises one prompt for the repo with what is missing, by the friendly name of the repo', async () => {
+    const r = rig({ values: { 'queue.names': 'c/r=Core API' } });
     r.queue('c/r#1');
     r.queue('c/r#2');
     r.queue('l/r#3');
@@ -78,14 +79,14 @@ describe('work whose cloud setup is not done', () => {
     expect(v.state).toBe('running');
     expect(v.prompts).toEqual([{
       id: 'setup:c/r', at: expect.any(String), kind: 'cloud-setup', repo: 'c/r', collection: 'Work', keys: ['c/r#1', 'c/r#2'],
-      text: 'Cloud setup needed for c/r: Trust the folder, Check cloud. 2 PRs wait.', missing: ['Trust the folder', 'Check cloud'],
+      text: 'Core API needs cloud setup: Trust the folder, Check cloud. 2 PRs are waiting.', missing: ['Trust the folder', 'Check cloud'],
       choices: [
-        { id: 'setup', label: 'Set up now' }, { id: 'local-pr', label: 'Run this PR locally' }, { id: 'local-repo', label: 'Run c/r locally' },
+        { id: 'setup', label: 'Set up now' }, { id: 'local-pr', label: 'Run this PR locally' }, { id: 'local-repo', label: 'Run Core API locally' },
         { id: 'local-collection', label: 'Run Work locally' }, { id: 'local-all', label: 'Run all repos locally' },
       ],
     }]);
     expect(v.notices).toContainEqual(expect.objectContaining({ id: 'setup:c/r', kind: 'warning', action: { label: 'Set up cloud', path: '/api/driver/prompts/setup%3Ac%2Fr' } }));
-    expect(v.blocked).toEqual({ reason: 'Cloud setup needed for c/r: Trust the folder, Check cloud. 2 PRs wait.', notice: 'setup:c/r' });
+    expect(v.blocked).toEqual({ reason: 'Core API needs cloud setup: Trust the folder, Check cloud. 2 PRs are waiting.', notice: 'setup:c/r' });
   });
 
   // @req FR:reactor/sweep-driver/cloud.hold.clear
@@ -141,7 +142,7 @@ describe('work whose cloud setup is not done', () => {
     r.missing.push('Trust the folder');
     r.cloud.started[0]!.finish({ status: 'failed', error: 'Folder not trusted yet.', noRetry: true, setup: { repo: 'c/r', missing: ['Trust the folder'] } });
     await flush();
-    expect(r.registry.list()[0]).toMatchObject({ status: 'cancelled', error: 'Cloud setup needed for c/r: Trust the folder.' });
+    expect(r.registry.list()[0]).toMatchObject({ status: 'cancelled', error: 'c / r needs cloud setup: Trust the folder.' });
     expect(r.dispatcher.list()[0]!.status).toBe('queued');
     const v = r.driver.view();
     expect(v.state).toBe('running');
@@ -187,7 +188,7 @@ describe('a cloud run that stops or has no result', () => {
     await flush();
     const v = r.driver.view();
     expect(v.state).toBe('running');
-    expect(v.notices).toEqual([expect.objectContaining({ id: `local:${runId}`, kind: 'warning', text: 'The cloud run of c/r#1 stopped: The cloud session is blocked: The tests need a secret.', action: { label: 'Run locally', path: `/api/runs/${runId}/local` } })]);
+    expect(v.notices).toEqual([expect.objectContaining({ id: `local:${runId}`, kind: 'warning', text: 'The cloud run of c / r #1 stopped: The cloud session is blocked: The tests need a secret.', action: { label: 'Run locally', path: `/api/runs/${runId}/local` } })]);
     // The offer is a choice, not a cause that blocks Auto-sweep.
     expect(v.blocked).toBeUndefined();
     // Nothing runs on this Mac by itself.

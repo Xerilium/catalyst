@@ -2,6 +2,7 @@
  * Board logic with no React: grouping, filters, chips, and counts.
  */
 import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type ActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
+import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { repoIcon } from './emoji';
 
 /** The selection of the `Latest` chip and of rows with no milestone. */
@@ -197,6 +198,9 @@ export const baseName = (repo: string): string => repo.split('/')[1] ?? repo;
 let NAMES: Record<string, string> = {};
 /** Sets the display names the page uses until the next list. @req FR:reactor/board-page/filter.repo.tip */
 export const setRepoNames = (names: Record<string, string> = {}): void => { NAMES = names; };
+
+/** The friendly name of a repo or a PR key, else `owner / repo`, from the names of the last list. @req FR:reactor/board-page/names.label */
+export const repoTitle = (repoOrKey: string): string => repoLabel(repoOrKey, NAMES);
 
 /** The display name of a repo, else its name without the owner. @req FR:reactor/board-page/filter.repo.tip */
 export const repoName = (repo: string): string => NAMES[repo.toLowerCase()] ?? baseName(repo);
