@@ -26,9 +26,9 @@ describe('groups guide source', () => {
    * @req FR:reactor/board-page/open.groups.titles
    * @req FR:reactor/board-page/act.mark.group
    */
-  it('names the group of queued work Queued for AI, and says the AI does it without Auto-run', () => {
+  it('names the group of queued work Queued for AI, and says the AI does it without Auto-sweep', () => {
     expect(groupTitle('pending')).toBe('⏳ Queued for AI');
-    expect(groupDesc('pending')).not.toMatch(/auto-run/i);
+    expect(groupDesc('pending')).not.toMatch(/auto-sweep/i);
     expect(groupDesc('pending')).toMatch(/capacity/);
   });
 });

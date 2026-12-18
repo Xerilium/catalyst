@@ -61,7 +61,7 @@ describe('the basic block of the Sweep card', () => {
    * @req FR:reactor/sweep-driver/settings.card.status
    * @req FR:reactor/sweep-driver/settings.card.merge
    */
-  it('holds only the AI connection line and the Auto-run switch, with Pause while it runs or waits', async () => {
+  it('holds only the AI connection line and the Auto-sweep switch, with Pause while it runs or waits', async () => {
     const user = userEvent.setup();
     const manager = vi.fn();
     const r = rig({ verifyAi: vi.fn(), manager });
@@ -70,7 +70,7 @@ describe('the basic block of the Sweep card', () => {
       const card = await show(r.h, d);
       const basic = card.querySelector('.rx-basic') as HTMLElement;
       expect([...basic.children].map((c) => c.className.includes('rx-vline') ? 'line' : c.querySelector('[role=switch]') ? 'switch' : c.className)).toEqual(['line', 'switch']);
-      expect(within(basic).getByRole('switch', { name: 'Auto-run' })).toBeChecked();
+      expect(within(basic).getByRole('switch', { name: 'Auto-sweep' })).toBeChecked();
       expect(within(basic).queryByRole('status', { name: /Running|Not set up/ })).toBeNull();
       expect(card.querySelector('.rx-mst')).toBeNull();
       expect(card).not.toHaveTextContent(/manager|Test\b/i);
@@ -109,7 +109,7 @@ describe('the basic block of the Sweep card', () => {
     const body = within(card).getByRole('group', { name: 'Details' });
     expect(within(body).getByText('~/.xe/reactor/worktrees')).toBeInTheDocument();
     expect(within(body).queryByRole('textbox')).toBeNull();
-    expect(within(body).getAllByRole('button').map((b) => b.textContent).filter(Boolean)).toEqual(['Run a test']);
+    expect(within(body).getAllByRole('button').map((b) => b.textContent).filter(Boolean)).toEqual(['10 min', 'Run a test']);
     await user.click(within(body).getByRole('button', { name: 'Run a test' }));
     expect(verify).toHaveBeenCalledOnce();
     expect(line(card)).toHaveTextContent('AI connection: Testing…');
@@ -128,6 +128,30 @@ describe('the basic block of the Sweep card', () => {
     expect(test).toHaveAttribute('title', 'This version of the Reactor host cannot run the test yet.');
     await user.click(test);
     expect(verify).not.toHaveBeenCalled();
+  });
+  /** @req FR:reactor/sweep-driver/settings.card.interval */
+  it('says how often Auto-sweep looks in Details, and edits the minutes in place from 1 to 120', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    await show(r.h, driver(r.h as never, VIEW));
+    await details(user);
+    const body = screen.getByRole('group', { name: 'Details' });
+    expect(within(body).getByTestId('auto-min')).toHaveTextContent('Looks every 10 min');
+    await user.click(within(body).getByRole('button', { name: 'Edit Minutes between looks' }));
+    const f = within(body).getByRole('spinbutton', { name: 'Minutes between looks' });
+    await user.clear(f); await user.type(f, '0{Enter}');
+    expect(await within(body).findByText('Enter a whole number from 1 to 120.')).toBeTruthy();
+    expect(r.puts).not.toContainEqual({ 'queue.agent.autoMin': '0' });
+    await user.clear(f); await user.type(f, '30{Enter}');
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.autoMin': '30' }));
+  });
+  /** @req FR:reactor/sweep-driver/settings.card.pause */
+  it('says what Pause does on hover', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, VIEW));
+    await user.hover(within(card).getByRole('button', { name: 'Pause' }));
+    expect(await screen.findByText('Pause stops new sweeps from starting. Running ones finish.')).toBeTruthy();
   });
 });
 
@@ -231,20 +255,20 @@ describe('the package manager of an install or an upgrade', () => {
 
 describe('the setup of the gauge popover', () => {
   /** @req FR:reactor/sweep-driver/settings.card.merge */
-  it('shows no sweep manager step, and starts Auto-run only once every required check passes', async () => {
+  it('shows no sweep manager step, and starts Auto-sweep only once every required check passes', async () => {
     const user = userEvent.setup();
     const out: Preflight = { ok: false, checks: [{ id: 'auth', ok: false, reason: 'x' }, { id: 'manager', ok: false, optional: true, reason: 'No Sweep Manager runs.' }] };
     const h = { ...rig().h, preflight: vi.fn(async () => out), manager: vi.fn(), startManager: vi.fn() };
     const onStart = vi.fn(async () => undefined);
     render(<AutoSetup host={h as never} onStart={onStart} onCancel={vi.fn()} />);
-    const sheet = screen.getByRole('group', { name: 'Set up auto-run' });
+    const sheet = screen.getByRole('group', { name: 'Set up auto-sweep' });
     expect(await within(sheet).findByText('You are not signed in to Claude Code.')).toBeInTheDocument();
     expect(within(sheet).queryByText(/manager|Optional/i)).toBeNull();
-    expect(within(sheet).getByRole('button', { name: 'Start auto-run' })).toBeDisabled();
+    expect(within(sheet).getByRole('button', { name: 'Start auto-sweep' })).toBeDisabled();
     h.preflight.mockResolvedValue({ ok: true, checks: [] });
     await user.click(within(sheet).getByRole('button', { name: 'Recheck' }));
-    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Start auto-run' })).toBeEnabled());
-    await user.click(within(sheet).getByRole('button', { name: 'Start auto-run' }));
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Start auto-sweep' })).toBeEnabled());
+    await user.click(within(sheet).getByRole('button', { name: 'Start auto-sweep' }));
     expect(onStart).toHaveBeenCalledOnce();
     expect(h.manager).not.toHaveBeenCalled();
   });

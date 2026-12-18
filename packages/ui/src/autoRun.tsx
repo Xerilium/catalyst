@@ -1,5 +1,5 @@
 /**
- * Turning Auto-run on: the check first, then the switch. A failed check keeps the switch off and opens a sheet that lists each check with its fix.
+ * Turning Auto-sweep on: the check first, then the switch. A failed check keeps the switch off and opens a sheet that lists each check with its fix.
  * Settings turns it on with one button and says the first failed check in one line, with the same check.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -22,7 +22,7 @@ export interface AutoRun {
   request(on: boolean): Promise<void>;
   /** Opens the sheet again. */
   view(): void;
-  /** Runs the check and opens the sheet with its result, so the owner sees each check and turns Auto-run on from it. @req FR:reactor/sweep-driver/ai.menu.off */
+  /** Runs the check and opens the sheet with its result, so the owner sees each check and turns Auto-sweep on from it. @req FR:reactor/sweep-driver/ai.menu.off */
   setup(): Promise<void>;
   /** The sheet. Render it once. */
   sheet: ReactNode;
@@ -61,7 +61,7 @@ export function useAutoRun(host: QueueHost, turn: (on: boolean) => Promise<void>
 }
 
 /**
- * The first required check that failed, with its fix, in one line: what Settings says when Turn on cannot turn Auto-run on.
+ * The first required check that failed, with its fix, in one line: what Settings says when Turn on cannot turn Auto-sweep on.
  * @req FR:reactor/sweep-driver/settings.card.on
  * @req FR:reactor/sweep-driver/preflight.page.where
  */
@@ -137,8 +137,8 @@ function PreflightSheet({ result, busy, onRecheck, onEnable, onClose }: { result
 }
 
 /**
- * The inline setup of the gauge popover: each check, then Start auto-run once every required check passes.
- * A host with no check starts at once on Start auto-run. Settings turns Auto-run on with one button instead.
+ * The inline setup of the gauge popover: each check, then Start auto-sweep once every required check passes.
+ * A host with no check starts at once on Start auto-sweep. Settings turns Auto-sweep on with one button instead.
  * @req FR:reactor/sweep-driver/gauge.popover.setup
  * @req FR:reactor/sweep-driver/preflight.page.where
  */

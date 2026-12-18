@@ -1,10 +1,10 @@
 /**
- * The Sweep card of Settings: the AI connection line and the Auto-run switch, then folded blocks:
+ * The Sweep card of Settings: the AI connection line and the Auto-sweep switch, then folded blocks:
  * Details (the worktrees folder and Run a test), Limits, and the blocks Settings passes in (Catalyst repo health and Non-Catalyst repos).
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
 import { useId, useState, type ReactNode } from 'react';
-import { ArrowSync16Regular, Beaker16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, PauseCircle16Regular, Play16Regular, Slider, Switch, Warning16Regular } from './genesis';
+import { ArrowSync16Regular, Beaker16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, PauseCircle16Regular, Play16Regular, Slider, Switch, Tooltip, Warning16Regular } from './genesis';
 import { Fold } from './AgentSettings';
 import type { Driver } from './driver';
 import { firstFix } from './autoRun';
@@ -14,14 +14,47 @@ import type { Values } from './policy';
 import { S, t } from './strings';
 
 type Save = (patch: Values, text: string) => Promise<void>;
+/** The minutes between looks when the owner set none: the default of the host. @req FR:reactor/sweep-driver/auto.tick */
+const AUTO_MIN = 10;
 const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The text of a helper: an info icon with a tooltip, beside the label of a single-line control. */
 export const Labeled = ({ info, children }: { info?: string; children: ReactNode }) => (info ? <InfoLabel info={info}>{children}</InfoLabel> : <>{children}</>);
 
 /**
+ * A value as plain text with a pencil that turns into a number field: `Enter` or blur saves, `Esc` cancels, and a value out of range saves nothing and says the range.
+ * @req FR:reactor/sweep-driver/settings.card.edit.field
+ */
+function InPlace({ label, min, max, value, shown = value, unit = '', onSave }: { label: string; min: number; max: number; value: number; /** The value to show, such as a slider value not saved yet. */ shown?: number; unit?: string; onSave: (n: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const errId = useId();
+  const commit = () => {
+    const v = wholeIn(text ?? '', min, max);
+    if (v === undefined) { setBad(true); return; }
+    setText(null); setBad(false);
+    if (v !== value) onSave(v);
+  };
+  const cancel = () => { setText(null); setBad(false); };
+  return (
+    <>
+      {text !== null
+        ? <Input autoFocus size="small" type="number" className="rx-num" min={min} max={max} aria-label={label} aria-invalid={bad || undefined} aria-describedby={bad ? errId : undefined} value={text}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(_, d) => { setText(d.value); setBad(false); }}
+            onBlur={commit}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } }} />
+        : <button type="button" className="rx-valb" aria-label={t('sLimitEdit', { label })} title={t('sLimitEdit', { label })} onClick={() => setText(String(shown))}>
+            <output className="rx-val" aria-label={t('sValueOf', { label })}>{shown}{unit}</output><Edit16Regular aria-hidden />
+          </button>}
+      {bad && <p id={errId} className="rx-err rx-rng" role="alert">{t('sLimitRange', { min, max })}</p>}
+    </>
+  );
+}
+
+/**
  * One number as a slider, and its value as text that edits in place. The field takes values up to `fieldMax`, above the slider range where higher values are legitimate.
- * The slider saves when the owner lets go, so a drag makes one save. The field saves on `Enter` or blur, cancels on `Esc`, and says the range of a value out of it.
+ * The slider saves when the owner lets go, so a drag makes one save.
  * @req FR:reactor/sweep-driver/settings.card.range
  * @req FR:reactor/sweep-driver/settings.card.edit
  * @req FR:reactor/sweep-driver/settings.card.edit.field
@@ -32,19 +65,8 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
   fieldMax?: number; warnAbove?: number; warn?: string; onSave: (n: number) => void;
 }) {
   const [n, setN] = useState<number | null>(null);
-  const [text, setText] = useState<string | null>(null);
-  const [bad, setBad] = useState(false);
-  const errId = useId();
   const now = n ?? value;
-  const top = fieldMax ?? max;
   const slid = (next: number) => { setN(null); if (next !== value) onSave(next); };
-  const commit = () => {
-    const v = wholeIn(text ?? '', min, top);
-    if (v === undefined) { setBad(true); return; }
-    setText(null); setBad(false);
-    if (v !== value) onSave(v);
-  };
-  const cancel = () => { setText(null); setBad(false); };
   return (
     <>
       <div className="rx-srow rx-wk">
@@ -52,16 +74,7 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
         <div className="rx-slw" onPointerUp={() => n !== null && slid(n)} onKeyUp={() => n !== null && slid(n)}>
           <Slider min={min} max={max} step={step} value={Math.min(now, max)} input={{ 'aria-label': label }} onChange={(_, d) => setN(d.value)} />
         </div>
-        {text !== null
-          ? <Input autoFocus size="small" type="number" className="rx-num" min={min} max={top} aria-label={label} aria-invalid={bad || undefined} aria-describedby={bad ? errId : undefined} value={text}
-              onFocus={(e) => e.currentTarget.select()}
-              onChange={(_, d) => { setText(d.value); setBad(false); }}
-              onBlur={commit}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } }} />
-          : <button type="button" className="rx-valb" aria-label={t('sLimitEdit', { label })} title={t('sLimitEdit', { label })} onClick={() => setText(String(now))}>
-              <output className="rx-val" aria-label={t('sValueOf', { label })}>{now}{unit}</output><Edit16Regular aria-hidden />
-            </button>}
-        {bad && <p id={errId} className="rx-err rx-rng" role="alert">{t('sLimitRange', { min, max: top })}</p>}
+        <InPlace label={label} min={min} max={fieldMax ?? max} value={value} shown={now} unit={unit} onSave={onSave} />
       </div>
       {warnAbove !== undefined && now > warnAbove && warn && <p className="rx-warn rx-m" role="status"><Warning16Regular aria-hidden />{warn}</p>}
     </>
@@ -69,10 +82,11 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
 }
 
 /**
- * The basic block: the AI connection line, then the Auto-run switch with Pause or Resume, and nothing else.
+ * The basic block: the AI connection line, then the Auto-sweep switch with Pause or Resume, and nothing else.
  * The line has no button: Reactor checks the connection by itself, and Details keeps Run a test.
  * Turning the switch on runs the check first; a failed check keeps it off and says the first fix in one line.
  * @req FR:reactor/sweep-driver/settings.card.status
+ * @req FR:reactor/sweep-driver/settings.card.pause
  * @req FR:reactor/sweep-driver/settings.card.on
  * @req FR:reactor/sweep-driver/settings.card.verify
  * @req FR:reactor/sweep-driver/settings.card.live
@@ -109,7 +123,7 @@ function Basic({ host, driver, values, save, testing }: { host: QueueHost; drive
       </div>
       <div className="rx-srow rx-autorow">
         <span className="rx-grow rx-autol"><Switch className="rx-autosw" checked={on} disabled={checking} aria-describedby={why ? 'rx-auto-why' : undefined} label={S.sAutoRun} onChange={(_, d) => void turn(d.checked)} /><InfoLabel info={S.sAutoTip} /></span>
-        {on && !paused && driver && <Button size="small" icon={<PauseCircle16Regular />} onClick={() => void driver.setPaused(true)}>{S.sAutoPause}</Button>}
+        {on && !paused && driver && <Tooltip content={S.sPauseTip} relationship="description" withArrow><Button size="small" icon={<PauseCircle16Regular />} onClick={() => void driver.setPaused(true)}>{S.sAutoPause}</Button></Tooltip>}
         {paused && driver && <Button size="small" appearance="primary" icon={<Play16Regular />} disabled={!!driver.resumeBlock} onClick={() => void driver.setPaused(false)}>{S.sAutoResume}</Button>}
       </div>
       {why && <p id="rx-auto-why" className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
@@ -119,15 +133,18 @@ function Basic({ host, driver, values, save, testing }: { host: QueueHost; drive
 }
 
 /**
- * The Details fold: the fixed worktrees folder, read only, and Run a test, kept here in case the owner wants to check now.
+ * The Details fold: how often Auto-sweep looks, the fixed worktrees folder, read only, and Run a test, kept here in case the owner wants to check now.
+ * @req FR:reactor/sweep-driver/settings.card.interval
  * @req FR:reactor/sweep-driver/settings.card.details
  * @req FR:reactor/sweep-driver/verify.page
  */
-function Details({ driver, testing, onTest }: { driver?: Driver; testing: boolean; onTest: () => void }) {
+function Details({ driver, values, save, testing, onTest }: { driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
+  const min = wholeIn(values['queue.agent.autoMin'] ?? '', 1, 120) ?? AUTO_MIN;
   const root = driver?.view?.workspace?.root;
   const canTest = !!driver?.host.verifyAi;
   return (
     <>
+      <div className="rx-srow"><span className="rx-grow" data-testid="auto-min">{S.sAutoMinLine} <InPlace label={S.sAutoMinLabel} min={1} max={120} value={min} unit={S.sAutoMinUnit} onSave={(n) => void save({ 'queue.agent.autoMin': String(n) }, S.sToastAuto)} /></span></div>
       {root && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sWorktreesInfo}>{S.sWorktrees}</Labeled></span><code className="rx-path" data-testid="worktrees-root"><bdi>{root}</bdi></code></div>}
       <div className="rx-srow">
         <span className="rx-grow rx-m">{canTest ? S.sVerifyTip : S.sVerifyNone}</span>
@@ -156,7 +173,7 @@ export function SweepCard({ host, driver, values, save, runIn, children }: { hos
     <section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep}>
       <Basic host={host} driver={driver} values={values} save={save} testing={testing} />
       {runIn}
-      {driver && <Fold id="details" label={S.sSweepDetails} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={driver.view?.workspace?.root ?? ''} testid="details-summary"><Details driver={driver} testing={testing} onTest={() => void test()} /></Fold>}
+      {driver && <Fold id="details" label={S.sSweepDetails} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={driver.view?.workspace?.root ?? ''} testid="details-summary"><Details driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} /></Fold>}
       <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
         <LimitRow label={S.sMaxSessions} info={S.sMaxSessionsInfo} min={1} max={10} fieldMax={16} value={lim.sessions} warnAbove={5} warn={t('sSessionsWarn', { n: lim.sessions })} onSave={(n) => put({ 'queue.agent.maxSessions': String(n) })} />
         <LimitRow label={S.sMaxServers} info={S.sMaxServersInfo} min={0} max={8} fieldMax={16} value={lim.servers} onSave={(n) => put({ 'queue.agent.maxServers': String(n) })} />

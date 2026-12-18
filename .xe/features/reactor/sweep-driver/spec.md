@@ -15,19 +15,19 @@ dependencies:
 
 ## Purpose
 
-Let Reactor run the agent work itself: it runs each AI action the owner asks for at once, sweeps the PRs that need it in the background while Auto-run is on, keeps the work inside a capacity budget, and shows what runs and where. Each run is an ephemeral session in its own worktree. A run never merges by hand, marks Ready, or adds Autopilot.
+Let Reactor run the agent work itself: it runs each AI action the owner asks for at once, sweeps the PRs that need it in the background while Auto-sweep is on, keeps the work inside a capacity budget, and shows what runs and where. Each run is an ephemeral session in its own worktree. A run never merges by hand, marks Ready, or adds Autopilot.
 
 ## Scenarios
 
 ### FR:switch: Turn background sweeps on or off
 
-Project Maintainer needs one switch for Auto-run, the background sweeps, so that no sweep starts on its own until the owner allows it.
+Project Maintainer needs one switch for Auto-sweep, the background sweeps, so that no sweep starts on its own until the owner allows it.
 
 - **FR:switch.@http** (P1): Interface: HTTP on the loopback address
   > - @req FR:reactor/queue-feed/fresh.@http
   - **FR:switch.@http.get** (P1): `GET /api/driver` answers the switch, the run state, and the capacity (`FR:$driver-view`)
   - **FR:switch.@http.pause** (P1): `POST /api/driver/pause` and `POST /api/driver/resume` set the run state
-- **FR:switch.config** (P1): Host MUST read the switch from the policy key `queue.agent.auto`
+- **FR:switch.config** (P1): Host MUST read the switch from the policy key `queue.agent.auto`, which keeps its name from when the switch was called Auto-run
   - **FR:switch.config.default** (P1): Host MUST treat a missing key as off
   - **FR:switch.config.file** (P1): Host MUST keep all driver settings in the user-level file `~/.xe/config/reactor.json`
     > - @req FR:reactor/queue-feed/fresh.config.user
@@ -36,7 +36,7 @@ Project Maintainer needs one switch for Auto-run, the background sweeps, so that
   - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, `driver`, or `unknown` for a pause an older build saved with no reason) and what holds new runs (`load`, `check`, `lock`, or `stop` while the host quits)
   - **FR:switch.state.check** (P1): Host MUST hold new runs with the hold `check` and the reasons of the failed required checks while a required check of `FR:preflight.check` fails, from a check it keeps fresh at start, every 60 seconds, and on each `GET /api/driver/preflight`
   - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
-  - **FR:switch.state.pause** (P1): Host MUST start no background sweep and no retry while paused, and MUST still run the first try of each request the owner asks for
+  - **FR:switch.state.pause** (P1): Host MUST start or resume no background sweep and no retry while paused, MUST let each run that goes finish, and MUST still run the first try of each request the owner asks for
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
 - **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, mark a PR Ready, close a PR, or add a label
   - **FR:switch.never.prompt** (P1): Host MUST give every run a prompt that forbids those steps
@@ -62,7 +62,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 
 - **FR:run.@function** (P1): Interface: `SweepExecutor` with `name`, `canRun(work)`, and `run(work, ctx)`, where `ctx` has an abort signal and a spawn report
   - **FR:run.@function.swap** (P1): Host MUST run work only through the executor interface, so another executor replaces the UI executor and nothing else changes
-- **FR:run.now** (P1): Host MUST run each request the owner asks for as soon as the governor admits it, whether Auto-run is on, off, or paused
+- **FR:run.now** (P1): Host MUST run each request the owner asks for as soon as the governor admits it, whether Auto-sweep is on, off, or paused
 - **FR:run.input** (P1): Pending work (@req FR:reactor/actions/$dispatch-request) — each queued request, and each saved comment (@req FR:reactor/actions/$pr-comment)
 - **FR:run.order** (P2): Host MUST take work in this order: sweep, review, assist, comment; oldest first in each
 - **FR:run.claim** (P1): Host MUST claim a request before it starts a run
@@ -85,7 +85,8 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.worktree.clean** (P1): Host MUST remove the worktree and its run-local branch when the run ends, in every end state
   - **FR:run.worktree.orphan** (P1): Host MUST remove, at start, each worktree under the root and each `reactor/run-*` branch of its source repos that no live run owns
 - **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context (`FR:context.comment`) and add a History note (`FR:$note`)
-- **FR:run.timeout** (P1): Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
+- ~~**FR:run.timeout**~~: [deprecated: FR:run.timeout.flag] Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
+- **FR:run.timeout.flag** (P1): Host MUST NOT stop a run on this Mac when it passes the wall clock in `queue.agent.timeoutMin` (default 15 minutes); it MUST show a notice (`FR:$notice`) that names the PR until the run ends, and a cloud run past its wall clock ends only its tracking (`FR:cloud.track.timeout`)
 - **FR:run.retry** (P1): Host MUST retry a failed request at most `queue.agent.maxRetries` times (default 2, range 0-5), never forever
   - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
   - **FR:run.retry.giveup** (P1): Host MUST mark the last run `gaveup` once a request has failed `maxRetries + 1` times, mark a dispatch request `failed`, keep a saved comment, and start no run for it again
@@ -93,7 +94,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.retry.prune** (P2): Host MUST drop the count of a request or saved comment that is no longer pending, so `~/.xe/reactor/driver.json` keeps no stale count
   - **FR:run.retry.backoff** (P2): Host MUST wait 30 seconds before it retries a request
   - **FR:run.retry.reason** (P2): Host MUST record why a run failed: the agent's own message, trimmed to 200 characters, never a prompt or a token
-- **FR:run.cancel** (P1): Host MUST stop a run when the owner stops it or clears its request, with a polite stop first and a forced stop after 5 seconds, on every OS
+- **FR:run.cancel** (P1): Host MUST stop a run only when the owner stops it in Monitoring, with a polite stop first and a forced stop after 5 seconds, on every OS; a cleared request, a pause, or a limit MUST NOT stop a run
   - **FR:run.cancel.comment** (P1): Host MUST NOT start a saved comment again after the owner stops its run, until the owner edits the comment, across restarts too
 - **FR:run.stop** (P1): Host MUST start no new run after the driver stops
   - **FR:run.stop.quit** (P1): App MUST stop the driver and wait for its runs to end, up to 8 seconds, before it quits
@@ -105,9 +106,9 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 
 ### FR:auto: Sweep in the background
 
-Project Maintainer needs Auto-run to sweep the PRs that need AI action on a schedule so that Autopilot PRs move with no click.
+Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a schedule so that Autopilot PRs move with no click.
 
-- **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 10, range 1-120) while Auto-run is on and not paused, and queue a sweep for each PR that needs AI action
+- **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 10, range 1-120) while Auto-sweep is on and not paused, and queue a sweep for each PR that needs AI action
   - **FR:auto.needs** (P1): A PR needs AI action when the last board read places it in Pending sweep (`FR:reactor/queue/groups.sweep.pending`)
   - **FR:auto.dedupe** (P1): Host MUST NOT queue a sweep for a PR that has an open request or a live run
   - **FR:auto.cooldown** (P1): Host MUST NOT queue a sweep for a PR within 60 minutes of the last sweep it queued for that PR
@@ -131,7 +132,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - **FR:governor.hold.resume** (P1): Host MUST resume new runs when both CPU and memory are below their release mark: the low mark, or 5 points under the high mark when that is higher
   - **FR:governor.hold.live** (P1): Host MUST compute the hold again from a fresh sample at each sample and at each check the page asks for, so a hold never outlives its cause
   - **FR:governor.hold.smooth** (P3): Host MUST average the last 3 samples before it compares them
-- **FR:governor.nokill** (P1): Host MUST NOT stop a run because of load
+- **FR:governor.nokill** (P1): Host MUST NOT stop a run because of load; it checks the limits only before it starts or resumes a run
 - **FR:governor.sample** (P1): Host MUST sample every 5 seconds with `node:os` for machine CPU and memory, on macOS and Windows
   - **FR:governor.sample.cpu** (P2): Host MUST compute CPU from the change in `os.cpus()` times between two samples
   - **FR:governor.sample.mem** (P1): Host MUST compute memory as used over total, from `os.freemem()` and `os.totalmem()`, except on macOS, where it MUST count the free, inactive, and speculative pages of `vm_stat` as available, because `os.freemem()` leaves out the file cache
@@ -198,8 +199,8 @@ Project Maintainer needs each run of a PR to start from what the last run learne
 
 Project Maintainer needs a Catalyst PR whose label is out of date to update itself so that the board shows where it really stands, with no click.
 
-- **FR:status.run** (P1): Host MUST run `npx catalyst pr {number}` through the executor, with no agent, for each row marked stale (`FR:reactor/queue/rows.stale`) in a Catalyst repo, with no Autopilot label, that is not a draft, whether Auto-run is on or off
-  - **FR:status.cooldown** (P1): Host MUST run it at most once per PR in 60 minutes, and not while another run of the PR goes
+- **FR:status.run** (P1): Host MUST run `npx catalyst pr {number}` through the executor, with no agent, for each row marked stale (`FR:reactor/queue/rows.stale`) in a Catalyst repo, with no Autopilot label, that is not a draft, whether Auto-sweep is on or off
+  - **FR:status.cooldown** (P1): Host MUST run it at most once per PR in 60 minutes, and not while another run of the PR goes; a failed update waits for the cooldown and is not retried before it
   - **FR:status.merge** (P1): Host MUST NOT add a merge step of its own; the command merges only when the PR is ready
 - **FR:status.history** (P2): Host MUST add a History note (`FR:$note`) for each run, and a notice (`FR:$notice`) for each failure
 
@@ -291,12 +292,14 @@ Project Maintainer needs to see what uses the CPU, the memory, the sessions, and
 
 Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
 
-- **FR:settings.card** (P1): Page MUST show one card titled "Sweep": the basic block first (the AI connection line and the Auto-run row, and nothing else), then a place for the setting of where runs go when the host offers it, then a `Details` disclosure, then folded blocks: the limits (max sessions, max servers, CPU limit, memory limit, near mark, max retries, and pause after failures), Catalyst repo health, and Non-Catalyst repos
-  - **FR:settings.card.status** (P1): Page MUST show Auto-run as a switch labeled `Auto-run` with an info icon whose balloon says `Sweeps your PRs in the background. Actions you click always run now.`, with `Pause` while it runs or waits for capacity and a primary `Resume` while it is paused
+- **FR:settings.card** (P1): Page MUST show one card titled "Sweep": the basic block first (the AI connection line and the Auto-sweep row, and nothing else), then a place for the setting of where runs go when the host offers it, then a `Details` disclosure, then folded blocks: the limits (max sessions, max servers, CPU limit, memory limit, near mark, max retries, and pause after failures), Catalyst repo health, and Non-Catalyst repos
+  - **FR:settings.card.status** (P1): Page MUST show Auto-sweep as a switch labeled `Auto-sweep` with an info icon whose balloon says `Sweeps your PRs in the background. Actions you click always run now.`, with `Pause` while it runs or waits for capacity and a primary `Resume` while it is paused
   - ~~**FR:settings.card.setup**~~: [deprecated: FR:settings.card.on] `Set up auto-run` MUST open the setup inline under the row: the Sweep Manager folder, then each check of `FR:preflight.page`, then a `Start auto-run` button that turns Auto-run on only once every required check passes
-  - **FR:settings.card.on** (P1): Turning the switch on MUST run the check of `FR:preflight.page` and turn Auto-run on only when every required check passes; when one fails, the switch MUST stay off and one line under it MUST say the first failed check and its fix, with no list of steps
+  - **FR:settings.card.on** (P1): Turning the switch on MUST run the check of `FR:preflight.page` and turn Auto-sweep on only when every required check passes; when one fails, the switch MUST stay off and one line under it MUST say the first failed check and its fix, with no list of steps
   - **FR:settings.card.verify** (P1): The AI connection line MUST say `AI connection: Verified`, `AI connection: Not verified` before any check, or `AI connection: Failing` with the reason, with no button; a pass MUST stay `Verified` until a later failure, with no time limit in its words
   - **FR:settings.card.details** (P2): The `Details` disclosure MUST show the fixed root folder of the worktrees that runs use, read only, and a subtle `Run a test` that runs the host check of the runner, off with the reason when the host cannot test, folded by default
+  - **FR:settings.card.interval** (P2): The `Details` disclosure MUST say how often Auto-sweep looks as one plain line, such as `Looks every 10 min`, with the minutes as a value that edits in place (`FR:settings.card.edit.field`) and saves `queue.agent.autoMin`, a whole number from 1 to 120
+  - **FR:settings.card.pause** (P2): `Pause` MUST say on hover and on keyboard focus: `Pause stops new sweeps from starting. Running ones finish.`
   - **FR:settings.card.live** (P2): Settings MUST NOT show resource use or the reason of a wait for capacity, because only Monitoring and the popover refresh it live
   - **FR:settings.card.merge** (P1): Page MUST NOT show a sweep manager anywhere in Settings: no status, session ID, working folder control, Start, or Stop, and MUST show no title twice
   - **FR:settings.card.fold** (P2): Page MUST fold the limits, the Catalyst repo health, and the Non-Catalyst repos each behind a row with its own chevron and a one-line summary while folded, and MUST show the open limits nested like the repos of a collection: indented, on the same tinted background
@@ -360,10 +363,10 @@ Project Maintainer needs every control to work end to end or to be off with a re
 Project Maintainer needs the board to offer an AI action only when a run can start it, so that no request waits in a void.
 
 - **FR:ai.view** (P1): Host MUST answer `aiActions` in the view, with `ready`, and a `reason` and a `fix` (`setup`, `monitoring`, or `verify`) while not ready
-  - **FR:ai.view.ready** (P1): Host MUST answer ready while every required check passes and a proof of `FR:verify.proof` holds or no test has run yet, whatever the Auto-run state, because the host tests before the first run
-  - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, then `The AI test failed: {error}` with the fix `verify`
+  - **FR:ai.view.ready** (P1): Host MUST answer ready while every required check passes and a proof of `FR:verify.proof` holds or no test has run yet, whatever the Auto-sweep state, because the host tests before the first run
+  - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-sweep limits`, then `The AI test failed: {error}` with the fix `verify`
 - **FR:ai.menu** (P1): Action menu MUST offer Review, Sweep, Assist, Autopilot, and Comment only while `aiActions` is ready, and the page MUST NOT start a comment by key otherwise
-  - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix when the host names one: `Run a test` runs the test of `FR:verify`, and `Open monitoring` opens Monitoring; Menu MUST NOT offer to set up Auto-run, because a click runs an AI action now without it
+  - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix when the host names one: `Run a test` runs the test of `FR:verify`, and `Open monitoring` opens Monitoring; Menu MUST NOT offer to set up Auto-sweep, because a click runs an AI action now without it
   - **FR:ai.menu.other** (P1): Menu MUST keep Done, Refresh, Snooze, Approve, the labels, and Clear in every state
   - **FR:ai.menu.icons** (P2): Menu MUST show an icon on every item
   - **FR:ai.menu.host** (P2): Menu MUST offer every action for a host with no driver, because such a host runs its actions itself

@@ -243,7 +243,7 @@ export const AI_KINDS: readonly ActionKind[] = ['review', 'sweep', 'assist', 'au
 
 /** Whether the menu offers the AI actions, and the fix when it does not. @req FR:reactor/sweep-driver/ai.menu */
 export interface AiGate { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify'; onFix?: (fix: 'monitoring' | 'verify') => void }
-/** The fix the menu offers: Open monitoring, else Run a test. A click runs an AI action now, so no fix sets up Auto-run. @req FR:reactor/sweep-driver/ai.menu.off */
+/** The fix the menu offers: Open monitoring, else Run a test. A click runs an AI action now, so no fix sets up Auto-sweep. @req FR:reactor/sweep-driver/ai.menu.off */
 export const menuFix = (fix: AiGate['fix']): 'monitoring' | 'verify' | undefined => (fix === 'monitoring' ? 'monitoring' : fix ? 'verify' : undefined);
 export const AiGateContext = createContext<AiGate>({ ready: true });
 

@@ -178,7 +178,7 @@
 .rx-mst[data-status=running] i { background: var(--gen-color-status-success-fg); }
 /* Idle is a normal state, so its dot is neutral; amber is for held or stopped. */
 .rx-mst[data-status=idle] i { background: var(--gen-color-text-secondary); }
-/* Auto-run: neutral while not set up, green while it runs, amber while paused. @req FR:reactor/sweep-driver/settings.card.status */
+/* Auto-sweep: neutral while not set up, green while it runs, amber while paused. @req FR:reactor/sweep-driver/settings.card.status */
 .rx-mst[data-status=paused] i, .rx-mst[data-status=held] i { background: var(--gen-color-status-warning-fg); }
 .rx-auto .rx-mst { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-setb { padding: var(--gen-space-xs) var(--gen-space-m) 0 var(--rx-indent); }
@@ -289,7 +289,7 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-infom:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; border-radius: 2px; }
 
 /* The Sweep card. @req FR:reactor/sweep-driver/settings.card */
-/* The basic block: the AI connection line, then the Auto-run switch with Pause or Resume. @req FR:reactor/sweep-driver/settings.card.verify @req FR:reactor/sweep-driver/settings.card.status */
+/* The basic block: the AI connection line, then the Auto-sweep switch with Pause or Resume. @req FR:reactor/sweep-driver/settings.card.verify @req FR:reactor/sweep-driver/settings.card.status */
 .rx-basic > .rx-srow.rx-vline { gap: var(--gen-space-s); }
 .rx-vic { display: inline-flex; flex: none; color: var(--gen-color-status-warning-fg); }
 .rx-vline[data-health=ok] .rx-vic { color: var(--gen-color-status-success-fg); }
