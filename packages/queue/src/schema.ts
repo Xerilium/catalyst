@@ -92,9 +92,9 @@ export interface DispatchRequest { id: string; key: string; kind: DispatchKind; 
  * @req FR:reactor/actions/set.result
  */
 export interface ActResult { key: string; kind: ActionKind; message: string; label?: string; added?: boolean; request?: DispatchRequest; until?: string }
-/** @req FR:reactor/actions/$pr-action */
+/** @req FR:reactor/queue/$pr-action */
 export interface PrAction { key: string; kind: ActionKind; at: string; until?: string; error?: string }
-/** @req FR:reactor/actions/$pr-comment */
+/** @req FR:reactor/queue/$pr-comment */
 export interface PrSavedComment { key: string; text: string; at: string }
 /** The saved actions and comments of every PR. */
 export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[] }

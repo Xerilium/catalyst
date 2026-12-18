@@ -85,6 +85,7 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:read.cond.account** (P2): Reader MUST keep each stored answer for the sign-in that read it, so another account never gets the first account's answer
   - **FR:read.cond.count** (P2): Reader MUST count the requests of a read and those GitHub answered `304`, and give both counts to the host for its log
 - **FR:read.autopilot** (P2): Reader MUST find which repos of a read have the Autopilot label defined, with one batched GraphQL request for all the repos that have no fresh answer
+  > - @req FR:reactor/queue/groups.autopilot.repo
   - **FR:read.autopilot.cache** (P2): Reader MUST keep the answer of each repo in memory for 10 minutes, and MUST NOT ask again for a repo with a fresh answer
   - **FR:read.autopilot.unknown** (P2): Reader MUST count a repo as having the label when the request fails or gives no answer for that repo, and MUST NOT keep that answer
   - **FR:read.autopilot.set** (P2): Reader MUST let the host mark a repo as having the label, so a repo where the owner just added it reads as available at once

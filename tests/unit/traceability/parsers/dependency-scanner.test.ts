@@ -231,6 +231,21 @@ describe('DependencyScanner', () => {
     });
 
     // @req FR:req-traceability/deps.scan.inline
+    it('should extract inline @req references on the FR line itself', async () => {
+      const specPath = await writeSpec('order-feature', [
+        '- **FR:pay.input** (P1): Payment (@req FR:payments/$payment-method) — one per order',
+      ].join('\n'));
+
+      const deps = await scanner.scanFile(specPath);
+      expect(deps).toHaveLength(1);
+      expect(deps[0]).toMatchObject({
+        sourceFR: 'FR:pay.input',
+        targetFeature: 'payments',
+        targetFR: '$payment-method',
+      });
+    });
+
+    // @req FR:req-traceability/deps.scan.inline
     it('should not generate cross-feature edge for short-form inline reference', async () => {
       const specPath = await writeSpec('order-feature', [
         '- **FR:checkout** (P2): Checkout flow',

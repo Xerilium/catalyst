@@ -115,7 +115,7 @@ Project Maintainer needs the host to reach GitHub on their sign-in so that nothi
 - **FR:private.loopback** (P1): Host MUST listen on the loopback address only
 - **FR:private.origin** (P1): Host MUST reject a request whose `Host` or `Origin` header is not the host's own address
 - **FR:private.write** (P1): Host MUST NOT write to GitHub, except as the owner's explicit click asks, with the owner's own token inside the host process
-  - **FR:private.write.allow** (P1): Host MAY submit an approving review, add or remove one of the owner's action labels, and create the Autopilot label in a repo (`FR:reactor/app/host.autopilot.enable`); its own writer MUST NOT merge, close, mark ready, or comment
+  - **FR:private.write.allow** (P1): Host MAY submit an approving review, add or remove one of the owner's action labels, and create the Autopilot label in a repo; its own writer MUST NOT merge, close, mark ready, or comment
   - **FR:private.write.audit** (P2): Host MUST record each write in a local log with the time, the PR, and the step, and never the token
   - Every other write runs through the Catalyst CLI in the PR's own repo, and the only merge is `npx catalyst pr {number}` on an Autopilot PR whose gates are green
 - **FR:private.session** (P1): Host MUST answer an `/api/` request only when it carries the secret of this launch, so another local process cannot call the host

@@ -72,3 +72,11 @@
 - **Rejected**: Keeping the not-shown count in the footer (explanation, no way in). Writing the live test label from the app (an outward write).
 - **Evidence**: Owner feedback, 2026-12-16.
 - **Stalled measure**: Own non-draft, non-paused PR, no active agent session, no report on its head, quiet over 1 hour, with a failing check, a merge conflict, or a thread that waits for a reply. A host that misses an agent session shows a false stall.
+
+## The queue owns the saved action and comment shapes
+
+- **Decision**: `FR:$pr-action` and `FR:$pr-comment` live in the queue spec. Actions, the board page, and the sweep driver cite them there. Each Reactor spec cites only features below it: queue, then GitHub connection, queue feed, actions, board page, app, sweep driver.
+- **Date**: 2026-12-17
+- **Why**: The queue reads these marks to place rows, and `PrAction` already lives in `packages/queue/src/schema.ts`. With the shapes in actions, queue and actions cited each other, which made a cycle.
+- **Rejected**: Listing each cited feature as a dependency (cycles: queue and actions, queue and GitHub connection, board page and app, actions and sweep driver). A shared Reactor contracts feature (one more spec for two shapes).
+- **Evidence**: `tests/unit/traceability/conventions/dependency-enforcement.test.ts`.

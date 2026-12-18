@@ -529,7 +529,6 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
     - Page MUST save a repo that the owner switches off in `queue.exclude-repos`
     > - @req FR:reactor/queue/mine.excluded
   - ~~**FR:settings.repos.autopilot**~~: [deprecated: FR:settings.health.autopilot] Page MUST show a quiet info icon with `Autopilot isn't available in this repo.` on a repo row whose repo does not have the Autopilot label
-    > - @req FR:reactor/app/host.autopilot
   - ~~**FR:settings.repos.focus**~~: [deprecated] Page MUST offer a `Review every PR` toggle that saves the repo in `queue.focus`, with a tooltip that says Autopilot is off there and the owner reviews each PR, and tag a repo that has it
   - ~~**FR:settings.repos.ignore**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST offer an Ignore toggle that saves the repo in `queue.ignore`
   - ~~**FR:settings.repos.ignore.prs**~~: [deprecated: FR:reactor/queue/policy.ignore.legacy] Page MUST list each PR in `queue.ignore` (an `owner/repo#n` key) in its own Ignored PRs list, not as a repo row
@@ -576,11 +575,9 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
 - **FR:settings.health** (P2): Page MUST show a `Catalyst repo health` block in the Sweep card, folded by default behind a row with its own chevron and a one-line summary of what needs the owner (repos to upgrade, repos without Catalyst, repos without Autopilot), or that all is well
   - **FR:settings.health.size** (P2): The block MUST keep the same height while it reads as when it shows its rows, with placeholder rows in place of the rows it waits for
   - **FR:settings.health.autopilot** (P2): The block MUST list each repo that does not have the Autopilot label under `Autopilot not available`, with an `Enable Autopilot…` button and an info icon whose words are `Adds the Autopilot label so Reactor can hand PRs to Autopilot.`; Collections MUST show no Autopilot state or action
-    > - @req FR:reactor/app/host.autopilot.enable
   - **FR:settings.health.install** (P2): The block MUST list each repo in a collection that does not use Catalyst under `Not using Catalyst`, with an `Install…` button that asks the owner to confirm, shows progress, and then links to the pull request that the host opened
     - **FR:settings.health.install.labels** (P2): The confirm dialog MUST offer `Apply recommended labels`, on by default, with a hint that labels change on GitHub when the install runs; after the run, Page MUST list each label that failed with its reason under the pull request link
     - **FR:settings.health.install.pm** (P2): The install confirm dialog MUST offer the package manager (npm, pnpm, Yarn, or Bun), default to the one the host found for the repo, else for its owner, else npm, say where the default came from, and pass the pick to the host
-      > - @req FR:reactor/app/host.install.pm
 - **FR:settings.catalyst** (P2): Page MUST show, in the Catalyst repo health block, one row for each Catalyst repo, named by its friendly name, with the version it has installed and whether it is up to date, in two groups: `Needs upgrade`, open by default, and `Up to date`, folded by default; each group is a row with its own chevron and its count, and an empty group MUST NOT show
   - **FR:settings.catalyst.group** (P2): Rows MUST sort by collection, in the order of the Collections list, then by friendly name, under a header with the collection icon and name
   - **FR:settings.catalyst.upgrade** (P2): Each out-of-date row MUST hold an `Upgrade via PR` button that asks the owner to confirm, shows progress, and then links to the pull request that the host opened; a repo at or above the latest version (by base version for `-dev`) MUST NOT offer it
@@ -593,7 +590,6 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
 - **FR:settings.pr** (P1): An install or an upgrade by pull request MUST show its progress as one line of text that never wraps, over a full-width bar on its own line
   - **FR:settings.pr.error** (P1): A failure MUST say in short words what failed, the cause, and what to do, with the raw tool output only behind a `Show details` toggle
   - **FR:settings.pr.branch** (P1): When the branch is already on GitHub, Page MUST NOT stop at a dead end: with an open pull request it MUST link to it as `Already open` and use it as the result; with no pull request it MUST offer `Open PR from branch` and `Start over on a new branch`
-  > - @req FR:reactor/app/host.install.branch
   - **FR:settings.catalyst.dev** (P2): Page MUST read `X.Y.Z-dev` as in progress toward `X.Y.Z` and compare only the base version, so a `-dev` repo at or above the current version is up to date
   - **FR:settings.catalyst.align** (P3): The summary row and the repo rows MUST use the same padding and left edge as the rows of the other cards, and a repo name MUST show with spaces around each `/`
   - **FR:settings.catalyst.quiet** (P3): The card MUST say in one quiet line when every repo is up to date, and MUST NOT show an alert for an unknown version
@@ -722,7 +718,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - `open` (function) — Takes a url and `how` (`pane` or `external`), and shows it there (@req FR:read.@host)
   - `pane` (object, optional) — The attached pane: `state` (address, title, history flags, loading, notice), `subscribe`, `back`, `forward`, `reload`, `stop`, `close`, `bounds` (sets the pane area), and `hide`
   - `banners` (function, optional) — Returns the banners (@req FR:reactor/queue-feed/$banner)
-  - `actions` (function, optional) — Returns the saved actions and comments (@req FR:reactor/actions/$pr-action)
+  - `actions` (function, optional) — Returns the saved actions (@req FR:reactor/queue/$pr-action) and comments (@req FR:reactor/queue/$pr-comment)
   - `setAction` (function, optional) — Saves or clears the action of one PR
   - `setComment` (function, optional) — Saves or clears the comment of one PR
   - `state` (function, optional) — Reads and saves the page state of `FR:keep.save`

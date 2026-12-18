@@ -4,7 +4,9 @@ title: Reactor Actions
 description: Acts on a PR the moment the owner picks an action, through GitHub or a recorded request for an agent.
 dependencies:
   - cli-pr-actions
+  - reactor/queue
   - reactor/queue-feed
+  - repo-labels
 ---
 
 <!-- markdownlint-disable single-title -->
@@ -26,7 +28,7 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
   - **FR:set.@http.list** (P1): `GET /api/actions` answers the saved snoozes, the queued requests, and the comments
   - **FR:set.@http.put** (P1): `PUT /api/actions/{owner}/{repo}/{number}` with one action; answers the result of `FR:set.result`
   - **FR:set.@http.clear** (P1): `DELETE /api/actions/{owner}/{repo}/{number}` clears a snooze or a queued request
-- **FR:set.input** (P1): Action (@req FR:$pr-action) — one saved action per PR
+- **FR:set.input** (P1): Action (@req FR:reactor/queue/$pr-action) — one saved action per PR
 - **FR:set.kinds** (P1): Host MUST accept these actions, in this order:
   - `done`, `refresh`: read this one PR again now (`FR:refresh`)
   - `review`: ask an agent to review the PR (`FR:dispatch`)
@@ -45,6 +47,7 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
   - **FR:set.result.error** (P1): Host MUST answer a failed action with a status and a plain message, and MUST leave the PR as it was
 - **FR:set.one** (P1): Host MUST keep at most one saved action per PR
   - Only `snooze` and a queued request are saved; every other action is done when the host answers
+  > - @req FR:reactor/queue/groups.pending
 - **FR:set.store** (P1): Host MUST save every saved action to a file in `.xe/reactor` of the user's home folder
   - **FR:set.store.atomic** (P2): Host MUST write the file atomically
   - **FR:set.store.shape** (P2): Host MUST ignore a saved action that is not an action
@@ -89,7 +92,7 @@ Project Maintainer needs to park a PR until Monday so that it leaves the work gr
 
 Project Maintainer needs to hand a step to an agent with one click so that each kind of repo runs the right command.
 
-- **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in `.xe/reactor` of the user's home folder; the host runs each request at once, within the capacity budget (@req FR:reactor/sweep-driver/run.now)
+- **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in `.xe/reactor` of the user's home folder
   - **FR:dispatch.record.once** (P2): Host MUST keep one open request per PR and kind, so a second click does not queue it twice
   - **FR:dispatch.record.atomic** (P2): Host MUST write the file atomically
 - **FR:dispatch.command** (P1): Host MUST name the command of a `review` or `sweep` request by the repo's class
@@ -108,25 +111,16 @@ Project Maintainer needs to hand a step to an agent with one click so that each 
 Project Maintainer needs to leave a note on a PR so that AI acts on it as an instruction.
 
 - **FR:comment.@http** (P1): Interface: `PUT` and `DELETE` on `/api/comments/{owner}/{repo}/{number}`
-- **FR:comment.input** (P1): Comment (@req FR:$pr-comment) — one per PR
+- **FR:comment.input** (P1): Comment (@req FR:reactor/queue/$pr-comment) — one per PR
 - **FR:comment.coexist** (P2): Host MUST keep a comment and a saved action on one PR together
 - **FR:comment.pending** (P1): Host MUST report a PR with a comment as having an action pending
+  > - @req FR:reactor/queue/groups.pending
 - **FR:comment.edit** (P2): Host MUST replace the comment on a second `PUT` and remove it on `DELETE`
 - **FR:comment.instruction** (P1): AI MUST treat the comment text as an instruction and clear it when done
   > - @req FR:cli-pr-actions/run.gate
 
 ## Data Model
 
-- **FR:$pr-action** (P1): **`PrAction`** — What the owner saved on one PR.
-  - `key` (string) — `owner/repo#n`
-  - `kind` (string) — `snooze`, or the kind of a queued request
-  - `at` (string) — Set time, ISO 8601
-  - `until` (string, optional) — Snooze end, ISO 8601
-  - `error` (string, optional) — Why the last step failed
-- **FR:$pr-comment** (P1): **`PrComment`** — The owner's note on one PR.
-  - `key` (string) — `owner/repo#n`
-  - `text` (string) — The instruction
-  - `at` (string) — Save time, ISO 8601
 - **FR:$dispatch-request** (P1): **`DispatchRequest`** — One step an agent is to do.
   - `id` (string) — Unique
   - `key` (string) — `owner/repo#n`

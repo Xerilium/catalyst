@@ -13,7 +13,7 @@ export interface RepoChip { repo: string; emoji: string; count: number }
 export interface Container { name: string; chips: RepoChip[] }
 export interface MilestoneChip { key: string; name: string; /** Each repo that has the milestone, with its emoji. */ repos: { repo: string; emoji: string }[]; dueOn?: string; count: number }
 
-/** `owner/repo#n`, the key of a saved action. @req FR:reactor/actions/$pr-action */
+/** `owner/repo#n`, the key of a saved action. @req FR:reactor/queue/$pr-action */
 export const rowKey = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.number}`;
 
 /** The milestone key of a row: its name, shared by every repo, or `none`. */

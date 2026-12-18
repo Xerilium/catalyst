@@ -4,8 +4,8 @@ title: Reactor Sweep Driver
 description: Runs the pending AI actions on its own within a capacity budget, with a registry, a gauge, and a monitoring view.
 dependencies:
   - reactor/actions
-  - reactor/app
   - reactor/board-page
+  - reactor/queue
   - reactor/queue-feed
 ---
 
@@ -63,7 +63,8 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:run.@function** (P1): Interface: `SweepExecutor` with `name`, `canRun(work)`, and `run(work, ctx)`, where `ctx` has an abort signal and a spawn report
   - **FR:run.@function.swap** (P1): Host MUST run work only through the executor interface, so another executor replaces the UI executor and nothing else changes
 - **FR:run.now** (P1): Host MUST run each request the owner asks for as soon as the governor admits it, whether Auto-sweep is on, off, or paused
-- **FR:run.input** (P1): Pending work (@req FR:reactor/actions/$dispatch-request) — each queued request, and each saved comment (@req FR:reactor/actions/$pr-comment)
+  > - @req FR:reactor/actions/dispatch.record
+- **FR:run.input** (P1): Pending work (@req FR:reactor/actions/$dispatch-request) — each queued request, and each saved comment (@req FR:reactor/queue/$pr-comment)
 - ~~**FR:run.order**~~: [deprecated: FR:run.order.oldest] Host MUST take work in this order: sweep, review, assist, comment; oldest first in each
 - **FR:run.order.oldest** (P2): Host MUST take the queued work oldest first, of any kind, so the local queue never goes stale; a status update (`FR:status.run`) goes first, because it starts no agent
 - **FR:run.claim** (P1): Host MUST claim a request before it starts a run

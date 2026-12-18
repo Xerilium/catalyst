@@ -74,7 +74,7 @@ export interface QueueHost {
   open(url: string, options?: OpenOptions): void;
   /** The pane beside the board, when the shell has one. */
   pane?: PaneHost;
-  /** The saved actions and comments. @req FR:reactor/actions/$pr-action */
+  /** The saved actions and comments. @req FR:reactor/queue/$pr-action */
   actions?(): Promise<SavedActions>;
   /**
    * Does the action on one PR (`owner/repo#n`) now, and answers what happened; or clears its snooze or queued request with null.

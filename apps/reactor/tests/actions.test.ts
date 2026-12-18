@@ -49,7 +49,7 @@ describe('nextMonday', () => {
 describe('actions store', () => {
   /**
    * @req FR:reactor/actions/set.input
-   * @req FR:reactor/actions/$pr-action
+   * @req FR:reactor/queue/$pr-action
    * @req FR:reactor/actions/set.one
    * @req FR:reactor/actions/set.store
    * @req FR:reactor/actions/set.store.atomic
@@ -65,7 +65,7 @@ describe('actions store', () => {
     expect(a.get().actions).toEqual([]);
   });
   // @req FR:reactor/actions/set.store.shape
-  // @req FR:reactor/actions/$pr-comment
+  // @req FR:reactor/queue/$pr-comment
   it('ignores a saved action that is not an action', () => {
     const { a, file } = make();
     writeFileSync(file, JSON.stringify({ actions: [{ key: 'o/r#1', kind: 'nuke', at: 'x' }, { key: 'o/r#2', kind: 'done', at: 'x' }, 5], comments: 'x' }));

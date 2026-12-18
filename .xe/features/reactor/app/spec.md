@@ -5,6 +5,7 @@ description: Desktop app that hosts the Reactor pages in one locked-down window 
 dependencies:
   - reactor/board-page
   - reactor/queue-feed
+  - repo-labels
 ---
 
 <!-- markdownlint-disable single-title -->
@@ -64,11 +65,12 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - ~~**FR:host.focus**~~: [deprecated: FR:host.autopilot] Host MUST give the page the `queue.focus` repos, where Autopilot is left out
   - ~~**FR:host.focus.@http**~~: [deprecated: FR:host.autopilot.@http] Interface: `GET /api/focus` returns the repos as a JSON list
 - **FR:host.autopilot** (P2): Host MUST answer which of the named repos do not have the Autopilot label, from the cache of `FR:reactor/github-connection/read.autopilot`
-  > - @req FR:reactor/board-page/settings.repos.autopilot
+  > - @req FR:reactor/board-page/settings.health.autopilot
   - **FR:host.autopilot.@http** (P2): Interface: `GET /api/autopilot?repos=a/b,c/d` returns `{ missing }`, the repos without the label; `POST /api/autopilot` takes `{ repo }` and returns the label it created
 - **FR:host.autopilot.enable** (P2): Host MUST create the Autopilot label in a repo with one scripted GitHub REST call `POST /repos/{repo}/labels`, with no AI, only on a request the owner confirmed in the page
   - The label takes its name from `queue.label.autopilot`, and its color and description from the label catalog
   > - @req FR:repo-labels/catalog.autopilot
+  > - @req FR:reactor/board-page/settings.health.autopilot
   - **FR:host.autopilot.enable.exists** (P3): Host MUST count a label that already exists as a success
   - **FR:host.autopilot.enable.fresh** (P2): After success, Host MUST mark the repo as having the label and rebuild the list, so the board offers Autopilot there at once
 - **FR:host.state** (P1): Host MUST give the page a way to save its page state, through the same `state` call that reads it
@@ -122,11 +124,13 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.install.labels** (P2): Host MUST run `npx catalyst init` without GitHub access, so init changes no label, and, when the owner leaves `labels` on (the default), MUST then run Catalyst's `sync-repo-labels` playbook in the clone with GitHub access; it MUST answer each label that failed with the reason, and a label failure MUST NOT stop the pull request
   - **FR:host.install.inputs** (P2): Host MUST pass the inputs of `catalyst init`: `platform` (any of `claude`, `cursor`, `copilot`, `other`; default `claude`) and `setup` (`auto` or `manual`; default `auto`), and refuse any other value; and `labels` (`true` or `false`; default `true`); and `pm` (`npm`, `pnpm`, `yarn`, or `bun`), which adds the package and runs `catalyst init` with that tool, else the tool of the repo's lock file, else npm
   - **FR:host.install.pm** (P2): Host MUST answer `GET /api/catalyst/pm?repo=owner/repo` with the package manager of the repo's lock file, else the one most used across a sample of the owner's repos, else `npm`, and where it came from (`repo`, `owner`, or `default`); it MUST read only lock file names through the GitHub contents API, keep each answer for 10 minutes, and send no file body or token out
+    > - @req FR:reactor/board-page/settings.health.install.pm
   - **FR:host.install.title** (P1): Host MUST title the commit and the pull request as a plain conventional commit with a capital first word after the colon: `feat(init): Install Catalyst`
   - **FR:host.install.token** (P2): Host MUST retry the package install once with `NODE_AUTH_TOKEN` set from `gh auth token` when it fails without it
   - **FR:host.install.can** (P1): Host MUST answer `GET /api/catalyst/install` with whether `git`, `npx`, and `gh` run, and the reason when one does not, so the page disables Install with that reason
   - **FR:host.install.safe** (P1): Host MUST refuse a repo that already has `.xe/config/catalyst.json`, MUST clean up the temp folder on any failure, and MUST run no process or GitHub call in a test
   - **FR:host.install.branch** (P1): Before it clones, Host MUST look for the branch on GitHub: with an open pull request from it, MUST answer 409 with that pull request and change nothing; with no open pull request, MUST answer 409 with the branch, then on `branch: "reuse"` open the pull request from it, or on `branch: "new"` use the branch name with the next free `-{n}` suffix
+    > - @req FR:reactor/board-page/settings.pr.branch
   - **FR:host.install.error** (P1): Host MUST answer a failure with a short message that says what failed, the cause, and what to do, and the raw tool output apart as `details`; a version the npm registry does not have MUST say that it is not on npm yet
 - **FR:host.upgrade** (P2): Host MUST upgrade Catalyst in a repo over `POST /api/catalyst/upgrade` with no AI: it clones the repo to a temp folder, sets the `@xerilium/catalyst` package to the requested version, runs `npx catalyst init --setup manual`, commits what changed, pushes a branch, opens a pull request, answers its number and link, and removes the temp folder; `GET /api/catalyst/upgrade` answers whether the tools run, as for an install; it takes `pm` as an install does
   > - @req FR:reactor/board-page/settings.catalyst.upgrade

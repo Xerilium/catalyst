@@ -74,8 +74,8 @@ const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'o
 const KEY = /^(?!\.{1,2}\/)[A-Za-z0-9._-]+\/(?!\.{1,2}#)[A-Za-z0-9._-]+#\d+$/;
 
 /** @req FR:reactor/actions/set.store.shape
- * @req FR:reactor/actions/$pr-action
- * @req FR:reactor/actions/$pr-comment
+ * @req FR:reactor/queue/$pr-action
+ * @req FR:reactor/queue/$pr-comment
  */
 export const isAction = (v: unknown): v is PrAction => obj(v) && str(v.key) && KEY.test(v.key) && (ACTION_KINDS as readonly unknown[]).includes(v.kind) && str(v.at) && opt(v.until) && opt(v.error);
 export const isComment = (v: unknown): v is PrSavedComment => obj(v) && str(v.key) && KEY.test(v.key) && str(v.text) && str(v.at);

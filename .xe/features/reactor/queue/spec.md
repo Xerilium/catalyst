@@ -4,7 +4,6 @@ title: Reactor Queue
 description: Library that sorts the owner's open pull requests into attention groups, in one order, one next step each.
 dependencies:
   - cli-pr-report
-  - reactor/actions
 ---
 
 <!-- markdownlint-disable single-title -->
@@ -23,7 +22,7 @@ Project Maintainer needs one ordered list of every PR in scope, grouped by what 
 
 - **FR:list.@cli** (P2): Interface: `catalyst-queue queue [--json] [--md] [--config <file>]`, the library's own bin; `--config` reads policy keys from the file instead of Genesis config
   - **FR:list.@cli.config** (P2): Command MUST exit 2 with usage when `--config` has no file after it
-- **FR:list.input** (P1): Saved actions and comments (@req FR:reactor/actions/$pr-action) — the owner's marks, taken with the facts and applied in the groups
+- **FR:list.input** (P1): Saved actions (@req FR:$pr-action) and comments (@req FR:$pr-comment) — the owner's marks, taken with the facts and applied in the groups
 - **FR:list.group** (P1): Queue MUST give each row exactly one group
   > - @req FR:groups.first
 - **FR:list.action** (P1): Queue MUST give each row exactly one action
@@ -69,8 +68,6 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
     - Leaf ids: `pending`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `autopilot-draft`, `sweep-active`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `waiting-draft`, `fit`
   - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
 - **FR:groups.pending** (P1): Queued for AI: Queue MUST place a PR here only while the owner has a queued request or a comment on it, so the group holds only work the owner queued
-  > - @req FR:reactor/actions/set.one
-  > - @req FR:reactor/actions/comment.pending
   - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
     - Queue MUST also leave out a PR with Live test once a server runs
   - **FR:groups.pending.live** (P1): Queue MUST place a PR with Live test and no running server here, never in Needs live test
@@ -103,7 +100,6 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.autopilot.repo** (P1): Queue MUST treat a repo as one that supports Autopilot when the repo has the Autopilot label (policy `queue.label.autopilot`) defined
   - Queue MUST treat a repo as one that supports Autopilot when the check failed or gave no answer
   - Queue MUST use only the configured label name, with no other name variants
-  > - @req FR:reactor/github-connection/read.autopilot
 - **FR:groups.autopilot** (P1): Needs Autopilot: Queue MUST place the owner's PR in one of four leaves, tried in this order, when all of these hold:
   - It lacks the Autopilot label
   - It is not paused and not in live test
@@ -344,6 +340,16 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
   - `reviewDecision` (string, optional) — GitHub review decision, such as `REVIEW_REQUIRED`
   - `threads`, `comments`, `files`, `pendingReview` (optional) — Fetched only for kept PRs
   - `milestone` (`{ name, dueOn?, closed? }`, optional) — The PR's milestone; `closed` is set when GitHub reports it closed
+- **FR:$pr-action** (P1): **`PrAction`** — What the owner saved on one PR.
+  - `key` (string) — `owner/repo#n`
+  - `kind` (string) — `snooze`, or the kind of a queued request
+  - `at` (string) — Set time, ISO 8601
+  - `until` (string, optional) — Snooze end, ISO 8601
+  - `error` (string, optional) — Why the last step failed
+- **FR:$pr-comment** (P1): **`PrComment`** — The owner's note on one PR.
+  - `key` (string) — `owner/repo#n`
+  - `text` (string) — The instruction
+  - `at` (string) — Save time, ISO 8601
 
 ## Architecture Constraints
 
