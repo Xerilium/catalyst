@@ -84,6 +84,7 @@ const wipAtOf = (n: Node): { wipAt?: string } => {
  * One GraphQL PR node to facts; CI comes later.
  * @req FR:reactor/github-connection/read.output
  * @req FR:reactor/github-connection/read.sources
+ * @req FR:reactor/github-connection/read.review
  */
 export function factsOf(n: Node): QueueFacts {
   const threads: PrThread[] = nodes(n.reviewThreads).map((t) => {
