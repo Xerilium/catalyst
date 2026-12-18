@@ -9,6 +9,7 @@ import { reactorPath } from '../userdir';
 import { mergeStep, buildPrompt, runEnv, type MergeDeps } from './safety';
 import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
 import type { Worktree, Worktrees } from './worktree';
+import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { causeOf, crashed, redact } from './errors';
 import { createDeps } from './deps';
 
@@ -159,6 +160,8 @@ export interface UiExecutorDeps {
   sessionKnown?: (id: string, cwd: string) => boolean;
   /** The folder of the output files of the runs; leave out for runs that end with this process. @req FR:reactor/sweep-driver/run.survive */
   runs?: string;
+  /** The saved friendly names of repos, so a warning names the PR as the owner knows it. @req FR:reactor/sweep-driver/block.notice.names */
+  names?: () => string | undefined;
   /** The model and the effort of a local run, by its action. @req FR:reactor/sweep-driver/settings.card.model */
   agent?: (w: Work) => { model?: string; effort?: string };
   /** The start time of a pid in ms. @req FR:reactor/sweep-driver/run.survive */
@@ -211,7 +214,7 @@ export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}) }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ names, runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}) }: UiExecutorDeps): SweepExecutor {
   /**
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
    * @req FR:reactor/sweep-driver/verify.same
@@ -276,7 +279,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         if (res.resumeFailed && spec.resume && !ctx.signal.aborted) {
           // The file was there at launch, so this is a warning, not a failure. @req FR:reactor/sweep-driver/context.resume.lost
           log('driver.resume-failed', { key: w.key, backend: r.name, message: 'Saved session not found, starting a new one' });
-          warning = `The saved session of ${w.key} was not found, so a new session started.`;
+          warning = `The saved session of ${prLabel(w.key, names?.())} was not found. A new session started.`;
           const { resume: _lost, ...fresh } = spec;
           const h2 = await r.launch(fresh);
           handle = h2;
@@ -321,7 +324,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
    * @req FR:reactor/sweep-driver/cause
    */
   async function status(w: Work, ctx: RunContext): Promise<Outcome> {
-    if (!exec) return { status: 'failed', error: 'This host cannot run commands.', retryable: false };
+    if (!exec) return { status: 'failed', error: 'This version of Reactor cannot run commands.', retryable: false };
     const n = w.key.slice(w.key.indexOf('#') + 1);
     const wt = await worktrees.prepare(w, folderId(w));
     try {

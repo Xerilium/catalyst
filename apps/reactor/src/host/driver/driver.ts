@@ -17,6 +17,7 @@ import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
 import type { Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
+import { errorLine } from './errors';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
@@ -186,18 +187,29 @@ export function maxRetries(values: Record<string, string>): number {
  */
 export function fatalReason(error: string | undefined): string | undefined {
   if (!error) return undefined;
-  if (/not logged in|\/login|not signed in|invalid api key|authentication_error|unauthorized/i.test(error)) return 'Claude Code is not signed in. Sign in, and Reactor tries again.';
-  if (/Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i.test(error)) return 'Claude Code is not installed. Install it, and Reactor tries again.';
+  if (/not logged in|\/login|not signed in|invalid api key|authentication_error|unauthorized/i.test(error)) return 'Claude Code is not signed in. Sign in and Reactor retries.';
+  if (/Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i.test(error)) return 'Claude Code is not installed. Install it and Reactor retries.';
   if (/no backend could start|did not start/i.test(error)) return `Runs cannot start: ${error.replace(/\.$/, '')}.`;
-  if (/ENOSPC|no space left|disk is full/i.test(error)) return 'The disk is full. Free some space, and Reactor tries again.';
-  if (/API rate limit exceeded|secondary rate limit|GitHub quota/i.test(error)) return 'The GitHub quota is used up. Reactor tries again when it resets.';
-  if (/ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|network is unreachable|could not resolve host|could not be reached/i.test(error)) return 'There is no network. Reactor tries again when it is back.';
-  if (/overloaded|usage limit|rate_limit_error|\b529\b|no capacity/i.test(error)) return 'The AI service has no capacity now. Reactor tries again soon.';
+  if (/ENOSPC|no space left|disk is full/i.test(error)) return 'The disk is full. Free some space and Reactor retries.';
+  if (/API rate limit exceeded|secondary rate limit|GitHub quota/i.test(error)) return 'GitHub rate limit reached. Reactor retries when it resets.';
+  if (/ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|network is unreachable|could not resolve host|could not be reached|could not reach/i.test(error)) return 'Reactor cannot reach the network. It retries when the network is back.';
+  // A usage limit is the owner's own quota, and the output may say when it resets; no capacity is Claude's load. @req FR:reactor/sweep-driver/breaker.fatal
+  if (/usage limit/i.test(error)) { const at = /resets?\s+(?:at\s+|in\s+)?([^.\n]{1,40})/i.exec(error)?.[1]?.trim(); return at ? `Your Claude usage limit is reached. It resets ${at}. Reactor retries every ${RECHECK_MS / 60_000} min.` : `Your Claude usage limit is reached. Reactor retries every ${RECHECK_MS / 60_000} min.`; }
+  if (/overloaded|rate_limit_error|\b529\b|no capacity/i.test(error)) return `Claude cannot take more runs now. Reactor retries in ${RECHECK_MS / 60_000} min.`;
   return undefined;
 }
 
 /** The most offers to run locally that stay. @req FR:reactor/sweep-driver/memory.caps */
 const MAX_OFFERS = 50;
+
+/**
+ * The sentence of a cloud setup prompt, from the steps left and the PRs waiting.
+ * @req FR:reactor/sweep-driver/block.notice.names
+ */
+export function promptText(name: string, missing: readonly string[], waiting?: number): string {
+  const head = `${name} needs cloud setup. Steps left: ${missing.join(', ')}.`;
+  return waiting === undefined ? head : `${head} ${plural(waiting, '1 PR is waiting', '{n} PRs are waiting')}.`;
+}
 
 /** The wait before one run tries again while a systemic cause holds. @req FR:reactor/sweep-driver/breaker.recheck */
 export const RECHECK_MS = 5 * 60_000;
@@ -457,7 +469,7 @@ export function createDriver(d: DriverDeps): Driver {
   // A failed required check holds runs, so none starts only to fail. @req FR:reactor/sweep-driver/switch.state.check
   const failing = () => failedChecks(d.check?.());
   // A failed AI check holds runs until a later check passes. @req FR:reactor/sweep-driver/verify.auto
-  const unproved = (): string | undefined => { const p = d.verifier?.proof(); return p && !p.ok ? p.reason ?? 'The AI check failed.' : undefined; };
+  const unproved = (): string | undefined => { const p = d.verifier?.proof(); return p && !p.ok ? p.reason ?? 'The AI test failed.' : undefined; };
   // A cause holds runs until its next try. @req FR:reactor/sweep-driver/breaker.recheck
   const holding = () => !!sys && clock.now() < sys.until;
   const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || unproved() || holding() || d.governor.held() ? 'waiting' : 'running');
@@ -510,7 +522,7 @@ export function createDriver(d: DriverDeps): Driver {
   const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean } = {}) => {
     // A place that needs setup holds the work: no try, no breaker, back to pending; the next look raises the prompt. @req FR:reactor/sweep-driver/cloud.hold.start @req FR:reactor/sweep-driver/cloud.hold.breaker
     if (more.setup && status === 'failed') {
-      d.registry.finish(e.runId, 'cancelled', { error: clip(`${repoLabel(more.setup.repo, d.values()['queue.names'])} needs cloud setup: ${more.setup.missing.join(', ')}.`)! });
+      d.registry.finish(e.runId, 'cancelled', { error: clip(promptText(repoLabel(more.setup.repo, d.values()['queue.names']), more.setup.missing))! });
       if (e.why !== 'shutdown' && !isAuto(w.id) && !w.id.startsWith('comment:') && !w.id.startsWith('status:')) d.dispatcher.release(w.id);
       log('driver.setup', { key: w.key, request: w.id, run: e.runId, missing: more.setup.missing });
       return;
@@ -561,7 +573,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A run that ended done handled the PR: it comes back only once the PR changes. @req FR:reactor/sweep-driver/auto.handled.any
     if (status === 'done' && w.kind !== 'update-status' && e.why !== 'shutdown') d.auto?.handled?.(w.key);
     // A cloud run the owner may run on this Mac asks in a notice in its place. @req FR:reactor/sweep-driver/cloud.local.breaker
-    if (gaveUp && !more.offerLocal && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'warning', text: `Parked ${prLabel(w.key, d.values()['queue.names'])} after every retry.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
+    if (gaveUp && !more.offerLocal && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'error', text: `Stopped retrying ${prLabel(w.key, d.values()['queue.names'])}. Auto-sweep tries again later.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
     if (gaveUp && more.offerLocal && e.why !== 'shutdown') offer(w, e.runId, error);
     if (status === 'done') for (const [id, o] of offers) if (o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
     if (failed && !gaveUp) log('driver.retry', { key: w.key, request: w.id, run: e.runId, attempt: n, ...(clip(error) ? { error: clip(error) } : {}) });
@@ -575,7 +587,7 @@ export function createDriver(d: DriverDeps): Driver {
     offers.set(runId, w);
     // The oldest offers go, with their notices. @req FR:reactor/sweep-driver/memory.caps
     for (const id of offers.keys()) { if (offers.size <= MAX_OFFERS) break; offers.delete(id); runNotices.delete(`local:${id}`); }
-    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped: ${clip(error) ?? 'No result.'}`, fix: 'Run it locally, or open the session to help it.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
+    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'}`, fix: 'Run it locally, or open the session to take over.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
 
@@ -606,8 +618,10 @@ export function createDriver(d: DriverDeps): Driver {
     // Only the newest 50 stay, so the details never grow without end.
     for (const k of details.keys()) { if (details.size <= 50) break; details.delete(k); }
     const n = w.key.slice(w.key.indexOf('#') + 1);
+    // With no error text, the first error line of the output says why. @req FR:reactor/sweep-driver/status.history.plain
+    error ||= errorLine(output);
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
-    const text = `Could not update ${prLabel(w.key, d.values()['queue.names'])}.`;
+    const text = `Status update failed for ${prLabel(w.key, d.values()['queue.names'])}.`;
     runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, fix: error ? clip(error)! : `Run catalyst pr ${n} in the repo to see why.`, action: { label: 'Details', open: 'details' } });
     addNote({ key: w.key, kind: 'status', level: 'warning', text, ...(error ? { items: [clip(error)!] } : {}) });
   };
@@ -761,7 +775,7 @@ export function createDriver(d: DriverDeps): Driver {
       const collection = d.collectionOf?.(need.repo) ?? '';
       // The owner reads the friendly name of the repo. @req FR:reactor/sweep-driver/block.notice.names
       const names = d.values()['queue.names'];
-      const text = `${repoLabel(need.repo, names)} needs cloud setup: ${need.missing.join(', ')}. ${plural(keys.length, '1 PR is waiting', '{n} PRs are waiting')}.`;
+      const text = promptText(repoLabel(need.repo, names), need.missing, keys.length);
       next.set(id, { id, at: cur?.at ?? new Date(clock.now()).toISOString(), kind: 'cloud-setup', repo: need.repo, collection, keys, text, missing: need.missing, choices: promptChoices(need.repo, collection, names), ...(cur?.started ? { started: true } : {}) });
     }
     const before = JSON.stringify([...prompts.values()].map((p) => [p.id, p.text, p.started]));
@@ -893,17 +907,17 @@ export function createDriver(d: DriverDeps): Driver {
       const checks = failing();
       const ai = unproved();
       const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length || ai ? 'check' : holding() ? 'cause' : 'load';
-      const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Can't run: ${checks.map((c) => c.reason).join(' ')}` : ai ?? (holding() ? sys!.reason : d.governor.reason(used)));
+      const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Cannot run: ${checks.map((c) => c.reason).join(' ')}` : ai ?? (holding() ? sys!.reason : d.governor.reason(used)));
       const parked = d.auto?.parked?.() ?? [];
       // @req FR:reactor/sweep-driver/verify.notice
       const stamp = new Date(clock.now()).toISOString();
       // Each cause that blocks runs is a notice with its fix, never a silent pause or hold. @req FR:reactor/sweep-driver/block.notice @req FR:reactor/sweep-driver/block.notice.action @req FR:reactor/sweep-driver/breaker.notice
       const tripped = sys?.reason;
-      const checkText = checks.length ? `AI actions can't run: ${checks.map((c) => c.reason).join(' ')}` : undefined;
+      const checkText = checks.length ? `AI actions cannot run: ${checks.map((c) => c.reason).join(' ')}` : undefined;
       const blockNotices: Notice[] = [
-        ...(sys ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: `Auto-sweep is waiting: ${sys.reason}`, ...(sys.error ? { fix: sys.error } : {}) }] : []),
-        ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: checkText, action: { label: 'Set up Auto-sweep', open: 'auto-setup' as const } }] : []),
-        ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'warning', text: p.text, action: { label: 'Set up cloud', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
+        ...(sys ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: `Runs are on hold: ${sys.reason}`, ...(sys.error ? { fix: sys.error } : {}) }] : []),
+        ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: checkText, action: { label: 'Open setup', open: 'auto-setup' as const } }] : []),
+        ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'error', text: p.text, action: { label: 'Set up', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
       ];
       const aiNotice = d.verifier?.notice?.();
       const notices = [aiNotice, ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()].filter((n): n is Notice => !!n);

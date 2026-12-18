@@ -94,7 +94,7 @@ function causeText(m: Meter, usage: ProcUsage | undefined): string {
   }
   const head = `${NAME[m.kind]} ${Math.round(m.used)}%`;
   if (!usage) return `${head}.`;
-  if (!usage.ok) return `${head}. Can't read the process list.`;
+  if (!usage.ok) return `${head}. Cannot read the process list.`;
   if (m.kind === 'cpu' && usage.memOnly) return `${head}. Windows shows memory only per process.`;
   const top = topWords(m.kind, usage);
   return top ? `${head}: ${top}.` : `${head}.`;

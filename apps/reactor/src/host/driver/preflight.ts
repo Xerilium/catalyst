@@ -8,6 +8,12 @@ export type CheckId = 'claude' | 'auth' | 'limits' | 'cloud';
 export interface Check { id: CheckId; ok: boolean; /** An optional check never blocks the switch. */ optional?: boolean; /** Plain words; empty when the check passed. */ reason: string }
 export interface Preflight { ok: boolean; checks: Check[]; /** The version line of Claude Code, when found; a change drops the proof of AI actions. @req FR:reactor/sweep-driver/verify.proof.drop */ version?: string; /** The email of the signed-in account; never logged. @req FR:reactor/sweep-driver/view.agent */ email?: string }
 
+/** The name of each limit as the Settings page shows it. @req FR:reactor/sweep-driver/preflight.check */
+export const LIMIT_NAMES: Record<string, string> = {
+  'queue.agent.maxSessions': 'Max sessions', 'queue.agent.maxServers': 'Max servers', 'queue.agent.maxRetries': 'Max retries', 'queue.agent.timeoutMin': 'Run time limit',
+  'queue.agent.cloudMax': 'Max cloud runs', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit',
+};
+
 /** The saved limits that are present but not valid, by key. @req FR:reactor/sweep-driver/preflight.check */
 export function invalidLimits(values: Record<string, string>): string[] {
   const bad: string[] = [];
@@ -46,7 +52,7 @@ export function createPreflight({ proc, values, env = process.env }: {
     const ver = await proc('claude', ['--version'], env).catch(() => undefined);
     const found = ver?.code === 0;
     const version = found ? ver!.out.trim().split('\n')[0]?.trim().slice(0, 80) : undefined;
-    checks.push({ id: 'claude', ok: found, reason: found ? '' : 'The `claude` command was not found.' });
+    checks.push({ id: 'claude', ok: found, reason: found ? '' : 'Claude Code is not installed.' });
     let signed = false;
     let auth = '';
     let email: string | undefined;
@@ -59,9 +65,9 @@ export function createPreflight({ proc, values, env = process.env }: {
         if (signed && typeof j.email === 'string' && j.email.includes('@')) email = j.email;
       } catch { signed = false; }
     }
-    checks.push({ id: 'auth', ok: signed, reason: signed ? '' : found ? 'Claude Code is not signed in.' : 'Claude Code must be installed first.' });
+    checks.push({ id: 'auth', ok: signed, reason: signed ? '' : found ? 'Claude Code is not signed in.' : 'Install Claude Code first.' });
     const bad = invalidLimits(values());
-    checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `Not valid: ${bad.join(', ')}.` : '' });
+    checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `These limits are not valid: ${bad.map((k) => LIMIT_NAMES[k] ?? k).join(', ')}.` : '' });
     // @req FR:reactor/sweep-driver/cloud.ready
     // It holds no run on this Mac: while it fails, every run goes to this Mac. @req FR:reactor/sweep-driver/cloud.choose.ready
     if (anyCloud(values())) checks.push({ ...(await cloudCheck((c, a) => proc(c, a, env), found ? ver!.out : undefined, auth)), optional: true });

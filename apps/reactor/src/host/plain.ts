@@ -15,8 +15,8 @@ export function plainError(e: unknown, configFile?: string): Error {
   const message = code && NETWORK.has(code) ? 'Could not reach GitHub. Check your network connection and try again.'
     : err.message.startsWith('gh failed') ? 'No GitHub sign-in found. Run `gh auth login`, or set GITHUB_TOKEN.'
     : status === '401' ? 'GitHub rejected your sign-in. Run `gh auth login` and try again.'
-    : status?.startsWith('5') ? `GitHub is having trouble (${status}). Try again in a minute.`
-    : status ? `GitHub refused a read (${status}). Check that your sign-in can see these repos.`
+    : status?.startsWith('5') ? `GitHub returned an error (${status}). Try again in a minute.`
+    : status ? `GitHub denied the request (${status}). Check that your sign-in can see these repos.`
     : configFile && code === 'ENOENT' ? `Could not find the config file ${configFile}. Check REACTOR_QUEUE_CONFIG.`
     : configFile && err instanceof SyntaxError ? `The config file ${configFile} is not valid JSON. Fix it and try again.`
     : err.message;

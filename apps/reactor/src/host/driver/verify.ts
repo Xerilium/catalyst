@@ -50,7 +50,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 function fixOf(error: string | undefined): string {
   if (/not (logged|signed) in|\/login|unauthorized|authentication|api key/i.test(error ?? '')) return 'Sign in to Claude Code. Reactor checks again before the next run.';
   if (/not installed|not found|ENOENT/i.test(error ?? '')) return 'Install Claude Code. Reactor checks again before the next run.';
-  return 'Fix the cause. Reactor checks again before the next run, at most every 15 minutes.';
+  return 'Reactor tests again before the next run, at most every 15 min.';
 }
 const ms = (s: string | undefined) => (s ? Date.parse(s) : NaN);
 
@@ -104,7 +104,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     t.unref?.();
     let out: Verification;
     try {
-      if (!executor.verify) throw new Error('This host cannot run the AI test.');
+      if (!executor.verify) throw new Error('This version of Reactor cannot run the AI test.');
       const r = await executor.verify(ac.signal);
       const ok = r.status === 'done' && /\bOK\b/.test(r.text ?? '');
       const error = late ? 'The test took too long, so Reactor stopped it.' : r.status === 'done' ? (ok ? undefined : 'The agent did not answer OK.') : r.status === 'cancelled' ? 'The test was stopped.' : r.error ?? 'The run failed.';
@@ -127,7 +127,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     proof() {
       // A proof holds until something drops it, with no time limit. @req FR:reactor/sweep-driver/verify.proof
       if (standing()) return { ok: true };
-      if (failedLast()) return { ok: false, reason: `The AI test failed: ${state.last!.error ?? 'no reason given.'}`, failed: true };
+      if (failedLast()) return { ok: false, reason: state.last!.error ? `The AI test failed: ${state.last!.error.replace(/\.$/, '')}.` : 'The AI test failed. No reason was given.', failed: true };
       return { ok: true, pending: true, reason: NEED_TEST };
     },
     ran() { const r = runner(); state.proof = { at: iso(now()), via: 'run', ...(r ? { runner: r } : {}) }; save(); },
@@ -140,7 +140,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     notice() {
       if (!failedLast()) return undefined;
       const last = state.last!;
-      return { id: `verify:${last.at}`, at: last.at, kind: 'error', text: `The AI check failed: ${(last.error ?? 'No reason given.').replace(/\.$/, '')}.`, fix: fixOf(last.error), action: { label: 'Check again', path: '/api/driver/verify' } };
+      return { id: `verify:${last.at}`, at: last.at, kind: 'error', text: (last.error ? `The AI test failed: ${last.error.replace(/\.$/, '')}.` : 'The AI test failed. No reason was given.'), fix: fixOf(last.error), action: { label: 'Check again', path: '/api/driver/verify' } };
     },
   };
 }

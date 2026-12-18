@@ -99,6 +99,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       procStart: (pid) => processStart(pid),
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
       agent: (w) => agentChoice(values(), w.kind),
+      names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
       // The only merge path. @req FR:reactor/sweep-driver/merge
@@ -271,7 +272,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     driver,
     settingsChanged: (c) => { for (const x of c) driver.note(configNote(x)); },
     bindSettings: (put) => { putSettings = put; },
-    routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This host cannot save settings.'); putSettings(p); } })), preflight,
+    routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } })), preflight,
     start() {
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto

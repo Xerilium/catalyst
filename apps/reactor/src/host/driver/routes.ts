@@ -104,7 +104,7 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         let id = '';
         try { id = decodeURIComponent(nd[1]!); } catch { json(res, 404, { message: 'Not found.' }); return true; }
         const x = driver.noticeDetail(id);
-        if (!x) json(res, 404, { message: 'That notice is gone.' }); else json(res, 200, x);
+        if (!x) json(res, 404, { message: 'This notice is gone.' }); else json(res, 200, x);
         return true;
       }
       if (path === '/api/runs') { if (method !== 'GET') no(res); else json(res, 200, driver.runs().map(publicRun)); return true; }
@@ -132,7 +132,7 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         const choice = (typeof b.choice === 'string' ? b.choice : 'setup') as PromptChoiceId;
         if (!PROMPT_CHOICES.includes(choice) || (choice === 'local-collection' && !p.collection)) { json(res, 400, { message: `Choose one of: ${p.choices.map((c) => c.id).join(', ')}.` }); return true; }
         if (choice === 'setup') { driver.setupStarted(p.id); json(res, 200, { open: 'cloud-setup', repo: p.repo, view: driver.view() }); return true; }
-        if (!settings) { json(res, 409, { message: 'This host cannot save settings.' }); return true; }
+        if (!settings) { json(res, 409, { message: 'This version of Reactor cannot save settings.' }); return true; }
         const patch = choicePatch(settings.values(), p, choice, typeof b.key === 'string' ? b.key : undefined);
         // The owner moved the work to this Mac, so the notice of the prompt says so. @req FR:reactor/sweep-driver/block.resolve.outcome
         try { if (patch) { settings.put(patch); driver.resolveNotice(p.id, OUTCOME.local); } } catch (e) { json(res, 400, { message: e instanceof Error ? e.message : 'The save failed.' }); return true; }

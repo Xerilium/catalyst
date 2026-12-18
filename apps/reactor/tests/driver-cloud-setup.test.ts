@@ -101,7 +101,7 @@ describe('cloud setup of a repo', () => {
     expect(r.setup.state('o/r')).toMatchObject({ step: 'fail', reason: 'Claude Code closed before the folder was trusted.' });
     await r.setup.start('o/r');
     r.setup.stop('o/r');
-    expect(r.setup.state('o/r')).toMatchObject({ step: 'fail', reason: 'Set up stopped.' });
+    expect(r.setup.state('o/r')).toMatchObject({ step: 'fail', reason: 'Setup stopped.' });
     expect(r.setup.input('o/r', 'x')).toBe(false);
   });
   // @req FR:reactor/sweep-driver/cloud.setup.fallback

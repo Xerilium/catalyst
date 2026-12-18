@@ -32,7 +32,7 @@ describe('preflight', () => {
     let asked = 0;
     const p = await createPreflight({ proc: async (c, a, e) => { if (a[0] === 'auth') asked++; return proc({ found: false })(c, a, e); }, values: () => ({}) })();
     expect(p.ok).toBe(false);
-    expect(p.checks.find((c) => c.id === 'claude')).toMatchObject({ ok: false, reason: expect.stringContaining('not found') });
+    expect(p.checks.find((c) => c.id === 'claude')).toMatchObject({ ok: false, reason: expect.stringContaining('not installed') });
     expect(p.checks.find((c) => c.id === 'auth')!.ok).toBe(false);
     expect(asked).toBe(0);
   });
@@ -50,7 +50,7 @@ describe('preflight', () => {
     expect(invalidLimits({ 'queue.driver.nearPercent': '75' })).toEqual([]);
     const p = await createPreflight({ proc: proc(), values: () => ({ 'queue.agent.maxSessions': '99' }) })();
     expect(p.ok).toBe(false);
-    expect(p.checks.find((c) => c.id === 'limits')!.reason).toContain('queue.agent.maxSessions');
+    expect(p.checks.find((c) => c.id === 'limits')!.reason).toContain('Max sessions');
   });
   // @req FR:reactor/sweep-driver/preflight.check.legacy
   it('has no Sweep Manager check', async () => {

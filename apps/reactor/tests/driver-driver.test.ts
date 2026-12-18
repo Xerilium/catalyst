@@ -723,8 +723,8 @@ describe('the breaker', () => {
     expect(r.driver.paused()).toBe(false);
     expect(r.driver.view()).toMatchObject({ state: 'running' });
     expect(r.driver.view().blocked).toBeUndefined();
-    expect(r.driver.view().notes!.filter((n) => n.text.startsWith('Parked '))).toHaveLength(4);
-    expect(r.driver.view().notes!.find((n) => n.key === 'o/r#1' && n.text.startsWith('Parked '))).toMatchObject({ items: ['boom'] });
+    expect(r.driver.view().notes!.filter((n) => n.text.startsWith('Stopped retrying '))).toHaveLength(4);
+    expect(r.driver.view().notes!.find((n) => n.key === 'o/r#1' && n.text.startsWith('Stopped retrying '))).toMatchObject({ items: ['boom'] });
     queue(r, 'o/r#5', 'sweep');
     await r.driver.tick();
     await flush();
@@ -733,14 +733,17 @@ describe('the breaker', () => {
   });
   // @req FR:reactor/sweep-driver/breaker.fatal
   it('names a systemic cause only from the error, and never one that names a repo', () => {
-    expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in, and Reactor tries again.');
-    expect(fatalReason('Claude Code is not installed: the `claude` command was not found.')).toContain('not installed');
+    expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in and Reactor retries.');
+    expect(fatalReason('Claude Code is not installed.')).toContain('not installed');
     expect(fatalReason('No backend could start the run.')).toContain('Runs cannot start');
-    expect(fatalReason('npm error code ENOTFOUND')).toContain('no network');
-    expect(fatalReason('The package registry could not be reached.')).toContain('no network');
-    expect(fatalReason('gh: API rate limit exceeded for user')).toContain('GitHub quota');
+    expect(fatalReason('npm error code ENOTFOUND')).toContain('cannot reach the network');
+    expect(fatalReason('Reactor could not reach the package registry. Check your network.')).toContain('cannot reach the network');
+    expect(fatalReason('gh: API rate limit exceeded for user')).toContain('GitHub rate limit reached');
     expect(fatalReason('Error: ENOSPC: no space left on device')).toContain('disk is full');
-    expect(fatalReason('API Error: 529 {"type":"overloaded_error"}')).toContain('no capacity');
+    expect(fatalReason('API Error: 529 {"type":"overloaded_error"}')).toContain('cannot take more runs');
+    // A usage limit has its own cause, and the reset time only when the output gives it.
+    expect(fatalReason('Claude usage limit reached. Your limit resets at 3pm.')).toBe('Your Claude usage limit is reached. It resets 3pm. Reactor retries every 5 min.');
+    expect(fatalReason('Claude usage limit reached')).toBe('Your Claude usage limit is reached. Reactor retries every 5 min.');
     expect(fatalReason('Catalyst is not installed in o/r.')).toBeUndefined();
     expect(fatalReason('Type error in tests')).toBeUndefined();
   });
@@ -756,11 +759,11 @@ describe('the breaker', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: Not logged in' });
     await flush();
     const v = r.driver.view();
-    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude Code is not signed in. Sign in, and Reactor tries again.' });
+    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude Code is not signed in. Sign in and Reactor retries.' });
     expect(r.driver.paused()).toBe(false);
-    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Auto-sweep is waiting: Claude Code is not signed in. Sign in, and Reactor tries again.', fix: 'The agent reported an error: Not logged in' })]));
+    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Runs are on hold: Claude Code is not signed in. Sign in and Reactor retries.', fix: 'The agent reported an error: Not logged in' })]));
     expect(v.notices!.find((n) => n.id === 'breaker')!.action).toBeUndefined();
-    expect(v.blocked).toEqual({ reason: 'Claude Code is not signed in. Sign in, and Reactor tries again.', notice: 'breaker' });
+    expect(v.blocked).toEqual({ reason: 'Claude Code is not signed in. Sign in and Reactor retries.', notice: 'breaker' });
     // No try counts, and nothing starts while the cause holds.
     expect(r.dispatcher.list().find((q) => q.key === 'o/r#1')!.status).toBe('queued');
     queue(r, 'o/r#2', 'sweep');
@@ -953,7 +956,7 @@ describe('AI actions offered only when they run', () => {
     queue(r, 'o/r#1', 'review');
     await d.tick();
     expect(r.fx.started).toHaveLength(0);
-    expect(d.view()).toMatchObject({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." });
+    expect(d.view()).toMatchObject({ state: 'waiting', hold: 'check', reason: "Cannot run: Claude Code is not signed in." });
     expect(r.dispatcher.list()[0]!.status).toBe('queued');
     check = pass;
     await d.tick();
@@ -1048,8 +1051,8 @@ describe('PR context and status in the driver', () => {
     await driver.idle();
     await flush();
     // The friendly name of the PR, one plain sentence, and Details for the log. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
-    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'warning', text: 'Could not update FinOps hubs PR 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', open: 'details' } }]);
-    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', level: 'warning', text: 'Could not update FinOps hubs PR 2.' });
+    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'warning', text: 'Status update failed for FinOps hubs PR 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', open: 'details' } }]);
+    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', level: 'warning', text: 'Status update failed for FinOps hubs PR 2.' });
     // The details of the notice: the PR, its link, and the output. @req FR:reactor/sweep-driver/status.details
     expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs PR 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
     expect(driver.noticeDetail('nope')).toBeUndefined();
@@ -1282,6 +1285,22 @@ describe('global stop actions', () => {
     expect(t.killed).toHaveLength(1);
     expect(report.results.map((x) => x.result).sort()).toEqual(['not-stopped', 'stopped']);
     expect(t.driver.view().notes!.find((n) => n.key === 'force-stop')).toMatchObject({ text: 'You chose Force stop: 1 stopped, 1 not stopped.' });
+  });
+});
+
+describe('status update failure with no error text', () => {
+  // @req FR:reactor/sweep-driver/status.history.plain
+  it('says the first error line of the output when the run gave no error text', async () => {
+    let due = true;
+    const r = rig();
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({}), clock: r.clock, file: join(r.dir, 'd4.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    driver.start();
+    await driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', output: 'Reading PR 2...\nError: gh api failed: HTTP 502 Bad Gateway\n    at run (~/cli.js:1:1)' });
+    await driver.idle();
+    await flush();
+    expect(driver.view().notices?.[0]).toMatchObject({ id: 'status:o/r#2', fix: 'Error: gh api failed: HTTP 502 Bad Gateway.' });
   });
 });
 

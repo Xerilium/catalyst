@@ -151,7 +151,7 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
   d.log('merge.start', base);
   // The step runs in a folder of the repo after its install, so npx never fetches another package. @req FR:reactor/sweep-driver/status.deps
   // The copy of the repo after its install, with no download.
-  if (!d.inRepo) { d.log('merge.failed', { ...base, step: 'install' }); return { merged: false, reason: 'Reactor has no folder of the repo to run Catalyst in.' }; }
+  if (!d.inRepo) { d.log('merge.failed', { ...base, step: 'install' }); return { merged: false, reason: 'Reactor has no local clone of the repo.' }; }
   const place = await d.inRepo();
   if ('error' in place) { d.log('merge.failed', { ...base, step: 'install', error: place.error }); return { merged: false, reason: place.error }; }
   const { run } = place;

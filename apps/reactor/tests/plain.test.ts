@@ -16,8 +16,8 @@ describe('plainError', () => {
     expect(plainError(new Error('GitHub request failed (401).')).message).toBe('GitHub rejected your sign-in. Run `gh auth login` and try again.');
   });
   it('says GitHub is struggling on 5xx and refusing on other statuses', () => {
-    expect(plainError(new Error('GitHub request failed (503).')).message).toBe('GitHub is having trouble (503). Try again in a minute.');
-    expect(plainError(new Error('GitHub request failed (404).')).message).toBe('GitHub refused a read (404). Check that your sign-in can see these repos.');
+    expect(plainError(new Error('GitHub request failed (503).')).message).toBe('GitHub returned an error (503). Try again in a minute.');
+    expect(plainError(new Error('GitHub request failed (404).')).message).toBe('GitHub denied the request (404). Check that your sign-in can see these repos.');
   });
   it('keeps the rate limit sentence and its reset time', () => {
     const reset = new Date(10_000);

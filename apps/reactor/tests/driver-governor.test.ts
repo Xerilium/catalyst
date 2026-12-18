@@ -196,7 +196,7 @@ describe('governor cause', () => {
   it('says when the list cannot be read, and that Windows ranks by memory only', () => {
     const g = gov();
     feed(g, 90, 10);
-    expect(g.causes(idle, { ...USAGE, ok: false, mem: [], cpu: [] })[0]!.text).toBe("CPU 90%. Can't read the process list.");
+    expect(g.causes(idle, { ...USAGE, ok: false, mem: [], cpu: [] })[0]!.text).toBe("CPU 90%. Cannot read the process list.");
     expect(g.causes(idle, { ...USAGE, memOnly: true, cpu: [] })[0]!.text).toBe('CPU 90%. Windows shows memory only per process.');
   });
   // @req FR:reactor/sweep-driver/governor.cause.count

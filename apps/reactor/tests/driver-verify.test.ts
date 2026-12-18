@@ -22,7 +22,7 @@ function fakeRunner(o: { result?: RunResult; launch?: 'fail'; hang?: boolean } =
     name: 'cli', ownFolder: false, canLaunch: () => true,
     launch: async (spec): Promise<RunHandle> => {
       specs.push(spec);
-      if (o.launch === 'fail') throw new LaunchError('Claude Code is not installed: the `claude` command was not found.');
+      if (o.launch === 'fail') throw new LaunchError('Claude Code is not installed.');
       let finish: (x: RunResult) => void = () => undefined;
       const done = o.hang ? new Promise<RunResult>((ok) => { finish = ok; }) : Promise.resolve(o.result ?? { ok: true, text: 'OK' });
       return { pid: 5, done, cancel: () => { cancelled++; finish({ ok: false, cancelled: true }); } };
@@ -136,7 +136,7 @@ describe('proof', () => {
     const r = rig([fakeRunner({ result: { ok: false, error: 'The agent reported an error: Not logged in · Please run /login' } }).r]);
     expect(r.v.notice()).toBeUndefined();
     const t = await r.v.run();
-    expect(r.v.notice()).toEqual({ id: `verify:${t.at}`, at: t.at, kind: 'error', text: 'The AI check failed: The agent reported an error: Not logged in · Please run /login.', fix: 'Sign in to Claude Code. Reactor checks again before the next run.', action: { label: 'Check again', path: '/api/driver/verify' } });
+    expect(r.v.notice()).toEqual({ id: `verify:${t.at}`, at: t.at, kind: 'error', text: 'The AI test failed: The agent reported an error: Not logged in · Please run /login.', fix: 'Sign in to Claude Code. Reactor checks again before the next run.', action: { label: 'Check again', path: '/api/driver/verify' } });
     expect(r.v.needed()).toBe(false);
     r.move(RETEST_MS);
     expect(r.v.needed()).toBe(true);
@@ -198,7 +198,7 @@ describe('AI actions gate', () => {
     await driver.tick();
     finish('failed', 'Not logged in · Please run /login');
     await driver.idle();
-    expect(calls).toEqual(['ran', 'broke:Claude Code is not signed in. Sign in, and Reactor tries again.']);
+    expect(calls).toEqual(['ran', 'broke:Claude Code is not signed in. Sign in and Reactor retries.']);
   });
 });
 

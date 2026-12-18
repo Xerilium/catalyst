@@ -513,7 +513,7 @@ describe('context and status in the ui executor', () => {
     const specs: LaunchSpec[] = [];
     const r: Runner = { name: 'cli', ownFolder: false, canLaunch: () => true, launch: async (s) => { specs.push(s); return { done: Promise.resolve(s.resume ? { ok: false, resumeFailed: true } : { ok: true }) as Promise<RunResult>, cancel: () => undefined }; } };
     const x = ctx();
-    expect(await exec([r]).run(work({ resume: 'gone-1234567' }), x.c)).toEqual({ status: 'done', warning: 'The saved session of o/r#5 was not found, so a new session started.' });
+    expect(await exec([r]).run(work({ resume: 'gone-1234567' }), x.c)).toEqual({ status: 'done', warning: 'The saved session of o / r PR 5 was not found. A new session started.' });
     expect(specs.map((s) => s.resume)).toEqual(['gone-1234567', undefined]);
     // Each launch says its own command line.
     expect(x.spawned.map((s) => s.command)).toEqual(['/catalyst:pr-sweep 5', '/catalyst:pr-sweep 5']);
@@ -572,7 +572,7 @@ describe('context and status in the ui executor', () => {
     ['an uncaught exception, with no clear cause', 'Reading PR 5...\n/x/node_modules/@xerilium/catalyst/dist/cli.js:812\n      throw new Error(`gh api failed`);\n            ^\n\nError: gh api failed: HTTP 502 Bad Gateway\n    at run (/x/cli.js:812:13)\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5) {\n  code: 1\n}\n\nNode.js v22.17.0', 'catalyst pr 5 did not finish.', true],
     ['only the tail of the crash', '}\nNode.js v22.17.0', 'catalyst pr 5 did not finish.', true],
     ['a module that does not load from the npx cache', "Error: Cannot find module 'rxjs'\nRequire stack:\n- ~/.npm/_npx/def969c3d66426be/node_modules/inquirer/lib/x.js", 'Catalyst is not installed in o/r.', false],
-    ['a registry it cannot reach', 'npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org failed', 'The package registry could not be reached.', false],
+    ['a registry it cannot reach', 'npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org failed', 'Reactor could not reach the package registry. Check your network.', false],
   ])('says the cause of %s only when the output shows it, and writes the whole output to the log', async (_, out, error, crash) => {
     const logs: { e: string; f: Record<string, unknown> }[] = [];
     const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });

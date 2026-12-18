@@ -180,7 +180,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
   for (const a of get().actions) if (a.kind === 'snooze' && a.until) watch(a.key, a.until);
 
   const signedIn = async (): Promise<GitHubWriter> => {
-    if (!writer) throw new ActionError(503, 'This host cannot reach GitHub.');
+    if (!writer) throw new ActionError(503, 'This version of Reactor cannot reach GitHub.');
     try { return await writer(); } catch (e) { throw new ActionError(401, e instanceof Error ? e.message : 'No GitHub sign-in.'); }
   };
   /** Reads the PR again. A failed read does not undo a step that worked. */
@@ -221,7 +221,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           const repoClass = repoClassOf(await w.repoInfo(repo));
           const authored = dk === 'sweep' && repoClass === 'other' ? await w.authored(repo, n) : false;
           const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings(), authored);
-          if (!dispatcher) throw new ActionError(503, 'This host cannot ask an agent.');
+          if (!dispatcher) throw new ActionError(503, 'This version of Reactor cannot ask an agent.');
           const request = dispatcher.dispatch({ key, kind: dk, repoClass, ...(command ? { command } : {}) });
           setSaved({ key, kind: dk, at: now().toISOString() });
           if (label) await reread(key);

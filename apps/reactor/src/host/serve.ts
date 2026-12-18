@@ -52,7 +52,7 @@ export async function startHost({ store, port = 0, staticDir, extras, secret }: 
         return;
       }
       if (url.pathname.startsWith('/api/') && !same(cookieOf(req.headers.cookie) ?? '', secret)) {
-        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify({ message: 'Open Reactor from its app or the address the web shell printed.' }));
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify({ message: 'Open Reactor from the app, or use the address it printed.' }));
         return;
       }
     }

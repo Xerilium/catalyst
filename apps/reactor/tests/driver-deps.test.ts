@@ -41,7 +41,7 @@ describe('install of the repo before catalyst runs', () => {
   it('names the cause of a failed install, else a plain sentence, keeps the error line apart, and tries again next time', async () => {
     const net = fake({ code: 1, out: 'npm error code ENOTFOUND\nnpm error network request failed' });
     const deps = createDeps({ exists: () => false });
-    expect(await deps.ensure('/a', 'o/a', net.exec, {})).toMatchObject({ ok: false, error: 'The package registry could not be reached.', details: 'npm error code ENOTFOUND' });
+    expect(await deps.ensure('/a', 'o/a', net.exec, {})).toMatchObject({ ok: false, error: 'Reactor could not reach the package registry. Check your network.', details: 'npm error code ENOTFOUND' });
     const odd = fake({ code: 1, out: 'something odd' });
     expect(await deps.ensure('/a', 'o/a', odd.exec, {})).toMatchObject({ ok: false, error: 'Could not install the dependencies of o/a.' });
     expect(odd.calls).toHaveLength(1);

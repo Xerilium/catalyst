@@ -36,6 +36,6 @@ describe('account', () => {
   });
   // @req FR:reactor/github-connection/auth.account.source
   it('refuses a source that holds no token', async () => {
-    await expect(make({}, true).account.pick('env')).rejects.toThrow(/no token/i);
+    await expect(make({}, true).account.pick('env')).rejects.toThrow(/GITHUB_TOKEN is empty/);
   });
 });

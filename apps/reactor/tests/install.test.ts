@@ -74,7 +74,7 @@ describe('install Catalyst', () => {
     expect(npm[0]!.env.NODE_AUTH_TOKEN).toBeUndefined();
     expect(npm[1]!.env.NODE_AUTH_TOKEN).toBe('tok');
     const bad = shell({ fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'E401' } : undefined) });
-    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'The package registry denied access to a package.', detail: { details: expect.stringContaining('E401') } });
+    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'The package registry denied access. Check your registry sign-in.', detail: { details: expect.stringContaining('E401') } });
     expect(bad.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
   });
   it('uses the package manager of the repo', async () => {
@@ -92,7 +92,7 @@ describe('install Catalyst', () => {
     expect(await run('npm')).toEqual(['npm install --save-dev', 'npx --no catalyst', 'npx --no catalyst']);
     await expect(shell().api.install({ repo: 'acme/web', pm: 'deno' as never })).rejects.toMatchObject({ status: 400 });
     const none = shell({ fail: (c) => (c.cmd === 'pnpm' && c.args[0] === '--version' ? { code: 127, out: 'not found' } : undefined) });
-    await expect(none.api.install({ repo: 'acme/web', pm: 'pnpm' })).rejects.toMatchObject({ message: expect.stringContaining('pnpm is not installed') });
+    await expect(none.api.install({ repo: 'acme/web', pm: 'pnpm' })).rejects.toMatchObject({ message: expect.stringContaining('The tool you picked is not installed') });
     expect(none.calls.some((c) => c.cmd === 'gh' && c.args[1] === 'clone')).toBe(false);
   });
   // @req FR:reactor/app/host.upgrade
@@ -180,7 +180,7 @@ describe('a branch left from an earlier run', () => {
   // @req FR:reactor/app/host.install.branch
   it('answers a branch with no pull request, then opens the pull request from it or starts over on the next free name', async () => {
     const left = shell({ refs: [BRANCH] });
-    await expect(left.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('no pull request'), detail: { code: 'branch-exists', branch: BRANCH } });
+    await expect(left.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('with no PR'), detail: { code: 'branch-exists', branch: BRANCH } });
     expect(left.calls.some((c) => c.args[1] === 'clone')).toBe(false);
     const reuse = shell({ refs: [BRANCH] });
     expect(await reuse.api.install({ repo: 'acme/web', branch: 'reuse' })).toEqual({ number: 7, url: 'https://github.test/acme/web/pull/7', branch: BRANCH });
@@ -215,16 +215,16 @@ describe('a failure the owner can act on', () => {
   it('names the cause of a failed package or init step only when the output shows it, else says the plain sentence, with the error line apart', async () => {
     const odd = shell({ files: ['.xe/config/catalyst.json', 'package-lock.json'], texts: { 'package-lock.json': JSON.stringify({ packages: { 'node_modules/@xerilium/catalyst': { version: '0.4.1' } } }) }, fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'added 1 package\nnpm error something we do not know\nnpm error A complete log of this run can be found in /Users/me/.npm/x.log' } : undefined) });
     const e = await odd.api.upgrade({ repo: 'acme/web', version: '0.4.2' }).catch((x: unknown) => x as ActionError);
-    expect(e).toMatchObject({ status: 502, message: 'Could not upgrade Catalyst in acme/web.', detail: { generic: true, details: 'npm error something we do not know' } });
+    expect(e).toMatchObject({ status: 502, message: 'Could not upgrade Catalyst in acme / web.', detail: { generic: true, details: 'npm error something we do not know' } });
     const full = shell({ fail: (c) => (c.args.includes('init') ? { code: 1, out: 'Error: ENOSPC: no space left on device, write' } : undefined) });
     await expect(full.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'The disk is full.' });
     const init = shell({ fail: (c) => (c.args.includes('init') ? { code: 1, out: 'boom' } : undefined) });
-    await expect(init.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Could not install Catalyst in acme/web.', detail: { generic: true } });
+    await expect(init.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Could not install Catalyst in acme / web.', detail: { generic: true } });
     // A module that does not load names the plain cause, and a clone with no copy of its own runs no catalyst. @req FR:reactor/sweep-driver/status.deps
     const mod = shell({ fail: (c) => (c.args.includes('init') ? { code: 1, out: "Error: Cannot find module 'rxjs'\nRequire stack:\n- ~/.npm/_npx/def969/node_modules/inquirer/lib/x.js" } : undefined) });
-    await expect(mod.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Catalyst is not installed in acme/web.', detail: { details: expect.stringContaining("Cannot find module 'rxjs'") } });
+    await expect(mod.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Catalyst is not installed in acme / web.', detail: { details: expect.stringContaining("Cannot find module 'rxjs'") } });
     const nobin = shell({ noBin: true });
-    await expect(nobin.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Catalyst is not installed in acme/web.' });
+    await expect(nobin.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Catalyst is not installed in acme / web.' });
     expect(nobin.calls.some((c) => c.args.includes('init'))).toBe(false);
   });
   // @req FR:reactor/app/host.install.error
@@ -232,7 +232,7 @@ describe('a failure the owner can act on', () => {
     const clone = shell({ fail: (c) => (c.args[1] === 'clone' ? { code: 1, out: 'HTTP 404' } : undefined) });
     await expect(clone.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'GitHub did not find the repo.', detail: { details: 'HTTP 404' } });
     const push = shell({ fail: (c) => (c.args[0] === 'push' ? { code: 1, out: 'permission denied' } : undefined) });
-    await expect(push.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'GitHub refused your sign-in for the repo.', detail: { details: 'permission denied' } });
+    await expect(push.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'GitHub denied your account access to the repo.', detail: { details: 'permission denied' } });
     const pr = shell({ fail: (c) => (c.args[0] === 'pr' && c.args[1] === 'create' ? { code: 1, out: 'GraphQL error' } : undefined) });
     await expect(pr.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: `GitHub did not open the PR from ${BRANCH}.`, detail: { details: 'GraphQL error' } });
   });

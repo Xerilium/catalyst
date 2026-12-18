@@ -22,14 +22,14 @@ const AUTH_OK = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' });
 const comment = (runId: string) => `${CONTEXT_MARKER}\n🤖 [AI] Reactor context\n## Decisions\n- none\n## Last report\nReviewed the PR. Two nits.\n## Follow-ups\n- fix nits\n${runLine(runId)}`;
 
 /** A scripted `gh` and `git`, and a fake pseudo terminal for `claude`. Each call is kept; no real command starts. */
-function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; start?: { code: number; out: string }; polls?: string[]; list?: Record<string, string> } = {}) {
+function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; cloneOut?: string; start?: { code: number; out: string }; polls?: string[]; list?: Record<string, string> } = {}) {
   const calls: { cmd: string; args: string[]; cwd?: string; env: NodeJS.ProcessEnv; timeoutMs?: number }[] = [];
   const polls = [...(o.polls ?? [])];
   const exec: CloudExec = async (cmd, args, opts) => {
     calls.push({ cmd, args, ...(opts.cwd ? { cwd: opts.cwd } : {}), env: opts.env, ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}) });
     if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'view') return o.pr ?? { code: 0, out: JSON.stringify({ headRefName: 'feat/x', isCrossRepository: false }) };
     if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') return { code: 0, out: o.list?.[args.includes('@me') ? 'mine' : 'all'] ?? '[]' };
-    if (cmd === 'gh' && args[0] === 'repo') { if (!o.clone) mkdirSync(join(args[3]!, '.git'), { recursive: true }); return { code: o.clone ?? 0, out: '' }; }
+    if (cmd === 'gh' && args[0] === 'repo') { if (!o.clone) mkdirSync(join(args[3]!, '.git'), { recursive: true }); return { code: o.clone ?? 0, out: o.cloneOut ?? '' }; }
     if (cmd === 'git') return { code: 0, out: '' };
     if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: polls.shift() ?? '' };
     return { code: 1, out: 'unexpected' };
@@ -107,8 +107,11 @@ describe('cloud prompt and output', () => {
     expect(classify('Error: Failed to authenticate')).toMatch(/not signed in.*claude auth login/);
     expect(classify('Cloud sessions are disabled by your organization')).toMatch(/off for this account/);
     expect(classify('Branch feat/x is not on GitHub')).toMatch(/Push it/);
-    expect(classify('Error: Unable to create cloud session')).toMatch(/Connect GitHub and set up a cloud environment/);
+    expect(classify('Error: Unable to create cloud session')).toMatch(/Check your GitHub connection and cloud environment/);
     expect(classify('something odd')).toBeUndefined();
+    // A loose match on a word no longer guesses a cause.
+    expect(classify('Cloning github.com/o/r finished, no environment variables set')).toBeUndefined();
+    expect(classify('Error: no environments found')).toMatch(/Check your GitHub connection and cloud environment/);
   });
   // @req FR:reactor/sweep-driver/cloud.track
   it('finds the context comment of the run and its report', () => {
@@ -150,7 +153,7 @@ describe('cloud check', () => {
     const local = await createPreflight({ proc, values: () => ({}) })();
     expect(local.checks.map((c) => c.id)).not.toContain('cloud');
     const cloud = await createPreflight({ proc, values: () => ({ 'queue.agent.runIn': 'cloud' }) })();
-    expect(cloud.checks.find((c) => c.id === 'cloud')).toMatchObject({ ok: false, optional: true, reason: 'Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.' });
+    expect(cloud.checks.find((c) => c.id === 'cloud')).toMatchObject({ ok: false, optional: true, reason: 'Sign in to GitHub to run in the cloud. Run `gh auth login`.' });
     // A failed cloud check holds no run on this Mac and no AI action.
     expect(cloud.ok).toBe(true);
     expect(aiActionsOf(cloud)).toEqual({ ready: true });
@@ -251,7 +254,7 @@ describe('cloud executor', () => {
   // @req FR:reactor/sweep-driver/cloud.fail
   it('refuses to start from a base clone Claude Code does not trust, and names the one step', async () => {
     const r = cloudRig({ trusted: false });
-    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: 'Folder not trusted yet. Set up cloud for o/r in Settings.', noRetry: true, setup: { repo: 'o/r', missing: ['Trust the folder'] } });
+    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: trustFix('o / r'), noRetry: true, setup: { repo: 'o/r', missing: ['Trust the folder'] } });
     expect(r.calls.some((c) => c.cmd === 'claude')).toBe(false);
     // The trust dialog in the output says the same.
     expect(classify('Quick safety check: Is this a project you created or one you trust?', '/b')).toBe(trustFix('/b'));
@@ -279,13 +282,16 @@ describe('cloud executor', () => {
     const u = cloudRig({ start: { code: 1, out: 'odd' } });
     expect(await u.ex.run(work(), u.ctx())).toMatchObject({ status: 'failed', error: 'The cloud session did not start. See the run log for the output of Claude Code.', noRetry: true, offerLocal: true });
     const c = cloudRig({ clone: 128 });
-    expect(await c.ex.run(work(), c.ctx())).toMatchObject({ status: 'failed', error: expect.stringMatching(/gh auth login/) });
+    expect(await c.ex.run(work(), c.ctx())).toMatchObject({ status: 'failed', error: 'Reactor could not clone o / r.' });
+    // The cause shows only when the output of the command shows it. @req FR:reactor/sweep-driver/cause
+    const n = cloudRig({ clone: 128, cloneOut: 'fatal: Repository not found.' });
+    expect(await n.ex.run(work(), n.ctx())).toMatchObject({ status: 'failed', error: 'Reactor could not clone o / r. GitHub did not find the repo.' });
   });
   // @req FR:reactor/sweep-driver/cloud.hold.start
   it('starts nothing for a repo with no cloud pass, and names the setup it needs', async () => {
     const r = cloudRig({ pass: false });
-    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: checkFirst('o/r'), noRetry: true, setup: { repo: 'o/r', missing: ['Check cloud'] } });
-    expect(checkFirst('o/r')).toBe('Set up cloud for o/r in Settings first.');
+    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: checkFirst('o / r'), noRetry: true, setup: { repo: 'o/r', missing: ['Check cloud'] } });
+    expect(checkFirst('o / r')).toBe('Set up cloud for o / r in Settings first.');
     expect(r.calls).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/cloud.start.once
@@ -337,7 +343,7 @@ describe('cloud executor', () => {
     const ctx = r.ctx(ac.signal);
     const spawned = ctx.spawned;
     ctx.spawned = (i) => { spawned(i); ac.abort(); };
-    expect(await r.ex.run(work(), ctx)).toEqual({ status: 'cancelled', error: 'Reactor stopped tracking. Stop the session at https://claude.ai/code/session_01ABC' });
+    expect(await r.ex.run(work(), ctx)).toEqual({ status: 'cancelled', error: 'Reactor stopped tracking this session. To stop it, open https://claude.ai/code/session_01ABC.' });
   });
   // @req FR:reactor/sweep-driver/cloud.capacity
   it('holds a new run while the cloud limit is full', async () => {
@@ -542,7 +548,7 @@ describe('cloud check of a repo', () => {
     const t = cloudRig({ pass: false, list, trusted: false });
     await t.ex.validate('o/r');
     await settle(t);
-    expect(t.store.repo('o/r')).toMatchObject({ state: 'fail', reason: trustFix('o/r') });
+    expect(t.store.repo('o/r')).toMatchObject({ state: 'fail', reason: trustFix('o / r') });
     expect(checkResult('Result: pass')).toEqual({ ok: true });
   });
   // @req FR:reactor/sweep-driver/cloud.validate.none

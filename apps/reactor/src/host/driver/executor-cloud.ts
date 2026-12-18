@@ -13,7 +13,8 @@ import type { Outcome, PrContext, RunContext, RunIn, SetupNeed, SweepExecutor, W
 import type { Pty, SpawnPty } from './executor-cloud-setup';
 import type { Check } from './preflight';
 import { buildPrompt, runEnv, taskOf } from './safety';
-import { redact } from './errors';
+import { gitCause, redact } from './errors';
+import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { runFacts, type Run, type Session } from './types';
 
 /** Runs one command in a folder. A test replaces it, so no real `claude`, `git`, or `gh` starts. */
@@ -90,7 +91,7 @@ export function anyCloud(values: Record<string, string>): boolean {
 export const baseDir = (repo: string): string => reactorPath('cloud', ...repo.split('/'));
 
 /** The fix of a base clone that Claude Code does not trust yet. @req FR:reactor/sweep-driver/cloud.base.trust */
-export const trustFix = (repo: string): string => `Folder not trusted yet. Set up cloud for ${repo} in Settings.`;
+export const trustFix = (repo: string): string => `The folder of ${repo} is not trusted. Set up cloud for it in Settings.`;
 
 /**
  * Whether Claude Code trusts a folder: it reads `~/.claude.json` and never writes it.
@@ -119,7 +120,7 @@ function readProjects(file: string): Record<string, { hasTrustDialogAccepted?: u
 const TRUST_ASK = /quick safety check|trust this folder|do you trust/i;
 
 /** The fix of a start that found no terminal. @req FR:reactor/sweep-driver/cloud.fail @req FR:reactor/sweep-driver/cloud.start.pty */
-export const NO_TERMINAL = 'Claude Code found no terminal to start the cloud session in. Restart Reactor, then try again; if it fails again, run on This Mac.';
+export const NO_TERMINAL = 'Claude Code found no terminal for the cloud session. Restart Reactor and try again. If it fails again, run on This Mac.';
 
 /**
  * Runs `claude --cloud {prompt}` in a pseudo terminal (ConPTY on Windows), and answers its output when it shows the link, exits, or the wait ends.
@@ -273,7 +274,8 @@ export function classify(raw: string, repo = ''): string | undefined {
   if (/not (logged|signed) in|failed to authenticate|auth setup failed|claude auth login|\/login/i.test(out)) return 'Claude Code is not signed in with a Claude account. Run `claude auth login`, then try again.';
   if (/disabled by your organization|allow_remote_sessions|third-party provider|bedrock|vertex/i.test(out)) return 'Cloud sessions are off for this account. Ask an Owner to turn them on, or run on This Mac.';
   if (/not on GitHub|unpushed|was not checked out/i.test(out)) return 'The PR branch is not on GitHub. Push it, then try again.';
-  if (/github|environment|unable to create cloud session|create.*session/i.test(out)) return 'Claude cannot start a cloud session for this repo. Connect GitHub and set up a cloud environment at claude.ai/code, then try again.';
+  // Only output that names the GitHub connection or the cloud environment counts; a loose match guessed a cause the output did not show.
+  if (/unable to create cloud session|failed to create (?:a )?(?:cloud )?(?:remote )?session|no (?:cloud )?environments? (?:found|available|configured|selected)|environment (?:is )?(?:required|not found|not configured)|github (?:app|integration|connection) (?:is )?(?:not|required|missing)|connect (?:your )?github/i.test(out)) return 'Claude could not start a cloud session. Check your GitHub connection and cloud environment at claude.ai/code.';
   return undefined;
 }
 
@@ -296,9 +298,9 @@ export async function cloudCheck(run: (cmd: string, args: string[]) => Promise<{
   if (!atLeast(v, semver(CLOUD_MIN_VERSION)!)) return fail(`Update Claude Code to ${CLOUD_MIN_VERSION} or later to run in the cloud.`);
   let method = '';
   try { const j = JSON.parse((auth ?? '').slice((auth ?? '').indexOf('{'))) as { loggedIn?: unknown; authMethod?: unknown }; method = j.loggedIn === true && typeof j.authMethod === 'string' ? j.authMethod : ''; } catch { method = ''; }
-  if (method !== 'claude.ai') return fail('Sign in to Claude Code with your Claude account (`claude auth login`) to run in the cloud.');
+  if (method !== 'claude.ai') return fail('Sign in to Claude Code with your Claude account to run in the cloud. Run `claude auth login`.');
   const gh = await run('gh', ['auth', 'status']).catch(() => ({ code: 1, out: '' }));
-  if (gh.code !== 0) return fail('Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.');
+  if (gh.code !== 0) return fail('Sign in to GitHub to run in the cloud. Run `gh auth login`.');
   return { id: 'cloud', ok: true, reason: '' };
 }
 
@@ -433,6 +435,10 @@ export function createCloudExecutor({
   // `gh` and `git` run with the sign-in of the owner; the agent gets no token. @req FR:reactor/sweep-driver/cloud.safe
   const gh = (args: string[]) => exec('gh', args, { env }).catch(() => ({ code: 1, out: '' }));
   const git = (dir: string, args: string[]) => exec('git', ['-C', dir, ...args], { env }).catch(() => ({ code: 1, out: '' }));
+  /** The friendly name of a repo, for every message the owner reads. @req FR:reactor/sweep-driver/block.notice.names */
+  const label = (repo: string) => repoLabel(repo, values()['queue.names']);
+  /** A cause, as a sentence after the failure; empty when the output shows none. */
+  const because = (cause: string | undefined) => (cause ? ` ${cause}` : '');
   const failed = (error: string, more: Partial<Outcome> = {}): Outcome => ({ status: 'failed', error, ...more });
   const stamp = () => new Date(now()).toISOString();
   // One start per repo at a time, because each start checks out a branch in the one base clone.
@@ -450,7 +456,7 @@ export function createCloudExecutor({
     if (existsSync(join(dir, '.git'))) return { dir };
     mkdirSync(dirname(dir), { recursive: true });
     const c = await gh(['repo', 'clone', repo, dir, '--', '--depth', '1']);
-    return c.code === 0 ? { dir } : failed(`Reactor cannot clone ${repo} with the GitHub CLI. Sign in with \`gh auth login\`, then try again.`);
+    return c.code === 0 ? { dir } : failed(`Reactor could not clone ${label(repo)}.${because(gitCause(c.out))}`);
   };
 
   /** Makes the base clone when there is none, checks its trust, and checks out the branch. */
@@ -459,11 +465,11 @@ export function createCloudExecutor({
     if (!('dir' in b)) return b;
     const dir = b.dir;
     // Reactor reads the trust and never answers the dialog. @req FR:reactor/sweep-driver/cloud.base.trust
-    if (!trusted(dir)) return failed(trustFix(repo), { noRetry: true, setup: { repo, missing: ['Trust the folder'] } });
+    if (!trusted(dir)) return failed(trustFix(label(repo)), { noRetry: true, setup: { repo, missing: ['Trust the folder'] } });
     const f = await git(dir, ['fetch', '--depth', '1', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
-    if (f.code !== 0) return failed(`Reactor cannot fetch ${branch} of ${repo}. Make sure the branch is on GitHub, then try again.`);
+    if (f.code !== 0) return failed(`Reactor could not fetch ${branch} from ${label(repo)}.${because(gitCause(f.out))}`);
     const co = await git(dir, ['checkout', '--force', '-B', branch, `origin/${branch}`]);
-    if (co.code !== 0) return failed(`Reactor cannot check out ${branch} in ${dir}.`);
+    if (co.code !== 0) return failed(`Reactor could not check out ${branch}.${because(gitCause(co.out))}`);
     return { dir };
   };
 
@@ -480,7 +486,7 @@ export function createCloudExecutor({
       const s = parseStart(r.out);
       if (s.url) return { url: s.url };
       // A session may exist after a start with no link, so no start is tried again; the notice offers this Mac. @req FR:reactor/sweep-driver/cloud.start.once @req FR:reactor/sweep-driver/cloud.start.output
-      const why = classify(r.out, repo) ?? (r.timedOut ? `The cloud session showed no link in ${START_MS / 60_000} min.` : 'The cloud session did not start. See the run log for the output of Claude Code.');
+      const why = classify(r.out, label(repo)) ?? (r.timedOut ? `The cloud session showed no link in ${START_MS / 60_000} min.` : 'The cloud session did not start. See the run log for the output of Claude Code.');
       return failed(why, { noRetry: true, offerLocal: true });
     });
   };
@@ -488,11 +494,11 @@ export function createCloudExecutor({
   /** The PR head branch, or the reason the run cannot use it. */
   const headOf = async (repo: string, n: string): Promise<{ branch: string } | Outcome> => {
     const pr = await gh(['pr', 'view', n, '-R', repo, '--json', 'headRefName,isCrossRepository']);
-    if (pr.code !== 0) return failed('Reactor cannot read the PR with the GitHub CLI. Sign in with `gh auth login`, then try again.', { noRetry: true });
+    if (pr.code !== 0) return failed(`Reactor could not read the PR from GitHub.${because(gitCause(pr.out))}`, { noRetry: true });
     let head: { headRefName?: string; isCrossRepository?: boolean };
-    try { head = JSON.parse(pr.out) as typeof head; } catch { return failed('Reactor cannot read the PR branch.'); }
+    try { head = JSON.parse(pr.out) as typeof head; } catch { return failed('Reactor could not read the branch of this PR.'); }
     if (head.isCrossRepository) return failed('Cloud runs cannot start on a PR from a fork. Run it on This Mac.', { noRetry: true });
-    return head.headRefName ? { branch: head.headRefName } : failed('Reactor cannot read the PR branch.');
+    return head.headRefName ? { branch: head.headRefName } : failed('Reactor could not read the branch of this PR.');
   };
 
   /** The marked comments of a PR that carry a line of the run that ends it, read once with read-only `gh`. A `working` line does not end it. */
@@ -549,7 +555,7 @@ export function createCloudExecutor({
         let s = store.session(w.id);
         if (!s) {
           // @req FR:reactor/sweep-driver/cloud.hold.start
-          if (store.repo(repo)?.state !== 'pass') return failed(checkFirst(repo), { noRetry: true, setup: { repo, missing: ['Check cloud'] } });
+          if (store.repo(repo)?.state !== 'pass') return failed(checkFirst(label(repo)), { noRetry: true, setup: { repo, missing: ['Check cloud'] } });
           const head = await headOf(repo, n);
           if (!('branch' in head)) return head;
           const line = ctx.runId ?? w.id;
@@ -574,7 +580,7 @@ export function createCloudExecutor({
         if (t.aborted) {
           store.drop(w.id);
           // A stop ends the tracking only; the session stops at its link. @req FR:reactor/sweep-driver/cloud.stop
-          return { status: 'cancelled', error: `Reactor stopped tracking. Stop the session at ${s.url}` };
+          return { status: 'cancelled', error: `Reactor stopped tracking this session. To stop it, open ${s.url}.` };
         }
         // The run waits for a result: a check reads the PR again, and no second session starts. @req FR:reactor/sweep-driver/cloud.track.repoll
         store.put({ ...s, waiting: true });

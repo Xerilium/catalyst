@@ -39,8 +39,8 @@ export function createAccount({ env, store, hasGh = ghHasToken }: { env: NodeJS.
     async pick(source) {
       if (source !== 'auto' && !ORDER.includes(source as SourceId)) throw new ActionError(400, 'That source is not known.');
       const next = source as SourceId | 'auto';
-      if (next === 'env' && !saved) throw new ActionError(400, 'GITHUB_TOKEN holds no token.');
-      if (next === 'gh' && !(await hasGh())) throw new ActionError(400, 'The GitHub CLI holds no token. Run `gh auth login`.');
+      if (next === 'env' && !saved) throw new ActionError(400, 'GITHUB_TOKEN is empty.');
+      if (next === 'gh' && !(await hasGh())) throw new ActionError(400, 'The GitHub CLI is not signed in. Run `gh auth login`.');
       picked = next;
       if (next === 'gh') delete env.GITHUB_TOKEN; else if (saved) env.GITHUB_TOKEN = saved;
       await store.refresh().catch(() => undefined);

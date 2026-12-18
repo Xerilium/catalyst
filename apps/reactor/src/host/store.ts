@@ -73,7 +73,7 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
   let failedAt = Number.NEGATIVE_INFINITY;
   // A saved list that carries a reset time in the future keeps the hold across a restart.
   const savedUntil = seed?.limitedUntil ? Date.parse(seed.limitedUntil) : NaN;
-  let limit: { until: number; message: string } | undefined = savedUntil > now() ? { until: savedUntil, message: 'Rate limited.' } : undefined;
+  let limit: { until: number; message: string } | undefined = savedUntil > now() ? { until: savedUntil, message: 'GitHub rate limit reached.' } : undefined;
   /** The failure of the last read, so a refresh inside the cap repeats it instead of hiding it. */
   let lastError: Error | undefined;
   let step: ReadStep | undefined;
@@ -102,7 +102,7 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
     } catch (e) {
       const reset = (e as { resetAt?: unknown }).resetAt;
       if (reset instanceof Date) {
-        limit = { until: reset.getTime(), message: e instanceof Error ? e.message : 'Rate limited.' };
+        limit = { until: reset.getTime(), message: e instanceof Error ? e.message : 'GitHub rate limit reached.' };
         failedAt = now();
         lastError = undefined;
         log.write('rate-limit', { until: reset.toISOString(), kept: !!last });

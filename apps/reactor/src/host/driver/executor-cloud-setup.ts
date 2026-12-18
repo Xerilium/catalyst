@@ -151,7 +151,7 @@ export function createCloudSetup({ cloud, pty, openApp, env = process.env, every
     state: (repo) => lives.get(k(repo))?.state,
     input(repo, data) { const t = lives.get(k(repo))?.term; if (!t) return false; t.write(data); return true; },
     resize(repo, cols, rows) { const t = lives.get(k(repo))?.term; if (!t) return false; try { t.resize(Math.max(20, Math.min(400, cols)), Math.max(5, Math.min(200, rows))); } catch { /* it ended */ } return true; },
-    stop(repo) { const l = lives.get(k(repo)); if (!l) return; end(l); if (l.state.step !== 'done') set(l, { step: 'fail', reason: 'Set up stopped.' }); },
+    stop(repo) { const l = lives.get(k(repo)); if (!l) return; end(l); if (l.state.step !== 'done') set(l, { step: 'fail', reason: 'Setup stopped.' }); },
     subscribe(repo, fn) {
       let l = lives.get(k(repo));
       if (!l) { l = { state: { repo, step: 'copy' }, started: false, stops: [], subs: new Set(), out: '' }; lives.set(k(repo), l); }

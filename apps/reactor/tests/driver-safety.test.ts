@@ -101,7 +101,7 @@ describe('merge step', () => {
     const base = { facts: async () => f, holders: () => [], autopilotLabel: 'Autopilot', log: () => undefined, env: { PATH: '/bin' }, run: async () => ({ code: 0, out: '' }) };
     const ok = await mergeStep({ key: 'o/r#7' }, { ...base, inRepo: async () => ({ cmd: (a: string[]) => ['npx', ['--no', 'catalyst', ...a]] as [string, string[]], run: async (cmd, args) => { inside.push([cmd, ...args].join(' ')); return { code: 1, out: 'npm error code ECONNRESET' }; }, cleanup: async () => { cleaned++; } }) });
     expect(inside).toEqual(['npx --no catalyst pr 7']);
-    expect(ok).toEqual({ merged: false, reason: 'The package registry could not be reached.' });
+    expect(ok).toEqual({ merged: false, reason: 'Reactor could not reach the package registry. Check your network.' });
     expect(cleaned).toBe(1);
     expect(await mergeStep({ key: 'o/r#7' }, { ...base, inRepo: async () => ({ error: 'The disk is full.' }) })).toEqual({ merged: false, reason: 'The disk is full.' });
     expect(await mergeStep({ key: 'o/r#7' }, { ...base, inRepo: async () => ({ cmd: (a: string[]) => ['npx', a] as [string, string[]], run: async () => ({ code: 1, out: 'odd' }), cleanup: async () => undefined }) })).toEqual({ merged: false, reason: 'The merge step did not finish.' });

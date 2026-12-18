@@ -58,12 +58,12 @@ export function redact(output: string | undefined, home: string = homedir()): st
 /** The causes a package or `catalyst` command shows in its output, in plain words, first match wins. @req FR:reactor/sweep-driver/cause */
 const CAUSES: [RegExp, string][] = [
   [/\bENOSPC\b|no space left on device/i, 'The disk is full.'],
-  [/\bENOTEMPTY\b|directory not empty/i, 'A folder was in the way of the install.'],
-  [/\bEACCES\b|\bEPERM\b|permission denied/i, 'Reactor cannot write to a folder of the repo.'],
-  [/\bE401\b|\bE403\b|\bENEEDAUTH\b|\b401 Unauthorized\b|\b403 Forbidden\b|ERR_PNPM_FETCH_40[13]/i, 'The package registry denied access to a package.'],
+  [/\bENOTEMPTY\b|directory not empty/i, 'A folder blocked the install.'],
+  [/\bEACCES\b|\bEPERM\b|permission denied/i, 'Reactor cannot write to a folder in the repo. Check its permissions.'],
+  [/\bE401\b|\bE403\b|\bENEEDAUTH\b|\b401 Unauthorized\b|\b403 Forbidden\b|ERR_PNPM_FETCH_40[13]/i, 'The package registry denied access. Check your registry sign-in.'],
   [/\bE404\b|\bETARGET\b|No matching version|NO_MATCHING_VERSION|\bnotarget\b|Couldn't find any versions|ERR_PNPM_FETCH_404|404 Not Found/i, 'A package version was not found in the registry.'],
-  [/\bERESOLVE\b|ERR_PNPM_PEER_DEP|conflicting peer dependency|unable to resolve dependency tree/i, 'The dependencies of the repo conflict.'],
-  [/\bENOTFOUND\b|\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|ERR_SOCKET_TIMEOUT|network request.*failed/i, 'The package registry could not be reached.'],
+  [/\bERESOLVE\b|ERR_PNPM_PEER_DEP|conflicting peer dependency|unable to resolve dependency tree/i, 'The repo has conflicting dependencies.'],
+  [/\bENOTFOUND\b|\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|ERR_SOCKET_TIMEOUT|network request.*failed/i, 'Reactor could not reach the package registry. Check your network.'],
 ];
 
 /**
@@ -88,3 +88,14 @@ export const detailLine = (output: string | undefined): string | undefined => {
   const text = line?.replace(/\s+/g, ' ').trim();
   return text ? text.slice(0, 300) : undefined;
 };
+
+/**
+ * The cause of a failed clone or push, only when the output of git shows it.
+ * @req FR:reactor/sweep-driver/cause
+ */
+export function gitCause(out: string): string | undefined {
+  if (/Could not resolve host|ENOTFOUND|ETIMEDOUT|Connection timed out|Connection reset/i.test(out)) return 'Reactor could not reach GitHub.';
+  if (/Repository not found|HTTP 404|Could not resolve to a Repository/i.test(out)) return 'GitHub did not find the repo.';
+  if (/Permission to .* denied|permission denied|HTTP 403|returned error: 403/i.test(out)) return 'GitHub denied your account access to the repo.';
+  return causeOf(out);
+}

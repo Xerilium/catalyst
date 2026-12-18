@@ -154,7 +154,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       const poll = () => { if (!spec.outFile) return; const t = files.read(spec.outFile, at); if (t.length) { at += t.length; parser.push(t, true); } };
       const stopPoll = spec.outFile ? every(poll, 300) : () => undefined;
       child.once('error', (e: NodeJS.ErrnoException) => {
-        if (!started) { no(new LaunchError(e.code === 'ENOENT' ? 'Claude Code is not installed: the `claude` command was not found.' : `The run did not start: ${e.message}`)); return; }
+        if (!started) { no(new LaunchError(e.code === 'ENOENT' ? 'Claude Code is not installed.' : `The run did not start: ${e.message}`)); return; }
         exited = true;
         settle({ ok: false, error: `The run failed: ${e.message}`, retryable: false });
       });
