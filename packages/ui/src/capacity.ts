@@ -266,7 +266,7 @@ export function sparkPoints(values: number[], w: number, h: number): string {
 }
 
 /** The limit settings, with the defaults of the host. @req FR:reactor/sweep-driver/governor.config */
-export interface Limits { sessions: number; servers: number; cpu: [number, number]; mem: [number, number]; retries: number; stopAfter: number; /** The near mark the owner saved; undefined when it is not set. */ near?: number }
+export interface Limits { sessions: number; servers: number; cpu: [number, number]; mem: [number, number]; retries: number; /** The near mark the owner saved; undefined when it is not set. */ near?: number }
 const pair = (raw: string | undefined, def: [number, number]): [number, number] => {
   const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(raw ?? '');
   return m ? [Number(m[1]), Number(m[2])] : def;
@@ -275,7 +275,7 @@ export function limitsOf(values: Record<string, string>): Limits {
   const whole = (raw: string | undefined, def: number) => (raw !== undefined && /^\d+$/.test(raw.trim()) ? Number(raw) : def);
   const sessions = whole(values['queue.agent.maxSessions'], whole(values['queue.agent.maxWorkers'], 3));
   const near = wholeIn(values['queue.driver.nearPercent'] ?? '', 50, 99);
-  return { sessions, servers: whole(values['queue.agent.maxServers'], 2), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]), retries: Math.min(5, whole(values['queue.agent.maxRetries'], 2)), stopAfter: Math.min(10, Math.max(1, whole(values['queue.agent.stopAfter'], 3))), ...(near !== undefined ? { near } : {}) };
+  return { sessions, servers: whole(values['queue.agent.maxServers'], 2), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]), retries: Math.min(5, whole(values['queue.agent.maxRetries'], 3)), ...(near !== undefined ? { near } : {}) };
 }
 
 /** The switch, from the policy: a missing key is off. @req FR:reactor/sweep-driver/switch.config.default */

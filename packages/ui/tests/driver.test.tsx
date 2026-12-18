@@ -268,11 +268,11 @@ describe('the Auto-sweep card', () => {
     await open();
     expect(screen.getAllByRole('heading', { level: 3 }).filter((h) => /Sweep|manager|Auto-sweep/i.test(h.textContent ?? '')).map((h) => h.textContent)).toEqual(['Sweep']);
     expect(screen.getByRole('switch', { name: 'Auto-sweep' })).not.toBeChecked();
-    expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 2 servers · CPU 80% · Memory 85% · 2 retries');
+    expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 2 servers · CPU 80% · Memory 85% · 3 retries');
     expect(screen.queryByRole('slider', { name: 'Max sessions' })).toBeNull();
     await limits(user);
     expect(screen.queryByTestId('limits-summary')).toBeNull();
-    for (const [name, v] of [['Max sessions', '3'], ['Max servers', '2'], ['CPU limit', '80'], ['Memory limit', '85'], ['Max retries', '2'], ['Pause after failures', '3']] as const) {
+    for (const [name, v] of [['Max sessions', '3'], ['Max servers', '2'], ['CPU limit', '80'], ['Memory limit', '85'], ['Max retries', '3']] as const) {
       expect(screen.getByRole('slider', { name })).toHaveValue(v);
     }
     expect(screen.getByLabelText('CPU limit value')).toHaveTextContent('80%');
@@ -319,7 +319,8 @@ describe('the Auto-sweep card', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
     const row = screen.getByText('Max retries').closest('.rx-srow') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText('Retries after the first try. 0 means no retries.')).toBeTruthy();
+    expect(await screen.findByText('A failed action is retried this many times, then parked. Auto-sweep pauses when that many actions park in a row.')).toBeTruthy();
+    expect(screen.queryByRole('slider', { name: 'Pause after failures' })).toBeNull();
   });
 
   /** @req FR:reactor/sweep-driver/settings.card.save */
@@ -333,8 +334,6 @@ describe('the Auto-sweep card', () => {
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.cpu': '90/60' }));
     slide('Max retries', '0');
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.maxRetries': '0' }));
-    slide('Pause after failures', '5');
-    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.stopAfter': '5' }));
     expect(await screen.findByText('Saved the Auto-sweep setting.')).toBeTruthy();
   });
 
@@ -511,7 +510,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
   });
 
   /** @req FR:reactor/sweep-driver/settings.card */
-  it('sets max retries in the card, from 0 to 5, and refuses the rest', async () => {
+  it('sets max retries in the card, from 0 to 5, and defaults to 3', async () => {
     const user = userEvent.setup();
     const puts: Record<string, string>[] = [];
     const h = { queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [], repos: [] }) as never), subscribe: vi.fn(() => () => undefined), act: vi.fn(async () => undefined), open: vi.fn(), policy: vi.fn(async (next?: Record<string, string>) => { if (next) puts.push(next); return { file: '/x', values: {}, repos: [] } as PolicyView; }) };
@@ -519,7 +518,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     await screen.findByRole('heading', { level: 3, name: 'Sweep' });
     await user.click(await screen.findByRole('button', { name: 'Show limits' }));
     const f = screen.getByRole('slider', { name: 'Max retries' });
-    expect(f).toHaveValue('2');
+    expect(f).toHaveValue('3');
     expect(f).toHaveAttribute('max', '5');
     fireEvent.change(f, { target: { value: '0' } }); fireEvent.keyUp(f);
     await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.maxRetries': '0' }));

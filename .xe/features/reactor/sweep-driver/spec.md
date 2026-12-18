@@ -315,7 +315,7 @@ Project Maintainer needs to see what uses the CPU, the memory, the sessions, and
 
 Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
 
-- **FR:settings.card** (P1): Page MUST show one card titled "Sweep": the basic block first (the AI connection line and the Auto-sweep row, and nothing else), then a place for the setting of where runs go when the host offers it, then a `Details` disclosure, then folded blocks: the limits (max sessions, max servers, CPU limit, memory limit, near mark, max retries, and pause after failures), Catalyst repo health, and Non-Catalyst repos
+- **FR:settings.card** (P1): Page MUST show one card titled "Sweep": the basic block first (the AI connection line and the Auto-sweep row, and nothing else), then a place for the setting of where runs go when the host offers it, then a `Details` disclosure, then folded blocks: the limits (max sessions, max servers, CPU limit, memory limit, near mark, and max retries, whose info says a failed action is retried that many times, then parked, and Auto-sweep pauses when that many actions park in a row), Catalyst repo health, and Non-Catalyst repos
   - **FR:settings.card.status** (P1): Page MUST show Auto-sweep as a switch labeled `Auto-sweep` with an info icon whose balloon says `Sweeps your PRs in the background. Actions you click always run now.`, with `Pause` while it runs or waits for capacity and a primary `Resume` while it is paused
   - ~~**FR:settings.card.setup**~~: [deprecated: FR:settings.card.on] `Set up auto-run` MUST open the setup inline under the row: the Sweep Manager folder, then each check of `FR:preflight.page`, then a `Start auto-run` button that turns Auto-run on only once every required check passes
   - **FR:settings.card.on** (P1): Turning the switch on MUST run the check of `FR:preflight.page` and turn Auto-sweep on only when every required check passes; when one fails, the switch MUST stay off and one line under it MUST say the first failed check and its fix, with no list of steps
@@ -332,7 +332,7 @@ Project Maintainer needs an Auto-run card in Settings so that the limits change 
     - **FR:settings.card.edit.nest** (P2): A warning under a limit MUST sit in the nested block at the indent of the limit text
   > - @req FR:reactor/board-page/settings.@view
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
-  - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, near mark 50-99, retries 0-5, pause after failures 1-10; the field takes sessions and servers above the slider range up to 16
+  - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, near mark 50-99, retries 0-5 (default 3); the field takes sessions and servers above the slider range up to 16
 
 ### FR:why: See why auto-run does not run, and fix it
 
