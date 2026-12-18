@@ -24,6 +24,8 @@ export const SETTING_KEYS = [
   'queue.agent.maxWorkers', 'queue.agent.auto', 'queue.agent.autoMin', 'queue.agent.maxSessions', 'queue.agent.maxServers', 'queue.agent.cpu', 'queue.agent.mem',
   'queue.agent.timeoutMin', 'queue.agent.maxRetries', 'queue.agent.serverPattern', 'queue.agent.allow', 'queue.agent.deny', 'queue.agent.chief', 'queue.agent.input',
   'queue.driver.nearPercent',
+  // Accepted so an older save does not fail; Host no longer reads it (`FR:reactor/sweep-driver/breaker.parked`).
+  'queue.agent.stopAfter',
   // Where runs go.
   'queue.agent.runIn', 'queue.agent.runIn.prs', 'queue.agent.runIn.repos', 'queue.agent.runIn.collections', 'queue.agent.cloudMax', 'queue.agent.cloudTimeoutMin',
   // How often the board polls GitHub.

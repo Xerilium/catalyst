@@ -91,7 +91,7 @@ describe('PUT /api/policy', () => {
   // @req FR:reactor/queue-feed/edit.keys.one
   it('accepts every key that the Settings window or Host names, except the keys only the file sets', async () => {
     // Keys that Host reads from the file but that no window saves: labels, file names, and old keys.
-    const fileOnly = ['queue.ignore', 'queue.label.autopilot', 'queue.projects', 'queue.project-icons', 'queue.agent.stopAfter', 'queue.agent.manager.repo', 'queue.json'];
+    const fileOnly = ['queue.ignore', 'queue.label.autopilot', 'queue.projects', 'queue.project-icons', 'queue.agent.manager.repo', 'queue.json'];
     const root = join(__dirname, '..', '..', '..');
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : /\.tsx?$/.test(e.name) && !/\.test\./.test(e.name) ? [join(d, e.name)] : []));
     const named = (d: string) => new Set(walk(join(root, d)).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/['"`](queue\.[a-zA-Z][\w.-]*)['"`]/g)].map((m) => m[1]!)));
