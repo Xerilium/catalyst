@@ -226,16 +226,16 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
 
 - **FR:gauge.ring** (P1): Page MUST show a ring in the rail footer, filled by used over limit of the binding metric
   - **FR:gauge.ring.tone** (P2): Page MUST color the ring by pressure: ok under 70%, warn from 70%, limit at 100%
-  - **FR:gauge.ring.state** (P1): Page MUST show a dashed ring when off and a pause glyph when paused or held
+  - **FR:gauge.ring.state** (P1): Page MUST show a dashed ring when off and a pause glyph when paused or waiting for capacity
   - **FR:gauge.ring.glyph** (P2): Page MUST NOT use color alone to show a state
 - **FR:gauge.tip** (P2): Page MUST label the ring with the binding metric and the CPU, such as `Sessions: 2 of 3 · CPU 41%`, and the state when it is not running
   - **FR:gauge.tip.cause** (P1): Page MUST label the ring with the text of `cause` while a metric is near or over
 - **FR:gauge.popover** (P1): Page MUST open a popover on a click of the ring
-  - **FR:gauge.popover.switch** (P1): Popover MUST show the Auto-run state in the words of Settings, `Not set up`, `Running`, `Paused`, or `Held`, and MUST NOT show an on/off switch
+  - **FR:gauge.popover.switch** (P1): Popover MUST be titled `Auto-sweep` and show its state: `Not set up`, `Running`, `Paused`, or `Waiting for capacity`, and MUST NOT show an on/off switch
   - **FR:gauge.popover.setup** (P1): While Auto-run is not set up, the popover MUST be a setup panel: each check with its state and its fix, and `Set up auto-run`, which turns Auto-run on once every required check passes; it MUST NOT send the owner to Settings
-  - **FR:gauge.popover.running** (P1): While Auto-run runs, the popover MUST show the capacity, the active runs, and Pause all; while paused or held it shows the stop card (`FR:why.card`)
-  - **FR:gauge.popover.list** (P1): Popover MUST list each active session and server with its PR, kind, short id, age, CPU, memory, and status
-  - **FR:gauge.popover.stop** (P1): Popover MUST offer Stop on each run and Pause all
+  - **FR:gauge.popover.running** (P1): While Auto-run runs, the popover MUST show the capacity, the active runs, and Pause all; while paused or waiting it shows the stop card (`FR:why.card`)
+  - **FR:gauge.popover.list** (P1): Popover MUST list each active run with its PR, kind, short id, age, CPU, memory, and status
+  - **FR:gauge.popover.stop** (P1): Popover MUST offer Pause all and MUST NOT offer to stop a session, because only Monitoring stops a session (`FR:monitor.procs.stop`)
   - **FR:gauge.popover.usage** (P1): Popover MUST show one line for each metric near or over that names its top consumers, such as `Memory 87%: Chrome, Claude, Docker`, and MUST NOT list the consumers, which only Monitoring shows
   - **FR:gauge.popover.open** (P2): Popover MUST offer `Open monitoring`
   - **FR:gauge.popover.keys** (P2): Popover MUST close on Escape and return focus to the ring
@@ -251,7 +251,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   > - @req FR:reactor/board-page/settings.@view
 - **FR:monitor.meters** (P2): Page MUST show a meter per metric with its value, its limit, and a short history line
   - **FR:monitor.meters.tone** (P2): Page MUST color each meter value by pressure with the thresholds of the ring
-- **FR:monitor.order** (P1): Page MUST show, in order: the stop card, Capacity (the meters with no card around them), Queued, Sessions, Servers, and History
+- **FR:monitor.order** (P1): Page MUST show, in order: the stop card, Capacity (the meters with no card around them), Queued for AI, Sessions, Servers, and History
 - **FR:monitor.flyout** (P1): Page MUST show each detail in a full-height flyout from the right of the board region that never covers the browser pane, opened by a click or Enter anywhere on its row, with no underlined text on the row
 - **FR:monitor.table** (P1): Page MUST show History: the finished runs, the pause, resume, and hold events, and the cleanups of `FR:clean.log` in one list, newest first
   - **FR:monitor.table.order** (P1): Page MUST list the runs newest first, here and in the popover
@@ -261,16 +261,20 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.table.detail** (P1): A run row MUST open its details flyout: the status, the error text, the command, the exit code when the host knows it, the duration, the timeline of start, tries, and end, a Copy details button, and a link to the PR
   - **FR:monitor.clear** (P1): Page MUST offer Clear failed runs, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
     - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
-- **FR:monitor.usage** (P1): Page MUST offer a `See what uses this machine` link under the meters that opens a machine flyout: the top users (`FR:usage`), then every Claude Code session and every server on the machine, Reactor or not, each with its process id
-  - **FR:monitor.usage.open** (P1): Page MUST show the cause line of each metric near or over its limit under the meters, above the link
-  - **FR:monitor.usage.kind** (P1): Flyout MUST rank the top users by memory or by CPU from a two-way toggle, memory first, and keep the owner's choice
-- **FR:monitor.procs** (P1): Page MUST show a Sessions section and a Servers section, each with its count split into those Reactor started and those outside Reactor, such as `3 sessions: 2 started by Reactor, 1 outside`, the Reactor count against its limit, and a row per process (`FR:governor.census.list`), Reactor first
-  - **FR:monitor.procs.active** (P1): Sessions MUST list only the active agent sessions: each active run of Reactor with its PR, kind, age, figures, status, and Stop, then each session outside Reactor, each with a started-by badge
+- **FR:monitor.usage** (P1): Page MUST offer a `See details` link directly under the CPU and Memory meters that opens a flyout with only the top memory users, then the top CPU users, one list after the other
+  - **FR:monitor.usage.top** (P1): Each list MUST show the top 10 groups; when Reactor is not among them, it MUST show the first 8, a `⋯` row, and the Reactor row, with every row the same height so the layout never moves, and the Reactor row marked in the accent color
+  - **FR:monitor.usage.case** (P2): Each list MUST show one row for names that differ only in case, such as `claude` and `Claude`
+- **FR:monitor.procs** (P1): Page MUST show a Sessions section and a Servers section, each with a toggle at its top right: `All`, `Reactor ({n} of {limit})`, and `Other ({n})`, Reactor by default, and a row per process (`FR:governor.census.list`), Reactor first
+  - **FR:monitor.procs.active** (P1): Each session row MUST show its name, kind, age, memory, and status, and MUST show Stop only on a session that Reactor can stop, with no empty Stop column
   - **FR:monitor.procs.once** (P1): Page MUST show a run once: in Sessions while it runs, and in History once it ends
   - **FR:monitor.procs.empty** (P2): Sessions with no row MUST say what the host looks for: the Claude Code processes on this machine, started by Reactor or not
-  - **FR:monitor.procs.folder** (P2): Sessions MUST show the folder name of each session that the host names (`FR:governor.census.folder`), and a dash for a session with no folder
-  - **FR:monitor.procs.command** (P2): Each process table MUST give the command column all the width that the other columns leave, cut the command with an ellipsis only when it does not fit, and show the full command on hover
-- **FR:monitor.queued** (P1): Page MUST list each queued AI request and saved comment with its PR (repo, number, and title), its kind, and its age, so no request waits unseen
+  - **FR:monitor.procs.detail** (P1): A session row MUST open its details flyout: the folder (`FR:governor.census.folder`), the parent session, CPU, memory, process id, start time, who started it, Stop for a session that Reactor can stop, and an `Open session` link only when the host gives a link to the session
+  - **FR:monitor.procs.stop** (P1): Stop MUST ask to confirm with `Stopping loses the tokens this session spent.`, and MUST offer `Save and stop` beside Stop only while the host reports it for the session (`canSaveStop`)
+  - **FR:monitor.procs.cloud** (P1): Sessions MUST show the cloud sessions apart from the local ones, with the kind `Cloud`, a count of their own, and no CPU or memory, because they use no capacity of this machine
+  - **FR:monitor.procs.command** (P2): Each server row MUST show the command, the port, and the origin: the session that started it, else `Outside Reactor`; the command MUST take all the width that the other columns leave, cut with an ellipsis only when it does not fit, with the full command on hover
+  - **FR:monitor.procs.server** (P2): A server row MUST open its details flyout: the origin session, the working folder, and the child processes; a server with no session shows only its own facts
+  - **FR:monitor.procs.workspace** (P2): Sessions MUST show the worktrees, the branches, and the disk use of the workspace beside the session count
+- **FR:monitor.queued** (P1): Page MUST list each queued AI request and saved comment under `Queued for AI` with its PR (repo, number, and title), its kind, and its age, so no request waits unseen
   - **FR:monitor.queued.card** (P2): Flyout MUST show a summary of the PR from the board row with no network read: title, author, state, reason, group, and last update
   - **FR:monitor.queued.detail** (P1): A request row MUST open its details flyout: the full text of a comment, or the command a request runs and why
   - **FR:monitor.queued.needed** (P1): Flyout MUST say in plain words whether the request is still needed, from the board: the PR left the board, moved out of the groups the kind serves, changed since it was queued, or an agent session already works on it
@@ -281,10 +285,10 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 
 Project Maintainer needs to see what uses the CPU, the memory, the sessions, and the servers when one is near or over its limit, so that the owner knows what to close.
 
-- **FR:usage.block** (P1): Page MUST show each metric near or over its limit with `Near`, `Over`, or `At limit` in words, then the top consumers of the chosen kind, each with its name, its figure, a bar of its share of the machine, its process count, and `By Reactor` or `Partly by Reactor` when Reactor started all or some of it
-  - **FR:usage.block.count** (P2): Page MUST show the dev servers and the Claude Code sessions, by Reactor and other
+- **FR:usage.block** (P1): Page MUST show the top consumers, each with its name, its figure, a bar of its share of the machine, its process count, and `By Reactor` or `Partly by Reactor` when Reactor started all or some of it
+  - **FR:usage.block.count** (P2): Page MUST count the dev servers and the Claude Code sessions, by Reactor and other, in the toggles of `FR:monitor.procs`
   - **FR:usage.block.fail** (P2): Page MUST show `Can't read the process list.` in place of the list when the host cannot read it
-  - **FR:usage.block.windows** (P3): Page MUST say that Windows shows memory only per process when CPU is the cause on Windows
+  - **FR:usage.block.windows** (P3): Page MUST say that Windows shows memory only per process in place of the CPU list on Windows
 - **FR:usage.readonly** (P1): Page MUST NOT offer to stop or end a process from the block
 - **FR:usage.a11y** (P2): Page MUST show the block as a ranked list with a heading, with the bars hidden from assistive technology because the text says the same
 
@@ -317,10 +321,11 @@ Project Maintainer needs every place that shows Auto-run to say why no run start
 
 - **FR:why.card** (P1): Page MUST show a stop card while Auto-run is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
   - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`), by the driver (`FR:breaker.page`), or by an older build
-  - **FR:why.card.held** (P1): Card MUST say why runs wait and that they start again by themselves, offer Check again, and offer Change limits for a hold by load, never Resume
-  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is not set up, with `Set up auto-run` through the check of `FR:preflight.page`; the popover shows its setup panel (`FR:gauge.popover.setup`), and Settings shows the Auto-run switch instead
+  - **FR:why.card.held** (P1): Card MUST say `Waiting for capacity` with the reason and that runs start again by themselves, offer Check again, and offer Change limits for a wait by load, never Resume
+  - **FR:why.card.off** (P1): Monitoring MUST NOT show a card while Auto-sweep is not set up, because AI actions run without it; the popover shows its setup panel (`FR:gauge.popover.setup`), and Settings shows the switch
   - **FR:why.card.one** (P2): Popover MUST NOT show a second Resume or Pause beside the card
 - **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-run does not run and name the action, such as `Paused by you. Open to resume.`
+- **FR:why.waiting** (P1): Page MUST show the state `waiting` as `Waiting for capacity` with its reason everywhere it shows the state: Monitoring, the popover, and the ring
 
 ### FR:breaker: Stop when runs fail
 
