@@ -40,6 +40,15 @@ export function checkSource(value: unknown): CheckSource {
   return value === "remote" || value === "local" ? value : "remote-local";
 }
 
+/** When a clean pr-loop is required: never, only without code owners, or always */
+export type LoopMode = "never" | "missing-codeowners" | "always";
+
+/** The loop mode a config value sets: `never` unless it names `always` or `missing-codeowners` */
+// @req FR:config-settings/$config-merge
+export function loopMode(value: unknown): LoopMode {
+  return value === "always" || value === "missing-codeowners" ? value : "never";
+}
+
 /** The policy when nothing is set: the catalog defaults */
 export const DEFAULT_POLICY: MergePolicy = parseMergePolicy(undefined);
 

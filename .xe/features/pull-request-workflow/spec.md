@@ -216,7 +216,7 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   > - @req FR:playbook-actions-git/github-pr-get.loop-review
   > - @req FR:playbook-actions-git/github-pr-get.loop-review.pass
   - Clean: all findings resolved, or diminishing returns, with nothing flagged
-  - **FR:loop.pass.scope** (P2): Command MUST post the pass comment only when a clean pr-loop stands in for human review
+  - **FR:loop.pass.scope** (P2): Command MUST post the pass comment only when a clean pr-loop is required
   - **FR:loop.pass.order** (P2): Command MUST post the pass comment before it reconciles the PR
 - **FR:loop.lifecycle** (P1): Command MUST reconcile the PR's labels and assignees before the summary
   > - @req FR:reconcile
@@ -460,7 +460,7 @@ PR participants need each PR's labels and assignees to show its state and who ac
   - **FR:reconcile.sync.needs-review** (P1): Playbook MUST apply Needs Review to a non-draft PR that gets neither Needs Attention nor Ready
     > - @req FR:repo-labels/catalog.needs-review
     - **FR:reconcile.sync.needs-review.live-test** (P1): Playbook MUST NOT apply Needs Review to an approved PR with the Needs Live Test label
-    - **FR:reconcile.sync.needs-review.loop** (P2): Playbook MUST NOT apply Needs Review when a clean pr-loop stands in for human review
+    - **FR:reconcile.sync.needs-review.loop** (P2): Playbook MUST NOT apply Needs Review when a clean pr-loop stands in for human review: `loopReview` is true and the PR has no code owners and requires no review
       > - @req FR:playbook-actions-git/github-pr-get.loop-review
 - **FR:reconcile.assignment** (P1): Playbook MUST assign the PR to whoever acts next
   > - @req FR:playbook-actions-git/github-pr-edit.assignees
@@ -632,7 +632,7 @@ PR participants need an Autopilot PR merged as soon as it meets every merge gate
     > - @req FR:playbook-actions-git/github-pr-get.review-required
   - **FR:autopilot.gates.code-owner** (P1): Playbook MUST refuse a PR when a changed file has a code owner but none of its owners approved
     > - @req FR:playbook-actions-git/github-pr-get.code-owner-approved
-  - **FR:autopilot.gates.loop** (P2): Playbook MUST refuse a PR without a pr-loop pass comment when a clean pr-loop stands in for human review
+  - **FR:autopilot.gates.loop** (P2): Playbook MUST refuse a PR without a pr-loop pass comment when a clean pr-loop is required
     > - @req FR:playbook-actions-git/github-pr-get.loop-review
     > - @req FR:playbook-actions-git/github-pr-get.loop-review.pass
   - **FR:autopilot.gates.threads** (P1): Playbook MUST refuse a PR with an unresolved review thread

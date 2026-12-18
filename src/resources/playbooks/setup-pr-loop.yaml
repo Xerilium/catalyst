@@ -1,5 +1,5 @@
 name: setup-pr-loop
-description: Ask whether a clean pr-loop stands in for human review, when the repository asks for no review, and save the answer to pullRequests.merge.loop.
+description: Ask whether a clean pr-loop stands in for human review, when the repository asks for no review, and save the answer as the pr-loop setting.
 owner: Engineer
 
 # @req FR:cli-init/init.loop
@@ -24,11 +24,11 @@ steps:
         steps:
           - return: PullRequestLoopSkipped
 
-  # Already answered, true or false
+  # Already answered with any value
   - name: answered
     script: |
       const config = get('config');
-      return typeof config?.pullRequests?.merge?.loop === 'boolean';
+      return typeof config?.pullRequests?.merge?.loop === 'string';
   - if: "{{answered}}"
     then:
       - return: PullRequestLoopSkipped
@@ -84,7 +84,7 @@ steps:
     script: |
       const config = get('config') || {};
       const prs = config.pullRequests || {};
-      return { ...config, pullRequests: { ...prs, merge: { ...(prs.merge || {}), loop: get('ask').selected === 'yes' } } };
+      return { ...config, pullRequests: { ...prs, merge: { ...(prs.merge || {}), loop: get('ask').selected === 'yes' ? 'missing-codeowners' : 'never' } } };
   - json-write:
       path: "{{config-path}}"
       value: "{{merged}}"

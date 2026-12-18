@@ -74,7 +74,7 @@ Developer needs a single command to initialize Catalyst in their project so that
 - **FR:init.loop** (P2): Command MUST ask whether to let a clean pr-loop replace human review when the default branch needs none
   > - @req FR:config-settings/$config-merge
   > - @req FR:playbook-actions-git/repository.info.review-rules
-  - **FR:init.loop.save** (P2): Command MUST save the answer as that setting, keeping every other setting
+  - **FR:init.loop.save** (P2): Command MUST save the answer as that setting, keeping every other setting: `missing-codeowners` for yes, `never` for no
     > - @req FR:config-settings/config.@json
     > - @req FR:playbook-actions-data/json-write.write
   - **FR:init.loop.default** (P2): Command MUST default the answer to no

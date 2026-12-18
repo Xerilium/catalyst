@@ -146,7 +146,7 @@ steps:
       # @req FR:pull-request-workflow/reconcile.sync.needs-review.live-test
       # @req FR:pull-request-workflow/reconcile.sync.needs-review.loop
       - var: review
-        value: ${{ !get('pr').isDraft && !get('attention') && !get('approved') && !get('pr').loopReview }}
+        value: ${{ !get('pr').isDraft && !get('attention') && !get('approved') && !(get('pr').loopReview && !get('pr').codeOwnersConfigured && !get('pr').reviewRequired) }}
 
       # @req FR:pull-request-workflow/reconcile.autopilot
       - var: on-autopilot

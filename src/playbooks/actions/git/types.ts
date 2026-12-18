@@ -428,7 +428,7 @@ export interface PRSnapshot {
   checkSource: 'local' | 'remote' | 'remote-local';
   /** The local CI pass comment counted; empty when none or when the source is remote */
   localCiUrl: string;
-  /** A clean pr-loop stands in for human review: loop is on and the repository asks for no review */
+  /** A clean pr-loop is required: the loop setting is `always`, or `missing-codeowners` with no code owners and no required review */
   loopReview: boolean;
   /** The pr-loop pass comment counted; empty when none or when loopReview is false */
   loopPassUrl: string;

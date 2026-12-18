@@ -3,7 +3,7 @@
  * @module playbooks/actions/git/pr-get-action
  */
 
-import { type CheckSource, LOCAL_CI_PREFIX, LOOP_PASS_PREFIX, checkSource, localCiComment } from './merge-policy';
+import { type CheckSource, type LoopMode, LOCAL_CI_PREFIX, LOOP_PASS_PREFIX, checkSource, localCiComment, loopMode } from './merge-policy';
 import { GitHubActionBase } from './base';
 import type { GitHubPRGetConfig, PRSnapshot } from './types';
 import { CatalystError } from '@core/errors';
@@ -108,7 +108,7 @@ interface ReconcileSettings {
   longLived: string[];
   skipChecks: string[];
   checks: CheckSource;
-  loop: boolean;
+  loop: LoopMode;
 }
 
 const strings = (value: unknown): string[] =>
@@ -127,10 +127,10 @@ export function reconcileSettings(text: string | undefined): ReconcileSettings {
       longLived: strings(config.pullRequests.longLivedBranches),
       skipChecks: strings(config.pullRequests.reconcile.skipChecks),
       checks: checkSource(config.pullRequests.merge.checks),
-      loop: config.pullRequests.merge.loop === true,
+      loop: loopMode(config.pullRequests.merge.loop),
     };
   } catch {
-    return { longLived: [], skipChecks: [], checks: checkSource(undefined), loop: false };
+    return { longLived: [], skipChecks: [], checks: checkSource(undefined), loop: 'never' };
   }
 }
 
@@ -565,7 +565,8 @@ export function readPullRequest(gh: GhRunner, repository: string, number: number
   // @req FR:playbook-actions-git/github-pr-get.loop-review
   // @req FR:playbook-actions-git/github-pr-get.review-required
   const reviewDecision = view.reviewDecision ?? '';
-  const loopReview = settings.loop && !hasOwnerRules(codeowners) && reviewDecision === '';
+  const loopReview =
+    settings.loop === 'always' || (settings.loop === 'missing-codeowners' && !hasOwnerRules(codeowners) && reviewDecision === '');
 
   // The head commit's time, read at most once and only for a pass comment
   let headAt: string | undefined;

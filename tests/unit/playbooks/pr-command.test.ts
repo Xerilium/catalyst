@@ -1909,7 +1909,8 @@ describe("autopilot local CI", () => {
 });
 
 describe("pr command: loop review", () => {
-  const LOOP = JSON.stringify({ pullRequests: { merge: { checks: "remote", loop: true } } });
+  const LOOP = JSON.stringify({ pullRequests: { merge: { checks: "remote", loop: "missing-codeowners" } } });
+  const ALWAYS = JSON.stringify({ pullRequests: { merge: { checks: "remote", loop: "always" } } });
   const looped: Fake["comments"] = [["me", `🤖 [AI] pr-loop passed on ${HEAD}`]];
 
   // @req FR:pull-request-workflow/reconcile.sync.needs-review.loop
@@ -1917,6 +1918,13 @@ describe("pr command: loop review", () => {
     expect((await reconcile({ config: LOOP })).labels).toEqual([]);
     expect((await reconcile({ config: LOOP, codeowners: "* @someone" })).labels).toEqual([REVIEW]);
     expect((await reconcile({ config: LOOP, reviewDecision: "REVIEW_REQUIRED" })).labels).toEqual([REVIEW]);
+  });
+
+  // @req FR:pull-request-workflow/reconcile.sync.needs-review.loop
+  it("keeps Needs Review for an always-loop PR that has code owners or requires review", async () => {
+    expect((await reconcile({ config: ALWAYS })).labels).toEqual([]);
+    expect((await reconcile({ config: ALWAYS, codeowners: "* @someone" })).labels).toEqual([REVIEW]);
+    expect((await reconcile({ config: ALWAYS, reviewDecision: "REVIEW_REQUIRED" })).labels).toEqual([REVIEW]);
   });
 
   // @req FR:pull-request-workflow/autopilot.gates.loop

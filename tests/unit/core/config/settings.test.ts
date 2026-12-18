@@ -420,7 +420,7 @@ describe("config object definition", () => {
     expect(pr.merge.approvalWaiverDays).toEqual({});
     expect(pr.merge.strictCheck).toBe(false);
     expect(pr.merge.checks).toBe("remote-local");
-    expect(pr.merge.loop).toBe(false);
+    expect(pr.merge.loop).toBe("never");
   });
 
   // @req FR:config-settings/$config-traceability

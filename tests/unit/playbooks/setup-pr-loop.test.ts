@@ -87,13 +87,13 @@ describe("setup-pr-loop", () => {
     github([{ type: "deletion" }]);
     writeConfig({ labels: { style: "simple" } });
     expect(await run(SETUP, "yes")).toEqual([QUESTION]);
-    expect(config()).toEqual({ labels: { style: "simple" }, pullRequests: { merge: { loop: true } } });
+    expect(config()).toEqual({ labels: { style: "simple" }, pullRequests: { merge: { loop: "missing-codeowners" } } });
   });
 
   // @req FR:cli-init/init.loop.default
   it("defaults the answer to no", async () => {
     expect(await run(SETUP)).toEqual([QUESTION]);
-    expect(config().pullRequests.merge.loop).toBe(false);
+    expect(config().pullRequests.merge.loop).toBe("never");
   });
 
   // @req FR:cli-init/init.loop
@@ -112,9 +112,9 @@ describe("setup-pr-loop", () => {
 
   // @req FR:cli-init/init.loop.skip
   it("doesn't ask when the setting is already set", async () => {
-    writeConfig({ pullRequests: { merge: { loop: false } } });
+    writeConfig({ pullRequests: { merge: { loop: "always" } } });
     expect(await run(SETUP, "yes")).toEqual([]);
-    expect(config().pullRequests.merge.loop).toBe(false);
+    expect(config().pullRequests.merge.loop).toBe("always");
   });
 
   // @req FR:cli-init/init.loop.skip

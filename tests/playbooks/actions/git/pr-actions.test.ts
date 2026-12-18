@@ -1170,14 +1170,15 @@ describe('local CI mode', () => {
 describe('loop review', () => {
   const head = { ...view, reviewDecision: '', headRefOid: '4f12ddea9f345618bd0afd102f05d374a8abc4b0' };
   const me = { login: 'me', type: 'User' };
-  const LOOP = JSON.stringify({ 'pull-requests': { merge: { checks: 'remote', loop: true } } });
+  const LOOP = JSON.stringify({ pullRequests: { merge: { checks: 'remote', loop: 'missing-codeowners' } } });
+  const ALWAYS = JSON.stringify({ pullRequests: { merge: { checks: 'remote', loop: 'always' } } });
   const pass = (body: string, at: string, user = me) => ({ user, body, created_at: at, html_url: 'https://x/loop' });
   const read = async () => (await new GitHubPRGetAction().execute({ pr: 5, repository: 'o/r' })).value as PRSnapshot;
 
   // @req FR:playbook-actions-git/github-pr-get.loop-review
   // @req FR:playbook-actions-git/github-pr-get.@json
-  // @req FR:config-settings/$config.pull-requests.merge.loop
-  it('lets a clean pr-loop stand in for review only when loop is on and no review is needed', async () => {
+  // @req FR:config-settings/$config-merge
+  it('requires a clean pr-loop for missing-codeowners only when there are no code owners and no review is needed', async () => {
     github({ view: head, config: LOOP });
     expect((await read()).loopReview).toBe(true);
 
@@ -1189,6 +1190,21 @@ describe('loop review', () => {
 
     github({ view: { ...head, reviewDecision: 'REVIEW_REQUIRED' }, config: LOOP });
     expect((await read()).loopReview).toBe(false);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-get.loop-review
+  // @req FR:config-settings/$config-merge
+  it('requires a clean pr-loop on every PR when the loop setting is always, and never when it is never or unknown', async () => {
+    github({ view: head, config: ALWAYS, codeowners: '* @owner' });
+    expect((await read()).loopReview).toBe(true);
+
+    github({ view: { ...head, reviewDecision: 'REVIEW_REQUIRED' }, config: ALWAYS });
+    expect((await read()).loopReview).toBe(true);
+
+    for (const loop of ['never', true, 'sometimes']) {
+      github({ view: head, config: JSON.stringify({ pullRequests: { merge: { checks: 'remote', loop } } }) });
+      expect((await read()).loopReview).toBe(false);
+    }
   });
 
   // @req FR:playbook-actions-git/github-pr-get.loop-review.pass
