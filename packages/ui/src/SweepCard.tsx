@@ -1,10 +1,12 @@
 /**
- * The Sweep card of Settings: the AI connection line and the Auto-sweep switch, then folded blocks:
- * Details (the worktrees folder and Run a test), Limits, and the blocks Settings passes in (Catalyst repo health and Non-Catalyst repos).
+ * The Sweep card of Settings: the AI platform row, like the Account row, with one state badge and a `⋯` menu of the actions, then folded blocks:
+ * Details (how often it looks, the worktrees folder, and Run a test), Limits, and the blocks Settings passes in (Catalyst repos and Other repos).
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
-import { useId, useState, type ReactNode } from 'react';
-import { ArrowSync16Regular, Beaker16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, PauseCircle16Regular, Play16Regular, Slider, Switch, Tooltip, Warning16Regular } from './genesis';
+import { useId, useState, type ReactElement, type ReactNode } from 'react';
+import { ArrowSync16Regular, Badge, Beaker16Regular, Bot24Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, PauseCircle16Regular, Play16Regular, Slider, Stop16Regular, Tooltip, Warning16Regular } from './genesis';
+import { Flyout } from './flyout';
+import { RunInMenu, runInOf, useCloudReady } from './RunInRow';
 import { Fold } from './AgentSettings';
 import type { Driver } from './driver';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
@@ -12,7 +14,7 @@ import { firstFix } from './autoRun';
 import { autoOn, limitsOf, wholeIn, withHigh } from './capacity';
 import type { QueueHost } from './host';
 import type { Values } from './policy';
-import { S, t } from './strings';
+import { S, ageText, t } from './strings';
 
 type Save = (patch: Values, text: string) => Promise<void>;
 /** The minutes between looks when the owner set none: the default of the host. @req FR:reactor/sweep-driver/auto.tick */
@@ -82,29 +84,48 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
   );
 }
 
+type Health = 'running' | 'waiting' | 'paused' | 'off' | 'busy' | 'fail';
+const BADGE: Record<Health, { word: 'sAiStRunning' | 'sAiStWaiting' | 'sAiStPaused' | 'sAiStOff' | 'sAiStChecking' | 'sAiStFailing'; color: 'success' | 'warning' | 'informative' | 'subtle' | 'danger'; icon: ReactElement }> = {
+  running: { word: 'sAiStRunning', color: 'success', icon: <CheckmarkCircle16Regular /> },
+  waiting: { word: 'sAiStWaiting', color: 'warning', icon: <PauseCircle16Regular /> },
+  paused: { word: 'sAiStPaused', color: 'warning', icon: <PauseCircle16Regular /> },
+  off: { word: 'sAiStOff', color: 'subtle', icon: <Circle16Regular /> },
+  busy: { word: 'sAiStChecking', color: 'informative', icon: <Circle16Regular className="rx-spin" /> },
+  fail: { word: 'sAiStFailing', color: 'danger', icon: <DismissCircle16Regular /> },
+};
+
 /**
- * The basic block: the AI connection line, then the Auto-sweep switch with Pause or Resume, and nothing else.
- * The line has no button: Reactor checks the connection by itself, and Details keeps Run a test.
- * Turning the switch on runs the check first; a failed check keeps it off and says the first fix in one line.
+ * The AI platform row, like the Account row: the platform in a round icon, its name over one line of who it is signed in as, one state badge, and a `⋯` menu.
+ * The menu holds Turn on or Turn off Auto-sweep, Pause or Resume, and the Run in default. A failed check takes the place of the sign-in line, with Details for the flyout.
+ * Reactor checks the connection by itself; Details keeps Run a test. Turning Auto-sweep on runs the check first; a failed check keeps it off and says the first fix in one line.
+ * @req FR:reactor/sweep-driver/settings.card.platform
  * @req FR:reactor/sweep-driver/settings.card.status
+ * @req FR:reactor/sweep-driver/settings.card.menu
+ * @req FR:reactor/sweep-driver/settings.card.error
  * @req FR:reactor/sweep-driver/settings.card.pause
  * @req FR:reactor/sweep-driver/settings.card.on
- * @req FR:reactor/sweep-driver/settings.card.verify
  * @req FR:reactor/sweep-driver/settings.card.live
+ * @req FR:reactor/sweep-driver/cloud.settings
  * @req FR:reactor/sweep-driver/why.card.paused
  * @req FR:reactor/sweep-driver/breaker.page.blocked
  */
-function Basic({ host, driver, values, save, testing }: { host: QueueHost; driver?: Driver; values: Values; save: Save; testing: boolean }) {
+function Platform({ host, driver, values, save, testing, onTest }: { host: QueueHost; driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
   const [checking, setChecking] = useState(false);
   const [why, setWhy] = useState('');
+  const [open, setOpen] = useState(false);
+  const cloud = useCloudReady(host, values);
   const v = driver?.view;
   // The driver knows best; the saved setting stands in until it answers.
   const on = v ? v.enabled && v.state !== 'off' : autoOn(values);
   const paused = on && v?.state === 'paused';
   const ver = v?.verify;
-  const running = testing || !!ver?.running;
-  const health = running ? 'busy' : ver?.ok === true ? 'ok' : ver?.ok === false ? 'fail' : 'none';
-  const text = running ? S.sConnTesting : health === 'ok' ? S.sConnVerified : health === 'fail' ? t('sConnFailing', { reason: ver?.error ?? '' }) : S.sConnNot;
+  const aiFail = !(testing || ver?.running) && ver?.ok === false;
+  const cloudFail = cloud.on && cloud.ready.state === 'fail';
+  const health: Health = testing || ver?.running ? 'busy' : aiFail || cloudFail ? 'fail' : !on ? 'off' : paused ? 'paused' : v?.state === 'waiting' ? 'waiting' : 'running';
+  const reason = aiFail ? ver?.error ?? '' : cloud.ready.state === 'fail' ? t('sCloudNotReady', { reason: cloud.ready.reason }) : '';
+  const via = v?.agent?.via ?? S.sAiVia;
+  const line = health === 'busy' ? S.sAiChecking : v?.agent?.email ? t('sAiSignedAs', { email: v.agent.email, via }) : ver?.ok === true ? t('sAiSigned', { via }) : S.sAiNotChecked;
+  const badge = BADGE[health];
   const turn = async (next: boolean) => {
     setWhy('');
     if (!next) { await save({ 'queue.agent.auto': 'false' }, S.sToastAuto); driver?.refresh(); return; }
@@ -118,20 +139,49 @@ function Basic({ host, driver, values, save, testing }: { host: QueueHost; drive
   };
   return (
     <div className="rx-basic">
-      <div className="rx-srow rx-vline" data-health={health}>
-        <span className="rx-vic" aria-hidden>{health === 'ok' ? <CheckmarkCircle16Regular /> : health === 'fail' ? <DismissCircle16Regular /> : health === 'busy' ? <Circle16Regular className="rx-spin" /> : <Warning16Regular />}</span>
-        <span className="rx-grow rx-vtext" role="status">{text}</span>
+      <div className="rx-acrow rx-airow" data-health={health}>
+        <span className="rx-av rx-aiav" aria-hidden><Bot24Regular /></span>
+        <div className="rx-aid">
+          <div className="rx-wn"><InfoLabel info={S.sAutoTip}>{runInOf(values) === 'cloud' ? S.sAiCloud : S.sAiLocal}</InfoLabel></div>
+          {health === 'fail'
+            ? <div className="rx-m rx-aierr" role="alert"><span className="rx-aierrt">{reason}</span> <button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => setOpen(true)}>{S.sAiDetails}</button></div>
+            : <div className="rx-m" data-testid="ai-line">{line}</div>}
+        </div>
+        <Badge className="rx-aibadge" appearance="tint" color={badge.color} icon={badge.icon} role="status">{S[badge.word]}</Badge>
+        <div className="rx-aact">
+          <Menu>
+            <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={S.sAiMore} /></MenuTrigger>
+            <MenuPopover>
+              <MenuList>
+                {on
+                  ? <MenuItem icon={<Stop16Regular />} onClick={() => void turn(false)}>{S.sAutoTurnOff}</MenuItem>
+                  : <MenuItem icon={<Play16Regular />} disabled={checking} onClick={() => void turn(true)}>{S.sAutoTurnOn}</MenuItem>}
+                {on && !paused && driver && <Tooltip content={{ children: S.sPauseTip, className: 'rx-infotip' }} relationship="description" withArrow positioning="before"><MenuItem icon={<PauseCircle16Regular />} onClick={() => void driver.setPaused(true)}>{S.sAutoPause}</MenuItem></Tooltip>}
+                {paused && driver && <MenuItem icon={<Play16Regular />} disabled={!!driver.resumeBlock} title={driver.resumeBlock || undefined} onClick={() => void driver.setPaused(false)}>{S.sAutoResume}</MenuItem>}
+                {host.preflight && <><MenuDivider /><RunInMenu values={values} save={save} onChange={() => driver?.refresh()} /></>}
+              </MenuList>
+            </MenuPopover>
+          </Menu>
+        </div>
       </div>
-      <div className="rx-srow rx-autorow">
-        <span className="rx-grow rx-autol"><Switch className="rx-autosw" checked={on} disabled={checking} aria-describedby={why ? 'rx-auto-why' : undefined} label={S.sAutoRun} onChange={(_, d) => void turn(d.checked)} /><InfoLabel info={S.sAutoTip} /></span>
-        {on && !paused && driver && <Tooltip content={S.sPauseTip} relationship="description" withArrow><Button size="small" icon={<PauseCircle16Regular />} onClick={() => void driver.setPaused(true)}>{S.sAutoPause}</Button></Tooltip>}
-        {paused && driver && <Button size="small" appearance="primary" icon={<Play16Regular />} disabled={!!driver.resumeBlock} onClick={() => void driver.setPaused(false)}>{S.sAutoResume}</Button>}
-      </div>
-      {why && <p id="rx-auto-why" className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
+      {why && <p className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
       {paused && driver?.resumeBlock && <div className="rx-srow"><span className="rx-grow rx-err" role="status">{t('tripBlocked', { reason: driver.resumeBlock })}</span><Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void driver.recheck()}>{S.tripRecheck}</Button></div>}
+      <Flyout open={open && health === 'fail'} onClose={() => setOpen(false)} title={S.sAiErrTitle}>
+        <div className="rx-aifly">
+          <p className="rx-err" role="alert">{reason}</p>
+          {aiFail && ver?.at && driver && <p className="rx-m">{t('sAiErrAt', { age: ageText(Math.max(0, driver.now() - Date.parse(ver.at))) })}</p>}
+          <div className="rx-aiflya">
+            {aiFail && <Button icon={<Beaker16Regular />} disabled={!driver?.host.verifyAi} onClick={() => { setOpen(false); onTest(); }}>{S.sVerifyTest}</Button>}
+            {cloudFail && <Button icon={<ArrowSync16Regular />} onClick={() => void cloud.check()}>{S.sCloudRecheck}</Button>}
+          </div>
+        </div>
+      </Flyout>
     </div>
   );
 }
+
+/** The minutes between looks: the saved value, else the default of the host. */
+const autoMin = (values: Values) => wholeIn(values['queue.agent.autoMin'] ?? '', 1, 120) ?? AUTO_MIN;
 
 /**
  * The Details fold: how often Auto-sweep looks, the fixed worktrees folder, read only, and Run a test, kept here in case the owner wants to check now.
@@ -140,7 +190,7 @@ function Basic({ host, driver, values, save, testing }: { host: QueueHost; drive
  * @req FR:reactor/sweep-driver/verify.page
  */
 function Details({ driver, values, save, testing, onTest }: { driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
-  const min = wholeIn(values['queue.agent.autoMin'] ?? '', 1, 120) ?? AUTO_MIN;
+  const min = autoMin(values);
   const root = driver?.view?.workspace?.root;
   const canTest = !!driver?.host.verifyAi;
   return (
@@ -156,15 +206,16 @@ function Details({ driver, values, save, testing, onTest }: { driver?: Driver; v
 }
 
 /**
- * The Sweep card: the basic block, the place of the Run in setting, then the folds: Details, Limits, and the blocks Settings passes in.
+ * The Sweep card: the AI platform row, then the folds: Details, with how often Auto-sweep looks in its summary, Limits, and the blocks Settings passes in.
  * A change saves to the user file and tells the owner.
  * @req FR:reactor/sweep-driver/settings.card
  * @req FR:reactor/sweep-driver/settings.card.save
  * @req FR:reactor/sweep-driver/settings.card.merge
  * @req FR:reactor/sweep-driver/settings.card.fold
  * @req FR:reactor/sweep-driver/settings.card.details
+ * @req FR:reactor/sweep-driver/settings.card.interval
  */
-export function SweepCard({ host, driver, values, save, runIn, children }: { host: QueueHost; /** The sweep driver: the card reads its state, pauses or resumes it, and runs its test. */ driver?: Driver; values: Values; save: Save; /** The setting of where runs go, when the host offers it. It shows under the basic block. */ runIn?: ReactNode; /** The folded blocks after Limits. */ children?: ReactNode }) {
+export function SweepCard({ host, driver, values, save, children }: { host: QueueHost; /** The sweep driver: the card reads its state, pauses or resumes it, and runs its test. */ driver?: Driver; values: Values; save: Save; /** The folded blocks after Limits. */ children?: ReactNode }) {
   const lim = limitsOf(values);
   const put = (patch: Values) => void save(patch, S.sToastAuto);
   const [testing, setTesting] = useState(false);
@@ -172,9 +223,8 @@ export function SweepCard({ host, driver, values, save, runIn, children }: { hos
   const summary = t('sLimitsSummary', { sessions: lim.sessions, servers: lim.servers, cpu: lim.cpu[0], mem: lim.mem[0], retries: lim.retries });
   return (
     <section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep}>
-      <Basic host={host} driver={driver} values={values} save={save} testing={testing} />
-      {runIn}
-      {driver && <Fold id="details" label={S.sSweepDetails} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={driver.view?.workspace?.root ?? ''} testid="details-summary"><Details driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} /></Fold>}
+      <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />
+      {driver && <Fold id="details" label={S.sSweepDetails} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary"><Details driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} /></Fold>}
       <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
         <LimitRow label={S.sMaxSessions} info={S.sMaxSessionsInfo} min={1} max={10} fieldMax={16} value={lim.sessions} warnAbove={5} warn={t('sSessionsWarn', { n: lim.sessions })} onSave={(n) => put({ 'queue.agent.maxSessions': String(n) })} />
         <LimitRow label={S.sMaxServers} info={S.sMaxServersInfo} min={0} max={8} fieldMax={16} value={lim.servers} onSave={(n) => put({ 'queue.agent.maxServers': String(n) })} />

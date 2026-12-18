@@ -26,40 +26,52 @@ const show = async (h: QueueHost) => { render(<SettingsView host={h} onDone={vi.
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
-describe('the Run in row', () => {
-  /** @req FR:reactor/sweep-driver/cloud.settings */
-  it('shows This Mac by default, with an info balloon, and saves Cloud from a menu with an icon on each item', async () => {
+describe('Run in in the Sweep menu', () => {
+  /** Opens the `Run in` submenu of the Sweep menu. */
+  const runIn = async (user: ReturnType<typeof userEvent.setup>, card: HTMLElement) => {
+    await user.click(within(card).getByRole('button', { name: 'More for Sweep' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Run in' }));
+    return screen.findAllByRole('menuitemradio');
+  };
+  /** @req FR:reactor/sweep-driver/cloud.settings @req FR:reactor/sweep-driver/settings.card.platform */
+  it('sets the default in a Run in submenu of This Mac and Cloud, each with an icon, with no Run in row, and names the platform by it', async () => {
     const user = userEvent.setup();
     const r = rig({}, async () => OK);
     const card = await show(r.h);
-    const pick = within(card).getByRole('button', { name: 'Run in: This Mac' });
-    expect(within(card).getByText('Run in')).toBeInTheDocument();
-    expect(within(card.querySelector('.rx-runin') as HTMLElement).getByRole('button', { name: 'Information' })).toBeInTheDocument();
-    await user.click(pick);
-    const items = screen.getAllByRole('menuitemradio');
+    expect(within(card).queryByRole('button', { name: /^Run in/ })).toBeNull();
+    expect(within(card).getByText('Claude Code (local)')).toBeInTheDocument();
+    const items = await runIn(user, card);
     expect(items.map((i) => i.textContent)).toEqual(['This Mac', 'Cloud']);
     for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Run in' }).querySelector('svg')).not.toBeNull();
     await user.click(screen.getByRole('menuitemradio', { name: 'Cloud' }));
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.runIn': 'cloud' }));
+    expect(await within(card).findByText('Claude Code (cloud)')).toBeInTheDocument();
   });
-  /** @req FR:reactor/sweep-driver/cloud.settings @req FR:reactor/sweep-driver/cloud.ready */
-  it('says cloud runs are not ready with the reason and offers Check again, then Ready once the check passes', async () => {
+  /** @req FR:reactor/sweep-driver/settings.card.error @req FR:reactor/sweep-driver/cloud.ready */
+  it('says cloud runs are not ready with the reason in place of Signed in, and Check again in Details, then clears once the check passes', async () => {
     const user = userEvent.setup();
     let next = cloudFails('Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.');
     const r = rig({ 'queue.agent.runIn': 'cloud' }, async () => next);
     const card = await show(r.h);
-    expect(within(card).getByRole('button', { name: 'Run in: Cloud' })).toBeInTheDocument();
-    expect(await within(card).findByText('Cloud runs: Not ready. Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.')).toBeInTheDocument();
+    const row = card.querySelector('.rx-airow') as HTMLElement;
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Cloud runs: Not ready. Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.');
+    expect(within(row).getByRole('status')).toHaveTextContent('Failing');
+    await user.click(within(row).getByRole('button', { name: 'Details' }));
+    const fly = await screen.findByRole('dialog', { name: 'AI connection' });
     next = OK;
-    await user.click(within(card).getByRole('button', { name: 'Check again' }));
-    expect(await within(card).findByText('Cloud runs: Ready')).toBeInTheDocument();
-    expect(within(card).queryByRole('button', { name: 'Check again' })).toBeNull();
+    await user.click(within(fly).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(within(row).queryByRole('alert')).toBeNull());
+    expect(within(row).getByRole('status')).not.toHaveTextContent('Failing');
   });
   /** @req FR:reactor/sweep-driver/cloud.settings */
-  it('shows no row for a host that does not run AI actions', async () => {
+  it('offers no Run in for a host that does not run AI actions', async () => {
+    const user = userEvent.setup();
     const r = rig({});
     const card = await show(r.h);
-    expect(within(card).queryByText('Run in')).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'More for Sweep' }));
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitem', { name: 'Run in' })).toBeNull();
   });
   /** @req FR:reactor/sweep-driver/cloud.ready */
   it('says the cloud fix when only the cloud check fails', () => {
@@ -135,7 +147,9 @@ describe('Run in for a collection and a repo', () => {
     const user = userEvent.setup();
     const r = repoRig({ 'queue.agent.runIn.repos': 'acme/app=cloud' });
     await openRepos(r.h, user);
-    expect(await screen.findByText('Cloud: Not set up')).toBeInTheDocument();
+    // The repo runs in the cloud and its collection does not, so its row says so, in words that do not cover its controls.
+    const state = await screen.findByText('Cloud needs setup');
+    expect(state.closest('.rx-c1')).not.toBeNull();
     expect(r.setup).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
     const item = screen.getByRole('menuitem', { name: 'Set up cloud for this repo' });
@@ -179,11 +193,14 @@ describe('Run in for a collection and a repo', () => {
     await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
   });
   /** @req FR:reactor/sweep-driver/cloud.setup @req FR:reactor/sweep-driver/cloud.settings.check */
-  it('says why a step failed and starts again on Try again, and shows the reason of a failed check on the row', async () => {
+  it('says why a step failed and starts again on Try again, and shows the reason of a failed check in the tooltip of the collection place', async () => {
     const user = userEvent.setup();
     const r = repoRig({ 'queue.agent.runIn.collections': 'acme=cloud' }, { repos: { 'acme/app': { state: 'fail', at: 'x', reason: 'Folder not trusted yet.' } } }, 'fail');
     await openRepos(r.h, user);
-    expect(await screen.findByText('Cloud: Folder not trusted yet.')).toBeInTheDocument();
+    const head = (await screen.findByRole('region', { name: 'acme' })).querySelector('.rx-ph') as HTMLElement;
+    await waitFor(() => expect(within(head).getByText('Cloud needs setup').closest('.rx-runst')).toHaveAttribute('title', 'Cloud needs setup. Folder not trusted yet.'));
+    // The repo inherits the place of its collection, so its row says nothing.
+    expect(screen.getAllByText('Cloud needs setup')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
     await user.click(screen.getByRole('menuitem', { name: 'Set up cloud for this repo' }));
     const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });

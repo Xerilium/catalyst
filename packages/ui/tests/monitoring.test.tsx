@@ -341,7 +341,7 @@ describe('waiting for capacity', () => {
     const { main } = await open(drive(view({ state: 'waiting', hold: 'load', reason: 'Memory 90% is over 85%.' })));
     await waitFor(() => expect(main.textContent).toContain('Waiting for capacity: Memory 90% is over 85%.'));
     expect(main.textContent).not.toMatch(/\bHeld\b/);
-    expect(screen.getByRole('button', { name: /^Waiting for capacity: Memory 90%/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Auto-sweep: Waiting for capacity: Memory 90%/ })).toBeTruthy();
   });
 });
 

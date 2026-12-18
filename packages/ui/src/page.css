@@ -419,6 +419,12 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ring[data-tone=paused] { color: var(--gen-color-text-secondary); }
 .rx-ring[data-tone=held] .rx-ring-t, .rx-ring[data-tone=paused] .rx-ring-t { opacity: .5; }
 .rx-capb[data-on] { background: var(--rx-sel); }
+/* The state dot on the ring of the Auto-sweep rail item. @req FR:reactor/sweep-driver/gauge.label */
+.rx-capg { position: relative; }
+.rx-capdot { position: absolute; inset-inline-end: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px var(--gen-color-surface-1, var(--gen-color-surface-2)); background: var(--gen-color-status-success-fg); }
+.rx-capdot[data-tone=warn], .rx-capdot[data-tone=held], .rx-capdot[data-tone=paused] { background: var(--gen-color-status-warning-fg); }
+.rx-capdot[data-tone=limit] { background: var(--gen-color-status-error-fg); }
+.rx-capdot[data-tone=off] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gen-color-text-secondary), 0 0 0 2px var(--gen-color-surface-1, var(--gen-color-surface-2)); }
 .rx-fly.rx-cap { top: auto; bottom: 8px; width: 340px; }
 .rx-caph { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); padding: 2px 8px; }
 .rx-capm { margin: 4px 8px 6px; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }

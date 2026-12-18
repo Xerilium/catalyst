@@ -14,7 +14,7 @@ import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
 import { SweepCard } from './SweepCard';
 import { CloudSetupDialog } from './CloudSetup';
-import { CloudCheckItem, CloudMark, RunInItem, RunInRow, reloadCloud, runInFor } from './RunInRow';
+import { CloudCheckItem, RunInItem, RunInState, reloadCloud } from './RunInRow';
 import { ReactorMark, Ribbons } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, commandRepos, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseEmoji, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { detectPlatform } from './platform';
@@ -185,9 +185,9 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
             )}
             {/* Catalyst repos and Other repos are folds of the Sweep card, not sections. @req FR:reactor/board-page/settings.order */}
             <Label>{S.sSweep}</Label>
-            {/* Where runs go, when the host runs them. @req FR:reactor/sweep-driver/cloud.settings @req FR:reactor/sweep-driver/cloud.setup */}
+            {/* The setup of cloud runs, which a Run in pick of a collection or a repo opens. @req FR:reactor/sweep-driver/cloud.setup */}
             {host.setupCloud && <CloudSetupDialog host={host} onDone={reloadCloud} />}
-            <SweepCard host={host} driver={driver} values={view.values} save={save} runIn={host.preflight ? <RunInRow host={host} values={view.values} save={save} onChange={() => driver?.refresh()} /> : undefined}>
+            <SweepCard host={host} driver={driver} values={view.values} save={save}>
               {host.catalyst && <CatalystHealth host={host} cat={cat} loading={!catDone} names={names} icons={icons} ap={ap}
                 groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} />}
               {/* After Catalyst repos, so "Other" reads in context; it needs the Catalyst answer to know which repos it lists. */}
@@ -380,6 +380,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
         <Editable className="rx-pn" value={block.name} label={t('sCollectionName', { name: block.name })} buttonLabel={t('sCollectionRename', { name: block.name })} startKey={nameKey + editing}
           onCommit={(to) => { onEdited(); void save(renameCollection(v, block.name, to), t('sToastRenameCollection', { name: block.name, to })); }} />
         <span className="rx-m">{block.repos.length === 1 ? S.sRepoOne : t('sRepoCount', { n: block.repos.length })}</span>
+        {host.preflight && <RunInState host={host} values={v} scope="collection" name={block.name} repos={block.repos.map((l) => l.repo)} />}
         <span className="rx-grow rx-strip" aria-hidden>{strip.map((x) => <span key={x.repo} className="rx-sc1" data-off={x.off || undefined}><RepoIcon value={x.icon} /></span>)}</span>
         <Tri state={state} label={t('sShowOnBoard', { name: block.name })} onClick={() => void save(setIncludedMany(v, block.repos.map((l) => l.repo), state !== 'on'), t(state === 'on' ? 'sToastHidden' : 'sToastShown', { name: block.name }))} />
         <Menu>
@@ -449,7 +450,7 @@ function Includes({ block, values, save, host, onClose }: { block: CollectionBlo
 }
 
 /**
- * One repo: icon, editable name, `owner/repo`, open count, Include, and a menu, each in its own column. Autopilot lives in the Catalyst repo health block, not here.
+ * One repo: icon, editable name, `owner/repo`, open count, Include, and a menu, each in its own column. Autopilot lives in the Catalyst repos and Other repos blocks, not here.
  * @req FR:reactor/board-page/settings.repos
  * @req FR:reactor/board-page/settings.repos.columns
  * @req FR:reactor/board-page/settings.repos.name
@@ -472,9 +473,11 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
       <div className="rx-c1">
         <Editable value={name} allowEmpty label={t('sRepoName', { repo: l.repo })} buttonLabel={t('sRepoRename', { repo: l.repo })} startKey={nameKey}
           onCommit={(to) => void save(setName(values, l.repo, to || null), to ? t('sToastName', { repo: baseName(l.repo), name: to }) : t('sToastNameAuto', { repo: baseName(l.repo) }))} />
+        {/* The place shows only when it differs from the collection. @req FR:reactor/sweep-driver/cloud.settings.scope */}
+        {host.preflight && <RunInState host={host} values={values} scope="repo" name={l.repo} collection={from} />}
       </div>
       <span className="rx-m rx-c2" title={l.repo}>{l.repo}</span>
-      <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}{host.preflight && <CloudMark host={host} repo={l.repo} on={runInFor(values, l.repo, from) === 'cloud'} />}</span>
+      <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}</span>
       <Switch checked={l.included} aria-label={`${S.sInclude} ${l.repo}`} className="rx-sw"
         onChange={(_, d) => void save(setIncluded(values, l.repo, d.checked), d.checked ? t('sToastIncluded', { repo: name }) : t('sToastExcluded', { repo: name, prs: prs(l.open) }))} />
       <Menu>

@@ -290,15 +290,19 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-infom:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; border-radius: 2px; }
 
 /* The Sweep card. @req FR:reactor/sweep-driver/settings.card */
-/* The basic block: the AI connection line, then the Auto-sweep switch with Pause or Resume. @req FR:reactor/sweep-driver/settings.card.verify @req FR:reactor/sweep-driver/settings.card.status */
-.rx-basic > .rx-srow.rx-vline { gap: var(--gen-space-s); }
+/* The AI platform row: the Account row, with one state badge before the menu. @req FR:reactor/sweep-driver/settings.card.platform @req FR:reactor/sweep-driver/settings.card.status */
 .rx-vic { display: inline-flex; flex: none; color: var(--gen-color-status-warning-fg); }
-.rx-vline[data-health=ok] .rx-vic { color: var(--gen-color-status-success-fg); }
-.rx-vline[data-health=fail] .rx-vic, .rx-vline[data-health=fail] .rx-vtext { color: var(--gen-color-status-error-fg); }
-.rx-vline[data-health=busy] .rx-vic { color: var(--gen-color-text-secondary); }
-.rx-autol { display: inline-flex; align-items: center; gap: var(--gen-space-xxs); }
-/* The switch track starts at the left edge of the icon of the line above. */
-.rx-autosw.fui-Switch { margin-inline-start: calc(var(--gen-space-xs) * -1); }
+.rx-airow { flex-wrap: nowrap; }
+.rx-aiav { background: color-mix(in srgb, var(--gen-color-brand-50) 14%, var(--gen-color-surface-2)); color: var(--gen-color-brand-60, var(--gen-color-brand-50)); }
+.rx-aiav svg { width: 24px; height: 24px; }
+.rx-airow[data-health=fail] .rx-aiav { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, var(--gen-color-surface-2)); color: var(--gen-color-status-error-fg); }
+.rx-airow[data-health=off] .rx-aiav { color: var(--gen-color-text-secondary); background: var(--gen-color-surface-2); }
+.rx-aibadge { flex: none; }
+/* The reason takes the place of the sign-in line; Details stays on its line. @req FR:reactor/sweep-driver/settings.card.error */
+.rx-aierr { color: var(--gen-color-status-error-fg); overflow-wrap: anywhere; }
+.rx-aifly { display: grid; gap: var(--gen-space-m); }
+.rx-aifly p { margin: 0; }
+.rx-aiflya { display: flex; gap: var(--gen-space-s); }
 .rx-basic > .rx-err { min-height: 0; margin: 0; padding-block: 0 var(--gen-space-s); }
 .rx-basic > .rx-err::before { display: none; }
 .rx-spin { animation: rx-spin 1s linear infinite; }
@@ -308,7 +312,7 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-fsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
 .rx-mname { display: flex; align-items: baseline; gap: var(--gen-space-s); min-width: 0; }
 .rx-mname .rx-wn { font-size: var(--gen-type-body1-size); }
-/* The Catalyst repo health: each level steps in by the shared nest token, so a repo row starts at the left edge of its collection name. @req FR:reactor/board-page/settings.nest.group */
+/* The Catalyst repos block: each level steps in by the shared nest token, so a repo row starts at the left edge of its collection name. @req FR:reactor/board-page/settings.nest.group */
 .rx-health > .rx-srow, .rx-health .rx-catf { padding-inline-start: var(--rx-indent); }
 .rx-health .rx-catg { padding-inline-start: calc(var(--rx-indent) + var(--rx-step)); }
 .rx-health .rx-catr { padding-inline-start: calc(var(--rx-indent) + 2 * var(--rx-step)); }
@@ -329,11 +333,11 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-lblh0 { margin: 0; min-height: var(--gen-type-caption1-line-height); }
 @container set (max-width: 560px) { .rx-sc { --rx-step: var(--gen-space-m); } }
 
-/* The cloud mark of a repo row: the icon, then the last check in one short line. @req FR:reactor/sweep-driver/cloud.settings.check */
-.rx-cloudmark { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; max-width: 220px; vertical-align: middle; color: var(--colorNeutralForeground3); }
-.rx-cloudmark[data-state='pass'] { color: var(--colorPaletteGreenForeground1); }
-.rx-cloudmark[data-state='fail'] { color: var(--colorPaletteRedForeground1); }
-.rx-cloudtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The place of a row, only when it differs from what it inherits: a small icon and words that never wrap and never cover the controls. @req FR:reactor/sweep-driver/cloud.settings.scope */
+.rx-runst { display: inline-flex; flex: none; align-items: center; gap: var(--gen-space-xxs); min-width: 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); white-space: nowrap; }
+.rx-runst > span { overflow: hidden; text-overflow: ellipsis; }
+.rx-runst[data-state=ready] svg { color: var(--gen-color-status-success-fg); }
+.rx-runst[data-state=setup] { color: var(--gen-color-status-warning-fg); }
 
 /* The Set up cloud dialog: the steps, the words of the step, and the terminal panel. @req FR:reactor/sweep-driver/cloud.setup */
 .rx-setup { max-width: 760px; }

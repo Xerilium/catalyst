@@ -19,7 +19,7 @@ export interface Verification { ok: boolean; at: string; durationMs: number; err
 /** What pushes the most pressing metric. @req FR:reactor/sweep-driver/$cause */
 export interface Cause { kind: MeterKind; used: number; limit: number; level: 'near' | 'over'; text: string; usage?: Usage }
 /** @req FR:reactor/sweep-driver/$driver-view */
-export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'waiting'; /** Why it waits for capacity, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'check' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** Whether the board may offer AI actions; an older host leaves it out. */ aiActions?: AiActions; /** The last AI test, and `running` while one runs. @req FR:reactor/sweep-driver/verify.persist */ verify?: Partial<Verification> & { running?: boolean }; /** The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log */ cleaned?: { at: string; key: string; kind: string; reason: string }[]; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause; /** Each metric near or over, the most pressing first. */ causes?: Cause[]; /** @req FR:reactor/sweep-driver/view.sessions */ sessions?: Session[]; /** @req FR:reactor/sweep-driver/view.servers */ servers?: Server[]; /** @req FR:reactor/sweep-driver/view.workspace */ workspace?: Workspace; /** The Auto-sweep worklist items that wait to start. @req FR:reactor/sweep-driver/auto.count */ autoWaiting?: number; /** @req FR:reactor/sweep-driver/context.history */ notes?: Note[]; /** @req FR:reactor/sweep-driver/verify.notice */ notices?: DriverNotice[] }
+export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'waiting'; /** Why it waits for capacity, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'check' | 'lock' | 'stop'; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** Whether the board may offer AI actions; an older host leaves it out. */ aiActions?: AiActions; /** The last AI test, and `running` while one runs. @req FR:reactor/sweep-driver/verify.persist */ verify?: Partial<Verification> & { running?: boolean }; /** The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log */ cleaned?: { at: string; key: string; kind: string; reason: string }[]; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause; /** Each metric near or over, the most pressing first. */ causes?: Cause[]; /** @req FR:reactor/sweep-driver/view.sessions */ sessions?: Session[]; /** @req FR:reactor/sweep-driver/view.servers */ servers?: Server[]; /** @req FR:reactor/sweep-driver/view.workspace */ workspace?: Workspace; /** The Auto-sweep worklist items that wait to start. @req FR:reactor/sweep-driver/auto.count */ autoWaiting?: number; /** @req FR:reactor/sweep-driver/context.history */ notes?: Note[]; /** @req FR:reactor/sweep-driver/verify.notice */ notices?: DriverNotice[]; /** Who the AI platform is signed in as, and through what, when the host can tell. @req FR:reactor/sweep-driver/settings.card.platform */ agent?: { email?: string; via?: string } }
 /** @req FR:reactor/sweep-driver/$run */
 export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string; /** The exit code of the agent process, when the host knows it. */ exitCode?: number }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
@@ -110,11 +110,13 @@ export function whyText(v: DriverView): string {
 }
 
 /**
- * The tip: the binding metric and the CPU, such as `Sessions: 2 of 3 · CPU 41%`; the state when it is not running.
+ * The tip: `Auto-sweep:` and the state, then, while it runs, the binding metric and the CPU, such as `Auto-sweep: Running · Sessions: 2 of 3 · CPU 41%`.
  * @req FR:reactor/sweep-driver/gauge.tip
  * @req FR:reactor/sweep-driver/gauge.tip.cause
  */
-export function tipOf(v: DriverView): string {
+export const tipOf = (v: DriverView): string => t('capTip', { text: tipText(v) });
+
+function tipText(v: DriverView): string {
   switch (toneOf(v)) {
     // The tip says why and names the action. @req FR:reactor/sweep-driver/why.tip
     case 'off': return t('capOff');
@@ -123,10 +125,10 @@ export function tipOf(v: DriverView): string {
     case 'held': return heldText(v);
     default: {
       // A metric near or over its limit names what uses it. @req FR:reactor/sweep-driver/gauge.tip.cause
-      if (v.cause) return v.cause.text.trim().replace(/\.$/, '');
+      if (v.cause) return [t('capRunning'), v.cause.text.trim().replace(/\.$/, '')].join(' · ');
       const b = binding(v);
       const cpu = meterOf(v, 'cpu');
-      return [b ? meterTip(b) : '', cpu && b?.kind !== 'cpu' ? meterTip(cpu) : ''].filter(Boolean).join(' · ');
+      return [t('capRunning'), b ? meterTip(b) : '', cpu && b?.kind !== 'cpu' ? meterTip(cpu) : ''].filter(Boolean).join(' · ');
     }
   }
 }
@@ -134,21 +136,11 @@ export function tipOf(v: DriverView): string {
 /** The word of the state, for the popover and the label. @req FR:reactor/sweep-driver/why.waiting */
 export const stateWord = (v: DriverView): string => (toneOf(v) === 'off' ? t('capOffWord') : v.state === 'running' ? t('capRunning') : v.state === 'waiting' ? t('capHeldWord') : t('capPausedWord'));
 
-/** The label of the ring button: the tip, then the state when the tip does not say it. @req FR:reactor/sweep-driver/gauge.ring.glyph */
-export const labelOf = (v: DriverView): string => (v.state === 'running' && v.enabled ? t('capState', { tip: tipOf(v), state: t('capRunning') }) : tipOf(v));
+/** The label of the ring button: the tip, which says the state. @req FR:reactor/sweep-driver/gauge.ring.glyph */
+export const labelOf = (v: DriverView): string => tipOf(v);
 
-/** The short text beside the ring in a wide rail: `Capacity 2/3`. */
-export function railText(v: DriverView): string {
-  const b = binding(v);
-  const word = t('capLabel');
-  // The short text says the state when Auto-sweep does not run, so the reason is one hover away. @req FR:reactor/sweep-driver/why.tip
-  const tone = toneOf(v);
-  if (tone === 'off') return t('capOffShort');
-  if (tone === 'paused') return t('capPausedWord');
-  if (tone === 'held') return t('capHeldWord');
-  if (!b) return word;
-  return `${word} ${b.kind === 'cpu' || b.kind === 'mem' ? `${pct(b.used)}%` : `${b.used}/${b.limit}`}`;
-}
+/** The text beside the ring in a wide rail: always `Auto-sweep`; the ring, its dot, and the tip say the state. @req FR:reactor/sweep-driver/gauge.label */
+export const railText = (_v: DriverView): string => t('capLabel');
 
 /** The two lines of the popover meters. */
 export function meterLines(v: DriverView): [string, string] {

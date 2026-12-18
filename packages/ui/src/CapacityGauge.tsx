@@ -54,6 +54,7 @@ function RunRow({ run, now }: { run: Run; now: number }) {
  * The ring in a button with its tip, and the popover. It shows the real Auto-sweep state: a setup panel while not set up, the capacity and Pause all while running,
  * and the stop card while paused or held. It has no on/off switch.
  * @req FR:reactor/sweep-driver/gauge.tip
+ * @req FR:reactor/sweep-driver/gauge.label
  * @req FR:reactor/sweep-driver/gauge.popover
  * @req FR:reactor/sweep-driver/gauge.popover.switch
  * @req FR:reactor/sweep-driver/gauge.popover.setup
@@ -90,7 +91,8 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
     <>
       <Tooltip relationship="description" positioning="after" withArrow content={tipOf(view)}>
         <button ref={btn} type="button" className="rx-tile rx-capb" data-tile data-gear data-on={monitoringOn || undefined} tabIndex={-1} aria-haspopup="dialog" aria-expanded={open} aria-label={labelOf(view)} onClick={() => { if (monitoringOn && onCloseMonitoring) { setOpen(false); onCloseMonitoring(); } else setOpen(!open); }}>
-          <span className="rx-tg"><Ring view={view} /></span><span className="rx-tl">{railText(view)}</span>
+          {/* The dot says the state in color; the ring glyph and the tip say it in shape and words. @req FR:reactor/sweep-driver/gauge.label */}
+          <span className="rx-tg rx-capg"><Ring view={view} /><span className="rx-capdot" data-tone={toneOf(view)} aria-hidden /></span><span className="rx-tl">{railText(view)}</span>
         </button>
       </Tooltip>
       {open && (

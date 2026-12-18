@@ -341,7 +341,7 @@ export function isRead(v: Values, repo: string): boolean {
 }
 
 /**
- * The repos that get a row in the Commands block of Non-Catalyst repos: the repos the policy names in a collection (the board's known repos), that the board reads and does not exclude or ignore.
+ * The repos that get a row in the Other repos block: the repos the policy names in a collection (the board's known repos), that the board reads and does not exclude or ignore.
  * A repo that only a row brings in, such as a fork under an owner entry, has none.
  * @req FR:reactor/board-page/settings.commands.repos
  */

@@ -1,15 +1,16 @@
 /**
- * The Run in row of the Sweep card: where AI actions run, This Mac or Cloud, and whether cloud runs are ready.
+ * Where AI actions run: the default in the Sweep menu, the place of each collection and repo in its menu, the plain place text of a row, and whether cloud runs are ready.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { ArrowStepOver16Regular, ArrowSync16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Cloud16Regular, CloudCheckmark16Regular, CloudDismiss16Regular, CloudSync16Regular, Desktop16Regular, DismissCircle16Regular, InfoLabel, Menu, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip } from './genesis';
+import { ArrowStepOver16Regular, Cloud16Regular, CloudCheckmark16Regular, CloudDismiss16Regular, CloudSync16Regular, Desktop16Regular, Menu, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip } from './genesis';
 import { openCloudSetup } from './CloudSetup';
 import type { CloudView, QueueHost, RepoCloudCheck } from './host';
 import type { Values } from './policy';
 import { S, t } from './strings';
 
 type Where = 'local' | 'cloud';
-type Ready = { state: 'busy' } | { state: 'ok' } | { state: 'fail'; reason: string };
+/** Whether cloud runs are ready, from the `cloud` check of the host. */
+export type CloudReady = { state: 'busy' } | { state: 'ok' } | { state: 'fail'; reason: string };
 
 /** Where runs go by default: `queue.agent.runIn`. @req FR:reactor/sweep-driver/cloud.choose */
 export const runInOf = (values: Values): Where => (values['queue.agent.runIn']?.trim().toLowerCase() === 'cloud' ? 'cloud' : 'local');
@@ -38,15 +39,13 @@ export function setOwnRunIn(values: Values, scope: Scope, name: string, where: W
 export const anyCloud = (values: Values): boolean => runInOf(values) === 'cloud' || Object.values(RUN_IN_KEYS).some((k) => pairs(values[k]).some(([, w]) => w === 'cloud'));
 
 /**
- * A row like the Account row: the label with an info balloon, and a menu of This Mac and Cloud with an icon on each item.
- * While Cloud is chosen, one line says whether cloud runs are ready, from the `cloud` check of the host, and offers Check again when not.
- * @req FR:reactor/sweep-driver/cloud.settings
+ * Whether cloud runs are ready: the `cloud` check of the host, read while any setting sends runs to the cloud. `check` reads it again.
  * @req FR:reactor/sweep-driver/cloud.ready
+ * @req FR:reactor/sweep-driver/settings.card.error
  */
-export function RunInRow({ host, values, save, onChange }: { host: QueueHost; values: Values; save: (patch: Values, text: string) => Promise<void>; /** Called after a save, so the board reads the new AI actions state. */ onChange?: () => void }) {
-  const where = runInOf(values);
-  const cloudOn = anyCloud(values);
-  const [ready, setReady] = useState<Ready>({ state: 'busy' });
+export function useCloudReady(host: QueueHost, values: Values): { on: boolean; ready: CloudReady; check: () => Promise<void> } {
+  const on = anyCloud(values);
+  const [ready, setReady] = useState<CloudReady>({ state: 'busy' });
   const check = useCallback(async () => {
     if (!host.preflight) { setReady({ state: 'ok' }); return; }
     setReady({ state: 'busy' });
@@ -55,34 +54,32 @@ export function RunInRow({ host, values, save, onChange }: { host: QueueHost; va
       setReady(!c || c.ok ? { state: 'ok' } : { state: 'fail', reason: c.reason });
     } catch (e) { setReady({ state: 'fail', reason: e instanceof Error ? e.message : String(e) }); }
   }, [host]);
-  useEffect(() => { if (cloudOn) void check(); }, [cloudOn, check]);
+  useEffect(() => { if (on) void check(); }, [on, check]);
+  return { on, ready, check };
+}
+
+/**
+ * The `Run in` submenu of the Sweep menu: the default of where runs go, `This Mac` or `Cloud`, each with an icon.
+ * @req FR:reactor/sweep-driver/cloud.settings
+ * @req FR:reactor/sweep-driver/settings.card.menu
+ */
+export function RunInMenu({ values, save, onChange }: { values: Values; save: (patch: Values, text: string) => Promise<void>; /** Called after a save, so the board reads the new AI actions state. */ onChange?: () => void }) {
+  const where = runInOf(values);
   const pick = async (v: Where) => { if (v === where) return; await save({ 'queue.agent.runIn': v }, S.sToastRunIn); onChange?.(); };
-  const label = where === 'cloud' ? S.sRunInCloud : S.sRunInLocal;
-  const text = ready.state === 'busy' ? S.sCloudChecking : ready.state === 'ok' ? S.sCloudReady : t('sCloudNotReady', { reason: ready.reason });
   return (
-    <div className="rx-runin">
-      <div className="rx-srow">
-        <span className="rx-grow"><InfoLabel info={S.sRunInInfo}>{S.sRunIn}</InfoLabel></span>
-        <Menu checkedValues={{ runIn: [where] }} onCheckedValueChange={(_, d) => { const v = d.checkedItems[0]; if (v === 'local' || v === 'cloud') void pick(v); }}>
-          <MenuTrigger disableButtonEnhancement>
-            <Button size="small" appearance="subtle" icon={where === 'cloud' ? <Cloud16Regular /> : <Desktop16Regular />} aria-label={t('sRunInPick', { where: label })}>{label}</Button>
-          </MenuTrigger>
-          <MenuPopover>
-            <MenuList>
-              <MenuItemRadio icon={<Desktop16Regular />} name="runIn" value="local">{S.sRunInLocal}</MenuItemRadio>
-              <MenuItemRadio icon={<Cloud16Regular />} name="runIn" value="cloud">{S.sRunInCloud}</MenuItemRadio>
-            </MenuList>
-          </MenuPopover>
-        </Menu>
-      </div>
-      {cloudOn && (
-        <div className="rx-srow rx-vline" data-health={ready.state}>
-          <span className="rx-vic" aria-hidden>{ready.state === 'ok' ? <CheckmarkCircle16Regular /> : ready.state === 'fail' ? <DismissCircle16Regular /> : <Circle16Regular className="rx-spin" />}</span>
-          <span className="rx-grow rx-vtext" role="status">{text}</span>
-          {ready.state === 'fail' && <Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void check()}>{S.sCloudRecheck}</Button>}
-        </div>
-      )}
-    </div>
+    <Menu checkedValues={{ runIn: [where] }} onCheckedValueChange={(_, d) => { const v = d.checkedItems[0]; if (v === 'local' || v === 'cloud') void pick(v); }}>
+      <MenuTrigger disableButtonEnhancement>
+        <Tooltip content={{ children: S.sRunInInfo, className: 'rx-infotip' }} relationship="description" withArrow positioning="before">
+          <MenuItem icon={where === 'cloud' ? <Cloud16Regular /> : <Desktop16Regular />}>{S.sRunIn}</MenuItem>
+        </Tooltip>
+      </MenuTrigger>
+      <MenuPopover>
+        <MenuList>
+          <MenuItemRadio icon={<Desktop16Regular />} name="runIn" value="local">{S.sRunInLocal}</MenuItemRadio>
+          <MenuItemRadio icon={<Cloud16Regular />} name="runIn" value="cloud">{S.sRunInCloud}</MenuItemRadio>
+        </MenuList>
+      </MenuPopover>
+    </Menu>
   );
 }
 
@@ -161,16 +158,23 @@ export function CloudCheckItem({ host, repo }: { host: QueueHost; repo: string }
 }
 
 /**
- * The cloud mark of a repo row: the last check in one short line, shown while the repo runs in the cloud or has a check.
+ * The place of a collection or repo row as plain text, only when it differs from the place it inherits: `Local`, `Cloud ready`, or `Cloud needs setup` with the reason in its tooltip.
+ * A cloud place is ready when the last check of each of its repos passed.
  * @req FR:reactor/sweep-driver/cloud.settings.scope
  * @req FR:reactor/sweep-driver/cloud.settings.check
  */
-export function CloudMark({ host, repo, on }: { host: QueueHost; repo: string; /** Whether the repo runs in the cloud. */ on: boolean }) {
-  const c = useRepoCheck(host, repo);
-  if (!on && !c) return null;
-  const text = !c ? S.sCloudRepoNone : c.state === 'checking' ? S.sCloudRepoChecking : c.state === 'pass' ? S.sCloudRepoReady : t('sCloudRepoFail', { reason: c.reason ?? '' });
-  const icon = c?.state === 'pass' ? <CloudCheckmark16Regular /> : c?.state === 'fail' ? <CloudDismiss16Regular /> : c?.state === 'checking' ? <CloudSync16Regular className="rx-spin" /> : <Cloud16Regular />;
-  return <span className="rx-cloudmark" data-state={c?.state ?? 'none'} title={text} role="status">{icon}<span className="rx-cloudtext">{text}</span></span>;
+export function RunInState({ host, values, scope, name, collection = '', repos = scope === 'repo' ? [name] : [] }: { host: QueueHost; values: Values; scope: Scope; name: string; /** The collection of a repo, whose place the repo inherits. */ collection?: string; /** The repos the place covers. */ repos?: string[] }) {
+  useEffect(() => { cloudStore.use(host); }, [host]);
+  const view = useSyncExternalStore(cloudStore.subscribe, cloudStore.get);
+  const own = ownRunIn(values, scope, name);
+  const base = scope === 'repo' ? ownRunIn(values, 'collection', collection) ?? runInOf(values) : runInOf(values);
+  if (!own || own === base) return null;
+  const checks = repos.map((r) => view.repos[r.toLowerCase()]);
+  const state = own === 'local' ? 'local' : checks.length > 0 && checks.every((x) => x?.state === 'pass') ? 'ready' : checks.some((x) => x?.state === 'checking') ? 'checking' : 'setup';
+  const text = state === 'local' ? S.sRunLocal : state === 'ready' ? S.sRunCloudReady : state === 'checking' ? S.sRunCloudChecking : S.sRunCloudSetup;
+  const reason = checks.find((x) => x?.state === 'fail')?.reason;
+  const icon = state === 'local' ? <Desktop16Regular /> : state === 'ready' ? <CloudCheckmark16Regular /> : state === 'checking' ? <CloudSync16Regular className="rx-spin" /> : <CloudDismiss16Regular />;
+  return <span className="rx-runst" data-state={state} title={reason ? `${text}. ${reason}` : text}>{icon}<span>{text}</span></span>;
 }
 
 /**
