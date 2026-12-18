@@ -39,7 +39,6 @@ For each new or split feature (never skipped, including the first feature), conf
 - ID is generally one clear word; features in one area nest in that area's folder (e.g. `portal/shell`); reuse an existing area folder before adding one
 - One distinct purpose; each distinct purpose is its own feature; each interface of one purpose (UI, API, CLI) is its own scenario; no feature covers every capability of its area folder
 - Scope covers only what is needed now; do not guess; a wave defines only what its goal needs
-- Whole-product principles go in `.xe/product.md`, not in a feature
 - Specs describe the current end state
 - Each scenario owns its interfaces and holds all product requirements for them; no FR imposes a requirement on another scenario
 

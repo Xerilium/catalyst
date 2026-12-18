@@ -256,8 +256,6 @@ Developer needs a structured template for defining feature requirements so that 
     - **FR:spec.shaping.now.no-guess** (P2): Template MUST direct that a spec states only detail grounded in evidence
     - **FR:spec.shaping.now.waves** (P2): Template MUST direct that a wave defines only what the wave goal needs
       - Rationale: Later waves get defined when work reaches them.
-  - **FR:spec.shaping.principles** (P2): Template MUST direct that principles for the whole product go in `.xe/product.md`, not in a feature
-    > - @req FR:product-context/product.principles
   - **FR:spec.shaping.end-state** (P2): Template MUST direct that a spec describes the current end state only
   - **FR:spec.shaping.interfaces** (P2): Template MUST direct that each scenario own its interfaces and hold all product requirements for them
     - **FR:spec.shaping.interfaces.isolated** (P2): Template MUST direct that no FR imposes a requirement on another scenario

@@ -15,7 +15,7 @@ dependencies:
 >
 > **Feature ID**: Generally one clear word, e.g. `billing`, `auth`. Reuse an existing area folder (`.xe/features/README.md`) before adding one; features in one area nest in its folder (e.g. `portal/shell`).
 >
-> **Shape**: One distinct goal per feature. Each distinct purpose is its own feature; each interface of one purpose (UI, API, CLI) is its own scenario; no feature covers every capability of its area folder. Define only what is needed now; do not guess. Whole-product principles belong in `.xe/product.md`. Each scenario owns its interfaces and all product requirements for them; no FR imposes a requirement on another scenario.
+> **Shape**: One distinct goal per feature. Each distinct purpose is its own feature; each interface of one purpose (UI, API, CLI) is its own scenario; no feature covers every capability of its area folder. Define only what is needed now; do not guess. Each scenario owns its interfaces and all product requirements for them; no FR imposes a requirement on another scenario.
 >
 > Only reference features listed in frontmatter `dependencies`. Never mention dependents.
 >

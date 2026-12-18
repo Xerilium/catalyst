@@ -876,11 +876,6 @@ describe('spec.md template validation', () => {
       expect(content).toMatch(/Define only what is needed now; do not guess/);
     });
 
-    // @req FR:feature-context/spec.shaping.principles
-    it('should keep whole-product principles in product.md', () => {
-      expect(content).toMatch(/\.xe\/product\.md/);
-    });
-
     // @req FR:feature-context/spec.shaping.end-state
     it('should describe the end state', () => {
       expect(content).toMatch(/desired end state, never current implementation state/);

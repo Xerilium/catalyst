@@ -34,11 +34,6 @@ describe('feature-scope action shaping step', () => {
     expect(content).toMatch(/a wave defines only what its goal needs/);
   });
 
-  // @req FR:feature-context/spec.shaping.principles
-  it('directs whole-product principles to .xe/product.md', () => {
-    expect(content).toMatch(/Whole-product principles go in `\.xe\/product\.md`/);
-  });
-
   // @req FR:feature-context/spec.shaping.end-state
   it('directs specs to carry only the current end state', () => {
     expect(content).toMatch(/Specs describe the current end state/);
