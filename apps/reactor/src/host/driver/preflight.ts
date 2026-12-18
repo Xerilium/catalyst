@@ -58,7 +58,8 @@ export function createPreflight({ proc, values, env = process.env }: {
     const bad = invalidLimits(values());
     checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `Not valid: ${bad.join(', ')}.` : '' });
     // @req FR:reactor/sweep-driver/cloud.ready
-    if (anyCloud(values())) checks.push(await cloudCheck((c, a) => proc(c, a, env), found ? ver!.out : undefined, auth));
+    // It holds no run on this Mac: while it fails, every run goes to this Mac. @req FR:reactor/sweep-driver/cloud.choose.ready
+    if (anyCloud(values())) checks.push({ ...(await cloudCheck((c, a) => proc(c, a, env), found ? ver!.out : undefined, auth)), optional: true });
     return { ok: checks.every((c) => c.ok || c.optional), checks, ...(version ? { version } : {}) };
   };
 }

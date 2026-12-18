@@ -37,21 +37,22 @@ function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; start
   return { exec, calls };
 }
 
-function cloudRig(o: Parameters<typeof fakeExec>[0] & { values?: Record<string, string>; trusted?: boolean; platform?: NodeJS.Platform; pass?: boolean; storeFile?: string } = {}) {
+function cloudRig(o: Parameters<typeof fakeExec>[0] & { values?: Record<string, string>; trusted?: boolean; platform?: NodeJS.Platform; pass?: boolean; storeFile?: string; notReady?: () => string | undefined } = {}) {
   const fx = fakeExec(o);
   const root = mkdtempSync(join(tmpdir(), 'reactor-cloud-'));
   let t = 0;
   const values: Record<string, string> = { 'queue.agent.runIn': 'cloud', ...(o.values ?? {}) };
   const store = createCloudStore(o.storeFile ?? join(root, 'cloud.json'));
   if (o.pass !== false) store.setRepo('o/r', { state: 'pass', at: '2026-12-17T09:00:00Z' });
+  const logs: [string, Record<string, unknown>][] = [];
   const ex = createCloudExecutor({
-    exec: fx.exec, values: () => values, env: { PATH: '/bin', GH_TOKEN: 'secret' }, store,
+    exec: fx.exec, values: () => values, env: { PATH: '/bin', GH_TOKEN: 'secret' }, store, log: (e, f) => logs.push([e, f]), ...(o.notReady ? { notReady: o.notReady } : {}),
     base: (repo) => join(root, 'cloud', repo), trusted: () => o.trusted ?? true, platform: o.platform ?? 'darwin',
     sleep: async (ms) => { t += ms; }, now: () => t, id: () => 'abc',
   });
   const spawned: { backend: string; url?: string }[] = [];
   const ctx = (signal = new AbortController().signal): RunContext => ({ signal, runId: 'run9', spawned: (i) => { spawned.push(i); } });
-  return { ex, ...fx, spawned, ctx, values, store, root, base: join(root, 'cloud', 'o/r'), time: () => t };
+  return { ex, ...fx, logs, spawned, ctx, values, store, root, base: join(root, 'cloud', 'o/r'), time: () => t };
 }
 
 describe('cloud settings', () => {
@@ -125,9 +126,10 @@ describe('cloud check', () => {
     const local = await createPreflight({ proc, values: () => ({}) })();
     expect(local.checks.map((c) => c.id)).not.toContain('cloud');
     const cloud = await createPreflight({ proc, values: () => ({ 'queue.agent.runIn': 'cloud' }) })();
-    expect(cloud.ok).toBe(false);
-    const ai = aiActionsOf(cloud);
-    expect(ai).toEqual({ ready: false, reason: 'Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.' });
+    expect(cloud.checks.find((c) => c.id === 'cloud')).toMatchObject({ ok: false, optional: true, reason: 'Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.' });
+    // A failed cloud check holds no run on this Mac and no AI action.
+    expect(cloud.ok).toBe(true);
+    expect(aiActionsOf(cloud)).toEqual({ ready: true });
   });
 });
 
@@ -383,6 +385,21 @@ describe('where each repo runs', () => {
     expect(r.ex.canRun(work({ key: 'o/keep#1' }))).toBe(false);
     expect(r.ex.canRun(work({ key: 'o/keep#1', runIn: 'cloud' }))).toBe(true);
   });
+  // @req FR:reactor/sweep-driver/cloud.choose.ready
+  it('sends a run to this Mac while its repo has no cloud pass or the cloud check fails, and logs why once for each repo', () => {
+    let ok = true;
+    const r = cloudRig({ pass: false, notReady: () => (ok ? undefined : 'Update Claude Code.') });
+    expect(r.ex.canRun(work({ key: 'o/r#1' }))).toBe(false);
+    expect(r.ex.canRun(work({ key: 'o/r#2' }))).toBe(false);
+    expect(r.logs).toEqual([['cloud.local', { repo: 'o/r', reason: 'Set up cloud for o/r in Settings first.' }]]);
+    r.store.setRepo('o/r', { state: 'pass', at: '2026-12-17T09:00:00Z' });
+    expect(r.ex.canRun(work({ key: 'o/r#1' }))).toBe(true);
+    ok = false;
+    expect(r.ex.canRun(work({ key: 'o/r#1' }))).toBe(false);
+    expect(r.logs.at(-1)).toEqual(['cloud.local', { repo: 'o/r', reason: 'Update Claude Code.' }]);
+    // A run that names the cloud itself still goes there, and its gate names the fix.
+    expect(r.ex.canRun(work({ key: 'o/r#1', runIn: 'cloud' }))).toBe(true);
+  });
   // @req FR:reactor/sweep-driver/cloud.ready
   it('checks the cloud while any setting sends runs there', async () => {
     expect(anyCloud({})).toBe(false);
@@ -391,7 +408,7 @@ describe('where each repo runs', () => {
     expect(anyCloud({ [RUN_IN_COLLECTIONS]: 'Work=cloud' })).toBe(true);
     const proc = async (cmd: string, args: string[]) => (cmd === 'gh' ? { code: 0, out: '' } : args[0] === 'auth' ? { code: 0, out: AUTH_OK } : { code: 0, out: '2.1.215 (Claude Code)' });
     const p = await createPreflight({ proc, values: () => ({ [RUN_IN_REPOS]: 'o/r=cloud' }) })();
-    expect(p.checks.find((c) => c.id === 'cloud')).toEqual({ id: 'cloud', ok: true, reason: '' });
+    expect(p.checks.find((c) => c.id === 'cloud')).toEqual({ id: 'cloud', ok: true, reason: '', optional: true });
   });
 });
 

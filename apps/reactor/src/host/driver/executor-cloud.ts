@@ -290,10 +290,14 @@ export interface CloudExecutorDeps {
   now?: () => number;
   id?: () => string;
   log?: (event: string, fields: Record<string, unknown>) => void;
+  /** Why the cloud check fails, or undefined while it passes or has not run. @req FR:reactor/sweep-driver/cloud.choose.ready */
+  notReady?: () => string | undefined;
 }
 
 /** The cloud executor, with the cloud check of a repo and a read for a late result. */
 export interface CloudExecutor extends SweepExecutor {
+  /** Where a run of the repo goes by the settings, the cloud pass, and the cloud check. @req FR:reactor/sweep-driver/cloud.choose.ready */
+  where(repo: string): RunIn;
   /** Starts a cloud check of a repo, and answers the state at once. @req FR:reactor/sweep-driver/cloud.validate */
   validate(repo: string): Promise<RepoCheck>;
   /** Reads the PR once for a run that waits for a result. @req FR:reactor/sweep-driver/cloud.track.repoll */
@@ -319,6 +323,7 @@ export const checkFirst = (repo: string): string => `Set up cloud for ${repo} in
 /**
  * @req FR:reactor/sweep-driver/cloud.choose
  * @req FR:reactor/sweep-driver/cloud.choose.seam
+ * @req FR:reactor/sweep-driver/cloud.choose.ready
  * @req FR:reactor/sweep-driver/cloud.base
  * @req FR:reactor/sweep-driver/cloud.base.trust
  * @req FR:reactor/sweep-driver/cloud.start
@@ -342,9 +347,20 @@ export const checkFirst = (repo: string): string => `Set up cloud for ${repo} in
  */
 export function createCloudExecutor({
   exec, values, env = process.env, store = createCloudStore(), base = baseDir, trusted = (d) => isTrusted(d), platform = process.platform,
-  sleep = realSleep, now = Date.now, id = () => Math.random().toString(36).slice(2, 10), log = () => undefined,
+  sleep = realSleep, now = Date.now, id = () => Math.random().toString(36).slice(2, 10), log = () => undefined, notReady = () => undefined,
 }: CloudExecutorDeps): CloudExecutor {
   let active = 0;
+  // The last reason each repo ran on this Mac, so the log names it once. @req FR:reactor/sweep-driver/cloud.choose.ready
+  const local = new Map<string, string>();
+  /** Where a run of the repo goes: a setting sends it to the cloud only once the repo has a pass and the cloud check passes. */
+  const whereOf = (repo: string): RunIn => {
+    if (runInFor(values(), repo) !== 'cloud') return 'local';
+    const why = store.repo(repo)?.state !== 'pass' ? checkFirst(repo) : notReady();
+    const k = repo.toLowerCase();
+    if (!why) { local.delete(k); return 'cloud'; }
+    if (local.get(k) !== why) { local.set(k, why); log('cloud.local', { repo, reason: why }); }
+    return 'local';
+  };
   // `gh` and `git` run with the sign-in of the owner; the agent gets no token. @req FR:reactor/sweep-driver/cloud.safe
   const gh = (args: string[]) => exec('gh', args, { env }).catch(() => ({ code: 1, out: '' }));
   const git = (dir: string, args: string[]) => exec('git', ['-C', dir, ...args], { env }).catch(() => ({ code: 1, out: '' }));
@@ -440,7 +456,8 @@ export function createCloudExecutor({
   const ex: CloudExecutor = {
     name: CLOUD,
     place: 'cloud',
-    canRun: (w) => (w.runIn ?? runInFor(values(), w.key.split('#')[0] ?? '')) === 'cloud',
+    canRun: (w) => (w.runIn ?? whereOf(w.key.split('#')[0] ?? '')) === 'cloud',
+    where: whereOf,
     admit: () => (active >= cloudMax(values()) ? `${active} cloud runs are active, the limit is ${cloudMax(values())}.` : undefined),
     // The driver timer is a backstop after the wait of the tracking.
     timeoutMs: () => (cloudTimeoutMin(values()) + 5) * 60_000,

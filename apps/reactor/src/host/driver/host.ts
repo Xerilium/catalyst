@@ -102,7 +102,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     });
   // Through the launcher, in the base clone of the repo. The mock never starts a cloud session. @req FR:reactor/sweep-driver/cloud.start
   const cloudExec: CloudExec = mock ? async () => ({ code: 1, out: 'Cloud runs are not available in the mock.' }) : (cmd, args, o) => execTool(cmd, args, { env: o.env, ...(o.cwd ? { cwd: o.cwd } : {}), maxBuffer: 8 * 1024 * 1024, timeout: o.timeoutMs ?? 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
-  const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: createCloudStore(mock ? reactorPath('mock', 'cloud.json') : undefined), log: write });
+  // A failed cloud check sends every run to this Mac. @req FR:reactor/sweep-driver/cloud.choose.ready
+  const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: createCloudStore(mock ? reactorPath('mock', 'cloud.json') : undefined), log: write, notReady: () => { const c = last?.checks.find((x) => x.id === 'cloud'); return c && !c.ok ? c.reason : undefined; } });
   // The PR context comment, written with the owner's GitHub sign-in. The mock writes none. @req FR:reactor/sweep-driver/context.comment
   const writer = async () => new GitHubWriter(await getToken(env), (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) });
   const contexts = mock ? undefined : createContextStore({ writer });
@@ -162,7 +163,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // A stale status updates by itself, whatever Auto-sweep says. @req FR:reactor/sweep-driver/status.run
   const statusPlan = createStatusPlanner({ board: () => board, catalyst: (repo) => catalystRepos.get(repo.toLowerCase()) });
   // The AI test follows where runs go: with cloud runs, the cloud check stands for it, and no local session starts. @req FR:reactor/sweep-driver/verify.place
-  const cloudOn = () => runInOf(values()) === 'cloud';
+  // A repo with no cloud pass runs on this Mac, so it needs the test here. @req FR:reactor/sweep-driver/cloud.choose.ready
+  const cloudOn = () => { const rows = board?.rows ?? []; return rows.length ? rows.every((r) => cloud.where(r.repo) === 'cloud') : runInOf(values()) === 'cloud'; };
   const placed = placeVerifier(verifier, cloudOn);
   // Auto-sweep keeps its own worklist: the driver starts each item with no request, so only the owner's actions show as queued. @req FR:reactor/sweep-driver/auto.worklist
   const scheduler = createScheduler({
