@@ -157,6 +157,17 @@ describe('store', () => {
     await s.idle();
     expect(read).not.toHaveBeenCalled();
   });
+  // @req FR:reactor/queue-feed/fresh.limit.hold
+  it('drops a saved rate limit hold that ended before the restart', async () => {
+    const c = clock();
+    c.tick(5000);
+    let done: (l: ReturnType<typeof list>) => void = () => undefined;
+    const read = vi.fn(() => new Promise<ReturnType<typeof list>>((ok) => { done = ok; }));
+    const seed = { ...list(1), limitedUntil: new Date(1000).toISOString() };
+    const s = createStore({ read, ttlMs: 10, now: c.now, seed });
+    expect((await s.get()).limitedUntil).toBeUndefined();
+    done(list(1));
+  });
   it('shares one read between concurrent callers', async () => {
     const read = vi.fn(async () => list(1));
     const s = createStore({ read, ttlMs: 1000, now: clock().now });

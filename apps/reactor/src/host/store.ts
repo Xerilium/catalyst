@@ -77,7 +77,8 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
   const subs = new Set<() => void>();
   const limited = () => (limit && now() < limit.until ? limit : undefined);
   /** The cached list, with the reset time while a rate limit holds. */
-  const view = (l: QueueList): QueueList => { const k = limited(); const g = guard(l); return k ? { ...g, limitedUntil: new Date(k.until).toISOString() } : g; };
+  // A saved list keeps the reset time it was saved with; once that time passed, the list says no limit.
+  const view = (l: QueueList): QueueList => { const k = limited(); const { limitedUntil: _old, ...g } = guard(l); return k ? { ...g, limitedUntil: new Date(k.until).toISOString() } : g; };
 
   const run = (): Promise<QueueList> => (inflight ??= (async () => {
     // Never read before the reset time.
