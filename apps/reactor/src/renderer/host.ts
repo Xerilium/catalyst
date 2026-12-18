@@ -4,6 +4,12 @@
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type CatalystView, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
+import { createKeyQueue, createStreams } from './streams';
+
+/** One event stream per address for the whole page, so open streams never take every connection to the host. */
+const listen = createStreams((url) => new EventSource(url) as never);
+/** The keys of the terminal panel, one request at a time. @req FR:reactor/sweep-driver/cloud.setup.terminal.keys */
+const sendKeys = createKeyQueue((repo, data) => fetch('/api/cloud/setup/input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, data }) }));
 
 /** What the page asks the host to do. */
 export type ReactorAction = { type: 'refresh' };
@@ -116,20 +122,18 @@ export function httpHost(): ReactorHost {
     async cloud() { const res = await fetch('/api/cloud'); if (!res.ok) await fail(res); return (await res.json()) as CloudView; },
     async validateCloud(repo: string) { const res = await fetch('/api/cloud/validate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo }) }); if (!res.ok) await fail(res); return (await res.json()) as RepoCloudCheck; },
     async setupCloud(repo: string) { const res = await fetch('/api/cloud/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo }) }); if (!res.ok) await fail(res); return (await res.json()) as CloudSetupState; },
+    // The dialog and the terminal panel share one stream; the panel gets the screen so far when it opens. @req FR:reactor/sweep-driver/cloud.setup.terminal.keys
     onCloudSetup(repo: string, fn: (e: CloudSetupEvent) => void) {
-      const es = new EventSource(`/api/cloud/setup/events?repo=${encodeURIComponent(repo)}`);
-      es.addEventListener('out', (e) => fn({ type: 'out', data: JSON.parse((e as MessageEvent<string>).data) as string }));
-      es.addEventListener('state', (e) => fn({ type: 'state', state: JSON.parse((e as MessageEvent<string>).data) as CloudSetupState }));
-      return () => es.close();
+      return listen(`/api/cloud/setup/events?repo=${encodeURIComponent(repo)}`, ['out', 'state'], (type, data) => fn(type === 'out' ? { type: 'out', data: JSON.parse(data) as string } : { type: 'state', state: JSON.parse(data) as CloudSetupState }), { out: 'all', state: 'last' });
     },
-    async cloudSetupInput(repo: string, data: string) { await fetch('/api/cloud/setup/input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, data }) }); },
+    async cloudSetupInput(repo: string, data: string) { await sendKeys(repo, data); },
     async cloudSetupResize(repo: string, cols: number, rows: number) { await fetch('/api/cloud/setup/resize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, cols, rows }) }); },
     async stopCloudSetup(repo: string) { await fetch('/api/cloud/setup/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo }) }); },
     async recheckCloudRun(id: string) { const res = await fetch(`/api/cloud/runs/${encodeURIComponent(id)}/check`, { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as { found: boolean; message?: string }; },
     async verifyAi() { const res = await fetch('/api/driver/verify', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as Verification; },
     async clearFailedRuns() { const res = await fetch('/api/runs/clear-failed', { method: 'POST' }); if (!res.ok) await fail(res); return ((await res.json()) as { cleared: number }).cleared; },
     async stopRun(id, opts) { const res = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel${opts?.save ? '?save=1' : ''}`, { method: 'POST' }); if (!res.ok) await fail(res); },
-    onRuns(fn) { const es = new EventSource('/api/runs/events'); es.addEventListener('change', () => fn()); es.onmessage = () => fn(); return () => es.close(); },
+    onRuns(fn) { return listen('/api/runs/events', ['change', 'message'], () => fn()); },
     /** @req FR:reactor/board-page/banner.input */
     async banners() {
       const x: unknown = await fetch('/api/banners').then((r) => r.json()).catch(() => []);
@@ -142,11 +146,7 @@ export function httpHost(): ReactorHost {
       return body;
     },
     async status() { return (await fetch('/api/status')).json(); },
-    subscribe(fn) {
-      const es = new EventSource('/api/events');
-      es.addEventListener('change', fn);
-      return () => es.close();
-    },
+    subscribe(fn) { return listen('/api/events', ['change'], () => fn()); },
     async act(a) {
       if (a.type !== 'refresh') return;
       const res = await fetch('/api/refresh', { method: 'POST' });

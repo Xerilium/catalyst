@@ -21,7 +21,7 @@ import { commandFor, GitHubWriter, repoClassOf } from '@xerilium/catalyst-queue/
 import { getToken } from '@xerilium/catalyst-queue/github';
 import { createPreflight, type Preflight } from './preflight';
 import { createGovernor, parseLimits } from './governor';
-import { mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
+import { mockCloudSetup, mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
 import { createRegistry, runsFile } from './registry';
 import { cliRunner, reapOrphans, sdkRunner } from './runner';
 import { createLock, lockFile } from './lock';
@@ -103,7 +103,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // Through the launcher, in the base clone of the repo. The mock never starts a cloud session. @req FR:reactor/sweep-driver/cloud.start
   const cloudExec: CloudExec = mock ? async () => ({ code: 1, out: 'Cloud runs are not available in the mock.' }) : (cmd, args, o) => execTool(cmd, args, { env: o.env, ...(o.cwd ? { cwd: o.cwd } : {}), maxBuffer: 8 * 1024 * 1024, timeout: o.timeoutMs ?? 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
   // A failed cloud check holds the cloud runs and asks the owner. @req FR:reactor/sweep-driver/cloud.hold
-  const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: createCloudStore(mock ? reactorPath('mock', 'cloud.json') : undefined), log: write, notReady: () => { const c = last?.checks.find((x) => x.id === 'cloud'); return c && !c.ok ? c.reason : undefined; } });
+  const cloudStore = createCloudStore(mock ? reactorPath('mock', 'cloud.json') : undefined);
+  const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: cloudStore, log: write, notReady: () => { const c = last?.checks.find((x) => x.id === 'cloud'); return c && !c.ok ? c.reason : undefined; } });
   // The PR context comment, written with the owner's GitHub sign-in. The mock writes none. @req FR:reactor/sweep-driver/context.comment
   const writer = async () => new GitHubWriter(await getToken(env), (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) });
   const contexts = mock ? undefined : createContextStore({ writer });
@@ -225,9 +226,11 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     return p;
   };
   // The owner trusts the base clone in a terminal panel, or in the terminal app when the panel cannot load. @req FR:reactor/sweep-driver/cloud.setup.terminal @req FR:reactor/sweep-driver/cloud.setup.fallback
+  // The mock shows a scripted terminal in place of `claude`, so the panel can be checked with no real session.
+  const fake = mock ? mockCloudSetup(cloudStore) : undefined;
   const setup = createCloudSetup({
-    cloud, env: process.env,
-    ...(mock ? {} : { pty: loadPty() }),
+    cloud: fake?.cloud ?? cloud, env: process.env,
+    ...(fake ? { pty: fake.wrap(loadPty()) } : { pty: loadPty() }),
     openApp: async (dir) => { const c = terminalApp(process.platform, dir); if (!c || mock) return false; return (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
   });
   let putSettings: ((patch: Record<string, string>) => void) | undefined;

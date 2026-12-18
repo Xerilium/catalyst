@@ -1,12 +1,16 @@
 /**
  * A scripted runner and sampler for visual checks (`REACTOR_MOCK_RUNNER=1`). They start no process and read no machine state.
  */
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { createDispatcher, type AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
 import type { Clock } from './driver';
 import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
 import type { Sampler, TreeStat } from './sampler';
 import type { Worktrees } from './worktree';
+import type { SpawnPty } from './executor-cloud-setup';
+import type { CloudStore, RepoCheck } from './executor-cloud-store';
 
 /** A cheap seeded random, so a scripted session looks the same on each start. */
 function rng(seed: number): () => number {
@@ -95,4 +99,27 @@ export function mockDispatcher({ file = reactorPath('mock', 'dispatches.json'), 
   for (let i = 0; i < 6; i++) feed();
   clock.every(() => { if (d.list().filter((r) => r.status === 'queued').length < 2) feed(); }, 20_000);
   return d;
+}
+
+/**
+ * A scripted cloud setup for visual checks: the copy makes an empty folder, the terminal runs a shell script that asks a trust question
+ * in place of `claude`, and the check passes. It starts no `claude`, `gh`, or `git`, and writes no `~/.claude.json`.
+ * @req FR:reactor/sweep-driver/cloud.setup.terminal
+ */
+export function mockCloudSetup(store: Pick<CloudStore, 'get' | 'setRepo'>, root = reactorPath('mock', 'cloud')): {
+  cloud: { ensureBase(repo: string): Promise<{ dir: string }>; trustedBase(repo: string): boolean; validate(repo: string): Promise<RepoCheck>; state(): ReturnType<CloudStore['get']> };
+  wrap(pty: SpawnPty | undefined): SpawnPty | undefined;
+} {
+  const dir = (repo: string) => join(root, ...repo.split('/'));
+  const script = 'printf "Quick safety check: Is this a project you trust?\\r\\n  1. Yes, I trust this folder\\r\\n  2. No, exit\\r\\n\\r\\nEnter to confirm: "; read a; printf "You chose: %s\\r\\n" "$a"; case "$a" in 2*|n*|N*) exit 1;; esac; touch .trusted; sleep 5';
+  return {
+    cloud: {
+      async ensureBase(repo) { mkdirSync(dir(repo), { recursive: true }); return { dir: dir(repo) }; },
+      trustedBase: (repo) => existsSync(join(dir(repo), '.trusted')),
+      async validate(repo) { const c: RepoCheck = { state: 'pass', at: new Date().toISOString() }; store.setRepo(repo, c); return c; },
+      state: () => store.get(),
+    },
+    // The panel runs the script in place of `claude`, with the same size and folder.
+    wrap: (pty) => (pty ? (_cmd, _args, o) => pty('/bin/sh', ['-c', script], o) : undefined),
+  };
 }
