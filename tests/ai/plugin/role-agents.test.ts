@@ -512,8 +512,23 @@ describe("sweep-manager agent", () => {
   });
 
   // @req FR:agents/sweep-manager/agent.workers
-  it("dispatches engineer workers", () => {
-    expect(body).toMatch(/`engineer` agent/);
+  // @req FR:agents/sweep-manager/agent.workers.map
+  it("maps each kind of work to the agent that owns it", () => {
+    for (const agent of [
+      "engineer",
+      "product-manager",
+      "architect",
+      "creative-director",
+      "content-strategist",
+    ]) {
+      expect(body).toContain(`\`${agent}\``);
+    }
+  });
+
+  // @req FR:agents/sweep-manager/agent.workers.order
+  it("dispatches in the sweep order unless a human directs otherwise", () => {
+    expect(body).toMatch(/release label priority/);
+    expect(body).toMatch(/human or human delegate directs otherwise/);
   });
 
   // @req FR:agents/sweep-manager/agent.poll
@@ -533,7 +548,7 @@ describe("sweep-manager agent", () => {
   // @req FR:agents/sweep-manager/agent.escalate.ask
   it("escalates only blockers with a link and the exact action", () => {
     expect(body).toMatch(/Escalate only a blocker/);
-    expect(body).toMatch(/developer-only decision/);
+    expect(body).toMatch(/decision the sweep escalates/);
     expect(body).toMatch(/permission prompt/);
     expect(body).toMatch(/hard failure/);
     expect(body).toMatch(/a link and the exact action/);
