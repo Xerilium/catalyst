@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { startHost } from '../src/host/serve';
 import { hostActions, hostStore } from '../src/host/queue';
@@ -136,6 +136,10 @@ async function open() {
   await fixPath({ log: (e, fields) => log.write(e, fields) });
   const actions = withLog(hostActions(__dirname), log);
   const store = hostStore(__dirname, process.env, actions, log);
+  // Catch up on GitHub after a sleep or when the owner comes back to the app. @req FR:reactor/github-connection/poll.catchup @req FR:reactor/github-connection/poll.catchup.focus
+  powerMonitor.on('resume', () => void store.catchUp('resume'));
+  powerMonitor.on('unlock-screen', () => void store.catchUp('unlock'));
+  app.on('browser-window-focus', () => void store.catchUp('focus'));
   const policy = createPolicy({ appDir: __dirname, env: process.env, store });
   const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log });
   const host = await startHost({ store, extras: { actions, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env }), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });

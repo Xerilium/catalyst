@@ -102,21 +102,27 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
 - **FR:poll.gate** (P1): Reader MUST check a due repo first with one conditional REST read of its most recently updated PR
   - **FR:poll.gate.skip** (P1): Reader MUST skip the GraphQL read of a repo on a `304` when none of these hold:
     - CI runs on a PR of the repo
-    - The idle cap passed since its last GraphQL read
+    - The max interval passed since its last GraphQL read
 - **FR:poll.discover** (P2): Reader MUST search for repos with open PRs once each discovery interval and on each manual refresh
 - **FR:poll.due** (P1): Reader MUST read only the repos whose next check is due
   - **FR:poll.due.ci** (P1): Reader MUST check a repo with running CI at the expected finish of its earliest running check
     - Expected finish: start of the check plus its learned duration in that repo; 10 minutes when none is learned
     - Never sooner than the fast floor
     - **FR:poll.due.ci.late** (P2): Reader MUST check a late check again after half its delay, from the fast floor up to 5 minutes
-  - **FR:poll.due.idle** (P1): Reader MUST double the idle interval after each check past 3 with no change, up to the idle cap
-    - Rationale: Reactor sweeps every repo, so a quiet repo is never dropped; the `304` check costs no quota
+  - **FR:poll.due.idle** (P1): Reader MUST check a repo at the start interval after a change, then climb one rung each 3 quiet checks
+    - Rungs: the start interval times 3 for each rung, up to the max interval
+  - **FR:poll.due.never** (P1): Reader MUST keep checking each repo at the max interval, and never stop
+    - Rationale: A stopped poll misses updates after a long quiet time or a sleep
+  - **FR:poll.due.quiet** (P2): Reader MUST skip to the rung near a quarter of the median time between changes of a repo
+    - From the second check after a change, with 3 or more learned gaps
+    - **FR:poll.due.quiet.keep** (P2): Host MUST keep the learned gaps in the cache folder across restarts
+  - **FR:poll.due.active** (P1): Reader MUST check a repo at the start interval or sooner while a PR has CI or an agent running
   - **FR:poll.due.jitter** (P2): Reader MUST move each next check by up to 10% at random
     - Rationale: Repos then do not all read at once
   - **FR:poll.due.config** (P2): Host MUST take the timing from the policy file, with these defaults:
     - `queue.poll.fast-floor`: 30 seconds
-    - `queue.poll.idle`: 2 minutes
-    - `queue.poll.idle-cap`: 15 minutes
+    - `queue.poll.idle`: 5 minutes, the start interval
+    - `queue.poll.max`: 60 minutes
     - `queue.poll.discover`: 10 minutes
 - **FR:poll.learn** (P2): Reader MUST learn how long each check takes in each repo from completed check runs
   - **FR:poll.learn.keep** (P2): Host MUST keep the learned durations in the cache folder across restarts
@@ -124,6 +130,9 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
   - **FR:poll.budget.guard** (P1): Reader MUST defer a scheduled repo read to the quota reset when less than 10% of its quota remains
 - **FR:poll.wake** (P1): Host MUST read again by itself at the earliest next check of any repo, or at the quota reset while the quota holds the reads, and wait at least 5 seconds
 - **FR:poll.manual** (P1): Reader MUST read every repo on a manual refresh, still batched, whatever its next check
+- **FR:poll.catchup** (P1): Host MUST check at once each repo not checked for the start interval when the machine wakes
+  - **FR:poll.catchup.focus** (P1): Host MUST do the same when the app gets focus
+  - **FR:poll.catchup.drift** (P1): Host MUST treat a timed read that fires over 2 minutes late as a wake
 - **FR:poll.view** (P2): Host MUST give Monitoring the last and next check of each repo and the rate-limit budget
 
 ## Data Model

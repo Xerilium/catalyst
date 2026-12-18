@@ -82,7 +82,10 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
         state = r.state;
         kept.save(poll);
         log.write('read', { ms: Date.now() - began, rows: r.list.rows.length, hidden: r.list.hidden, force, ...stats });
-        return decorate(r.list);
+        const list = decorate(r.list);
+        // A repo with an agent on a PR stays on the start rung. @req FR:reactor/github-connection/poll.due.active
+        poll.setActive(list.rows.filter((x) => x.detail?.agent).map((x) => x.repo));
+        return list;
       } catch (e) {
         log.write('read.failed', { ms: Date.now() - began, error: e instanceof Error ? e.message : String(e), ...stats });
         throw plainError(e, file);
@@ -95,6 +98,11 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
     force(): void { forceNext = true; },
     /** @req FR:reactor/github-connection/poll.view */
     polling(): PollView { return poll.view(); },
+    /**
+     * Makes each repo not checked for the start interval due now. Answers how many.
+     * @req FR:reactor/github-connection/poll.catchup
+     */
+    catchUp(): number { return poll.catchUp(Date.now()); },
     /** The list of the last read with the saved actions now, or undefined when nothing was read yet. */
     relist(): QueueList | undefined {
       if (!state) return undefined;
@@ -130,7 +138,7 @@ export function durationMs(v: string | undefined): number | undefined {
 }
 
 /** The poll keys of the policy file, by option. */
-const POLL_KEYS: Record<string, keyof PollOptions> = { 'queue.poll.fast-floor': 'fastFloorMs', 'queue.poll.idle': 'idleMs', 'queue.poll.idle-cap': 'idleCapMs', 'queue.poll.discover': 'discoverMs' };
+const POLL_KEYS: Record<string, keyof PollOptions> = { 'queue.poll.fast-floor': 'fastFloorMs', 'queue.poll.idle': 'idleMs', 'queue.poll.max': 'maxMs', 'queue.poll.discover': 'discoverMs' };
 
 /**
  * The poll timing the policy file sets; a missing or bad value keeps the default.
@@ -145,8 +153,9 @@ export function pollOptions(appDir: string, env: NodeJS.ProcessEnv = process.env
 export const pollFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_POLL_FILE || join(dirname(cacheFile(env)), 'poll.json');
 
 /**
- * Loads and saves the learned check times. A save writes only when they changed: beside the file, then a rename.
+ * Loads and saves the learned check times and gaps between changes. A save writes only when they changed: beside the file, then a rename.
  * @req FR:reactor/github-connection/poll.learn.keep
+ * @req FR:reactor/github-connection/poll.due.quiet.keep
  */
 export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollSaved; save(p: Pick<Poller, 'saved'>): void } {
   const f = pollFile(env);
@@ -317,12 +326,33 @@ export function nextWake(v: PollView, now: number): number | undefined {
   return Math.max(WAKE_MIN_MS, at - now);
 }
 
+/** How late a timer may fire before the host counts it as a wake from sleep. */
+export const WAKE_LATE_MS = 120_000;
+
+/**
+ * A heartbeat that calls `onWake` when the wall clock jumped past the beat by over `lateMs`, as after a sleep. Works where no power event comes.
+ * @req FR:reactor/github-connection/poll.catchup.drift
+ */
+export function wakeWatch({ onWake, now = Date.now, everyMs = 60_000, lateMs = WAKE_LATE_MS, every = setInterval, stop = clearInterval }: { onWake: () => void; now?: () => number; everyMs?: number; lateMs?: number; every?: (fn: () => void, ms: number) => unknown; stop?: (t: never) => void }): { tick(): void; close(): void } {
+  let last = now();
+  const tick = () => { const t = now(); if (t - last > everyMs + lateMs) onWake(); last = t; };
+  const timer = every(tick, everyMs) as { unref?: () => void };
+  timer?.unref?.();
+  return { tick, close: () => stop(timer as never) };
+}
+
 /** The store a host runs: the reader and the saved list wired together. */
 export interface HostStore extends Store {
   /** Reads one PR again, then puts the new list in place; a full read when it cannot patch the last one. */
   refreshPr(key: string): Promise<void>;
   /** Each repo's last and next check and the rate-limit budget, for Monitoring. */
   polling(): PollView;
+  /**
+   * Checks at once each repo not checked for the start interval: call on a wake from sleep or when the app gets focus.
+   * @req FR:reactor/github-connection/poll.catchup
+   * @req FR:reactor/github-connection/poll.catchup.focus
+   */
+  catchUp(reason: string): Promise<void>;
   /** Which repos have the Autopilot label, on the same cache as the reads, and Enable Autopilot. */
   autopilot: AutopilotApi;
 }
@@ -336,9 +366,22 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     clearTimeout(wake);
     const ms = nextWake(reader.polling(), Date.now());
     if (ms === undefined) return;
-    wake = setTimeout(() => { void store.refresh().catch(() => undefined).finally(arm); }, ms);
+    const due = Date.now() + ms;
+    wake = setTimeout(() => {
+      // A timer that fires late slept with the machine. @req FR:reactor/github-connection/poll.catchup.drift
+      if (Date.now() - due > WAKE_LATE_MS) reader.catchUp();
+      void store.refresh().catch(() => undefined).finally(arm);
+    }, ms);
     wake.unref?.();
   };
+  const catchUp = async (reason: string): Promise<void> => {
+    const n = reader.catchUp();
+    log.write('poll.catchup', { reason, repos: n });
+    if (n) await store.refresh().then(() => undefined, () => undefined);
+    // A refresh inside the cap reads nothing, so set the timer for the repos now due.
+    arm();
+  };
+  wakeWatch({ onWake: () => void catchUp('drift') });
   const read: typeof reader.read = (onStep) => reader.read(onStep).finally(arm);
   const store = createStore({ read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: () => !policyFile(env, appDir) });
   const fetchFn = (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never;
@@ -354,6 +397,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     ...store,
     autopilot,
     polling: () => reader.polling(),
+    catchUp,
     // A manual refresh reads every repo, still batched. @req FR:reactor/github-connection/poll.manual
     refresh: () => { reader.force(); return store.refresh(); },
     refreshed: () => { reader.force(); return store.refreshed(); },

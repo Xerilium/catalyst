@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Poller } from '@xerilium/catalyst-queue/poll';
-import { cacheFile, createReader, durationMs, pollFile, pollOptions, pollStore } from '../src/host/queue';
+import { cacheFile, createReader, durationMs, pollFile, pollOptions, pollStore, wakeWatch, WAKE_LATE_MS } from '../src/host/queue';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'reactor-poll-'));
 
@@ -13,7 +13,7 @@ describe('poll timing from the policy file', () => {
     expect([durationMs('30'), durationMs('45s'), durationMs('2m'), durationMs('1.5h'), durationMs('x'), durationMs('0'), durationMs(undefined)]).toEqual([30_000, 45_000, 120_000, 5_400_000, undefined, undefined, undefined]);
     const d = dir();
     const file = join(d, 'reactor.json');
-    writeFileSync(file, JSON.stringify({ 'queue.poll.fast-floor': '20s', 'queue.poll.idle': '1m', 'queue.poll.idle-cap': 'soon', 'queue.poll.discover': '5m' }));
+    writeFileSync(file, JSON.stringify({ 'queue.poll.fast-floor': '20s', 'queue.poll.idle': '1m', 'queue.poll.max': 'soon', 'queue.poll.discover': '5m' }));
     expect(pollOptions(d, { REACTOR_QUEUE_CONFIG: file } as NodeJS.ProcessEnv)).toEqual({ fastFloorMs: 20_000, idleMs: 60_000, discoverMs: 300_000 });
   });
 });
@@ -51,5 +51,29 @@ describe('createReader poll state', () => {
     const d = dir();
     const reader = createReader(d, { HOME: d, REACTOR_POLL_FILE: join(d, 'poll.json') } as NodeJS.ProcessEnv);
     expect(reader.polling()).toEqual({ repos: [], budget: {} });
+  });
+});
+
+describe('wake watch', () => {
+  // @req FR:reactor/github-connection/poll.catchup.drift
+  it('calls a wake when the clock jumps past the beat by over 2 minutes, as after a sleep', () => {
+    let t = 0;
+    let wakes = 0;
+    const w = wakeWatch({ onWake: () => { wakes++; }, now: () => t, everyMs: 60_000, every: () => ({}), stop: () => undefined });
+    t += 60_000; w.tick();
+    t += 60_000 + WAKE_LATE_MS; w.tick();
+    expect(wakes).toBe(0);
+    t += 8 * 3_600_000; w.tick();
+    expect(wakes).toBe(1);
+    t += 60_000; w.tick();
+    expect(wakes).toBe(1);
+  });
+});
+
+describe('createReader catch-up', () => {
+  // @req FR:reactor/github-connection/poll.catchup
+  it('has no repo to catch up before any read', () => {
+    const d = dir();
+    expect(createReader(d, { HOME: d, REACTOR_POLL_FILE: join(d, 'poll.json') } as NodeJS.ProcessEnv).catchUp()).toBe(0);
   });
 });

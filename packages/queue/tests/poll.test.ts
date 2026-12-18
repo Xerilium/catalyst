@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GitHub, RateLimitError, type Fetch, type ReadStats } from '../src/github';
-import { POLL_DEFAULTS, Poller, readFactsPolled } from '../src/poll';
+import { POLL_DEFAULTS, Poller, readFactsPolled, type PollSaved } from '../src/poll';
 
 /** One PR of the fake GitHub. */
 interface FakePr { number: number; updatedAt: string; head: string; rollup: string | null; draft?: boolean; labels?: string[]; checks?: { name: string; status: string; conclusion?: string | null; started_at?: string; completed_at?: string }[] }
@@ -103,13 +103,13 @@ describe('readFactsPolled', () => {
   // @req FR:reactor/github-connection/poll.due
   it('costs one free 304 a repo when nothing changed', async () => {
     const repos = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`o/r${i}`, prs(30)]));
-    const { gh, c, stats, read } = setup(repos);
+    const { gh, c, stats, read } = setup(repos, { discoverMs: 60 * MIN });
     await read(true);
-    c.advance(3 * MIN);
+    c.advance(6 * MIN);
     await read();
     // The first gate read of a repo stores its ETag.
     gh.log.length = 0; stats.requests = 0; stats.notModified = 0;
-    c.advance(3 * MIN);
+    c.advance(6 * MIN);
     const facts = await read();
     expect(facts).toHaveLength(180);
     expect(gh.log).toEqual(Object.keys(repos).map((r) => `gate304 ${r}`));
@@ -119,18 +119,36 @@ describe('readFactsPolled', () => {
   // @req FR:reactor/github-connection/poll.changed
   it('reads full facts only for the PRs that changed, and only CI when only CI changed', async () => {
     const repos = { 'o/a': prs(30), 'o/b': prs(30) };
-    const { gh, c, read } = setup(repos);
+    const { gh, c, read } = setup(repos, { discoverMs: 60 * MIN });
     await read(true);
-    c.advance(3 * MIN); await read();
+    c.advance(6 * MIN); await read();
     repos['o/a'][4] = { ...repos['o/a'][4]!, updatedAt: '2026-12-17T12:01:00Z', labels: ['new'] };
     repos['o/a'][7] = { ...repos['o/a'][7]!, rollup: 'FAILURE' };
     gh.touch('o/a');
     gh.log.length = 0;
-    c.advance(3 * MIN);
+    c.advance(6 * MIN);
     const facts = await read();
     expect(gh.log.slice(0, 4)).toEqual(['gate o/a', 'gate304 o/b', 'summary o/a', 'hydrate 1']);
     expect(gh.log.slice(4).sort()).toEqual(['check-runs o/a', 'check-runs o/a', 'status o/a', 'status o/a']);
     expect(facts.find((f) => f.number === 5 && f.repo === 'o/a')?.labels).toEqual(['new']);
+  });
+
+  // @req FR:reactor/github-connection/poll.catchup
+  // @req FR:reactor/github-connection/poll.due.never
+  it('checks every repo after an 8-hour sleep gap, and a change found then is read', async () => {
+    const repos = { 'o/a': prs(2), 'o/b': prs(2) };
+    const { gh, c, poll, read } = setup(repos, { discoverMs: 24 * 60 * MIN });
+    await read(true);
+    c.advance(6 * MIN); await read();
+    c.advance(8 * 60 * MIN);
+    repos['o/b'][0] = { ...repos['o/b'][0]!, updatedAt: '2026-12-17T20:00:00Z' };
+    gh.touch('o/b');
+    gh.log.length = 0;
+    poll.catchUp(c.now());
+    await read();
+    // Past the max since its last GraphQL read, the quiet repo is read too.
+    expect(gh.log.slice(0, 3)).toEqual(['gate304 o/a', 'gate o/b', 'summary o/a,o/b']);
+    expect(gh.log).toContain('hydrate 1');
   });
 
   // @req FR:reactor/github-connection/poll.changed.closed
@@ -140,7 +158,7 @@ describe('readFactsPolled', () => {
     await read(true);
     repos['o/a'].splice(1, 1);
     gh.touch('o/a');
-    c.advance(3 * MIN);
+    c.advance(6 * MIN);
     expect((await read()).map((f) => f.number)).toEqual([1, 3]);
   });
 
@@ -211,30 +229,76 @@ describe('readFactsPolled', () => {
 
 describe('Poller timing', () => {
   /** A poller with one repo of one PR whose CI state is set by the test. */
-  const one = (checks: { name: string; state: 'pending' | 'pass'; startedAt?: string }[], learned: Record<string, number[]> = {}) => {
+  const one = (checks: { name: string; state: 'pending' | 'pass'; startedAt?: string }[], saved: PollSaved = {}) => {
     const c = clock();
-    const poll = new Poller({}, c.now, { durations: learned }, () => 0.5);
+    const poll = new Poller({}, c.now, saved, () => 0.5);
     poll.setRepos(['o/a'], c.now());
     poll.track('o/a', { url: 'u', repo: 'o/a', number: 1, title: '', author: '', draft: false, createdAt: '', updatedAt: '', headOid: 'h', body: '', labels: [], assignees: [], requested: [], reviews: [], mergeable: 'MERGEABLE', checks }, checks.some((x) => x.state === 'pending') ? 'PENDING' : 'SUCCESS', c.now());
-    return { c, poll, next: (changed = false) => { poll.schedule('o/a', c.now(), changed); return poll.nextAt('o/a')! - c.now(); } };
+    return { c, poll, next: (changed = false) => { poll.schedule('o/a', c.now(), changed); const d = poll.nextAt('o/a')! - c.now(); c.advance(d); return d; } };
   };
+  const mins = (xs: number[]) => xs.map((m) => m * MIN);
+  const run = (next: (changed?: boolean) => number, n: number) => Array.from({ length: n }, () => next());
 
   // @req FR:reactor/github-connection/poll.due.idle
-  it('checks an idle repo every 2 minutes, then doubles after 3 checks with no change, up to 15 minutes', () => {
+  it('checks at 5 minutes after a change, then climbs a rung (x3) each 3 quiet checks, up to 60 minutes', () => {
     const { next } = one([]);
-    expect([next(), next(), next(), next(), next(), next(), next()]).toEqual([2, 2, 2, 4, 8, 15, 15].map((m) => m * MIN));
-    expect(next(true)).toBe(2 * MIN);
+    expect([next(true), ...run(next, 11)]).toEqual(mins([5, 5, 5, 15, 15, 15, 45, 45, 45, 60, 60, 60]));
+    expect(next(true)).toBe(5 * MIN);
+  });
+
+  // @req FR:reactor/github-connection/poll.due.never
+  it('keeps polling at the 60-minute cap through 10 idle hours, and never stops', () => {
+    const { c, next } = one([]);
+    const start = c.now();
+    const gaps: number[] = [next(true)];
+    while (c.now() - start < 10 * 60 * MIN) gaps.push(next());
+    expect(Math.max(...gaps)).toBe(60 * MIN);
+    expect(gaps.slice(-5)).toEqual(mins([60, 60, 60, 60, 60]));
+    expect(gaps.length).toBeGreaterThanOrEqual(15);
+    // Still scheduled after the run: the next check is never more than the cap away.
+    expect(next()).toBe(60 * MIN);
+  });
+
+  // @req FR:reactor/github-connection/poll.due.quiet
+  it('skips rungs for a repo that changes rarely, from the second check after a change', () => {
+    const weekly = one([], { gaps: { 'o/a': [7 * 24 * 60 * MIN, 6 * 24 * 60 * MIN, 8 * 24 * 60 * MIN] } });
+    expect([weekly.next(true), ...run(weekly.next, 3)]).toEqual(mins([5, 60, 60, 60]));
+    const hourly = one([], { gaps: { 'o/a': [2 * 60 * MIN, 2 * 60 * MIN, 2 * 60 * MIN] } });
+    expect([hourly.next(true), ...run(hourly.next, 6)]).toEqual(mins([5, 15, 15, 15, 15, 15, 45]));
+    // Fewer than 3 gaps: the plain ladder.
+    const fresh = one([], { gaps: { 'o/a': [7 * 24 * 60 * MIN] } });
+    expect([fresh.next(true), fresh.next()]).toEqual(mins([5, 5]));
+  });
+
+  // @req FR:reactor/github-connection/poll.due.quiet
+  // @req FR:reactor/github-connection/poll.due.quiet.keep
+  it('learns the median gap between changes and keeps it in what the host saves', () => {
+    const p = new Poller();
+    for (const h of [0, 2, 5, 7]) p.noteChange('O/A', T0 + h * 60 * MIN);
+    expect(p.quietGap('o/a')).toBe(2 * 60 * MIN);
+    expect(new Poller({}, Date.now, p.saved()).quietGap('o/a')).toBe(2 * 60 * MIN);
+  });
+
+  // @req FR:reactor/github-connection/poll.due.active
+  it('keeps a repo with an agent session on the start rung', () => {
+    const { poll, next } = one([], { gaps: { 'o/a': [7 * 24 * 60 * MIN, 7 * 24 * 60 * MIN, 7 * 24 * 60 * MIN] } });
+    run(next, 10);
+    poll.setActive(['O/A']);
+    expect(run(next, 3)).toEqual(mins([5, 5, 5]));
+    poll.setActive([]);
+    expect(next()).toBe(60 * MIN);
   });
 
   // @req FR:reactor/github-connection/poll.due.ci
-  it('checks a repo with running CI at the expected finish of its earliest check, learned per repo', () => {
-    const { next } = one([{ name: 'build', state: 'pending', startedAt: new Date(T0 - 2 * MIN).toISOString() }, { name: 'e2e', state: 'pending', startedAt: new Date(T0).toISOString() }], { 'o/a\nbuild': [6 * MIN], 'o/a\ne2e': [20 * MIN] });
-    expect(next()).toBe(4 * MIN);
+  // @req FR:reactor/github-connection/poll.due.active
+  it('checks a repo with running CI at the expected finish of its earliest check, learned per repo, and by 5 minutes at most', () => {
+    expect(one([{ name: 'build', state: 'pending', startedAt: new Date(T0 - 2 * MIN).toISOString() }, { name: 'e2e', state: 'pending', startedAt: new Date(T0).toISOString() }], { durations: { 'o/a\nbuild': [6 * MIN], 'o/a\ne2e': [20 * MIN] } }).next()).toBe(4 * MIN);
+    expect(one([{ name: 'e2e', state: 'pending', startedAt: new Date(T0).toISOString() }], { durations: { 'o/a\ne2e': [20 * MIN] } }).next()).toBe(5 * MIN);
   });
 
   // @req FR:reactor/github-connection/poll.due.ci
   it('uses 10 minutes for a check with no learned time, and never goes under the fast floor', () => {
-    expect(one([{ name: 'x', state: 'pending', startedAt: new Date(T0 - 3 * MIN).toISOString() }]).next()).toBe(7 * MIN);
+    expect(one([{ name: 'x', state: 'pending', startedAt: new Date(T0 - 7 * MIN).toISOString() }]).next()).toBe(3 * MIN);
     expect(one([{ name: 'x', state: 'pending', startedAt: new Date(T0 - 9.9 * MIN).toISOString() }]).next()).toBe(POLL_DEFAULTS.fastFloorMs);
   });
 
@@ -247,18 +311,39 @@ describe('Poller timing', () => {
   });
 
   // @req FR:reactor/github-connection/poll.due.jitter
-  it('moves each next check by up to 10% at random', () => {
-    const at = (r: number) => { const c = clock(); const p = new Poller({}, c.now, {}, () => r); p.setRepos(['o/a'], c.now()); p.schedule('o/a', c.now(), true); return p.nextAt('o/a')! - c.now(); };
-    expect(at(0)).toBe(Math.round(0.9 * 2 * MIN));
-    expect(at(1)).toBe(Math.round(1.1 * 2 * MIN));
-    expect(at(0.5)).toBe(2 * MIN);
+  it('moves each next check by up to 10% at random, never past the max', () => {
+    const at = (r: number, max = false) => { const c = clock(); const p = new Poller(max ? { idleMs: 60 * MIN } : {}, c.now, {}, () => r); p.setRepos(['o/a'], c.now()); p.schedule('o/a', c.now(), true); return p.nextAt('o/a')! - c.now(); };
+    expect(at(0)).toBe(Math.round(0.9 * 5 * MIN));
+    expect(at(1)).toBe(Math.round(1.1 * 5 * MIN));
+    expect(at(0.5)).toBe(5 * MIN);
+    expect(at(1, true)).toBe(60 * MIN);
+  });
+
+  // @req FR:reactor/github-connection/poll.catchup
+  // @req FR:reactor/github-connection/poll.catchup.focus
+  it('makes repos not checked for 5 minutes due at once on a wake or focus', () => {
+    const c = clock();
+    const week = 7 * 24 * 60 * MIN;
+    const p = new Poller({}, c.now, { gaps: { 'o/old': [week, week, week], 'o/new': [week, week, week] } }, () => 0.5);
+    p.setRepos(['o/old', 'o/new'], c.now());
+    for (const r of ['o/old', 'o/new']) p.schedule(r, c.now(), true);
+    c.advance(5 * MIN);
+    for (const r of ['o/old', 'o/new']) p.schedule(r, c.now(), false);
+    c.advance(3 * MIN);
+    p.schedule('o/new', c.now(), false);
+    c.advance(4 * MIN);
+    expect(p.due(c.now(), false)).toEqual([]);
+    expect(p.catchUp(c.now())).toBe(1);
+    expect(p.due(c.now(), false)).toEqual(['o/old']);
   });
 
   // @req FR:reactor/github-connection/poll.view
   it('gives each repo its last and next check and the budget', () => {
-    const { c, poll, next } = one([]);
-    next();
+    const c = clock();
+    const poll = new Poller({}, c.now, {}, () => 0.5);
+    poll.setRepos(['o/a'], c.now());
+    poll.schedule('o/a', c.now(), false);
     poll.budget.core = { remaining: 4000, limit: 5000, resetAt: 'x' };
-    expect(poll.view()).toEqual({ repos: [{ repo: 'o/a', checkedAt: new Date(c.now()).toISOString(), nextAt: new Date(c.now() + 2 * MIN).toISOString(), running: 0 }], budget: { core: { remaining: 4000, limit: 5000, resetAt: 'x' } } });
+    expect(poll.view()).toEqual({ repos: [{ repo: 'o/a', checkedAt: new Date(c.now()).toISOString(), nextAt: new Date(c.now() + 5 * MIN).toISOString(), running: 0 }], budget: { core: { remaining: 4000, limit: 5000, resetAt: 'x' } } });
   });
 });

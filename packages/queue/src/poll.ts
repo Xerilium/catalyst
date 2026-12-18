@@ -9,10 +9,10 @@ import type { PollView, QueueFacts, ReadStep } from './schema';
 export interface PollOptions {
   /** The least time between two checks of a repo with running CI. */
   fastFloorMs: number;
-  /** The time between checks of a repo with no running CI, before it backs off. */
+  /** The start interval: the first rung after a change, and the most time while CI or an agent runs. */
   idleMs: number;
-  /** The most time between checks of a repo, and between two GraphQL reads of it. */
-  idleCapMs: number;
+  /** The most time between checks of a repo, and between two GraphQL reads of it. Checks never stop. */
+  maxMs: number;
   /** The time between two owner searches for repos with open PRs. */
   discoverMs: number;
   /** The most time between checks of a repo whose CI is late. */
@@ -23,17 +23,26 @@ export interface PollOptions {
   groupSize: number;
   /** The part of a quota under which scheduled reads wait for the reset. */
   reserve: number;
-  /** Checks with no change before an idle repo backs off. */
-  idleFreeChecks: number;
+  /** Quiet checks on one rung before the next rung. */
+  rungChecks: number;
+  /** Each rung is this many times the one before. */
+  rungGrowth: number;
 }
 
 /** @req FR:reactor/github-connection/poll.due.config */
-export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 120_000, idleCapMs: 900_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, groupSize: 4, reserve: 0.1, idleFreeChecks: 3 };
+export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 300_000, maxMs: 3_600_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, groupSize: 4, reserve: 0.1, rungChecks: 3, rungGrowth: 3 };
 
-/** What a host keeps across restarts: learned check times, by `repo\nname`. */
-export interface PollSaved { durations?: Record<string, number[]> }
+/** What a host keeps across restarts: learned check times by `repo\nname`, and learned times between changes by repo. */
+export interface PollSaved { durations?: Record<string, number[]>; gaps?: Record<string, number[]>; changedAt?: Record<string, number> }
 
 interface RepoState { name: string; checkedAt?: number; graphAt?: number; nextAt: number; idle: number }
+
+/** Gaps kept for one repo. */
+const GAPS = 20;
+/** Gaps needed before a repo counts as quiet. */
+const MIN_GAPS = 3;
+const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
+const nums = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number' && x > 0) : []);
 interface PrEntry { repo: string; meta: string; ci: string; facts: QueueFacts; seenAt: number; checked: boolean }
 
 /** Samples kept for one check. */
@@ -64,10 +73,62 @@ export class Poller {
   private readonly repos = new Map<string, RepoState>();
   private readonly prs = new Map<string, PrEntry>();
   private readonly durations = new Map<string, number[]>();
+  private readonly gaps = new Map<string, number[]>();
+  private readonly changedAt = new Map<string, number>();
+  /** Repos with an agent working on a PR. */
+  private active = new Set<string>();
 
   constructor(opts: Partial<PollOptions> = {}, readonly now: () => number = Date.now, saved: PollSaved = {}, private readonly random: () => number = Math.random) {
     this.opts = { ...POLL_DEFAULTS, ...opts };
-    for (const [k, v] of Object.entries(saved.durations ?? {})) if (Array.isArray(v)) this.durations.set(lc(k), v.filter((x) => typeof x === 'number' && x > 0).slice(-SAMPLES));
+    for (const [k, v] of Object.entries(saved.durations ?? {})) this.durations.set(lc(k), nums(v).slice(-SAMPLES));
+    for (const [k, v] of Object.entries(saved.gaps ?? {})) this.gaps.set(lc(k), nums(v).slice(-GAPS));
+    for (const [k, v] of Object.entries(saved.changedAt ?? {})) if (typeof v === 'number') this.changedAt.set(lc(k), v);
+  }
+
+  /**
+   * Note a change in a repo, to learn the time between its changes.
+   * @req FR:reactor/github-connection/poll.due.quiet
+   */
+  noteChange(repo: string, now: number): void {
+    const k = lc(repo);
+    const last = this.changedAt.get(k);
+    if (last !== undefined && now > last) this.gaps.set(k, [...(this.gaps.get(k) ?? []), now - last].slice(-GAPS));
+    this.changedAt.set(k, now);
+  }
+
+  /** The median time between changes of a repo, once enough are learned. */
+  quietGap(repo: string): number | undefined {
+    const g = this.gaps.get(lc(repo)) ?? [];
+    return g.length >= MIN_GAPS ? median(g) : undefined;
+  }
+
+  /** The interval of one rung: the start interval grown each rung, never past the max. */
+  rung(r: number): number { return Math.min(this.opts.maxMs, this.opts.idleMs * this.opts.rungGrowth ** r); }
+
+  /** The highest rung no longer than a quarter of the median gap; 0 for a busy repo or one not learned yet. */
+  private quietRung(repo: string): number {
+    const gap = this.quietGap(repo);
+    if (gap === undefined) return 0;
+    let r = 0;
+    while (this.rung(r + 1) <= gap / 4 && this.rung(r + 1) > this.rung(r)) r++;
+    return r;
+  }
+
+  /**
+   * The repos with an agent working on a PR; they stay on the start interval.
+   * @req FR:reactor/github-connection/poll.due.active
+   */
+  setActive(repos: Iterable<string>): void { this.active = new Set([...repos].map(lc)); }
+
+  /**
+   * Make each repo not checked for the start interval due now, as after a sleep or when the app gets focus.
+   * @req FR:reactor/github-connection/poll.catchup
+   * @req FR:reactor/github-connection/poll.catchup.focus
+   */
+  catchUp(now: number): number {
+    let n = 0;
+    for (const s of this.repos.values()) if (s.nextAt > now && (s.checkedAt === undefined || now - s.checkedAt >= this.opts.idleMs)) { s.nextAt = now; n++; }
+    return n;
   }
 
   configure(opts: Partial<PollOptions>): void { this.opts = { ...POLL_DEFAULTS, ...opts }; }
@@ -85,7 +146,7 @@ export class Poller {
   }
 
   /** @req FR:reactor/github-connection/poll.learn.keep */
-  saved(): PollSaved { return { durations: Object.fromEntries(this.durations) }; }
+  saved(): PollSaved { return { durations: Object.fromEntries(this.durations), gaps: Object.fromEntries(this.gaps), changedAt: Object.fromEntries(this.changedAt) }; }
 
   /** The repos to read; a new repo is due at once, and a repo that left takes its PRs with it. */
   setRepos(names: string[], now: number): void {
@@ -131,7 +192,7 @@ export class Poller {
   /** Whether a repo needs its GraphQL read whatever the 304 check says: never read, CI running, or the idle cap passed. */
   needsGraph(repo: string, now: number): boolean {
     const s = this.repos.get(repo);
-    return !s?.graphAt || now - s.graphAt >= this.opts.idleCapMs || this.entriesOf(repo).some((e) => this.running(e));
+    return !s?.graphAt || now - s.graphAt >= this.opts.maxMs || this.entriesOf(repo).some((e) => this.running(e));
   }
 
   /**
@@ -141,6 +202,8 @@ export class Poller {
    */
   apply(repo: string, list: SummaryNode[], now: number): { full: SummaryNode[]; changed: boolean } {
     const s = this.repos.get(repo);
+    // The first read of a repo finds every PR new; that is no change to learn from.
+    const known = !!s?.graphAt;
     if (s) s.graphAt = now;
     const full: SummaryNode[] = [];
     let changed = false;
@@ -153,6 +216,7 @@ export class Poller {
       if (e.ci !== ciOf(n)) { e.ci = ciOf(n); e.checked = false; e.seenAt = now; changed = true; }
     }
     for (const e of this.entriesOf(repo)) if (!seen.has(lc(e.facts.url))) { this.prs.delete(lc(e.facts.url)); changed = true; }
+    if (changed && known) this.noteChange(repo, now);
     return { full, changed };
   }
 
@@ -187,6 +251,9 @@ export class Poller {
    * @req FR:reactor/github-connection/poll.due.ci
    * @req FR:reactor/github-connection/poll.due.ci.late
    * @req FR:reactor/github-connection/poll.due.idle
+   * @req FR:reactor/github-connection/poll.due.never
+   * @req FR:reactor/github-connection/poll.due.quiet
+   * @req FR:reactor/github-connection/poll.due.active
    * @req FR:reactor/github-connection/poll.due.jitter
    */
   schedule(repo: string, now: number, changed: boolean): void {
@@ -200,12 +267,16 @@ export class Poller {
       if (!pending.length) return [e.seenAt + o.ciDefaultMs];
       return pending.map((c) => { const at = Date.parse(c.startedAt ?? ''); return (Number.isFinite(at) ? at : e.seenAt) + (this.duration(e.facts.repo, c.name) ?? o.ciDefaultMs); });
     });
-    let delay: number;
+    // The first check after a change is on the start rung; a quiet repo then skips to its learned rung.
+    let delay = s.idle === 0 ? this.rung(0) : this.rung(Math.max(this.quietRung(s.name), Math.floor(s.idle / o.rungChecks)));
+    // An agent or running CI keeps the repo on the start rung; CI may call for a check sooner.
+    if (this.active.has(lc(repo)) || finishes.length) delay = Math.min(delay, this.rung(0));
     if (finishes.length) {
       const first = Math.min(...finishes);
-      delay = first > now ? Math.max(o.fastFloorMs, first - now) : Math.min(o.lateCapMs, Math.max(o.fastFloorMs, (now - first) / 2));
-    } else delay = Math.min(o.idleCapMs, o.idleMs * 2 ** Math.max(0, s.idle - o.idleFreeChecks));
-    s.nextAt = now + Math.round(delay * (1 + (this.random() * 2 - 1) * 0.1));
+      delay = Math.min(delay, first > now ? Math.max(o.fastFloorMs, first - now) : Math.min(o.lateCapMs, Math.max(o.fastFloorMs, (now - first) / 2)));
+    }
+    // The max is a hard limit, so the spread only shortens a check on the top rung.
+    s.nextAt = now + Math.min(o.maxMs, Math.round(delay * (1 + (this.random() * 2 - 1) * 0.1)));
   }
 
   /** @req FR:reactor/github-connection/poll.view */
