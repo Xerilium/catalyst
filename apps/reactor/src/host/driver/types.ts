@@ -210,6 +210,11 @@ export interface Run {
   exitCode?: number;
   /** The link of a cloud session. @req FR:reactor/sweep-driver/cloud.track.link */
   url?: string;
+  /** The file that takes the output of the run, and the start time of its process in ms: a later host adopts the run by them. @req FR:reactor/sweep-driver/run.survive */
+  outFile?: string;
+  procStart?: number;
+  /** The working folder of the run. */
+  cwd?: string;
   /** `owner/repo`. @req FR:reactor/sweep-driver/registry.record.pr */
   repo?: string;
   number?: number;

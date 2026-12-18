@@ -3,7 +3,7 @@
  */
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { approxMB, createMemory, type AppMetric } from './memory';
-import type { CacheStat } from './types';
+import type { CacheStat, Run } from './types';
 import { execTool } from '../proc';
 import { actionsFile, type Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
@@ -25,6 +25,7 @@ import { createPreflight, type Preflight } from './preflight';
 import { createGovernor, parseLimits } from './governor';
 import { mockCloudSetup, mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
 import { createRegistry, runsFile } from './registry';
+import { adoptRun, prepareRuns, processStart } from './adopt';
 import { cliRunner, reapOrphans, sdkRunner } from './runner';
 import { createLock, lockFile } from './lock';
 import { createDriverRoutes, type DriverRoutes } from './routes';
@@ -91,6 +92,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       worktrees: trees,
       env,
       log: write,
+      // The output of a run goes to a file, so the run keeps working when Reactor quits. @req FR:reactor/sweep-driver/run.survive
+      runs: prepareRuns(reactorPath('runs'), new Set(registry.active().map((r) => r.id))),
+      procStart: (pid) => processStart(pid),
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
       // The only merge path. @req FR:reactor/sweep-driver/merge
@@ -216,7 +220,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     },
     registry, governor, sampler: mock ? mockSampler(env.REACTOR_MOCK_USAGE === 'real' ? { real: createSampler().usage } : {}) : createSampler(), values, clock, file: mock ? reactorPath('mock', 'driver.json') : undefined, log: write,
     blocked: () => (holder !== undefined ? `Another Reactor (process ${holder}) runs the sweep. Quit it to run the sweep here.` : undefined),
-    ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids) }),
+    ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids), adopt: (r: Run) => adoptRun(r) }),
     check: () => last,
     verifier: placed,
     clean: () => cleaner.sweep(),

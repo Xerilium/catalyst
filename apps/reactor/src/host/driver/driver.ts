@@ -20,6 +20,7 @@ import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage, type CacheStat, runFacts } from './types';
+import type { RunHandle } from './runner';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -59,6 +60,8 @@ export interface DriverDeps {
   blocked?: () => string | undefined;
   /** Stops the live runs an earlier host left, by pid. @req FR:reactor/sweep-driver/run.stop.orphan */
   reap?: (pids: number[]) => void;
+  /** Takes over a run an earlier host left, when its process still runs. @req FR:reactor/sweep-driver/run.survive */
+  adopt?: (run: Run) => RunHandle | undefined;
   /** The last check before runs, kept fresh by the host; undefined before the first. @req FR:reactor/sweep-driver/switch.state.check */
   check?: () => Preflight | undefined;
   /** The AI test and its proof; leave out for a driver that needs no proof. @req FR:reactor/sweep-driver/verify.proof */
@@ -583,6 +586,7 @@ export function createDriver(d: DriverDeps): Driver {
     let output: string | undefined;
     let more: { setup?: SetupNeed; offerLocal?: boolean } = {};
     let noCatalyst: Outcome['noCatalyst'];
+    let detached = false;
     try {
       let out: Outcome;
       // The context of the PR goes in the prompt; a run on this Mac may resume its session. @req FR:reactor/sweep-driver/context.prompt @req FR:reactor/sweep-driver/context.resume
@@ -592,13 +596,14 @@ export function createDriver(d: DriverDeps): Driver {
         if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
       }
       try {
-        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, live: (l) => { e.live = l; emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}), ...(i.command ? { command: i.command } : {}), ...(i.ranWith ? { ranWith: i.ranWith } : {}) }); } });
+        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, live: (l) => { e.live = l; emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}), ...(i.command ? { command: i.command } : {}), ...(i.ranWith ? { ranWith: i.ranWith } : {}), ...(i.outFile ? { outFile: i.outFile } : {}), ...(i.procStart !== undefined ? { procStart: i.procStart } : {}), ...(i.cwd ? { cwd: i.cwd } : {}) }); } });
       } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
       error = out.error;
       exitCode = out.exitCode;
       noRetry = out.noRetry;
       output = out.output;
       noCatalyst = out.noCatalyst;
+      detached = !!out.detached;
       more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}) };
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
       // Nothing ran: no try, no park, and one notice for the repo. @req FR:reactor/sweep-driver/status.deps.version
@@ -607,8 +612,30 @@ export function createDriver(d: DriverDeps): Driver {
       if (out.warning) addNote({ key: w.key, kind: 'context', level: 'warning', text: out.warning });
       if (status === 'done') after(w, out);
     } finally { stopTimer(); if (runNotices.delete(`overdue:${e.runId}`)) emit(); }
+    // A run let go at quit keeps working: the registry keeps it active, and the next host adopts it. @req FR:reactor/sweep-driver/run.survive
+    if (detached && e.why === 'shutdown') { log('driver.detached', { key: w.key, request: w.id, run: e.runId }); return; }
     if (w.kind === 'update-status' && status !== 'done' && status !== 'cancelled') statusFailed(w, error, output);
     end(w, e, status, error, exitCode, noRetry, more);
+  };
+
+  /**
+   * Tracks a run an earlier host left: it ends as any run does, with the result from its output file.
+   * @req FR:reactor/sweep-driver/run.survive
+   */
+  const adopt = (r: Run, h: RunHandle) => {
+    const w: Work = { id: r.request ?? `adopt:${r.id}`, key: r.key, kind: (r.kind === 'update-status' || r.kind === 'server' ? 'review' : r.kind) as Work['kind'], repoClass: 'catalyst', at: r.startedAt };
+    const e: Entry = { runId: r.id, key: r.key, runKind: r.kind, ac: new AbortController(), ...(r.request ? { request: r.request } : {}), done: Promise.resolve() };
+    e.live = { open: () => h.open?.() ?? false, send: (t) => h.send?.(t) ?? false };
+    inflight.set(keyOf(r.key, r.kind), e);
+    entries.set(r.id, e);
+    e.ac.signal.addEventListener('abort', () => (e.why === 'shutdown' ? h.release?.() : h.cancel()), { once: true });
+    log('driver.adopt', { key: r.key, run: r.id, pid: r.pid });
+    e.done = h.done.then((res) => {
+      if (e.why === 'shutdown') return;
+      const status = res.cancelled || e.ac.signal.aborted ? 'cancelled' : res.ok ? 'done' : 'failed';
+      if (status === 'done') after(w, { status: 'done', ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) });
+      end(w, e, status, res.error, res.exitCode);
+    }).catch((x: unknown) => { d.registry.finish(r.id, 'failed'); log('driver.failure', { key: r.key, run: r.id, error: x instanceof Error ? x.message : String(x) }); }).finally(() => { inflight.delete(keyOf(r.key, r.kind)); entries.delete(r.id); emit(); if (!stopped) void api.tick(); });
   };
 
   const begin = (w: Work, ex: SweepExecutor): void => {
@@ -749,11 +776,18 @@ export function createDriver(d: DriverDeps): Driver {
   const api: Driver = {
     start() {
       stopped = false;
-      // A run an earlier host left may still work; stop it before its request goes back to queued. @req FR:reactor/sweep-driver/run.stop.orphan
-      const left = d.registry.active().map((r) => r.pid).filter((p): p is number => p !== undefined);
+      // A run an earlier host left keeps working: its process and start time match, so this host adopts it. @req FR:reactor/sweep-driver/run.survive
+      const kept = new Set<string>();
+      const keptRequests = new Set<string>();
+      for (const r of d.registry.active()) {
+        const h = d.adopt?.(r);
+        if (h) { adopt(r, h); kept.add(r.id); if (r.request) keptRequests.add(r.request); }
+      }
+      // A run with no output file cannot be adopted: stop it before its request goes back to queued. @req FR:reactor/sweep-driver/run.stop.orphan
+      const left = d.registry.active().filter((r) => !kept.has(r.id) && !r.outFile).map((r) => r.pid).filter((p): p is number => p !== undefined);
       if (left.length && d.reap) { try { d.reap(left); } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } log('driver.orphans', { pids: left.length }); }
-      const stale = d.registry.reconcile();
-      const back = d.dispatcher.reclaim(new Set());
+      const stale = d.registry.reconcile(kept);
+      const back = d.dispatcher.reclaim(keptRequests);
       if (stale.length || back.length) log('driver.reconcile', { runs: stale.length, requests: back.length });
       stops = [clock.every(() => void api.tick(), TICK_MS), clock.every(() => void api.sample(), SAMPLE_MS), ...(d.memory ? [clock.every(() => d.memory!.sample(), STEP_MS)] : [])];
       d.memory?.sample();
@@ -763,7 +797,7 @@ export function createDriver(d: DriverDeps): Driver {
       stopped = true;
       for (const s of stops) s();
       stops = [];
-      for (const e of inflight.values()) { e.why = 'shutdown'; e.ac.abort(); }
+      for (const e of inflight.values()) { e.why = 'shutdown'; e.ac.abort('shutdown'); }
       return api.idle();
     },
     poke() { if (!stopped) void api.tick(); },

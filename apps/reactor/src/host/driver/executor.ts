@@ -56,7 +56,7 @@ export interface PrContext {
 export interface RunContext {
   signal: AbortSignal;
   /** Reports the backend and the pid, or the link of a cloud session, once the run started. @req FR:reactor/sweep-driver/cloud.track.link */
-  spawned(info: { backend: string; pid?: number; url?: string; /** The literal command line, redacted. @req FR:reactor/sweep-driver/registry.record.command */ command?: string; /** @req FR:reactor/sweep-driver/registry.record.with */ ranWith?: string }): void;
+  spawned(info: { backend: string; pid?: number; url?: string; /** The literal command line, redacted. @req FR:reactor/sweep-driver/registry.record.command */ command?: string; /** @req FR:reactor/sweep-driver/registry.record.with */ ranWith?: string; /** The output file, the start time of the process, and the folder, for a later host to adopt the run. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; procStart?: number; cwd?: string }): void;
   /** The id of the run in the registry. @req FR:reactor/sweep-driver/cloud.prompt */
   runId?: string;
   /** Hands the driver a channel to the running agent, when the backend takes messages while it works. @req FR:reactor/sweep-driver/live.send */
@@ -85,6 +85,8 @@ export interface Outcome {
   output?: string;
   /** The session id the run used, for a later resume. @req FR:reactor/sweep-driver/context.resume */
   sessionId?: string;
+  /** True when the run was let go at shutdown and keeps working: the registry keeps it active. @req FR:reactor/sweep-driver/run.survive */
+  detached?: boolean;
   /** True when a retry must not start: a cloud run with no result would start a second session. @req FR:reactor/sweep-driver/cloud.track.timeout */
   noRetry?: boolean;
   /** Set when the run did not start because its place needs setup: the work goes back to pending with no try. @req FR:reactor/sweep-driver/cloud.hold.start */
@@ -155,6 +157,10 @@ export interface UiExecutorDeps {
   deps?: ReturnType<typeof createDeps>;
   /** True when Claude Code keeps the saved file of a session in the project folder of the working folder. @req FR:reactor/sweep-driver/context.resume.check */
   sessionKnown?: (id: string, cwd: string) => boolean;
+  /** The folder of the output files of the runs; leave out for runs that end with this process. @req FR:reactor/sweep-driver/run.survive */
+  runs?: string;
+  /** The start time of a pid in ms. @req FR:reactor/sweep-driver/run.survive */
+  procStart?: (pid: number) => number | undefined;
 }
 
 /** The literal words of what ran a run. @req FR:reactor/sweep-driver/registry.record.with */
@@ -205,7 +211,7 @@ export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env) }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined }: UiExecutorDeps): SweepExecutor {
   /**
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
    * @req FR:reactor/sweep-driver/verify.same
@@ -247,7 +253,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
             if (!ready.ok) return { status: 'failed', error: ready.error, retryable: false, ...(ready.output ? { output: redact(ready.output) } : {}) };
           }
           const hook = settings();
-          spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
+          spec = { prompt, cwd: wt?.dir ?? '', ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           handle = await r.launch(spec);
         } catch (e) {
           // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
@@ -255,10 +261,12 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
           log('driver.launch-failed', { key: w.key, backend: r.name, error: last });
           continue;
         }
-        ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}), ...said(r.name, spec) });
+        const kept = (h: RunHandle) => (spec.outFile && h.pid !== undefined && h.release ? { outFile: spec.outFile, cwd: spec.cwd, ...(procStart(h.pid) !== undefined ? { procStart: procStart(h.pid)! } : {}) } : {});
+        ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}), ...kept(handle), ...said(r.name, spec) });
         share(handle);
         const h = handle;
-        const stop = () => h.cancel();
+        // A quit lets a run go that can outlive this process; every other stop ends it. @req FR:reactor/sweep-driver/run.survive
+        const stop = () => (ctx.signal.reason === 'shutdown' && h.release ? h.release() : h.cancel());
         if (ctx.signal.aborted) stop(); else ctx.signal.addEventListener('abort', stop, { once: true });
         let res: RunResult = await h.done;
         ctx.signal.removeEventListener('abort', stop);
@@ -278,6 +286,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
           ctx.signal.removeEventListener('abort', stop2);
         }
         const warned = warning ? { warning } : {};
+        if (res.detached) return { status: 'cancelled', backend: r.name, detached: true };
         if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled', backend: r.name, ...warned };
         const exit = res.exitCode !== undefined ? { exitCode: res.exitCode } : {};
         if (!res.ok) return { status: 'failed', backend: r.name, ...exit, ...warned, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
@@ -294,9 +303,9 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     canRun: () => true,
     async run(w, ctx) {
       if (w.kind === 'update-status') return status(w, ctx);
-      const { status: st, error, retryable, exitCode, report, sessionId, warning, noCatalyst, output } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
+      const { status: st, error, retryable, exitCode, report, sessionId, warning, noCatalyst, output, detached } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
       if (st === 'done') await finish(w);
-      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(output ? { output } : {}) };
+      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),

@@ -1,0 +1,193 @@
+import { EventEmitter } from 'node:events';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createDispatcher } from '../src/host/dispatch';
+import { adoptRun, prepareRuns, sameProcess } from '../src/host/driver/adopt';
+import { createDriver, type Clock } from '../src/host/driver/driver';
+import type { Outcome, SweepExecutor, Work } from '../src/host/driver/executor';
+import { createGovernor, parseLimits } from '../src/host/driver/governor';
+import { createRegistry } from '../src/host/driver/registry';
+import { cliRunner, type RunHandle } from '../src/host/driver/runner';
+import type { Sampler } from '../src/host/driver/sampler';
+import type { Run } from '../src/host/driver/types';
+
+/** A table of processes the test edits: pid to start time in ms. */
+const table = (rows: Record<number, number> = {}) => ({ rows, startOf: (pid: number) => rows[pid] });
+/** A repeat the test runs by hand. */
+const ticker = () => { const fns: (() => void)[] = []; return { every: (fn: () => void) => { fns.push(fn); return () => { fns.splice(fns.indexOf(fn), 1); }; }, run: () => { for (const f of [...fns]) f(); }, count: () => fns.length }; };
+/** An output file the test appends to. */
+const file = () => { let text = ''; return { add: (l: object) => { text += `${JSON.stringify(l)}\n`; }, read: (_f: string, at: number) => Buffer.from(text).subarray(at) }; };
+const run = (over: Partial<Run> = {}): Run => ({ id: 'run1', key: 'o/r#5', kind: 'sweep', backend: 'cli', startedAt: '2026-12-18T10:00:00Z', status: 'running', servers: 0, attempt: 1, pid: 77, outFile: '/runs/run1.jsonl', procStart: 1_000_000, request: 'q1', ...over });
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+const flush = async () => { for (let i = 0; i < 6; i++) await tick(); };
+
+describe('a run that outlives the host', () => {
+  /** @req FR:reactor/sweep-driver/run.survive */
+  it('adopts only a pid that runs the same process: the start time must match, and a reused pid is left alone', () => {
+    const t = table({ 77: 1_000_500 });
+    expect(sameProcess(t.startOf, 77, 1_000_000)).toBe(true);
+    expect(adoptRun(run(), { startOf: t.startOf, read: file().read, every: ticker().every })).toBeDefined();
+    // The pid belongs to another process now.
+    t.rows[77] = 5_000_000;
+    expect(adoptRun(run(), { startOf: t.startOf, read: file().read, every: ticker().every })).toBeUndefined();
+    // No such process, no output file, or no recorded start.
+    expect(adoptRun(run(), { startOf: () => undefined })).toBeUndefined();
+    expect(adoptRun(run({ outFile: undefined }), { startOf: t.startOf })).toBeUndefined();
+    expect(adoptRun(run({ procStart: undefined }), { startOf: t.startOf })).toBeUndefined();
+  });
+  /** @req FR:reactor/sweep-driver/run.survive */
+  it('ends with the result in the output file once its process is gone, and reads the output while it runs', async () => {
+    const t = table({ 77: 1_000_000 });
+    const f = file();
+    const tk = ticker();
+    const h = adoptRun(run(), { startOf: t.startOf, read: f.read, every: tk.every })!;
+    let ended = false;
+    void h.done.then(() => { ended = true; });
+    f.add({ type: 'system', session_id: 'sess-1234567' });
+    tk.run();
+    await flush();
+    expect(ended).toBe(false);
+    f.add({ type: 'result', is_error: false, result: 'Reviewed the PR.', session_id: 'sess-1234567' });
+    delete t.rows[77];
+    tk.run();
+    await expect(h.done).resolves.toEqual({ ok: true, sessionId: 'sess-1234567', report: 'Reviewed the PR.' });
+    expect(tk.count()).toBe(0);
+  });
+  /** @req FR:reactor/sweep-driver/run.survive */
+  it('fails a run whose process is gone with no result, and carries the error of an error result', async () => {
+    const t = table({ 77: 1_000_000 });
+    const f = file();
+    const tk = ticker();
+    const h = adoptRun(run(), { startOf: t.startOf, read: f.read, every: tk.every })!;
+    delete t.rows[77];
+    tk.run();
+    await expect(h.done).resolves.toMatchObject({ ok: false, retryable: true, error: 'The run ended while Reactor was closed, with no result.' });
+    const t2 = table({ 77: 1_000_000 });
+    const f2 = file();
+    const tk2 = ticker();
+    const h2 = adoptRun(run(), { startOf: t2.startOf, read: f2.read, every: tk2.every })!;
+    f2.add({ type: 'result', is_error: true, result: 'Not signed in.' });
+    delete t2.rows[77];
+    tk2.run();
+    await expect(h2.done).resolves.toMatchObject({ ok: false, retryable: false, error: 'The agent reported an error: Not signed in.' });
+  });
+  /** @req FR:reactor/sweep-driver/run.survive.send */
+  it('stops its process on cancel, and sends a message by resuming the session once the pipe is gone', async () => {
+    const t = table({ 77: 1_000_000 });
+    const f = file();
+    const tk = ticker();
+    const killed: number[] = [];
+    const sent: [string, string][] = [];
+    const h = adoptRun(run({ cwd: '/w/1' }), { startOf: t.startOf, read: f.read, every: tk.every, kill: (p) => { killed.push(p); delete t.rows[p]; }, resume: (id, text) => { sent.push([id, text]); return true; } })!;
+    expect(h.send!('save progress')).toBe(false);
+    f.add({ type: 'system', session_id: 'sess-1234567' });
+    tk.run();
+    expect(h.open!()).toBe(true);
+    expect(h.send!('save progress')).toBe(true);
+    expect(sent).toEqual([['sess-1234567', 'save progress']]);
+    h.cancel();
+    expect(killed).toEqual([77]);
+    tk.run();
+    await expect(h.done).resolves.toEqual({ ok: false, cancelled: true });
+  });
+  /** @req FR:reactor/sweep-driver/run.survive */
+  it('starts the agent with its output in a file, reads it as it grows, and lets the run go at quit', async () => {
+    const child = new EventEmitter() as EventEmitter & { pid: number; stdin: { end: () => void; on: () => void; write: () => void }; unref: () => void; unrefs: number };
+    child.pid = 99; child.unrefs = 0; child.unref = () => { child.unrefs++; };
+    child.stdin = { end: () => undefined, on: () => undefined, write: () => undefined };
+    let seen: { stdio?: unknown; detached?: boolean } = {};
+    const f = file();
+    const tk = ticker();
+    const opened: string[] = [];
+    const r = cliRunner({ spawn: ((_c: string, _a: string[], o: typeof seen) => { seen = o; setTimeout(() => child.emit('spawn'), 0); return child; }) as never, platform: 'win32', files: { open: (p) => { opened.push(p); return 7; }, close: () => undefined, read: f.read }, every: tk.every, input: () => 'stream' });
+    const h = await r.launch({ prompt: 'p', cwd: '/w', allow: [], deny: [], env: {}, work: { id: 'q1', key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', at: '' }, outFile: '/runs/run1.jsonl' });
+    // No pipe for the output, so the run does not end with this process; the group is its own on every OS.
+    expect(seen.stdio).toEqual(['pipe', 7, 7]);
+    expect(seen.detached).toBe(true);
+    expect(opened).toEqual(['/runs/run1.jsonl']);
+    f.add({ type: 'result', is_error: false, result: 'Done.', session_id: 'sess-1234567' });
+    tk.run();
+    h.release!();
+    await expect(h.done).resolves.toEqual({ ok: false, cancelled: true, detached: true });
+    expect(child.unrefs).toBe(1);
+    // The same file gives the result when the process ends in time.
+    const child2 = new EventEmitter() as typeof child;
+    child2.pid = 100; child2.stdin = child.stdin; child2.unref = () => undefined;
+    const r2 = cliRunner({ spawn: (() => { setTimeout(() => child2.emit('spawn'), 0); return child2; }) as never, platform: 'darwin', files: { open: () => 8, close: () => undefined, read: f.read }, every: tk.every });
+    const h2 = await r2.launch({ prompt: 'p', cwd: '/w', allow: [], deny: [], env: {}, work: { id: 'q1', key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', at: '' }, outFile: '/runs/run2.jsonl' });
+    child2.emit('close', 0);
+    await expect(h2.done).resolves.toMatchObject({ ok: true, report: 'Done.', sessionId: 'sess-1234567' });
+  });
+  /** @req FR:reactor/sweep-driver/run.survive */
+  it('makes the folder of the output files', () => {
+    expect(prepareRuns(join(mkdtempSync(join(tmpdir(), 'reactor-runs-')), 'runs'), new Set())).toMatch(/runs$/);
+  });
+});
+
+/** A clock that never fires. */
+const idle: Clock = { now: () => 0, every: () => () => undefined, after: () => () => undefined };
+
+describe('a restart of the driver', () => {
+  const mk = (dir: string, over: { adopt?: (r: Run) => RunHandle | undefined; executor?: SweepExecutor } = {}) => {
+    const dispatcher = createDispatcher({ file: join(dir, 'd.json'), now: () => new Date(Date.UTC(2026, 11, 18, 10, 0, 0)), id: () => 'q1' });
+    const registry = createRegistry({ file: join(dir, 'runs.json'), id: () => 'run1' });
+    const governor = createGovernor({ limits: () => parseLimits({}) });
+    const sampler: Sampler = { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() };
+    const reaped: number[][] = [];
+    const driver = createDriver({ executors: [over.executor!], dispatcher, comments: { list: () => [], consume: () => undefined }, registry, governor, sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: idle, file: join(dir, 'driver.json'), reap: (p) => reaped.push(p), ...(over.adopt ? { adopt: over.adopt } : {}) });
+    return { dispatcher, registry, driver, reaped };
+  };
+  /** @req FR:reactor/sweep-driver/run.survive */
+  it('lets a run go at quit, keeps it active and its request claimed, and adopts it at the next start with no reap and no reset', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-surv-'));
+    const aborted: unknown[] = [];
+    const ex: SweepExecutor = { name: 'ui', canRun: () => true, run: (_w: Work, ctx) => new Promise<Outcome>((ok) => {
+      ctx.signal.addEventListener('abort', () => { aborted.push(ctx.signal.reason); ok({ status: 'cancelled', detached: true }); }, { once: true });
+      ctx.spawned({ backend: 'cli', pid: 77, outFile: '/runs/run1.jsonl', procStart: 1_000_000, cwd: '/w/1' });
+    }) };
+    const a = mk(dir, { executor: ex });
+    a.dispatcher.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/c sweep' });
+    a.driver.start();
+    await a.driver.tick();
+    await flush();
+    expect(a.registry.active()).toHaveLength(1);
+    await a.driver.stop();
+    expect(aborted).toEqual(['shutdown']);
+    // Nothing ended the run or gave the request back.
+    expect(a.registry.active().map((r) => r.status)).toEqual(['running']);
+    expect(a.dispatcher.list().map((r) => r.status)).toEqual(['claimed']);
+    // The next host finds the run, the process, and the file.
+    let finish!: (r: { ok: boolean; report?: string }) => void;
+    const handle: RunHandle = { pid: 77, done: new Promise((ok) => { finish = ok; }), cancel: () => undefined, open: () => false };
+    const adopted: Run[] = [];
+    const b = mk(dir, { executor: { name: 'ui', canRun: () => true, run: async () => ({ status: 'done' }) }, adopt: (r) => { adopted.push(r); return handle; } });
+    b.driver.start();
+    await flush();
+    expect(adopted.map((r) => [r.id, r.pid, r.outFile, r.procStart, r.cwd])).toEqual([['run1', 77, '/runs/run1.jsonl', 1_000_000, '/w/1']]);
+    expect(b.reaped).toEqual([]);
+    expect(b.registry.active().map((r) => r.status)).toEqual(['running']);
+    expect(b.dispatcher.list().map((r) => r.status)).toEqual(['claimed']);
+    finish({ ok: true, report: 'Reviewed.' });
+    await flush();
+    expect(b.registry.list()[0]).toMatchObject({ status: 'done' });
+    expect(b.dispatcher.list().map((r) => r.status)).toEqual(['done']);
+  });
+  /** @req FR:reactor/sweep-driver/run.survive */
+  it('ends a run that cannot be adopted as failed and queues its request again, and stops only a run with no output file', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-surv-'));
+    const ex: SweepExecutor = { name: 'ui', canRun: () => true, run: async () => ({ status: 'done' }) };
+    const a = mk(dir, { executor: ex });
+    a.dispatcher.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/c sweep' });
+    a.dispatcher.claim('q1');
+    a.registry.start({ key: 'o/r#5', kind: 'sweep', backend: 'cli', request: 'q1', pid: 70 });
+    a.registry.update('run1', { status: 'running', outFile: '/runs/run1.jsonl', procStart: 1 });
+    const b = mk(dir, { executor: ex, adopt: () => undefined });
+    b.driver.start();
+    expect(b.registry.list()[0]).toMatchObject({ status: 'failed' });
+    expect(b.dispatcher.list().map((r) => r.status)).toEqual(['queued']);
+    // With an output file, the pid is not stopped: it may belong to another process now.
+    expect(b.reaped).toEqual([]);
+  });
+});

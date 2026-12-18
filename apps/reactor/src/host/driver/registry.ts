@@ -10,7 +10,7 @@ import { isActive, isFailed, type Run, type RunKind, type RunStatus } from './ty
 export interface Registry {
   /** @req FR:reactor/sweep-driver/registry.record.pr */
   start(o: { key: string; kind: RunKind; backend: string; request?: string; pid?: number; attempt?: number; title?: string }): Run;
-  update(id: string, patch: Partial<Pick<Run, 'pid' | 'status' | 'cpu' | 'memMB' | 'servers' | 'attempt' | 'backend' | 'url' | 'error' | 'command' | 'ranWith'>>): Run | undefined;
+  update(id: string, patch: Partial<Pick<Run, 'pid' | 'status' | 'cpu' | 'memMB' | 'servers' | 'attempt' | 'backend' | 'url' | 'error' | 'command' | 'ranWith' | 'outFile' | 'procStart' | 'cwd'>>): Run | undefined;
   finish(id: string, status: Exclude<RunStatus, 'starting' | 'running'>, extra?: { error?: string; attempt?: number; exitCode?: number }): Run | undefined;
   /** Removes each failed, timed-out, and gave-up run. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed(): number;
@@ -19,7 +19,7 @@ export interface Registry {
   list(): Run[];
   active(): Run[];
   /** Ends each run an earlier process left active, as failed. Answers their ids. */
-  reconcile(): string[];
+  reconcile(keep?: Set<string>): string[];
   subscribe(fn: () => void): () => void;
 }
 
@@ -87,7 +87,7 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
       return run;
     },
     // A change of status is saved; a new figure only reaches the page.
-    update: (rid, p) => patch(rid, p, p.status !== undefined || p.pid !== undefined || p.attempt !== undefined || p.backend !== undefined || p.url !== undefined || p.command !== undefined || 'error' in p),
+    update: (rid, p) => patch(rid, p, p.status !== undefined || p.pid !== undefined || p.attempt !== undefined || p.backend !== undefined || p.url !== undefined || p.command !== undefined || p.outFile !== undefined || 'error' in p),
     finish: (rid, status, extra) => patch(rid, { status, endedAt: now().toISOString(), ...(extra?.error ? { error: extra.error } : {}), ...(extra?.attempt !== undefined ? { attempt: extra.attempt } : {}), ...(extra?.exitCode !== undefined ? { exitCode: extra.exitCode } : {}) }, true),
     clearFailed() {
       const n = runs.filter(isFailed).length;
@@ -100,10 +100,10 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
     get: (rid) => runs.find((r) => r.id === rid),
     list: () => runs.map((r) => ({ ...r })),
     active: () => runs.filter(isActive).map((r) => ({ ...r })),
-    reconcile() {
-      const stale = runs.filter(isActive).map((r) => r.id);
+    reconcile(keep = new Set()) {
+      const stale = runs.filter((r) => isActive(r) && !keep.has(r.id)).map((r) => r.id);
       if (!stale.length) return [];
-      runs = runs.map((r) => (isActive(r) ? { ...r, status: 'failed' as const, endedAt: now().toISOString() } : r));
+      runs = runs.map((r) => (isActive(r) && !keep.has(r.id) ? { ...r, status: 'failed' as const, endedAt: now().toISOString() } : r));
       save();
       notify();
       return stale;

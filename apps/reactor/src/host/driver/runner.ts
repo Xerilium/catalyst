@@ -2,14 +2,16 @@
  * The runners: the only code that starts an agent process. A test replaces every one of them.
  */
 import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { closeSync, openSync, readFileSync, statSync } from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
 import { randomUUID } from 'node:crypto';
 import { spawnTool } from '../proc';
 import type { Work } from './executor';
 import { causeOf, errorLine, redact } from './errors';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
-export interface LaunchSpec { prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string }
-export interface RunResult { ok: boolean; cancelled?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string; /** The exit code of the agent process, when it exited. @req FR:reactor/sweep-driver/registry.record */ exitCode?: number; /** The final report of the agent. @req FR:reactor/sweep-driver/context.write */ report?: string; /** The session id from the output. @req FR:reactor/sweep-driver/context.resume */ sessionId?: string; /** True when the resume failed before the session started, so a new session may run. @req FR:reactor/sweep-driver/context.resume.fallback */ resumeFailed?: boolean }
+export interface LaunchSpec { /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string }
+export interface RunResult { ok: boolean; cancelled?: boolean; /** The run was let go and keeps working. @req FR:reactor/sweep-driver/run.survive */ detached?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string; /** The exit code of the agent process, when it exited. @req FR:reactor/sweep-driver/registry.record */ exitCode?: number; /** The final report of the agent. @req FR:reactor/sweep-driver/context.write */ report?: string; /** The session id from the output. @req FR:reactor/sweep-driver/context.resume */ sessionId?: string; /** True when the resume failed before the session started, so a new session may run. @req FR:reactor/sweep-driver/context.resume.fallback */ resumeFailed?: boolean }
 export interface RunHandle {
   pid?: number;
   /** Settles when the run ends. It never rejects. */
@@ -20,6 +22,8 @@ export interface RunHandle {
   send?(text: string): boolean;
   /** True while `send` takes another message. @req FR:reactor/sweep-driver/live.savestop */
   open?(): boolean;
+  /** Lets go of the run with no stop: it keeps working, and a later host adopts it. Absent when the run cannot outlive this process. @req FR:reactor/sweep-driver/run.survive */
+  release?(): void;
 }
 export interface Runner {
   name: string;
@@ -94,7 +98,7 @@ const userLine = (text: string, uuid: string): string => `${JSON.stringify({ typ
  * @req FR:reactor/sweep-driver/live.input.auth
  * @req FR:reactor/sweep-driver/live.end
  */
-export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', platform = process.platform, timer, kill, taskkill, graceMs, input = () => 'text', uuid = randomUUID }: { spawn?: Spawn; command?: string; platform?: NodeJS.Platform; timer?: Timer; kill?: Kill; taskkill?: (args: string[]) => void; graceMs?: number; input?: () => InputMode; uuid?: () => string } = {}): Runner {
+export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', platform = process.platform, timer, kill, taskkill, graceMs, input = () => 'text', uuid = randomUUID, files = { open: (f: string) => openSync(f, 'a'), close: (fd: number) => closeSync(fd), read: readFrom }, every = (fn, ms) => { const t = setInterval(fn, ms); t.unref?.(); return () => clearInterval(t); } }: { spawn?: Spawn; command?: string; platform?: NodeJS.Platform; timer?: Timer; kill?: Kill; taskkill?: (args: string[]) => void; graceMs?: number; input?: () => InputMode; uuid?: () => string; /** The output file of a run that outlives this process. */ files?: { open(file: string): number; close(fd: number): void; read(file: string, at: number): Buffer }; /** Repeats a function; answers how to stop it. */ every?: (fn: () => void, ms: number) => () => void } = {}): Runner {
   return {
     name: 'cli',
     ownFolder: false,
@@ -108,17 +112,17 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       if (spec.maxTurns) args.push('--max-turns', String(spec.maxTurns));
       if (spec.resume) args.push('--resume', spec.resume);
       let child: ChildProcess;
-      try { child = spawn(command, args, { cwd: spec.cwd, env: spec.env, detached: platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); } catch (e) { no(new LaunchError(e instanceof Error ? e.message : String(e))); return; }
+      // The output goes to a file, never a pipe: a run whose pipe closes with this process would end with it. @req FR:reactor/sweep-driver/run.survive
+      let fd: number | undefined;
+      try { if (spec.outFile) fd = files.open(spec.outFile); } catch (e) { no(new LaunchError(`The output file of the run could not open: ${e instanceof Error ? e.message : String(e)}`)); return; }
+      try { child = spawn(command, args, { cwd: spec.cwd, env: spec.env, detached: true, stdio: fd !== undefined ? ['pipe', fd, fd] : ['pipe', 'pipe', 'pipe'], windowsHide: true }); } catch (e) { if (fd !== undefined) files.close(fd); no(new LaunchError(e instanceof Error ? e.message : String(e))); return; }
+      if (fd !== undefined) { try { files.close(fd); } catch { /* the child has its own copy */ } }
       let started = false;
       let cancelled = false;
       let exited = false;
-      let isError: boolean | undefined;
-      let why = '';
       // The error lines the agent listed in its result, and the end of what it wrote to stderr, for a result with no text. @req FR:reactor/sweep-driver/run.retry.reason
-      let listed = '';
-      let err = '';
-      let answer = '';
-      let session: string | undefined;
+      const parser = streamParser((ids) => { if (stream) answered(ids); });
+      const st = parser.s;
       let drop: (() => void) | undefined;
       let settle: (r: RunResult) => void = () => undefined;
       const done = new Promise<RunResult>((r) => { settle = r; });
@@ -138,21 +142,13 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         if (Array.isArray(ids)) for (const id of ids) unanswered.delete(String(id)); else unanswered.clear();
         if (!unanswered.size) endInput();
       };
-      let buf = '';
       // Only the last 4 KB of stderr stays, so a long run never grows it without end.
-      child.stderr?.on('data', (d: Buffer | string) => { err = (err + String(d)).slice(-4096); });
-      child.stdout?.on('data', (d: Buffer | string) => {
-        buf += String(d);
-        const lines = buf.split('\n');
-        buf = lines.pop() ?? '';
-        for (const l of lines) {
-          try {
-            const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown; session_id?: unknown; user_message_uuids?: unknown; errors?: unknown; subtype?: unknown };
-            if (typeof j.session_id === 'string' && /^[\w-]{8,}$/.test(j.session_id)) session = j.session_id;
-            if (j.type === 'result') { isError = !!j.is_error; if (Array.isArray(j.errors)) listed = j.errors.map(String).join('\n'); else if (typeof j.subtype === 'string' && j.subtype.startsWith('error')) listed = j.subtype.replace(/_/g, ' '); if (typeof j.result === 'string') { if (isError) why = j.result; else answer = j.result; } if (stream) answered(j.user_message_uuids); }
-          } catch { /* not a JSON line */ }
-        }
-      });
+      child.stderr?.on('data', (d: Buffer | string) => { st.err = (st.err + String(d)).slice(-4096); });
+      child.stdout?.on('data', (d: Buffer | string) => parser.push(String(d)));
+      // The output file is read as it grows. @req FR:reactor/sweep-driver/run.survive
+      let at = 0;
+      const poll = () => { if (!spec.outFile) return; const t = files.read(spec.outFile, at); if (t.length) { at += t.length; parser.push(t, true); } };
+      const stopPoll = spec.outFile ? every(poll, 300) : () => undefined;
       child.once('error', (e: NodeJS.ErrnoException) => {
         if (!started) { no(new LaunchError(e.code === 'ENOENT' ? 'Claude Code is not installed: the `claude` command was not found.' : `The run did not start: ${e.message}`)); return; }
         exited = true;
@@ -164,6 +160,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         if (stream) write(spec.prompt);
         ok({
           ...(child.pid !== undefined ? { pid: child.pid } : {}),
+          ...(spec.outFile ? { release() { if (exited || cancelled) return; stopPoll(); child.unref(); (child.stdin as unknown as { unref?: () => void } | null)?.unref?.(); settle({ ok: false, cancelled: true, detached: true }); } } : {}),
           done,
           ...(stream ? { send: write, open: () => open && !cancelled && !exited } : {}),
           cancel() {
@@ -177,19 +174,52 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       });
       child.once('close', (code: number | null) => {
         exited = true;
+        poll();
+        stopPoll();
         drop?.();
         const exit = typeof code === 'number' ? { exitCode: code } : {};
-        const sid = session ? { sessionId: session } : {};
+        const sid = st.session ? { sessionId: st.session } : {};
         if (cancelled) settle({ ok: false, cancelled: true });
-        else if (code === 0 && isError !== true) settle({ ok: true, ...exit, ...sid, ...(spec.maxTurns && answer ? { text: answer.slice(0, 200) } : {}), ...(!spec.maxTurns && answer.trim() ? { report: answer.trim() } : {}) });
+        else if (code === 0 && st.isError !== true) settle({ ok: true, ...exit, ...sid, ...(spec.maxTurns && st.answer ? { text: st.answer.slice(0, 200) } : {}), ...(!spec.maxTurns && st.answer.trim() ? { report: st.answer.trim() } : {}) });
         // A resume of a lost session ends with no session and no result, or with `No conversation found`. @req FR:reactor/sweep-driver/context.resume.fallback @req FR:reactor/sweep-driver/context.resume.lost
-        else if (spec.resume && ((!session && isError === undefined) || LOST_SESSION.test(`${why}\n${listed}\n${err}`))) settle({ ok: false, resumeFailed: true, error: 'The session could not resume.', retryable: true, ...exit });
+        else if (spec.resume && ((!st.session && st.isError === undefined) || LOST_SESSION.test(`${st.why}\n${st.listed}\n${st.err}`))) settle({ ok: false, resumeFailed: true, error: 'The session could not resume.', retryable: true, ...exit });
         // The agent's own words say why a run failed, such as a missing sign-in. @req FR:reactor/sweep-driver/run.retry.reason
-        else settle({ ok: false, error: isError ? (why.trim() ? `The agent reported an error: ${why.trim()}` : agentError(listed || err)) : (err.trim() ? `The agent stopped with code ${code ?? 'none'}: ${errorLine(redact(err)) ?? ''}`.replace(/: $/, '.') : `The agent stopped with code ${code ?? 'none'}.`), retryable: isError !== true, ...exit });
+        else settle({ ok: false, error: st.isError ? (st.why.trim() ? `The agent reported an error: ${st.why.trim()}` : agentError(st.listed || st.err)) : (st.err.trim() ? `The agent stopped with code ${code ?? 'none'}: ${errorLine(redact(st.err)) ?? ''}`.replace(/: $/, '.') : `The agent stopped with code ${code ?? 'none'}.`), retryable: st.isError !== true, ...exit });
       });
     }),
   };
 }
+
+/**
+ * Reads the stream-json lines of a run: the session id, the result, and the lines that are not JSON.
+ * A launched run and an adopted run share it.
+ * @req FR:reactor/sweep-driver/run.survive
+ */
+export function streamParser(onAnswered?: (ids: unknown) => void) {
+  const s = { isError: undefined as boolean | undefined, why: '', listed: '', err: '', answer: '', session: undefined as string | undefined };
+  const decoder = new StringDecoder('utf8');
+  let buf = '';
+  const feed = (l: string) => {
+    try {
+      const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown; session_id?: unknown; user_message_uuids?: unknown; errors?: unknown; subtype?: unknown };
+      if (typeof j.session_id === 'string' && /^[\w-]{8,}$/.test(j.session_id)) s.session = j.session_id;
+      if (j.type === 'result') { s.isError = !!j.is_error; if (Array.isArray(j.errors)) s.listed = j.errors.map(String).join('\n'); else if (typeof j.subtype === 'string' && j.subtype.startsWith('error')) s.listed = j.subtype.replace(/_/g, ' '); if (typeof j.result === 'string') { if (s.isError) s.why = j.result; else s.answer = j.result; } onAnswered?.(j.user_message_uuids); }
+    } catch { /* not a JSON line */ }
+  };
+  return {
+    s,
+    /** Takes text from the output; `stray` keeps the lines that are not JSON, as the end of stderr. */
+    push(chunk: string | Buffer, stray = false) {
+      buf += typeof chunk === 'string' ? chunk : decoder.write(chunk);
+      const lines = buf.split('\n');
+      buf = lines.pop() ?? '';
+      for (const l of lines) { feed(l); if (stray && l.trim() && !l.trimStart().startsWith('{')) s.err = (s.err + l + '\n').slice(-4096); }
+    },
+  };
+}
+
+/** Reads the new bytes of a file from an offset; empty when there are none. */
+export const readFrom = (file: string, at: number): Buffer => { try { return statSync(file).size > at ? readFileSync(file).subarray(at) : Buffer.alloc(0); } catch { return Buffer.alloc(0); } };
 
 /** What Claude Code says when the session to resume is gone. @req FR:reactor/sweep-driver/context.resume.lost */
 const LOST_SESSION = /No conversation found with session ID/i;

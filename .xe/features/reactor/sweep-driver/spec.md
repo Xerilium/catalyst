@@ -102,9 +102,11 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:run.cancel** (P1): Host MUST stop a run only when the owner stops it in Monitoring, with a polite stop first and a forced stop after 5 seconds, on every OS; a cleared request, a pause, or a limit MUST NOT stop a run
   - **FR:run.cancel.comment** (P1): Host MUST NOT start a saved comment again after the owner stops its run, until the owner edits the comment, across restarts too
 - **FR:run.stop** (P1): Host MUST start no new run after the driver stops
-  - **FR:run.stop.quit** (P1): App MUST stop the driver and wait for its runs to end, up to 8 seconds, before it quits
-    - **FR:run.stop.quit.ask** (P1): App MUST ask with a native check before it quits while runs on this machine are active: `{n} runs are active. Quit and stop them?` with `Cancel` and `Quit and stop`; Cancel keeps the app and its runs
-  - **FR:run.stop.orphan** (P2): Host MUST stop a live run that an earlier host left, found by the pid in the registry and a `claude` command, before it returns its request to queued
+  - **FR:run.stop.quit** (P1): App MUST stop the driver before it quits, and the driver MUST let each local run go with no stop (`FR:run.survive`); it waits up to 8 seconds only for a run that cannot outlive the app
+    - **FR:run.stop.quit.ask** (P1): App MUST ask with a native check before it quits while runs on this machine are active: `{n} runs are active. They keep working after you quit, and Reactor picks them up when it opens again.` with `Cancel` and `Quit`; Cancel keeps the app and its runs
+  - **FR:run.stop.orphan** (P2): Host MUST stop a live run that an earlier host left with no output file (`FR:run.survive`), found by the pid in the registry and a `claude` command, before it returns its request to queued
+  - **FR:run.survive** (P1): A local run MUST keep working when the window reloads, when the app quits, and when the app restarts: Host MUST start it in its own process group with its output in a file under `~/.xe/reactor/runs/` (no pipe for output), record its pid, the start time of its process, its folder, and the file in the registry, and, at the next start, adopt each active run whose pid runs a process with the same start time (a reused pid MUST NOT be adopted or stopped), read its result from the file, and end it as any run ends; a window reload MUST NOT touch the host; Host MUST NOT stop a run at quit; a run that cannot be adopted MUST end as failed with its request queued again; the file of a run that is not active stays 3 days
+    - **FR:run.survive.send** (P2): A message to an adopted run MUST resume its session with `claude --resume {id} -p` when its pipe is gone
 - **FR:run.lock** (P1): Host MUST run the driver in one process per user, with a lock in `~/.xe/reactor/host.lock` that holds the pid
   - **FR:run.lock.stale** (P2): Host MUST take a lock whose pid no longer runs
   - **FR:run.lock.held** (P1): Host MUST show the state `held` with the reason while another host holds the lock, and start no run
@@ -195,7 +197,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - **FR:governor.top.private** (P1): Host MUST show only the app name and a short program stem, never the arguments of a command, so no token or path leaves the host
   - **FR:governor.top.idle** (P2): Host MUST NOT read the process list for the top consumers while every metric is under its near mark, except to answer `GET /api/driver/usage`
   - **FR:governor.top.@http** (P1): `GET /api/driver/usage` answers the usage now (`FR:$usage`), read on request
-  - **FR:governor.top.fail** (P2): Host MUST say `Can't read the process list.` when the read fails, and keep the driver going
+  - **FR:governor.top.fail** (P2): Host MUST say `Cannot read the process list.` when the read fails, and keep the driver going
   - **FR:governor.top.windows** (P3): Host MUST rank by memory only on Windows, and say so
   - **FR:governor.top.reactor** (P1): Host MUST rank the top 10 when the page asks (`FR:governor.top.@http`), and MUST add the Reactor group after them when it is not among them
 - **FR:governor.census** (P2): Host MUST count the dev servers and the Claude Code sessions on the machine, split into those Reactor started and the others
@@ -361,7 +363,7 @@ Project Maintainer needs to see what uses the CPU, the memory, the sessions, and
 
 - **FR:usage.block** (P1): Page MUST show the top consumers, each with its name, its figure, a bar of its share of the machine, its process count, and `By Reactor` or `Partly by Reactor` when Reactor started all or some of it
   - **FR:usage.block.count** (P2): Page MUST count the dev servers and the Claude Code sessions, by Reactor and other, in the toggles of `FR:monitor.procs`
-  - **FR:usage.block.fail** (P2): Page MUST show `Can't read the process list.` in place of the list when the host cannot read it
+  - **FR:usage.block.fail** (P2): Page MUST show `Cannot read the process list.` in place of the list when the host cannot read it
   - **FR:usage.block.windows** (P3): Page MUST say that Windows shows memory only per process in place of the CPU list on Windows
 - **FR:usage.readonly** (P1): Page MUST NOT offer to stop or end a process from the block
 - **FR:usage.a11y** (P2): Page MUST show the block as a ranked list with a heading, with the bars hidden from assistive technology because the text says the same
@@ -402,7 +404,7 @@ Project Maintainer needs every place that shows Auto-sweep to say why no run sta
 
 - **FR:why.card** (P1): Page MUST show a stop card while Auto-sweep is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
   - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`) or by an older build
-  - **FR:why.card.held** (P1): Card MUST say `Waiting for capacity` with the reason and that runs start again by themselves, offer Check again, and offer Change limits for a wait by load, never Resume
+  - **FR:why.card.held** (P1): Card MUST say `Waiting for capacity` with the reason and that runs start again when it clears, offer Check again, and offer Change limits for a wait by load, never Resume
   - **FR:why.card.off** (P1): Monitoring MUST NOT show a card while Auto-sweep is off, because AI actions run without it; the popover shows its setup panel (`FR:gauge.popover.setup`), and Settings shows `Turn on Auto-sweep` in the Sweep menu
   - **FR:why.card.one** (P2): Popover MUST NOT show a second Resume or Pause beside the card
 - **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-sweep does not run and name the action, such as `Paused by you. Open to resume.`

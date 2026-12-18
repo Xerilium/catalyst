@@ -70,7 +70,7 @@ describe('quit with active runs', () => {
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.ask
   it('says how many runs are active in the native check', () => {
-    expect(quitAsk(2)).toEqual({ message: '2 runs are active. Quit and stop them?', confirm: 'Quit and stop', cancel: 'Cancel' });
-    expect(quitAsk(1).message).toBe('1 run is active. Quit and stop it?');
+    expect(quitAsk(2)).toEqual({ message: '2 runs are active. They keep working after you quit, and Reactor picks them up when it opens again.', confirm: 'Quit', cancel: 'Cancel' });
+    expect(quitAsk(1).message).toBe('1 run is active. It keeps working after you quit, and Reactor picks it up when it opens again.');
   });
 });

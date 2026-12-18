@@ -1,5 +1,5 @@
 /**
- * The quit step of the shell: the owner confirms when runs are active, then the driver stops and its runs end before the app goes, so no agent outlives it.
+ * The quit step of the shell: the owner confirms when runs are active, then the driver stops and lets its runs go, so each local run keeps working and the next start adopts it.
  */
 
 /** The longest the app waits for its runs at quit. @req FR:reactor/sweep-driver/run.stop.quit */
@@ -7,8 +7,8 @@ export const QUIT_WAIT_MS = 8000;
 
 /** The words of the check at quit. @req FR:reactor/sweep-driver/run.stop.quit.ask */
 export const quitAsk = (n: number) => ({
-  message: `${n} ${n === 1 ? 'run is' : 'runs are'} active. Quit and stop ${n === 1 ? 'it' : 'them'}?`,
-  confirm: 'Quit and stop',
+  message: `${n} ${n === 1 ? 'run is' : 'runs are'} active. ${n === 1 ? 'It keeps' : 'They keep'} working after you quit, and Reactor picks ${n === 1 ? 'it' : 'them'} up when it opens again.`,
+  confirm: 'Quit',
   cancel: 'Cancel',
 });
 
