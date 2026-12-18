@@ -279,6 +279,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 - **FR:monitor.page** (P1): Page MUST open Monitoring in the window the way it opens Settings, with a Back button
   > - @req FR:reactor/board-page/settings.@view
 - **FR:monitor.meters** (P2): Page MUST show a meter per metric with its value, its limit, and a short history line
+  - **FR:monitor.checks** (P2): Monitoring MUST show one line under Capacity with the next check of GitHub and the requests the quota has left, such as `Next check in 3 min · 2,100 of 5,000 requests left`, and the reset time in place of the next check while the quota holds the reads
   - **FR:monitor.meters.tone** (P2): Page MUST color each meter value by pressure with the thresholds of the ring
 - **FR:monitor.order** (P1): Page MUST show, in order: the stop card, Capacity (the meters with no card around them), Queued for AI, Sessions, Servers, and History
 - **FR:monitor.flyout** (P1): Page MUST show each detail in a full-height flyout from the right of the board region that never covers the browser pane, opened by a click or Enter anywhere on its row, with no underlined text on the row

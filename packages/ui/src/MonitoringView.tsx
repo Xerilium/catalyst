@@ -7,7 +7,8 @@ import { Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, Dial
 import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
-import { originOf, ownedBy, reactorFirst, sessionsOf, type Owner } from './monitor';
+import { checksText, originOf, ownedBy, reactorFirst, sessionsOf, type Owner } from './monitor';
+import type { PollView } from '@xerilium/catalyst-queue/schema';
 import { queuedCommand, queuedKind, queuedNumber, stillNeeded } from './queued';
 import { StopCard } from './StopCard';
 import { TopList } from './UsageBlock';
@@ -71,8 +72,29 @@ function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: () 
             </div>
           </div>
         : <p className="rx-note" role="status">{S.monLoading}</p>}
+      <ChecksLine driver={driver} />
     </section>
   );
+}
+
+/**
+ * The Checks line under Capacity: the next check of GitHub and the quota left, read from the host on the poll of the view.
+ * @req FR:reactor/sweep-driver/monitor.checks
+ */
+function ChecksLine({ driver }: { driver: Driver }) {
+  const [v, setV] = useState<PollView | null>(null);
+  const read = driver.host.polling;
+  useEffect(() => {
+    if (!read) return;
+    let live = true;
+    const pull = () => { read.call(driver.host).then((x) => { if (live) setV(x); }).catch(() => undefined); };
+    pull();
+    const id = setInterval(pull, POLL_MS);
+    return () => { live = false; clearInterval(id); };
+  }, [driver.host, read]);
+  const text = checksText(v, driver.now());
+  if (!text) return null;
+  return <p className="rx-m rx-checks" data-testid="checks">{text}</p>;
 }
 
 /**

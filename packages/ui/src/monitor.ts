@@ -3,6 +3,7 @@
  */
 import { isActive, type Consumer, type Run } from './capacity';
 import { t } from './strings';
+import type { PollView } from '@xerilium/catalyst-queue/schema';
 import type { Server, Session } from './driver';
 
 /** The rows of a top list: the top groups, or the first ones, a `⋯` row, and the Reactor row. */
@@ -70,4 +71,24 @@ export function sessionsOf(listed: Session[] | undefined, runs: Run[], name: (r:
     status: 'active', owner: 'reactor', pid: r.pid ?? 0, stoppable: true,
   }));
   return [...(listed ?? []), ...extra];
+}
+
+/**
+ * The Checks line of Monitoring: when the host checks GitHub next, and the requests the quota has left.
+ * The GraphQL quota leads, because the reads spend it; empty when the host knows no repo and no quota yet.
+ * @req FR:reactor/sweep-driver/monitor.checks
+ */
+export function checksText(v: PollView | null | undefined, now: number): string {
+  if (!v) return '';
+  const parts: string[] = [];
+  const held = v.heldUntil ? Date.parse(v.heldUntil) : NaN;
+  const next = Math.min(...v.repos.map((r) => Date.parse(r.nextAt)).filter((x) => Number.isFinite(x)));
+  if (Number.isFinite(held) && held > now) parts.push(t('chkHeld', { time: new Date(held).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }));
+  else if (Number.isFinite(next)) {
+    const ms = next - now;
+    parts.push(ms <= 0 ? t('chkNow') : t('chkNext', { wait: ms < 60_000 ? t('chkSec') : t('chkMin', { n: Math.round(ms / 60_000) }) }));
+  }
+  const b = v.budget.graphql ?? v.budget.core ?? Object.values(v.budget)[0];
+  if (b) parts.push(t('chkLeft', { left: b.remaining.toLocaleString('en-US'), limit: b.limit.toLocaleString('en-US') }));
+  return parts.join(' · ');
 }

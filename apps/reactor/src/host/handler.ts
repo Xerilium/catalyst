@@ -7,6 +7,7 @@ import { bannersFile, readBanners } from './banners';
 import type { AccountApi } from './account';
 import type { PolicyApi } from './policy';
 import type { Store } from './store';
+import type { PollView } from '@xerilium/catalyst-queue/schema';
 import type { Log } from './log';
 import type { CatalystApi } from './catalyst';
 import type { CommandsApi } from './commands';
@@ -21,7 +22,7 @@ const branchOf = (v: unknown): { branch?: 'reuse' | 'new' } => (v === 'reuse' ||
 const pmOf = (v: unknown): { pm?: Pm } => (typeof v === 'string' && v ? { pm: v as Pm } : {});
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
+export interface Extras { /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -127,6 +128,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
     if (path === '/api/log/open') extras.log.open(); else extras.log.reveal();
     res.writeHead(204).end();
+    return true;
+  }
+  if (path === '/api/polling' && extras.polling) {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    json(res, 200, extras.polling());
     return true;
   }
   if (path === '/api/status') {

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueuePage, type DriverView, type Run } from '../src';
 import type { Consumer, Usage } from '../src/capacity';
 import type { Server, Session } from '../src/driver';
-import { mergeCase, originOf, topRows } from '../src/monitor';
+import { checksText, mergeCase, originOf, topRows } from '../src/monitor';
+import type { PollView } from '@xerilium/catalyst-queue/schema';
 import { mk, NOW, rig, ready } from './rig';
 
 const at = (msAgo: number) => new Date(NOW - msAgo).toISOString();
@@ -353,5 +354,30 @@ describe('monitoring order', () => {
     await section(main, 'Queued for AI');
     const heads = within(main).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(heads.filter((h) => ['Capacity', 'Queued for AI', 'Sessions', 'Servers', 'History'].includes(h ?? ''))).toEqual(['Capacity', 'Queued for AI', 'Sessions', 'Servers', 'History']);
+  });
+});
+
+describe('the Checks line', () => {
+  const pv = (over: Partial<PollView> = {}): PollView => ({ repos: [{ repo: 'acme/api', nextAt: new Date(NOW + 180_000).toISOString(), running: 0 }, { repo: 'acme/web', nextAt: new Date(NOW + 600_000).toISOString(), running: 0 }], budget: { core: { remaining: 4900, limit: 5000, resetAt: '' }, graphql: { remaining: 2100, limit: 5000, resetAt: '' } }, ...over });
+  /** @req FR:reactor/sweep-driver/monitor.checks */
+  it('says the earliest next check and the GraphQL requests left, the quota hold first, and nothing with no data', () => {
+    expect(checksText(pv(), NOW)).toBe('Next check in 3 min · 2,100 of 5,000 requests left');
+    expect(checksText(pv({ repos: [{ repo: 'a/b', nextAt: new Date(NOW + 20_000).toISOString(), running: 1 }] }), NOW)).toBe('Next check in under a minute · 2,100 of 5,000 requests left');
+    expect(checksText(pv({ repos: [{ repo: 'a/b', nextAt: new Date(NOW - 1).toISOString(), running: 0 }], budget: {} }), NOW)).toBe('Next check now');
+    expect(checksText(pv({ heldUntil: new Date(NOW + 3_600_000).toISOString() }), NOW)).toMatch(/^Checks wait for the quota until .+ · 2,100 of 5,000 requests left$/);
+    expect(checksText({ repos: [], budget: {} }, NOW)).toBe('');
+    expect(checksText(null, NOW)).toBe('');
+  });
+  /** @req FR:reactor/sweep-driver/monitor.checks */
+  it('shows the line under Capacity from the host, and no line when the host has none', async () => {
+    const d = drive();
+    const polling = vi.fn(async () => pv());
+    const m = await open({ ...d, host: { ...d.host, polling } as never });
+    const cap = await section(m.main, 'Capacity');
+    await waitFor(() => expect(within(cap).getByTestId('checks')).toHaveTextContent('Next check in 3 min · 2,100 of 5,000 requests left'));
+    cleanup();
+    const n = await open();
+    const cap2 = await section(n.main, 'Capacity');
+    expect(within(cap2).queryByTestId('checks')).toBeNull();
   });
 });

@@ -121,6 +121,7 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
   - **FR:poll.learn.keep** (P2): Host MUST keep the learned durations in the cache folder across restarts
 - **FR:poll.budget** (P1): Reader MUST track the remaining quota of each GitHub rate-limit resource from each answer
   - **FR:poll.budget.guard** (P1): Reader MUST defer a scheduled repo read to the quota reset when less than 10% of its quota remains
+- **FR:poll.wake** (P1): Host MUST read again by itself at the earliest next check of any repo, or at the quota reset while the quota holds the reads, and wait at least 5 seconds
 - **FR:poll.manual** (P1): Reader MUST read every repo on a manual refresh, still batched, whatever its next check
 - **FR:poll.view** (P2): Host MUST give Monitoring the last and next check of each repo and the rate-limit budget
 

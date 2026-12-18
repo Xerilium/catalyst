@@ -300,6 +300,23 @@ export function exclusionGuard(appDir: string, env: NodeJS.ProcessEnv = process.
   };
 }
 
+/** The least wait before a timed read, so a check that is due now never spins the timer. */
+export const WAKE_MIN_MS = 5_000;
+
+/**
+ * When the host reads next by itself: the earliest next check of any repo, or the quota reset while the quota holds the reads.
+ * Undefined when no repo is known yet. The wait is at least `WAKE_MIN_MS`.
+ * @req FR:reactor/github-connection/poll.wake
+ */
+export function nextWake(v: PollView, now: number): number | undefined {
+  const times = v.repos.map((r) => Date.parse(r.nextAt)).filter((t) => Number.isFinite(t));
+  if (!times.length) return undefined;
+  let at = Math.min(...times);
+  const held = v.heldUntil ? Date.parse(v.heldUntil) : NaN;
+  if (Number.isFinite(held) && held > at) at = held;
+  return Math.max(WAKE_MIN_MS, at - now);
+}
+
 /** The store a host runs: the reader and the saved list wired together. */
 export interface HostStore extends Store {
   /** Reads one PR again, then puts the new list in place; a full read when it cannot patch the last one. */
@@ -313,7 +330,17 @@ export interface HostStore extends Store {
 export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, actions?: Actions, log: Log = noLog): HostStore {
   const cache = new AutopilotCache();
   const reader = createReader(appDir, env, actions && (() => actions.get()), log, cache);
-  const store = createStore({ read: reader.read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: () => !policyFile(env, appDir) });
+  // After each read, a timer reads again at the earliest next check, so a due repo waits for no page and no 60-second refresh. @req FR:reactor/github-connection/poll.wake
+  let wake: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    clearTimeout(wake);
+    const ms = nextWake(reader.polling(), Date.now());
+    if (ms === undefined) return;
+    wake = setTimeout(() => { void store.refresh().catch(() => undefined).finally(arm); }, ms);
+    wake.unref?.();
+  };
+  const read: typeof reader.read = (onStep) => reader.read(onStep).finally(arm);
+  const store = createStore({ read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: () => !policyFile(env, appDir) });
   const fetchFn = (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never;
   // The label name follows the policy file as it is now.
   const label = () => autopilotLabelOf(env, appDir);

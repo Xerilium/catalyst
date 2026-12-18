@@ -4,7 +4,7 @@
 import type { OpenOptions, PaneHost } from './pane';
 import type { Platform } from './platform';
 import type { DriverView, Preflight, Run, Usage, Verification } from './capacity';
-import type { ActResult, ActionKind, Banner, PageState, QueueList, ReadStep, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
+import type { ActResult, ActionKind, Banner, PageState, PollView, QueueList, ReadStep, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 
 /** What the host reports while it reads. */
 export interface LoadStatus { step?: ReadStep; ownOnly?: boolean }
@@ -140,6 +140,8 @@ export interface QueueHost {
   driver?(): Promise<DriverView>;
   /** Pauses or resumes new runs; the runs that go on. @req FR:reactor/sweep-driver/switch.@http.pause */
   pauseDriver?(paused: boolean): Promise<DriverView>;
+  /** Each repo's last and next check of GitHub and the rate-limit budget. @req FR:reactor/github-connection/poll.view */
+  polling?(): Promise<PollView>;
   /** What uses the machine now, read on request. @req FR:reactor/sweep-driver/governor.top.@http */
   driverUsage?(): Promise<Usage>;
   /** The active and recent runs. @req FR:reactor/sweep-driver/registry.@http.list */
@@ -154,4 +156,15 @@ export interface QueueHost {
   stopRun?(id: string, opts?: { save?: boolean }): Promise<void>;
   /** Calls `fn` when a run or the capacity changed. Returns the unsubscribe. @req FR:reactor/sweep-driver/registry.@http.events */
   onRuns?(fn: () => void): () => void;
+  /** The cloud check of each repo, and the runs that wait for a result. @req FR:reactor/sweep-driver/cloud.validate.keep */
+  cloud?(): Promise<CloudView>;
+  /** Starts a cloud check of a repo, only on request; answers the state at once. @req FR:reactor/sweep-driver/cloud.validate */
+  validateCloud?(repo: string): Promise<RepoCloudCheck>;
+  /** Reads the PR once for a cloud run that waits for a result. @req FR:reactor/sweep-driver/cloud.track.repoll */
+  recheckCloudRun?(id: string): Promise<{ found: boolean; message?: string }>;
 }
+
+/** The last cloud check of a repo. Mirrors the host. @req FR:reactor/sweep-driver/cloud.validate.keep */
+export interface RepoCloudCheck { state: 'checking' | 'pass' | 'fail'; at: string; reason?: string; url?: string }
+/** The cloud state of the host: the check of each repo, by lowercase name, and the ids of the runs that wait for a result. */
+export interface CloudView { repos: Record<string, RepoCloudCheck>; waiting: string[] }
