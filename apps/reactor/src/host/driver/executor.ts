@@ -93,6 +93,8 @@ export interface Outcome {
   offerLocal?: boolean;
   /** A problem the run went on despite, for a `warning` History note. @req FR:reactor/sweep-driver/severity */
   warning?: string;
+  /** Set when the folder has no Catalyst of ours, so nothing ran: the run ends with no try and no park, and one error notice names the repo. @req FR:reactor/sweep-driver/status.deps.version */
+  noCatalyst?: { kind: 'missing' | 'wrong'; details?: string };
 }
 /** What the place of a run lacks before a run can start there. @req FR:reactor/sweep-driver/cloud.hold */
 export interface SetupNeed { repo: string; missing: string[] }
@@ -237,6 +239,13 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
             checked = true;
             if (!sessionKnown(resume, wt?.dir ?? '')) { log('driver.resume-missing', { key: w.key, message: 'Saved session not found, starting a new one' }); resume = undefined; }
           }
+          // A folder with no Catalyst of ours starts no session. @req FR:reactor/sweep-driver/status.deps.version
+          if (wt?.dir && exec && w.repoClass === 'catalyst' && w.key.includes('#')) {
+            const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
+            if (ctx.signal.aborted) return { status: 'cancelled' };
+            if (!ready.ok && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
+            if (!ready.ok) return { status: 'failed', error: ready.error, retryable: false, ...(ready.output ? { output: redact(ready.output) } : {}) };
+          }
           const hook = settings();
           spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           handle = await r.launch(spec);
@@ -285,9 +294,9 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     canRun: () => true,
     async run(w, ctx) {
       if (w.kind === 'update-status') return status(w, ctx);
-      const { status: st, error, retryable, exitCode, report, sessionId, warning } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
+      const { status: st, error, retryable, exitCode, report, sessionId, warning, noCatalyst, output } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
       if (st === 'done') await finish(w);
-      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}) };
+      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(output ? { output } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
@@ -311,7 +320,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
       if (!ready.ok) {
         const output = redact(ready.output);
         log('status.failed', { key: w.key, step: 'install', output });
-        return { status: 'failed', error: ready.error, retryable: false, ...(output ? { output } : {}) };
+        return { status: 'failed', error: ready.error, retryable: false, ...(ready.catalyst ? { noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } } : {}), ...(output ? { output } : {}) };
       }
       // The copy of the repo, with no download. @req FR:reactor/sweep-driver/status.deps
       const [cmd, args] = ready.cmd(['pr', n]);

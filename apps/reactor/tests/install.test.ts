@@ -13,6 +13,7 @@ function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string }
     calls.push(c);
     const bad = o.fail?.(c, calls.filter((x) => x.cmd === cmd && x.args[0] === args[0]).length);
     if (bad) return bad;
+    if (args.includes('--version') && args.includes('catalyst')) return { code: 0, out: '0.4.1\n' };
     if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, out: 'main\n' };
     if (cmd === 'git' && args[0] === 'diff') return { code: 0, out: o.status ?? '.gitignore\npackage.json\n' };
     if (cmd === 'npx' && args.includes('run')) return { code: 0, out: o.labels ?? '✅ Applied 3 label changes' };
@@ -23,11 +24,11 @@ function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string }
     return { code: 0, out: '' };
   };
   const written: Record<string, string> = {};
-  const texts: Record<string, string> = { ...o.texts };
+  const texts: Record<string, string> = { 'node_modules/@xerilium/catalyst/package.json': '{"version":"0.4.1"}', ...o.texts };
   const api = createInstall({ env: { PATH: 'x', GH_TOKEN: 'real' }, proc, token: async () => 'tok', make: () => '/tmp/clone', remove: (d) => { removed.push(d); }, exists: (p) => (!o.noBin && p.endsWith('node_modules/.bin/catalyst')) || (o.files ?? []).some((f) => p.endsWith(f)), writeText: (f, t) => { written[f] = t; }, readText: (f) => { const k = Object.keys(texts).find((x) => f.endsWith(x)); return k === undefined ? undefined : texts[k]; } });
   return { api, calls, removed, written };
 }
-const names = (calls: Call[]) => calls.filter((c) => !(c.cmd === 'gh' && c.args[0] === 'api')).map((c) => `${c.cmd} ${c.args.slice(0, 2).join(' ')}`);
+const names = (calls: Call[]) => calls.filter((c) => !(c.cmd === 'gh' && c.args[0] === 'api') && !(c.args.includes('--version') && c.args.includes('catalyst'))).map((c) => `${c.cmd} ${c.args.slice(0, 2).join(' ')}`);
 
 describe('install Catalyst', () => {
   // @req FR:reactor/app/host.install
@@ -267,5 +268,11 @@ describe('upgrade Catalyst', () => {
       await expect(at.api.upgrade({ repo: 'acme/web', version: '1.2.3' })).rejects.toMatchObject({ status: 409, message: 'acme/web is up to date.', detail: { code: 'up-to-date' } });
       expect(at.calls.some((c) => c.args[0] === 'push')).toBe(false);
     }
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.version */
+  it('stops before catalyst init when the catalyst bin prints another version', async () => {
+    const bad = shell({ fail: (c) => (c.args.includes('--version') ? { code: 0, out: '1.3.0\n' } : undefined) });
+    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Catalyst in acme/web is not the Catalyst package. Reactor did not run.' });
+    expect(bad.calls.some((c) => c.args.includes('init'))).toBe(false);
   });
 });

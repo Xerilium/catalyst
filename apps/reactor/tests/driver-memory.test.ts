@@ -78,10 +78,12 @@ describe('caps on what grows with use', () => {
   // @req FR:reactor/sweep-driver/memory.caps
   it('keeps the install of the last 100 folders only', async () => {
     const calls: string[] = [];
-    const deps = createDeps({ exists: (p) => p.includes('.bin') });
-    for (let i = 0; i < 150; i++) await deps.ensure(`/w/${i}`, 'o/r', async (cmd, a, o) => { calls.push(o.cwd); return { code: 0, out: '' }; }, {});
-    await deps.ensure('/w/149', 'o/r', async (cmd, a, o) => { calls.push(o.cwd); return { code: 0, out: '' }; }, {});
-    await deps.ensure('/w/0', 'o/r', async (cmd, a, o) => { calls.push(o.cwd); return { code: 0, out: '' }; }, {});
+    const deps = createDeps({ exists: (p) => p.includes('.bin'), version: () => '1.0.0', stamp: () => 's' });
+    // Only the install counts; the version check answers the installed version.
+    const sh = async (_c: string, a: string[], o: { cwd: string }) => { if (a.includes('--version')) return { code: 0, out: '1.0.0' }; calls.push(o.cwd); return { code: 0, out: '' }; };
+    for (let i = 0; i < 150; i++) await deps.ensure(`/w/${i}`, 'o/r', sh, {});
+    await deps.ensure('/w/149', 'o/r', sh, {});
+    await deps.ensure('/w/0', 'o/r', sh, {});
     expect(calls.filter((c) => c === '/w/149')).toHaveLength(1);
     expect(calls.filter((c) => c === '/w/0')).toHaveLength(2);
   });

@@ -234,6 +234,11 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       }
       // The copy the add step put in the clone, with no download; with none, a plain cause. @req FR:reactor/sweep-driver/status.deps
       if (!exists(localBin(dir))) throw step(notInstalled(o.repo), pkg.out);
+      // The bin must be the package just added, not another package with a `catalyst` bin. @req FR:reactor/sweep-driver/status.deps.version
+      const want = (() => { try { return (JSON.parse(readText(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json')) ?? '{}') as { version?: string }).version; } catch { return undefined; } })();
+      const ver = catalystCmd(pm, ['--version']);
+      const said = await run(ver[0], ver[1]);
+      if (said.code !== 0 || !want || /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(said.out)?.[0] !== want) throw step(`Catalyst in ${o.repo} is not the Catalyst package. Reactor did not run.`, `Installed @xerilium/catalyst ${want ?? 'none'}. \`${ver.flat().join(' ')}\` printed ${said.out.trim().split(/\r?\n/)[0] || 'nothing'}.`);
       const init = catalystCmd(pm, ['init', ...o.init]);
       const inited = await run(init[0], init[1], { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
       if (inited.code !== 0) throw step(causeOf(inited.out, o.repo), inited.out);

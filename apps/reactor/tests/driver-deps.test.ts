@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { catalystCmd, createDeps, installOf, localBin, type DepsExec, type DepsResult } from '../src/host/driver/deps';
 
-const fake = (out: { code: number; out: string } = { code: 0, out: '' }) => {
+const fake = (out: { code: number; out: string } = { code: 0, out: '' }, says = '1.0.0') => {
   const calls: { cmd: string; args: string[]; cwd: string }[] = [];
-  const exec: DepsExec = async (cmd, args, o) => { calls.push({ cmd, args, cwd: o.cwd }); return out; };
+  const exec: DepsExec = async (cmd, args, o) => { calls.push({ cmd, args, cwd: o.cwd }); return args.includes('--version') ? { code: 0, out: says } : out; };
   return { exec, calls };
 };
 
@@ -27,14 +27,14 @@ describe('install of the repo before catalyst runs', () => {
   // @req FR:reactor/sweep-driver/status.deps
   it('installs once per folder, and not at all when Catalyst is in node_modules', async () => {
     const f = fake();
-    const deps = createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('.bin/catalyst'), platform: 'darwin' });
+    const deps = createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('.bin/catalyst'), platform: 'darwin', version: () => '1.0.0', stamp: () => 's' });
     const cmd = (r: DepsResult) => (r.ok ? r.cmd(['pr', '1']) : r.error);
     expect(cmd(await deps.ensure('/a', 'o/a', f.exec, {}))).toEqual(['pnpm', ['exec', 'catalyst', 'pr', '1']]);
     expect(cmd(await deps.ensure('/a', 'o/a', f.exec, {}))).toEqual(['pnpm', ['exec', 'catalyst', 'pr', '1']]);
-    expect(f.calls).toEqual([{ cmd: 'pnpm', args: ['install'], cwd: '/a' }]);
+    expect(f.calls).toEqual([{ cmd: 'pnpm', args: ['install'], cwd: '/a' }, { cmd: 'pnpm', args: ['exec', 'catalyst', '--version'], cwd: '/a' }]);
     const there = fake();
-    expect(await createDeps({ exists: (p) => p.endsWith('node_modules/@xerilium/catalyst/package.json') || p.endsWith('.bin/catalyst'), platform: 'darwin' }).ensure('/b', 'o/b', there.exec, {})).toMatchObject({ ok: true });
-    expect(there.calls).toEqual([]);
+    expect(await createDeps({ exists: (p) => p.endsWith('node_modules/@xerilium/catalyst/package.json') || p.endsWith('.bin/catalyst'), platform: 'darwin', version: () => '1.0.0', stamp: () => 's' }).ensure('/b', 'o/b', there.exec, {})).toMatchObject({ ok: true });
+    expect(there.calls.map((c) => c.args.at(-1))).toEqual(['--version']);
   });
   // @req FR:reactor/sweep-driver/status.deps
   // @req FR:reactor/sweep-driver/cause
@@ -49,5 +49,48 @@ describe('install of the repo before catalyst runs', () => {
     const none = fake();
     expect(await createDeps({ exists: () => false }).ensure('/c', 'o/c', none.exec, {})).toMatchObject({ ok: false, error: 'Catalyst is not installed in o/c.' });
     expect(none.calls.map((c) => c.cmd)).toEqual(['npm']);
+  });
+});
+
+describe('the catalyst that runs is the Catalyst package', () => {
+  const has = (...f: string[]) => (p: string) => f.some((x) => p.endsWith(x));
+  const mk = (over: Parameters<typeof createDeps>[0] = {}) => createDeps({ exists: has('pnpm-lock.yaml', '.bin/catalyst'), platform: 'darwin', version: () => '0.4.1', stamp: () => 'a', ...over });
+  /** @req FR:reactor/sweep-driver/status.deps.version */
+  it('passes when `catalyst --version` prints the installed version, after the install, in that order', async () => {
+    const f = fake({ code: 0, out: '' }, 'catalyst 0.4.1');
+    expect(await mk().ensure('/w', 'o/r', f.exec, {})).toMatchObject({ ok: true });
+    expect(f.calls.map((c) => [c.cmd, ...c.args].join(' '))).toEqual(['pnpm install', 'pnpm exec catalyst --version']);
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.version */
+  it('fails loudly with both versions when another package answers, and runs no other command', async () => {
+    const f = fake({ code: 0, out: '' }, '1.3.0');
+    const r = await mk().ensure('/w', 'o/r', f.exec, {});
+    expect(r).toMatchObject({ ok: false, catalyst: 'wrong', error: 'Catalyst in o/r is not the Catalyst package. Reactor did not run.' });
+    expect((r as { details: string }).details).toContain('0.4.1');
+    expect((r as { details: string }).details).toContain('printed 1.3.0');
+    expect(f.calls).toHaveLength(2);
+    // Never kept as good.
+    await mk().ensure('/w', 'o/r', f.exec, {});
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.version */
+  it('fails when the version command fails, or when the install left no copy', async () => {
+    const bad: DepsExec = async (_c, a) => (a.includes('--version') ? { code: 1, out: 'error: too many arguments.' } : { code: 0, out: '' });
+    expect(await mk().ensure('/w', 'o/r', bad, {})).toMatchObject({ ok: false, catalyst: 'wrong' });
+    const f = fake();
+    expect(await mk({ version: () => undefined }).ensure('/w', 'o/r', f.exec, {})).toMatchObject({ ok: false, catalyst: 'missing', error: 'Catalyst is not installed in o/r.' });
+    expect(f.calls.every((c) => !c.args.includes('--version'))).toBe(true);
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.version */
+  it('skips the second check of a folder until its lock file changes', async () => {
+    let stamp = 'a';
+    const f = fake({ code: 0, out: '' }, '0.4.1');
+    const deps = mk({ stamp: () => stamp, exists: has('pnpm-lock.yaml', '.bin/catalyst', 'node_modules/@xerilium/catalyst/package.json') });
+    const checks = () => f.calls.filter((c) => c.args.includes('--version')).length;
+    await deps.ensure('/w', 'o/r', f.exec, {});
+    await deps.ensure('/w', 'o/r', f.exec, {});
+    expect(checks()).toBe(1);
+    stamp = 'b';
+    await deps.ensure('/w', 'o/r', f.exec, {});
+    expect(checks()).toBe(2);
   });
 });

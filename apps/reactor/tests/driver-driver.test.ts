@@ -1016,6 +1016,22 @@ describe('PR context and status in the driver', () => {
     expect(fx.started[0]!.work.context).toEqual(ctxOf);
     expect(fx.started[0]!.work.resume).toBeUndefined();
   });
+  // @req FR:reactor/sweep-driver/status.deps.version
+  it('raises one error notice for a repo with another Catalyst, parks nothing, and keeps the versions in its details', async () => {
+    let due = true;
+    const r = rig();
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    driver.start();
+    await driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst in o/r is not the Catalyst package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'Installed @xerilium/catalyst 0.4.1. `pnpm exec catalyst --version` printed 1.3.0.' } });
+    await driver.idle();
+    await flush();
+    expect(driver.view().notices).toEqual([{ id: 'catalyst:o/r', at: expect.any(String), kind: 'error', text: 'Catalyst in FinOps hubs is not the Catalyst package. Reactor did not run.', fix: expect.any(String), action: { label: 'Details', open: 'details' } }]);
+    expect(driver.noticeDetail('catalyst:o/r')).toMatchObject({ output: expect.stringContaining('printed 1.3.0') });
+    expect(driver.view().parked ?? []).toEqual([]);
+    expect(r.registry.list()[0]!.status).toBe('cancelled');
+  });
   // @req FR:reactor/sweep-driver/status.history
   // @req FR:reactor/sweep-driver/$notice
   it('notes each status update, and adds a notice for a failure until the next one ends well', async () => {

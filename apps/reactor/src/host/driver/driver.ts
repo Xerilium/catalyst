@@ -551,6 +551,21 @@ export function createDriver(d: DriverDeps): Driver {
     addNote({ key: w.key, kind: 'status', level: 'warning', text, ...(error ? { items: [clip(error)!] } : {}) });
   };
 
+  /**
+   * One error notice for a repo whose folder has no Catalyst of ours; its details hold the versions.
+   * @req FR:reactor/sweep-driver/status.deps.version
+   */
+  const noCatalystNotice = (w: Work, n: NonNullable<Outcome['noCatalyst']>, error?: string) => {
+    const repo = w.key.slice(0, w.key.indexOf('#'));
+    const id = `catalyst:${repo.toLowerCase()}`;
+    const name = repoLabel(repo, d.values()['queue.names']);
+    const text = n.kind === 'wrong' ? `Catalyst in ${name} is not the Catalyst package. Reactor did not run.` : `Catalyst is not installed in ${name}. Reactor did not run.`;
+    details.set(id, { key: w.key, output: n.details ?? error ?? text });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: 'Install the repo\'s own Catalyst, then Reactor runs again.', action: { label: 'Details', open: 'details' } });
+    if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'error', text, ...(n.details ? { items: [n.details] } : {}) });
+    emit();
+  };
+
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
     // @req FR:reactor/sweep-driver/cloud.track.timeout
     // A cloud run past its wall clock ends only its tracking. A run on this Mac is never stopped by Reactor: it gets a notice, and the owner may stop it. @req FR:reactor/sweep-driver/run.timeout.flag
@@ -567,6 +582,7 @@ export function createDriver(d: DriverDeps): Driver {
     let noRetry: boolean | undefined;
     let output: string | undefined;
     let more: { setup?: SetupNeed; offerLocal?: boolean } = {};
+    let noCatalyst: Outcome['noCatalyst'];
     try {
       let out: Outcome;
       // The context of the PR goes in the prompt; a run on this Mac may resume its session. @req FR:reactor/sweep-driver/context.prompt @req FR:reactor/sweep-driver/context.resume
@@ -582,8 +598,11 @@ export function createDriver(d: DriverDeps): Driver {
       exitCode = out.exitCode;
       noRetry = out.noRetry;
       output = out.output;
+      noCatalyst = out.noCatalyst;
       more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}) };
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
+      // Nothing ran: no try, no park, and one notice for the repo. @req FR:reactor/sweep-driver/status.deps.version
+      if (noCatalyst && status === 'failed') { status = 'cancelled'; noCatalystNotice(w, noCatalyst, error); }
       // The run went on despite the problem. @req FR:reactor/sweep-driver/severity @req FR:reactor/sweep-driver/context.resume.lost
       if (out.warning) addNote({ key: w.key, kind: 'context', level: 'warning', text: out.warning });
       if (status === 'done') after(w, out);
