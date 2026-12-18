@@ -40,15 +40,16 @@ describe('ui executor', () => {
     expect(m.specs).toHaveLength(0);
     expect(c.specs).toHaveLength(1);
     // The literal command, with only the task line of the prompt. @req FR:reactor/sweep-driver/registry.record.command @req FR:reactor/sweep-driver/registry.record.with
-    expect(x.spawned).toEqual([{ backend: 'cli', pid: 77, command: 'claude -p "/catalyst:pr-sweep 5"', ranWith: 'claude (local CLI)' }]);
+    expect(x.spawned).toEqual([{ backend: 'cli', pid: 77, command: '/catalyst:pr-sweep 5', ranWith: 'claude -p' }]);
   });
   /**
    * @req FR:reactor/sweep-driver/registry.record.command
    * @req FR:reactor/sweep-driver/registry.private.body
    */
-  it('says the literal command line with its flags, the task line only, and hides a token and the home folder', () => {
-    expect(launchLine('cli', { resume: 'sess-1234567' }, '/catalyst:pr-review 2435\nThe rest of the prompt')).toEqual({ command: 'claude -p --resume sess-1234567 "/catalyst:pr-review 2435"', ranWith: 'claude (local CLI)' });
-    expect(launchLine('cli', {}, `Use ghp_${'a'.repeat(30)} in ${homedir()}/x`).command).toBe('claude -p "Use [redacted] in ~/x"');
+  it('says what Reactor sent as the task line only, hides a token and the home folder, and says what ran it with another text', () => {
+    expect(launchLine('cli', { resume: 'sess-1234567' }, '/catalyst:pr-review 2435\nThe rest of the prompt')).toEqual({ command: '/catalyst:pr-review 2435', ranWith: 'claude -p' });
+    expect(launchLine('cli', {}, '/catalyst:pr-review 2435', 'claude -p --verbose').ranWith).toBe('claude -p --verbose');
+    expect(launchLine('cli', {}, `Use ghp_${'a'.repeat(30)} in ${homedir()}/x`).command).toBe('Use [redacted] in ~/x');
     expect(launchLine('sdk', { maxTurns: 1 }, 'Say ok').ranWith).toBe('Claude Agent SDK');
   });
   // @req FR:reactor/sweep-driver/run.backend.fallback
@@ -515,7 +516,7 @@ describe('context and status in the ui executor', () => {
     expect(await exec([r]).run(work({ resume: 'gone-1234567' }), x.c)).toEqual({ status: 'done', warning: 'The saved session of o/r#5 was not found, so a new session started.' });
     expect(specs.map((s) => s.resume)).toEqual(['gone-1234567', undefined]);
     // Each launch says its own command line.
-    expect(x.spawned.map((s) => s.command)).toEqual(['claude -p --resume gone-1234567 "/catalyst:pr-sweep 5"', 'claude -p "/catalyst:pr-sweep 5"']);
+    expect(x.spawned.map((s) => s.command)).toEqual(['/catalyst:pr-sweep 5', '/catalyst:pr-sweep 5']);
   });
   // @req FR:reactor/sweep-driver/context.resume.check
   it('starts a new session at once, with no warning, when Claude Code no longer keeps the saved session', async () => {
@@ -629,6 +630,15 @@ describe('model and effort of a local run', () => {
     expect(agentChoice(v, 'sweep')).toEqual({ model: 'sonnet', effort: 'high' });
     expect(agentChoice(v, 'assist')).toEqual({ model: 'sonnet', effort: 'high' });
     expect(agentChoice({}, 'review')).toEqual({});
+  });
+  /** @req FR:reactor/sweep-driver/settings.card.model */
+  /** @req FR:reactor/sweep-driver/registry.record.with */
+  it('gives the exact program and arguments of the run, with no prompt and no hook text, and never the same text as the command', async () => {
+    const child = fakeChild();
+    const r = cliRunner({ spawn: (() => { setTimeout(() => child.emit('spawn'), 0); return child; }) as never, platform: 'darwin' });
+    const h = await r.launch({ ...spec(), settings: '{"hooks":{"x":1}}', resume: 'sess-1234567', model: 'opus' });
+    expect(h.ranWith).toBe('claude -p --output-format stream-json --verbose --model opus --allowedTools Read,Bash(ls:*) --disallowedTools Bash(gh pr merge:*) --settings <hook> --resume sess-1234567');
+    expect(h.ranWith).not.toContain('SECRET PROMPT');
   });
   /** @req FR:reactor/sweep-driver/settings.card.model */
   it('passes --model and --effort to claude only when set, logs them, and records them on the run', async () => {

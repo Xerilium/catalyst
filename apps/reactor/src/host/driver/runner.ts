@@ -22,6 +22,8 @@ export interface RunHandle {
   send?(text: string): boolean;
   /** True while `send` takes another message. @req FR:reactor/sweep-driver/live.savestop */
   open?(): boolean;
+  /** The exact program and arguments of the run, redacted, with no prompt and no hook text. @req FR:reactor/sweep-driver/registry.record.with */
+  ranWith?: string;
   /** Lets go of the run with no stop: it keeps working, and a later host adopts it. Absent when the run cannot outlive this process. @req FR:reactor/sweep-driver/run.survive */
   release?(): void;
 }
@@ -162,6 +164,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         if (stream) write(spec.prompt);
         ok({
           ...(child.pid !== undefined ? { pid: child.pid } : {}),
+          ranWith: redact([command, ...args.map((a, i) => (args[i - 1] === '--settings' ? '<hook>' : a))].join(' ')) ?? command,
           ...(spec.outFile ? { release() { if (exited || cancelled) return; stopPoll(); child.unref(); (child.stdin as unknown as { unref?: () => void } | null)?.unref?.(); settle({ ok: false, cancelled: true, detached: true }); } } : {}),
           done,
           ...(stream ? { send: write, open: () => open && !cancelled && !exited } : {}),

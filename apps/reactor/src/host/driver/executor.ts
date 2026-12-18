@@ -166,18 +166,16 @@ export interface UiExecutorDeps {
 }
 
 /** The literal words of what ran a run. @req FR:reactor/sweep-driver/registry.record.with */
-const RAN_WITH: Record<string, string> = { cli: 'claude (local CLI)', sdk: 'Claude Agent SDK', command: 'catalyst (local CLI)' };
+const RAN_WITH: Record<string, string> = { cli: 'claude -p', sdk: 'Claude Agent SDK', command: 'catalyst' };
 
 /**
- * The literal command line of a launch, redacted, with only the task line of the prompt.
+ * What Reactor sent, redacted, as the task line of the prompt, such as `/catalyst:pr-review 2435`; and what ran it, as the exact program and arguments when the backend gives them. The two never show the same text.
  * @req FR:reactor/sweep-driver/registry.record.command
  * @req FR:reactor/sweep-driver/registry.private.body
  */
-export function launchLine(backend: string, spec: Pick<LaunchSpec, 'resume' | 'maxTurns'>, task: string): { command: string; ranWith: string } {
-  const quoted = JSON.stringify(task.split('\n')[0]!.trim());
-  const flags = `${spec.maxTurns ? ` --max-turns ${spec.maxTurns}` : ''}${spec.resume ? ` --resume ${spec.resume}` : ''}`;
-  const command = backend === 'sdk' ? `Agent SDK query ${quoted}${flags}` : `claude -p${flags} ${quoted}`;
-  return { command: redact(command) ?? command, ranWith: RAN_WITH[backend] ?? backend };
+export function launchLine(backend: string, _spec: Pick<LaunchSpec, 'resume' | 'maxTurns'>, task: string, ranWith?: string): { command: string; ranWith: string } {
+  const command = task.split('\n')[0]!.trim();
+  return { command: redact(command) ?? command, ranWith: ranWith ?? RAN_WITH[backend] ?? backend };
 }
 
 /**
@@ -232,7 +230,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     let resume = w.resume && !maxTurns ? w.resume : undefined;
     let checked = false;
     let warning: string | undefined;
-    const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>) => launchLine(backend, s, prompt);
+    const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>, h?: RunHandle) => launchLine(backend, s, prompt, h?.ranWith);
     try {
       const { allow, deny } = lists();
       let last = 'No backend could start the run.';
@@ -266,7 +264,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         }
         const kept = (h: RunHandle) => (spec.outFile && h.pid !== undefined && h.release ? { outFile: spec.outFile, cwd: spec.cwd, ...(procStart(h.pid) !== undefined ? { procStart: procStart(h.pid)! } : {}) } : {});
         if (spec.model || spec.effort) log('driver.agent', { key: w.key, ...(ctx.runId ? { run: ctx.runId } : {}), ...(spec.model ? { model: spec.model } : {}), ...(spec.effort ? { effort: spec.effort } : {}) });
-        ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}), ...kept(handle), ...(spec.model ? { model: spec.model } : {}), ...(spec.effort ? { effort: spec.effort } : {}), ...said(r.name, spec) });
+        ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}), ...kept(handle), ...(spec.model ? { model: spec.model } : {}), ...(spec.effort ? { effort: spec.effort } : {}), ...said(r.name, spec, handle) });
         share(handle);
         const h = handle;
         // A quit lets a run go that can outlive this process; every other stop ends it. @req FR:reactor/sweep-driver/run.survive
@@ -282,7 +280,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
           const { resume: _lost, ...fresh } = spec;
           const h2 = await r.launch(fresh);
           handle = h2;
-          ctx.spawned({ backend: r.name, ...(h2.pid !== undefined ? { pid: h2.pid } : {}), ...said(r.name, fresh) });
+          ctx.spawned({ backend: r.name, ...(h2.pid !== undefined ? { pid: h2.pid } : {}), ...said(r.name, fresh, h2) });
           share(h2);
           const stop2 = () => h2.cancel();
           if (ctx.signal.aborted) stop2(); else ctx.signal.addEventListener('abort', stop2, { once: true });
@@ -338,7 +336,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
       // The copy of the repo, with no download. @req FR:reactor/sweep-driver/status.deps
       const [cmd, args] = ready.cmd(['pr', n]);
       // @req FR:reactor/sweep-driver/registry.record.command
-      ctx.spawned({ backend: 'command', command: redact([cmd, ...args].join(' '))!, ranWith: RAN_WITH.command! });
+      ctx.spawned({ backend: 'command', command: `catalyst pr ${n}`, ranWith: redact([cmd, ...args].join(' '))! });
       const r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
       if (ctx.signal.aborted) return { status: 'cancelled' };
       const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);

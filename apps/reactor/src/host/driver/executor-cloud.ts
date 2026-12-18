@@ -561,7 +561,7 @@ export function createCloudExecutor({
         s = { ...s, run: ctx.runId ?? s.run, waiting: false };
         store.put(s);
         // @req FR:reactor/sweep-driver/registry.record.command @req FR:reactor/sweep-driver/registry.record.with
-        ctx.spawned({ backend: CLOUD, url: s.url, command: redact(`claude --cloud ${JSON.stringify(taskOf(w).split('\n')[0]!.trim())}`) ?? 'claude --cloud', ranWith: 'claude --cloud' });
+        ctx.spawned({ backend: CLOUD, url: s.url, command: redact(taskOf(w).split('\n')[0]!.trim()) ?? 'claude --cloud', ranWith: 'claude --cloud' });
         const min = cloudTimeoutMin(values());
         const t = await track(repo, n, CONTEXT_MARKER, runLine(s.line), min, ctx.signal);
         if (t.body) {

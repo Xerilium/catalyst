@@ -189,7 +189,7 @@ describe('cloud executor', () => {
     expect(start.cwd).toBe(r.base);
     expect(start.env.GH_TOKEN).toBeUndefined();
     // @req FR:reactor/sweep-driver/registry.record.command @req FR:reactor/sweep-driver/registry.record.with
-    expect(r.spawned).toEqual([{ backend: 'cloud', url: 'https://claude.ai/code/session_01ABC', command: 'claude --cloud "/catalyst:pr-review 7"', ranWith: 'claude --cloud' }]);
+    expect(r.spawned).toEqual([{ backend: 'cloud', url: 'https://claude.ai/code/session_01ABC', command: '/catalyst:pr-review 7', ranWith: 'claude --cloud' }]);
     // Each read of the PR is read-only, after 30 s, then 60 s, then 120 s.
     expect(r.calls.filter((c) => c.args[0] === 'api').every((c) => !c.args.includes('-X') && !c.args.includes('--method'))).toBe(true);
     expect(r.calls.filter((c) => c.args[0] === 'api')).toHaveLength(3);
