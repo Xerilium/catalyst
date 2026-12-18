@@ -5,12 +5,13 @@ import { NOT_AVAILABLE, createAutopilot } from '../src/host/autopilot';
 
 const NAME = 'Status: 🤖 Autopilot';
 /** A label reader and a label writer that never reach GitHub. */
-const rig = (has: Record<string, boolean>, over: { create?: () => Promise<{ created: boolean }> } = {}) => {
+const rig = (has: Record<string, boolean>, over: { create?: () => Promise<{ created: boolean }>; set?: () => Promise<{ label: string; added: boolean }> } = {}) => {
   const hasLabel = vi.fn(async (repos: string[]) => new Map(repos.filter((r) => r in has).map((r) => [r, has[r]!])));
   const createLabel = vi.fn(over.create ?? (async () => ({ created: true })));
+  const setLabel = vi.fn(over.set ?? (async () => ({ label: NAME, added: true })));
   const enabled: string[] = [];
-  const api = createAutopilot({ cache: new AutopilotCache(), label: () => NAME, reader: async () => ({ hasLabel }), writer: async () => ({ createLabel }), onEnabled: (r) => { enabled.push(r); } });
-  return { api, hasLabel, createLabel, enabled };
+  const api = createAutopilot({ cache: new AutopilotCache(), label: () => NAME, reader: async () => ({ hasLabel }), writer: async () => ({ createLabel, setLabel }), onEnabled: (r) => { enabled.push(r); } });
+  return { api, hasLabel, createLabel, setLabel, enabled };
 };
 
 describe('Autopilot per repo', () => {
@@ -47,4 +48,16 @@ describe('Autopilot per repo', () => {
     await expect(api.enable('o/off')).rejects.toMatchObject({ status: 409, message: 'GitHub says this sign-in cannot do that here.' });
   });
   it('words the reason once for every surface', () => expect(NOT_AVAILABLE).toBe("Autopilot isn't available in this repo."));
+});
+
+describe('the Autopilot label on a PR', () => {
+  // @req FR:reactor/app/host.upgrade.autopilot
+  it('adds the policy label to a PR, and says so plainly when the repo has none, with no error', async () => {
+    const ok = rig({});
+    expect(await ok.api.attach('o/r', 9)).toEqual({ added: true, label: NAME });
+    expect(ok.setLabel).toHaveBeenCalledWith('o/r', 9, 'autopilot', 'add', NAME);
+    const none = rig({}, { set: async () => { throw new WriteError(404, 'gone'); } });
+    expect(await none.api.attach('o/r', 9)).toMatchObject({ added: false, note: expect.stringContaining('has no Status: 🤖 Autopilot label') });
+    await expect(ok.api.attach('bad', 9)).rejects.toMatchObject({ status: 400 });
+  });
 });

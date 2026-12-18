@@ -19,6 +19,8 @@ import { isOn } from './driver/driver';
 /** What to do with a branch an earlier run left. @req FR:reactor/app/host.install.branch */
 const branchOf = (v: unknown): { branch?: 'reuse' | 'new' } => (v === 'reuse' || v === 'new' ? { branch: v } : {});
 /** The package manager the owner picked; the install refuses a name it does not know. @req FR:reactor/app/host.install.pm */
+/** What an upgrade does with the branch there: an older page sends `branch`. @req FR:reactor/app/host.upgrade.options */
+const modeOf = (mode: unknown, branch: unknown): { mode?: 'reuse' | 'new' | 'reset' } => (mode === 'reuse' || mode === 'new' || mode === 'reset' ? { mode } : branchOf(branch).branch ? { mode: branchOf(branch).branch! } : {});
 const pmOf = (v: unknown): { pm?: Pm } => (typeof v === 'string' && v ? { pm: v as Pm } : {});
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
@@ -246,15 +248,49 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     }
     return true;
   }
+  // Cloud sessions take no model or effort: `claude --help` lists `--model` and `--effort` for a local session only. @req FR:reactor/sweep-driver/settings.card.model.cloud
+  if (path === '/api/ai-settings') {
+    if (method !== 'GET') json(res, 405, { message: 'Method not allowed.' });
+    else json(res, 200, { cloud: false, note: 'Cloud runs use their own model and effort.' });
+    return true;
+  }
+  // @req FR:reactor/app/host.upgrade.check
+  if (path === '/api/catalyst/upgrade-check' && extras.catalyst?.upgradeCheck) {
+    try {
+      if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+      json(res, 200, await extras.catalyst.upgradeCheck(new URL(req.url ?? '', 'http://x').searchParams.get('repo') ?? ''));
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
+  // @req FR:reactor/app/host.upgrade.autopilot
+  if (path === '/api/catalyst/autopilot' && extras.autopilot) {
+    try {
+      if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+      const b = (await readBody(req) ?? {}) as { repo?: unknown; number?: unknown };
+      const r = await extras.autopilot.attach(typeof b.repo === 'string' ? b.repo : '', typeof b.number === 'number' ? b.number : 0);
+      if (!r.added) throw new ActionError(409, r.note ?? 'Reactor could not add the Autopilot label.');
+      json(res, 200, r);
+    } catch (e) {
+      if (e instanceof ActionError) json(res, e.status, { message: e.message });
+      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
+    }
+    return true;
+  }
   // @req FR:reactor/app/host.upgrade
   if (path === '/api/catalyst/upgrade' && extras.install) {
     let repo = '';
     try {
       if (method === 'GET') { json(res, 200, await extras.install.can()); return true; }
       if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-      const b = (await readBody(req) ?? {}) as { repo?: unknown; version?: unknown; branch?: unknown; pm?: unknown };
+      const b = (await readBody(req) ?? {}) as { repo?: unknown; version?: unknown; branch?: unknown; mode?: unknown; autopilot?: unknown; pm?: unknown };
       repo = typeof b.repo === 'string' ? b.repo : '';
-      json(res, 200, await landed(repo, await extras.install.upgrade({ repo, version: typeof b.version === 'string' ? b.version : '', ...branchOf(b.branch), ...pmOf(b.pm) })));
+      const pr = await landed(repo, await extras.install.upgrade({ repo, version: typeof b.version === 'string' ? b.version : '', ...modeOf(b.mode, b.branch), ...pmOf(b.pm) }));
+      // The label goes on after the PR opens; a repo with no label says so, and the PR stays open. @req FR:reactor/app/host.upgrade.autopilot
+      const ap = b.autopilot === true && extras.autopilot ? await extras.autopilot.attach(repo, pr.number).catch((e: unknown) => ({ added: false, label: '', note: e instanceof Error ? e.message : 'Reactor could not add the Autopilot label.' })) : undefined;
+      json(res, 200, ap ? { ...pr, autopilot: ap } : pr);
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message, ...await refused(repo, e) });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });

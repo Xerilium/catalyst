@@ -25,7 +25,9 @@ export const PMS = ['npm', 'pnpm', 'yarn', 'bun'] as const;
 export type Pm = (typeof PMS)[number];
 /** The inputs of `catalyst init`, whether to sync the labels, and the package manager. @req FR:reactor/app/host.install.inputs */
 export interface InstallInput { repo: string; platform?: string[]; setup?: string; labels?: boolean; branch?: BranchMode; pm?: Pm }
-export interface UpgradeInput { repo: string; version: string; branch?: BranchMode; pm?: Pm }
+/** `reset` puts the upgrade branch back on the default branch first. @req FR:reactor/app/host.upgrade.options */
+export type UpgradeMode = BranchMode | 'reset';
+export interface UpgradeInput { repo: string; version: string; /** Same as `mode`, for an older page. */ branch?: BranchMode; mode?: UpgradeMode; pm?: Pm }
 export interface InstallApi {
   install(input: InstallInput): Promise<InstallResult>;
   /** @req FR:reactor/app/host.upgrade */
@@ -182,7 +184,7 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
    * @req FR:reactor/app/host.install.branch
    * @req FR:reactor/app/host.install.error
    */
-  const script = async (o: { repo: string; /** What the run does, for its generic failure. */ verb: 'install' | 'upgrade'; branch: string; mode?: BranchMode; pm?: Pm; title: string; spec: string; init: string[]; body: (from?: string) => string; reuseBody: string; check: (dir: string) => string | undefined; mid?: (exec: (args: string[]) => Promise<{ code: number; out: string }>) => Promise<void> }): Promise<InstallResult> => {
+  const script = async (o: { repo: string; /** What the run does, for its generic failure. */ verb: 'install' | 'upgrade'; branch: string; mode?: UpgradeMode; pm?: Pm; title: string; spec: string; init: string[]; body: (from?: string) => string; reuseBody: string; check: (dir: string) => string | undefined; mid?: (exec: (args: string[]) => Promise<{ code: number; out: string }>) => Promise<void> }): Promise<InstallResult> => {
     if (o.pm !== undefined && !(PMS as readonly string[]).includes(o.pm)) throw new ActionError(400, `Package managers are ${PMS.join(', ')}.`);
     // A picked tool other than npm must run before anything changes. @req FR:reactor/app/host.install.pm
     if (o.pm && o.pm !== 'npm' && (await proc(o.pm, ['--version'], { env }).catch(() => ({ code: 1, out: '' }))).code !== 0) throw new ActionError(412, `${TOOLS[o.pm].name} is not installed, so Reactor cannot add the package with it. Install it, or pick npm, then try again.`, { code: 'pm-missing' });
@@ -190,7 +192,10 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
     // An earlier run may have left the branch: never fail at a dead end. @req FR:reactor/app/host.install.branch
     let branch = o.branch;
     const taken = await refsOf(o.repo, o.branch);
-    if (taken.includes(o.branch)) {
+    // A reset starts the branch again from the default branch and pushes over it, even with a PR open: the PR follows the branch. @req FR:reactor/app/host.upgrade.options
+    const reset = o.mode === 'reset' && taken.includes(o.branch);
+    const openAlready = reset ? await openPr(o.repo, o.branch) : undefined;
+    if (taken.includes(o.branch) && !reset) {
       const pr = await openPr(o.repo, o.branch);
       if (pr) throw new ActionError(409, `A PR from ${o.branch} is already open in ${o.repo}.`, { code: 'pr-open', branch: o.branch, pr });
       if (o.mode === 'reuse') return openFrom({ repo: o.repo, branch: o.branch, title: o.title, body: o.reuseBody });
@@ -250,12 +255,14 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       if (deps) throw new ActionError(500, `Reactor stopped: it would commit ${deps}.`);
       // @req FR:reactor/app/host.trailer
       await must('git', ['commit', '-m', withTrailer(o.title)], 'Reactor cannot commit the changes.');
-      const pushed = await run('git', ['push', '-u', 'origin', branch]);
+      // Only the upgrade branch of a reset is forced, and only if no one pushed to it since the check.
+      const pushed = await run('git', reset ? ['push', '--force-with-lease', '-u', 'origin', branch] : ['push', '-u', 'origin', branch]);
       if (pushed.code !== 0) {
         // Another run pushed the branch since the check.
         if (/already exists|rejected/i.test(pushed.out)) throw failure(409, `The branch ${branch} is already in ${o.repo}, with no pull request.`, pushed.out, { code: 'branch-exists', branch });
         throw failure(502, gitCause(pushed.out) ?? `Could not push ${branch} to ${o.repo}.`, pushed.out);
       }
+      if (openAlready) return { number: openAlready.number, url: openAlready.url, branch };
       // The body has line breaks, so it goes in a file beside the clone, never as an argument.
       writeText(bodyFile, o.body(from));
       const pr = await must('gh', ['pr', 'create', '--repo', o.repo, '--head', branch, '--base', base, '--title', o.title, '--body-file', bodyFile], `GitHub did not open the PR from ${branch}.`);
@@ -294,11 +301,11 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       });
       return synced ? { ...r, labels: synced } : r;
     },
-    async upgrade({ repo, version, branch, pm }) {
+    async upgrade({ repo, version, branch, mode = branch, pm }) {
       if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
       if (!/^\d+\.\d+\.\d+$/.test(version)) throw new ActionError(400, 'The version must be X.Y.Z.');
       return script({
-        repo, verb: 'upgrade', branch: upgradeBranch(version), ...(branch ? { mode: branch } : {}), ...(pm ? { pm } : {}), title: upgradeTitle(version), spec: `${PACKAGE}@${version}`, init: ['--setup', 'manual'], body: (from) => upgradeBodyFor(version, from), reuseBody: upgradeBodyFor(version),
+        repo, verb: 'upgrade', branch: upgradeBranch(version), ...(mode ? { mode } : {}), ...(pm ? { pm } : {}), title: upgradeTitle(version), spec: `${PACKAGE}@${version}`, init: ['--setup', 'manual'], body: (from) => upgradeBodyFor(version, from), reuseBody: upgradeBodyFor(version),
         // @req FR:reactor/app/host.upgrade.safe
         check: (dir) => {
           if (!exists(join(dir, '.xe', 'config', 'catalyst.json'))) throw new ActionError(409, `${repo} does not use Catalyst yet. Install it first.`);

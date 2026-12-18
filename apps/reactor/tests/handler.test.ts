@@ -44,7 +44,7 @@ describe('autopilot route', () => {
   it('answers the repos without the label and creates it on a POST, through the page host', async () => {
     const get = vi.fn(async (repos: string[]) => ({ missing: repos.filter((r) => r === 'o/off'), label: LABEL }));
     const enable = vi.fn(async (repo: string) => ({ repo, label: LABEL, created: true }));
-    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { autopilot: { get, enable, available: async () => true } } });
+    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { autopilot: { get, enable, attach: async () => ({ added: true, label: 'x' }), available: async () => true } } });
     host = h;
     const real = fetch;
     vi.stubGlobal('fetch', (p: string, init?: RequestInit) => real(url(h, p), init));
@@ -58,7 +58,7 @@ describe('autopilot route', () => {
   // @req FR:reactor/app/host.autopilot.@http
   it('throws the host message when the create fails', async () => {
     const { ActionError } = await import('../src/host/actions');
-    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { autopilot: { get: async () => ({ missing: [], label: LABEL }), available: async () => true, enable: async () => { throw new ActionError(403, 'GitHub says this sign-in cannot do that here.'); } } } });
+    const h = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { autopilot: { get: async () => ({ missing: [], label: LABEL }), attach: async () => ({ added: true, label: "x" }), available: async () => true, enable: async () => { throw new ActionError(403, 'GitHub says this sign-in cannot do that here.'); } } } });
     host = h;
     const real = fetch;
     vi.stubGlobal('fetch', (p: string, init?: RequestInit) => real(url(h, p), init));
@@ -241,6 +241,36 @@ describe('account route', () => {
   });
 });
 
+describe('upgrade routes', () => {
+  /**
+   * @req FR:reactor/app/host.upgrade.options
+   * @req FR:reactor/app/host.upgrade.autopilot
+   * @req FR:reactor/app/host.upgrade.check
+   */
+  it('passes the mode, adds the label after the PR opens and names a repo with none, checks the branch, and adds the label on request', async () => {
+    const upgrade = vi.fn(async () => ({ number: 9, url: 'https://x/pull/9', branch: 'b' }));
+    const attach = vi.fn(async (_r: string, n: number) => (n === 9 ? { added: false, label: 'Autopilot', note: 'o/r has no Autopilot label.' } : { added: true, label: 'Autopilot' }));
+    const upgradeCheck = vi.fn(async () => ({ branch: 'b', targetsLatest: true, version: '1.2.3' }));
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { install: { upgrade, install: vi.fn(), can: vi.fn() } as never, autopilot: { attach } as never, catalyst: { get: vi.fn(), upgradeCheck } as never } });
+    const h = host!;
+    const post = (p: string, body: unknown) => fetch(url(h, p), { method: 'POST', body: JSON.stringify(body) });
+    const r = await post('/api/catalyst/upgrade', { repo: 'o/r', version: '1.2.3', autopilot: true, mode: 'reset' });
+    expect(upgrade).toHaveBeenCalledWith({ repo: 'o/r', version: '1.2.3', mode: 'reset' });
+    expect(await r.json()).toMatchObject({ number: 9, autopilot: { added: false, note: 'o/r has no Autopilot label.' } });
+    await post('/api/catalyst/upgrade', { repo: 'o/r', version: '1.2.3' });
+    expect(attach).toHaveBeenCalledTimes(1);
+    expect(await (await fetch(url(h, '/api/catalyst/upgrade-check?repo=o%2Fr'))).json()).toEqual({ branch: 'b', targetsLatest: true, version: '1.2.3' });
+    expect(upgradeCheck).toHaveBeenCalledWith('o/r');
+    expect((await post('/api/catalyst/autopilot', { repo: 'o/r', number: 4 })).status).toBe(200);
+    expect(attach).toHaveBeenLastCalledWith('o/r', 4);
+    const none = await post('/api/catalyst/autopilot', { repo: 'o/r', number: 9 });
+    expect(none.status).toBe(409);
+    expect(await none.json()).toEqual({ message: 'o/r has no Autopilot label.' });
+    // Model and effort do not reach a cloud run.
+    expect(await (await fetch(url(h, '/api/ai-settings'))).json()).toMatchObject({ cloud: false });
+  });
+});
+
 describe('install and upgrade routes', () => {
   /**
    * @req FR:reactor/app/host.install.branch
@@ -257,7 +287,7 @@ describe('install and upgrade routes', () => {
     const page = httpHost();
     await page.installCatalyst!({ repo: 'acme/web', platform: ['claude'], branch: 'new' });
     expect(install).toHaveBeenCalledWith(expect.objectContaining({ repo: 'acme/web', branch: 'new' }));
-    const e = await page.upgradeCatalyst!({ repo: 'acme/web', version: '1.2.3', branch: 'bogus' as never }).catch((x: unknown) => x);
+    const e = await page.upgradeCatalyst!({ repo: 'acme/web', version: '1.2.3', mode: 'bogus' as never }).catch((x: unknown) => x);
     expect(upgrade).toHaveBeenCalledWith({ repo: 'acme/web', version: '1.2.3' });
     expect(e).toMatchObject({ message: 'A PR is already open.', code: 'pr-open', details: 'raw', pr: { number: 9 } });
   });
@@ -278,7 +308,7 @@ describe('install and upgrade routes', () => {
     expect(pm).toHaveBeenCalledWith('acme/web');
     await page.installCatalyst!({ repo: 'acme/web', platform: ['claude'], pm: 'bun' });
     expect(install).toHaveBeenCalledWith(expect.objectContaining({ pm: 'bun' }));
-    await page.upgradeCatalyst!({ repo: 'acme/web', version: '1.2.3', pm: 'yarn' });
+    await page.upgradeCatalyst!({ repo: 'acme/web', version: '1.2.3', pm: 'yarn' } as never);
     expect(upgrade).toHaveBeenCalledWith({ repo: 'acme/web', version: '1.2.3', pm: 'yarn' });
   });
 });

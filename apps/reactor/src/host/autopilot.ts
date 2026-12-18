@@ -16,6 +16,11 @@ export interface AutopilotApi {
   available(repo: string): Promise<boolean>;
   /** Creates the label in the repo; the page asks the owner first. */
   enable(repo: string): Promise<{ repo: string; label: AutopilotLabel; created: boolean }>;
+  /**
+   * Puts the label on a PR. A repo with no label gets a plain note and no error, so the caller goes on.
+   * @req FR:reactor/app/host.upgrade.autopilot
+   */
+  attach(repo: string, number: number): Promise<{ added: boolean; label: string; note?: string }>;
 }
 export interface AutopilotOptions {
   cache: AutopilotCache;
@@ -24,7 +29,7 @@ export interface AutopilotOptions {
   /** A reader on the owner's sign-in. Rejects when there is none. */
   reader: () => Promise<Pick<GitHub, 'hasLabel'>>;
   /** The writer on the owner's sign-in. Rejects when there is none. */
-  writer: () => Promise<Pick<GitHubWriter, 'createLabel'>>;
+  writer: () => Promise<Pick<GitHubWriter, 'createLabel' | 'setLabel'>>;
   /** Called after the label is created, so the board offers Autopilot there at once. */
   onEnabled?: (repo: string) => void;
 }
@@ -55,12 +60,26 @@ export function createAutopilot({ cache, label, reader, writer, onEnabled = () =
     async enable(repo) {
       if (!REPO.test(repo)) throw new ActionError(400, 'That is not a repo.');
       const l = labelOf();
-      let w: Pick<GitHubWriter, 'createLabel'>;
+      let w: Pick<GitHubWriter, 'createLabel' | 'setLabel'>;
       try { w = await writer(); } catch (e) { throw new ActionError(401, e instanceof Error ? e.message : 'No GitHub sign-in.'); }
       const { created } = await w.createLabel(repo, l).catch((e: unknown) => { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; });
       cache.set(repo, l.name);
       onEnabled(repo);
       return { repo, label: l, created };
+    },
+    async attach(repo, number) {
+      if (!REPO.test(repo) || !Number.isInteger(number) || number < 1) throw new ActionError(400, 'That is not a PR.');
+      const name = label();
+      let w: Pick<GitHubWriter, 'createLabel' | 'setLabel'>;
+      try { w = await writer(); } catch (e) { throw new ActionError(401, e instanceof Error ? e.message : 'No GitHub sign-in.'); }
+      try {
+        const r = await w.setLabel(repo, number, 'autopilot', 'add', name);
+        return { added: true, label: r.label };
+      } catch (e) {
+        if (e instanceof WriteError && e.status === 404) return { added: false, label: name, note: `${repo} has no ${name} label, so the PR has none. Enable Autopilot for the repo, then add it.` };
+        if (e instanceof WriteError) throw new ActionError(statusOf(e), e.message);
+        throw e;
+      }
     },
   };
 }

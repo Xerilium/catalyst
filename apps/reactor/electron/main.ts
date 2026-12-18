@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, webContents } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { startHost } from '../src/host/serve';
-import { hostActions, hostStore } from '../src/host/queue';
+import { autopilotLabelOf, hostActions, hostStore } from '../src/host/queue';
 import { stateFile, withLog } from '../src/host/actions';
 import { shouldOffer, updateSkip } from './update';
 import { allowedAgent, allowedExternal, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
@@ -145,7 +145,7 @@ async function open() {
   const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log, metrics: () => app.getAppMetrics(), kindOf });
   const policy = createPolicy({ appDir: __dirname, env: process.env, store, changed: (c) => sweep.settingsChanged(c) });
   sweep.bindSettings((p) => { policy.put(p); });
-  const host = await startHost({ store, extras: { actions, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
+  const host = await startHost({ store, extras: { actions, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, __dirname) }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));

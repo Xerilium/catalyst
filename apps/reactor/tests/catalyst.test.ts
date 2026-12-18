@@ -213,3 +213,39 @@ describe('Catalyst versions', () => {
     await expect(createCatalyst({ env: {}, current: '1.0.0', fetch: fake({}).f, token: async () => { throw new Error('No GitHub token.'); } }).get([])).rejects.toMatchObject({ status: 401 });
   });
 });
+
+describe('upgrade check of a repo', () => {
+  /** A GitHub and npm that answer the upgrade branch of o/x to 0.4.2. */
+  const world = (o: { branch: boolean; branchVersion?: string; pr?: { n: number; state: 'OPEN' | 'MERGED' }; labels?: string[] }) => {
+    const urls: string[] = [];
+    const f: Fetch = async (url, init) => {
+      urls.push(url);
+      const ok = (j: unknown) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => j });
+      if (url.includes('registry.npmjs.org')) return ok({ version: '0.4.2' });
+      if (url.endsWith('/graphql')) {
+        const v = (JSON.parse(init.body!) as { variables: { branch: string } }).variables;
+        return ok({ data: { repository: { ref: o.branch ? { name: v.branch } : null, pullRequests: { nodes: o.pr ? [{ number: o.pr.n, url: `https://github.com/o/x/pull/${o.pr.n}`, state: o.pr.state, title: 'chore(catalyst): Upgrade Catalyst to v0.4.2' }] : [] } }, search: { nodes: [] } } });
+      }
+      if (url.includes('/contents/package.json?ref=')) return ok(b64(pkg('^0.4.2')));
+      if (url.includes('/contents/package-lock.json?ref=')) return ok(b64(lock(o.branchVersion ?? '0.4.2')));
+      if (url.endsWith(`/issues/${o.pr?.n}/labels?per_page=100`)) return ok((o.labels ?? []).map((name) => ({ name })));
+      return { ok: false, status: 404, json: async () => undefined };
+    };
+    return { f, urls };
+  };
+  const api = (w: ReturnType<typeof world>) => createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: w.f, autopilotLabel: () => 'Autopilot' });
+  // @req FR:reactor/app/host.upgrade.check
+  it('answers the branch, its open PR with the Autopilot label, and that the branch moves Catalyst to the latest release, with no clone', async () => {
+    const w = world({ branch: true, pr: { n: 6, state: 'OPEN' }, labels: ['autopilot'] });
+    expect(await api(w).upgradeCheck!('o/x')).toEqual({ branch: 'chore/upgrade-catalyst-0.4.2', pr: { number: 6, url: 'https://github.com/o/x/pull/6', autopilot: true }, targetsLatest: true, version: '0.4.2' });
+    expect(w.urls.every((u) => u.startsWith('https://api.github.com') || u.includes('registry.npmjs.org'))).toBe(true);
+  });
+  // @req FR:reactor/app/host.upgrade.check
+  it('says a branch with an older Catalyst, or no branch, does not target the latest, and a PR that is not open is not offered', async () => {
+    expect(await api(world({ branch: true, branchVersion: '0.4.1' })).upgradeCheck!('o/x')).toMatchObject({ targetsLatest: false });
+    const none = await api(world({ branch: false })).upgradeCheck!('o/x');
+    expect(none).toEqual({ branch: 'chore/upgrade-catalyst-0.4.2', targetsLatest: false, version: '0.4.2' });
+    expect(await api(world({ branch: true, pr: { n: 6, state: 'MERGED' } })).upgradeCheck!('o/x')).not.toHaveProperty('pr');
+    await expect(api(world({ branch: false })).upgradeCheck!('bad')).rejects.toMatchObject({ status: 400 });
+  });
+});

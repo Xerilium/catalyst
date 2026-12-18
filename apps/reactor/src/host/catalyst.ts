@@ -16,7 +16,7 @@ export interface CatalystView {
 }
 /** The package manager an install should use, and where it came from. @req FR:reactor/app/host.install.pm */
 /** An install PR of a repo and its state. @req FR:reactor/app/host.catalyst.install */
-export interface InstallPr { number: number; url: string; state: 'open' | 'merged' | 'closed' }
+export interface InstallPr { number: number; url: string; state: 'open' | 'merged' | 'closed'; /** True when the PR has the Autopilot label; left out when the answer had no labels. @req FR:reactor/app/host.upgrade.autopilot */ autopilot?: boolean }
 /** What Reactor knows of Catalyst in one repo. */
 export interface RepoCatalyst {
   catalyst: boolean;
@@ -35,7 +35,11 @@ export interface RepoCatalyst {
   upgradeUnknown?: boolean;
 }
 export interface PmView { pm: 'npm' | 'pnpm' | 'yarn' | 'bun'; from: 'repo' | 'owner' | 'default' }
+/** What the host knows of the upgrade branch of a repo. @req FR:reactor/app/host.upgrade.check */
+export interface UpgradeCheck { branch: string; pr?: { number: number; url: string; autopilot: boolean }; targetsLatest: boolean; version: string }
 export interface CatalystApi {
+  /** Whether the upgrade branch of a repo moves Catalyst to the latest release, read through the GitHub API with no clone. @req FR:reactor/app/host.upgrade.check */
+  upgradeCheck?(repo: string): Promise<UpgradeCheck>;
   get(repos: string[]): Promise<CatalystView>;
   /** Drops the kept answer of a repo and reads it again. @req FR:reactor/app/host.catalyst.refresh */
   refresh?(repo: string): Promise<RepoCatalyst>;
@@ -63,9 +67,9 @@ const startsTitle = (t: string | undefined, title: string): boolean => (t ?? '')
 const INSTALL_QUERY = `query($owner: String!, $name: String!, $ref: String!, $branch: String!, $q: String!) {
   repository(owner: $owner, name: $name) {
     ref(qualifiedName: $ref) { name }
-    pullRequests(headRefName: $branch, first: 5, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number url state title } }
+    pullRequests(headRefName: $branch, first: 5, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number url state title labels(first: 20) { nodes { name } } } }
   }
-  search(query: $q, type: ISSUE, first: 5) { nodes { ... on PullRequest { number url state title } } }
+  search(query: $q, type: ISSUE, first: 5) { nodes { ... on PullRequest { number url state title labels(first: 20) { nodes { name } } } } }
 }`;
 /** The repository whose releases carry Reactor. */
 export const RELEASES = 'Xerilium/catalyst';
@@ -79,7 +83,7 @@ export const RELEASES = 'Xerilium/catalyst';
  * @req FR:reactor/app/install.update.check
  * @req FR:reactor/app/host.install.pm
  */
-export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => getToken(env), held = () => false }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string>; /** Whether the poll holds reads for a low quota. @req FR:reactor/app/host.catalyst.install.budget */ held?: () => boolean }): CatalystApi {
+export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => getToken(env), held = () => false, autopilotLabel = () => 'Autopilot' }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string>; /** Whether the poll holds reads for a low quota. @req FR:reactor/app/host.catalyst.install.budget */ held?: () => boolean; /** The Autopilot label of the policy. */ autopilotLabel?: () => string }): CatalystApi {
   const f: Fetch = fetchFn ?? ((url, init) => fetch(url, init) as never);
   const cache = new Map<string, { at: number; v: RepoCatalyst }>();
   /** The GraphQL quota from the last answer. */
@@ -96,7 +100,7 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
     const h = (k: string) => Number(r.headers?.get(k) ?? NaN);
     if (Number.isFinite(h('x-ratelimit-remaining')) && h('x-ratelimit-limit') > 0) quota = { remaining: h('x-ratelimit-remaining'), limit: h('x-ratelimit-limit'), resetAt: h('x-ratelimit-reset') * 1000 };
     if (!r.ok) return undefined;
-    type Node = { number?: number; url?: string; state?: string; title?: string };
+    type Node = { number?: number; url?: string; state?: string; title?: string; labels?: { nodes?: { name?: string }[] } };
     const j = (await r.json()) as { data?: { repository?: { ref?: { name?: string } | null; pullRequests?: { nodes?: Node[] } } | null; search?: { nodes?: Node[] } } };
     const repoData = j.data?.repository;
     if (!repoData) return undefined;
@@ -106,7 +110,7 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
     const pr = prs.find((p) => p.state === 'OPEN') ?? prs[0];
     return {
       ...(repoData.ref?.name ? { branch } : {}),
-      ...(pr ? { pr: { number: pr.number, url: pr.url, state: pr.state.toLowerCase() as InstallPr['state'] } } : {}),
+      ...(pr ? { pr: { number: pr.number, url: pr.url, state: pr.state.toLowerCase() as InstallPr['state'], ...(pr.labels?.nodes ? { autopilot: pr.labels.nodes.some((l) => (l.name ?? '').toLowerCase() === autopilotLabel().toLowerCase()) } : {}) } } : {}),
     };
   };
   let latest: { at: number; v: { version: string; url: string } | undefined } | undefined;
@@ -119,8 +123,8 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
     if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
     return r.json();
   };
-  const text = async (token: string, repo: string, path: string): Promise<string | undefined> => {
-    const j = (await get(token, `/repos/${repo}/contents/${path}`)) as { content?: string } | undefined;
+  const text = async (token: string, repo: string, path: string, ref?: string): Promise<string | undefined> => {
+    const j = (await get(token, `/repos/${repo}/contents/${path}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`)) as { content?: string } | undefined;
     return j?.content ? Buffer.from(j.content, 'base64').toString('utf8') : undefined;
   };
   /** One repo; `target` is the version repos compare to, for the upgrade state. */
@@ -212,6 +216,32 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
     return v;
   };
   return {
+    /** @req FR:reactor/app/host.upgrade.check */
+    async upgradeCheck(repo) {
+      if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
+      const token = await signIn();
+      const version = await npmLatest();
+      if (!version) throw new ActionError(502, 'Reactor could not read the latest Catalyst release.');
+      const branch = upgradeBranch(version);
+      const state = await stateOf(token, repo, branch, upgradeTitle(version)).catch(() => undefined);
+      if (!state) throw new ActionError(502, `GitHub did not answer for ${repo}.`);
+      // The branch moves Catalyst to the latest release when the package of its own files names that version.
+      let targetsLatest = false;
+      if (state.branch) {
+        const files: VersionFiles = { packageJson: await text(token, repo, 'package.json', branch) };
+        files.packageLock = await text(token, repo, 'package-lock.json', branch);
+        if (!files.packageLock) files.pnpmLock = await text(token, repo, 'pnpm-lock.yaml', branch);
+        const at = installedVersion(files)?.version;
+        targetsLatest = !!at && compareVersions(at, version) >= 0;
+      }
+      const open = state.pr?.state === 'open' ? state.pr : undefined;
+      let autopilot = false;
+      if (open) {
+        const labels = ((await get(token, `/repos/${repo}/issues/${open.number}/labels?per_page=100`).catch(() => undefined)) ?? []) as { name?: string }[];
+        autopilot = labels.some((l) => (l.name ?? '').toLowerCase() === autopilotLabel().toLowerCase());
+      }
+      return { branch, ...(open ? { pr: { number: open.number, url: open.url, autopilot } } : {}), targetsLatest, version };
+    },
     async pm(repo) {
       if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
       const token = await signIn();

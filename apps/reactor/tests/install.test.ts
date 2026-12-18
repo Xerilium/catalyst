@@ -276,3 +276,17 @@ describe('upgrade Catalyst', () => {
     expect(bad.calls.some((c) => c.args.includes('init'))).toBe(false);
   });
 });
+
+describe('upgrade reset', () => {
+  /** @req FR:reactor/app/host.upgrade.options */
+  it('starts the upgrade branch again from the default branch, pushes over it with a lease, and keeps the open PR', async () => {
+    const s = shell({ refs: ['chore/upgrade-catalyst-0.5.0'], open: { 'chore/upgrade-catalyst-0.5.0': 12 }, files: ['.xe/config/catalyst.json'] });
+    const r = await s.api.upgrade({ repo: 'acme/web', version: '0.5.0', mode: 'reset' });
+    expect(r).toMatchObject({ number: 12, branch: 'chore/upgrade-catalyst-0.5.0' });
+    expect(s.calls.find((c) => c.cmd === 'git' && c.args[0] === 'push')!.args).toEqual(['push', '--force-with-lease', '-u', 'origin', 'chore/upgrade-catalyst-0.5.0']);
+    expect(s.calls.some((c) => c.cmd === 'gh' && c.args[0] === 'pr' && c.args[1] === 'create')).toBe(false);
+    // Without reset, the same branch is refused.
+    const no = shell({ refs: ['chore/upgrade-catalyst-0.5.0'], open: { 'chore/upgrade-catalyst-0.5.0': 12 }, files: ['.xe/config/catalyst.json'] });
+    await expect(no.api.upgrade({ repo: 'acme/web', version: '0.5.0' })).rejects.toMatchObject({ status: 409 });
+  });
+});

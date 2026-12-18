@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 import { createKeyQueue, createStreams } from './streams';
 
@@ -113,6 +113,12 @@ export function httpHost(): ReactorHost {
       if (!res.ok) await fail(res);
       return (await res.json()) as CatalystPr;
     },
+    // @req FR:reactor/app/host.upgrade.check
+    async upgradeCheck(repo) { const res = await fetch(`/api/catalyst/upgrade-check?repo=${encodeURIComponent(repo)}`); if (!res.ok) await fail(res); return (await res.json()) as UpgradeCheck; },
+    // @req FR:reactor/app/host.upgrade.autopilot
+    async enableUpgradeAutopilot(input) { const res = await fetch('/api/catalyst/autopilot', { method: 'POST', body: JSON.stringify(input) }); if (!res.ok) await fail(res); },
+    // Whether the model and the effort reach cloud runs. @req FR:reactor/sweep-driver/settings.card.model.cloud
+    async aiSettings() { const res = await fetch('/api/ai-settings'); if (!res.ok) await fail(res); return (await res.json()) as { cloud: boolean }; },
     // A browser has no folder picker, so the page shows a path field only.
     get pickFolder() { const r = bridge(); return r?.pickFolder ? () => r.pickFolder!() : undefined; },
     searchRepos: (q) => names(`/api/policy/search?q=${encodeURIComponent(q)}`),
