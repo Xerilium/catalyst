@@ -130,6 +130,8 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
   - **FR:auto.worklist** (P1): Host MUST keep the worklist in the driver and start its items with no request: an Auto-sweep action MUST NOT show as Queued for AI, and only an action the owner asked for MUST show there
   - **FR:auto.count** (P1): Host MUST answer the number of worklist items that wait to start as `autoWaiting` (`FR:$driver-view`)
   - **FR:auto.migrate** (P1): At start, Host MUST remove each saved action and queued request that an earlier build's Auto-sweep queued, as its log names them, and MUST keep each one the owner asked for
+    - **FR:auto.migrate.match** (P1): Host MUST count a saved action as made by Auto-sweep only when it is a sweep or a review, the log names a request of Auto-sweep with its PR and its kind in the request file, and the log entry is less than 5 seconds from the action; Host MUST keep any other entry, and any entry whose PR and kind also has an open request of the owner
+    - **FR:auto.migrate.backup** (P1): Before it removes an entry, Host MUST copy the saved actions file and the request file to `{file}.bak-{yyyy-mm-dd}`, and MUST log the count it removed and the count it kept
   - ~~**FR:auto.needs**~~: [deprecated: FR:auto.map] A PR needs AI action when the last board read places it in Pending sweep (`FR:reactor/queue/groups.sweep.pending`)
   - **FR:auto.drain** (P1): Host MUST start a worklist item only when no action the owner asked for waits, so the queue drains first (`FR:run.order.oldest`)
   - **FR:auto.map** (P1): Host MUST map the group of the last board read to the action, and give no other group an action:

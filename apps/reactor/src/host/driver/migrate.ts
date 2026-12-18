@@ -4,8 +4,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { DispatchRequest, PrAction } from '@xerilium/catalyst-queue/schema';
 
-/** The most time between a logged Auto-sweep request and the saved action it wrote. */
-export const MATCH_MS = 60_000;
+/** The most time between a logged Auto-sweep request and the saved action it wrote: both come from one call. */
+export const MATCH_MS = 5_000;
 
 /** One request an earlier Auto-sweep queued, as its log names it. */
 interface Queued { at: number; key: string; request: string }
@@ -33,34 +33,44 @@ export interface MigrateDeps {
   files: string[];
   actions: { get(): { actions: PrAction[] }; clearAction(key: string): void };
   dispatcher: { list(): DispatchRequest[]; cancel(key: string, kind: DispatchRequest['kind']): void };
+  /** Copies the files before the first removal. A failed copy removes nothing. */
+  backup: () => void;
 }
 
+export interface MigrateResult { actions: number; requests: number; /** The saved actions it left: the owner's, and any it could not match for sure. */ kept: number }
+
 /**
- * Removes each saved action and each queued request that an earlier Auto-sweep queued. A saved action counts as one when the log
- * names a request for its PR less than a minute before it; any other saved action is the owner's and stays.
+ * Removes each saved action and each queued request that an earlier Auto-sweep queued, and keeps everything else.
  * @req FR:reactor/sweep-driver/auto.migrate
+ * @req FR:reactor/sweep-driver/auto.migrate.match
+ * @req FR:reactor/sweep-driver/auto.migrate.backup
  */
-export function migrateAuto(d: MigrateDeps): { actions: number; requests: number } {
+export function migrateAuto(d: MigrateDeps): MigrateResult {
+  const saved = d.actions.get().actions;
   const logged = autoQueued(d.files);
-  if (!logged.length) return { actions: 0, requests: 0 };
+  if (!logged.length) return { actions: 0, requests: 0, kept: saved.length };
   const lc = (k: string) => k.toLowerCase();
-  let actions = 0;
-  for (const a of d.actions.get().actions) {
-    if (a.kind !== 'sweep' && a.kind !== 'review') continue;
-    const at = Date.parse(a.at);
-    if (!logged.some((q) => lc(q.key) === lc(a.key) && at >= q.at - 1000 && at - q.at <= MATCH_MS)) continue;
-    // Clearing the action also cancels its open request.
-    d.actions.clearAction(a.key);
-    actions++;
-  }
+  const all = d.dispatcher.list();
+  const byId = new Map(all.map((r) => [r.id, r]));
   const ids = new Set(logged.map((q) => q.request));
-  let requests = 0;
-  const open = d.dispatcher.list().filter((r) => r.status === 'queued' || r.status === 'claimed');
-  for (const r of open) {
-    // A cancel ends every open request of the PR and kind, so it runs only when the owner has none of them.
-    if (!ids.has(r.id) || open.some((o) => !ids.has(o.id) && lc(o.key) === lc(r.key) && o.kind === r.kind)) continue;
-    d.dispatcher.cancel(r.key, r.kind);
-    requests++;
-  }
-  return { actions, requests };
+  const open = all.filter((r) => r.status === 'queued' || r.status === 'claimed');
+  // An open request of the owner for the same PR and kind makes the entry ambiguous: a clear or a cancel would end it too.
+  const ownerOpen = (key: string, kind: string) => open.some((o) => !ids.has(o.id) && lc(o.key) === lc(key) && o.kind === kind);
+  const isAuto = (a: PrAction): boolean => {
+    if (a.kind !== 'sweep' && a.kind !== 'review') return false;
+    if (ownerOpen(a.key, a.kind)) return false;
+    const at = Date.parse(a.at);
+    return logged.some((q) => {
+      const r = byId.get(q.request);
+      return !!r && lc(q.key) === lc(a.key) && lc(r.key) === lc(a.key) && r.kind === a.kind && Math.abs(at - q.at) < MATCH_MS;
+    });
+  };
+  const auto = saved.filter(isAuto);
+  const cancel = open.filter((r) => ids.has(r.id) && !ownerOpen(r.key, r.kind) && !auto.some((a) => lc(a.key) === lc(r.key)));
+  if (!auto.length && !cancel.length) return { actions: 0, requests: 0, kept: saved.length };
+  d.backup();
+  // Clearing the action also cancels its open request.
+  for (const a of auto) d.actions.clearAction(a.key);
+  for (const r of cancel) d.dispatcher.cancel(r.key, r.kind);
+  return { actions: auto.length, requests: cancel.length, kept: saved.length - auto.length };
 }

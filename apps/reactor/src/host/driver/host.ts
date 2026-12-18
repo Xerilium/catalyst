@@ -1,9 +1,9 @@
 /**
  * Builds the sweep driver for a host: the real edges, or the scripted ones when `REACTOR_MOCK_RUNNER=1`. `REACTOR_MOCK_USAGE=real` reads the real process list with the scripted runner.
  */
-import { readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { execTool } from '../proc';
-import type { Actions } from '../actions';
+import { actionsFile, type Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
 import { auditFile, auditTo, autopilotLabelOf, policyFile } from '../queue';
@@ -135,8 +135,10 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // The actions an earlier Auto-sweep queued as requests go before the driver takes them. @req FR:reactor/sweep-driver/auto.migrate
     if (!mock) {
       try {
-        const m = migrateAuto({ files: log.path ? [log.path, ...[1, 2, 3, 4].map((n) => `${log.path}.${n}`)] : [], actions, dispatcher });
-        if (m.actions || m.requests) write('driver.migrate', m);
+        // A copy of each file goes beside it before any removal. @req FR:reactor/sweep-driver/auto.migrate.backup
+        const backup = () => { const day = new Date().toISOString().slice(0, 10); for (const f of [actionsFile(env), dispatchFile(env)]) if (existsSync(f)) copyFileSync(f, `${f}.bak-${day}`); };
+        const m = migrateAuto({ files: log.path ? [log.path, ...[1, 2, 3, 4].map((n) => `${log.path}.${n}`)] : [], actions, dispatcher, backup });
+        if (m.actions || m.requests) write('driver.migrate', { removed: m.actions, requests: m.requests, kept: m.kept });
       } catch (e) { write('driver.failure', { error: e instanceof Error ? e.message : String(e) }); }
     }
     driver.start();
