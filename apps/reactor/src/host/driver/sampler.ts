@@ -99,6 +99,20 @@ export function parseCwd(text: string): Map<number, string> {
 /** The working folder of a pid on Linux, or undefined. */
 const procCwd = (pid: number): string | undefined => { try { return readlinkSync(`/proc/${pid}/cwd`); } catch { return undefined; } };
 
+/**
+ * The page size and the available pages of a `vm_stat` listing: free, inactive, and speculative. Undefined when the text is not a listing.
+ * @req FR:reactor/sweep-driver/governor.sample.mem
+ */
+export function parseVmStat(text: string): { pageSize: number; available: number } | undefined {
+  const size = /page size of (\d+) bytes/.exec(text);
+  const pages = (name: string) => { const m = new RegExp(`Pages ${name}:\\s+(\\d+)`).exec(text); return m ? Number(m[1]) : undefined; };
+  const free = pages('free');
+  if (!size || free === undefined) return undefined;
+  return { pageSize: Number(size[1]), available: free + (pages('inactive') ?? 0) + (pages('speculative') ?? 0) };
+}
+/** One `vm_stat` read serves the samples of this long. */
+const VM_MS = 4_000;
+
 /** The tree and the usage of one sample share one process list read. */
 const ROWS_MS = 1_000;
 
@@ -116,6 +130,12 @@ const ROWS_MS = 1_000;
  */
 export function createSampler({ os = nodeOs, exec = realExec, platform = process.platform, now = Date.now, cwdOf = procCwd }: { os?: OsLike; exec?: Exec; platform?: NodeJS.Platform; now?: () => number; /** The working folder of a pid on Linux. */ cwdOf?: (pid: number) => string | undefined } = {}): Sampler {
   let prev: CpuTimes = [];
+  // `os.freemem()` on macOS leaves out the file cache, so it reads near full; `vm_stat` says what an app can take. @req FR:reactor/sweep-driver/governor.sample.mem
+  let vm: { at: number; free: Promise<number | undefined> } | undefined;
+  const macFree = (): Promise<number | undefined> => {
+    if (!vm || now() - vm.at >= VM_MS) vm = { at: now(), free: exec('vm_stat', []).then((t) => { const p = parseVmStat(t); return p ? p.available * p.pageSize : undefined; }, () => undefined) };
+    return vm.free;
+  };
   // One CIM query costs about a second of CPU, so Windows reads the tree at most every 15 seconds. @req FR:reactor/sweep-driver/governor.tree.windows.rate
   let win: { at: number; rows: ReturnType<typeof parseWin> } | undefined;
   const winRows = async () => {
@@ -159,7 +179,8 @@ export function createSampler({ os = nodeOs, exec = realExec, platform = process
       const cpu = cpuPercent(prev, next);
       prev = next;
       const total = os.totalmem();
-      return { cpu, mem: total > 0 ? round(((total - os.freemem()) / total) * 100) : 0 };
+      const free = (platform === 'darwin' ? await macFree() : undefined) ?? os.freemem();
+      return { cpu, mem: total > 0 ? round(Math.max(0, Math.min(100, ((total - free) / total) * 100))) : 0 };
     },
     async tree(pids, pattern) {
       const out = new Map<number, TreeStat>();

@@ -22,9 +22,10 @@ const start = async (values: Record<string, string> = { 'queue.agent.auto': 'tru
   if (saved) writeFileSync(join(dir, 'driver.json'), JSON.stringify(saved));
   const registry = createRegistry({ file: join(dir, 'runs.json') });
   const governor = createGovernor({ limits: () => parseLimits(values) });
-  const driver = createDriver({ executors: [], dispatcher: createDispatcher({ file: join(dir, 'd.json') }), comments: { list: () => [], consume: () => undefined }, registry, governor, sampler: { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() }, values: () => values, file: join(dir, 'driver.json') });
+  const load = { cpu: 1, mem: 1 };
+  const driver = createDriver({ executors: [], dispatcher: createDispatcher({ file: join(dir, 'd.json') }), comments: { list: () => [], consume: () => undefined }, registry, governor, sampler: { machine: async () => ({ ...load }), tree: async () => new Map() }, values: () => values, file: join(dir, 'driver.json') });
   host = await startHost({ store: createStore({ read: async () => empty, ttlMs: 60_000, now: Date.now }), port: 0, extras: { driver: createDriverRoutes(driver, preflight) } });
-  return { host, driver, registry };
+  return { host, driver, registry, governor, load };
 };
 const url = (h: RunningHost, p: string) => `http://127.0.0.1:${h.port}${p}`;
 const raw = (h: RunningHost, headers: Record<string, string>, path: string, method = 'GET') => new Promise<number>((ok) => { request({ host: '127.0.0.1', port: h.port, path, method, headers }, (res) => { res.resume(); ok(res.statusCode ?? 0); }).end(); });
@@ -79,6 +80,18 @@ describe('driver routes', () => {
     const { host } = await start(undefined, async () => pf);
     expect(await (await fetch(url(host, '/api/driver/preflight'))).json()).toEqual(pf);
     expect((await fetch(url(host, '/api/driver/preflight'), { method: 'POST' })).status).toBe(405);
+  });
+  // @req FR:reactor/sweep-driver/governor.hold.live
+  it('samples again on each check, so Check again clears a wait that no longer applies', async () => {
+    const pf: Preflight = { ok: true, checks: [] };
+    const { host, driver, governor, load } = await start(undefined, async () => pf);
+    load.mem = 95;
+    for (let i = 0; i < 3; i++) await driver.sample();
+    expect(driver.view().state).toBe('waiting');
+    load.mem = 40;
+    for (let i = 0; i < 2; i++) governor.push({ ...load });
+    await fetch(url(host, '/api/driver/preflight'));
+    expect(driver.view().state).toBe('running');
   });
   // @req FR:reactor/sweep-driver/breaker.resume
   it('refuses a resume while a required check fails, and resumes when they pass', async () => {

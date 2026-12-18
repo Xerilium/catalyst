@@ -40,6 +40,7 @@ export const publicRun = (r: Run): Run => ({
  * @req FR:reactor/sweep-driver/registry.private.body
  * @req FR:reactor/sweep-driver/governor.top.@http
  * @req FR:reactor/sweep-driver/verify.@http
+ * @req FR:reactor/sweep-driver/governor.hold.live
  */
 export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>, verify?: () => Promise<Verification>): DriverRoutes {
   return {
@@ -48,7 +49,11 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       if (path === '/api/driver') { if (method !== 'GET') no(res); else json(res, 200, driver.view()); return true; }
       if (path === '/api/driver/usage') { if (method !== 'GET') no(res); else json(res, 200, await driver.usage()); return true; }
       if (path === '/api/driver/preflight') {
-        if (method !== 'GET' || !preflight) no(res); else json(res, 200, await preflight());
+        if (method !== 'GET' || !preflight) { no(res); return true; }
+        // A check also samples, so a wait that no longer applies ends now. @req FR:reactor/sweep-driver/governor.hold.live
+        const p = await preflight();
+        await driver.sample();
+        json(res, 200, p);
         return true;
       }
       if (path === '/api/driver/verify') {

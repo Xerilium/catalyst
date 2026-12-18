@@ -123,6 +123,22 @@ describe('switch', () => {
     for (let i = 0; i < 3; i++) r.governor.push({ cpu: 95, mem: 10 });
     expect(r.driver.view()).toMatchObject({ state: 'waiting', reason: expect.stringMatching(/CPU/) });
   });
+  // @req FR:reactor/sweep-driver/governor.hold.live
+  // @req FR:reactor/sweep-driver/governor.hold.resume
+  it('clears the wait at the next sample once the load is under the release mark, and starts the queued run', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'review');
+    r.load.mem = 90;
+    for (let i = 0; i < 3; i++) await r.driver.sample();
+    expect(r.driver.view()).toMatchObject({ state: 'waiting', hold: 'load' });
+    expect(r.fx.started).toHaveLength(0);
+    // Memory 78% is under the high mark of 85% and the release mark of 80%, above the low mark of 70%.
+    r.load.mem = 78;
+    for (let i = 0; i < 3; i++) await r.driver.sample();
+    expect(r.driver.view().state).toBe('running');
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+  });
   // @req FR:reactor/sweep-driver/switch.audit
   it('logs claim, start, stop, retry, and failure with the request id', async () => {
     const r = rig();

@@ -59,6 +59,10 @@ export interface Governor {
 }
 
 const WINDOW = 3;
+/** The points under the high mark at which a hold ends, when the low mark is lower. @req FR:reactor/sweep-driver/governor.hold.resume */
+export const RELEASE_GAP = 5;
+/** The mark under which a hold ends: the low mark, or 5 points under the high mark when that is higher. */
+export const releaseMark = (high: number, low: number): number => Math.max(low, high - RELEASE_GAP);
 const KEEP_HISTORY = 60;
 const KEEP_EVENTS = 50;
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -102,6 +106,7 @@ function causeText(m: Meter, usage: ProcUsage | undefined): string {
  * @req FR:reactor/sweep-driver/governor.hold
  * @req FR:reactor/sweep-driver/governor.hold.resume
  * @req FR:reactor/sweep-driver/governor.hold.smooth
+ * @req FR:reactor/sweep-driver/governor.hold.live
  * @req FR:reactor/sweep-driver/governor.nokill
  * @req FR:reactor/sweep-driver/governor.output
  * @req FR:reactor/sweep-driver/governor.external
@@ -135,10 +140,15 @@ export function createGovernor({ limits, now = () => new Date() }: { limits: () 
       if (!hold) {
         if (l.cpu > lim.cpuHigh) { hold = `CPU ${Math.round(l.cpu)}% is over ${lim.cpuHigh}%.`; holdKind = 'cpu'; note('hold', hold); }
         else if (l.mem > lim.memHigh) { hold = `Memory ${Math.round(l.mem)}% is over ${lim.memHigh}%.`; holdKind = 'mem'; note('hold', hold); }
-      } else if (l.cpu < lim.cpuLow && l.mem < lim.memLow) {
-        note('resume', `CPU ${Math.round(l.cpu)}% and memory ${Math.round(l.mem)}% are below ${lim.cpuLow}% and ${lim.memLow}%.`);
-        hold = undefined;
-        holdKind = undefined;
+      } else {
+        // The marks come from the limits of now, so a raised limit ends a hold at once. @req FR:reactor/sweep-driver/governor.hold.live
+        const cpuOk = releaseMark(lim.cpuHigh, lim.cpuLow);
+        const memOk = releaseMark(lim.memHigh, lim.memLow);
+        if (l.cpu < cpuOk && l.mem < memOk) {
+          note('resume', `CPU ${Math.round(l.cpu)}% and memory ${Math.round(l.mem)}% are below ${cpuOk}% and ${memOk}%.`);
+          hold = undefined;
+          holdKind = undefined;
+        }
       }
       history.push({ at: now().toISOString(), cpu: l.cpu, mem: l.mem, ...last });
       if (history.length > KEEP_HISTORY) history.shift();

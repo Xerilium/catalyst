@@ -51,23 +51,49 @@ describe('governor admit', () => {
 describe('governor hold', () => {
   // @req FR:reactor/sweep-driver/governor.hold
   // @req FR:reactor/sweep-driver/governor.hold.resume
-  it('holds above a high mark and resumes only below both low marks', () => {
+  it('holds above a high mark and resumes below the release mark of both', () => {
     const g = gov();
     feed(g, 50, 50);
     expect(g.held()).toBe(false);
     feed(g, 90, 50);
     expect(g.held()).toBe(true);
     expect(g.admit({ sessions: 0, servers: 0 }).ok).toBe(false);
-    // Between low and high: still held.
-    feed(g, 70, 50);
+    // Inside 5 points of the high mark: still held.
+    feed(g, 77, 82);
     expect(g.held()).toBe(true);
-    // Memory between its marks keeps the hold.
-    feed(g, 70, 75);
+    // Memory inside 5 points of its high mark keeps the hold.
+    feed(g, 70, 82);
     expect(g.held()).toBe(true);
-    feed(g, 50, 60);
+    feed(g, 74, 79);
     expect(g.held()).toBe(false);
     expect(g.events().map((e) => e.event)).toEqual(['hold', 'resume']);
     expect(g.events()[0]!.reason).toMatch(/CPU/);
+  });
+  // @req FR:reactor/sweep-driver/governor.hold.resume
+  it('releases a memory hold under the high mark, not only under the low mark', () => {
+    const g = gov();
+    feed(g, 10, 90);
+    expect(g.held()).toBe(true);
+    // 78% is above the low mark of 70% but under the release mark of 80%: it must not stick.
+    feed(g, 10, 78);
+    expect(g.held()).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/governor.hold.resume
+  it('keeps a low mark that is above the release mark', () => {
+    const g = gov({ 'queue.agent.mem': '90/88' });
+    feed(g, 10, 95);
+    feed(g, 10, 87);
+    expect(g.held()).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/governor.hold.live
+  it('releases when a raised limit puts the load under the new release mark', () => {
+    const values: Record<string, string> = {};
+    const g = createGovernor({ limits: () => parseLimits(values) });
+    feed(g, 10, 90);
+    expect(g.held()).toBe(true);
+    values['queue.agent.mem'] = '99/70';
+    g.push({ cpu: 10, mem: 90 });
+    expect(g.held()).toBe(false);
   });
   // @req FR:reactor/sweep-driver/governor.hold
   it('holds on memory alone', () => {

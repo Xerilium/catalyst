@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cpuPercent, createSampler, DEFAULT_SERVER_PATTERN, parsePs, parseWin, treeStats, WIN_TREE_MS, type CpuTimes } from '../src/host/driver/sampler';
+import { cpuPercent, createSampler, parseVmStat, DEFAULT_SERVER_PATTERN, parsePs, parseWin, treeStats, WIN_TREE_MS, type CpuTimes } from '../src/host/driver/sampler';
 
 const times = (idle: number, busy: number): CpuTimes => [{ idle, total: idle + busy }];
 const PS = `
@@ -33,6 +33,33 @@ describe('machine sample', () => {
     expect((await s.machine()).cpu).toBe(50);
     const m = await s.machine();
     expect(m).toEqual({ cpu: 66.7, mem: 70 });
+  });
+});
+
+describe('macOS memory', () => {
+  const VM = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                               10000.\nPages active:                            200000.\nPages inactive:                          150000.\nPages speculative:                        40000.\nPages wired down:                         80000.\n';
+  // @req FR:reactor/sweep-driver/governor.sample.mem
+  it('counts the free, inactive, and speculative pages of vm_stat as available', () => {
+    expect(parseVmStat(VM)).toEqual({ pageSize: 16384, available: 200000 });
+    expect(parseVmStat('nonsense')).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/governor.sample.mem
+  it('reads memory from vm_stat on macOS, not from os.freemem', async () => {
+    const total = 500000 * 16384;
+    const calls: string[] = [];
+    const s = createSampler({ os: { cpus: () => [], freemem: () => total * 0.01, totalmem: () => total }, exec: async (c) => { calls.push(c); return VM; }, platform: 'darwin' });
+    expect((await s.machine()).mem).toBe(60);
+    await s.machine();
+    // One vm_stat read serves the samples of a few seconds.
+    expect(calls).toEqual(['vm_stat']);
+  });
+  // @req FR:reactor/sweep-driver/governor.sample.mem
+  it('falls back to os.freemem when vm_stat fails, and uses it on Linux', async () => {
+    const os = { cpus: () => [], freemem: () => 250, totalmem: () => 1000 };
+    expect((await createSampler({ os, exec: async () => { throw new Error('no vm_stat'); }, platform: 'darwin' }).machine()).mem).toBe(75);
+    const calls: string[] = [];
+    expect((await createSampler({ os, exec: async (c) => { calls.push(c); return VM; }, platform: 'linux' }).machine()).mem).toBe(75);
+    expect(calls).toEqual([]);
   });
 });
 
