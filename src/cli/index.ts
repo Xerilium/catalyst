@@ -9,7 +9,7 @@
  * @req FR:cli.plugin-version
  */
 
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { RunOptions, TraceabilityOptions, DepsOptions, IndexOptions, CheckOptions } from './types';
@@ -84,7 +84,8 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
     .description('Execute a playbook by ID')
     .option('-i, --input <key=value>', 'Playbook input (repeatable)', collect, [])
     .option('-q, --quiet', 'Suppress all output except errors')
-    .option('--what-if', 'Preview playbook steps without executing')
+    .option('--dry-run', 'Preview playbook steps without executing')
+    .addOption(new Option('--what-if', 'Deprecated alias of --dry-run').hideHelp())
     .action(async (playbookId: string, options: RunOptions) => {
       // Inherit global options from parent
       const parentOpts = program.opts();

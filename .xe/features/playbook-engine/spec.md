@@ -575,7 +575,7 @@ Playbook runs transition through the following states:
   - Location: `.xe/runs/locks/run-{runId}.lock`
 
 - **ExecutionOptions**: Configuration for playbook execution
-  - Properties: mode (normal/what-if), autonomous (boolean), maxRecursionDepth, actor, workingDirectory
+  - Properties: mode (normal/dry-run), autonomous (boolean), maxRecursionDepth, actor, workingDirectory
 
 - **ExecutionResult**: Outcome of playbook execution
   - Properties: runId, status, code, message, outputs, error, duration, stepsExecuted, startTime, endTime

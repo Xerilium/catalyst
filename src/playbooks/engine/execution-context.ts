@@ -23,11 +23,11 @@ export interface ExecutionOptions {
    * Execution mode
    *
    * - 'normal': Execute actions normally with side effects
-   * - 'what-if': Simulate execution without side effects (dry-run)
+   * - 'dry-run': Preview execution without side effects
    *
    * @default 'normal'
    */
-  mode?: 'normal' | 'what-if';
+  mode?: 'normal' | 'dry-run';
 
   /**
    * Autonomous execution flag

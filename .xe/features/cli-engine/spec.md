@@ -66,9 +66,16 @@ Developer needs to interact with Catalyst from the terminal so that playbooks ca
   - Boolean inputs are flags only
   - **FR:cli.dynamic.positional.precedence** (P2): CLI MUST accept first property value from inputs in order: named flag, `-i`, positional arguments
 
-- **FR:cli.dynamic.what-if** (P3): CLI MUST accept `--what-if` flag
-  - `catalyst <command> --what-if` passes `mode: 'what-if'` to `Engine.run()`
-  - Behavior is identical to `catalyst run <playbook-id> --what-if`
+- **FR:cli.dynamic.dry-run** (P3): CLI MUST accept `--dry-run` flag
+  - `catalyst <command> --dry-run` passes `mode: 'dry-run'` to `Engine.run()`
+  - Behavior is identical to `catalyst run <playbook-id> --dry-run`
+  - A playbook that declares its own `dry-run` input receives the flag as that input instead
+  - **FR:cli.dynamic.dry-run.alias** (P3): CLI MUST accept `--what-if` as a deprecated alias of `--dry-run`
+    > - @req FR:run.dry-run.alias
+
+- **FR:cli.preview-flag** (P2): CLI commands that preview work without making changes MUST name the flag `--dry-run`
+  - Source files, specs, and workflows MUST NOT introduce another preview flag name, except the deprecated `--what-if` alias
+  - PowerShell code MAY use `-WhatIf` where the language requires it
 
 - **FR:cli.plugin-stale** (P2): CLI MUST warn when the user's installed Claude Code `catalyst` plugin is older than the CLI
   - Warning goes to stderr, once per invocation, and names both versions and the exact fix command: `claude plugin update catalyst@xerilium`, with `--scope project` or `--scope local` appended when the stale install is not user-scope
@@ -108,6 +115,16 @@ Developer needs to execute playbooks by ID from the command line so that workflo
   - Uses `PlaybookProvider.loadPlaybook()` for discovery
   - Uses `Engine.run()` for execution
 
+- **FR:run.dry-run** (P3): CLI MUST support dry-run mode via `--dry-run` flag
+  - `catalyst run <playbook-id> --dry-run` passes `mode: 'dry-run'` to `Engine.run()`
+  - Dry-run mode returns step metadata without executing actions
+  - **FR:run.dry-run.alias** (P3): CLI MUST accept `--what-if` as an alias of `--dry-run` and print a deprecation warning to stderr
+  - **FR:run.dry-run.summary** (P3): Output MUST display the dry-run summary (step names, action types, variable references, protocol paths)
+  - **FR:run.dry-run.escaped** (P3): Output MUST exclude escaped template references (`\{{var}}`, `\{{var\}}`) — they are literal text, not data flow
+  - **FR:run.dry-run.input-value** (P3): Output MUST display each input with its bound value (provided or default) and type
+  - **FR:run.dry-run.input-unbound** (P3): Output MUST display an unbound input with only its type
+  - **FR:run.dry-run.input-secret** (P3): Output MUST mask the value of an input whose name is secret-like (for example `github-token`, `apiKey`)
+
 - **FR:run.output** (P2): Output: playbook execution progress and return values
   - Show playbook name and status on start
   - Stream step output as playbook executes
@@ -117,15 +134,6 @@ Developer needs to execute playbooks by ID from the command line so that workflo
     - Objects/arrays: print as pretty-printed JSON (default) or compact JSON with `--json` flag
     - No outputs: show success message via logger
   - `--json` flag outputs compact JSON (single line, pipeable to `jq`)
-
-- **FR:run.what-if** (P3): CLI MUST support what-if mode via `--what-if` flag
-  - `catalyst run <playbook-id> --what-if` passes `mode: 'what-if'` to `Engine.run()`
-  - What-if mode returns step metadata without executing actions
-  - **FR:run.what-if.summary** (P3): Output MUST display the what-if summary (step names, action types, variable references, protocol paths)
-  - **FR:run.what-if.escaped** (P3): Output MUST exclude escaped template references (`\{{var}}`, `\{{var\}}`) — they are literal text, not data flow
-  - **FR:run.what-if.input-value** (P3): Output MUST display each input with its bound value (provided or default) and type
-  - **FR:run.what-if.input-unbound** (P3): Output MUST display an unbound input with only its type
-  - **FR:run.what-if.input-secret** (P3): Output MUST mask the value of an input whose name is secret-like (for example `github-token`, `apiKey`)
 
 ### FR:traceability: Traceability Command
 

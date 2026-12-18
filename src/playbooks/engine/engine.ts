@@ -48,13 +48,13 @@ import { FunctionInvocationAction } from './actions/function-invocation-action';
 import { StepExecutorImpl } from './step-executor-impl';
 import { PlaybookProvider } from '../registry/playbook-provider';
 
-/** Single step entry in the what-if summary tree */
-interface WhatIfStep {
+/** Single step entry in the dry-run summary tree */
+interface DryRunStep {
   stepName: string;
   actionType: string;
   inputVarRefs: string[];
   hasExplicitName: boolean;
-  children?: Record<string, WhatIfStep[]>;
+  children?: Record<string, DryRunStep[]>;
 }
 
 /**
@@ -92,10 +92,10 @@ function extractVarRefs(value: unknown): string[] {
 }
 
 /**
- * Recursively walk playbook steps to build a what-if summary tree.
+ * Recursively walk playbook steps to build a dry-run summary tree.
  * Descends into known control-flow actions (if, for-each) to show nested structure.
  */
-function walkStepsForWhatIf(steps: PlaybookStep[]): WhatIfStep[] {
+function walkStepsForDryRun(steps: PlaybookStep[]): DryRunStep[] {
   return steps.map((step, index) => {
     const config = step.config as Record<string, unknown> | undefined;
 
@@ -117,7 +117,7 @@ function walkStepsForWhatIf(steps: PlaybookStep[]): WhatIfStep[] {
       hasExplicitName = true;
     }
 
-    const entry: WhatIfStep = {
+    const entry: DryRunStep = {
       stepName,
       actionType: step.action,
       inputVarRefs: [...new Set(varRefs)],
@@ -129,7 +129,7 @@ function walkStepsForWhatIf(steps: PlaybookStep[]): WhatIfStep[] {
     if (nested && Object.keys(nested).length > 0) {
       entry.children = {};
       for (const [label, childSteps] of Object.entries(nested)) {
-        entry.children[label] = walkStepsForWhatIf(childSteps);
+        entry.children[label] = walkStepsForDryRun(childSteps);
       }
     }
 
@@ -813,9 +813,9 @@ export class Engine implements StepExecutor {
       const inputsWithDefaults = applyInputDefaults(coercedInputs, playbook.inputs);
       validateInputs(inputsWithDefaults, playbook.inputs);
 
-      // Step 2.5: What-if mode — return step metadata without executing
-      if (options.mode === 'what-if') {
-        const summary = walkStepsForWhatIf(playbook.steps || []);
+      // Step 2.5: Dry-run mode — return step metadata without executing
+      if (options.mode === 'dry-run') {
+        const summary = walkStepsForDryRun(playbook.steps || []);
 
         const endTime = new Date().toISOString();
         return withResultCode({

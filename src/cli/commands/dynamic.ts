@@ -5,7 +5,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import * as yaml from 'js-yaml';
 import type { RunOptions } from '../types';
 import type { InputParameter } from '../../playbooks/types/playbook';
@@ -149,9 +149,16 @@ export function registerDynamicCommands(program: Command, logLevel?: LogLevel, p
       .description(`Execute ${cmd.name} playbook`)
       .option('-i, --input <key=value>', 'Playbook input (repeatable)', collect, [])
       .option('-q, --quiet', 'Suppress all output except errors')
-      .option('--what-if', 'Preview playbook steps without executing');
+      .addOption(new Option('--what-if', 'Deprecated alias of --dry-run').hideHelp());
 
     const declared = registerInputOptions(command, readInputs(cmd.path));
+
+    // A playbook that declares its own `dry-run` input owns the flag
+    // @req FR:cli-engine/cli.dynamic.dry-run
+    const ownsDryRun = declared.some((input) => input.name === 'dry-run');
+    if (!ownsDryRun) {
+      command.option('--dry-run', 'Preview playbook steps without executing');
+    }
 
     // Like PowerShell, each declared input is positional in declaration order;
     // booleans stay flags, like switch parameters
@@ -177,6 +184,11 @@ export function registerDynamicCommands(program: Command, logLevel?: LogLevel, p
           ...(options.input ?? []),
           ...named,
         ];
+
+        if (ownsDryRun) {
+          // The flag became the playbook's input above; it is not the engine mode
+          delete options.dryRun;
+        }
 
         // Inherit global options from parent
         const parentOpts = program.opts();
