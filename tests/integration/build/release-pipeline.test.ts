@@ -52,6 +52,13 @@ function jobsUsing(workflow: Workflow, target: string): [string, Job][] {
   return Object.entries(workflow.jobs ?? {}).filter(([, job]) => job.uses === target);
 }
 
+function marketplaceRun(workflow: Workflow): string {
+  return Object.values(workflow.jobs ?? {})
+    .flatMap((job) => job.steps ?? [])
+    .map((step) => step.run ?? "")
+    .find((r) => r.includes("--publish"))!;
+}
+
 describe("release pipeline", () => {
   const release = load("release.yml");
   const publish = load("publish.yml");
@@ -119,6 +126,30 @@ describe("release pipeline", () => {
     expect(run).toMatch(/for attempt in/);
     expect(run.indexOf("git clone")).toBeGreaterThan(run.indexOf("for attempt in"));
     expect(run).toContain("--plugin catalyst");
+  });
+
+  /**
+   * A tag cut before the listing mode existed ships a generator that ignores
+   * `--publish` and would need a build, or worse, succeed without publishing.
+   * The job must stop with a clear error before it clones ai-plugins.
+   *
+   * @req FR:devops-release/listing.guard
+   */
+  it("fails the marketplace job when the tagged generator has no --publish mode", () => {
+    const run = marketplaceRun(release);
+    const guard = run.indexOf("grep -q -- '--publish' scripts/generate-plugin.ts");
+    expect(guard).toBeGreaterThan(run.indexOf("AI_PLUGINS_TOKEN\" ]"));
+    expect(guard).toBeLessThan(run.indexOf("for attempt in"));
+    expect(run.slice(guard, run.indexOf("for attempt in"))).toMatch(/exit 1/);
+  });
+
+  /** @req FR:devops-release/listing.guard.message */
+  it("names the tag in the guard error", () => {
+    const run = marketplaceRun(release);
+    const guard = run.slice(run.indexOf("grep -q -- '--publish'"), run.indexOf("for attempt in"));
+    expect(guard).toContain("::error::");
+    expect(guard).toContain("v${{ needs.plan.outputs.tag }}");
+    expect(guard).toContain("predates listing publish");
   });
 
   /** @req FR:ai-plugin/plugin.listing.commit */

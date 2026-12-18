@@ -292,6 +292,14 @@ jobs:
             echo "::warning::AI_PLUGINS_TOKEN is not set; skipping the xerilium/ai-plugins marketplace update"
             exit 0
           fi
+          # A tag cut before listing publish existed ships a generator without --publish. It would
+          # need a build, or exit 0 having published nothing, so stop here with a clear error.
+          # @req FR:devops-release/listing.guard
+          # @req FR:devops-release/listing.guard.message
+          if ! grep -q -- '--publish' scripts/generate-plugin.ts; then
+            echo "::error::Tag v${{ needs.plan.outputs.tag }} predates listing publish: scripts/generate-plugin.ts has no --publish mode. Release a tag that includes it, or publish the listing by hand."
+            exit 1
+          fi
           # Publish only this plugin's slice: catalyst/ and its listing entry. Other plugins' slices
           # and the root README stay. A push that loses a race re-runs from a fresh clone.
           for attempt in 1 2 3; do
