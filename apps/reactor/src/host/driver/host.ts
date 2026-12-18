@@ -104,7 +104,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const cloudExec: CloudExec = mock ? async () => ({ code: 1, out: 'Cloud runs are not available in the mock.' }) : (cmd, args, o) => execTool(cmd, args, { env: o.env, ...(o.cwd ? { cwd: o.cwd } : {}), maxBuffer: 8 * 1024 * 1024, timeout: o.timeoutMs ?? 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
   // A failed cloud check holds the cloud runs and asks the owner. @req FR:reactor/sweep-driver/cloud.hold
   const cloudStore = createCloudStore(mock ? reactorPath('mock', 'cloud.json') : undefined);
-  const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: cloudStore, log: write, notReady: () => { const c = last?.checks.find((x) => x.id === 'cloud'); return c && !c.ok ? c.reason : undefined; } });
+  // The session starts in the pseudo terminal of the terminal panel; the mock starts none. @req FR:reactor/sweep-driver/cloud.start.pty
+  const spawnPty = loadPty();
+  const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: cloudStore, log: write, ...(mock || !spawnPty ? {} : { pty: spawnPty }), notReady: () => { const c = last?.checks.find((x) => x.id === 'cloud'); return c && !c.ok ? c.reason : undefined; } });
   // The PR context comment, written with the owner's GitHub sign-in. The mock writes none. @req FR:reactor/sweep-driver/context.comment
   const writer = async () => new GitHubWriter(await getToken(env), (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) });
   const contexts = mock ? undefined : createContextStore({ writer });
@@ -230,7 +232,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const fake = mock ? mockCloudSetup(cloudStore) : undefined;
   const setup = createCloudSetup({
     cloud: fake?.cloud ?? cloud, env: process.env,
-    ...(fake ? { pty: fake.wrap(loadPty()) } : { pty: loadPty() }),
+    ...(fake ? { pty: fake.wrap(spawnPty) } : { pty: spawnPty }),
     openApp: async (dir) => { const c = terminalApp(process.platform, dir); if (!c || mock) return false; return (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
   });
   let putSettings: ((patch: Record<string, string>) => void) | undefined;

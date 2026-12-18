@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -6,12 +6,13 @@ import { createDispatcher } from '../src/host/dispatch';
 import { aiActionsOf, createDriver, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
 import {
-  CHECK_MARKER, CLOUD_MIN_VERSION, CONTEXT_MARKER, NO_CATALYST, RUN_IN_COLLECTIONS, RUN_IN_PRS, RUN_IN_REPOS, statusOf, anyCloud, catalystFix, checkFirst, checkResult, classify, collectionOfRepo, isTrusted, plain, ptyCommand, runInFor, setRunIn, trustFix, cloudCheck, cloudMax, cloudPrompt, cloudSessions, cloudTimeoutMin, createCloudExecutor, findResult, parseStart, reportOf, runInOf, runLine, type CloudExec,
+  CHECK_MARKER, CLOUD_MIN_VERSION, CONTEXT_MARKER, NO_CATALYST, RUN_IN_COLLECTIONS, RUN_IN_PRS, RUN_IN_REPOS, statusOf, anyCloud, catalystFix, checkFirst, checkResult, classify, collectionOfRepo, isTrusted, NO_TERMINAL, plain, runInFor, startInPty, setRunIn, trustFix, cloudCheck, cloudMax, cloudPrompt, cloudSessions, cloudTimeoutMin, createCloudExecutor, findResult, parseStart, reportOf, runInOf, runLine, type CloudExec,
 } from '../src/host/driver/executor-cloud';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createPreflight, invalidLimits } from '../src/host/driver/preflight';
 import { createRegistry } from '../src/host/driver/registry';
 import { createCloudStore } from '../src/host/driver/executor-cloud-store';
+import type { SpawnPty } from '../src/host/driver/executor-cloud-setup';
 import { createCloudRoutes } from '../src/host/driver/executor-cloud-routes';
 import type { Run } from '../src/host/driver/types';
 
@@ -20,7 +21,7 @@ const START_OUT = 'Created cloud session: Review PR 7\nView: https://claude.ai/c
 const AUTH_OK = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' });
 const comment = (runId: string) => `${CONTEXT_MARKER}\n🤖 [AI] Reactor context\n## Decisions\n- none\n## Last report\nReviewed the PR. Two nits.\n## Follow-ups\n- fix nits\n${runLine(runId)}`;
 
-/** A scripted `gh`, `git`, and `claude` under `script`. Each call is kept; no real command starts. */
+/** A scripted `gh` and `git`, and a fake pseudo terminal for `claude`. Each call is kept; no real command starts. */
 function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; start?: { code: number; out: string }; polls?: string[]; list?: Record<string, string> } = {}) {
   const calls: { cmd: string; args: string[]; cwd?: string; env: NodeJS.ProcessEnv; timeoutMs?: number }[] = [];
   const polls = [...(o.polls ?? [])];
@@ -30,14 +31,21 @@ function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; start
     if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') return { code: 0, out: o.list?.[args.includes('@me') ? 'mine' : 'all'] ?? '[]' };
     if (cmd === 'gh' && args[0] === 'repo') { if (!o.clone) mkdirSync(join(args[3]!, '.git'), { recursive: true }); return { code: o.clone ?? 0, out: '' }; }
     if (cmd === 'git') return { code: 0, out: '' };
-    if (cmd === 'script') return o.start ?? { code: 0, out: START_OUT };
     if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: polls.shift() ?? '' };
     return { code: 1, out: 'unexpected' };
   };
-  return { exec, calls };
+  // The fake terminal prints the start output, then exits, as `claude --cloud` does.
+  const pty: SpawnPty = (cmd, args, opts) => {
+    calls.push({ cmd, args, cwd: opts.cwd, env: opts.env });
+    let data: (d: string) => void = () => undefined;
+    let exit: () => void = () => undefined;
+    setTimeout(() => { data((o.start ?? { out: START_OUT }).out); exit(); }, 0);
+    return { onData: (fn) => { data = fn; }, onExit: (fn) => { exit = fn; }, write: () => undefined, resize: () => undefined, kill: () => undefined };
+  };
+  return { exec, calls, pty };
 }
 
-function cloudRig(o: Parameters<typeof fakeExec>[0] & { values?: Record<string, string>; trusted?: boolean | (() => boolean); hasBase?: () => boolean; platform?: NodeJS.Platform; pass?: boolean; storeFile?: string; notReady?: () => string | undefined } = {}) {
+function cloudRig(o: Parameters<typeof fakeExec>[0] & { values?: Record<string, string>; trusted?: boolean | (() => boolean); hasBase?: () => boolean; noPty?: boolean; pass?: boolean; storeFile?: string; notReady?: () => string | undefined } = {}) {
   const fx = fakeExec(o);
   const root = mkdtempSync(join(tmpdir(), 'reactor-cloud-'));
   let t = 0;
@@ -47,7 +55,7 @@ function cloudRig(o: Parameters<typeof fakeExec>[0] & { values?: Record<string, 
   const logs: [string, Record<string, unknown>][] = [];
   const ex = createCloudExecutor({
     exec: fx.exec, values: () => values, env: { PATH: '/bin', GH_TOKEN: 'secret' }, store, log: (e, f) => logs.push([e, f]), ...(o.notReady ? { notReady: o.notReady } : {}),
-    base: (repo) => join(root, 'cloud', repo), trusted: typeof o.trusted === 'function' ? o.trusted : () => (o.trusted as boolean | undefined) ?? true, hasBase: o.hasBase ?? (() => true), platform: o.platform ?? 'darwin',
+    base: (repo) => join(root, 'cloud', repo), trusted: typeof o.trusted === 'function' ? o.trusted : () => (o.trusted as boolean | undefined) ?? true, hasBase: o.hasBase ?? (() => true), ...(o.noPty ? {} : { pty: fx.pty }),
     sleep: async (ms) => { t += ms; }, now: () => t, id: () => 'abc',
   });
   const spawned: { backend: string; url?: string }[] = [];
@@ -173,11 +181,10 @@ describe('cloud executor', () => {
       ['-C', r.base, 'fetch', '--depth', '1', 'origin', '+refs/heads/feat/x:refs/remotes/origin/feat/x'],
       ['-C', r.base, 'checkout', '--force', '-B', 'feat/x', 'origin/feat/x'],
     ]);
-    const start = r.calls.find((c) => c.cmd === 'script')!;
-    expect(start.args.slice(0, 4)).toEqual(['-q', '/dev/null', 'claude', '--cloud']);
-    expect(start.args[4]).toContain('reactor-run:run9');
+    const start = r.calls.find((c) => c.cmd === 'claude')!;
+    expect(start.args[0]).toBe('--cloud');
+    expect(start.args[1]).toContain('reactor-run:run9');
     expect(start.cwd).toBe(r.base);
-    expect(start.timeoutMs).toBe(120_000);
     expect(start.env.GH_TOKEN).toBeUndefined();
     expect(r.spawned).toEqual([{ backend: 'cloud', url: 'https://claude.ai/code/session_01ABC' }]);
     // Each read of the PR is read-only, after 30 s, then 60 s, then 120 s.
@@ -193,25 +200,56 @@ describe('cloud executor', () => {
     expect(parseStart(`\x1b[1mCreated cloud session: x\x1b[0m\r\nView: \x1b[4mhttps://claude.ai/code/session_9?from=cli\x1b[0m\r\n`).url).toBe('https://claude.ai/code/session_9');
     expect(plain('a\x1b[31mb\r\n')).toBe('ab\n');
   });
-  // @req FR:reactor/sweep-driver/cloud.start
-  // @req FR:reactor/sweep-driver/cloud.start.windows
-  it('runs claude under the pseudo terminal command of each OS, and none on Windows', () => {
-    expect(ptyCommand('darwin', 'claude', ['--cloud', "it's"])).toEqual({ cmd: 'script', args: ['-q', '/dev/null', 'claude', '--cloud', "it's"] });
-    expect(ptyCommand('linux', 'claude', ['--cloud', "it's"])).toEqual({ cmd: 'script', args: ['-qec', `'claude' '--cloud' 'it'\\''s'`, '/dev/null'] });
-    expect(ptyCommand('win32', 'claude', [])).toBeUndefined();
+  // @req FR:reactor/sweep-driver/cloud.start.pty
+  it('starts claude itself in the pseudo terminal, with no wrapper command such as script', async () => {
+    const r = cloudRig({ polls: [comment('run9')] });
+    await r.ex.run(work(), r.ctx());
+    expect(r.calls.filter((c) => c.cmd !== 'gh' && c.cmd !== 'git').map((c) => c.cmd)).toEqual(['claude']);
+    // No wrapper is left in the source, on any OS.
+    const src = readFileSync(join(__dirname, '../src/host/driver/executor-cloud.ts'), 'utf8');
+    expect(src).not.toMatch(/['"]script['"]|\/dev\/null/);
   });
-  // @req FR:reactor/sweep-driver/cloud.start.windows
-  it('refuses a cloud start on Windows', async () => {
-    const r = cloudRig({ platform: 'win32' });
-    expect(await r.ex.run(work(), r.ctx())).toMatchObject({ status: 'failed', error: expect.stringMatching(/Windows/), noRetry: true });
-    expect(r.calls.some((c) => c.cmd === 'script')).toBe(false);
+  // @req FR:reactor/sweep-driver/cloud.start.pty
+  // @req FR:reactor/sweep-driver/cloud.start.output
+  // @req FR:reactor/sweep-driver/cloud.fail
+  it('names a start whose input is a socket and not a terminal, logs the real output, and offers this Mac', async () => {
+    // What a wrapper prints when the host gives it a socket for input.
+    const raw = 'script: tcgetattr/ioctl: Operation not supported on socket\r\n';
+    const r = cloudRig({ start: { code: 1, out: raw } });
+    const out = await r.ex.run(work(), r.ctx());
+    expect(out).toEqual({ status: 'failed', error: NO_TERMINAL, noRetry: true, offerLocal: true });
+    expect(out.error).not.toContain('tcgetattr');
+    expect(r.logs.find(([e]) => e === 'cloud.start-output')).toEqual(['cloud.start-output', { repo: 'o/r', branch: 'feat/x', out: 'script: tcgetattr/ioctl: Operation not supported on socket' }]);
+    expect(classify('stdin: Inappropriate ioctl for device')).toBe(NO_TERMINAL);
+    expect(classify('Raw mode is not supported on the current process.stdin')).toBe(NO_TERMINAL);
+  });
+  // @req FR:reactor/sweep-driver/cloud.start.pty
+  it('refuses a start with no pseudo terminal, with the reason and no retry', async () => {
+    const r = cloudRig({ noPty: true });
+    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: NO_TERMINAL, noRetry: true, offerLocal: true });
+    expect(r.calls.some((c) => c.cmd === 'claude')).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/cloud.start
+  it('stops the local command once the link shows, and at the end of the wait', async () => {
+    const killed: string[] = [];
+    const fake = (lines: string[], name: string): SpawnPty => () => {
+      let data: (d: string) => void = () => undefined;
+      setTimeout(() => { for (const l of lines) data(l); }, 0);
+      return { onData: (fn) => { data = fn; }, onExit: () => undefined, write: () => undefined, resize: () => undefined, kill: () => { killed.push(name); } };
+    };
+    expect(await startInPty(fake(['Created\r\n', 'View: https://claude.ai/code/s1\r\n'], 'link'), 'p', { cwd: '/b', env: {}, timeoutMs: 60_000 })).toMatchObject({ timedOut: false });
+    expect(await startInPty(fake(['Quick safety check: do you trust this folder?'], 'trust'), 'p', { cwd: '/b', env: {}, timeoutMs: 60_000 })).toMatchObject({ timedOut: false });
+    expect(await startInPty(fake(['Starting'], 'slow'), 'p', { cwd: '/b', env: {}, timeoutMs: 20 })).toEqual({ out: 'Starting', timedOut: true });
+    expect(killed).toEqual(['link', 'trust', 'slow']);
+    // A terminal that cannot spawn answers its error as output.
+    expect(await startInPty(() => { throw new Error('posix_spawnp failed.'); }, 'p', { cwd: '/b', env: {}, timeoutMs: 60_000 })).toEqual({ out: 'posix_spawnp failed.', timedOut: false });
   });
   // @req FR:reactor/sweep-driver/cloud.base.trust
   // @req FR:reactor/sweep-driver/cloud.fail
   it('refuses to start from a base clone Claude Code does not trust, and names the one step', async () => {
     const r = cloudRig({ trusted: false });
     expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: 'Folder not trusted yet. Set up cloud for o/r in Settings.', noRetry: true, setup: { repo: 'o/r', missing: ['Trust the folder'] } });
-    expect(r.calls.some((c) => c.cmd === 'script')).toBe(false);
+    expect(r.calls.some((c) => c.cmd === 'claude')).toBe(false);
     // The trust dialog in the output says the same.
     expect(classify('Quick safety check: Is this a project you created or one you trust?', '/b')).toBe(trustFix('/b'));
   });
@@ -228,7 +266,7 @@ describe('cloud executor', () => {
   it('refuses a PR from a fork', async () => {
     const r = cloudRig({ pr: { code: 0, out: JSON.stringify({ headRefName: 'main', isCrossRepository: true }) } });
     expect(await r.ex.run(work(), r.ctx())).toMatchObject({ status: 'failed', error: expect.stringMatching(/fork/), noRetry: true });
-    expect(r.calls.some((c) => c.cmd === 'script')).toBe(false);
+    expect(r.calls.some((c) => c.cmd === 'claude')).toBe(false);
   });
   // @req FR:reactor/sweep-driver/cloud.fail
   // @req FR:reactor/sweep-driver/cloud.start.once
@@ -236,7 +274,7 @@ describe('cloud executor', () => {
     const r = cloudRig({ start: { code: 1, out: 'Error: Unable to create cloud session' } });
     expect(await r.ex.run(work(), r.ctx())).toMatchObject({ status: 'failed', error: expect.stringMatching(/cloud environment/), noRetry: true });
     const u = cloudRig({ start: { code: 1, out: 'odd' } });
-    expect(await u.ex.run(work(), u.ctx())).toMatchObject({ status: 'failed', error: 'The cloud session did not start: odd', noRetry: true });
+    expect(await u.ex.run(work(), u.ctx())).toMatchObject({ status: 'failed', error: 'The cloud session did not start. See the run log for the output of Claude Code.', noRetry: true, offerLocal: true });
     const c = cloudRig({ clone: 128 });
     expect(await c.ex.run(work(), c.ctx())).toMatchObject({ status: 'failed', error: expect.stringMatching(/gh auth login/) });
   });
@@ -255,7 +293,7 @@ describe('cloud executor', () => {
     store.put({ request: 'q1', line: 'run1', run: 'run1', key: 'o/r#7', url: 'https://claude.ai/code/s0', at: '2026-12-17T09:00:00Z' });
     const r = cloudRig({ storeFile: file, polls: [comment('run1')] });
     expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'done', report: 'Reviewed the PR. Two nits.' });
-    expect(r.calls.some((c) => c.cmd === 'script' || c.args[0] === 'pr')).toBe(false);
+    expect(r.calls.some((c) => c.cmd === 'claude' || c.args[0] === 'pr')).toBe(false);
     expect(r.spawned).toEqual([{ backend: 'cloud', url: 'https://claude.ai/code/s0' }]);
   });
   // @req FR:reactor/sweep-driver/cloud.track.timeout
@@ -274,7 +312,7 @@ describe('cloud executor', () => {
     expect(await late.ex.recheck('run9')).toEqual({ found: true, report: 'Reviewed the PR. Two nits.' });
     expect(late.ex.state().sessions).toEqual([]);
     // No session starts on a check.
-    expect(late.calls.some((c) => c.cmd === 'script')).toBe(false);
+    expect(late.calls.some((c) => c.cmd === 'claude')).toBe(false);
   });
   // @req FR:reactor/sweep-driver/cloud.track
   // @req FR:reactor/sweep-driver/cloud.track.blocked
@@ -484,12 +522,12 @@ describe('cloud check of a repo', () => {
     expect(await r.ex.validate('o/r')).toMatchObject({ state: 'checking' });
     await settle(r);
     expect(r.store.repo('o/r')).toMatchObject({ state: 'pass', url: 'https://claude.ai/code/session_01ABC' });
-    const start = r.calls.find((c) => c.cmd === 'script')!;
-    expect(start.args[4]).toContain('Do not edit files, commit, or push.');
-    expect(start.args[4]).toContain('PR #4 of o/r');
-    expect(start.args[4]).toContain(CHECK_MARKER);
+    const start = r.calls.find((c) => c.cmd === 'claude')!;
+    expect(start.args[1]).toContain('Do not edit files, commit, or push.');
+    expect(start.args[1]).toContain('PR #4 of o/r');
+    expect(start.args[1]).toContain(CHECK_MARKER);
     expect(r.calls.filter((c) => c.cmd === 'git')[1]!.args).toContain('feat/y');
-    expect(r.calls.filter((c) => c.cmd === 'script')).toHaveLength(1);
+    expect(r.calls.filter((c) => c.cmd === 'claude')).toHaveLength(1);
   });
   // @req FR:reactor/sweep-driver/cloud.validate
   it('keeps the reason of a failed check, and of a folder not trusted yet', async () => {
@@ -508,7 +546,7 @@ describe('cloud check of a repo', () => {
   it('refuses a check of a repo with no open PR', async () => {
     const r = cloudRig({ pass: false });
     expect(await r.ex.validate('o/r')).toMatchObject({ state: 'fail', reason: 'Open a PR in this repo, then check again.' });
-    expect(r.calls.some((c) => c.cmd === 'script')).toBe(false);
+    expect(r.calls.some((c) => c.cmd === 'claude')).toBe(false);
   });
 });
 

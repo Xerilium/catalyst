@@ -10,6 +10,7 @@ import { entryMatches, parseCollections } from '@xerilium/catalyst-queue/policy'
 import { reactorPath } from '../userdir';
 import { createCloudStore, type CloudStore, type RepoCheck } from './executor-cloud-store';
 import type { Outcome, PrContext, RunContext, RunIn, SetupNeed, SweepExecutor, Work } from './executor';
+import type { Pty, SpawnPty } from './executor-cloud-setup';
 import type { Check } from './preflight';
 import { buildPrompt, runEnv } from './safety';
 import type { Run, Session } from './types';
@@ -28,6 +29,8 @@ export const POLL_MS = 30_000;
 export const POLL_MAX_MS = 120_000;
 /** The most time `claude --cloud` gets to print the link. */
 export const START_MS = 120_000;
+/** The most characters of start output the run log keeps. */
+const START_LOG_CHARS = 2000;
 /** The wait for the result of a cloud check of a repo, in minutes. */
 export const CHECK_MIN = 20;
 /** The marker of the comment of a cloud check. @req FR:reactor/sweep-driver/cloud.validate */
@@ -111,17 +114,31 @@ function readProjects(file: string): Record<string, { hasTrustDialogAccepted?: u
   return projects;
 }
 
-const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+/** The words of the trust dialog of Claude Code. */
+const TRUST_ASK = /quick safety check|trust this folder|do you trust/i;
+
+/** The fix of a start that found no terminal. @req FR:reactor/sweep-driver/cloud.fail @req FR:reactor/sweep-driver/cloud.start.pty */
+export const NO_TERMINAL = 'Claude Code found no terminal to start the cloud session in. Restart Reactor, then try again; if it fails again, run on This Mac.';
 
 /**
- * The command that runs `cmd` under a pseudo terminal, because `claude --cloud` refuses to start with none. Undefined on Windows.
+ * Runs `claude --cloud {prompt}` in a pseudo terminal (ConPTY on Windows), and answers its output when it shows the link, exits, or the wait ends.
+ * No wrapper command such as `script` starts it, because a wrapper fails when its own input is not a terminal.
  * @req FR:reactor/sweep-driver/cloud.start
- * @req FR:reactor/sweep-driver/cloud.start.windows
+ * @req FR:reactor/sweep-driver/cloud.start.pty
  */
-export function ptyCommand(platform: NodeJS.Platform, cmd: string, args: string[]): { cmd: string; args: string[] } | undefined {
-  if (platform === 'win32') return undefined;
-  if (platform === 'linux') return { cmd: 'script', args: ['-qec', [cmd, ...args].map(quote).join(' '), '/dev/null'] };
-  return { cmd: 'script', args: ['-q', '/dev/null', cmd, ...args] };
+export function startInPty(pty: SpawnPty, prompt: string, o: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number }): Promise<{ out: string; timedOut: boolean }> {
+  return new Promise((ok) => {
+    let out = '';
+    let done = false;
+    let p: Pty;
+    const end = (timedOut: boolean) => { if (done) return; done = true; clearTimeout(t); try { p.kill(); } catch { /* it ended */ } ok({ out, timedOut }); };
+    const t = setTimeout(() => end(true), o.timeoutMs);
+    t.unref?.();
+    try { p = pty('claude', ['--cloud', prompt], { cwd: o.cwd, env: o.env, cols: 200, rows: 50 }); } catch (e) { done = true; clearTimeout(t); ok({ out: e instanceof Error ? e.message : String(e), timedOut: false }); return; }
+    // The session goes on in the cloud once the link shows, so Reactor stops the local command there; a trust dialog waits for keys that never come.
+    p.onData((d) => { out += d; if (parseStart(out).url || TRUST_ASK.test(plain(out))) end(false); });
+    p.onExit(() => end(false));
+  });
 }
 
 /** The text of terminal output with no color codes and no carriage returns. */
@@ -250,7 +267,8 @@ export function parseStart(raw: string): { id?: string; url?: string } {
 /** A start failure in words, with its fix. Undefined when the class is not known. @req FR:reactor/sweep-driver/cloud.fail */
 export function classify(raw: string, repo = ''): string | undefined {
   const out = plain(raw);
-  if (/quick safety check|trust this folder|do you trust/i.test(out)) return trustFix(repo);
+  if (TRUST_ASK.test(out)) return trustFix(repo);
+  if (/tcgetattr|ioctl|not a tty|inappropriate ioctl|operation not supported on socket|raw mode is not supported/i.test(out)) return NO_TERMINAL;
   if (/not (logged|signed) in|failed to authenticate|auth setup failed|claude auth login|\/login/i.test(out)) return 'Claude Code is not signed in with a Claude account. Run `claude auth login`, then try again.';
   if (/disabled by your organization|allow_remote_sessions|third-party provider|bedrock|vertex/i.test(out)) return 'Cloud sessions are off for this account. Ask an Owner to turn them on, or run on This Mac.';
   if (/not on GitHub|unpushed|was not checked out/i.test(out)) return 'The PR branch is not on GitHub. Push it, then try again.';
@@ -321,7 +339,8 @@ export interface CloudExecutorDeps {
   base?: (repo: string) => string;
   /** Whether Claude Code trusts a folder. */
   trusted?: (dir: string) => boolean;
-  platform?: NodeJS.Platform;
+  /** The pseudo terminal the session starts in; undefined when node-pty cannot load. @req FR:reactor/sweep-driver/cloud.start.pty */
+  pty?: SpawnPty;
   /** Waits `ms`, or less when the signal aborts. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   now?: () => number;
@@ -371,7 +390,8 @@ export const checkFirst = (repo: string): string => `Set up cloud for ${repo} in
  * @req FR:reactor/sweep-driver/cloud.start
  * @req FR:reactor/sweep-driver/cloud.start.fork
  * @req FR:reactor/sweep-driver/cloud.start.once
- * @req FR:reactor/sweep-driver/cloud.start.windows
+ * @req FR:reactor/sweep-driver/cloud.start.pty
+ * @req FR:reactor/sweep-driver/cloud.start.output
  * @req FR:reactor/sweep-driver/cloud.track
  * @req FR:reactor/sweep-driver/cloud.track.timeout
  * @req FR:reactor/sweep-driver/cloud.track.link
@@ -389,7 +409,7 @@ export const checkFirst = (repo: string): string => `Set up cloud for ${repo} in
  * @req FR:reactor/sweep-driver/arc.seam
  */
 export function createCloudExecutor({
-  exec, values, env = process.env, store = createCloudStore(), base = baseDir, trusted = (d) => isTrusted(d), platform = process.platform,
+  exec, values, env = process.env, store = createCloudStore(), base = baseDir, trusted = (d) => isTrusted(d), pty,
   sleep = realSleep, now = Date.now, id = () => Math.random().toString(36).slice(2, 10), log = () => undefined, notReady = () => undefined,
   hasBase = (dir) => existsSync(join(dir, '.git')),
 }: CloudExecutorDeps): CloudExecutor {
@@ -446,18 +466,21 @@ export function createCloudExecutor({
     return { dir };
   };
 
-  /** Starts the session from the base clone under a pseudo terminal, and answers its link. */
+  /** Starts the session from the base clone in a pseudo terminal, and answers its link. */
   const launch = async (repo: string, branch: string, prompt: string): Promise<{ url: string } | Outcome> => {
-    const tty = ptyCommand(platform, 'claude', ['--cloud', prompt]);
-    if (!tty) return failed('Cloud runs cannot start on Windows yet. Run on This Mac.', { noRetry: true });
+    if (!pty) return failed(NO_TERMINAL, { noRetry: true, offerLocal: true });
     return serial(repo, async () => {
       const p = await prepare(repo, branch);
       if (!('dir' in p)) return p;
-      const r = await exec(tty.cmd, tty.args, { cwd: p.dir, env: runEnv(env), timeoutMs: START_MS }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
+      const r = await startInPty(pty, prompt, { cwd: p.dir, env: runEnv(env), timeoutMs: START_MS });
+      const text = plain(r.out).trim();
+      // The run log keeps the real output, clipped. @req FR:reactor/sweep-driver/cloud.start.output
+      log('cloud.start-output', { repo, branch, ...(r.timedOut ? { timedOut: true } : {}), out: text.slice(-START_LOG_CHARS) });
       const s = parseStart(r.out);
       if (s.url) return { url: s.url };
-      // A session may exist after a start with no link, so no start is tried again. @req FR:reactor/sweep-driver/cloud.start.once
-      return failed(classify(r.out, repo) ?? `The cloud session did not start: ${plain(r.out).trim().split('\n').pop() || 'no output'}`, { noRetry: true });
+      // A session may exist after a start with no link, so no start is tried again; the notice offers this Mac. @req FR:reactor/sweep-driver/cloud.start.once @req FR:reactor/sweep-driver/cloud.start.output
+      const why = classify(r.out, repo) ?? (r.timedOut ? `The cloud session showed no link in ${START_MS / 60_000} min.` : 'The cloud session did not start. See the run log for the output of Claude Code.');
+      return failed(why, { noRetry: true, offerLocal: true });
     });
   };
 
