@@ -50,13 +50,13 @@ Project Maintainer needs one ordered list of every PR in scope, grouped by what 
 Project Maintainer needs each PR sorted by the step it waits on so that group order is attention order.
 
 - **FR:groups.first** (P1): Queue MUST place each PR in the first group it fits, tried in this order:
-  - Pending AI action, when the owner set an action or comment (`FR:groups.pending`)
+  - Queued for AI, when the owner set an action or comment (`FR:groups.pending`)
   - Paused
   - Needs decision
   - Needs live test, by label or by the owner's own live validation checklist (`FR:groups.live.checklist`)
   - The remaining groups, by who wrote the PR
 - **FR:groups.tree** (P1): Queue MUST place every PR in one leaf group, and MUST define each leaf under one parent or alone, in this order:
-  - Pending AI action
+  - Queued for AI
   - Needs review: AI recommends approval, AI recommends changes, Pending AI review
   - Needs decision
   - Needs live test
@@ -68,7 +68,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
     - Leaf ids: `pending`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `autopilot-draft`, `sweep-active`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `waiting-draft`, `fit`
   - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
-- **FR:groups.pending** (P1): Pending AI action: Queue MUST place a PR here only while the owner has a queued request or a comment on it, so the group holds only work the owner queued
+- **FR:groups.pending** (P1): Queued for AI: Queue MUST place a PR here only while the owner has a queued request or a comment on it, so the group holds only work the owner queued
   > - @req FR:reactor/actions/set.one
   > - @req FR:reactor/actions/comment.pending
   - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
@@ -250,7 +250,7 @@ Project Maintainer needs each PR's AI review to reach the board so that the boar
   - The tag of the ask
   - **FR:overlay.fields.words** (P2): Queue MUST cap each field at the word limit of the group that shows it
 - **FR:overlay.group** (P2): Queue MUST honor a group the report forces
-  - **FR:overlay.group.any** (P2): Queue MUST honor every group, Pending AI action, the sweep, Autopilot, and Waiting on others included
+  - **FR:overlay.group.any** (P2): Queue MUST honor every group, Queued for AI, the sweep, Autopilot, and Waiting on others included
 - **FR:overlay.ask** (P2): Queue MUST move an ask that exceeds the tag into the proposal when the row has no proposal
   - **FR:overlay.ask.self** (P3): Queue MUST drop an ask that holds only a link or a pointer to a thread
 - **FR:overlay.eta** (P3): Queue MUST format every ETA as `Mmm d hh:mm`

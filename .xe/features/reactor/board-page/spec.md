@@ -36,7 +36,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
 - **FR:open.groups** (P1): Page MUST show one section per non-empty group, in group order, with its title and count only
   > - @req FR:reactor/queue/groups.first
   - **FR:open.groups.titles** (P2): Page MUST title the groups, in order, with the sub-groups under their parent:
-    - ⏳ Pending AI action
+    - ⏳ Queued for AI
     - 👀 Needs review: AI recommends approval, AI recommends changes, Pending AI review
     - 🧭 Needs decision
     - 🔬 Needs live test
@@ -165,6 +165,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
   - Context, problem, and proposal
   - The blocker, or the reason
   - Numbered live test steps
+  - Stale status: why the label of the PR is out of date
   - Author: the author of a PR the owner did not write
   - State: the draft state
   - Status: the report items, and the age of the WIP label in the Autopilot groups
@@ -181,6 +182,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
   - **FR:details.state** (P2): Page MUST show the state of a draft PR as its own field `State`, worded `Draft`
   - **FR:details.where** (P2): Page MUST label `Status` only the lines that say where the PR stands: the report items, and the age of the WIP label in the two Autopilot sweep groups
   - **FR:details.blockers** (P1): Details MUST show a `Blockers` field that lists each blocker of `FR:reactor/queue/rows.blockers`, with each failing check as a nested link that shows its name and state
+    - **FR:details.stale** (P1): Details MUST show one plain line for a row the host marks stale, with the reason, such as `Label says Needs: Review, but 3 threads are unresolved. Status is out of date.`
     - **FR:details.blockers.stale** (P1): Details MUST say `Needs attention label may be outdated: no failing checks or open threads.` for a PR that `FR:reactor/queue/rows.blockers.label` marks
   - **FR:details.size** (P2): Details MUST show the size as labeled numbers, never one bare `Size` field: `Lines` as `+{added} −{deleted}`, `Files changed` as a count, and `.xe lines` in the Autopilot groups with a tooltip that says what it counts
   - **FR:details.attrs** (P2): Page MUST show each attribute the queue carries as its own field, in sentence case, in the grid of `FR:details.grid`, and MUST NOT show a field with no value
@@ -325,13 +327,15 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.mark.text** (P2): Notice MUST say what the host did, such as `Added Release: Blocker ⛔ to {repo} #{n}.`, with an Undo button when the action can be undone
   - **FR:act.mark.undo** (P2): Page MUST undo the action on Undo: it removes an added label, adds a removed one, and clears a snooze or a queued request
   - **FR:act.mark.live** (P2): Notice MUST show in a status region that screen readers announce, and an error notice in an alert region
-  - **FR:act.mark.group** (P2): Page MUST move a row to Pending AI action as soon as the owner queues a request or a comment, and to Snoozed as soon as the owner snoozes it
+  - **FR:act.mark.group** (P2): Page MUST move a row to Queued for AI as soon as the owner queues a request or a comment, and to Snoozed as soon as the owner snoozes it
 - **FR:act.nomerge** (P1): Page MUST NOT merge or close a PR itself in any host
 - **FR:act.now** (P1): Page MUST send an action to the host as soon as the owner picks it, and MUST NOT offer a Run button
   - **FR:act.now.busy** (P2): Page MUST show the row as working until the host answers, and MUST NOT send a second action for it meanwhile
   - **FR:act.now.error** (P1): Page MUST show the host's message in an alert line when an action fails, and MUST put the row back as it was
   - **FR:act.now.flag** (P2): Select MUST offer `Remove {name}` in place of the label action when the row has the flag
   - **FR:act.now.approve** (P1): Page MUST ask the owner to confirm before it sends Approve
+- **FR:act.status** (P1): Select MUST offer `Update status`, with its icon, for a stale row only while the host says the action is available, which is only in a Catalyst repo
+  - **FR:act.status.confirm** (P1): Page MUST ask the owner to confirm before it sends `update-status`: `Runs npx catalyst pr on this PR. It updates the labels and merges only if the PR is ready.`
     > - @req FR:reactor/actions/approve.review
 
 ### FR:read: Read a PR beside the board
@@ -596,9 +600,9 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.catalyst.align** (P3): The summary row and the repo rows MUST use the same padding and left edge as the rows of the other cards, and a repo name MUST show with spaces around each `/`
   - **FR:settings.catalyst.quiet** (P3): The card MUST say in one quiet line when every repo is up to date, and MUST NOT show an alert for an unknown version
   - **FR:settings.catalyst.reactor** (P2): Page MUST say in the card when a newer Reactor release exists, with its version, and that the app offers the download
-- **FR:settings.manager** (P2): Page MUST show the sweep manager in a `Details` disclosure of the Sweep card, folded by default: its session name and status, with a status chip when the manager runs and a Start button in its place when it does not
-  - **FR:settings.manager.folder** (P2): Page MUST show the working folder in the `Details` disclosure as a link that opens it in the file manager, with a pencil button beside it to change it (a folder picker, or a path field only in a browser) and put it back to the default
-  - **FR:settings.manager.start** (P2): Page MUST show Start only when no manager runs, MUST ask the owner to confirm the first start, and MUST NOT start the manager at any other time
+- ~~**FR:settings.manager**~~: [deprecated: FR:reactor/sweep-driver/settings.card.details] Page MUST show the sweep manager in a `Details` disclosure of the Sweep card
+  - ~~**FR:settings.manager.folder**~~: [deprecated: FR:reactor/sweep-driver/settings.card.details] Page MUST show the working folder in the `Details` disclosure with a pencil button to change it
+  - ~~**FR:settings.manager.start**~~: [deprecated: FR:reactor/sweep-driver/settings.card.merge] Page MUST show Start only when no manager runs
   - ~~**FR:settings.manager.workers**~~: [deprecated: FR:reactor/sweep-driver/settings.card.slider] Page MUST say how many sessions run at once with a slider; the Max sessions limit of the `Sweep and auto-run` card replaces it
 - **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
   - **FR:settings.appearance.contrast** (P2): Page MUST fill the selected segment with a brand shade darker than the page in dark mode, with text at WCAG AA contrast (4.5:1) in light and dark
