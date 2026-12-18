@@ -925,6 +925,7 @@ describe('AI actions offered only when they run', () => {
 
 describe('PR context and status in the driver', () => {
   /**
+   * @req FR:reactor/sweep-driver/context.seam
    * @req FR:reactor/sweep-driver/context.prompt
    * @req FR:reactor/sweep-driver/context.resume
    * @req FR:reactor/sweep-driver/context.write

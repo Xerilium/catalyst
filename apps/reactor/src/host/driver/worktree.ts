@@ -45,7 +45,10 @@ export function sourceOf(gitFile: string, path: Pick<typeof nodePath, 'sep'> = n
   return i > 0 ? m[1]!.replace(/\\/g, '/').slice(0, i).split('/').join(path.sep) : undefined;
 }
 
-/** A path with the home folder as `~`, so no user name shows. @req FR:reactor/sweep-driver/run.worktree.os */
+/**
+ * A path with the home folder as `~`, so no user name shows.
+ * @req FR:reactor/sweep-driver/run.worktree.os
+ */
 export const tilde = (p: string, home = homedir(), path: Pick<typeof nodePath, 'sep'> = nodePath): string => (p === home || p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p);
 
 /** How long one read of the workspace numbers serves. @req FR:reactor/sweep-driver/view.workspace */

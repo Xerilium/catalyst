@@ -542,6 +542,7 @@ export function createDriver(d: DriverDeps): Driver {
     }
     // A held item is passed over, so a full cloud limit does not hold a run on this Mac, nor the other way. @req FR:reactor/sweep-driver/cloud.capacity
     const held = new Set<string>();
+    // A worklist item passes the governor as any other run. @req FR:reactor/sweep-driver/auto.governor
     for (;;) {
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
       const w = pending().find((x) => !held.has(x.id) && !busy(x.key));
