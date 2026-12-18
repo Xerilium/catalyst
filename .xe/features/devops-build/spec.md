@@ -35,7 +35,7 @@ Maintainer needs one command to produce the publishable package so that local ru
 - **FR:build.pack** (P1): Build MUST pack `dist/` into `dist/catalyst-latest.tgz`
 - **FR:build.local-install** (P2): Build MUST, unless told to skip, install the fresh package locally, run `catalyst init`, self-host the plugin, and inject feedback
   > - @req FR:ai-plugin/local.self-host
-  - **FR:build.local-install.unattended** (P1): Build MUST pass `catalyst init` a parameter for every prompt and close its stdin
+  - **FR:build.local-install.unattended** (P1): Build MUST run `catalyst init` unattended
 - **FR:build.skip-install** (P1): Build MUST leave `node_modules` and project settings untouched when run with `--skip-install`
 - **FR:build.no-committed-output** (P1): Build MUST keep generated output out of version control
 
