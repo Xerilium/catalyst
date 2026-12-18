@@ -1,4 +1,4 @@
-import { readFile, readdir, unlink, stat, mkdir } from 'fs/promises';
+import { readFile, readdir, unlink, stat, mkdir, writeFile, rm } from 'fs/promises';
 import { join } from 'path';
 import type { PlaybookState } from '../types/state';
 import { StateError } from '../types/state';
@@ -11,6 +11,7 @@ import { atomicWrite } from './atomic-write';
  * @req FR:playbook-definition/persistence.archive
  * @req FR:playbook-definition/persistence.atomic-writes
  * @req FR:playbook-definition/persistence.class.methods
+ * @req FR:playbook-definition/persistence.run-id
  * @req FR:playbook-definition/persistence.class.format
  * @req FR:playbook-definition/persistence.class.performance
  * @req FR:playbook-definition/persistence.class.error-handling
@@ -40,6 +41,66 @@ export class StatePersistence {
   constructor(runsDir = '.xe/runs') {
     this.runsDir = runsDir;
     this.historyDir = join(runsDir, 'history');
+  }
+
+  /**
+   * Reserve a run ID no other live run is using
+   *
+   * Run IDs only have millisecond resolution, so parallel processes that share
+   * a runs directory can start in the same millisecond. Each caller claims its
+   * ID by exclusively creating `run-{id}.reserved`; the loser moves to the
+   * next millisecond. Hold the reservation for the life of the run, then call
+   * {@link releaseRunId}.
+   *
+   * @req FR:playbook-definition/persistence.run-id
+   *
+   * @param now - Time to derive the first candidate ID from (default: current time)
+   * @returns Unique run identifier (format: YYYYMMDD-HHMMSS-nnn)
+   * @throws StateError if no ID can be reserved
+   */
+  async reserveRunId(now: Date = new Date()): Promise<string> {
+    const maxAttempts = 1000;
+    let timestamp = now.getTime();
+
+    try {
+      await mkdir(this.runsDir, { recursive: true });
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const runId = formatRunId(new Date(timestamp));
+        try {
+          await writeFile(this.reservationPath(runId), '', { flag: 'wx' });
+          return runId;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+            throw error;
+          }
+          timestamp += 1;
+        }
+      }
+      throw new Error(`No free run ID after ${maxAttempts} attempts`);
+    } catch (error) {
+      throw new StateError(
+        'Failed to reserve a run ID',
+        'StateSaveFailed',
+        'Check disk space and file permissions for the .xe/runs directory',
+        error as Error
+      );
+    }
+  }
+
+  /**
+   * Release a run ID reserved with {@link reserveRunId}
+   *
+   * Best effort: a leftover reservation only makes a later run skip that millisecond.
+   *
+   * @param runId - Run identifier to release
+   */
+  async releaseRunId(runId: string): Promise<void> {
+    await rm(this.reservationPath(runId), { force: true }).catch(() => undefined);
+  }
+
+  private reservationPath(runId: string): string {
+    return join(this.runsDir, `run-${runId}.reserved`);
   }
 
   /**
@@ -278,4 +339,16 @@ export class StatePersistence {
     deletedCount = await scanDirectory(this.historyDir);
     return deletedCount;
   }
+}
+
+/**
+ * Format a date as a run ID (YYYYMMDD-HHMMSS-nnn, local time)
+ */
+function formatRunId(date: Date): string {
+  const pad = (value: number, length = 2): string => String(value).padStart(length, '0');
+  return (
+    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-` +
+    `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}-` +
+    pad(date.getMilliseconds(), 3)
+  );
 }

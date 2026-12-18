@@ -729,9 +729,35 @@ export class Engine implements StepExecutor {
     options: ExecutionOptions,
     callStack: string[]
   ): Promise<ExecutionResult> {
+    // @req FR:playbook-definition/persistence.run-id
+    // Reserve the run ID so concurrent processes sharing .xe/runs never get the same one
+    const runId = await this.statePersistence.reserveRunId();
+    try {
+      return await this.executeRun(playbook, inputs, options, callStack, runId);
+    } finally {
+      await this.statePersistence.releaseRunId(runId);
+    }
+  }
+
+  /**
+   * Execute a playbook under an already reserved run ID
+   *
+   * @param playbook - Playbook definition to execute
+   * @param inputs - Input parameter values
+   * @param options - Execution configuration
+   * @param callStack - Call stack for circular reference detection
+   * @param runId - Reserved run identifier
+   * @returns Execution result
+   */
+  private async executeRun(
+    playbook: Playbook,
+    inputs: Record<string, unknown>,
+    options: ExecutionOptions,
+    callStack: string[],
+    runId: string
+  ): Promise<ExecutionResult> {
     const startTime = new Date().toISOString();
     const startTimestamp = Date.now();
-    const runId = this.generateRunId();
 
     // Check recursion depth
     const maxDepth = options.maxRecursionDepth ?? 10;
@@ -1482,27 +1508,5 @@ export class Engine implements StepExecutor {
       result[outputName] = variables[outputName];
     }
     return result;
-  }
-
-  /**
-   * Generate unique run identifier
-   *
-   * Format: YYYYMMDD-HHMMSS-nnn
-   * Example: 20251201-143022-001
-   *
-   * @returns Run identifier
-   */
-  private generateRunId(): string {
-    const now = new Date();
-
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    const hours = String(now.getHours()).padStart(2, '0');
-    const minutes = String(now.getMinutes()).padStart(2, '0');
-    const seconds = String(now.getSeconds()).padStart(2, '0');
-    const milliseconds = String(now.getMilliseconds()).padStart(3, '0');
-
-    return `${year}${month}${day}-${hours}${minutes}${seconds}-${milliseconds}`;
   }
 }
