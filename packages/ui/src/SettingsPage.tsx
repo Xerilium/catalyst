@@ -13,7 +13,8 @@ import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
 import { SweepCard } from './SweepCard';
-import { CloudCheckItem, CloudMark, RunInItem, RunInRow, runInFor } from './RunInRow';
+import { CloudSetupDialog } from './CloudSetup';
+import { CloudCheckItem, CloudMark, RunInItem, RunInRow, reloadCloud, runInFor } from './RunInRow';
 import { ReactorMark, Ribbons } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, commandRepos, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseEmoji, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { detectPlatform } from './platform';
@@ -183,7 +184,8 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
             )}
             {/* Catalyst repo health and Non-Catalyst repos are folds of the Sweep card, not sections. @req FR:reactor/board-page/settings.order */}
             <Label>{S.sSweep}</Label>
-            {/* Where runs go, when the host runs them. @req FR:reactor/sweep-driver/cloud.settings */}
+            {/* Where runs go, when the host runs them. @req FR:reactor/sweep-driver/cloud.settings @req FR:reactor/sweep-driver/cloud.setup */}
+            {host.setupCloud && <CloudSetupDialog host={host} onDone={reloadCloud} />}
             <SweepCard host={host} driver={driver} values={view.values} save={save} runIn={host.preflight ? <RunInRow host={host} values={view.values} save={save} onChange={() => driver?.refresh()} /> : undefined}>
               {host.catalyst && <CatalystHealth host={host} cat={cat} loading={!catDone} names={names} icons={icons} plain={plainRepos(cat, cmdRepos)} ap={ap} apRepos={[...read.map((r) => r.repo), ...cmdRepos]}
                 groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} />}
@@ -388,7 +390,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
               {explicit && <MenuItem icon={<ArrowUp16Regular />} disabled={at <= 0} onClick={() => void save(moveCollection(v, block.name, -1), t('sToastMove', { name: block.name }))}>{S.sMoveUpItem}</MenuItem>}
               {explicit && <MenuItem icon={<ArrowDown16Regular />} disabled={at < 0 || at >= named.length - 1} onClick={() => void save(moveCollection(v, block.name, 1), t('sToastMove', { name: block.name }))}>{S.sMoveDownItem}</MenuItem>}
               <MenuItem icon={<TextBulletListLtr16Regular />} onClick={edit}>{S.sIncludesEdit}</MenuItem>
-              {host.preflight && <RunInItem values={v} save={save} scope="collection" name={block.name} />}
+              {host.preflight && <RunInItem values={v} save={save} scope="collection" name={block.name} repos={block.repos.map((l) => l.repo)} />}
               <MenuDivider />
               {explicit
                 ? <MenuItem icon={<Delete16Regular />} onClick={() => void save(removeCollection(v, block.name), t('sToastRemoveCollection', { name: block.name }))}>{S.sDeleteCollection}</MenuItem>

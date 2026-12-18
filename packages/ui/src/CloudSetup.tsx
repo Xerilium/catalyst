@@ -1,0 +1,128 @@
+/**
+ * The Set up cloud dialog: for each repo, copy the repo, let the owner trust the folder in a terminal panel, and check cloud.
+ * Reactor shows the trust question of Claude Code and never answers it.
+ */
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowSync16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle16Regular, InfoLabel } from './genesis';
+import type { CloudSetupState, QueueHost } from './host';
+import { S, t } from './strings';
+
+/** The repos waiting for setup. Any row can open the dialog; one mount shows it. */
+const queue = (() => {
+  let repos: string[] = [];
+  const subs = new Set<() => void>();
+  const emit = () => { for (const fn of subs) fn(); };
+  return {
+    open(list: string[]) { const add = list.filter((r) => !repos.some((x) => x.toLowerCase() === r.toLowerCase())); if (add.length) { repos = [...repos, ...add]; emit(); } },
+    close() { repos = []; emit(); },
+    get: () => repos,
+    subscribe: (fn: () => void) => { subs.add(fn); return () => { subs.delete(fn); }; },
+  };
+})();
+
+/** Opens the Set up cloud dialog for these repos. @req FR:reactor/sweep-driver/cloud.setup */
+export const openCloudSetup = (repos: string[]): void => queue.open(repos);
+
+type Xterm = { open(el: HTMLElement): void; write(d: string): void; onData(fn: (d: string) => void): void; dispose(): void; cols: number; rows: number; focus(): void };
+
+/**
+ * The terminal panel: xterm.js, fed by the output of the host terminal, and sending the keys of the owner.
+ * @req FR:reactor/sweep-driver/cloud.setup.terminal
+ */
+function TerminalPanel({ host, repo }: { host: QueueHost; repo: string }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let term: Xterm | undefined;
+    let off: (() => void) | undefined;
+    let gone = false;
+    const early: string[] = [];
+    off = host.onCloudSetup?.(repo, (e) => { if (e.type === 'out') { if (term) term.write(e.data); else early.push(e.data); } });
+    void (async () => {
+      const [{ Terminal }] = await Promise.all([import('@xterm/xterm'), import('@xterm/xterm/css/xterm.css')]);
+      if (gone || !el.current) return;
+      term = new Terminal({ cols: 100, rows: 24, convertEol: false, cursorBlink: true, fontSize: 13 }) as unknown as Xterm;
+      term.open(el.current);
+      for (const d of early.splice(0)) term.write(d);
+      term.onData((d) => void host.cloudSetupInput?.(repo, d));
+      void host.cloudSetupResize?.(repo, term.cols, term.rows);
+      term.focus();
+    })();
+    return () => { gone = true; off?.(); term?.dispose(); };
+  }, [host, repo]);
+  return <div ref={el} className="rx-term" role="group" aria-label={S.sSetupTerminal} />;
+}
+
+const STEPS = ['copy', 'trust', 'check'] as const;
+const stepText = { copy: 'sSetupCopy', trust: 'sSetupTrust', check: 'sSetupCheck' } as const;
+
+type Step = (typeof STEPS)[number];
+/** The state of one step: done, now, failed, or still to come. `reached` is the last step that started. */
+function mark(s: CloudSetupState | undefined, reached: Step, step: Step): 'done' | 'now' | 'fail' | 'todo' {
+  if (s?.step === 'done') return 'done';
+  const at = !s || s.step === 'fail' ? reached : s.step;
+  const i = STEPS.indexOf(step);
+  const j = STEPS.indexOf(at);
+  return i < j ? 'done' : i > j ? 'todo' : s?.step === 'fail' ? 'fail' : 'now';
+}
+
+/**
+ * One dialog that sets up each repo in turn, in three plain steps with progress and Try again.
+ * @req FR:reactor/sweep-driver/cloud.setup
+ * @req FR:reactor/sweep-driver/cloud.setup.fallback
+ */
+export function CloudSetupDialog({ host, onDone }: { host: QueueHost; /** Called when a repo is ready, so the rows read the new state. */ onDone?: (repo: string) => void }) {
+  const repos = useSyncExternalStore(queue.subscribe, queue.get);
+  const [at, setAt] = useState(0);
+  const [state, setState] = useState<CloudSetupState>();
+  const [reached, setReached] = useState<Step>('copy');
+  const repo = repos[at];
+  useEffect(() => {
+    if (!repo) return undefined;
+    setState(undefined);
+    setReached('copy');
+    const off = host.onCloudSetup?.(repo, (e) => { if (e.type === 'state' && e.state.repo.toLowerCase() === repo.toLowerCase()) setState(e.state); });
+    void host.setupCloud?.(repo).then(setState, (e: unknown) => setState({ repo, step: 'fail', reason: e instanceof Error ? e.message : String(e) }));
+    return () => off?.();
+  }, [host, repo]);
+  useEffect(() => { const st = state?.step; if (st === 'copy' || st === 'trust' || st === 'check') setReached(st); }, [state?.step]);
+  useEffect(() => { if (repo && state?.step === 'done') onDone?.(repo); }, [repo, state?.step, onDone]);
+  if (!repo) return null;
+  const close = () => { if (state && state.step !== 'done' && state.step !== 'fail') void host.stopCloudSetup?.(repo); setAt(0); setState(undefined); queue.close(); };
+  const retry = () => { setState(undefined); void host.setupCloud?.(repo).then(setState, () => undefined); };
+  const next = () => { setState(undefined); setAt((n) => n + 1); };
+  const last = at >= repos.length - 1;
+  const trustText = state?.terminal === 'app' ? S.sSetupTrustApp : state?.terminal === 'none' ? t('sSetupTrustNone', { dir: state.dir ?? '' }) : S.sSetupTrustPanel;
+  return (
+    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) close(); }}>
+      <DialogSurface aria-label={S.sSetupTitle} className="rx-setup">
+        <DialogBody>
+          <DialogTitle>{S.sSetupTitle}</DialogTitle>
+          <DialogContent>
+            <p className="rx-setup-repo">{repos.length > 1 ? t('sSetupRepoOf', { n: at + 1, total: repos.length, repo }) : repo}</p>
+            <ol className="rx-steps">
+              {STEPS.map((step) => {
+                const m = mark(state, reached, step);
+                return (
+                  <li key={step} data-state={m}>
+                    <span className="rx-vic" aria-hidden>{m === 'done' ? <CheckmarkCircle16Regular /> : m === 'fail' ? <DismissCircle16Regular /> : m === 'now' ? <Circle16Regular className="rx-spin" /> : <Circle16Regular />}</span>
+                    {step === 'check' ? <InfoLabel info={S.sSetupCheckInfo}>{S.sSetupCheck}</InfoLabel> : <span>{S[stepText[step]]}</span>}
+                  </li>
+                );
+              })}
+            </ol>
+            {state?.step === 'trust' && <p className="rx-setup-how" role="status">{trustText}</p>}
+            {state?.step === 'trust' && state.terminal === 'panel' && <TerminalPanel host={host} repo={repo} />}
+            {state?.step === 'check' && <p className="rx-setup-how" role="status">{S.sSetupChecking}</p>}
+            {state?.step === 'done' && <p className="rx-setup-how" role="status">{t('sSetupDone', { repo })}</p>}
+            {state?.step === 'fail' && <p className="rx-setup-how rx-setup-fail" role="alert">{state.reason}</p>}
+          </DialogContent>
+          <DialogActions>
+            {state?.step === 'fail' && <Button appearance="primary" icon={<ArrowSync16Regular />} onClick={retry}>{S.sSetupRetry}</Button>}
+            {state?.step === 'done' && !last && <Button appearance="primary" onClick={next}>{S.sSetupNext}</Button>}
+            <Button appearance={state?.step === 'done' && last ? 'primary' : 'secondary'} onClick={close}>{state?.step === 'done' || state?.step === 'fail' ? S.sSetupClose : S.sSetupCancel}</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}

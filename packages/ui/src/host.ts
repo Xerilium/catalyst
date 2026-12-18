@@ -162,9 +162,22 @@ export interface QueueHost {
   validateCloud?(repo: string): Promise<RepoCloudCheck>;
   /** Reads the PR once for a cloud run that waits for a result. @req FR:reactor/sweep-driver/cloud.track.repoll */
   recheckCloudRun?(id: string): Promise<{ found: boolean; message?: string }>;
+  /** Starts the cloud setup of a repo: copy, trust, check. @req FR:reactor/sweep-driver/cloud.setup.@http */
+  setupCloud?(repo: string): Promise<CloudSetupState>;
+  /** Calls `fn` with the terminal output and each step of the setup of a repo. Returns the unsubscribe. */
+  onCloudSetup?(repo: string, fn: (e: CloudSetupEvent) => void): () => void;
+  /** Sends keys to the terminal of the setup. */
+  cloudSetupInput?(repo: string, data: string): Promise<void>;
+  /** Sets the size of the terminal of the setup. */
+  cloudSetupResize?(repo: string, cols: number, rows: number): Promise<void>;
+  /** Stops the setup of a repo. */
+  stopCloudSetup?(repo: string): Promise<void>;
 }
 
 /** The last cloud check of a repo. Mirrors the host. @req FR:reactor/sweep-driver/cloud.validate.keep */
 export interface RepoCloudCheck { state: 'checking' | 'pass' | 'fail'; at: string; reason?: string; url?: string }
 /** The cloud state of the host: the check of each repo, by lowercase name, and the ids of the runs that wait for a result. */
 export interface CloudView { repos: Record<string, RepoCloudCheck>; waiting: string[] }
+/** The state of the cloud setup of a repo. Mirrors the host. @req FR:reactor/sweep-driver/cloud.setup */
+export interface CloudSetupState { repo: string; step: 'copy' | 'trust' | 'check' | 'done' | 'fail'; terminal?: 'panel' | 'app' | 'none'; dir?: string; reason?: string; check?: RepoCloudCheck }
+export type CloudSetupEvent = { type: 'out'; data: string } | { type: 'state'; state: CloudSetupState };

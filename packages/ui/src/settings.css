@@ -333,3 +333,15 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-cloudmark[data-state='pass'] { color: var(--colorPaletteGreenForeground1); }
 .rx-cloudmark[data-state='fail'] { color: var(--colorPaletteRedForeground1); }
 .rx-cloudtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The Set up cloud dialog: the steps, the words of the step, and the terminal panel. @req FR:reactor/sweep-driver/cloud.setup */
+.rx-setup { max-width: 760px; }
+.rx-setup-repo { margin: 0 0 8px; font-weight: 600; }
+.rx-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.rx-steps li { display: flex; align-items: center; gap: 8px; color: var(--colorNeutralForeground3); }
+.rx-steps li[data-state='now'], .rx-steps li[data-state='done'] { color: var(--colorNeutralForeground1); }
+.rx-steps li[data-state='done'] .rx-vic { color: var(--colorPaletteGreenForeground1); }
+.rx-steps li[data-state='fail'] { color: var(--colorPaletteRedForeground1); }
+.rx-setup-how { margin: 0 0 8px; }
+.rx-setup-fail { color: var(--colorPaletteRedForeground1); }
+.rx-term { height: 360px; padding: 6px; border-radius: 6px; background: #1e1e1e; overflow: hidden; }

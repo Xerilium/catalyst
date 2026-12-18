@@ -3,6 +3,7 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ArrowStepOver16Regular, ArrowSync16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Cloud16Regular, CloudCheckmark16Regular, CloudDismiss16Regular, CloudSync16Regular, Desktop16Regular, DismissCircle16Regular, InfoLabel, Menu, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip } from './genesis';
+import { openCloudSetup } from './CloudSetup';
 import type { CloudView, QueueHost, RepoCloudCheck } from './host';
 import type { Values } from './policy';
 import { S, t } from './strings';
@@ -119,16 +120,19 @@ function useRepoCheck(host: QueueHost, repo: string): RepoCloudCheck | undefined
 
 /**
  * The Run in item of the menu of a collection or a repo: Inherit, This Mac, or Cloud, each with an icon.
+ * A pick of Cloud opens the setup of each repo with no Ready check.
  * @req FR:reactor/sweep-driver/cloud.settings.scope
+ * @req FR:reactor/sweep-driver/cloud.setup
  */
-export function RunInItem({ values, save, scope, name }: { values: Values; save: (patch: Values, text: string) => Promise<void>; scope: Scope; name: string }) {
+export function RunInItem({ values, save, scope, name, repos = scope === 'repo' ? [name] : [] }: { values: Values; save: (patch: Values, text: string) => Promise<void>; scope: Scope; name: string; /** The repos that the pick sets up. */ repos?: string[] }) {
   const own = ownRunIn(values, scope, name) ?? 'inherit';
-  const pick = (v: string) => {
+  const pick = async (v: string) => {
     if (v === own) return;
-    void save(setOwnRunIn(values, scope, name, v === 'cloud' || v === 'local' ? v : undefined), t('sToastRunInFor', { name }));
+    await save(setOwnRunIn(values, scope, name, v === 'cloud' || v === 'local' ? v : undefined), t('sToastRunInFor', { name }));
+    if (v === 'cloud') { const need = repos.filter((r) => cloudStore.get().repos[r.toLowerCase()]?.state !== 'pass'); if (need.length) openCloudSetup(need); }
   };
   return (
-    <Menu checkedValues={{ runIn: [own] }} onCheckedValueChange={(_, d) => { const v = d.checkedItems[0]; if (v) pick(v); }}>
+    <Menu checkedValues={{ runIn: [own] }} onCheckedValueChange={(_, d) => { const v = d.checkedItems[0]; if (v) void pick(v); }}>
       <MenuTrigger disableButtonEnhancement><MenuItem icon={own === 'cloud' ? <Cloud16Regular /> : <Desktop16Regular />}>{S.sRunIn}</MenuItem></MenuTrigger>
       <MenuPopover>
         <MenuList>
@@ -142,19 +146,16 @@ export function RunInItem({ values, save, scope, name }: { values: Values; save:
 }
 
 /**
- * The item that starts a cloud check of a repo, only on request, with a balloon that says it uses a little usage.
+ * The item that opens the cloud setup of a repo, only on request, with a balloon that says the check uses a little usage.
  * @req FR:reactor/sweep-driver/cloud.settings.check
- * @req FR:reactor/sweep-driver/cloud.validate
+ * @req FR:reactor/sweep-driver/cloud.setup
  */
 export function CloudCheckItem({ host, repo }: { host: QueueHost; repo: string }) {
   const c = useRepoCheck(host, repo);
-  if (!host.validateCloud) return null;
-  const run = async () => {
-    try { cloudStore.set(repo, await host.validateCloud!(repo)); } catch (e) { cloudStore.set(repo, { state: 'fail', at: new Date().toISOString(), reason: e instanceof Error ? e.message : String(e) }); }
-  };
+  if (!host.setupCloud) return null;
   return (
     <Tooltip content={{ children: S.sCloudCheckInfo, className: 'rx-infotip' }} relationship="description" withArrow positioning="before">
-      <MenuItem icon={<CloudSync16Regular />} disabled={c?.state === 'checking'} onClick={() => void run()}>{S.sCloudCheckRepo}</MenuItem>
+      <MenuItem icon={<CloudSync16Regular />} disabled={c?.state === 'checking'} onClick={() => openCloudSetup([repo])}>{S.sCloudCheckRepo}</MenuItem>
     </Tooltip>
   );
 }
@@ -177,3 +178,6 @@ export function CloudMark({ host, repo, on }: { host: QueueHost; repo: string; /
  * @req FR:reactor/sweep-driver/cloud.choose
  */
 export const runInFor = (values: Values, repo: string, collection: string): Where => ownRunIn(values, 'repo', repo) ?? ownRunIn(values, 'collection', collection) ?? runInOf(values);
+
+/** Reads the cloud state again, after a setup ends. */
+export const reloadCloud = (): void => { void cloudStore.load(); };
