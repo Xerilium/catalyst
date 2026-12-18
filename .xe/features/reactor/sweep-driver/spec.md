@@ -40,6 +40,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
 - **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, mark a PR Ready, close a PR, or add a label
   - **FR:switch.never.prompt** (P1): Host MUST give every run a prompt that forbids those steps
+  - **FR:run.trailer** (P1): The prompt of every run, on this Mac and in the cloud, MUST tell the agent to end each commit message it writes with the one Reactor trailer line (`FR:reactor/app/host.trailer`), and to put it in place of the plain `Catalyst AI` line that a Catalyst playbook adds, so each commit has one
   - **FR:switch.never.tools** (P1): Host MUST pass every run a deny list for the agent's own tool calls: `gh pr merge`, `git push` to main, `gh pr ready`, `gh pr close`, `npx catalyst run merge-pull-request`, and writes of the labels Autopilot, Ready, and `Needs: Review`
   - **FR:switch.never.hook** (P1): Host MUST enforce the deny list with a `PreToolUse` hook that checks each Bash command and the script that an `npm`, `pnpm`, or `yarn` script command runs, so a run cannot reach a denied step through a script
   - ~~**FR:switch.never.manager**~~: [deprecated: FR:run.input] Host MUST start the Sweep Manager with the same clean environment, deny list, and hook as a run

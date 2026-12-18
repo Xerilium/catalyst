@@ -8,6 +8,7 @@ import { getToken } from '@xerilium/catalyst-queue/github';
 import { installedVersion, isBehind } from '@xerilium/catalyst-queue/versions';
 import { ActionError } from './actions';
 import { execTool } from './proc';
+import { withTrailer } from './trailer';
 
 /** What the label sync did: applied, each label that failed with the reason, and a note when it did not run. */
 export interface LabelsResult { applied: boolean; failed: { label: string; reason: string }[]; note?: string }
@@ -222,7 +223,8 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       if (staged.length === 0) throw new ActionError(409, '`catalyst init` changed nothing, so there is nothing to open.');
       const deps = staged.find((p) => /(^|\/)node_modules\//.test(p));
       if (deps) throw new ActionError(500, `Reactor stopped before the commit: it would commit ${deps}, and node_modules is never committed.`);
-      await must('git', ['commit', '-m', o.title], 'Could not commit the changes. Retry.');
+      // @req FR:reactor/app/host.trailer
+      await must('git', ['commit', '-m', withTrailer(o.title)], 'Could not commit the changes. Retry.');
       const pushed = await run('git', ['push', '-u', 'origin', branch]);
       if (pushed.code !== 0) {
         // Another run pushed the branch since the check.

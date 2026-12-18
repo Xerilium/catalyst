@@ -1,6 +1,7 @@
 /**
  * What a run may and may not do: the tool lists, the prompt, the clean environment, and the one guarded merge step.
  */
+import { REACTOR_TRAILER } from '../trailer';
 import type { Work } from './executor';
 
 /** The steps a run never takes. The owner's own deny list adds to these. @req FR:reactor/sweep-driver/switch.never.tools */
@@ -46,11 +47,6 @@ export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /**
- * The prompt of a run. It names the work and forbids the steps only the owner takes.
- * @req FR:reactor/sweep-driver/switch.never.prompt
- * @req FR:reactor/sweep-driver/run.comment
- */
-/**
  * What earlier runs of the PR learned, for the prompt of every run, a resumed one too.
  * @req FR:reactor/sweep-driver/context.prompt
  * @req FR:reactor/sweep-driver/context.resume.fallback
@@ -63,6 +59,12 @@ export function contextLines(w: Work): string[] {
   return body.length ? ['', `What earlier runs of ${w.key} learned:`, ...body] : [];
 }
 
+/**
+ * The prompt of a run. It names the work and forbids the steps only the owner takes.
+ * @req FR:reactor/sweep-driver/switch.never.prompt
+ * @req FR:reactor/sweep-driver/run.comment
+ * @req FR:reactor/sweep-driver/run.trailer
+ */
 export function buildPrompt(w: Work): string {
   const task = w.command?.trim()
     ? w.command
@@ -76,6 +78,7 @@ export function buildPrompt(w: Work): string {
     '',
     `Work only on ${w.key}, in your own working folder.`,
     'You MUST NOT merge the PR by hand, mark it Ready, close it, or add or remove any label (Autopilot, Ready, and "Needs: Review" included). Do not push to main.',
+    `End each commit message you write with this trailer line: ${REACTOR_TRAILER}. When a Catalyst playbook adds a plain "Co-authored-by: Catalyst AI" line, put this line in its place, so the commit has one.`,
     'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
     'End your report with the headings Decisions, Open threads, and Follow-ups, each with a bullet list or "None". Reactor saves them to the PR context.',
   ].join('\n');

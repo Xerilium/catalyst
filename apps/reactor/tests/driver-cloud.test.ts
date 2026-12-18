@@ -88,6 +88,8 @@ describe('cloud prompt and output', () => {
     const p = cloudPrompt(work({ context: { decisions: ['Keep the API'], threads: ['nit in a.ts'], lastReport: 'Fixed tests.', followups: ['docs'] } }), 'run9', 'feat/x');
     expect(p).toContain('/catalyst:pr-review 7');
     expect(p).toContain('You MUST NOT merge the PR');
+    // @req FR:reactor/sweep-driver/run.trailer
+    expect(p.split('Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>')).toHaveLength(2);
     expect(p).toContain('Keep the API');
     expect(p).toContain('nit in a.ts');
     expect(p).toContain('Fixed tests.');

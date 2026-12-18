@@ -38,7 +38,8 @@ describe('install Catalyst', () => {
     expect(await api.install({ repo: 'acme/web', platform: ['claude', 'cursor'], setup: 'manual' })).toEqual({ number: 7, url: 'https://github.test/acme/web/pull/7', branch: BRANCH, labels: { applied: true, failed: [] } });
     expect(names(calls)).toEqual(['gh repo clone', 'git rev-parse --abbrev-ref', 'git checkout -b', 'npm install --save-dev', 'npx catalyst init', 'npx catalyst run', 'git add -A', 'git diff --cached', 'git commit -m', 'git push -u', 'gh pr create']);
     expect(calls.find((c) => c.args[0] === 'init' || c.args[1] === 'init')!.args).toEqual(['catalyst', 'init', '--platform', 'claude,cursor', '--setup', 'manual']);
-    expect(calls.find((c) => c.args[0] === 'commit')!.args).toEqual(['commit', '-m', 'feat(init): Install Catalyst']);
+    // @req FR:reactor/app/host.trailer
+    expect(calls.find((c) => c.args[0] === 'commit')!.args).toEqual(['commit', '-m', 'feat(init): Install Catalyst\n\nCo-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>']);
     const pr = calls.find((c) => c.cmd === 'gh' && c.args[0] === 'pr')!.args;
     expect(pr).toEqual(expect.arrayContaining(['--title', TITLE, '--head', BRANCH, '--base', 'main', '--repo', 'acme/web']));
     // @req FR:reactor/app/host.launch.text
@@ -231,7 +232,7 @@ describe('upgrade Catalyst', () => {
     const init = calls.find((c) => c.args[1] === 'init')!;
     expect(init.args).toEqual(['catalyst', 'init', '--setup', 'manual']);
     expect(init.env.GH_TOKEN).toBe('');
-    expect(calls.find((c) => c.args[0] === 'commit')!.args).toEqual(['commit', '-m', 'chore(catalyst): Upgrade Catalyst to v1.2.3']);
+    expect(calls.find((c) => c.args[0] === 'commit')!.args).toEqual(['commit', '-m', 'chore(catalyst): Upgrade Catalyst to v1.2.3\n\nCo-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>']);
     expect(upgradeTitle('1.2.3')).toMatch(/^[a-z]+\([a-z-]+\): [A-Z]/);
     expect(written['/tmp/clone/.git/info/exclude']).toContain('node_modules/');
     expect(removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);

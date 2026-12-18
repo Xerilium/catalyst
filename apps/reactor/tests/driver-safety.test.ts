@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { REACTOR_TRAILER, withTrailer } from '../src/host/trailer';
 import { DEFAULT_ALLOW, DEFAULT_DENY, buildPrompt, holdOf, mergeStep, parseList, readLists, ghFacts, runEnv, type PrFacts } from '../src/host/driver/safety';
 
 const facts = (o: Partial<PrFacts> = {}): PrFacts => ({ labels: ['Autopilot'], draft: false, gates: 'green', comments: [], ...o });
@@ -56,6 +57,20 @@ describe('prompt and env', () => {
     expect(p).toContain('o/r#5');
     expect(p).toContain('Please fix the typo.');
     expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 5', at: 'x' })).toContain('/catalyst:pr-review 5');
+  });
+  // @req FR:reactor/sweep-driver/run.trailer
+  it('tells each run, on this Mac and in the cloud, to end its commits with the one Reactor trailer', () => {
+    const p = buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x' });
+    expect(REACTOR_TRAILER).toBe('Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>');
+    expect(p.split(REACTOR_TRAILER)).toHaveLength(2);
+    expect(p).toContain('Co-authored-by: Catalyst AI');
+  });
+  // @req FR:reactor/app/host.trailer
+  it('ends a commit message with the Reactor trailer once, in place of any Catalyst trailer', () => {
+    expect(withTrailer('feat(x): Add y')).toBe(`feat(x): Add y\n\n${REACTOR_TRAILER}`);
+    expect(withTrailer(withTrailer('feat(x): Add y'))).toBe(`feat(x): Add y\n\n${REACTOR_TRAILER}`);
+    expect(withTrailer('fix: Z\n\nBody.\n\nCo-authored-by: Catalyst AI <catalyst-noreply@xerilium.com>\n')).toBe(`fix: Z\n\nBody.\n\n${REACTOR_TRAILER}`);
+    expect(withTrailer('fix: Z\n\nSigned-off-by: A <a@x.test>')).toBe(`fix: Z\n\nSigned-off-by: A <a@x.test>\n${REACTOR_TRAILER}`);
   });
   // @req NFR:reactor/sweep-driver/safe
   it('passes no GitHub token to a run', () => {

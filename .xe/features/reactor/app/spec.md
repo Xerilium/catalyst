@@ -128,6 +128,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.install.title** (P1): Host MUST title the commit and the pull request as a plain conventional commit with a capital first word after the colon: `feat(init): Install Catalyst`
   - **FR:host.install.token** (P2): Host MUST retry the package install once with `NODE_AUTH_TOKEN` set from `gh auth token` when it fails without it
   - **FR:host.install.can** (P1): Host MUST answer `GET /api/catalyst/install` with whether `git`, `npx`, and `gh` run, and the reason when one does not, so the page disables Install with that reason
+  - **FR:host.trailer** (P1): Each commit Host makes, for an install and an upgrade too, MUST end with exactly one Catalyst trailer line `Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>`, from one shared constant; it MUST take the place of a `Catalyst AI` line with the same address, so no commit has two
   - **FR:host.install.safe** (P1): Host MUST refuse a repo that already has `.xe/config/catalyst.json`, MUST clean up the temp folder on any failure, and MUST run no process or GitHub call in a test
   - **FR:host.install.branch** (P1): Before it clones, Host MUST look for the branch on GitHub: with an open pull request from it, MUST answer 409 with that pull request and change nothing; with no open pull request, MUST answer 409 with the branch, then on `branch: "reuse"` open the pull request from it, or on `branch: "new"` use the branch name with the next free `-{n}` suffix
     > - @req FR:reactor/board-page/settings.pr.branch
@@ -136,7 +137,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
 - **FR:host.upgrade** (P2): Host MUST upgrade Catalyst in a repo over `POST /api/catalyst/upgrade` with no AI: it clones the repo to a temp folder, sets the `@xerilium/catalyst` package to the requested version, runs `npx catalyst init --setup manual`, commits what changed, pushes a branch, opens a pull request, answers its number and link, and removes the temp folder; `GET /api/catalyst/upgrade` answers whether the tools run, as for an install; it takes `pm` as an install does
   > - @req FR:reactor/board-page/settings.catalyst.upgrade
   - **FR:host.upgrade.title** (P1): Host MUST title the commit and the pull request `chore(catalyst): Upgrade Catalyst to v{version}`
-  - **FR:host.upgrade.safe** (P1): Host MUST refuse a repo with no `.xe/config/catalyst.json`, a version that is not `X.Y.Z`, and a repo whose installed version is at or above it (a `-dev` version compares by its base), and MUST keep the rules of `host.install.ignore`, `host.install.labels` (with no label sync), `host.install.safe`, `host.install.branch`, `host.install.refresh`, and `host.install.error`
+  - **FR:host.upgrade.safe** (P1): Host MUST refuse a repo with no `.xe/config/catalyst.json`, a version that is not `X.Y.Z`, and a repo whose installed version is at or above it (a `-dev` version compares by its base), and MUST keep the rules of `host.install.ignore`, `host.install.labels` (with no label sync), `host.install.safe`, `host.install.branch`, `host.install.refresh`, `host.trailer`, and `host.install.error`
 
 ### FR:native: Feel like a native app
 
