@@ -1,10 +1,16 @@
 /**
- * Auto-sweep: the background sweeps. On an interval it queues a sweep for each PR that needs AI action; the driver runs it like any request.
+ * Auto-sweep: the background actions. On an interval it queues the AI action of each PR that needs one; the driver runs it like any request.
  */
-import type { DispatchRequest, QueueList } from '@xerilium/catalyst-queue/schema';
+import type { DispatchRequest, GroupId, QueueList } from '@xerilium/catalyst-queue/schema';
 import { isOn } from './driver';
 
-/** The least time between two sweeps the scheduler queues for one PR. @req FR:reactor/sweep-driver/auto.cooldown */
+/**
+ * The action of each group that needs one; no other group gets an action.
+ * @req FR:reactor/sweep-driver/auto.map
+ */
+export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unreviewed: 'review', 'autopilot-attention': 'sweep', autopilot: 'sweep', sweep: 'sweep' };
+
+/** The least time between two actions the scheduler queues for one PR. @req FR:reactor/sweep-driver/auto.cooldown */
 export const COOLDOWN_MS = 60 * 60_000;
 
 /** The interval of the looks: `queue.agent.autoMin`, 1 to 120 minutes, default 10. @req FR:reactor/sweep-driver/auto.tick */
@@ -22,8 +28,10 @@ export interface SchedulerDeps {
   board: () => QueueList | undefined;
   /** True while the PR has an open request or a live run. */
   busy: (key: string) => boolean;
-  /** Queues a sweep the way a click does, and answers the request id. */
-  sweep: (key: string) => Promise<string | undefined>;
+  /** Queues an action the way a click does, and answers the request id. */
+  queue: (key: string, kind: 'review' | 'sweep') => Promise<string | undefined>;
+  /** True while a queued request waits to start. */
+  waiting: () => boolean;
   /** The status of a request, or undefined when it is gone. */
   status: (id: string) => DispatchRequest['status'] | undefined;
   now: () => number;
@@ -37,12 +45,13 @@ export interface Scheduler {
   tick(): Promise<string[]>;
 }
 
-/** The last sweep the scheduler queued for one PR. */
+/** The last action the scheduler queued for one PR. */
 interface Mark { at: number; request?: string; updatedAt?: string }
 
 /**
  * @req FR:reactor/sweep-driver/auto.tick
- * @req FR:reactor/sweep-driver/auto.needs
+ * @req FR:reactor/sweep-driver/auto.map
+ * @req FR:reactor/sweep-driver/auto.drain
  * @req FR:reactor/sweep-driver/auto.dedupe
  * @req FR:reactor/sweep-driver/auto.cooldown
  * @req FR:reactor/sweep-driver/auto.retries
@@ -58,20 +67,23 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
     async tick() {
       last = d.now();
       if (!isOn(d.values()) || d.paused()) return [];
+      // The queue drains first, so it never goes stale. @req FR:reactor/sweep-driver/auto.drain
+      if (d.waiting()) return [];
       const out: string[] = [];
       for (const r of d.board()?.rows ?? []) {
-        // Pending sweep: an Autopilot PR that no session works on. @req FR:reactor/sweep-driver/auto.needs
-        if (r.group !== 'sweep') continue;
+        // The group names the action; a PR in a session gets none. @req FR:reactor/sweep-driver/auto.map
+        const kind = r.group ? AUTO_ACTION[r.group] : undefined;
+        if (!kind || r.detail?.agent) continue;
         const key = `${r.repo}#${r.number}`;
         if (d.busy(key)) continue;
         const m = marks.get(key);
         if (m && d.now() - m.at < COOLDOWN_MS) continue;
-        // A sweep that used its tries waits for the PR to change. @req FR:reactor/sweep-driver/auto.retries
+        // A parked action waits for the PR to change. @req FR:reactor/sweep-driver/auto.retries
         if (m?.request && d.status(m.request) === 'failed' && m.updatedAt === r.detail?.updatedAt) continue;
         try {
-          const request = await d.sweep(key);
+          const request = await d.queue(key, kind);
           marks.set(key, { at: d.now(), ...(request ? { request } : {}), ...(r.detail?.updatedAt ? { updatedAt: r.detail.updatedAt } : {}) });
-          d.log('driver.auto', { key, ...(request ? { request } : {}), reason: 'Pending sweep' });
+          d.log('driver.auto', { key, kind, group: r.group, ...(request ? { request } : {}) });
           out.push(key);
         } catch (e) {
           d.log('driver.failure', { key, error: e instanceof Error ? e.message : String(e) });

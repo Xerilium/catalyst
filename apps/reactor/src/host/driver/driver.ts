@@ -104,7 +104,8 @@ export interface Driver {
   note(n: Omit<Note, 'at'>): void;
 }
 
-const ORDER: Record<Work['kind'], number> = { 'update-status': -1, sweep: 0, review: 1, assist: 2, comment: 3 };
+/** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.oldest */
+const ORDER: Record<Work['kind'], number> = { 'update-status': -1, sweep: 0, review: 0, assist: 0, comment: 0 };
 const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
 const TICK_MS = 10_000;
 /** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
@@ -126,21 +127,17 @@ export function timeoutMs(values: Record<string, string>): number {
   return (Number.isInteger(n) && n >= 1 && n <= 240 ? n : 15) * 60_000;
 }
 
-/** The retries after the first try: `queue.agent.maxRetries`, 0 to 5, default 2. @req FR:reactor/sweep-driver/run.retry */
+/** The retries after the first try: `queue.agent.maxRetries`, 0 to 5, default 3. @req FR:reactor/sweep-driver/run.retry */
 export function maxRetries(values: Record<string, string>): number {
   const v = values['queue.agent.maxRetries']?.trim();
   const n = Number(v);
-  return v && Number.isInteger(n) && n >= 0 && n <= 5 ? n : 2;
+  return v && Number.isInteger(n) && n >= 0 && n <= 5 ? n : 3;
 }
 /**
- * The failed runs in a row that stop the driver: `queue.agent.stopAfter`, 1 to 10, default 3.
- * @req FR:reactor/sweep-driver/breaker.count
+ * The parked actions in a row that pause Auto-sweep: the retry cap, at least 1. `queue.agent.stopAfter` is no longer read.
+ * @req FR:reactor/sweep-driver/breaker.parked
  */
-export function stopAfter(values: Record<string, string>): number {
-  const v = values['queue.agent.stopAfter']?.trim();
-  const n = Number(v);
-  return v && Number.isInteger(n) && n >= 1 && n <= 10 ? n : 3;
-}
+export const parkLimit = (values: Record<string, string>): number => Math.max(1, maxRetries(values));
 
 /**
  * A failure that no retry can mend, as the words the owner reads. Undefined for a failure that may pass.
@@ -207,7 +204,7 @@ interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortControl
  * @req FR:reactor/sweep-driver/switch.state.keep
  * @req FR:reactor/sweep-driver/switch.audit
  * @req FR:reactor/sweep-driver/run.input
- * @req FR:reactor/sweep-driver/run.order
+ * @req FR:reactor/sweep-driver/run.order.oldest
  * @req FR:reactor/sweep-driver/run.claim
  * @req FR:reactor/sweep-driver/run.claim.once
  * @req FR:reactor/sweep-driver/run.claim.reconcile
@@ -311,7 +308,7 @@ export function createDriver(d: DriverDeps): Driver {
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
   const busy = (key: string) => [...inflight.values()].some((e) => e.key.toLowerCase() === key.toLowerCase());
 
-  /** The pending work, in order: sweep, review, assist, comment; oldest first. @req FR:reactor/sweep-driver/run.order */
+  /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.oldest */
   const pending = (): Work[] => {
     const requests = d.dispatcher.list();
     tidy(requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id));
@@ -371,15 +368,16 @@ export function createDriver(d: DriverDeps): Driver {
     }
     // The breaker: stop the driver on a failure no retry can mend, or after a run of failures. It never resumes by itself. @req FR:reactor/sweep-driver/breaker
     // A run that ended well proves AI actions work; a failure no retry can mend drops the proof. @req FR:reactor/sweep-driver/verify.proof.drop
+    // The breaker counts parked actions, not runs: each action has its retries first. @req FR:reactor/sweep-driver/breaker.parked
     if (status === 'done') { streak = 0; d.verifier?.ran(); }
     else if (failed) {
-      streak++;
+      if (gaveUp) streak++;
       const fatal = fatalReason(error);
       if (fatal) d.verifier?.broke(fatal);
-      if (!paused && (fatal || streak >= stopAfter(d.values()))) {
+      if (!paused && (fatal || streak >= parkLimit(d.values()))) {
         paused = true;
         by = 'driver';
-        why = fatal ?? `${streak} runs failed. Fix the cause, then resume.`;
+        why = fatal ?? `${streak === 1 ? 'An action' : `${streak} actions`} failed after every retry. Fix the cause, then resume.`;
         // @req FR:reactor/sweep-driver/breaker.status
         trip = { failures: streak, at: new Date(clock.now()).toISOString(), ...(clip(error) ? { error: clip(error)! } : {}) };
         save();

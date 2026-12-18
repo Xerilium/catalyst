@@ -64,7 +64,8 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.@function.swap** (P1): Host MUST run work only through the executor interface, so another executor replaces the UI executor and nothing else changes
 - **FR:run.now** (P1): Host MUST run each request the owner asks for as soon as the governor admits it, whether Auto-sweep is on, off, or paused
 - **FR:run.input** (P1): Pending work (@req FR:reactor/actions/$dispatch-request) — each queued request, and each saved comment (@req FR:reactor/actions/$pr-comment)
-- **FR:run.order** (P2): Host MUST take work in this order: sweep, review, assist, comment; oldest first in each
+- ~~**FR:run.order**~~: [deprecated: FR:run.order.oldest] Host MUST take work in this order: sweep, review, assist, comment; oldest first in each
+- **FR:run.order.oldest** (P2): Host MUST take the queued work oldest first, of any kind, so the local queue never goes stale; a status update (`FR:status.run`) goes first, because it starts no agent
 - **FR:run.claim** (P1): Host MUST claim a request before it starts a run
   - **FR:run.claim.once** (P1): Host MUST NOT start two runs for one PR at once, of any kind, so each PR has one session
   - **FR:run.claim.reconcile** (P2): Host MUST return a claimed request that has no live run to queued at start
@@ -88,9 +89,9 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context (`FR:context.comment`) and add a History note (`FR:$note`)
 - ~~**FR:run.timeout**~~: [deprecated: FR:run.timeout.flag] Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
 - **FR:run.timeout.flag** (P1): Host MUST NOT stop a run on this Mac when it passes the wall clock in `queue.agent.timeoutMin` (default 15 minutes); it MUST show a notice (`FR:$notice`) that names the PR until the run ends, and a cloud run past its wall clock ends only its tracking (`FR:cloud.track.timeout`)
-- **FR:run.retry** (P1): Host MUST retry a failed request at most `queue.agent.maxRetries` times (default 2, range 0-5), never forever
+- **FR:run.retry** (P1): Host MUST retry a failed action at most `queue.agent.maxRetries` times (default 3, range 0-5), never forever, whether the owner or Auto-sweep asked for it
   - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
-  - **FR:run.retry.giveup** (P1): Host MUST mark the last run `gaveup` once a request has failed `maxRetries + 1` times, mark a dispatch request `failed`, keep a saved comment, and start no run for it again
+  - **FR:run.retry.giveup** (P1): Host MUST park an action once it has failed `maxRetries + 1` times: mark the last run `gaveup`, mark a dispatch request `failed`, keep a saved comment, show it as failed in History, and start no run for it again by itself
     - **FR:run.retry.giveup.comment** (P1): Host MUST keep a saved comment that gave up stopped until the owner edits it, as for `FR:run.cancel.comment`, so no count, limit change, or cleared run starts it again
   - **FR:run.retry.prune** (P2): Host MUST drop the count of a request or saved comment that is no longer pending, so `~/.xe/reactor/driver.json` keeps no stale count
   - **FR:run.retry.backoff** (P2): Host MUST wait 30 seconds before it retries a request
@@ -109,13 +110,15 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 
 Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a schedule so that Autopilot PRs move with no click.
 
-- **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 10, range 1-120) while Auto-sweep is on and not paused, and queue a sweep for each PR that needs AI action
-  - **FR:auto.needs** (P1): A PR needs AI action when the last board read places it in Pending sweep (`FR:reactor/queue/groups.sweep.pending`)
-  - **FR:auto.dedupe** (P1): Host MUST NOT queue a sweep for a PR that has an open request or a live run
-  - **FR:auto.cooldown** (P1): Host MUST NOT queue a sweep for a PR within 60 minutes of the last sweep it queued for that PR
-  - **FR:auto.retries** (P1): Host MUST NOT queue a sweep for a PR whose last scheduled sweep gave up (`FR:run.retry.giveup`), until the PR changes on the board
+- **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 10, range 1-120) while Auto-sweep is on and not paused, and queue the AI action of each PR that needs one
+  - ~~**FR:auto.needs**~~: [deprecated: FR:auto.map] A PR needs AI action when the last board read places it in Pending sweep (`FR:reactor/queue/groups.sweep.pending`)
+  - **FR:auto.drain** (P1): Host MUST queue no new action while a queued request waits, so the queue drains first, oldest first (`FR:run.order.oldest`)
+  - **FR:auto.map** (P1): Host MUST map the group of the last board read to the action: Needs review > Pending AI review (`FR:reactor/queue/groups.review.pending`), a PR of another person that asks the owner, to a review; Needs Autopilot > Needs attention and Pending review (`FR:reactor/queue/groups.autopilot.attention`, `FR:reactor/queue/groups.autopilot.review`), and Autopilot > Pending sweep (`FR:reactor/queue/groups.sweep.pending`), to a sweep; no other group, so no draft, no approved PR, and no PR in a session; the command of each action follows the repo (`FR:reactor/actions/dispatch.command.catalyst`)
+  - **FR:auto.dedupe** (P1): Host MUST NOT queue an action for a PR that has an open request or a live run
+  - **FR:auto.cooldown** (P1): Host MUST NOT queue an action for a PR within 60 minutes of the last action it queued for that PR
+  - **FR:auto.retries** (P1): Host MUST NOT queue an action for a PR whose last scheduled action is parked (`FR:run.retry.giveup`), until the PR changes on the board
   - **FR:auto.governor** (P1): Host MUST start the queued sweeps only through the governor, as any other run
-- **FR:auto.audit** (P2): Host MUST log each sweep it queues with the PR and the reason
+- **FR:auto.audit** (P2): Host MUST log each action it queues with the PR, the kind, and the group
 
 ### FR:governor: Keep runs inside a capacity budget
 
@@ -334,9 +337,10 @@ Project Maintainer needs every place that shows Auto-run to say why no run start
 Project Maintainer needs the driver to stop itself when runs keep failing, so that a broken setup never burns runs in a loop.
 
 - **FR:breaker** (P1): Host MUST pause the driver and keep it paused until the owner resumes, never resuming by itself
-  - **FR:breaker.count** (P1): Host MUST pause after `queue.agent.stopAfter` failed runs in a row (default 3, range 1-10), and a run that ends well MUST reset the count
+  - ~~**FR:breaker.count**~~: [deprecated: FR:breaker.parked] Host MUST pause after `queue.agent.stopAfter` failed runs in a row (default 3, range 1-10), and a run that ends well MUST reset the count
+  - **FR:breaker.parked** (P1): Host MUST pause Auto-sweep once `queue.agent.maxRetries` actions (at least 1) are parked in a row with no run that ended well between them; a run that ends well MUST reset the count, and Host MUST ignore `queue.agent.stopAfter`
   - **FR:breaker.fatal** (P1): Host MUST pause at the first failure that no retry can mend: Claude Code not signed in, not installed, or no backend that starts
-  - **FR:breaker.reason** (P1): Host MUST keep the reason in `~/.xe/reactor/driver.json`, answer it as `reason` of the paused state, and page MUST show it in the gauge, the popover, and Monitoring, such as `Paused: 3 runs failed. Fix the cause, then resume.`
+  - **FR:breaker.reason** (P1): Host MUST keep the reason in `~/.xe/reactor/driver.json`, answer it as `reason` of the paused state, and page MUST show it in the gauge, the popover, and Monitoring, such as `Paused: 3 actions failed after every retry. Fix the cause, then resume.`
   - **FR:breaker.resume** (P1): Host MUST run the preflight on a resume and refuse it with the reasons while a required check fails
     - **FR:breaker.resume.reset** (P1): Host MUST clear the paused state, the reason, and the failed-run count on a resume that passes
     - **FR:breaker.resume.guard** (P1): Host MUST refuse a resume with 409 while the driver is not paused, so a second resume changes nothing

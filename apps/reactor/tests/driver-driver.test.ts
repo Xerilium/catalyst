@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
 import { createDispatcher } from '../src/host/dispatch';
-import { BACKOFF_MS, createDriver, fatalReason, isOn, maxRetries, stopAfter, timeoutMs, type Clock } from '../src/host/driver/driver';
+import { BACKOFF_MS, createDriver, fatalReason, isOn, maxRetries, parkLimit, timeoutMs, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
@@ -187,15 +187,15 @@ describe('run loop', () => {
     expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('failed');
     expect(r.registry.list()[0]!.status).toBe('gaveup');
   });
-  // @req FR:reactor/sweep-driver/run.order
-  it('takes sweep, then review, then assist, then comment; oldest first', async () => {
+  // @req FR:reactor/sweep-driver/run.order.oldest
+  it('takes the queued work oldest first, of any kind', async () => {
     const r = rig({ values: { 'queue.agent.maxSessions': '16' }, comments: [{ key: 'o/r#9', text: 'fix it', at: '2026-12-17T09:00:00.000Z' }] });
     queue(r, 'o/r#1', 'assist');
     queue(r, 'o/r#2', 'review');
     queue(r, 'o/r#3', 'sweep');
     queue(r, 'o/r#4', 'sweep');
     await r.driver.tick();
-    expect(r.fx.started.map((p) => `${p.work.kind}:${p.work.key}`)).toEqual(['sweep:o/r#3', 'sweep:o/r#4', 'review:o/r#2', 'assist:o/r#1', 'comment:o/r#9']);
+    expect(r.fx.started.map((p) => `${p.work.kind}:${p.work.key}`)).toEqual(['comment:o/r#9', 'assist:o/r#1', 'review:o/r#2', 'sweep:o/r#3', 'sweep:o/r#4']);
   });
   // @req FR:reactor/sweep-driver/run.claim.once
   it('never starts two runs for one PR, of any kind', async () => {
@@ -431,7 +431,7 @@ describe('timeout, retry, cancel', () => {
   // @req FR:reactor/sweep-driver/run.retry.giveup
   // @req FR:reactor/sweep-driver/run.retry.backoff
   it('retries a failed request after a wait, then gives up and marks the request failed', async () => {
-    const r = rig();
+    const r = rig({ values: { 'queue.agent.maxRetries': '2', 'queue.agent.maxSessions': '4' } });
     const q = queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
@@ -463,12 +463,12 @@ describe('timeout, retry, cancel', () => {
     expect(r.logs.map(([e]) => e)).toContain('driver.giveup');
   });
   // @req FR:reactor/sweep-driver/run.retry
-  it('reads the retry limit from the settings: default 2, range 0 to 5', () => {
-    expect(maxRetries({})).toBe(2);
+  it('reads the retry limit from the settings: default 3, range 0 to 5', () => {
+    expect(maxRetries({})).toBe(3);
     expect(maxRetries({ 'queue.agent.maxRetries': '0' })).toBe(0);
     expect(maxRetries({ 'queue.agent.maxRetries': '5' })).toBe(5);
-    expect(maxRetries({ 'queue.agent.maxRetries': '6' })).toBe(2);
-    expect(maxRetries({ 'queue.agent.maxRetries': 'x' })).toBe(2);
+    expect(maxRetries({ 'queue.agent.maxRetries': '6' })).toBe(3);
+    expect(maxRetries({ 'queue.agent.maxRetries': 'x' })).toBe(3);
   });
   // @req FR:reactor/sweep-driver/run.retry.giveup
   it('fails a request on the first failure when the limit is 0', async () => {
@@ -483,7 +483,7 @@ describe('timeout, retry, cancel', () => {
   // @req FR:reactor/sweep-driver/run.retry.giveup
   // @req FR:reactor/sweep-driver/run.retry.count
   it('stops a saved comment that keeps failing, keeps the comment, and does not loop', async () => {
-    const r = rig({ comments: [{ key: 'o/r#9', text: 'again', at: '2026-12-17T09:00:00.000Z' }] });
+    const r = rig({ values: { 'queue.agent.maxRetries': '2' }, comments: [{ key: 'o/r#9', text: 'again', at: '2026-12-17T09:00:00.000Z' }] });
     for (let i = 0; i < 3; i++) {
       await r.driver.tick();
       await flush();
@@ -648,47 +648,54 @@ describe('the breaker', () => {
     r.fx.started[i]!.finish(o);
     await flush();
   };
-  // @req FR:reactor/sweep-driver/breaker.count
-  it('reads the stop count from the settings: default 3, range 1 to 10', () => {
-    expect([stopAfter({}), stopAfter({ 'queue.agent.stopAfter': '1' }), stopAfter({ 'queue.agent.stopAfter': '11' })]).toEqual([3, 1, 3]);
+  /** Fails one new action on its first try and on each retry, so it parks. */
+  const park = async (r: ReturnType<typeof rig>, key: string) => {
+    queue(r, key, 'sweep');
+    await r.driver.tick();
+    await flush();
+    const first = r.fx.started.length - 1;
+    r.fx.started[first]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    for (let k = 1; k <= maxRetries(r.values); k++) await cycle(r, first + k, { status: 'failed', error: 'boom' });
+  };
+  // @req FR:reactor/sweep-driver/breaker.parked
+  // @req FR:reactor/sweep-driver/run.retry
+  it('reads the park count from the retry cap, at least 1, and no longer reads stopAfter', () => {
+    expect([maxRetries({}), parkLimit({}), parkLimit({ 'queue.agent.maxRetries': '0' }), parkLimit({ 'queue.agent.maxRetries': '2', 'queue.agent.stopAfter': '9' })]).toEqual([3, 3, 1, 2]);
   });
   // @req FR:reactor/sweep-driver/breaker
-  // @req FR:reactor/sweep-driver/breaker.count
+  // @req FR:reactor/sweep-driver/breaker.parked
   // @req FR:reactor/sweep-driver/breaker.reason
-  it('pauses after 3 failed runs in a row, says why, and never resumes by itself', async () => {
-    const r = rig({ values: { 'queue.agent.maxRetries': '5' } });
-    queue(r, 'o/r#1', 'sweep');
-    await r.driver.tick();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
-    await flush();
-    await cycle(r, 1, { status: 'failed', error: 'boom' });
-    await cycle(r, 2, { status: 'failed', error: 'boom' });
-    expect(r.driver.view()).toMatchObject({ state: 'paused', reason: '3 runs failed. Fix the cause, then resume.' });
-    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toMatchObject({ paused: true, why: '3 runs failed. Fix the cause, then resume.' });
+  // @req FR:reactor/sweep-driver/run.retry.giveup
+  it('parks each action after its retries, pauses once the cap of actions park in a row, says why, and never resumes by itself', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '2' } });
+    await park(r, 'o/r#1');
+    expect(r.driver.view().state).toBe('running');
+    expect(r.registry.list().filter((x) => x.status === 'gaveup')).toHaveLength(1);
+    await park(r, 'o/r#2');
+    expect(r.fx.started).toHaveLength(6);
+    expect(r.driver.view()).toMatchObject({ state: 'paused', reason: '2 actions failed after every retry. Fix the cause, then resume.', trip: { failures: 2 } });
+    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toMatchObject({ paused: true, why: '2 actions failed after every retry. Fix the cause, then resume.' });
+    // A parked action never runs again by itself, also after a resume.
     r.clock.fire(BACKOFF_MS * 20);
     await r.driver.tick();
     await flush();
-    expect(r.fx.started).toHaveLength(3);
     expect(r.logs.map(([e]) => e)).toContain('driver.trip');
     r.driver.resume();
     expect(r.driver.view().reason).toBeUndefined();
     await flush();
-    expect(r.fx.started).toHaveLength(4);
+    expect(r.fx.started).toHaveLength(6);
   });
-  // @req FR:reactor/sweep-driver/breaker.count
-  it('counts only failures in a row: a run that ends well resets the count', async () => {
-    const r = rig({ values: { 'queue.agent.maxRetries': '5' } });
-    queue(r, 'o/r#1', 'sweep');
-    await r.driver.tick();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
-    await flush();
-    await cycle(r, 1, { status: 'failed', error: 'boom' });
-    await cycle(r, 2, { status: 'done' });
+  // @req FR:reactor/sweep-driver/breaker.parked
+  it('counts only parked actions in a row: a run that ends well resets the count', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '2' } });
+    await park(r, 'o/r#1');
     queue(r, 'o/r#2', 'sweep');
     await r.driver.tick();
     await flush();
-    r.fx.started[3]!.finish({ status: 'failed', error: 'boom' });
+    r.fx.started.at(-1)!.finish({ status: 'done' });
     await flush();
+    await park(r, 'o/r#3');
     expect(r.driver.view().state).toBe('running');
   });
   // @req FR:reactor/sweep-driver/breaker.fatal
@@ -708,27 +715,25 @@ describe('the breaker', () => {
   // @req FR:reactor/sweep-driver/breaker.resume.reset
   // @req FR:reactor/sweep-driver/breaker.resume.audit
   it('answers the trip, keeps it across a restart, and a resume clears it, resets the count, and logs', async () => {
-    const r = rig({ values: { 'queue.agent.maxRetries': '5' } });
+    const r = rig({ values: { 'queue.agent.maxRetries': '1' } });
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
     await flush();
-    await cycle(r, 1, { status: 'failed', error: 'boom' });
-    await cycle(r, 2, { status: 'failed', error: 'boom again' });
+    await cycle(r, 1, { status: 'failed', error: 'boom again' });
     expect(r.driver.paused()).toBe(true);
-    expect(r.driver.view().trip).toMatchObject({ failures: 3, error: 'boom again', at: expect.any(String) });
+    expect(r.driver.view().trip).toMatchObject({ failures: 1, error: 'boom again', at: expect.any(String) });
     const again = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json') });
-    expect(again.view().trip).toMatchObject({ failures: 3, error: 'boom again' });
+    expect(again.view().trip).toMatchObject({ failures: 1, error: 'boom again' });
     r.driver.resume();
     expect(r.driver.paused()).toBe(false);
     expect(r.driver.view().trip).toBeUndefined();
     expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8')).trip).toBeUndefined();
-    expect(r.logs.find(([e]) => e === 'driver.resume')?.[1]).toMatchObject({ failures: 3, reason: '3 runs failed. Fix the cause, then resume.' });
-    // The count restarts: two more failures do not stop it.
+    expect(r.logs.find(([e]) => e === 'driver.resume')?.[1]).toMatchObject({ failures: 1, reason: 'An action failed after every retry. Fix the cause, then resume.' });
+    // The count restarts, and the parked action does not run again.
     await flush();
-    await cycle(r, 3, { status: 'failed', error: 'x' });
-    await cycle(r, 4, { status: 'failed', error: 'x' });
     expect(r.driver.view().state).toBe('running');
+    expect(r.fx.started).toHaveLength(2);
   });
   // @req FR:reactor/sweep-driver/breaker.reason
   it('keeps the reason across a restart, and a pause by the owner has none', async () => {
@@ -761,8 +766,8 @@ describe('why auto-sweep does not run', () => {
     expect(r.logs.map(([e]) => e)).toContain('driver.pause');
     expect(at(r, { paused: true }).view()).toMatchObject({ state: 'paused', pausedBy: 'unknown' });
     expect(at(r, { paused: true, why: '' }).view()).toMatchObject({ state: 'paused', pausedBy: 'unknown' });
-    const legacy = at(r, { paused: true, why: '3 runs failed. Fix the cause, then resume.' }).view();
-    expect(legacy).toMatchObject({ state: 'paused', pausedBy: 'driver', reason: '3 runs failed. Fix the cause, then resume.' });
+    const legacy = at(r, { paused: true, why: '3 actions failed after every retry. Fix the cause, then resume.' }).view();
+    expect(legacy).toMatchObject({ state: 'paused', pausedBy: 'driver', reason: '3 actions failed after every retry. Fix the cause, then resume.' });
     expect(legacy.trip).toBeUndefined();
     expect(at(r, { paused: true, by: 'owner' }).view()).toMatchObject({ pausedBy: 'owner' });
     const d = at(r, { paused: true });
@@ -867,7 +872,7 @@ describe('AI actions offered only when they run', () => {
     ownerFail.pause();
     expect(ownerFail.view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code' });
     // Paused by the driver.
-    const r = rig({ values: { 'queue.agent.stopAfter': '1' } });
+    const r = rig({ values: { 'queue.agent.maxRetries': '0' } });
     const tripped = withCheck(r, () => pass);
     queue(r, 'o/r#1', 'sweep');
     await tripped.tick();

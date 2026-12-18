@@ -13,6 +13,8 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[] } = {}) 
   const open = new Set<string>();
   const status = new Map<string, DispatchRequest['status']>();
   const swept: string[] = [];
+  const kinds: string[] = [];
+  let waiting = false;
   const logs: [string, Record<string, unknown>][] = [];
   let n = 0;
   const s = createScheduler({
@@ -20,20 +22,22 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[] } = {}) 
     paused: () => paused,
     board: () => board,
     busy: (key) => open.has(key),
-    sweep: async (key) => { swept.push(key); const id = `q${++n}`; status.set(id, 'queued'); return id; },
+    queue: async (key, kind) => { swept.push(key); kinds.push(`${kind}:${key}`); const id = `q${++n}`; status.set(id, 'queued'); return id; },
+    waiting: () => waiting,
     status: (id) => status.get(id),
     now: () => t,
     log: (e, f) => logs.push([e, f]),
   });
   return {
-    s, values, swept, logs, open, status,
+    s, values, swept, kinds, logs, open, status,
+    wait: (w: boolean) => { waiting = w; },
     advance: (ms: number) => { t += ms; },
     setBoard: (rows: QueueRow[]) => { board = list(rows); },
     pause: (p: boolean) => { paused = p; },
   };
 }
 
-describe('background sweeps', () => {
+describe('Auto-sweep', () => {
   // @req FR:reactor/sweep-driver/auto.tick
   it('reads the interval in minutes, 1 to 120, default 10', () => {
     expect(autoMs({})).toBe(10 * 60_000);
@@ -43,14 +47,24 @@ describe('background sweeps', () => {
   });
   /**
    * @req FR:reactor/sweep-driver/auto.tick
-   * @req FR:reactor/sweep-driver/auto.needs
+   * @req FR:reactor/sweep-driver/auto.map
    * @req FR:reactor/sweep-driver/auto.audit
    */
-  it('queues a sweep for each Pending sweep PR, and only those', async () => {
+  it('queues the action of each group that needs one, and skips a PR in a session', async () => {
+    const inSession = { ...row(8, 'unreviewed'), detail: { subject: 's', agent: 'https://claude.ai/s/1' } };
+    const r = rig({ rows: [row(1, 'sweep'), row(2, 'sweep-active'), row(3, 'review'), row(4, 'unreviewed'), row(5, 'autopilot'), row(6, 'autopilot-attention'), row(7, 'autopilot-draft'), row(9, 'autopilot-approved'), row(10, 'approval'), inSession] });
+    expect(await r.s.tick()).toEqual(['o/r#1', 'o/r#4', 'o/r#5', 'o/r#6']);
+    expect(r.kinds).toEqual(['sweep:o/r#1', 'review:o/r#4', 'sweep:o/r#5', 'sweep:o/r#6']);
+    expect(r.logs).toContainEqual(['driver.auto', { key: 'o/r#4', kind: 'review', group: 'unreviewed', request: 'q2' }]);
+  });
+  // @req FR:reactor/sweep-driver/auto.drain
+  it('queues nothing new while a queued request waits', async () => {
     const r = rig();
+    r.wait(true);
+    expect(await r.s.tick()).toEqual([]);
+    r.wait(false);
+    r.advance(10 * 60_000);
     expect(await r.s.tick()).toEqual(['o/r#1']);
-    expect(r.swept).toEqual(['o/r#1']);
-    expect(r.logs).toContainEqual(['driver.auto', { key: 'o/r#1', request: 'q1', reason: 'Pending sweep' }]);
   });
   // @req FR:reactor/sweep-driver/auto.tick
   it('waits for the interval between looks', async () => {
@@ -107,7 +121,7 @@ describe('background sweeps', () => {
   // @req FR:reactor/sweep-driver/auto.audit
   it('logs a sweep it could not queue, and goes on with the next PR', async () => {
     const logs: [string, Record<string, unknown>][] = [];
-    const s = createScheduler({ values: () => ({ 'queue.agent.auto': 'true' }), paused: () => false, board: () => list([row(1, 'sweep'), row(4, 'sweep')]), busy: () => false, sweep: async (key) => { if (key === 'o/r#1') throw new Error('No GitHub sign-in.'); return 'q9'; }, status: () => undefined, now: () => 0, log: (e, f) => logs.push([e, f]) });
+    const s = createScheduler({ values: () => ({ 'queue.agent.auto': 'true' }), paused: () => false, board: () => list([row(1, 'sweep'), row(4, 'sweep')]), busy: () => false, waiting: () => false, queue: async (key) => { if (key === 'o/r#1') throw new Error('No GitHub sign-in.'); return 'q9'; }, status: () => undefined, now: () => 0, log: (e, f) => logs.push([e, f]) });
     expect(await s.tick()).toEqual(['o/r#4']);
     expect(logs).toContainEqual(['driver.failure', { key: 'o/r#1', error: 'No GitHub sign-in.' }]);
   });

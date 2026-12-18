@@ -54,7 +54,7 @@ describe('driver routes', () => {
    */
   it('answers and resumes a pause an older build saved with no reason', async () => {
     const ok = async (): Promise<Preflight> => ({ ok: true, checks: [] });
-    for (const saved of [{ paused: true }, { paused: true, why: '' }, { paused: true, why: '3 runs failed. Fix the cause, then resume.' }]) {
+    for (const saved of [{ paused: true }, { paused: true, why: '' }, { paused: true, why: '3 actions failed after every retry. Fix the cause, then resume.' }]) {
       const { host } = await start(undefined, ok, saved);
       const v = await (await fetch(url(host, '/api/driver'))).json();
       expect(v).toMatchObject({ state: 'paused', pausedBy: saved.why ? 'driver' : 'unknown' });

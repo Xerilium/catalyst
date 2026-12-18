@@ -22,7 +22,6 @@ export function invalidLimits(values: Record<string, string>): string[] {
   whole('queue.agent.maxSessions', 1, 16);
   whole('queue.agent.maxServers', 0, 16);
   whole('queue.agent.maxRetries', 0, 5);
-  whole('queue.agent.stopAfter', 1, 10);
   whole('queue.agent.timeoutMin', 1, 240);
   // @req FR:reactor/sweep-driver/cloud.capacity @req FR:reactor/sweep-driver/cloud.track.timeout
   whole('queue.agent.cloudMax', 1, 20);

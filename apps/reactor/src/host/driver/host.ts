@@ -168,13 +168,14 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     otherSessions: () => cloudSessions(registry.list()),
     workspace: () => trees.stats!(),
   });
-  // The background sweeps queue a sweep the way a click does, so the driver runs it like any request. @req FR:reactor/sweep-driver/auto.tick
+  // Auto-sweep queues each action the way a click does, so the driver runs it like any request. @req FR:reactor/sweep-driver/auto.tick
   const scheduler = createScheduler({
     values,
     paused: () => driver.paused(),
     board: () => board,
     busy: (key) => dispatcher.list().some((q) => q.key.toLowerCase() === key.toLowerCase() && (q.status === 'queued' || q.status === 'claimed')) || registry.active().some((x) => x.key.toLowerCase() === key.toLowerCase()),
-    sweep: async (key) => (await actions.act(key, { kind: 'sweep' })).request?.id,
+    queue: async (key, kind) => (await actions.act(key, { kind })).request?.id,
+    waiting: () => dispatcher.list().some((q) => q.status === 'queued'),
     status: (id) => dispatcher.list().find((q) => q.id === id)?.status,
     now: clock.now,
     log: write,
