@@ -56,7 +56,7 @@ describe('Run in in the Sweep menu', () => {
     const r = rig({ 'queue.agent.runIn': 'cloud' }, async () => next);
     const card = await show(r.h);
     const row = card.querySelector('.rx-airow') as HTMLElement;
-    expect(await within(row).findByRole('alert')).toHaveTextContent('Cloud runs: Not ready. Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.');
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Cloud is not ready. Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.');
     expect(within(row).getByRole('status')).toHaveTextContent('Failing');
     await user.click(within(row).getByRole('button', { name: 'Details' }));
     const fly = await screen.findByRole('dialog', { name: 'AI connection' });
@@ -158,14 +158,14 @@ describe('Run in for a collection and a repo', () => {
     await user.click(item);
     const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });
     expect(within(dlg).getByText('Copy the repo')).toBeInTheDocument();
-    expect(await within(dlg).findByText(/choose Yes, I trust this folder, and press Enter/)).toBeInTheDocument();
+    expect(await within(dlg).findByText(/choose "Yes, I trust this folder"/)).toBeInTheDocument();
     await waitFor(() => expect(dlg.querySelector('[data-xterm]')).not.toBeNull());
     r.emit({ type: 'out', data: 'Quick safety check' });
     await waitFor(() => expect(xterm.shown).toContain('Quick safety check'));
     xterm.key('\r');
     expect(r.input).toHaveBeenCalledWith('acme/app', '\r');
     r.emit({ type: 'state', state: { repo: 'acme/app', step: 'check', dir: '/d' } });
-    expect(await within(dlg).findByText(/short cloud session checks the repo/)).toBeInTheDocument();
+    expect(await within(dlg).findByText(/short cloud session is testing the repo/)).toBeInTheDocument();
     r.emit({ type: 'state', state: { repo: 'acme/app', step: 'done', dir: '/d', check: { state: 'pass', at: 'x' } } });
     expect(await within(dlg).findByText('Cloud is ready for acme/app.')).toBeInTheDocument();
     await user.click(within(dlg).getByRole('button', { name: 'Close' }));

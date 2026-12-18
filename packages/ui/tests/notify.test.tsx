@@ -388,7 +388,7 @@ describe('a blocked Auto-sweep', () => {
     render(<Rig blocked={{ reason: 'Claude Code is not signed in.', actions: [{ label: 'Set up', icon: <span />, run: fix }] }} />);
     say({ text: 'Older.' });
     expect(bell()).toHaveAttribute('data-blocked', 'true');
-    expect(bell()).toHaveAccessibleName(/^Notifications, Auto-sweep is blocked/);
+    expect(bell()).toHaveAccessibleName(/^Notifications\. Runs are on hold/);
     await user.click(bell());
     const list = screen.getByRole('dialog', { name: 'Notifications' });
     const alert = within(list).getByRole('alert');

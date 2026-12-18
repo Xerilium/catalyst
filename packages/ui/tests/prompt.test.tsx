@@ -97,7 +97,7 @@ describe('host notices in the tray', () => {
     const { user } = await board({ notices: [pause], blocked: { reason: 'Boom.', notice: 'breaker' } }, { post: vi.fn(async () => { throw new Error('Cannot resume yet: Sign in.'); }) });
     const l = await list(user);
     await user.click(within(within(l).getByRole('alert')).getByRole('button', { name: 'Resume' }));
-    expect(await screen.findByText('That did not work: Cannot resume yet: Sign in.')).toBeTruthy();
+    expect(await screen.findByText('Action failed: Cannot resume yet: Sign in.')).toBeTruthy();
   });
 });
 
@@ -113,7 +113,7 @@ describe('setup prompt', () => {
     const l = await list(user);
     await user.click(within(within(l).getByRole('alert')).getByRole('button', { name: 'Set up cloud' }));
     const d = await dialog(PROMPT_NAME);
-    expect(d).toHaveTextContent('1 PR is waiting. Finish setup to run it in the cloud.');
+    expect(d).toHaveTextContent('1 PR is waiting. Set up cloud to run it.');
     expect([...d.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Trust the folder']);
     // The dialog opens in the layer beside the pane.
     expect(screen.getByTestId('layer-root').contains(d)).toBe(true);

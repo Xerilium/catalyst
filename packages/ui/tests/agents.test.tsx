@@ -195,7 +195,7 @@ describe('Other repos', () => {
     await show(r);
     await install('acme/web');
     const dlg = await screen.findByRole('alertdialog', { name: 'Install Catalyst in acme / web?' });
-    expect(dlg).toHaveTextContent('catalyst init');
+    expect(dlg).toHaveTextContent('sets up Catalyst');
     expect(dlg).toHaveTextContent('No AI is used');
     expect(within(dlg).getByRole('checkbox', { name: 'Claude Code' })).toBeChecked();
     expect(installCatalyst).not.toHaveBeenCalled();
@@ -277,7 +277,7 @@ describe('Other repos', () => {
     expect(box).toHaveAccessibleDescription(/Labels change on GitHub when the install runs, before you merge/);
     await user.click(within(dlg).getByRole('button', { name: 'Install' }));
     expect(installCatalyst).toHaveBeenLastCalledWith(expect.objectContaining({ labels: true }));
-    expect(await within(g).findByText('PR opened. Could not apply these labels (1):', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await within(g).findByText('PR opened. 1 labels were not applied:', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(within(g).getByText('Status: ✅ Ready')).toBeInTheDocument();
     expect(within(g).getByText('HTTP 403')).toBeInTheDocument();
     expect(within(g).getByRole('link', { name: 'View PR' })).toBeInTheDocument();
@@ -376,7 +376,7 @@ describe('Other repos', () => {
     const item = await installItem('acme/web');
     expect(item).toHaveAttribute('aria-disabled', 'true');
     expect(item).toHaveAttribute('title', expect.stringContaining('Git is not installed'));
-    expect(await screen.findByText(/Install is off here\. Git is not installed/)).toBeInTheDocument();
+    expect(await screen.findByText(/Install is not available\. Git is not installed/)).toBeInTheDocument();
     await user.click(item);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(installCatalyst).not.toHaveBeenCalled();
@@ -594,8 +594,8 @@ describe('Catalyst repos', () => {
     const upgradeCatalyst = vi.fn();
     await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst, canInstallCatalyst: async () => ({ ok: false, reason: 'The GitHub CLI is not signed in. Run `gh auth login`, then try again.' }) }));
     await openHealth();
-    expect(await screen.findByTestId('upgrade-off')).toHaveTextContent(/^Upgrade is off here\. The GitHub CLI is not signed in/);
-    expect(screen.getAllByText(/Upgrade is off here/)).toHaveLength(1);
+    expect(await screen.findByTestId('upgrade-off')).toHaveTextContent(/^Upgrade is not available\. The GitHub CLI is not signed in/);
+    expect(screen.getAllByText(/Upgrade is not available/)).toHaveLength(1);
     const b = screen.getByRole('button', { name: 'Upgrade' });
     expect(b).toHaveAttribute('aria-disabled', 'true');
     expect(b).toHaveAttribute('title', expect.stringContaining('gh auth login'));
@@ -676,16 +676,16 @@ describe('Catalyst repos', () => {
     expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(2);
     round = 1;
     upgradeCatalyst.mockClear();
-    await user.click(screen.getByRole('button', { name: 'Retry failed (2)' }));
+    await user.click(screen.getByRole('button', { name: 'Retry 2' }));
     expect(await screen.findByText('Upgraded 2 of 3 repos. Failed: acme / web.', {}, { timeout: 5000 })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry failed (1)' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry 1' })).toBeEnabled());
     expect(upgradeCatalyst.mock.calls.map(([i]) => i.repo)).toEqual(['acme/lib', 'acme/web']);
     expect(most).toBe(1);
     expect(screen.getByRole('alert')).toHaveTextContent('The disk is full.');
     // A repo with an open PR since then is not upgraded again.
     upgradeCatalyst.mockClear();
     upgradeCatalyst.mockImplementationOnce(async () => { throw Object.assign(new Error('open'), { code: 'pr-open', pr: { number: 9, url: 'https://github.test/acme/web/pull/9' } }); });
-    await user.click(screen.getByRole('button', { name: 'Retry failed (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Retry 1' }));
     expect(await screen.findByText('Upgraded 3 of 3 repos.', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Retry failed/ })).toBeNull();
   });

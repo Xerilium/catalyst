@@ -157,7 +157,7 @@ describe('monitoring capacity', () => {
       return screen.findByRole('dialog', { name }, SLOW);
     };
     const f = await details({ ...usage([]), ok: false }, 'Memory');
-    expect((await within(f).findAllByText("Can't read the process list.")).length).toBe(1);
+    expect((await within(f).findAllByText("Cannot read the process list.")).length).toBe(1);
     cleanup();
     const w = await details({ ...usage([c('Docker', 900)]), memOnly: true, cpu: [] }, 'CPU');
     expect(await within(w).findByText('Windows shows memory only per process.')).toBeTruthy();

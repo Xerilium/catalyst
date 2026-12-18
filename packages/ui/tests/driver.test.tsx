@@ -74,7 +74,7 @@ describe('the capacity gauge', () => {
     off.s.view = view({ state: 'waiting', reason: 'CPU 92% over 85%' });
     fireEvent.click(await ring());
     act(() => off.s.listeners.forEach((f) => f()));
-    const held = await screen.findByRole('button', { name: 'Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.' });
+    const held = await screen.findByRole('button', { name: 'Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.' });
     expect(held.querySelector('.rx-ring-p')).not.toBeNull();
     expect(held.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('held');
   });
@@ -324,7 +324,7 @@ describe('the Auto-sweep card', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
     const row = screen.getByText('Max retries').closest('.rx-srow') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText('A failed action is retried this many times, then parked and tried again later.')).toBeTruthy();
+    expect(await screen.findByText('Reactor retries a failed action this many times. It then waits and tries again later.')).toBeTruthy();
     expect(screen.queryByRole('slider', { name: 'Pause after failures' })).toBeNull();
   });
 
@@ -424,7 +424,7 @@ describe('the check before Auto-sweep turns on', () => {
     await screen.findByRole('heading', { level: 3, name: 'Sweep' });
     const turnOn = async () => { await user.click(await screen.findByRole('button', { name: 'More for Sweep' })); await user.click(await screen.findByRole('menuitem', { name: 'Turn on Auto-sweep' })); };
     await turnOn();
-    expect(await screen.findByText("Can't turn on: You are not signed in to Claude Code. In a terminal, run `claude auth login`.")).toBeTruthy();
+    expect(await screen.findByText("Cannot turn on: You are not signed in to Claude Code. In a terminal, run `claude auth login`.")).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-aibadge')).toHaveTextContent('Off');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Set up Auto-sweep' })).toBeNull();
@@ -749,10 +749,10 @@ describe('why auto-sweep does not run', () => {
   it('says why a hold by load waits, and offers Check again and Change limits, never Resume', async () => {
     const user = userEvent.setup();
     const d = await page(drive(view({ state: 'waiting', hold: 'load', reason: 'CPU 92% over 85%' })));
-    expect((await ring()).getAttribute('aria-label')).toBe('Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.');
+    expect((await ring()).getAttribute('aria-label')).toBe('Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
     const p = await pop(user);
     const c = card(p);
-    expect(within(c).getByText('Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.')).toBeTruthy();
+    expect(within(c).getByText('Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.')).toBeTruthy();
     expect(within(p).queryByRole('button', { name: 'Resume' })).toBeNull();
     const calls = d.host.driver.mock.calls.length;
     await user.click(within(c).getByRole('button', { name: 'Check again' }));
@@ -765,7 +765,7 @@ describe('why auto-sweep does not run', () => {
     history.replaceState(null, '', '#/monitoring');
     await page(drive(view({ state: 'waiting', hold: 'lock', reason: 'Another Reactor (process 42) runs the sweep. Quit it to run the sweep here.' })));
     const c = card(await mon());
-    expect(within(c).getByText('Waiting for capacity: Another Reactor (process 42) runs the sweep. Quit it to run the sweep here. Runs start again by themselves.')).toBeTruthy();
+    expect(within(c).getByText('Waiting for capacity: Another Reactor (process 42) runs the sweep. Quit it to run the sweep here. Runs start again when it clears.')).toBeTruthy();
     expect(within(c).getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect(within(c).queryByRole('button', { name: 'Change limits' })).toBeNull();
     expect(within(c).queryByRole('button', { name: 'Resume' })).toBeNull();
@@ -939,7 +939,7 @@ describe("what's using it", () => {
     const c = await screen.findByRole('dialog', { name: 'Comment on acme/app#5' });
     expect(c.textContent).toContain('fix the flaky test');
     expect(c.textContent).toContain('then rerun');
-    expect(within(c).getByRole('region', { name: 'Still needed?' }).textContent).toContain('probably not needed');
+    expect(within(c).getByRole('region', { name: 'Still needed?' }).textContent).toContain('Check whether this');
     await user.click(within(c).getByRole('button', { name: 'Cancel request' }));
     expect(host.setComment).toHaveBeenCalledWith('acme/app#5', null);
   });

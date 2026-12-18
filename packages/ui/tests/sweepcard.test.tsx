@@ -163,7 +163,7 @@ describe('the AI platform row of the Sweep card', () => {
     const card = await show(r.h, driver(r.h as never, { ...VIEW, enabled: false, state: 'off' }));
     await menu(user, card);
     await user.click(screen.getByRole('menuitem', { name: 'Turn on Auto-sweep' }));
-    expect(await within(card).findByText(/^Can't turn on: /)).toBeInTheDocument();
+    expect(await within(card).findByText(/^Cannot turn on: /)).toBeInTheDocument();
     expect(r.puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
     out = { ok: true, checks: [] };
     await menu(user, card);

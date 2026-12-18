@@ -41,13 +41,13 @@ describe('the capacity view model', () => {
     expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Auto-sweep: Off. Open to turn it on.');
     expect(tipOf(view({ state: 'paused', pausedBy: 'owner' }))).toBe('Auto-sweep: Paused by you. Open to resume.');
     expect(tipOf(view({ state: 'paused' }))).toBe('Auto-sweep: Paused. Open to resume.');
-    expect(tipOf(view({ state: 'waiting', reason: 'CPU 92% over 85%' }))).toBe('Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.');
-    expect(tipOf(view({ state: 'waiting' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again by themselves.');
+    expect(tipOf(view({ state: 'waiting', reason: 'CPU 92% over 85%' }))).toBe('Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
+    expect(tipOf(view({ state: 'waiting' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
     expect(labelOf(view())).toBe('Auto-sweep: Running · Sessions: 2 of 3 · CPU 41%');
     expect(stateWord(view({ state: 'waiting' }))).toBe('Waiting for capacity');
     expect(stateWord(view({ state: 'off', enabled: false }))).toBe('Off');
     // A failed check holds until it is fixed, so the tip names the fix, not a wait. @req FR:reactor/sweep-driver/switch.state.check
-    expect(tipOf(view({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Auto-sweep: Waiting for capacity: Can't run: Claude Code is not signed in. Set up Auto-sweep to fix it.");
+    expect(tipOf(view({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Auto-sweep: Runs are on hold: Can't run: Claude Code is not signed in. Set up Auto-sweep to fix it.");
   });
 
   /** @req FR:reactor/sweep-driver/gauge.label */
@@ -116,7 +116,7 @@ describe('the AI action gate', () => {
   it('follows the host, offers all with no driver, and none while the state is unknown', () => {
     expect(gateOf(undefined)).toEqual({ ready: true });
     expect(gateOf({ view: null, error: '' })).toEqual({ ready: false, reason: 'Checking AI actions…' });
-    expect(gateOf({ view: null, error: 'boom' })).toEqual({ ready: false, reason: 'Reactor did not answer' });
+    expect(gateOf({ view: null, error: 'boom' })).toEqual({ ready: false, reason: 'Reactor gave no answer. Restart Reactor and try again.' });
     expect(gateOf({ view: view({ aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), error: '' })).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
     expect(gateOf({ view: view({ aiActions: { ready: true } }), error: '' })).toEqual({ ready: true });
   });

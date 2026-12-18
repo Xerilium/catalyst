@@ -5,7 +5,7 @@ import { SettingsView, type AutopilotView, type CatalystView, type PolicyView, t
 
 const LABEL = { name: 'Status: 🤖 Autopilot', color: '000000', description: 'AI drives this PR to merge, escalating only decisions' };
 const OFF = "Autopilot isn't available in this repo.";
-const TIP = 'Upgrade runs catalyst init again, which adds the Autopilot label.';
+const TIP = 'Upgrade adds the Autopilot label again.';
 
 /** A host where `acme/web` (and any repo in `also`) has no Autopilot label; nothing reaches GitHub. */
 function rig(extra: Record<string, unknown> = {}, also: string[] = []) {
