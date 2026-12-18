@@ -4,6 +4,7 @@
 import { Config } from './genesis';
 import { AutopilotCache, GitHub, RateLimitError, getToken, readFactsLight, type EtagCache, type Fetch, type ReadStats } from './github';
 import { buildQueue } from './queue';
+import { readFactsPolled, type Poller } from './poll';
 import { collectionOf } from './rules';
 import { inScope } from './board';
 import { repoExcluded } from './exclude';
@@ -14,7 +15,7 @@ import type { RuleCtx } from './rules';
 import type { PrPolicy } from './policy';
 
 
-export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number; /** Filled with the request counts of each read. */ stats?: ReadStats; /** Which repos have the Autopilot label; a host keeps one for its life. */ autopilot?: AutopilotCache }
+export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number; /** Filled with the request counts of each read. */ stats?: ReadStats; /** Which repos have the Autopilot label; a host keeps one for its life. */ autopilot?: AutopilotCache; /** The per-repo read state a host keeps for its life; with none, every PR is read. */ poll?: Poller }
 
 /** Policy from an optional JSON file of flat `queue.*` keys over the defaults. */
 export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile'>): PrPolicy {
@@ -43,20 +44,29 @@ export async function searchRepos(io: Pick<ReadEnv, 'fetch' | 'env'>, q: string)
   return gh.searchRepos(q.trim());
 }
 
-/** Read the queue from GitHub: token, policy, facts, then the gate. One call for every host. */
 /** What a read keeps, so one PR can be read again and the list rebuilt. @req FR:reactor/actions/refresh.one */
 export interface ReadState { facts: QueueFacts[]; ctx: RuleCtx }
 
-export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions): Promise<{ list: QueueList; policy: PrPolicy; state: ReadState }> {
+/**
+ * Read the queue from GitHub: token, policy, facts, then the gate. One call for every host.
+ * With a host poll state, only due repos are read, and only changed PRs in full.
+ * @req FR:reactor/github-connection/poll.repo
+ * @req FR:reactor/github-connection/poll.manual
+ */
+export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadStep) => void = () => undefined, saved?: SavedActions, opts: { /** A manual refresh: read every repo now. */ force?: boolean } = {}): Promise<{ list: QueueList; policy: PrPolicy; state: ReadState }> {
   onStep({ step: 'signin' });
-  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs, io.stats);
+  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs, io.stats, io.poll?.budget);
   const user = policy.user || (await gh.login());
   const reports = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
   let tags: Map<string, string> | undefined;
   // A missing or bad tags file only costs the tags: the fallback is Decide.
   try { tags = policy.tagsFile ? parseTags(JSON.parse(io.readFile(policy.tagsFile))) : undefined; } catch { tags = undefined; }
   const ctx: RuleCtx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports, tags };
-  const facts = await readFactsLight(gh, user, policy.owners, (f) => inScope(f, ctx), onStep, { exclude: policy.excludeRepos });
+  const keep = (f: QueueFacts) => inScope(f, ctx);
+  const scope = { exclude: policy.excludeRepos };
+  const facts = io.poll
+    ? await readFactsPolled(gh, io.poll, { user, owners: policy.owners, keep, onStep, scope, force: opts.force })
+    : await readFactsLight(gh, user, policy.owners, keep, onStep, scope);
   // One request for the label of every repo the read kept. @req FR:reactor/github-connection/read.autopilot
   ctx.noAutopilot = await (io.autopilot ?? new AutopilotCache()).missing(gh, facts.filter((f) => inScope(f, ctx)).map((f) => f.repo), policy.labels.autopilot);
   return { list: buildQueue(facts, ctx, saved), policy, state: { facts, ctx } };
@@ -69,7 +79,7 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
  * @req FR:reactor/actions/refresh.one.closed
  */
 export async function readOnePr(io: ReadEnv, state: ReadState, repo: string, number: number, saved?: SavedActions): Promise<{ list: QueueList; state: ReadState }> {
-  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs, io.stats);
+  const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs, io.stats, io.poll?.budget);
   const url = `https://github.com/${repo}/pull/${number}`.toLowerCase();
   const rest = state.facts.filter((f) => f.url.toLowerCase() !== url);
   const light = await gh.pullLight(repo, number);
@@ -82,6 +92,8 @@ export async function readOnePr(io: ReadEnv, state: ReadState, repo: string, num
     f.checks = await gh.checks(f.repo, f.headOid).catch((e: unknown) => { if (e instanceof RateLimitError) throw e; return [{ name: 'CI read failed', state: 'pending' as const }]; });
     facts = [...rest, f];
   }
+  // The per-repo read keeps these facts, so its next read does not read the PR again. @req FR:reactor/github-connection/poll.changed
+  io.poll?.replace(url, facts.find((x) => x.url.toLowerCase() === url));
   const next: ReadState = { facts, ctx: { ...state.ctx, now: io.now() } };
   return { list: buildQueue(facts, next.ctx, saved), state: next };
 }

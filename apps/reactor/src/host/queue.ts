@@ -8,9 +8,10 @@ import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
 import { buildQueue } from '@xerilium/catalyst-queue/queue';
 import { AutopilotCache, GitHub, getToken } from '@xerilium/catalyst-queue/github';
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
+import { Poller, type PollOptions, type PollSaved } from '@xerilium/catalyst-queue/poll';
 import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
-import type { Action, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
+import type { Action, PollView, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { actionsFile, createActions, renameRetry, type Actions } from './actions';
 import { createAutopilot, type AutopilotApi } from './autopilot';
 import { createDispatcher, dispatchFile } from './dispatch';
@@ -55,9 +56,13 @@ export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env
  * @req FR:reactor/actions/refresh.one
  */
 export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.env, saved?: () => SavedActions, log: Log = noLog, autopilot: AutopilotCache = new AutopilotCache()) {
-  // One ETag store and one Autopilot cache for the life of the host, so each refresh asks GitHub only what changed.
+  // One ETag store, one Autopilot cache, and one poll state for the life of the host, so each refresh asks GitHub only what changed.
   const stats = { requests: 0, notModified: 0 };
-  const io = { stats, etags: new Map(), autopilot, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  const kept = pollStore(env);
+  const poll = new Poller(pollOptions(appDir, env), Date.now, kept.load());
+  /** Set by a manual refresh: the next read reads every repo. */
+  let forceNext = false;
+  const io = { stats, etags: new Map(), autopilot, poll, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
@@ -69,16 +74,27 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
       stats.requests = 0; stats.notModified = 0;
       const began = Date.now();
       log.write('read.start', {});
+      const force = forceNext;
+      forceNext = false;
+      poll.configure(pollOptions(appDir, env));
       try {
-        const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.());
+        const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.(), { force });
         state = r.state;
-        log.write('read', { ms: Date.now() - began, rows: r.list.rows.length, hidden: r.list.hidden, ...stats });
+        kept.save(poll);
+        log.write('read', { ms: Date.now() - began, rows: r.list.rows.length, hidden: r.list.hidden, force, ...stats });
         return decorate(r.list);
       } catch (e) {
         log.write('read.failed', { ms: Date.now() - began, error: e instanceof Error ? e.message : String(e), ...stats });
         throw plainError(e, file);
       }
     },
+    /**
+     * Makes the next read a manual one: it reads every repo, still batched.
+     * @req FR:reactor/github-connection/poll.manual
+     */
+    force(): void { forceNext = true; },
+    /** @req FR:reactor/github-connection/poll.view */
+    polling(): PollView { return poll.view(); },
     /** The list of the last read with the saved actions now, or undefined when nothing was read yet. */
     relist(): QueueList | undefined {
       if (!state) return undefined;
@@ -100,6 +116,60 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
         state = out.state;
         return decorate(out.list);
       } catch (e) { throw plainError(e, policyFile(env, appDir)); }
+    },
+  };
+}
+
+/** One duration of the policy file: seconds, or a number with `s`, `m`, or `h`. */
+export function durationMs(v: string | undefined): number | undefined {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*([smh]?)\s*$/i.exec(v ?? '');
+  if (!m) return undefined;
+  const unit: Record<string, number> = { '': 1000, s: 1000, m: 60_000, h: 3_600_000 };
+  const ms = Number(m[1]) * unit[m[2]!.toLowerCase()]!;
+  return ms > 0 ? ms : undefined;
+}
+
+/** The poll keys of the policy file, by option. */
+const POLL_KEYS: Record<string, keyof PollOptions> = { 'queue.poll.fast-floor': 'fastFloorMs', 'queue.poll.idle': 'idleMs', 'queue.poll.idle-cap': 'idleCapMs', 'queue.poll.discover': 'discoverMs' };
+
+/**
+ * The poll timing the policy file sets; a missing or bad value keeps the default.
+ * @req FR:reactor/github-connection/poll.due.config
+ */
+export function pollOptions(appDir: string, env: NodeJS.ProcessEnv = process.env): Partial<PollOptions> {
+  const v = policyValues(appDir, env, Object.keys(POLL_KEYS));
+  return Object.fromEntries(Object.entries(POLL_KEYS).flatMap(([k, o]) => { const ms = durationMs(v[k]); return ms ? [[o, ms]] : []; }));
+}
+
+/** The poll file: `REACTOR_POLL_FILE`, else `poll.json` beside the saved list. */
+export const pollFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_POLL_FILE || join(dirname(cacheFile(env)), 'poll.json');
+
+/**
+ * Loads and saves the learned check times. A save writes only when they changed: beside the file, then a rename.
+ * @req FR:reactor/github-connection/poll.learn.keep
+ */
+export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollSaved; save(p: Pick<Poller, 'saved'>): void } {
+  const f = pollFile(env);
+  let last = '';
+  return {
+    load() {
+      try {
+        const x: unknown = JSON.parse(readFileSync(f, 'utf8'));
+        if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
+        last = JSON.stringify(x);
+        return x as PollSaved;
+      } catch { return {}; }
+    },
+    save(p) {
+      const text = JSON.stringify(p.saved());
+      if (text === last) return;
+      const tmp = `${f}.${process.pid}.tmp`;
+      try {
+        mkdirSync(dirname(f), { recursive: true });
+        writeFileSync(tmp, text, { mode: 0o600 });
+        renameRetry(tmp, f);
+        last = text;
+      } catch { rmSync(tmp, { force: true }); /* A failed save only loses what was learned since the last one. */ }
     },
   };
 }
@@ -234,6 +304,8 @@ export function exclusionGuard(appDir: string, env: NodeJS.ProcessEnv = process.
 export interface HostStore extends Store {
   /** Reads one PR again, then puts the new list in place; a full read when it cannot patch the last one. */
   refreshPr(key: string): Promise<void>;
+  /** Each repo's last and next check and the rate-limit budget, for Monitoring. */
+  polling(): PollView;
   /** Which repos have the Autopilot label, on the same cache as the reads, and Enable Autopilot. */
   autopilot: AutopilotApi;
 }
@@ -254,6 +326,10 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
   const out: HostStore = {
     ...store,
     autopilot,
+    polling: () => reader.polling(),
+    // A manual refresh reads every repo, still batched. @req FR:reactor/github-connection/poll.manual
+    refresh: () => { reader.force(); return store.refresh(); },
+    refreshed: () => { reader.force(); return store.refreshed(); },
     /** @req FR:reactor/actions/refresh.one.fallback */
     async refreshPr(key) {
       const began = Date.now();

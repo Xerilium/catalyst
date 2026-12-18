@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadPolicy, readQueue, repoList, searchRepos } from '../src/read';
 import type { Fetch } from '../src/github';
+import { Poller } from '../src/poll';
 import type { ReadStep } from '../src/schema';
 
 describe('readQueue', () => {
@@ -13,6 +14,33 @@ describe('readQueue', () => {
     await readQueue(io, loadPolicy(undefined, io), (s) => steps.push(s));
     expect(steps[0]).toEqual({ step: 'signin' });
     expect(steps[1]).toEqual({ step: 'list', owner: 'me', n: 1, of: 3 });
+  });
+});
+
+describe('readQueue with a poll state', () => {
+  // @req FR:reactor/github-connection/poll.repo
+  // @req FR:reactor/github-connection/poll.manual
+  it('reads per repo, and a manual refresh reads the summaries again', async () => {
+    const seen: string[] = [];
+    const f: Fetch = async (url, init) => {
+      const kind = url.includes('/search/issues') ? 'search' : url.includes('/pulls?state=all') ? 'gate' : init.body?.includes('pullRequests(') ? 'summary' : init.body?.includes('nodes(ids') ? 'hydrate' : init.body?.includes('label(name') ? 'label' : url;
+      seen.push(kind);
+      const json = kind === 'search' ? { total_count: 1, items: [{ node_id: 'N', html_url: 'https://github.com/o/a/pull/1', repository_url: 'https://api.github.com/repos/o/a', number: 1, pull_request: {} }] }
+        : kind === 'summary' ? { data: { r0: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'N', url: 'https://github.com/o/a/pull/1', number: 1, updatedAt: 'u', headRefOid: 'h' }] } } } }
+        : kind === 'hydrate' ? { data: { nodes: [{ url: 'https://github.com/o/a/pull/1', number: 1, title: 't', repository: { nameWithOwner: 'o/a' }, author: { login: 'me' }, headRefOid: 'h' }] } }
+        : kind === 'label' ? { data: {} } : url.includes('check-runs') ? { check_runs: [] } : { statuses: [] };
+      return { ok: true, status: 200, json: async () => json };
+    };
+    const io = { fetch: f, env: { GITHUB_TOKEN: 'x' }, now: () => new Date(), readFile: () => '{}', searchGapMs: 0, poll: new Poller() };
+    const policy = { ...loadPolicy(undefined, io), user: 'me', owners: ['o'] };
+    const r = await readQueue(io, policy);
+    expect(r.state.facts.map((x) => x.number)).toEqual([1]);
+    expect(seen.filter((s) => s === 'summary')).toHaveLength(1);
+    seen.length = 0;
+    await readQueue(io, policy);
+    expect(seen).toEqual(['label']);
+    await readQueue(io, policy, undefined, undefined, { force: true });
+    expect(seen.filter((s) => s === 'summary' || s === 'hydrate')).toEqual(['summary']);
   });
 });
 

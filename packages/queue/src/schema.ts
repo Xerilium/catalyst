@@ -269,6 +269,19 @@ export type HiddenWhy = 'draft' | 'approved' | 'focus' | 'excluded' | 'others';
 /**
  * @req FR:reactor/queue/$queue-list
  */
+/**
+ * How the host reads GitHub now, for Monitoring: each repo's last and next check, and the quota left.
+ * @req FR:reactor/github-connection/poll.view
+ */
+export interface PollView {
+  repos: { repo: string; checkedAt?: string; nextAt: string; /** Open PRs with CI running. */ running: number }[];
+  /** The quota GitHub reported last, by resource (`core`, `graphql`, `search`). */
+  budget: Record<string, { remaining: number; limit: number; resetAt: string }>;
+  /** Set while the quota is low: scheduled reads wait until this time. */
+  heldUntil?: string;
+  discoveredAt?: string;
+}
+
 export interface QueueList {
   v: 1; at: string; user: string; rows: QueueRow[];
   /** Collection names in policy order. @req FR:reactor/queue/policy.projects.order */

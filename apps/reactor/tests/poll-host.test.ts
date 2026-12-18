@@ -1,0 +1,55 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { Poller } from '@xerilium/catalyst-queue/poll';
+import { cacheFile, createReader, durationMs, pollFile, pollOptions, pollStore } from '../src/host/queue';
+
+const dir = () => mkdtempSync(join(tmpdir(), 'reactor-poll-'));
+
+describe('poll timing from the policy file', () => {
+  // @req FR:reactor/github-connection/poll.due.config
+  it('reads seconds or a unit, and keeps the default for a missing or bad value', () => {
+    expect([durationMs('30'), durationMs('45s'), durationMs('2m'), durationMs('1.5h'), durationMs('x'), durationMs('0'), durationMs(undefined)]).toEqual([30_000, 45_000, 120_000, 5_400_000, undefined, undefined, undefined]);
+    const d = dir();
+    const file = join(d, 'reactor.json');
+    writeFileSync(file, JSON.stringify({ 'queue.poll.fast-floor': '20s', 'queue.poll.idle': '1m', 'queue.poll.idle-cap': 'soon', 'queue.poll.discover': '5m' }));
+    expect(pollOptions(d, { REACTOR_QUEUE_CONFIG: file } as NodeJS.ProcessEnv)).toEqual({ fastFloorMs: 20_000, idleMs: 60_000, discoverMs: 300_000 });
+  });
+});
+
+describe('poll file', () => {
+  // @req FR:reactor/github-connection/poll.learn.keep
+  it('sits beside the saved list, built with the platform path join', () => {
+    const d = dir();
+    const env = { REACTOR_CACHE_FILE: join(d, 'cache', 'queue.json') } as NodeJS.ProcessEnv;
+    expect(pollFile(env)).toBe(join(dirname(cacheFile(env)), 'poll.json'));
+    expect(pollFile({ ...env, REACTOR_POLL_FILE: join(d, 'p.json') })).toBe(join(d, 'p.json'));
+  });
+
+  // @req FR:reactor/github-connection/poll.learn.keep
+  it('keeps learned check times across a restart, and writes only when they change', () => {
+    const d = dir();
+    const env = { REACTOR_POLL_FILE: join(d, 'sub', 'poll.json') } as NodeJS.ProcessEnv;
+    const a = new Poller();
+    a.learn('o/a', 'build', 360_000);
+    const s1 = pollStore(env);
+    s1.save(a);
+    expect(existsSync(pollFile(env))).toBe(true);
+    const b = new Poller({}, Date.now, pollStore(env).load());
+    expect(b.duration('o/a', 'build')).toBe(360_000);
+    writeFileSync(pollFile(env), 'changed by hand');
+    s1.save(a);
+    expect(readFileSync(pollFile(env), 'utf8')).toBe('changed by hand');
+    expect(pollStore({ REACTOR_POLL_FILE: join(d, 'none.json') } as NodeJS.ProcessEnv).load()).toEqual({});
+  });
+});
+
+describe('createReader poll state', () => {
+  // @req FR:reactor/github-connection/poll.view
+  it('gives the repos and the budget before any read', () => {
+    const d = dir();
+    const reader = createReader(d, { HOME: d, REACTOR_POLL_FILE: join(d, 'poll.json') } as NodeJS.ProcessEnv);
+    expect(reader.polling()).toEqual({ repos: [], budget: {} });
+  });
+});

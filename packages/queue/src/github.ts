@@ -162,6 +162,15 @@ const graphqlLimited = (r: Node): boolean => !!r?.errors?.some((e: Node) => e.ty
 
 /** REST answers by URL, kept with their ETag so a repeat read can be conditional. */
 export type EtagCache = Map<string, { etag: string; json: unknown }>;
+/** The quota GitHub reported last, by rate-limit resource (`core`, `graphql`, `search`). */
+export type RateBudget = Record<string, { remaining: number; limit: number; resetAt: string }>;
+/** One open PR of a repo summary: the fields that show a change. */
+export type SummaryNode = Node;
+/** The fields of one PR in a repo summary. */
+const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft mergeable reviewDecision author { login } labels(first: 30) { nodes { name } } reviewThreads(first: 100) { nodes { isResolved } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
+const SUMMARY_PAGE = 100;
+const prsOf = (after?: string) => `pullRequests(states: OPEN, first: ${SUMMARY_PAGE}, orderBy: {field: UPDATED_AT, direction: DESC}${after ? `, after: ${JSON.stringify(after)}` : ''}) { pageInfo { hasNextPage endCursor } nodes { ${SUMMARY} } }`;
+const repoOf = (alias: string, repo: string, after?: string) => { const [owner, name] = repo.split('/'); return `${alias}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${prsOf(after)} }`; };
 /** Counts of one read's REST and GraphQL requests, and of those GitHub answered 304. Filled by the `GitHub` that gets it. */
 export interface ReadStats { requests: number; notModified: number }
 const MAX_ETAGS = 5000;
@@ -179,13 +188,31 @@ const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export class GitHub {
   /** When the last search request began, for pacing. */
   private searchAt = 0;
-  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map(), private readonly searchGapMs = 2100, private readonly stats?: ReadStats) {
+  /** Told the time of each completed check run, by repo and check name. */
+  observe?: (repo: string, name: string, ms: number) => void;
+  constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map(), private readonly searchGapMs = 2100, private readonly stats?: ReadStats, private readonly budget?: RateBudget) {
     // An answer is kept per sign-in, so another account never reads the first one's saved answer.
     this.scope = createHash('sha256').update(token).digest('hex').slice(0, 12);
   }
   private readonly scope: string;
 
   private async call(url: string, body?: unknown): Promise<unknown> {
+    return (await this.request(url, body)).json;
+  }
+
+  /**
+   * Keep the quota that GitHub reports with an answer.
+   * @req FR:reactor/github-connection/poll.budget
+   */
+  private track(h: (n: string) => string | null, graphql: boolean): void {
+    const remaining = Number(h('x-ratelimit-remaining'));
+    const limit = Number(h('x-ratelimit-limit'));
+    const reset = Number(h('x-ratelimit-reset'));
+    if (!this.budget || !Number.isFinite(remaining) || h('x-ratelimit-remaining') === null || !(limit > 0)) return;
+    this.budget[h('x-ratelimit-resource') || (graphql ? 'graphql' : 'core')] = { remaining, limit, resetAt: new Date(reset > 0 ? reset * 1000 : Date.now()).toISOString() };
+  }
+
+  private async request(url: string, body?: unknown): Promise<{ json: unknown; notModified: boolean }> {
     let res;
     // A REST read made before is sent with its stored ETag; GitHub answers 304 and does not count it against the quota.
     const key = `${this.scope} ${url}`;
@@ -201,7 +228,8 @@ export class GitHub {
     }
     const h = (n: string) => res.headers?.get(n) ?? null;
     if (this.stats) { this.stats.requests++; if (res.status === 304) this.stats.notModified++; }
-    if (res.status === 304 && known) return known.json;
+    this.track(h, !!body);
+    if (res.status === 304 && known) return { json: known.json, notModified: true };
     if (isRateLimit(res.status, h) || (await secondaryLimit(res))) throw this.limited(h);
     // The status is safe to report; the request headers are not.
     if (!res.ok) throw new Error(`GitHub request failed (${res.status}).`);
@@ -210,7 +238,48 @@ export class GitHub {
     if (graphqlLimited(json as Node)) throw this.limited(h);
     const etag = body ? null : h('etag');
     if (etag) this.remember(key, { etag, json });
-    return json;
+    return { json, notModified: false };
+  }
+
+  /**
+   * Whether a repo may have changed: one conditional read of its most recently updated PR, open or not. A `304` costs no quota.
+   * @req FR:reactor/github-connection/poll.gate
+   */
+  async latestChanged(repo: string): Promise<boolean> {
+    return !(await this.request(`https://api.github.com/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=1`)).notModified;
+  }
+
+  /**
+   * The open PRs of each repo, with the fields that show a change: one GraphQL request for each group of repos, and one more for each repo past 100 PRs.
+   * A repo GitHub gives no answer for is left out of the map.
+   * @req FR:reactor/github-connection/poll.repo
+   * @req FR:reactor/github-connection/poll.repo.page
+   */
+  async repoSummaries(repos: string[], groupSize = 4, onGroup: (n: number, of: number) => void = () => undefined): Promise<Map<string, SummaryNode[]>> {
+    const safe = repos.filter((r) => REPO_NAME.test(r));
+    const out = new Map<string, SummaryNode[]>();
+    const groups: string[][] = [];
+    for (let i = 0; i < safe.length; i += Math.max(1, groupSize)) groups.push(safe.slice(i, i + Math.max(1, groupSize)));
+    const more: { repo: string; after: string }[] = [];
+    for (const [g, group] of groups.entries()) {
+      onGroup(g + 1, groups.length);
+      const r = (await this.call('https://api.github.com/graphql', { query: `query { ${group.map((repo, i) => repoOf(`r${i}`, repo)).join(' ')} }` })) as Node;
+      if (!r.data) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+      group.forEach((repo, i) => {
+        const prs = r.data[`r${i}`]?.pullRequests as Node | undefined;
+        if (!prs) return;
+        out.set(repo.toLowerCase(), nodes(prs).filter((n) => n?.url));
+        if (prs.pageInfo?.hasNextPage) more.push({ repo, after: String(prs.pageInfo.endCursor) });
+      });
+    }
+    for (let m = more.shift(); m; m = more.shift()) {
+      const r = (await this.call('https://api.github.com/graphql', { query: `query { ${repoOf('r0', m.repo, m.after)} }` })) as Node;
+      const prs = r.data?.r0?.pullRequests as Node | undefined;
+      if (!prs) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+      out.get(m.repo.toLowerCase())!.push(...nodes(prs).filter((n) => n?.url));
+      if (prs.pageInfo?.hasNextPage) more.push({ repo: m.repo, after: String(prs.pageInfo.endCursor) });
+    }
+    return out;
   }
 
   /**
@@ -371,6 +440,8 @@ export class GitHub {
       runs.push(...(r.check_runs ?? []));
       if ((r.check_runs ?? []).length < 100) break;
     }
+    // @req FR:reactor/github-connection/poll.learn
+    for (const x of runs) { const ms = Date.parse(x.completed_at) - Date.parse(x.started_at); if (x.status === 'completed' && ms > 0) this.observe?.(repo, String(x.name), ms); }
     const st = (await this.call(`https://api.github.com/repos/${repo}/commits/${sha}/status`)) as Node;
     return [...checksOf(runs), ...statusesOf(st.statuses ?? [])];
   }
@@ -396,7 +467,7 @@ export interface ReadScope {
  * Every search of a read, each with the owner it lists.
  * @req FR:reactor/queue/policy.owners.new
  */
-function searchPlan(user: string, owners: string[], _scope: ReadScope = {}): { q: string; who: string }[] {
+export function searchPlan(user: string, owners: string[], _scope: ReadScope = {}): { q: string; who: string }[] {
   const mine = owners.map((o) => ` ${qualifier(o)}`).join('');
   return [
     { q: `is:pr is:open author:${user} archived:false${mine}`, who: user },
@@ -406,10 +477,10 @@ function searchPlan(user: string, owners: string[], _scope: ReadScope = {}): { q
 }
 
 /** A CI read that failed counts as running, never as passing or absent. */
-const UNKNOWN_CI: PrCheck[] = [{ name: 'CI read failed', state: 'pending' }];
+export const UNKNOWN_CI: PrCheck[] = [{ name: 'CI read failed', state: 'pending' }];
 
 /** Run `work` over `items`, `limit` at a time. */
-async function pool<T>(items: T[], limit: number, work: (x: T) => Promise<void>): Promise<void> {
+export async function pool<T>(items: T[], limit: number, work: (x: T) => Promise<void>): Promise<void> {
   let i = 0;
   let failed = false;
   // After one failure no worker starts another item, so a rate limit sends no more requests.
