@@ -106,6 +106,20 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.lock.held** (P1): Host MUST show the state `held` with the reason while another host holds the lock, and start no run
 - **FR:run.output** (P2): Request status (@req FR:reactor/actions/$dispatch-request) — `done`, `failed`, or `cancelled`, and a change signal to the page
 
+### FR:live: Talk to a run while it works
+
+Project Maintainer needs a new comment on a PR to reach the session that works the PR now so that the run changes course without a second session.
+
+- **FR:live.input** (P1): Host MUST start each local `claude -p` run with `--input-format stream-json`, so the host can send the run more messages
+  - **FR:live.input.text** (P2): Host MUST send the prompt once as plain text when `queue.agent.input` is `text`
+  - **FR:live.input.auth** (P1): Host MUST NOT offer a claude.ai sign-in through the Agent SDK, because Anthropic does not allow it in a third-party product
+- **FR:live.send** (P1): Host MUST send a saved comment to the live local run of its PR and consume the comment; with no live run, the comment runs as `FR:run.comment`
+  - **FR:live.send.note** (P2): Host MUST add a History note (`FR:$note`) for each comment it sends to a live run
+- **FR:live.end** (P1): Host MUST end the input of a run when the run answered each message
+- **FR:live.savestop** (P2): Save and stop MUST send the run a message to write its progress and stop, so the run ends with its report
+  - **FR:live.savestop.report** (P2): Host MUST report `canSaveStop` for a session only while its run can take a message
+  - **FR:live.savestop.fallback** (P1): Save and stop of a run that cannot take a message MUST stop it as Stop does (`FR:run.cancel`)
+
 ### FR:auto: Sweep in the background
 
 Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a schedule so that Autopilot PRs move with no click.
@@ -413,20 +427,35 @@ Project Maintainer needs the queue to drop the requests that no longer apply so 
 
 ### FR:cloud: Run AI actions as cloud sessions
 
-Project Maintainer who works only in cloud sessions needs Reactor to run its AI actions as Claude Code cloud sessions, so that no local worktree is needed and the full board works.
+Project Maintainer who works only in cloud sessions needs Reactor to run its AI actions as Claude Code cloud sessions, so that no worktree is needed and the full board works.
 
-- **FR:cloud.choose** (P1): Host MUST run each AI action in the cloud while `queue.agent.runIn` is `cloud`, and on this Mac otherwise, and MUST pick the executor per run by `canRun` (`FR:arc.seam`), so a run can name its own place
-- **FR:cloud.start** (P1): Host MUST start a cloud session with `claude --cloud {prompt}` from a temporary shallow clone of the PR head branch, read the session link from the output, and delete the clone right after the start
+- **FR:cloud.choose** (P1): Host MUST pick where each AI action runs by the most specific setting: the repo in `queue.agent.runIn.repos`, then its collection in `queue.agent.runIn.collections`, then `queue.agent.runIn` (`local` by default); each map is `{name}={local|cloud}` pairs split by `;`
+  - **FR:cloud.choose.seam** (P1): Host MUST pick the executor per run by `canRun` (`FR:arc.seam`), so a run can also name its own place
+- **FR:cloud.base** (P1): Host MUST keep one read-only base clone per repo at `~/.xe/reactor/cloud/{owner}/{repo}`, and before each start fetch the PR head branch into it and check it out, one start per repo at a time
+  - **FR:cloud.base.trust** (P1): Host MUST read, and never write, the workspace trust of the base clone from `~/.claude.json`, and MUST NOT answer the trust dialog; while it is not trusted, Host MUST refuse the start with `Folder not trusted yet. Run cd {base folder} && claude once, and choose Yes, I trust this folder.`
+- **FR:cloud.start** (P1): Host MUST start a cloud session with `claude --cloud {prompt}` from the base clone under a pseudo terminal, because Claude Code refuses `--cloud` with no terminal, and read the session link from the output
   - **FR:cloud.start.fork** (P2): Host MUST refuse a PR whose head branch is in a fork, with the reason
+  - **FR:cloud.start.once** (P1): Host MUST keep each started session by its request in `~/.xe/reactor/cloud.json`, and MUST track that session again in place of a new start when the same request runs again, such as after a restart
+  - **FR:cloud.start.windows** (P3): Host MUST refuse a cloud start on Windows with the reason, because it has no pseudo terminal command
 - **FR:cloud.prompt** (P1): Host MUST put the task, the PR context (`FR:context.prompt`), and the rules of a run in the prompt, and tell the session to write its final report into the PR context comment (`FR:context.comment`) and end the comment with the line `reactor-run:{run id}`
-- **FR:cloud.track** (P1): Host MUST read the comments of the PR with read-only `gh` every minute, and end the run as done when the context comment has the line of the run, with the comment text as the report
-  - **FR:cloud.track.timeout** (P1): Host MUST end a cloud run with no result after `queue.agent.cloudTimeoutMin` minutes (default 60, range 5-240) with the error `No result in {n} min. Open the session: {link}`, and MUST NOT retry it, because a retry starts a second session
+- **FR:cloud.catalyst** (P1): For a Catalyst command, the prompt MUST first run `npx -y -p @xerilium/catalyst catalyst-bootstrap`, fall back to `npm install --no-save --no-package-lock @xerilium/catalyst`, and then follow `node_modules/@xerilium/catalyst/skills/{skill}/SKILL.md`, because a cloud session does not load the Catalyst plugin and needs no repo setup this way
+  - **FR:cloud.catalyst.fail** (P1): The prompt MUST tell the session to report `Catalyst did not load: {error}` as its report and stop, and Host MUST end such a run as failed with no retry and the fix: add `@xerilium/catalyst` to the dev dependencies of the repo, or let the cloud environment reach `registry.npmjs.org`
+- **FR:cloud.track** (P1): Host MUST read the comments of the PR with read-only `gh` after 30 seconds, then at a wait that doubles up to 2 minutes, and end the run as done when the context comment has the line of the run, with its Last report as the report
+  - **FR:cloud.track.timeout** (P1): Host MUST end a cloud run with no result after `queue.agent.cloudTimeoutMin` minutes (default 60, range 5-240) with the error `No result in {n} min. Open the session: {link}`, keep the run as waiting for a result, and MUST NOT retry it, because a retry starts a second session
+  - **FR:cloud.track.repoll** (P1): `POST /api/cloud/runs/{id}/check` MUST read the PR once for a run that waits for a result, and mark the run done with its report when the line is there; Page MUST offer it as `Check for a result` on such a run
   - **FR:cloud.track.link** (P1): Registry MUST keep the session link as `url` of the run, and the view MUST show an active cloud run as a session of owner `reactor`, kind `cloud` (`Cloud`), with the link and not stoppable
+  - **FR:cloud.track.nolink** (P2): Host MUST NOT read the status of a session by its link, because Claude Code has no command or API for it; the PR comment is the only completion signal
 - **FR:cloud.stop** (P1): A cancel MUST end only the tracking; Page MUST say that the session stops at its link, and MUST NOT show a Stop button for a cloud session
 - **FR:cloud.capacity** (P1): Host MUST NOT count a cloud run against the sessions, servers, CPU, or memory of this Mac, and MUST hold a new cloud run while `queue.agent.cloudMax` cloud runs are active (default 5, range 1-20)
-- **FR:cloud.fail** (P1): Host MUST name the failure class of a start and its fix: Claude Code not signed in with a Claude account, cloud sessions off for the account, GitHub not connected or no cloud environment, the branch not on GitHub, and the GitHub CLI not signed in
-- **FR:cloud.ready** (P1): While `queue.agent.runIn` is `cloud`, Host MUST add the required check `cloud` to the preflight: Claude Code 2.1.215 or later, signed in with a Claude account, and the GitHub CLI signed in; while it fails, `aiActions` MUST NOT be ready, with the check reason, so no AI action is queued
-- **FR:cloud.settings** (P1): Page MUST show a `Run in` row in the place for where runs go (`FR:settings.card`): a menu of `This Mac` and `Cloud` with an icon on each item and an info balloon, and while `Cloud` is chosen one line under it: `Cloud runs: Ready` or `Cloud runs: Not ready. {reason}`
+- **FR:cloud.fail** (P1): Host MUST name the failure class of a start and its fix: Claude Code not signed in with a Claude account, cloud sessions off for the account, GitHub not connected or no cloud environment, the branch not on GitHub, the folder not trusted, and the GitHub CLI not signed in
+- **FR:cloud.ready** (P1): While any setting sends runs to the cloud, Host MUST add the required check `cloud` to the preflight: Claude Code 2.1.215 or later, signed in with a Claude account, and the GitHub CLI signed in; while it fails, `aiActions` MUST NOT be ready, with the check reason, so no AI action is queued
+- **FR:cloud.validate** (P1): `POST /api/cloud/validate` with a repo MUST start one cloud check of that repo only when the owner asks, never by itself: the session starts, reads the repo, loads Catalyst, and writes its result into one comment marked `<!-- reactor-cloud-check -->` on an open PR of the repo, the newest of the owner first
+  - **FR:cloud.validate.none** (P2): Host MUST refuse a check of a repo with no open PR, with `Open a PR in this repo, then check again.`
+  - **FR:cloud.validate.keep** (P1): Host MUST keep the last result of each repo in `~/.xe/reactor/cloud.json` and answer it at `GET /api/cloud`; a cloud run that ends well MUST also count as a pass
+  - **FR:cloud.validate.gate** (P1): Host MUST end a cloud request at once with no retry, and `GET /api/cloud` MUST name the repo as not ready, until the repo has a pass, with `Check cloud for {repo} in Settings first.`
+- **FR:cloud.settings** (P1): Page MUST show a `Run in` row in the place for where runs go (`FR:settings.card`): a menu of `This Mac` and `Cloud` with an icon on each item and an info balloon, and while any setting sends runs to the cloud one line under it: `Cloud runs: Ready` or `Cloud runs: Not ready. {reason}`
+  - **FR:cloud.settings.scope** (P1): Page MUST offer `Run in` in the `⋯` menu of each collection and each repo row in Settings, with `Inherit`, `This Mac`, and `Cloud`, each with an icon, and show a cloud icon on a row that runs in the cloud
+  - **FR:cloud.settings.check** (P1): The repo menu MUST offer `Check cloud for this repo`, with a balloon that says it starts one short cloud session and uses a little usage, and the repo row MUST show the last result: `Cloud: Checking…`, `Cloud: Ready`, or `Cloud: {reason}`
 - **FR:cloud.safe** (P1): Host MUST pass no GitHub token to a cloud run; the session uses the GitHub connection of the account, and the prompt rules and branch protection are its guard, because the hook and the deny list do not reach the cloud
 
 ### FR:arc: Swap in a playbook executor

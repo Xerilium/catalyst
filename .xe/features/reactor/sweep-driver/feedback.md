@@ -9,8 +9,8 @@
 - Open a session in Claude Desktop or in Reactor from Monitoring
   - **Why**: The owner then watches a run or continues it by hand.
 - Per-repo overrides of the Auto-sweep limits, the run place, and the commands
-- Save and stop: tell a running session to write its progress to the PR context comment, then stop, so a later run continues it
-  - **Why**: `claude -p` reads its prompt once and closes its input, so Reactor cannot send a message while it runs. It needs the Agent SDK backend or a stream-json input. Until then, no session reports `canSaveStop`.
+- An Agent SDK backend with an API key, or with Anthropic approval for the owner's sign-in
+  - **Why**: The SDK gives in-process hooks and `interrupt()`, but Anthropic does not allow a claude.ai sign-in in a third-party product without approval. `claude -p --input-format stream-json` gives live messages today (`FR:live`).
 - Decide what Reactor does with its runs when it quits
   - **Why**: Stop in Monitoring is the only stop the owner asked for, but quit still stops each run, so no session runs with no host to clean its worktree.
 
