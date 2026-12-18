@@ -21,6 +21,16 @@ describe('groups guide source', () => {
     }
     expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p]).every((g) => ids.includes(g))).toBe(true);
   });
+
+  /**
+   * @req FR:reactor/board-page/open.groups.titles
+   * @req FR:reactor/board-page/act.mark.group
+   */
+  it('names the group of queued work Queued for AI, and says the AI does it without Auto-run', () => {
+    expect(groupTitle('pending')).toBe('⏳ Queued for AI');
+    expect(groupDesc('pending')).not.toMatch(/auto-run/i);
+    expect(groupDesc('pending')).toMatch(/capacity/);
+  });
 });
 
 describe('group header info', () => {

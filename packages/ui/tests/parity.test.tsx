@@ -854,16 +854,16 @@ describe('board order and names', () => {
 describe('marks move the row', () => {
   const pick = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp) => { await user.click(trigger(n)); await user.click(screen.getByRole('menuitem', { name })); };
   /** @req FR:reactor/board-page/act.mark.group */
-  it('moves a marked row to Pending AI action at once, and a comment too', async () => {
+  it('moves a marked row to Queued for AI at once, and a comment too', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval'), mk(2, 'decision')], state: ALL }));
     expect(within(screen.getByRole('region', { name: /AI recommends approval/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
     await pick(user, 1, /^🔍 Review/);
-    await waitFor(() => expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
     await pick(user, 2, /^💬 Comment/);
     await user.type(screen.getByPlaceholderText('Write a note for the AI on this PR'), 'hi');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(within(screen.getByRole('region', { name: /Pending AI action/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/act.mark.group */
   it('moves a live test flag to Needs live test at once', async () => {

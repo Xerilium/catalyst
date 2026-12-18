@@ -245,7 +245,7 @@ export function filteredLinks(rows: QueueRow[], s: Sel): { repo: string; name: s
 export const latestCount = (rows: QueueRow[], s: Sel): number => visible(rows, s, 'milestones').filter((r) => r.detail?.latest).length;
 
 /**
- * The rows as the owner's marks put them, before the host answers: a row with a queued request or a comment sits in Pending AI action,
+ * The rows as the owner's marks put them, before the host answers: a row with a queued request or a comment sits in Queued for AI,
  * a snoozed row sits in Snoozed, and a flag the owner just set shows at once (a live test flag moves the row to Needs live test).
  * @req FR:reactor/board-page/act.mark.group
  * @req FR:reactor/board-page/open.groups.snoozed

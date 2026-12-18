@@ -382,7 +382,7 @@ export const EN = {
   act_remove: '✖ Remove {{name}}',
   act_comment: 'Comment…',
   act_editComment: 'Edit comment',
-  group_pending: '⏳ Pending AI action',
+  group_pending: '⏳ Queued for AI',
   'group_grp-review': '👀 Needs review',
   group_approval: 'AI recommends approval',
   group_review: 'AI recommends changes',
@@ -406,7 +406,7 @@ export const EN = {
   'group_waiting-draft': 'Draft',
   group_fit: '❓ Does not fit a group',
   // One description for each group id of the group tree: the guide, the header balloons, and the Settings balloon read these. @req FR:reactor/board-page/guide.source
-  gdesc_pending: 'You queued an action or comment; you wait while the AI does it.',
+  gdesc_pending: 'You queued an AI action or comment; it runs when capacity is free.',
   gdesc_approval: "The AI recommends approval of another person's PR; you review and approve it.",
   gdesc_review: "The AI recommends changes to another person's PR; you review its findings.",
   gdesc_unreviewed: "The AI has not reviewed another person's PR yet; you wait.",
