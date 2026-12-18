@@ -70,10 +70,10 @@ describe('the top users', () => {
   });
 
   /** @req FR:reactor/sweep-driver/monitor.usage.top */
-  it('shows the top 7, or the first 6, a more row, and Reactor when Reactor is not in the top 7', () => {
+  it('shows the top 7, or the first 5, a more row, and Reactor when Reactor is not in the top 7', () => {
     const many = Array.from({ length: 12 }, (_, i) => c(`App ${i + 1}`, 1000 - i * 10));
     const label = (r: ReturnType<typeof topRows>[number]) => (r.kind === 'more' ? '⋯' : r.reactor ? `*${r.c.label}` : r.c.label);
-    expect(topRows([...many, c('Reactor', 5)], 'mem').map(label)).toEqual(['App 1', 'App 2', 'App 3', 'App 4', 'App 5', 'App 6', '⋯', '*Reactor']);
+    expect(topRows([...many, c('Reactor', 5)], 'mem').map(label)).toEqual(['App 1', 'App 2', 'App 3', 'App 4', 'App 5', '⋯', '*Reactor']);
     expect(topRows([...many, c('Reactor', 995)], 'mem').map(label)).toEqual(['App 1', '*Reactor', 'App 2', 'App 3', 'App 4', 'App 5', 'App 6']);
     expect(topRows(many, 'mem')).toHaveLength(7);
   });
@@ -122,12 +122,12 @@ describe('monitoring capacity', () => {
     expect(fly.querySelector('[aria-pressed]')).toBeNull();
     expect(within(fly).queryAllByRole('button', { name: /stop|end|kill/i })).toHaveLength(0);
     const mem = await within(lists[0]!).findAllByRole('listitem');
-    expect(mem).toHaveLength(8);
+    expect(mem).toHaveLength(7);
     expect(mem.every((li) => li.classList.contains('rx-urow'))).toBe(true);
-    expect(mem[6]!.getAttribute('aria-label')).toBe('More apps');
-    expect(mem[7]!.textContent).toContain('reactor');
-    expect(mem[7]).toHaveAttribute('data-reactor', 'true');
-    expect(mem.slice(0, 7).some((li) => li.hasAttribute('data-reactor'))).toBe(false);
+    expect(mem[5]!.getAttribute('aria-label')).toBe('More apps');
+    expect(mem[6]!.textContent).toContain('reactor');
+    expect(mem[6]).toHaveAttribute('data-reactor', 'true');
+    expect(mem.slice(0, 6).some((li) => li.hasAttribute('data-reactor'))).toBe(false);
     for (const bar of lists[0]!.querySelectorAll('.rx-ubar')) expect(bar.getAttribute('aria-hidden')).toBe('true');
   });
 

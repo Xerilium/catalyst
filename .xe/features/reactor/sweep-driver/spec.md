@@ -302,7 +302,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.clear** (P1): Page MUST offer Clear failed runs, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
     - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
 - **FR:monitor.usage** (P1): Page MUST offer a `See details` link directly under the Memory meter that opens a flyout with only the top memory users, then the top CPU users, one list after the other
-  - **FR:monitor.usage.top** (P1): Each list MUST show the top 7 groups; when Reactor is not among them, it MUST show the first 6, a `⋯` row, and the Reactor row, with every row the same height so the layout never moves, and the Reactor row marked in the accent color
+  - **FR:monitor.usage.top** (P1): Each list MUST show the top 7 groups; when Reactor is not among them, it MUST show the first 5, a `⋯` row, and the Reactor row (7 rows), with every row the same height so the layout never moves, and the Reactor row marked in the accent color
   - **FR:monitor.usage.case** (P2): Each list MUST show one row for names that differ only in case, such as `claude` and `Claude`
 - **FR:monitor.procs** (P1): Page MUST show a Sessions section and a Servers section, each with a toggle at its top right: `All`, `Reactor ({n} of {limit})`, and `Other ({n})`, Reactor by default, and a row per process (`FR:governor.census.list`), Reactor first
   - **FR:monitor.procs.active** (P1): Each session row MUST show its name, kind, age, memory, and status, and MUST show Stop only on a session that Reactor can stop, as a borderless control at the row end with no outlined icon, with no empty Stop column

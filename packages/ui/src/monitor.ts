@@ -34,7 +34,7 @@ export function mergeCase(list: Consumer[], kind: 'cpu' | 'mem'): Consumer[] {
 }
 
 /**
- * The rows of one top list: the top 7; when Reactor is not among them, the first 6, a `⋯` row, and the Reactor row.
+ * The rows of one top list: the top 7; when Reactor is not among them, the first 5, a `⋯` row, and the Reactor row, so the row count stays.
  * @req FR:reactor/sweep-driver/monitor.usage.top
  */
 export function topRows(list: Consumer[], kind: 'cpu' | 'mem', n = TOP_N): TopRow[] {
@@ -42,7 +42,7 @@ export function topRows(list: Consumer[], kind: 'cpu' | 'mem', n = TOP_N): TopRo
   const item = (c: Consumer): TopRow => ({ kind: 'item', c, reactor: isReactor(c) });
   const at = all.findIndex(isReactor);
   if (at < n) return all.slice(0, n).map(item);
-  return [...all.slice(0, n - 1).map(item), { kind: 'more' }, item(all[at]!)];
+  return [...all.slice(0, n - 2).map(item), { kind: 'more' }, item(all[at]!)];
 }
 
 /** The filter of Sessions and Servers. @req FR:reactor/sweep-driver/monitor.procs */
