@@ -1,14 +1,18 @@
 /* The Notifications tray: toast and list beside the bell, inside the board region. @req FR:reactor/board-page/notify */
-.rx-ntoast { position: absolute; z-index: 60; pointer-events: none; max-width: min(440px, calc(100% - 16px)); }
-.rx-ntoast:not([style*=inset]) { position: fixed; inset-inline-start: calc(52px + var(--gen-space-m)); bottom: var(--gen-space-m); }
-.rx-ntoast[data-place=top]:not([style*=inset]) { top: calc(var(--rx-hh, 52px) + var(--gen-space-s)); bottom: auto; }
-.rx-ntoast:empty { display: none; }
-.rx-ntoast .rx-markin { position: relative; pointer-events: auto; display: inline-flex; align-items: center; gap: var(--gen-space-s); padding: 6px 6px 6px 10px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-body1-size); line-height: 20px; box-shadow: var(--gen-elevation-shadow16); animation: rx-nin var(--gen-duration-normal) var(--gen-ease-deliberate); }
-.rx-ntoast[data-place=top] .rx-markin { animation-name: rx-ndown; }
-.rx-ntoast .rx-markin[data-kind=error] { border-color: var(--gen-color-status-error-border, var(--gen-color-surface-stroke)); }
-.rx-narrow { position: absolute; inset-inline-start: -6px; width: 10px; height: 10px; background: inherit; border-inline-start: 1px solid var(--gen-color-surface-stroke); border-bottom: 1px solid var(--gen-color-surface-stroke); transform: rotate(45deg); }
-[dir=rtl] .rx-narrow { transform: rotate(-45deg); }
-.rx-ntoast .fui-Button { min-width: 0; height: 24px; padding: 0 6px; color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
+.rx-toast2.rx-ntoast { position: absolute; z-index: 60; pointer-events: none; max-width: 440px; }
+.rx-toast2.rx-ntoast:not([style*=inset]) { position: fixed; inset-inline-start: calc(52px + var(--gen-space-m)); bottom: var(--gen-space-m); }
+.rx-toast2.rx-ntoast[data-place=top]:not([style*=inset]) { top: calc(var(--rx-hh, 52px) + var(--gen-space-s)); bottom: auto; }
+.rx-toast2.rx-ntoast:empty { display: none; }
+.rx-toast2.rx-ntoast .rx-markin { position: relative; pointer-events: auto; display: inline-flex; align-items: center; gap: var(--gen-space-s); padding: 6px 6px 6px 10px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-body1-size); line-height: 20px; box-shadow: var(--gen-elevation-shadow16); animation: rx-nin var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-toast2.rx-ntoast[data-place=top] .rx-markin { animation-name: rx-ndown; }
+.rx-toast2.rx-ntoast[data-place=rail] .rx-markin { animation-name: rx-rise; }
+.rx-toast2.rx-ntoast .rx-markin[data-kind=error] { border-color: var(--gen-color-status-error-border, var(--gen-color-surface-stroke)); }
+/* The arrow points at the bell: down to a rail bell under the toast, up to a top bar bell over it. @req FR:reactor/board-page/notify.toast.place */
+.rx-narrow { position: absolute; width: 10px; height: 10px; background: inherit; border: 0 solid var(--gen-color-surface-stroke); transform: rotate(45deg); }
+.rx-narrow[data-to=down] { bottom: -6px; border-right-width: 1px; border-bottom-width: 1px; }
+.rx-narrow[data-to=up] { top: -6px; border-left-width: 1px; border-top-width: 1px; }
+.rx-markin[data-kind=error] > .rx-narrow { border-color: var(--gen-color-status-error-border, var(--gen-color-surface-stroke)); }
+.rx-toast2.rx-ntoast .fui-Button { flex: none; min-width: 0; height: 24px; padding: 0 6px; text-decoration: none; color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
 .rx-nx { all: unset; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--gen-radius-s, 4px); color: var(--gen-color-text-secondary); cursor: pointer; }
 .rx-nx:hover { background: var(--rx-hov); color: var(--gen-color-text-primary); }
 .rx-nx:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
@@ -45,7 +49,7 @@
 .rx-nbadge { position: absolute; top: 2px; inset-inline-end: 0; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); font-size: 10px; line-height: 16px; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
 @keyframes rx-nin { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @keyframes rx-ndown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .rx-ntoast .rx-markin, .rx-npop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rx-toast2.rx-ntoast .rx-markin, .rx-npop { animation: none; } }
 /* A blocked Auto-sweep: the bell in the error color, and the reason with its actions first in the list. @req FR:reactor/board-page/notify.blocked */
 .rx-bell[data-blocked] .rx-tg, .rx-bell[data-blocked] .fui-Button__icon { color: var(--gen-color-status-error-fg); }
 .rx-nblock { flex: none; display: grid; grid-template-columns: 20px 1fr; align-items: start; gap: var(--gen-space-s); padding: 10px 12px 10px 16px; border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); font-size: var(--gen-type-body1-size); line-height: 20px; }

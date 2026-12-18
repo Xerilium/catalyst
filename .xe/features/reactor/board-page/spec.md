@@ -656,6 +656,7 @@ Project Maintainer needs every notice in one place so that a notice they missed 
     - **FR:notify.resolved.keep** (P2): Page MUST keep a resolved notice after the host drops it, until the owner dismisses it or clears the list; Clear all MUST remove it
   - **FR:notify.action** (P1): A notice action MUST open the setup prompt of its notice (`FR:prompt`), open the page step it names, or post to its host route, and MUST say a failure as an error notice
   - **FR:notify.toast** (P2): Page MUST show each new notice next to the tray for 5 seconds, then keep it in the tray as unread until the owner opens the list or clears it
+  - **FR:notify.toast.place** (P2): The toast MUST open on the bell: above a rail bell and below a top bar bell, with its start edge at the start edge of the bell and its arrow at the icon of the bell, inside the window, and never over the pane
   - **FR:notify.error** (P2): An error notice MUST stay next to the tray until the owner dismisses it or opens the list
   - **FR:notify.keys** (P2): The tray MUST open on a click, `Enter`, or `Space`, take the focus, close on `Esc`, and give the focus back
   - **FR:notify.session** (P3): Page MUST keep the notices for the session only, and forget them when the window closes

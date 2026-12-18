@@ -149,7 +149,7 @@ const ICON: Record<NoticeKind, ReactNode> = {
 const when = (at: number, now: number) => (now - at < 60_000 ? S.notifyNow : sinceText(now - at));
 
 /** A place relative to the board region, worked out from the bell. */
-interface Place { style: CSSProperties; arrow?: number }
+interface Place { style: CSSProperties; /** Where the arrow points at the bell, from the start edge of the card. */ arrow?: number }
 type Box = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
 /** The width of the list, as `.rx-npop` sets it. */
 const LIST_W = 360;
@@ -170,6 +170,27 @@ export function listPlace(place: 'rail' | 'top', b: Box, r: Box, w = LIST_W): { 
     ? { left, bottom: r.bottom - b.top + GAP, maxHeight: b.top - GAP - r.top - PAD }
     : { left, top: b.bottom - r.top + GAP, maxHeight: r.bottom - b.bottom - GAP - PAD };
 }
+
+/** The widest toast, as `.rx-ntoast` sets it. */
+const TOAST_W = 440;
+/** The half width of the icon column of a tile, where the arrow points. */
+const ICON_X = 20;
+
+/**
+ * The place of the toast, relative to the board region: above a rail bell and below a top bar bell, with its start edge at the start edge of the bell,
+ * inside the window and beside the pane, and its arrow at the icon of the bell.
+ * @req FR:reactor/board-page/notify.toast.place
+ */
+export function toastPlace(place: 'rail' | 'top', b: Box, r: Box, w = TOAST_W): { left: number; top?: number; bottom?: number; maxHeight: number; maxWidth: number; arrow: number } {
+  // The room from the start of the window to the pane, so a toast never covers the pane.
+  const room = r.right - PAD * 2;
+  const width = Math.max(120, Math.min(w, room));
+  const p = listPlace(place, b, r, width);
+  const arrow = Math.max(12, b.left + Math.min(ICON_X, (b.right - b.left) / 2) - (r.left + p.left));
+  return { ...p, ...(p.bottom !== undefined ? { bottom: p.bottom + ARROW } : {}), ...(p.top !== undefined ? { top: p.top + ARROW } : {}), maxWidth: Math.min(width, r.right - r.left - p.left - PAD), arrow };
+}
+/** The room the arrow takes between the bell and the toast. */
+const ARROW = 4;
 
 /** Why Auto-sweep is blocked, and what fixes it. `notice` is the host notice of the cause, which the list then shows only here. @req FR:reactor/board-page/notify.blocked */
 export interface Blocked { reason: string; notice?: string; actions: { label: string; icon: ReactElement; run: () => void }[] }
@@ -212,6 +233,7 @@ export function blockedOf(driver: Driver | undefined, run: (hostId: string) => v
  * @req FR:reactor/board-page/act.mark.live
  * @req FR:reactor/app/pane.layer.region
  * @req FR:reactor/board-page/notify.active
+ * @req FR:reactor/board-page/notify.toast.place
  */
 export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set while the host reports that Auto-sweep is blocked. */ blocked?: Blocked }) {
   const api = useContext(Ctx);
@@ -229,8 +251,9 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
     const r = root?.getBoundingClientRect();
     if (!b || !r) return;
     setAt(listPlace(place, b, r));
-    if (place === 'rail') setPos({ style: { insetInlineStart: 8, bottom: Math.max(8, r.bottom - b.bottom), maxHeight: Math.max(200, b.bottom - r.top - 16) }, arrow: b.height / 2 });
-    else setPos({ style: { insetInlineStart: Math.max(8, b.left - r.left), top: Math.max(8, b.bottom - r.top + 6), maxHeight: Math.max(200, r.bottom - b.bottom - 24) } });
+    // The toast sits on the bell, as the list does, with its arrow at the bell. @req FR:reactor/board-page/notify.toast.place
+    const t = toastPlace(place, b, r);
+    setPos({ style: { insetInlineStart: t.left, ...(t.bottom !== undefined ? { bottom: t.bottom } : { top: t.top }), maxHeight: t.maxHeight, maxWidth: t.maxWidth }, arrow: t.arrow });
   }, [root, place]);
   useLayoutEffect(() => { if (toast || open) measure(); }, [toast, open, measure]);
   useEffect(() => {
@@ -275,7 +298,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
         <div className="rx-toast2 rx-ntoast" data-place={place} role={toast ? (toast.kind === 'error' ? 'alert' : 'status') : undefined} aria-live={toast?.kind === 'error' ? 'assertive' : 'polite'} style={pos.style}>
           {toast && !open && (
             <span className="rx-markin" data-kind={toast.kind} data-error={toast.kind === 'error' || undefined}>
-              {place === 'rail' && <i className="rx-narrow" aria-hidden style={{ bottom: (pos.arrow ?? 16) - 5 }} />}
+              <i className="rx-narrow" data-to={place === 'rail' ? 'down' : 'up'} aria-hidden style={{ insetInlineStart: (pos.arrow ?? 20) - 5 }} />
               <span className="rx-nico" aria-hidden>{ICON[toast.kind]}</span>
               <span className="rx-ntext">{toast.text}</span>
               {toast.undo && <Button size="small" appearance="transparent" onClick={() => api.undo(toast.id)}>{S.undo}</Button>}

@@ -6,7 +6,7 @@ import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GroupId, QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { blockedOf, listPlace, NotifyProvider, NotifyTray, TOAST_MS, useNotify, useNotifyApi, type Blocked, type HostNotice, type NoticeInput } from '../src/notify';
+import { blockedOf, listPlace, toastPlace, NotifyProvider, NotifyTray, TOAST_MS, useNotify, useNotifyApi, type Blocked, type HostNotice, type NoticeInput } from '../src/notify';
 import { FlyoutRoot } from '../src/flyout';
 import { QueuePage, type QueueHost } from '../src';
 import { ready } from './rig';
@@ -169,6 +169,51 @@ describe('notifications list place', () => {
     const p = listPlace('top', top, rect(0, 52, 1074, 1180));
     expect(p).toMatchObject({ left: 1032 - 360, top: -6 });
     expect(listPlace('top', rect(100, 8, 132, 40), rect(0, 52, 1074, 1180))).toMatchObject({ left: 100 });
+  });
+  /** @req FR:reactor/board-page/notify.toast.place */
+  it.each([
+    ['a wide rail', rect(8, 1058, 223, 1094), ROOT],
+    ['a narrow rail', rect(8, 1058, 48, 1098), rect(64, 52, 1074, 1180)],
+    ['a narrow window', rect(8, 700, 48, 740), rect(64, 52, 520, 800)],
+  ])('puts the toast above the bell of %s, at the start edge of the bell, with the arrow at its icon, beside the pane', (_, bell, root) => {
+    const p = toastPlace('rail', bell, root);
+    // Start edge at the bell, in window terms.
+    expect(root.left + p.left).toBe(bell.left);
+    // Above the bell: the bottom of the toast is over the top of the bell.
+    expect(root.bottom - p.bottom!).toBeLessThan(bell.top);
+    expect(p.top).toBeUndefined();
+    // The arrow points at the icon of the bell.
+    expect(root.left + p.left + p.arrow).toBe(bell.left + 20);
+    // The end edge stays before the pane, which starts at the end of the region.
+    expect(root.left + p.left + p.maxWidth).toBeLessThanOrEqual(root.right);
+  });
+  /** @req FR:reactor/board-page/notify.toast.place */
+  it('puts the toast below a top bar bell, inside the region, with the arrow at the bell', () => {
+    const bell = rect(300, 8, 332, 40);
+    const root = rect(0, 52, 600, 800);
+    const p = toastPlace('top', bell, root);
+    expect(p.bottom).toBeUndefined();
+    expect(root.top + p.top!).toBeGreaterThan(bell.bottom);
+    expect(p.left).toBeGreaterThanOrEqual(0);
+    expect(p.left + p.maxWidth).toBeLessThanOrEqual(600);
+    expect(p.left + p.arrow).toBe(316);
+  });
+  /** @req FR:reactor/board-page/notify.toast.place */
+  it('draws the toast arrow down at a rail bell and up at a top bar bell', () => {
+    const { unmount } = render(<Rig root />);
+    say({ text: 'Asked for a review.' });
+    expect(screen.getByRole('status').querySelector('.rx-narrow')).toHaveAttribute('data-to', 'down');
+    unmount();
+    render(<Rig place="top" root />);
+    say({ text: 'Asked for a review.' });
+    expect(screen.getByRole('status').querySelector('.rx-narrow')).toHaveAttribute('data-to', 'up');
+  });
+  /** @req FR:reactor/board-page/notify.toast.place */
+  it('places the toast in the board region, not by the fixed rule of the shared toast line that loads later', () => {
+    const css = readFileSync(join(__dirname, '..', 'src', 'notify.css'), 'utf8');
+    // The shared `.rx-toast2` rule is fixed to the window; the tray toast must win with a more specific rule.
+    expect(css).toMatch(/^\.rx-toast2\.rx-ntoast \{ position: absolute;/m);
+    expect(css).not.toMatch(/^\.rx-ntoast[ .:[{]/m);
   });
 });
 
