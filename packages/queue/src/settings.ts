@@ -51,6 +51,15 @@ const namesOf = (names: Record<string, string> | string | undefined): Record<str
  * @req FR:reactor/board-page/names.label
  * @req FR:reactor/sweep-driver/block.notice.names
  */
+/**
+ * The friendly name of a PR: its repo by `repoLabel`, then `PR {n}`, such as `FinOps hubs PR 1213`.
+ * @req FR:reactor/sweep-driver/block.notice.names.pr
+ */
+export function prLabel(key: string, names?: Record<string, string> | string): string {
+  const hash = key.indexOf('#');
+  return hash < 0 ? repoLabel(key, names) : `${repoLabel(key.slice(0, hash), names)} PR ${key.slice(hash + 1)}`;
+}
+
 export function repoLabel(repoOrKey: string, names?: Record<string, string> | string): string {
   const hash = repoOrKey.indexOf('#');
   const repo = hash < 0 ? repoOrKey : repoOrKey.slice(0, hash);

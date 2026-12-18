@@ -401,7 +401,7 @@ describe('timeout, retry, cancel', () => {
     await r.driver.tick();
     r.clock.fire(121_000);
     expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
-    expect(r.driver.view().notices?.[0]).toMatchObject({ kind: 'warning', text: 'The run of o/r#1 goes past 2 min.' });
+    expect(r.driver.view().notices?.[0]).toMatchObject({ kind: 'warning', text: 'The run of o / r PR 1 goes past 2 min.' });
     r.fx.started[0]!.finish({ status: 'done' });
     await r.driver.idle();
     await flush();
@@ -966,17 +966,18 @@ describe('PR context and status in the driver', () => {
     const started: string[] = [];
     let due = true;
     const r = rig();
-    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({}), clock: r.clock, file: join(r.dir, 'd2.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: (k) => { started.push(k); due = false; } } });
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd2.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: (k) => { started.push(k); due = false; } } });
     driver.start();
     await driver.tick();
     await flush();
     expect(started).toEqual(['o/r#2']);
     expect(r.dispatcher.list()).toEqual([]);
-    r.fx.started[0]!.finish({ status: 'failed', error: 'no token' });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' });
     await driver.idle();
     await flush();
-    expect(driver.view().notices).toEqual([expect.objectContaining({ id: 'status:o/r#2', kind: 'error' })]);
-    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', text: 'Could not update the status of o/r#2.' });
+    // The friendly name of the PR, one plain sentence, and Details for the log. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
+    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'error', text: 'Could not update FinOps hubs PR 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', path: '/api/log/open' } }]);
+    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', text: 'Could not update FinOps hubs PR 2.' });
     expect(r.registry.list()[0]!.status).toBe('failed');
     due = true;
     await driver.tick();

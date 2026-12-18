@@ -468,6 +468,18 @@ describe('context and status in the ui executor', () => {
     expect(c.specs).toHaveLength(0);
     expect(merged).toEqual([]);
     expect(cleaned).toBe(1);
-    expect(await run(2)).toMatchObject({ status: 'failed', retryable: false, error: expect.stringContaining('code 2') });
+    expect(await run(2)).toMatchObject({ status: 'failed', retryable: false, error: 'catalyst pr 5 failed: Labels updated.' });
+  });
+  /** @req FR:reactor/sweep-driver/status.history.plain */
+  it.each([
+    ['an uncaught exception', 'Reading PR 5...\n/x/node_modules/@xerilium/catalyst/dist/cli.js:812\n      throw new Error(`gh api failed`);\n            ^\n\nError: gh api failed: HTTP 502 Bad Gateway\n    at run (/x/cli.js:812:13)\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5) {\n  code: 1\n}\n\nNode.js v22.17.0', 'catalyst pr 5 failed: Error: gh api failed: HTTP 502 Bad Gateway.', true],
+    ['only the tail of the crash', '}\nNode.js v22.17.0', 'catalyst pr 5 stopped with code 1.', true],
+  ])('says the first error line of %s, and writes the whole output to the log', async (_, out, error, crash) => {
+    const logs: { e: string; f: Record<string, unknown> }[] = [];
+    const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
+    const res = await exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, log: (e, f) => logs.push({ e, f }), exec: async () => ({ code: 1, out }) }).run(work({ kind: 'update-status' }), ctx().c);
+    expect(res).toEqual({ status: 'failed', exitCode: 1, error, retryable: false });
+    expect((res as { error: string }).error).not.toMatch(/Node\.js v|\bat run\b|}/);
+    expect(logs).toContainEqual({ e: 'status.failed', f: { key: expect.any(String), code: 1, crashed: crash, output: out } });
   });
 });

@@ -17,7 +17,7 @@ import type { Proof, Verifier } from './verify';
 import type { Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
-import { repoLabel } from '@xerilium/catalyst-queue/settings';
+import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
@@ -481,7 +481,7 @@ export function createDriver(d: DriverDeps): Driver {
    */
   const offer = (w: Work, runId: string, error?: string) => {
     offers.set(runId, w);
-    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The cloud run of ${repoLabel(w.key, d.values()['queue.names'])} stopped: ${clip(error) ?? 'No result.'}`, fix: 'Run it locally, or open the session to help it.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
+    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped: ${clip(error) ?? 'No result.'}`, fix: 'Run it locally, or open the session to help it.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
 
@@ -507,8 +507,9 @@ export function createDriver(d: DriverDeps): Driver {
   /** A status update that failed: a History note and a notice. @req FR:reactor/sweep-driver/status.history */
   const statusFailed = (w: Work, error?: string) => {
     const n = w.key.slice(w.key.indexOf('#') + 1);
-    const text = `Could not update the status of ${w.key}.`;
-    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: error ? `catalyst pr ${n} said: ${clip(error)}` : `Run catalyst pr ${n} in the repo to see why.` });
+    // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
+    const text = `Could not update ${prLabel(w.key, d.values()['queue.names'])}.`;
+    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: error ? clip(error)! : `Run catalyst pr ${n} in the repo to see why.`, action: { label: 'Details', path: '/api/log/open' } });
     addNote({ key: w.key, kind: 'status', text, ...(error ? { items: [clip(error)!] } : {}) });
   };
 
@@ -518,7 +519,7 @@ export function createDriver(d: DriverDeps): Driver {
     const wall = ex.timeoutMs?.() ?? timeoutMs(d.values());
     const stopTimer = clock.after(() => {
       if (ex.place === 'cloud') { e.why = 'timeout'; e.ac.abort(); return; }
-      runNotices.set(`overdue:${e.runId}`, { id: `overdue:${e.runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The run of ${w.key} goes past ${Math.round(wall / 60_000)} min.`, fix: 'Open Monitoring and stop it if it is stuck.' });
+      runNotices.set(`overdue:${e.runId}`, { id: `overdue:${e.runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The run of ${prLabel(w.key, d.values()['queue.names'])} goes past ${Math.round(wall / 60_000)} min.`, fix: 'Open Monitoring and stop it if it is stuck.' });
       log('driver.overdue', { key: w.key, request: w.id, run: e.runId });
       emit();
     }, wall);

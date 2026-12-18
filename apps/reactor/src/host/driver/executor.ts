@@ -8,6 +8,7 @@ import { reactorPath } from '../userdir';
 import { mergeStep, buildPrompt, runEnv, type MergeDeps } from './safety';
 import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
 import type { Worktree, Worktrees } from './worktree';
+import { crashed, errorLine } from './errors';
 
 /** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */
 export interface Work {
@@ -245,7 +246,11 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
       const r = await exec('npx', ['catalyst', 'pr', n], { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
       if (ctx.signal.aborted) return { status: 'cancelled' };
       const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
-      return r.code === 0 ? { status: 'done', exitCode: 0, ...(tail ? { report: tail } : {}) } : { status: 'failed', exitCode: r.code, error: `catalyst pr ${n} stopped with code ${r.code}${tail ? `: ${tail}` : ''}`, retryable: false };
+      if (r.code === 0) return { status: 'done', exitCode: 0, ...(tail ? { report: tail } : {}) };
+      // The whole output goes to the log; the notice says the first line that names the error. @req FR:reactor/sweep-driver/status.history.plain
+      log('status.failed', { key: w.key, code: r.code, crashed: crashed(r.out), output: r.out.slice(-20_000) });
+      const line = errorLine(r.out);
+      return { status: 'failed', exitCode: r.code, error: line ? `catalyst pr ${n} failed: ${line}` : `catalyst pr ${n} stopped with code ${r.code}.`, retryable: false };
     } finally { await wt.cleanup().catch(() => undefined); }
   }
 

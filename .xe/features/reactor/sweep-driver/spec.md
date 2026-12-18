@@ -239,6 +239,7 @@ Project Maintainer needs a Catalyst PR whose label is out of date to update itse
   - **FR:status.cooldown** (P1): Host MUST run it at most once per PR in 60 minutes, and not while another run of the PR goes; a failed update waits for the cooldown and is not retried before it
   - **FR:status.merge** (P1): Host MUST NOT add a merge step of its own; the command merges only when the PR is ready
 - **FR:status.history** (P2): Host MUST add a History note (`FR:$note`) for each run, and a notice (`FR:$notice`) for each failure
+  - **FR:status.history.plain** (P1): A notice of a failed status update MUST name the PR (`FR:block.notice.names.pr`), say the first output line that names the error as one sentence, with no stack frames, no `Node.js` footer, and no stray braces, and offer `Details`, which opens the log; Host MUST write the whole output of the command to the log
 - **FR:config.history** (P2): Host MUST add a History note (`FR:$note`) of kind `config` for each setting that a save changes, with the key, the old and the new value, the time, and `by` set to `owner`
 
 ### FR:registry: Know what runs and where
@@ -459,6 +460,7 @@ Project Maintainer needs every cause that stops runs to show in Notifications wi
 - **FR:block.notice** (P1): Host MUST raise a notice (`FR:$notice`) for each cause that blocks runs: a pause by the driver (`FR:breaker`), a failed required check (`FR:switch.state.check`), a failed AI test (`FR:verify.notice`), a setup prompt (`FR:cloud.hold`), and a blocked cloud run (`FR:cloud.track.blocked`)
   - **FR:block.notice.action** (P1): A notice MUST name its action when one action fixes it, as `action` with a label and either the host route the page posts to or the page step it opens: `Resume` for a pause, `Set up Auto-sweep` (page step `auto-setup`) for a failed required check, `Check again` for a failed AI test, `Set up cloud` for a setup prompt, and `Run locally` for a blocked cloud run
   - **FR:block.notice.names** (P2): Host MUST name a repo in the text of a notice, a prompt, a prompt choice, and a held run by its friendly name in `queue.names` when one is set, else `owner / repo`
+    - **FR:block.notice.names.pr** (P2): Host MUST name a PR in the text of a notice as its repo by `FR:block.notice.names`, then `PR {n}`, such as `FinOps hubs PR 1213`
 - **FR:block.flag** (P1): Host MUST answer `blocked` with the `reason` and the `notice` id of the first cause in the view while any cause of `FR:block.notice` other than a blocked cloud run holds, so the page marks the Notifications icon
   - **FR:block.flag.clear** (P1): Host MUST clear the flag and the notice when the cause clears or the owner resolves it, with no page step
 - **FR:block.resolve** (P1): When the cause of a notice clears or the owner resolves it, Host MUST answer the notice in `resolved` of the view with `resolved.at` and a short `resolved.outcome`, and with no `action`, in place of dropping it
