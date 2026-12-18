@@ -121,10 +121,10 @@ describe('setup prompt', () => {
     await waitFor(() => expect(host.post).toHaveBeenCalledWith('/api/driver/prompts/setup%3Aacme%2Fapp', { choice: 'setup' }));
     await waitFor(() => expect(host.setupCloud).toHaveBeenCalledWith('acme/app'));
     // Set up cloud shows on top of the prompt, with the focus.
-    expect(await dialog('Set up cloud')).toBeTruthy();
+    expect(await dialog('Enable cloud sessions for Acme App')).toBeTruthy();
     expect(dialogNow(PROMPT_NAME)).toBeNull();
-    await user.click(within(dialogNow('Set up cloud')!).getByRole('button', { name: 'Cancel', hidden: true }));
-    await waitFor(() => expect(dialogNow('Set up cloud')).toBeNull());
+    await user.click(within(dialogNow('Enable cloud sessions for Acme App')!).getByRole('button', { name: 'Cancel', hidden: true }));
+    await waitFor(() => expect(dialogNow('Enable cloud sessions for Acme App')).toBeNull());
   });
 
   /**

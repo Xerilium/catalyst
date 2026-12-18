@@ -201,5 +201,7 @@ export interface RepoCloudCheck { state: 'checking' | 'pass' | 'fail'; at: strin
 /** The cloud state of the host: the check of each repo, by lowercase name, and the ids of the runs that wait for a result. */
 export interface CloudView { repos: Record<string, RepoCloudCheck>; waiting: string[] }
 /** The state of the cloud setup of a repo. Mirrors the host. @req FR:reactor/sweep-driver/cloud.setup */
-export interface CloudSetupState { repo: string; step: 'copy' | 'trust' | 'check' | 'done' | 'fail'; terminal?: 'panel' | 'app' | 'none'; dir?: string; reason?: string; check?: RepoCloudCheck }
+/** Why a setup step failed, when the host can tell. @req FR:reactor/sweep-driver/cloud.setup.failure */
+export type CloudSetupCause = 'no-network' | 'no-access' | 'folder-exists' | 'disk' | 'declined' | 'no-answer' | 'no-claude' | 'timeout' | 'signed-out' | 'no-pr' | 'usage';
+export interface CloudSetupState { repo: string; step: 'copy' | 'trust' | 'check' | 'done' | 'fail'; terminal?: 'panel' | 'app' | 'none'; dir?: string; reason?: string; /** The typed cause of a failure; an older host leaves it out. */ cause?: CloudSetupCause; check?: RepoCloudCheck }
 export type CloudSetupEvent = { type: 'out'; data: string } | { type: 'state'; state: CloudSetupState };

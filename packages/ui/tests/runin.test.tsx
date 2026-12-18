@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView, type CloudSetupEvent, type CloudSetupState, type PolicyView, type QueueHost } from '../src';
 import type { Preflight } from '../src/capacity';
 import { firstFix } from '../src/autoRun';
-import { StepIcon } from '../src/CloudSetup';
+import { StepIcon, clock, fitCols, openCloudSetup } from '../src/CloudSetup';
 
 const OK: Preflight = { ok: true, checks: [{ id: 'claude', ok: true, reason: '' }, { id: 'auth', ok: true, reason: '' }, { id: 'limits', ok: true, reason: '' }] };
 const cloudFails = (reason: string): Preflight => ({ ok: false, checks: [...OK.checks, { id: 'cloud', ok: false, reason }] });
@@ -138,7 +138,7 @@ describe('Run in for a collection and a repo', () => {
     for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
     await user.click(screen.getByRole('menuitemradio', { name: 'Cloud' }));
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.runIn.collections': 'acme=cloud' }));
-    const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });
+    const dlg = await screen.findByRole('alertdialog', { name: 'Enable cloud sessions for acme/app' });
     await waitFor(() => expect(r.setup).toHaveBeenCalledWith('acme/app'));
     await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -156,18 +156,19 @@ describe('Run in for a collection and a repo', () => {
     const item = screen.getByRole('menuitem', { name: 'Set up cloud for this repo' });
     expect(item.querySelector('svg')).not.toBeNull();
     await user.click(item);
-    const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });
-    expect(within(dlg).getByText('Copy the repo')).toBeInTheDocument();
-    expect(await within(dlg).findByText(/choose "Yes, I trust this folder"/)).toBeInTheDocument();
+    const dlg = await screen.findByRole('alertdialog', { name: 'Enable cloud sessions for acme/app' });
+    expect(within(dlg).getByText('Clone repo')).toBeInTheDocument();
+    expect(await within(dlg).findByText(/Choose Yes, I trust this folder, then press Enter/)).toBeInTheDocument();
     await waitFor(() => expect(dlg.querySelector('[data-xterm]')).not.toBeNull());
     r.emit({ type: 'out', data: 'Quick safety check' });
     await waitFor(() => expect(xterm.shown).toContain('Quick safety check'));
     xterm.key('\r');
     expect(r.input).toHaveBeenCalledWith('acme/app', '\r');
     r.emit({ type: 'state', state: { repo: 'acme/app', step: 'check', dir: '/d' } });
-    expect(await within(dlg).findByText(/short cloud session is testing the repo/)).toBeInTheDocument();
+    expect(await within(dlg).findByText('Testing in the cloud. This can take a few minutes.')).toBeInTheDocument();
     r.emit({ type: 'state', state: { repo: 'acme/app', step: 'done', dir: '/d', check: { state: 'pass', at: 'x' } } });
-    expect(await within(dlg).findByText('Cloud is ready for acme/app.')).toBeInTheDocument();
+    expect(await within(dlg).findByText('Cloud sessions work for this repo.')).toBeInTheDocument();
+    expect(within(dlg).getAllByText('Cloud sessions are ready for acme/app.').length).toBeGreaterThan(0);
     await user.click(within(dlg).getByRole('button', { name: 'Close' }));
   });
   /** @req FR:reactor/sweep-driver/cloud.setup.icons */
@@ -175,8 +176,8 @@ describe('Run in for a collection and a repo', () => {
     const { container } = render(<StepIcon state={state} />);
     const box = container.querySelector('.rx-vic') as HTMLElement;
     expect(box).toHaveAttribute('data-icon', state);
-    expect(box.querySelector('svg, .fui-Spinner')).not.toBeNull();
-    expect(!!box.querySelector('.fui-Spinner')).toBe(state === 'now');
+    expect(box.querySelector('svg, .rx-num')).not.toBeNull();
+    expect(!!box.querySelector('.rx-arc')).toBe(state === 'now');
   });
   /** @req FR:reactor/sweep-driver/cloud.setup.icons */
   it('shows a spinner on the running step, a check on the done step, and an empty circle on the step to come', async () => {
@@ -185,12 +186,14 @@ describe('Run in for a collection and a repo', () => {
     await openRepos(r.h, user);
     await user.click(await screen.findByRole('button', { name: 'More for acme/app' }));
     await user.click(screen.getByRole('menuitem', { name: 'Set up cloud for this repo' }));
-    const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });
-    const icon = (name: string) => within(dlg).getByText(name).closest('li')!.querySelector('.rx-vic')!.getAttribute('data-icon');
-    await waitFor(() => expect(icon('Trust the folder')).toBe('now'));
-    expect(icon('Copy the repo')).toBe('done');
-    expect(icon('Check cloud')).toBe('todo');
-    expect(within(dlg).getByText('Trust the folder').closest('li')!.querySelector('.fui-Spinner')).not.toBeNull();
+    const dlg = await screen.findByRole('alertdialog', { name: 'Enable cloud sessions for acme/app' });
+    const icon = (name: string) => within(dlg).getByText(name, { selector: '.rx-infoc' }).closest('li')!.querySelector('.rx-vic')!.getAttribute('data-icon');
+    await waitFor(() => expect(icon('Allow access')).toBe('now'));
+    expect(icon('Clone repo')).toBe('done');
+    expect(icon('Verify connection')).toBe('todo');
+    expect(within(dlg).getByText('Allow access', { selector: '.rx-infoc' }).closest('li')!.querySelector('.rx-arc')).not.toBeNull();
+    expect(within(dlg).getByText('Allow access', { selector: '.rx-infoc' }).closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(within(dlg).getByText('Verify connection', { selector: '.rx-infoc' }).closest('li')!.querySelector('.rx-num')?.textContent).toBe('3');
     await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
   });
   /** @req FR:reactor/sweep-driver/cloud.setup.terminal.focus */
@@ -200,7 +203,7 @@ describe('Run in for a collection and a repo', () => {
     await openRepos(r.h, user);
     await user.click(await screen.findByRole('button', { name: 'More for acme/app' }));
     await user.click(screen.getByRole('menuitem', { name: 'Set up cloud for this repo' }));
-    const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });
+    const dlg = await screen.findByRole('alertdialog', { name: 'Enable cloud sessions for acme/app' });
     const area = await within(dlg).findByRole('textbox', { name: 'Terminal input' });
     await waitFor(() => expect(area).toHaveFocus());
     // The panel is outside the control of the focus trap.
@@ -227,11 +230,103 @@ describe('Run in for a collection and a repo', () => {
     expect(screen.getAllByText('Cloud needs setup')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
     await user.click(screen.getByRole('menuitem', { name: 'Set up cloud for this repo' }));
-    const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });
+    const dlg = await screen.findByRole('alertdialog', { name: 'Enable cloud sessions for acme/app' });
     expect(await within(dlg).findByRole('alert')).toHaveTextContent('Reactor cannot clone acme/app with the GitHub CLI.');
-    await user.click(within(dlg).getByRole('button', { name: 'Try again' }));
+    await user.click(within(dlg).getByRole('button', { name: 'Retry' }));
     expect(r.setup).toHaveBeenCalledTimes(2);
     await user.click(within(dlg).getByRole('button', { name: 'Close' }));
+  });
+  const openSetup = async (r: ReturnType<typeof repoRig>, user: ReturnType<typeof userEvent.setup>) => {
+    await openRepos(r.h, user);
+    await user.click(await screen.findByRole('button', { name: 'More for acme/app' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Set up cloud for this repo' }));
+    return screen.findByRole('alertdialog', { name: /^(Enable cloud sessions|Cloud sessions are ready)/ });
+  };
+  /** @req FR:reactor/sweep-driver/cloud.setup.failure */
+  it('says the typed cause of a failed step in red once as an alert, moves the focus to Retry, and keeps the raw message behind Details with Copy', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({ 'queue.agent.runIn.repos': 'acme/app=cloud' });
+    const dlg = await openSetup(r, user);
+    r.emit({ type: 'state', state: { repo: 'acme/app', step: 'fail', cause: 'no-claude', dir: '/d', reason: 'spawn claude ENOENT' } });
+    const cause = await within(dlg).findByRole('alert');
+    expect(cause).toHaveTextContent('Claude Code is not installed. Install it, then retry.');
+    expect(within(dlg).getAllByRole('alert')).toHaveLength(1);
+    await waitFor(() => expect(within(dlg).getByRole('button', { name: 'Retry' })).toHaveFocus());
+    expect(within(dlg).queryByText('spawn claude ENOENT')).toBeNull();
+    const more = within(dlg).getByRole('button', { name: 'Details' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    const code = dlg.querySelector('.rx-code pre')!;
+    expect(code.textContent).toBe('acme/app\n/d\nspawn claude ENOENT');
+    expect(within(dlg).getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(within(dlg).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(within(dlg).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await user.click(within(dlg).getByRole('button', { name: 'Close' }));
+  });
+  /** @req FR:reactor/sweep-driver/cloud.setup.failure */
+  it('shows the host reason as is when the host gives no typed cause, and names the folder in the folder-exists cause', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({ 'queue.agent.runIn.repos': 'acme/app=cloud' });
+    const dlg = await openSetup(r, user);
+    r.emit({ type: 'state', state: { repo: 'acme/app', step: 'fail', reason: 'Something odd happened.' } });
+    expect(await within(dlg).findByRole('alert')).toHaveTextContent('Something odd happened.');
+    await user.click(within(dlg).getByRole('button', { name: 'Retry' }));
+    r.emit({ type: 'state', state: { repo: 'acme/app', step: 'fail', cause: 'folder-exists', dir: '/d' } });
+    expect(await within(dlg).findByRole('alert')).toHaveTextContent('/d already exists and is not a copy of this repo. Move or delete it.');
+    await user.click(within(dlg).getByRole('button', { name: 'Close' }));
+  });
+  /** @req FR:reactor/sweep-driver/cloud.setup @req FR:reactor/sweep-driver/cloud.setup.footer */
+  it('names the folder of a done clone, counts the repos, and offers Next repo and Close', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({ 'queue.agent.runIn.collections': 'acme=cloud' });
+    r.h.policy = vi.fn(async (next?: Record<string, string>): Promise<PolicyView> => { if (next) Object.assign(r.puts, next); return { file: '/x', values: { 'queue.owners': 'acme', 'queue.agent.runIn.collections': 'acme=cloud' }, repos: [{ repo: 'acme/app', collection: 'acme', sweep: true } as never, { repo: 'acme/web', collection: 'acme', sweep: true } as never] } as PolicyView; });
+    await openRepos(r.h, user).catch(() => undefined);
+    openCloudSetup(['acme/app', 'acme/web']);
+    const dlg = await screen.findByRole('alertdialog', { name: 'Enable cloud sessions for acme/app' });
+    expect(within(dlg).getByText('Repo 1 of 2')).toBeInTheDocument();
+    expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    r.emit({ type: 'state', state: { repo: 'acme/app', step: 'check', dir: '/d/app' } });
+    expect(await within(dlg).findByText('Cloned to /d/app.')).toBeInTheDocument();
+    r.emit({ type: 'state', state: { repo: 'acme/app', step: 'done', dir: '/d/app', check: { state: 'pass', at: 'x' } } });
+    expect(await within(dlg).findByRole('button', { name: 'Next repo' })).toBeInTheDocument();
+    expect(within(dlg).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    await user.click(within(dlg).getByRole('button', { name: 'Next repo' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Enable cloud sessions for acme/web' })).toBeInTheDocument();
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+  });
+  /** @req FR:reactor/sweep-driver/cloud.setup.terminal.focus @req FR:reactor/sweep-driver/cloud.setup.terminal.fit */
+  it('leaves the terminal for the footer on Ctrl+Shift+M, says so in the helper line, and tells the host its size', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({ 'queue.agent.runIn.repos': 'acme/app=cloud' });
+    const dlg = await openSetup(r, user);
+    const area = await within(dlg).findByRole('textbox', { name: 'Terminal input' });
+    await waitFor(() => expect(area).toHaveFocus());
+    expect(within(dlg).getByText(/Press Ctrl\+Shift\+M to leave the terminal/)).toBeInTheDocument();
+    expect(r.h.cloudSetupResize).toHaveBeenCalledWith('acme/app', expect.any(Number), expect.any(Number));
+    // The terminal places its focus once more on the next frame.
+    await new Promise((res) => setTimeout(res, 60));
+    await user.keyboard('{Control>}{Shift>}m{/Shift}{/Control}');
+    await waitFor(() => expect(area).not.toHaveFocus());
+    expect(within(dlg).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
+  });
+  /** @req FR:reactor/sweep-driver/cloud.setup.terminal.fit */
+  it('fits the columns to the width with a floor of 48, and formats the elapsed time', () => {
+    expect(fitCols(200)).toBe(48);
+    expect(fitCols(780)).toBe(100);
+    expect(clock(42)).toBe('0:42');
+    expect(clock(125)).toBe('2:05');
+  });
+  /** @req FR:reactor/sweep-driver/cloud.setup.fallback */
+  it('shows the command with Copy when no terminal is available', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({ 'queue.agent.runIn.repos': 'acme/app=cloud' });
+    r.setup.mockImplementation(async (repo: string) => ({ repo, step: 'trust', terminal: 'none', dir: '/d' }));
+    const dlg = await openSetup(r, user);
+    expect(await within(dlg).findByText('Open a terminal and run this. Choose Yes, I trust this folder.')).toBeInTheDocument();
+    expect(dlg.querySelector('.rx-code pre')?.textContent).toBe('cd /d && claude');
+    expect(dlg.querySelector('[data-xterm]')).toBeNull();
+    await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
   });
   /** @req FR:reactor/sweep-driver/cloud.setup.fallback */
   it('says what to answer in the terminal app when the panel cannot load', async () => {
@@ -241,7 +336,7 @@ describe('Run in for a collection and a repo', () => {
     await openRepos(r.h, user);
     await user.click(await screen.findByRole('button', { name: 'More for acme/app' }));
     await user.click(screen.getByRole('menuitem', { name: 'Set up cloud for this repo' }));
-    const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });
+    const dlg = await screen.findByRole('alertdialog', { name: 'Enable cloud sessions for acme/app' });
     expect(await within(dlg).findByText(/A Terminal window opened in the folder/)).toBeInTheDocument();
     expect(dlg.querySelector('[data-xterm]')).toBeNull();
     await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));

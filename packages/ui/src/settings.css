@@ -357,19 +357,39 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-runst[data-state=ready] svg { color: var(--gen-color-status-success-fg); }
 .rx-runst[data-state=setup] { color: var(--gen-color-status-warning-fg); }
 
-/* The Set up cloud dialog: the steps, the words of the step, and the terminal panel. @req FR:reactor/sweep-driver/cloud.setup */
-.rx-setup { max-width: 760px; }
-.rx-setup-repo { margin: 0 0 8px; font-weight: 600; }
-.rx-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
-.rx-steps li { display: flex; align-items: center; gap: 8px; color: var(--colorNeutralForeground3); }
-.rx-steps li[data-state='now'], .rx-steps li[data-state='done'] { color: var(--colorNeutralForeground1); }
-.rx-steps li[data-state='done'] .rx-vic { color: var(--colorPaletteGreenForeground1); }
-/* The state of a step by icon: a spinner while it runs, muted while it waits, red when it failed. @req FR:reactor/sweep-driver/cloud.setup.icons */
-.rx-vic[data-icon='todo'] { color: var(--colorNeutralForeground3); }
-.rx-vic[data-icon='fail'] { color: var(--colorPaletteRedForeground1); }
-.rx-vic[data-icon='now'] { width: 16px; height: 16px; align-items: center; justify-content: center; }
-@media (prefers-reduced-motion: reduce) { .rx-vspin, .rx-vspin * { animation: none !important; } }
-.rx-steps li[data-state='fail'] { color: var(--colorPaletteRedForeground1); }
-.rx-setup-how { margin: 0 0 8px; }
-.rx-setup-fail { color: var(--colorPaletteRedForeground1); }
-.rx-term { height: 360px; padding: 6px; border-radius: 6px; background: #1e1e1e; overflow: hidden; }
+/* The cloud setup dialog: a vertical stepper, the words of each step, and the terminal. @req FR:reactor/sweep-driver/cloud.setup */
+.rx-setup { width: min(720px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 64px); padding: var(--gen-space-xxl); border-radius: var(--gen-radius-l); box-shadow: var(--gen-elevation-shadow28); background: var(--gen-color-surface-raised); }
+@media (max-width: 560px) { .rx-setup { padding: var(--gen-space-xl); } }
+.rx-setup-repo { margin: calc(-1 * var(--gen-space-s)) 0 var(--gen-space-xl); font-family: var(--gen-type-code-family); }
+.rx-steps { list-style: none; margin: 0; padding: 0; }
+.rx-steps li { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--gen-space-m); padding-block: var(--gen-space-s); color: var(--gen-color-text-secondary); }
+.rx-steps li[data-state='now'], .rx-steps li[data-state='done'], .rx-steps li[data-state='fail'] { color: var(--gen-color-text-primary); }
+.rx-steps li:not(:last-child)::after { content: ''; position: absolute; inset-inline-start: 11px; top: calc(var(--gen-space-s) + 26px); bottom: calc(-1 * var(--gen-space-s) + 2px); width: 2px; background: var(--gen-color-surface-stroke); }
+.rx-steps li[data-state='done']:not(:last-child)::after { background: var(--gen-color-status-success-fg); }
+.rx-stepb { min-width: 0; }
+.rx-stepn { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); min-height: 24px; font-family: var(--gen-type-body1-strong-family, var(--gen-type-family)); font-size: var(--gen-type-body1-strong-size); font-weight: var(--gen-type-body1-strong-weight); }
+.rx-stept { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-regular); font-variant-numeric: tabular-nums; }
+.rx-stepd { margin: 0; min-height: 20px; font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); overflow-wrap: anywhere; }
+/* The node of a step: its number, a turning arc, a check, or an x. @req FR:reactor/sweep-driver/cloud.setup.icons */
+.rx-vic { display: inline-grid; place-items: center; width: 24px; height: 24px; }
+.rx-vic svg { width: 24px; height: 24px; }
+.rx-vic .rx-arc { width: 20px; height: 20px; animation: rx-turn 1s linear infinite; }
+.rx-arc-t { stroke: var(--gen-color-surface-stroke); }
+.rx-arc-f { stroke: var(--gen-color-primary-on-surface); }
+.rx-vic[data-icon='todo'] .rx-num { display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--gen-color-text-secondary); border-radius: 50%; font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-vic[data-icon='done'] { color: var(--gen-color-status-success-fg); }
+.rx-vic[data-icon='fail'] { color: var(--gen-color-status-error-fg); }
+@keyframes rx-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rx-vic .rx-arc { animation: none; } }
+.rx-setup-fail { margin: 0; color: var(--gen-color-status-error-fg); }
+.rx-setup-more.fui-Link { display: inline-flex; align-items: center; gap: var(--gen-space-xxs, 2px); margin-top: var(--gen-space-xs); }
+.rx-chev { transition: transform var(--gen-duration-quick, 120ms); }
+.rx-chev[data-open] { transform: rotate(90deg); }
+.rx-setup-how { display: flex; align-items: center; gap: var(--gen-space-xs); margin: var(--gen-space-s) 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
+.rx-code { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gen-space-s); margin-top: var(--gen-space-s); padding: var(--gen-space-s); border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family); font-size: var(--gen-type-code-size); }
+.rx-code pre { margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.rx-setup-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-s); width: 100%; }
+.rx-setup-n { margin-inline-end: auto; font-size: var(--gen-type-caption1-size); }
+.rx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rx-term { box-sizing: border-box; height: 232px; margin-top: var(--gen-space-s); padding: var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); overflow-x: auto; overflow-y: hidden; }
+.rx-term:focus-within { outline: var(--gen-focus-ring-outline); box-shadow: var(--gen-focus-ring-shadow); }
