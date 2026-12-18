@@ -1,5 +1,5 @@
-# @req FR:pr-state/get.@cli
-# @req FR:pr-state/set.@cli
+# @req FR:pr-state/get.@playbook
+# @req FR:pr-state/set.@playbook
 name: pr-state
 description: |
   Read or write a pull request's state comment as JSON. With no --patch or
