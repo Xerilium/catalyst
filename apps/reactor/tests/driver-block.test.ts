@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
-import { createDriver, promptId, type Clock } from '../src/host/driver/driver';
+import { createDriver, promptId, RECHECK_MS, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SetupNeed, SweepExecutor, Work } from '../src/host/driver/executor';
 import { RUN_IN_COLLECTIONS, RUN_IN_PRS, RUN_IN_REPOS, runInFor } from '../src/host/driver/executor-cloud';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
@@ -14,7 +14,9 @@ import { choicePatch } from '../src/host/driver/prompts';
 import { createRegistry } from '../src/host/driver/registry';
 import { createDriverRoutes } from '../src/host/driver/routes';
 
-const stillClock: Clock = { now: () => 0, every: () => () => undefined, after: () => () => undefined };
+/** A clock that moves only when a test moves it. */
+let nowMs = 0;
+const stillClock: Clock = { now: () => nowMs, every: () => () => undefined, after: () => () => undefined };
 const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 /** An executor whose runs end when the test says. No agent starts. */
@@ -29,6 +31,7 @@ function held(name: string, place: 'cloud' | 'local', can: (w: Work) => boolean,
 
 /** A driver with a cloud executor that follows the place settings, and an executor of this Mac. */
 function rig(o: { values?: Record<string, string>; check?: Preflight } = {}) {
+  nowMs = 0;
   const dir = mkdtempSync(join(tmpdir(), 'reactor-block-'));
   let n = 0;
   const values: Record<string, string> = { 'queue.agent.auto': 'true', 'queue.agent.maxSessions': '3', 'queue.collections': 'Work=c', [RUN_IN_REPOS]: 'c/r=cloud', ...(o.values ?? {}) };
@@ -208,17 +211,22 @@ describe('causes that block runs', () => {
   // @req FR:reactor/sweep-driver/block.notice
   // @req FR:reactor/sweep-driver/block.flag
   // @req FR:reactor/sweep-driver/block.flag.clear
-  it('raises a notice with Resume and the flag when the breaker pauses, and clears both on resume', async () => {
+  it('raises a notice and the flag while a systemic cause holds runs, and clears both when a run ends well', async () => {
+    nowMs = 0;
     const r = rig({ values: { 'queue.agent.maxRetries': '0', [RUN_IN_REPOS]: '' } });
     r.queue('l/r#1');
     await r.driver.tick();
-    r.local.started[0]!.finish({ status: 'failed', error: 'boom' });
+    r.local.started[0]!.finish({ status: 'failed', error: 'npm error code ENOTFOUND' });
     await flush();
     const v = r.driver.view();
-    expect(v.state).toBe('paused');
-    expect(v.notices).toEqual([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Auto-sweep paused: An action failed after every retry. Fix the cause, then resume.', action: { label: 'Resume', path: '/api/driver/resume' } })]);
-    expect(v.blocked).toEqual({ reason: 'An action failed after every retry. Fix the cause, then resume.', notice: 'breaker' });
-    r.driver.resume();
+    expect(v.state).toBe('waiting');
+    expect(v.notices).toEqual([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Auto-sweep is waiting: There is no network. Reactor tries again when it is back.', fix: 'npm error code ENOTFOUND' })]);
+    expect(v.blocked).toEqual({ reason: 'There is no network. Reactor tries again when it is back.', notice: 'breaker' });
+    nowMs += RECHECK_MS;
+    await r.driver.tick();
+    await flush();
+    r.local.started[1]!.finish({ status: 'done' });
+    await flush();
     expect(r.driver.view().blocked).toBeUndefined();
     expect(r.driver.view().notices).toBeUndefined();
     // A pause by the owner is no failure.
@@ -295,13 +303,18 @@ describe('notices whose cause cleared', () => {
   });
   // @req FR:reactor/sweep-driver/block.resolve.outcome
   it('marks the breaker notice resolved as Resumed, and clears the blocked flag', async () => {
+    nowMs = 0;
     const r = rig({ values: { 'queue.agent.maxRetries': '0', [RUN_IN_REPOS]: '' } });
     r.queue('l/r#1');
     await r.driver.tick();
-    r.local.started[0]!.finish({ status: 'failed', error: 'boom' });
+    r.local.started[0]!.finish({ status: 'failed', error: 'Error: ENOSPC: no space left on device' });
     await flush();
     expect(r.driver.view().blocked?.notice).toBe('breaker');
-    r.driver.resume();
+    nowMs += RECHECK_MS;
+    await r.driver.tick();
+    await flush();
+    r.local.started[1]!.finish({ status: 'done' });
+    await flush();
     const v = r.driver.view();
     expect(v.blocked).toBeUndefined();
     expect(v.resolved?.find((n) => n.id === 'breaker')?.resolved?.outcome).toBe('Resumed');

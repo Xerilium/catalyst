@@ -5,6 +5,7 @@ import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions 
 import { randomUUID } from 'node:crypto';
 import { spawnTool } from '../proc';
 import type { Work } from './executor';
+import { causeOf, errorLine, redact } from './errors';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
 export interface LaunchSpec { prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string }
@@ -107,12 +108,15 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       if (spec.maxTurns) args.push('--max-turns', String(spec.maxTurns));
       if (spec.resume) args.push('--resume', spec.resume);
       let child: ChildProcess;
-      try { child = spawn(command, args, { cwd: spec.cwd, env: spec.env, detached: platform !== 'win32', stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); } catch (e) { no(new LaunchError(e instanceof Error ? e.message : String(e))); return; }
+      try { child = spawn(command, args, { cwd: spec.cwd, env: spec.env, detached: platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); } catch (e) { no(new LaunchError(e instanceof Error ? e.message : String(e))); return; }
       let started = false;
       let cancelled = false;
       let exited = false;
       let isError: boolean | undefined;
       let why = '';
+      // The error lines the agent listed in its result, and the end of what it wrote to stderr, for a result with no text. @req FR:reactor/sweep-driver/run.retry.reason
+      let listed = '';
+      let err = '';
       let answer = '';
       let session: string | undefined;
       let drop: (() => void) | undefined;
@@ -135,15 +139,17 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         if (!unanswered.size) endInput();
       };
       let buf = '';
+      // Only the last 4 KB of stderr stays, so a long run never grows it without end.
+      child.stderr?.on('data', (d: Buffer | string) => { err = (err + String(d)).slice(-4096); });
       child.stdout?.on('data', (d: Buffer | string) => {
         buf += String(d);
         const lines = buf.split('\n');
         buf = lines.pop() ?? '';
         for (const l of lines) {
           try {
-            const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown; session_id?: unknown; user_message_uuids?: unknown };
+            const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown; session_id?: unknown; user_message_uuids?: unknown; errors?: unknown; subtype?: unknown };
             if (typeof j.session_id === 'string' && /^[\w-]{8,}$/.test(j.session_id)) session = j.session_id;
-            if (j.type === 'result') { isError = !!j.is_error; if (typeof j.result === 'string') { if (isError) why = j.result; else answer = j.result; } if (stream) answered(j.user_message_uuids); }
+            if (j.type === 'result') { isError = !!j.is_error; if (Array.isArray(j.errors)) listed = j.errors.map(String).join('\n'); else if (typeof j.subtype === 'string' && j.subtype.startsWith('error')) listed = j.subtype.replace(/_/g, ' '); if (typeof j.result === 'string') { if (isError) why = j.result; else answer = j.result; } if (stream) answered(j.user_message_uuids); }
           } catch { /* not a JSON line */ }
         }
       });
@@ -179,10 +185,22 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         // A resume of a lost session ends with no session and no result. @req FR:reactor/sweep-driver/context.resume.fallback
         else if (spec.resume && !session && isError === undefined) settle({ ok: false, resumeFailed: true, error: 'The session could not resume.', retryable: true, ...exit });
         // The agent's own words say why a run failed, such as a missing sign-in. @req FR:reactor/sweep-driver/run.retry.reason
-        else settle({ ok: false, error: isError ? (why.trim() ? `The agent reported an error: ${why.trim()}` : 'The agent reported an error.') : `The agent stopped with code ${code ?? 'none'}.`, retryable: isError !== true, ...exit });
+        else settle({ ok: false, error: isError ? (why.trim() ? `The agent reported an error: ${why.trim()}` : agentError(listed || err)) : (err.trim() ? `The agent stopped with code ${code ?? 'none'}: ${errorLine(redact(err)) ?? ''}`.replace(/: $/, '.') : `The agent stopped with code ${code ?? 'none'}.`), retryable: isError !== true, ...exit });
       });
     }),
   };
+}
+
+/**
+ * The words of a failed agent result with no text: the cause when its output shows one, else its own error line, hidden and short, else a plain sentence.
+ * @req FR:reactor/sweep-driver/run.retry.reason
+ * @req FR:reactor/sweep-driver/cause
+ */
+export function agentError(output: string): string {
+  const cause = causeOf(output);
+  if (cause) return cause;
+  const line = errorLine(redact(output));
+  return line ? `The agent reported an error: ${line}` : 'The agent reported an error.';
 }
 
 /** The Agent SDK backend. Not built yet: it reports it cannot launch, so the next backend runs. @req FR:reactor/sweep-driver/run.backend.stub */

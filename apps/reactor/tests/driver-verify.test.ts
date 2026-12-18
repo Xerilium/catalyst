@@ -198,7 +198,7 @@ describe('AI actions gate', () => {
     await driver.tick();
     finish('failed', 'Not logged in · Please run /login');
     await driver.idle();
-    expect(calls).toEqual(['ran', 'broke:Claude Code is not signed in. Sign in, then resume.']);
+    expect(calls).toEqual(['ran', 'broke:Claude Code is not signed in. Sign in, and Reactor tries again.']);
   });
 });
 

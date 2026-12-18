@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
 import { createDispatcher } from '../src/host/dispatch';
-import { BACKOFF_MS, configNote, createDriver, fatalReason, isOn, maxRetries, parkLimit, timeoutMs, type Clock } from '../src/host/driver/driver';
+import { BACKOFF_MS, configNote, createDriver, fatalReason, isOn, maxRetries, RECHECK_MS, timeoutMs, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
@@ -658,94 +658,107 @@ describe('the breaker', () => {
     await flush();
     for (let k = 1; k <= maxRetries(r.values); k++) await cycle(r, first + k, { status: 'failed', error: 'boom' });
   };
-  // @req FR:reactor/sweep-driver/breaker.parked
-  // @req FR:reactor/sweep-driver/run.retry
-  it('reads the park count from the retry cap, at least 1, and no longer reads stopAfter', () => {
-    expect([maxRetries({}), parkLimit({}), parkLimit({ 'queue.agent.maxRetries': '0' }), parkLimit({ 'queue.agent.maxRetries': '2', 'queue.agent.stopAfter': '9' })]).toEqual([3, 3, 1, 2]);
-  });
   // @req FR:reactor/sweep-driver/breaker
-  // @req FR:reactor/sweep-driver/breaker.parked
-  // @req FR:reactor/sweep-driver/breaker.reason
+  // @req FR:reactor/sweep-driver/park
   // @req FR:reactor/sweep-driver/run.retry.giveup
-  it('parks each action after its retries, pauses once the cap of actions park in a row, says why, and never resumes by itself', async () => {
-    const r = rig({ values: { 'queue.agent.maxRetries': '2' } });
-    await park(r, 'o/r#1');
-    expect(r.driver.view().state).toBe('running');
-    expect(r.registry.list().filter((x) => x.status === 'gaveup')).toHaveLength(1);
-    await park(r, 'o/r#2');
-    expect(r.fx.started).toHaveLength(6);
-    expect(r.driver.view()).toMatchObject({ state: 'paused', reason: '2 actions failed after every retry. Fix the cause, then resume.', trip: { failures: 2 } });
-    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toMatchObject({ paused: true, why: '2 actions failed after every retry. Fix the cause, then resume.' });
-    // A parked action never runs again by itself, also after a resume.
-    r.clock.fire(BACKOFF_MS * 20);
+  it('parks each action after its retries with a History note, and never pauses: the other PRs keep running', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '1' } });
+    for (const k of ['o/r#1', 'o/r#2', 'o/r#3', 'o/r#4']) await park(r, k);
+    expect(r.registry.list().filter((x) => x.status === 'gaveup')).toHaveLength(4);
+    expect(r.driver.paused()).toBe(false);
+    expect(r.driver.view()).toMatchObject({ state: 'running' });
+    expect(r.driver.view().blocked).toBeUndefined();
+    expect(r.driver.view().notes!.filter((n) => n.text.startsWith('Parked '))).toHaveLength(4);
+    expect(r.driver.view().notes!.find((n) => n.key === 'o/r#1' && n.text.startsWith('Parked '))).toMatchObject({ items: ['boom'] });
+    queue(r, 'o/r#5', 'sweep');
     await r.driver.tick();
     await flush();
-    expect(r.logs.map(([e]) => e)).toContain('driver.trip');
-    r.driver.resume();
-    expect(r.driver.view().reason).toBeUndefined();
-    await flush();
-    expect(r.fx.started).toHaveLength(6);
-  });
-  // @req FR:reactor/sweep-driver/breaker.parked
-  it('counts only parked actions in a row: a run that ends well resets the count', async () => {
-    const r = rig({ values: { 'queue.agent.maxRetries': '2' } });
-    await park(r, 'o/r#1');
-    queue(r, 'o/r#2', 'sweep');
-    await r.driver.tick();
-    await flush();
-    r.fx.started.at(-1)!.finish({ status: 'done' });
-    await flush();
-    await park(r, 'o/r#3');
-    expect(r.driver.view().state).toBe('running');
+    expect(r.fx.started.at(-1)!.work.key).toBe('o/r#5');
+    expect(r.logs.map(([e]) => e)).not.toContain('driver.trip');
   });
   // @req FR:reactor/sweep-driver/breaker.fatal
-  it('pauses at once for a failure no retry can mend, and names the fix', async () => {
-    expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in, then resume.');
+  it('names a systemic cause only from the error, and never one that names a repo', () => {
+    expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in, and Reactor tries again.');
     expect(fatalReason('Claude Code is not installed: the `claude` command was not found.')).toContain('not installed');
     expect(fatalReason('No backend could start the run.')).toContain('Runs cannot start');
+    expect(fatalReason('npm error code ENOTFOUND')).toContain('no network');
+    expect(fatalReason('The package registry could not be reached.')).toContain('no network');
+    expect(fatalReason('gh: API rate limit exceeded for user')).toContain('GitHub quota');
+    expect(fatalReason('Error: ENOSPC: no space left on device')).toContain('disk is full');
+    expect(fatalReason('API Error: 529 {"type":"overloaded_error"}')).toContain('no capacity');
+    expect(fatalReason('Catalyst is not installed in o/r.')).toBeUndefined();
     expect(fatalReason('Type error in tests')).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/breaker.fatal
+  // @req FR:reactor/sweep-driver/breaker.recheck
+  // @req FR:reactor/sweep-driver/breaker.notice
+  // @req FR:reactor/sweep-driver/block.flag.clear
+  it('holds new runs for a systemic cause with a notice and the flag, counts no try, tries again after 5 minutes, and lifts the hold by itself', async () => {
     const r = rig();
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
+    await flush();
     r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: Not logged in' });
     await flush();
-    expect(r.driver.view()).toMatchObject({ state: 'paused', reason: 'Claude Code is not signed in. Sign in, then resume.' });
-  });
-  // @req FR:reactor/sweep-driver/breaker.status
-  // @req FR:reactor/sweep-driver/breaker.resume.reset
-  // @req FR:reactor/sweep-driver/breaker.resume.audit
-  it('answers the trip, keeps it across a restart, and a resume clears it, resets the count, and logs', async () => {
-    const r = rig({ values: { 'queue.agent.maxRetries': '1' } });
-    queue(r, 'o/r#1', 'sweep');
-    await r.driver.tick();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
-    await flush();
-    await cycle(r, 1, { status: 'failed', error: 'boom again' });
-    expect(r.driver.paused()).toBe(true);
-    expect(r.driver.view().trip).toMatchObject({ failures: 1, error: 'boom again', at: expect.any(String) });
-    const again = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json') });
-    expect(again.view().trip).toMatchObject({ failures: 1, error: 'boom again' });
-    r.driver.resume();
+    const v = r.driver.view();
+    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude Code is not signed in. Sign in, and Reactor tries again.' });
     expect(r.driver.paused()).toBe(false);
-    expect(r.driver.view().trip).toBeUndefined();
-    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8')).trip).toBeUndefined();
-    expect(r.logs.find(([e]) => e === 'driver.resume')?.[1]).toMatchObject({ failures: 1, reason: 'An action failed after every retry. Fix the cause, then resume.' });
-    // The count restarts, and the parked action does not run again.
+    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Auto-sweep is waiting: Claude Code is not signed in. Sign in, and Reactor tries again.', fix: 'The agent reported an error: Not logged in' })]));
+    expect(v.notices!.find((n) => n.id === 'breaker')!.action).toBeUndefined();
+    expect(v.blocked).toEqual({ reason: 'Claude Code is not signed in. Sign in, and Reactor tries again.', notice: 'breaker' });
+    // No try counts, and nothing starts while the cause holds.
+    expect(r.dispatcher.list().find((q) => q.key === 'o/r#1')!.status).toBe('queued');
+    queue(r, 'o/r#2', 'sweep');
+    r.clock.fire(BACKOFF_MS);
+    await r.driver.tick();
     await flush();
-    expect(r.driver.view().state).toBe('running');
-    expect(r.fx.started).toHaveLength(2);
+    expect(r.fx.started).toHaveLength(1);
+    // After 5 minutes one run tries again; one that ends well lifts the hold, the notice, and the flag.
+    r.clock.fire(RECHECK_MS);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started.length).toBeGreaterThan(1);
+    r.fx.started[1]!.finish({ status: 'done' });
+    await flush();
+    const after = r.driver.view();
+    expect(after.state).toBe('running');
+    expect(after.blocked).toBeUndefined();
+    expect((after.notices ?? []).some((n) => n.id === 'breaker')).toBe(false);
+    expect(r.logs.map(([e]) => e)).toEqual(expect.arrayContaining(['driver.hold', 'driver.unhold']));
   });
-  // @req FR:reactor/sweep-driver/breaker.reason
-  it('keeps the reason across a restart, and a pause by the owner has none', async () => {
+  // @req FR:reactor/sweep-driver/breaker.fatal
+  it('parks an action whose cause names its repo, and holds nothing else', async () => {
     const r = rig();
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'Not logged in' });
     await flush();
-    const again = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json') });
-    expect(again.view().reason).toContain('not signed in');
-    again.pause();
-    expect(again.view().reason).toBeUndefined();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst is not installed in o/r.', noRetry: true } as never);
+    await flush();
+    expect(r.driver.view().state).toBe('running');
+    expect(r.driver.view().blocked).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/breaker.migrate
+  // @req FR:reactor/sweep-driver/breaker.resume.reset
+  // @req FR:reactor/sweep-driver/breaker.resume.audit
+  it('clears at start a pause the driver saved, keeps a pause by the owner, and a resume clears the owner pause', async () => {
+    const r = rig();
+    const at = (json: unknown) => {
+      writeFileSync(join(r.dir, 'driver.json'), JSON.stringify(json));
+      return createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), log: (e, x) => r.logs.push([e, x]) });
+    };
+    const driverPause = at({ paused: true, by: 'driver', why: '3 actions failed after every retry. Fix the cause, then resume.', trip: { failures: 3, at: '2026-12-18T06:59:00Z' } });
+    expect(driverPause.paused()).toBe(false);
+    expect(driverPause.view()).toMatchObject({ state: 'running' });
+    expect(driverPause.view().trip).toBeUndefined();
+    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toMatchObject({ paused: false });
+    expect(r.logs.find(([e]) => e === 'driver.unpause')?.[1]).toMatchObject({ reason: '3 actions failed after every retry. Fix the cause, then resume.' });
+    // An older build saved no `by`: a reason means the driver paused.
+    expect(at({ paused: true, why: 'Claude Code is not signed in. Sign in, then resume.' }).paused()).toBe(false);
+    const owner = at({ paused: true, by: 'owner' });
+    expect(owner.view()).toMatchObject({ state: 'paused', pausedBy: 'owner' });
+    owner.resume();
+    expect(owner.paused()).toBe(false);
+    expect(r.logs.map(([e]) => e)).toContain('driver.resume');
   });
 });
 
@@ -758,7 +771,7 @@ describe('why auto-sweep does not run', () => {
    * @req FR:reactor/sweep-driver/switch.state.who
    * @req FR:reactor/sweep-driver/switch.audit
    */
-  it('answers who paused: the owner, the driver, or an older build that saved no reason', async () => {
+  it('answers who paused: the owner, or an older build that saved no reason', async () => {
     const r = rig();
     r.driver.pause();
     expect(r.driver.view()).toMatchObject({ state: 'paused', pausedBy: 'owner' });
@@ -766,25 +779,14 @@ describe('why auto-sweep does not run', () => {
     expect(r.logs.map(([e]) => e)).toContain('driver.pause');
     expect(at(r, { paused: true }).view()).toMatchObject({ state: 'paused', pausedBy: 'unknown' });
     expect(at(r, { paused: true, why: '' }).view()).toMatchObject({ state: 'paused', pausedBy: 'unknown' });
-    const legacy = at(r, { paused: true, why: '3 actions failed after every retry. Fix the cause, then resume.' }).view();
-    expect(legacy).toMatchObject({ state: 'paused', pausedBy: 'driver', reason: '3 actions failed after every retry. Fix the cause, then resume.' });
-    expect(legacy.trip).toBeUndefined();
+    // A pause the driver saved is cleared at start. @req FR:reactor/sweep-driver/breaker.migrate
+    expect(at(r, { paused: true, why: '3 actions failed after every retry. Fix the cause, then resume.' }).view()).toMatchObject({ state: 'running' });
     expect(at(r, { paused: true, by: 'owner' }).view()).toMatchObject({ pausedBy: 'owner' });
     const d = at(r, { paused: true });
     expect(d.paused()).toBe(true);
     d.resume();
     expect(d.view().state).toBe('running');
     expect(d.view().pausedBy).toBeUndefined();
-  });
-  // @req FR:reactor/sweep-driver/switch.state.who
-  it('answers the driver as the one that paused after the breaker trips', async () => {
-    const r = rig();
-    queue(r, 'o/r#1', 'sweep');
-    await r.driver.tick();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'Not logged in' });
-    await flush();
-    expect(r.driver.view()).toMatchObject({ state: 'paused', pausedBy: 'driver' });
-    expect(JSON.parse(readFileSync(join(r.dir, 'driver.json'), 'utf8'))).toMatchObject({ by: 'driver' });
   });
   // @req FR:reactor/sweep-driver/switch.state.who
   it('answers what holds: the load, the lock, or a stop', async () => {
@@ -871,15 +873,14 @@ describe('AI actions offered only when they run', () => {
     const ownerFail = withCheck(rig(), () => fail('auth'));
     ownerFail.pause();
     expect(ownerFail.view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code' });
-    // Paused by the driver.
+    // A parked action holds nothing: AI actions stay ready.
     const r = rig({ values: { 'queue.agent.maxRetries': '0' } });
     const tripped = withCheck(r, () => pass);
     queue(r, 'o/r#1', 'sweep');
     await tripped.tick();
     r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
     await flush();
-    // The breaker pauses only the background sweeps, so a click still runs.
-    expect(tripped.view()).toMatchObject({ state: 'paused', pausedBy: 'driver', aiActions: { ready: true } });
+    expect(tripped.view()).toMatchObject({ state: 'running', aiActions: { ready: true } });
     // Held by load or another Reactor: runs start by themselves.
     const load = rig();
     for (let i = 0; i < 3; i++) load.governor.push({ cpu: 95, mem: 10 });

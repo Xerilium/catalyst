@@ -206,6 +206,25 @@ describe('cli runner', () => {
     child.emit('close', 1);
     expect(await h.done).toMatchObject({ ok: false, error: 'The agent reported an error: Not logged in · Please run /login' });
   });
+  // @req FR:reactor/sweep-driver/run.retry.reason
+  // @req FR:reactor/sweep-driver/cause
+  it('says the error line of a failed result with no text, from its listed errors or its stderr, hidden and short, and the plain sentence only with none', async () => {
+    const run = async (lines: string[], err = '') => {
+      const child = fakeChild() as ReturnType<typeof fakeChild> & { stderr: EventEmitter };
+      child.stderr = new EventEmitter();
+      const r = cliRunner({ spawn: (() => { setTimeout(() => child.emit('spawn'), 0); return child; }) as never });
+      const h = await r.launch(spec());
+      if (err) child.stderr.emit('data', Buffer.from(err));
+      for (const l of lines) child.stdout.emit('data', Buffer.from(`${l}\n`));
+      child.emit('close', 1);
+      return (await h.done) as { error?: string };
+    };
+    expect((await run(['{"type":"result","is_error":true,"errors":["Error: gh pr view failed: HTTP 502"]}'])).error).toBe('The agent reported an error: Error: gh pr view failed: HTTP 502.');
+    expect((await run(['{"type":"result","is_error":true}'], 'Error: token ghp_abcdefghijklmnopqrstuvwxyz0123 was refused\n')).error).not.toContain('ghp_');
+    expect((await run(['{"type":"result","is_error":true}'], 'npm error code ENOSPC\n')).error).toBe('The disk is full.');
+    expect((await run(['{"type":"result","is_error":true,"subtype":"error_max_turns"}'])).error).toBe('The agent reported an error: error max turns.');
+    expect((await run(['{"type":"result","is_error":true}'])).error).toBe('The agent reported an error.');
+  });
   // @req FR:reactor/sweep-driver/run.backend.fallback
   it('rejects with a LaunchError when claude is not found', async () => {
     const child = fakeChild();

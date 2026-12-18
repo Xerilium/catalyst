@@ -5,7 +5,9 @@
 /** @req FR:reactor/sweep-driver/switch.state */
 export type DriverState = 'off' | 'running' | 'paused' | 'waiting';
 export type PausedBy = 'owner' | 'driver' | 'unknown';
-export type Hold = 'load' | 'check' | 'lock' | 'stop';
+export type Hold = 'load' | 'check' | 'lock' | 'cause' | 'stop';
+/** One parked PR: when, why, and when it is tried again. @req FR:reactor/sweep-driver/park */
+export interface Parked { key: string; at: string; retryAt: string; error?: string }
 export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 
 /** One metric against its limit. CPU and memory are percents of the machine. */
@@ -114,8 +116,10 @@ export interface DriverView {
   state: DriverState;
   /** Why the state is `waiting`, or `paused` by the driver itself. */
   reason?: string;
-  /** While the driver stopped itself: the failed runs in a row, the last error, and when. @req FR:reactor/sweep-driver/breaker.status */
+  /** A pause an older build of the driver saved; no longer set. */
   trip?: { failures: number; error?: string; at: string };
+  /** The parked worklist PRs. @req FR:reactor/sweep-driver/park */
+  parked?: Parked[];
   /** While paused: who paused. `unknown` is a pause an older build saved with no reason. @req FR:reactor/sweep-driver/switch.state.who */
   pausedBy?: PausedBy;
   /** While waiting: what holds new runs. @req FR:reactor/sweep-driver/switch.state.who */

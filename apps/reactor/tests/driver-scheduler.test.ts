@@ -122,10 +122,35 @@ describe('Auto-sweep', () => {
     const r = rig();
     await r.s.tick();
     r.run('o/r#1', 'gaveup');
-    r.advance(COOLDOWN_MS + 1);
+    r.advance(COOLDOWN_MS - 1);
     expect(await r.s.tick()).toEqual([]);
     r.setBoard([row(1, 'sweep', '2026-12-17T11:00:00Z')]);
+    r.advance(2);
     expect(await r.s.tick()).toEqual(['o/r#1']);
+  });
+  // @req FR:reactor/sweep-driver/park
+  it('adds a parked PR again after 1 hour, then 4 hours, then a day, and answers each parked PR with its error and next try', async () => {
+    const r = rig();
+    const H = 60 * 60_000;
+    await r.s.tick();
+    r.s.started('o/r#1');
+    r.s.ended('o/r#1', 'gaveup', 'The agent reported an error: boom.');
+    expect(r.s.parked!()).toEqual([{ key: 'o/r#1', at: expect.any(String), retryAt: new Date(Date.parse(r.s.parked!()[0]!.at) + H).toISOString(), error: 'The agent reported an error: boom.' }]);
+    r.advance(H + 1);
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    // Parked again in a row: 4 hours, then a day.
+    for (const wait of [4 * H, 24 * H, 24 * H]) {
+      r.s.started('o/r#1');
+      r.s.ended('o/r#1', 'gaveup');
+      r.advance(wait - 2);
+      expect(await r.s.tick()).toEqual([]);
+      r.advance(2);
+      expect(await r.s.tick()).toEqual(['o/r#1']);
+    }
+    // A run that ends well starts the waits over, and the PR leaves the list.
+    r.s.started('o/r#1');
+    r.s.ended('o/r#1', 'done');
+    expect(r.s.parked!()).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/auto.audit
   it('logs an action it could not plan, and goes on with the next PR', async () => {

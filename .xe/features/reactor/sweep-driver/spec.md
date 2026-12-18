@@ -33,7 +33,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
     > - @req FR:reactor/queue-feed/fresh.config.user
 - ~~**FR:switch.off**~~: [deprecated: FR:run.now] Host MUST only record requests while the switch is off
 - **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner, or by the driver itself), or `waiting` (for capacity, a check, or another host that runs the driver), with the reason; the page names `waiting` `Waiting for capacity`
-  - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, `driver`, or `unknown` for a pause an older build saved with no reason) and what holds new runs (`load`, `check`, `lock`, or `stop` while the host quits)
+  - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, or `unknown` for a pause an older build saved with no reason) and what holds new runs (`load`, `check`, `lock`, `cause` for a systemic cause (`FR:breaker.fatal`), or `stop` while the host quits); only the owner pauses Auto-sweep
   - **FR:switch.state.check** (P1): Host MUST hold new runs with the hold `check` and the reasons of the failed required checks while a required check of `FR:preflight.check` fails, from a check it keeps fresh at start, every 60 seconds, and on each `GET /api/driver/preflight`
   - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
   - **FR:switch.state.pause** (P1): Host MUST start or resume no background sweep and no retry while paused, MUST let each run that goes finish, and MUST still run the first try of each request the owner asks for
@@ -93,11 +93,11 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:run.timeout.flag** (P1): Host MUST NOT stop a run on this Mac when it passes the wall clock in `queue.agent.timeoutMin` (default 15 minutes); it MUST show a notice (`FR:$notice`) that names the PR until the run ends, and a cloud run past its wall clock ends only its tracking (`FR:cloud.track.timeout`)
 - **FR:run.retry** (P1): Host MUST retry a failed action at most `queue.agent.maxRetries` times (default 3, range 0-5), never forever, whether the owner or Auto-sweep asked for it
   - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
-  - **FR:run.retry.giveup** (P1): Host MUST park an action once it has failed `maxRetries + 1` times: mark the last run `gaveup`, mark a dispatch request `failed`, keep a saved comment, show it as failed in History, and start no run for it again by itself
+  - **FR:run.retry.giveup** (P1): Host MUST park an action once it has failed `maxRetries + 1` times, or at once on a failure that no retry can mend: mark the last run `gaveup`, mark a dispatch request `failed`, keep a saved comment, and show it as failed in History; a parked worklist item comes back only by `FR:park`
     - **FR:run.retry.giveup.comment** (P1): Host MUST keep a saved comment that gave up stopped until the owner edits it, as for `FR:run.cancel.comment`, so no count, limit change, or cleared run starts it again
   - **FR:run.retry.prune** (P2): Host MUST drop the count of a request or saved comment that is no longer pending, so `~/.xe/reactor/driver.json` keeps no stale count
   - **FR:run.retry.backoff** (P2): Host MUST wait 30 seconds before it retries a request
-  - **FR:run.retry.reason** (P2): Host MUST record why a run failed: the agent's own message, trimmed to 200 characters, never a prompt or a token
+  - **FR:run.retry.reason** (P2): Host MUST record why a run failed: the cause (`FR:cause`), else the error line of the agent (its result, its listed errors, or the last error line it wrote), with each token and home folder hidden and trimmed to 200 characters, never a prompt; `The agent reported an error.` MUST be only the fallback when the agent gave no line
 - **FR:run.cancel** (P1): Host MUST stop a run only when the owner stops it in Monitoring, with a polite stop first and a forced stop after 5 seconds, on every OS; a cleared request, a pause, or a limit MUST NOT stop a run
   - **FR:run.cancel.comment** (P1): Host MUST NOT start a saved comment again after the owner stops its run, until the owner edits the comment, across restarts too
 - **FR:run.stop** (P1): Host MUST start no new run after the driver stops
@@ -147,7 +147,8 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
   - **FR:auto.changed** (P1): Host MUST add a sweep for a Needs Autopilot PR only when the PR was updated after the start of its last run
   - **FR:auto.dedupe** (P1): Host MUST NOT add an action for a PR that has an open request, a worklist item, or a live run
   - **FR:auto.cooldown** (P1): Host MUST NOT add an action for a PR within 60 minutes of the start of the last worklist item of that PR
-  - **FR:auto.retries** (P1): Host MUST retry a failed worklist item as a request (`FR:run.retry`), and MUST NOT add an action for a PR whose last worklist item is parked (`FR:run.retry.giveup`), until the PR changes on the board
+  - **FR:auto.retries** (P1): Host MUST retry a failed worklist item as a request (`FR:run.retry`), and MUST NOT add an action for a PR whose last worklist item is parked (`FR:run.retry.giveup`) until the PR changes on the board or its park time passes (`FR:park`)
+  - **FR:park** (P1): A parked worklist item MUST leave the worklist and hold no other PR; Host MUST add it again after 1 hour, then 4 hours, then once a day, or at once when the PR changes; Host MUST answer each parked PR in `parked` with the time, the error, and the next try, and add a History note that names the PR and the error
   - **FR:auto.governor** (P1): Host MUST start each worklist item only through the governor, as any other run
 - **FR:auto.audit** (P2): Host MUST log each action it adds to the worklist with the PR, the kind, and the group
 
@@ -371,31 +372,32 @@ Project Maintainer needs an Auto-sweep card in Settings so that the limits chang
 Project Maintainer needs every place that shows Auto-sweep to say why no run starts and to offer the fix, so that a pause never hides its way out.
 
 - **FR:why.card** (P1): Page MUST show a stop card while Auto-sweep is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
-  - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`), by the driver (`FR:breaker.page`), or by an older build
+  - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`) or by an older build
   - **FR:why.card.held** (P1): Card MUST say `Waiting for capacity` with the reason and that runs start again by themselves, offer Check again, and offer Change limits for a wait by load, never Resume
   - **FR:why.card.off** (P1): Monitoring MUST NOT show a card while Auto-sweep is off, because AI actions run without it; the popover shows its setup panel (`FR:gauge.popover.setup`), and Settings shows `Turn on Auto-sweep` in the Sweep menu
   - **FR:why.card.one** (P2): Popover MUST NOT show a second Resume or Pause beside the card
 - **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-sweep does not run and name the action, such as `Paused by you. Open to resume.`
 - **FR:why.waiting** (P1): Page MUST show the state `waiting` as `Waiting for capacity` with its reason everywhere it shows the state: Monitoring, the popover, and the ring
 
-### FR:breaker: Stop when runs fail
+### FR:breaker: Hold runs for a systemic cause
 
-Project Maintainer needs the driver to stop itself when runs keep failing, so that a broken setup never burns runs in a loop.
+Project Maintainer needs Auto-sweep to keep sweeping when one PR keeps failing, and to wait by itself, with the cause in view, when nothing can run.
 
-- **FR:breaker** (P1): Host MUST pause the driver and keep it paused until the owner resumes, never resuming by itself
+- **FR:breaker** (P1): Host MUST NOT pause Auto-sweep for failed runs: a failed action is parked (`FR:park`) while every other PR keeps sweeping, and only the owner pauses (`FR:switch.state.pause`)
   - ~~**FR:breaker.count**~~: [deprecated: FR:breaker.parked] Host MUST pause after `queue.agent.stopAfter` failed runs in a row (default 3, range 1-10), and a run that ends well MUST reset the count
-  - **FR:breaker.parked** (P1): Host MUST pause Auto-sweep once `queue.agent.maxRetries` actions (at least 1) are parked in a row with no run that ended well between them; a run that ends well MUST reset the count, and Host MUST ignore `queue.agent.stopAfter`
-  - **FR:breaker.fatal** (P1): Host MUST pause at the first failure that no retry can mend: Claude Code not signed in, not installed, or no backend that starts
-  - **FR:breaker.reason** (P1): Host MUST keep the reason in `~/.xe/reactor/driver.json`, answer it as `reason` of the paused state, and page MUST show it in the gauge, the popover, and Monitoring, such as `Paused: 3 actions failed after every retry. Fix the cause, then resume.`
+  - ~~**FR:breaker.parked**~~: [deprecated: FR:park] Host MUST pause Auto-sweep once `queue.agent.maxRetries` actions (at least 1) are parked in a row with no run that ended well between them; a run that ends well MUST reset the count, and Host MUST ignore `queue.agent.stopAfter`
+  - **FR:breaker.fatal** (P1): Host MUST hold new runs, as `waiting` with hold `cause` and the cause as `reason`, at a failure whose error shows a systemic cause: Claude Code not signed in or not found, no backend that starts, no network, the GitHub quota used up, a full disk, or no AI capacity; that failure MUST NOT count as a try of its action, and a cause that names one repo, such as `Catalyst is not installed in {repo}`, MUST park that action and hold nothing
+  - **FR:breaker.recheck** (P1): While a cause holds, Host MUST let one run try again every 5 minutes, and MUST lift the hold, its notice, and its flag when a run ends with no systemic cause, with no resume by the owner
+  - ~~**FR:breaker.reason**~~: [deprecated: FR:breaker.fatal] Host MUST keep the reason in `~/.xe/reactor/driver.json`, answer it as `reason` of the paused state, and page MUST show it in the gauge, the popover, and Monitoring
   - **FR:breaker.resume** (P1): Host MUST run the preflight on a resume and refuse it with the reasons while a required check fails
-    - **FR:breaker.resume.reset** (P1): Host MUST clear the paused state, the reason, and the failed-run count on a resume that passes
+    - **FR:breaker.resume.reset** (P1): Host MUST clear the paused state on a resume that passes
     - **FR:breaker.resume.guard** (P1): Host MUST refuse a resume with 409 while the driver is not paused, so a second resume changes nothing
-    - **FR:breaker.resume.audit** (P2): Host MUST log each resume to the app log with the failure count and the reason it cleared
-  - **FR:breaker.status** (P1): Host MUST answer `trip` in the view while the driver stopped itself, with the failed-run count, the last error, and the time, and keep it in `~/.xe/reactor/driver.json`
-  - **FR:breaker.notice** (P1): Host MUST raise a notice (`FR:block.notice`) for each pause by the driver, with `Resume` as its action, so a pause is never silent
-  - **FR:breaker.page** (P1): Page MUST show the reason, the failed-run count, the last error, the time, and a Resume button in the popover and on Monitoring, only while the driver stopped itself
-    - **FR:breaker.page.blocked** (P1): Page MUST check the preflight when it shows the stop, disable Resume with the reasons of the failed required checks, and offer Recheck, never a silent no-op
-
+    - **FR:breaker.resume.audit** (P2): Host MUST log each resume to the app log
+  - ~~**FR:breaker.status**~~: [deprecated: FR:breaker.notice] Host MUST answer `trip` in the view while the driver stopped itself, with the failed-run count, the last error, and the time
+  - **FR:breaker.notice** (P1): Host MUST raise a notice (`FR:block.notice`) for each hold by a cause, with the cause and the last error, so a hold is never silent
+  - **FR:breaker.migrate** (P1): On start, Host MUST clear a pause that the driver saved (`by: driver`, or one an older build saved with a reason), log it, and keep a pause by the owner
+  - ~~**FR:breaker.page**~~: [deprecated: FR:breaker.notice] Page MUST show the reason, the failed-run count, the last error, the time, and a Resume button in the popover and on Monitoring, only while the driver stopped itself
+    - ~~**FR:breaker.page.blocked**~~: [deprecated: FR:breaker.resume] Page MUST check the preflight when it shows the stop, disable Resume with the reasons of the failed required checks, and offer Recheck
 ### FR:preflight: Turn on only what can work
 
 Project Maintainer needs the switch to refuse to turn on when runs cannot work, so that no run fails in a loop.
@@ -462,8 +464,8 @@ Project Maintainer needs the queue to drop the requests that no longer apply so 
 
 Project Maintainer needs every cause that stops runs to show in Notifications with its fix, so that Auto-sweep never stops in silence.
 
-- **FR:block.notice** (P1): Host MUST raise a notice (`FR:$notice`) for each cause that blocks runs: a pause by the driver (`FR:breaker`), a failed required check (`FR:switch.state.check`), a failed AI test (`FR:verify.notice`), a setup prompt (`FR:cloud.hold`), and a blocked cloud run (`FR:cloud.track.blocked`)
-  - **FR:block.notice.action** (P1): A notice MUST name its action when one action fixes it, as `action` with a label and either the host route the page posts to or the page step it opens: `Resume` for a pause, `Set up Auto-sweep` (page step `auto-setup`) for a failed required check, `Check again` for a failed AI test, `Set up cloud` for a setup prompt, and `Run locally` for a blocked cloud run
+- **FR:block.notice** (P1): Host MUST raise a notice (`FR:$notice`) for each cause that blocks runs: a hold by a systemic cause (`FR:breaker.fatal`), a failed required check (`FR:switch.state.check`), a failed AI test (`FR:verify.notice`), a setup prompt (`FR:cloud.hold`), and a blocked cloud run (`FR:cloud.track.blocked`)
+  - **FR:block.notice.action** (P1): A notice MUST name its action when one action fixes it, as `action` with a label and either the host route the page posts to or the page step it opens: `Set up Auto-sweep` (page step `auto-setup`) for a failed required check, `Check again` for a failed AI test, `Set up cloud` for a setup prompt, and `Run locally` for a blocked cloud run
   - **FR:block.notice.names** (P2): Host MUST name a repo in the text of a notice, a prompt, a prompt choice, and a held run by its friendly name in `queue.names` when one is set, else `owner / repo`
     - **FR:block.notice.names.pr** (P2): Host MUST name a PR in the text of a notice as its repo by `FR:block.notice.names`, then `PR {n}`, such as `FinOps hubs PR 1213`
 - **FR:block.flag** (P1): Host MUST answer `blocked` with the `reason` and the `notice` id of the first cause in the view while any cause of `FR:block.notice` other than a blocked cloud run holds, so the page marks the Notifications icon
@@ -481,7 +483,7 @@ Project Maintainer who works only in cloud sessions needs Reactor to run its AI 
   - ~~**FR:cloud.choose.ready**~~: [deprecated: FR:cloud.hold] Host MUST send a run to the cloud by a setting only when its repo has a cloud pass and the `cloud` check passes; any other run MUST go to this Mac
   - **FR:cloud.hold** (P1): Host MUST NOT start a run whose place is the cloud, by a setting or by the request, while its repo needs setup: no base clone, a folder not trusted, no cloud pass (`FR:cloud.validate.keep`), or a failed `cloud` check (`FR:cloud.ready`); it MUST keep the work pending (a request stays queued, a worklist item stays), count no try, and raise one setup prompt for the repo (`FR:$prompt`)
     - **FR:cloud.hold.start** (P1): A start that finds the folder not trusted or the base clone gone MUST end the same way: the work goes back to pending with no try, and the prompt shows
-    - **FR:cloud.hold.breaker** (P1): A setup need MUST NOT count toward the breaker (`FR:breaker.parked`) and MUST NOT pause Auto-sweep
+    - **FR:cloud.hold.breaker** (P1): A setup need MUST NOT count as a try (`FR:park`) and MUST NOT hold other runs
     - **FR:cloud.hold.choices** (P1): The prompt MUST name what is missing and offer `Set up now`, which opens `Set up cloud` (`FR:cloud.setup`) for the repo, and `Run locally` for this PR, this repo, this collection, or all repos; a place choice MUST save `queue.agent.runIn.prs`, `queue.agent.runIn.repos`, `queue.agent.runIn.collections`, or `queue.agent.runIn`, and the held work starts on the next look
     - **FR:cloud.hold.@http** (P1): `POST /api/driver/prompts/{id}` with `choice` (`setup`, `local-pr`, `local-repo`, `local-collection`, or `local-all`) and, for `local-pr`, an optional `key`; it answers the view
     - **FR:cloud.hold.clear** (P1): Host MUST drop the prompt once the repo is ready, the held work goes to this Mac, or no held work is left
@@ -551,11 +553,11 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `state` (string) — `off`, `running`, `paused`, or `waiting`
   - `reason` (string, optional) — Why the state is `waiting`, or `paused` by the driver itself
   - `pausedBy` (string, optional) — While paused: `owner`, `driver`, or `unknown`
-  - `hold` (string, optional) — While waiting: `load`, `check`, `lock`, or `stop`
+  - `hold` (string, optional) — While waiting: `load`, `check`, `lock`, `cause`, or `stop`
   - `aiActions` (object) — `ready` (boolean), `reason` (string, optional), `fix` (`monitoring` or `verify`, optional) (@req FR:ai.view)
   - `verify` (@req FR:$verification, optional) — The last AI test, and `running` while one runs (@req FR:verify.persist)
   - `cleaned` (object[], optional) — The last cleanups, oldest first: `at` (ISO 8601), `key`, `kind`, and `reason` (@req FR:clean.log)
-  - `trip` (object, optional) — While the driver stopped itself: `failures` (number), `error` (string, optional), `at` (ISO 8601)
+  - `trip` (object, optional) — No longer set: a pause an older build of the driver saved, which Host clears at start (@req FR:breaker.migrate)
   - `capacity` (@req FR:$capacity)
   - `causes` (Cause[], optional) — Each metric near or over, the most pressing first (@req FR:$cause)
   - `cause` (@req FR:$cause, optional) — The first of `causes`
@@ -567,6 +569,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `notices` (@req FR:$notice[], optional) — The open notices, oldest first (@req FR:verify.notice)
   - `resolved` (@req FR:$notice[], optional) — The notices whose cause cleared, oldest first (@req FR:block.resolve)
   - `blocked` (object, optional) — `reason` (string) and `notice` (string, the `id` of its notice) while a cause blocks runs (@req FR:block.flag)
+  - `parked` (array, optional) — Each parked worklist PR: `key` (string), `at` (ISO 8601), `retryAt` (ISO 8601), and `error` (string, optional) (@req FR:park)
   - `prompts` (@req FR:$prompt[], optional) — The open setup prompts, oldest first (@req FR:cloud.hold)
 - **FR:$session** (P1): **`Session`** — One agent session on the machine.
   - `id` (string) — The run id for a Reactor run, else `pid:{pid}`

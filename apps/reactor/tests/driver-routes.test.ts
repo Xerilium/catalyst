@@ -66,10 +66,10 @@ describe('driver routes', () => {
    */
   it('answers and resumes a pause an older build saved with no reason', async () => {
     const ok = async (): Promise<Preflight> => ({ ok: true, checks: [] });
-    for (const saved of [{ paused: true }, { paused: true, why: '' }, { paused: true, why: '3 actions failed after every retry. Fix the cause, then resume.' }]) {
+    for (const saved of [{ paused: true }, { paused: true, why: '' }]) {
       const { host } = await start(undefined, ok, saved);
       const v = await (await fetch(url(host, '/api/driver'))).json();
-      expect(v).toMatchObject({ state: 'paused', pausedBy: saved.why ? 'driver' : 'unknown' });
+      expect(v).toMatchObject({ state: 'paused', pausedBy: 'unknown' });
       const res = await fetch(url(host, '/api/driver/resume'), { method: 'POST' });
       expect(res.status).toBe(200);
       expect((await res.json()).state).toBe('running');
@@ -128,8 +128,7 @@ describe('driver routes', () => {
     expect((await (await fetch(url(host, '/api/driver'))).json()).state).toBe('running');
   });
   // @req FR:reactor/sweep-driver/breaker.resume
-  // @req FR:reactor/sweep-driver/breaker.status
-  it('keeps the driver paused with its trip when the preflight still fails', async () => {
+  it('keeps the driver paused when the preflight still fails', async () => {
     const { host, driver } = await start(undefined, async () => ({ ok: false, checks: [{ id: 'auth', ok: false, reason: 'Claude Code is not signed in.' }] }));
     driver.pause();
     const res = await fetch(url(host, '/api/driver/resume'), { method: 'POST' });

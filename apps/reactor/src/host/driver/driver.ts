@@ -73,7 +73,7 @@ export interface DriverDeps {
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended'>;
+  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked'>;
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
   context?: Pick<ContextStore, 'load' | 'save'>;
   /** The collection of a repo, as the board names it, for a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
@@ -154,22 +154,24 @@ export function maxRetries(values: Record<string, string>): number {
   return v && Number.isInteger(n) && n >= 0 && n <= 5 ? n : 3;
 }
 /**
- * The parked actions in a row that pause Auto-sweep: the retry cap, at least 1. `queue.agent.stopAfter` is no longer read.
- * @req FR:reactor/sweep-driver/breaker.parked
- */
-export const parkLimit = (values: Record<string, string>): number => Math.max(1, maxRetries(values));
-
-/**
- * A failure that no retry can mend, as the words the owner reads. Undefined for a failure that may pass.
+ * A systemic cause in a failure, as the words the owner reads: one that holds every run, not one PR. Undefined for a failure of one PR or one repo.
+ * A cause that names one repo, such as Catalyst not installed in it, is not systemic.
  * @req FR:reactor/sweep-driver/breaker.fatal
  */
 export function fatalReason(error: string | undefined): string | undefined {
   if (!error) return undefined;
-  if (/not logged in|\/login|not signed in|invalid api key|authentication|unauthorized/i.test(error)) return 'Claude Code is not signed in. Sign in, then resume.';
-  if (/not installed|command was not found|ENOENT/i.test(error)) return 'Claude Code is not installed. Install it, then resume.';
-  if (/no backend could start|did not start/i.test(error)) return `Runs cannot start: ${error.replace(/\.$/, '')}. Fix it, then resume.`;
+  if (/not logged in|\/login|not signed in|invalid api key|authentication_error|unauthorized/i.test(error)) return 'Claude Code is not signed in. Sign in, and Reactor tries again.';
+  if (/Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i.test(error)) return 'Claude Code is not installed. Install it, and Reactor tries again.';
+  if (/no backend could start|did not start/i.test(error)) return `Runs cannot start: ${error.replace(/\.$/, '')}.`;
+  if (/ENOSPC|no space left|disk is full/i.test(error)) return 'The disk is full. Free some space, and Reactor tries again.';
+  if (/API rate limit exceeded|secondary rate limit|GitHub quota/i.test(error)) return 'The GitHub quota is used up. Reactor tries again when it resets.';
+  if (/ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|network is unreachable|could not resolve host|could not be reached/i.test(error)) return 'There is no network. Reactor tries again when it is back.';
+  if (/overloaded|usage limit|rate_limit_error|\b529\b|no capacity/i.test(error)) return 'The AI service has no capacity now. Reactor tries again soon.';
   return undefined;
 }
+
+/** The wait before one run tries again while a systemic cause holds. @req FR:reactor/sweep-driver/breaker.recheck */
+export const RECHECK_MS = 5 * 60_000;
 
 /** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
 export const BACKOFF_MS = 30_000;
@@ -249,8 +251,10 @@ export function configNote(c: ConfigChange): Omit<Note, 'at'> {
 
 const clip = (s: string | undefined): string | undefined => { const t = s?.replace(/\s+/g, ' ').trim(); return t ? (t.length > 200 ? `${t.slice(0, 199)}…` : t) : undefined; };
 
-/** Why and when the breaker stopped the driver. @req FR:reactor/sweep-driver/breaker.status */
+/** A pause an older build of the driver saved. */
 interface Trip { failures: number; error?: string; at: string }
+/** A systemic cause that holds new runs, its last error, and when one run may try again. @req FR:reactor/sweep-driver/breaker.fatal */
+interface Cause { reason: string; error?: string; at: string; until: number }
 
 interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortController; why?: 'timeout' | 'cancel' | 'shutdown'; request?: string; done: Promise<void>; /** The channel to the running agent, when it takes messages. @req FR:reactor/sweep-driver/live.send */ live?: LiveRun }
 
@@ -306,12 +310,13 @@ export function createDriver(d: DriverDeps): Driver {
   const inflight = new Map<string, Entry>();
   let paused = false;
   // The tries of each open request, kept across restarts. @req FR:reactor/sweep-driver/run.retry.count
-  // Why the driver stopped itself; empty when the owner paused. @req FR:reactor/sweep-driver/breaker.reason
+  // The reason an older build of the driver saved with its pause; cleared at start. @req FR:reactor/sweep-driver/breaker.migrate
   let why = '';
   let trip: Trip | undefined;
+  // The systemic cause that holds new runs. @req FR:reactor/sweep-driver/breaker.fatal
+  let sys: Cause | undefined;
   // Who paused. @req FR:reactor/sweep-driver/switch.state.who
   let by: PausedBy = 'unknown';
-  let streak = 0;
   const tries = new Map<string, number>();
   const failedAt = new Map<string, number>();
   // The saved comments the owner stopped; an edit gives the comment a new id. @req FR:reactor/sweep-driver/run.cancel.comment
@@ -354,6 +359,8 @@ export function createDriver(d: DriverDeps): Driver {
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
   const save = () => { try { writeAtomic(file, { paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}) }); } catch { /* the flag lives until restart */ } };
+  // Only the owner pauses: a pause the driver saved is cleared, and a pause by the owner stays. @req FR:reactor/sweep-driver/breaker.migrate
+  if (paused && by === 'driver') { log('driver.unpause', { reason: why }); paused = false; why = ''; trip = undefined; by = 'unknown'; save(); }
   const addNote = (n: Omit<Note, 'at'>) => { notes = [...notes, { at: new Date(clock.now()).toISOString(), ...n }].slice(-KEEP_NOTES); save(); emit(); };
   const limit = () => maxRetries(d.values()) + 1;
   let stops: (() => void)[] = [];
@@ -377,7 +384,9 @@ export function createDriver(d: DriverDeps): Driver {
   const failing = () => failedChecks(d.check?.());
   // A failed AI check holds runs until a later check passes. @req FR:reactor/sweep-driver/verify.auto
   const unproved = (): string | undefined => { const p = d.verifier?.proof(); return p && !p.ok ? p.reason ?? 'The AI check failed.' : undefined; };
-  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || unproved() || d.governor.held() ? 'waiting' : 'running');
+  // A cause holds runs until its next try. @req FR:reactor/sweep-driver/breaker.recheck
+  const holding = () => !!sys && clock.now() < sys.until;
+  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || unproved() || holding() || d.governor.held() ? 'waiting' : 'running');
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
   const busy = (key: string) => [...inflight.values()].some((e) => e.key.toLowerCase() === key.toLowerCase());
 
@@ -430,6 +439,21 @@ export function createDriver(d: DriverDeps): Driver {
       log('driver.setup', { key: w.key, request: w.id, run: e.runId, missing: more.setup.missing });
       return;
     }
+    // A systemic cause holds every run and is no fault of this action: no try, back to pending, and one run tries again later. @req FR:reactor/sweep-driver/breaker.fatal
+    const fatal = (status === 'failed' || status === 'timeout') && e.why !== 'shutdown' ? fatalReason(error) : undefined;
+    if (fatal) {
+      d.verifier?.broke(fatal);
+      const first = !sys;
+      sys = { reason: fatal, ...(clip(error) ? { error: clip(error)! } : {}), at: sys?.at ?? new Date(clock.now()).toISOString(), until: clock.now() + RECHECK_MS };
+      d.registry.finish(e.runId, 'failed', { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
+      if (!w.id.startsWith('status:') && !isAuto(w.id) && !w.id.startsWith('comment:')) d.dispatcher.release(w.id);
+      log(first ? 'driver.hold' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, reason: fatal, ...(clip(error) ? { error: clip(error) } : {}) });
+      clock.after(() => { emit(); void api.tick(); }, RECHECK_MS);
+      emit();
+      return;
+    }
+    // A run with no systemic cause lifts the hold. @req FR:reactor/sweep-driver/breaker.recheck
+    if (sys && (status === 'done' || status === 'failed' || status === 'timeout')) { log('driver.unhold', { reason: sys.reason }); sys = undefined; emit(); }
     // A status update has no request, no retry, and no part in the breaker. @req FR:reactor/sweep-driver/status.cooldown
     if (w.id.startsWith('status:')) {
       d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
@@ -451,29 +475,15 @@ export function createDriver(d: DriverDeps): Driver {
     if (e.why !== 'shutdown') {
       // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
       // A worklist item has no request: it stays for a retry, and leaves the worklist once it ends for good. @req FR:reactor/sweep-driver/auto.retries
-      if (isAuto(w.id)) { if (!(failed && !gaveUp)) d.auto?.ended(w.key, gaveUp ? 'gaveup' : status === 'done' ? 'done' : 'cancelled'); }
+      if (isAuto(w.id)) { if (!(failed && !gaveUp)) d.auto?.ended(w.key, gaveUp ? 'gaveup' : status === 'done' ? 'done' : 'cancelled', clip(error)); }
       else if (!comment) { if (failed && !gaveUp) d.dispatcher.release(w.id); else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed'); }
       else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === w.id); if (c) d.comments.consume(c); }
     }
-    // The breaker: stop the driver on a failure no retry can mend, or after a run of failures. It never resumes by itself. @req FR:reactor/sweep-driver/breaker
-    // A run that ended well proves AI actions work; a failure no retry can mend drops the proof. @req FR:reactor/sweep-driver/verify.proof.drop
-    // The breaker counts parked actions, not runs: each action has its retries first. @req FR:reactor/sweep-driver/breaker.parked
-    if (status === 'done') { streak = 0; d.verifier?.ran(); }
-    else if (failed) {
-      // A cloud run the owner may run on this Mac asks in a notice, and does not count. @req FR:reactor/sweep-driver/cloud.local.breaker
-      if (gaveUp && !more.offerLocal) streak++;
-      const fatal = fatalReason(error);
-      if (fatal) d.verifier?.broke(fatal);
-      if (!paused && (fatal || streak >= parkLimit(d.values()))) {
-        paused = true;
-        by = 'driver';
-        why = fatal ?? `${streak === 1 ? 'An action' : `${streak} actions`} failed after every retry. Fix the cause, then resume.`;
-        // @req FR:reactor/sweep-driver/breaker.status
-        trip = { failures: streak, at: new Date(clock.now()).toISOString(), ...(clip(error) ? { error: clip(error)! } : {}) };
-        save();
-        log('driver.trip', { key: w.key, request: w.id, run: e.runId, reason: why });
-      }
-    }
+    // A failed action parks and holds no other PR; only the owner pauses. @req FR:reactor/sweep-driver/breaker @req FR:reactor/sweep-driver/park
+    // A run that ended well proves AI actions work. @req FR:reactor/sweep-driver/verify.proof.drop
+    if (status === 'done') d.verifier?.ran();
+    // A cloud run the owner may run on this Mac asks in a notice in its place. @req FR:reactor/sweep-driver/cloud.local.breaker
+    if (gaveUp && !more.offerLocal && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', text: `Parked ${prLabel(w.key, d.values()['queue.names'])} after every retry.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
     if (gaveUp && more.offerLocal && e.why !== 'shutdown') offer(w, e.runId, error);
     if (status === 'done') for (const [id, o] of offers) if (o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
     if (failed && !gaveUp) log('driver.retry', { key: w.key, request: w.id, run: e.runId, attempt: n, ...(clip(error) ? { error: clip(error) } : {}) });
@@ -646,7 +656,8 @@ export function createDriver(d: DriverDeps): Driver {
     deliver();
     // Work whose place needs setup waits for the owner's choice, and starts on a later look. @req FR:reactor/sweep-driver/cloud.hold
     const setupHeld = holdForSetup(pending());
-    if (blocked() || failing().length) return;
+    // A systemic cause holds every run until its next try. @req FR:reactor/sweep-driver/breaker.recheck
+    if (blocked() || failing().length || holding()) return;
     // The host checks the AI connection by itself before the first run that needs it. @req FR:reactor/sweep-driver/verify.auto
     const v = d.verifier;
     if (v && pending().length) {
@@ -740,15 +751,16 @@ export function createDriver(d: DriverDeps): Driver {
       const lock = blocked();
       const checks = failing();
       const ai = unproved();
-      const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length || ai ? 'check' : 'load';
-      const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Can't run: ${checks.map((c) => c.reason).join(' ')}` : ai ?? d.governor.reason(used));
+      const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length || ai ? 'check' : holding() ? 'cause' : 'load';
+      const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Can't run: ${checks.map((c) => c.reason).join(' ')}` : ai ?? (holding() ? sys!.reason : d.governor.reason(used)));
+      const parked = d.auto?.parked?.() ?? [];
       // @req FR:reactor/sweep-driver/verify.notice
       const stamp = new Date(clock.now()).toISOString();
       // Each cause that blocks runs is a notice with its fix, never a silent pause or hold. @req FR:reactor/sweep-driver/block.notice @req FR:reactor/sweep-driver/block.notice.action @req FR:reactor/sweep-driver/breaker.notice
-      const tripped = paused && by === 'driver' && why ? why : undefined;
+      const tripped = sys?.reason;
       const checkText = checks.length ? `AI actions can't run: ${checks.map((c) => c.reason).join(' ')}` : undefined;
       const blockNotices: Notice[] = [
-        ...(tripped ? [{ id: 'breaker', at: trip?.at ?? stamp, kind: 'error' as const, text: `Auto-sweep paused: ${tripped}`, action: { label: 'Resume', path: '/api/driver/resume' } }] : []),
+        ...(sys ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: `Auto-sweep is waiting: ${sys.reason}`, ...(sys.error ? { fix: sys.error } : {}) }] : []),
         ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: checkText, action: { label: 'Set up Auto-sweep', open: 'auto-setup' as const } }] : []),
         ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'warning', text: p.text, action: { label: 'Set up cloud', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
       ];
@@ -766,7 +778,7 @@ export function createDriver(d: DriverDeps): Driver {
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...agentView(), ...sessionsView() };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     prompt: (id) => prompts.get(id.toLowerCase()),
@@ -789,8 +801,8 @@ export function createDriver(d: DriverDeps): Driver {
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
       // @req FR:reactor/sweep-driver/breaker.resume.audit
-      log('driver.resume', { failures: trip?.failures ?? streak, ...(why ? { reason: why } : {}) });
-      paused = false; why = ''; trip = undefined; streak = 0; save(); emit(); void api.tick();
+      log('driver.resume', {});
+      paused = false; why = ''; trip = undefined; save(); emit(); void api.tick();
     },
     resolveNotice(id, outcome) { noticeLog.hint(id, outcome); },
     noticeDetail(id) {

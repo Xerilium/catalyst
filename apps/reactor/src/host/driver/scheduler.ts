@@ -3,6 +3,7 @@
  */
 import type { DispatchRequest, GroupId, QueueList } from '@xerilium/catalyst-queue/schema';
 import type { Work } from './executor';
+import type { Parked } from './types';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { isOn } from './driver';
 
@@ -51,15 +52,21 @@ export interface Scheduler {
   pending(): Work[];
   /** An item started: the cooldown of the PR begins. */
   started(key: string): void;
-  /** An item ended for good: done, stopped, or parked. A parked item waits for the PR to change. */
-  ended(key: string, status: 'done' | 'cancelled' | 'gaveup'): void;
+  /** An item ended for good: done, stopped, or parked. A parked item waits for the PR to change or its park time. */
+  ended(key: string, status: 'done' | 'cancelled' | 'gaveup', error?: string): void;
+  /** The parked PRs. @req FR:reactor/sweep-driver/park */
+  parked?(): Parked[];
 }
 
 /** The id of the worklist item of a PR. */
 export const autoId = (key: string) => `auto:${key}`;
 
-/** The last start, and the board time of a parked item, of one PR. */
-interface Mark { at?: number; parked?: string }
+/** The last start, and of a parked item: the board time, when it parked, how often in a row, and why. */
+interface Mark { at?: number; parked?: string; parkedAt?: number; level?: number; error?: string }
+
+/** The waits of a parked item: 1 hour, then 4 hours, then once a day. @req FR:reactor/sweep-driver/park */
+export const PARK_MS = [60 * 60_000, 4 * 60 * 60_000, 24 * 60 * 60_000];
+const parkWait = (level = 0) => PARK_MS[Math.min(level, PARK_MS.length - 1)]!;
 
 /**
  * @req FR:reactor/sweep-driver/auto.tick
@@ -106,8 +113,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         }
         const m = marks.get(lc(key));
         if (m?.at !== undefined && d.now() - m.at < COOLDOWN_MS) continue;
-        // A parked item waits for the PR to change. @req FR:reactor/sweep-driver/auto.retries
-        if (m?.parked !== undefined && m.parked === (w.updatedAt ?? '')) continue;
+        // A parked item waits for the PR to change or its park time. @req FR:reactor/sweep-driver/auto.retries @req FR:reactor/sweep-driver/park
+        if (m?.parked !== undefined && m.parked === (w.updatedAt ?? '') && d.now() - (m.parkedAt ?? 0) < parkWait(m.level)) continue;
         try {
           const p = await d.plan(key, w.kind);
           items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), at: new Date(d.now()).toISOString() });
@@ -121,11 +128,16 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
     },
     pending: () => [...items.values()].sort((a, b) => a.at.localeCompare(b.at)),
     started(key) { marks.set(lc(key), { ...marks.get(lc(key)), at: d.now() }); },
-    ended(key, status) {
+    ended(key, status, error) {
       items.delete(lc(key));
       const m = marks.get(lc(key)) ?? {};
-      if (status === 'gaveup') marks.set(lc(key), { ...m, parked: updatedOf(key) ?? '' });
-      else { delete m.parked; marks.set(lc(key), m); }
+      if (status === 'gaveup') marks.set(lc(key), { ...m, parked: updatedOf(key) ?? '', parkedAt: d.now(), level: m.parked !== undefined ? (m.level ?? 0) + 1 : 0, ...(error ? { error } : {}) });
+      else { delete m.parked; delete m.parkedAt; delete m.level; delete m.error; marks.set(lc(key), m); }
+    },
+    parked() {
+      const out: Parked[] = [];
+      for (const [k, m] of marks) if (m.parked !== undefined && m.parkedAt !== undefined) out.push({ key: k, at: new Date(m.parkedAt).toISOString(), retryAt: new Date(m.parkedAt + parkWait(m.level)).toISOString(), ...(m.error ? { error: m.error } : {}) });
+      return out.sort((a, b) => a.at.localeCompare(b.at));
     },
   };
 }
