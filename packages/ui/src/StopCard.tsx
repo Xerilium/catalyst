@@ -1,5 +1,5 @@
 /**
- * The stop card: why Auto-run does not run, with one primary action beside the reason.
+ * The stop card: why Auto-sweep does not run, with one primary action beside the reason.
  * A pause offers Resume; a hold says it ends by itself and offers Check again. While Auto-sweep is off, no card shows: AI actions run without it.
  */
 import { Button } from './genesis';

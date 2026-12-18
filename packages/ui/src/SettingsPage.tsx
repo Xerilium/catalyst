@@ -59,7 +59,7 @@ export function SettingsView(props: Parameters<typeof Settings>[0]) {
   return <GroupsGuideProvider><Settings {...props} /></GroupsGuideProvider>;
 }
 
-function Settings({ host, driver, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-run card says why it does not run. */ driver?: Driver; onDone: () => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
+function Settings({ host, driver, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-sweep card says why it does not run. */ driver?: Driver; onDone: () => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
   const [view, setView] = useState<PolicyView | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);

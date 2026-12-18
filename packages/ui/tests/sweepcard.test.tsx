@@ -261,14 +261,14 @@ describe('the setup of the gauge popover', () => {
     const h = { ...rig().h, preflight: vi.fn(async () => out), manager: vi.fn(), startManager: vi.fn() };
     const onStart = vi.fn(async () => undefined);
     render(<AutoSetup host={h as never} onStart={onStart} onCancel={vi.fn()} />);
-    const sheet = screen.getByRole('group', { name: 'Set up auto-sweep' });
+    const sheet = screen.getByRole('group', { name: 'Set up Auto-sweep' });
     expect(await within(sheet).findByText('You are not signed in to Claude Code.')).toBeInTheDocument();
     expect(within(sheet).queryByText(/manager|Optional/i)).toBeNull();
-    expect(within(sheet).getByRole('button', { name: 'Start auto-sweep' })).toBeDisabled();
+    expect(within(sheet).getByRole('button', { name: 'Start Auto-sweep' })).toBeDisabled();
     h.preflight.mockResolvedValue({ ok: true, checks: [] });
     await user.click(within(sheet).getByRole('button', { name: 'Recheck' }));
-    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Start auto-sweep' })).toBeEnabled());
-    await user.click(within(sheet).getByRole('button', { name: 'Start auto-sweep' }));
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Start Auto-sweep' })).toBeEnabled());
+    await user.click(within(sheet).getByRole('button', { name: 'Start Auto-sweep' }));
     expect(onStart).toHaveBeenCalledOnce();
     expect(h.manager).not.toHaveBeenCalled();
   });

@@ -99,7 +99,7 @@ const sentence = (s: string): string => (/[.!?]$/.test(s.trim()) ? s.trim() : `$
 export const heldText = (v: DriverView): string => { const r = heldReason(v); return v.hold === 'check' ? t('whyHeldCheck', { reason: sentence(r || t('whyHeldCheckNone')) }) : r ? t('whyHeld', { reason: sentence(r) }) : t('whyHeldNone'); };
 
 /**
- * Why Auto-run does not run, as the stop card says it; empty while it runs.
+ * Why Auto-sweep does not run, as the stop card says it; empty while it runs.
  * @req FR:reactor/sweep-driver/why.card
  */
 export function whyText(v: DriverView): string {
@@ -141,7 +141,7 @@ export const labelOf = (v: DriverView): string => (v.state === 'running' && v.en
 export function railText(v: DriverView): string {
   const b = binding(v);
   const word = t('capLabel');
-  // The short text says the state when Auto-run does not run, so the reason is one hover away. @req FR:reactor/sweep-driver/why.tip
+  // The short text says the state when Auto-sweep does not run, so the reason is one hover away. @req FR:reactor/sweep-driver/why.tip
   const tone = toneOf(v);
   if (tone === 'off') return t('capOffShort');
   if (tone === 'paused') return t('capPausedWord');

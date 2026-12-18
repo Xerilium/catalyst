@@ -137,8 +137,8 @@ function PreflightSheet({ result, busy, onRecheck, onEnable, onClose }: { result
 }
 
 /**
- * The inline setup of the gauge popover: each check, then Start auto-sweep once every required check passes.
- * A host with no check starts at once on Start auto-sweep. Settings turns Auto-sweep on with one button instead.
+ * The inline setup of the gauge popover: each check, then Start Auto-sweep once every required check passes.
+ * A host with no check starts at once on Start Auto-sweep. Settings turns Auto-sweep on with one button instead.
  * @req FR:reactor/sweep-driver/gauge.popover.setup
  * @req FR:reactor/sweep-driver/preflight.page.where
  */

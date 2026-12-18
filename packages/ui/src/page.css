@@ -519,7 +519,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-mi-off.fui-MenuItem { color: var(--gen-color-text-secondary); }
 .rx-mi-off .rx-mn { white-space: normal; max-width: 280px; }
 
-/* The stop card: why Auto-run does not run, and the one action that fixes it. A pause is a warning; a hold or off is a note. */
+/* The stop card: why Auto-sweep does not run, and the one action that fixes it. A pause is a warning; a hold or off is a note. */
 .rx-stopped { display: block; margin-bottom: var(--gen-space-m); }
 .rx-srow.rx-stopped { margin: 0; padding-top: 0; }
 .rx-trip { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-xs); width: 100%; box-sizing: border-box; padding: var(--gen-space-s) var(--gen-space-m); border: 1px solid var(--gen-color-surface-stroke); border-radius: 8px; background: var(--gen-color-surface-raised); }

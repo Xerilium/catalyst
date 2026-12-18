@@ -122,10 +122,10 @@ describe('the capacity gauge', () => {
     const dlg = await screen.findByRole('dialog', { name: 'Auto-sweep' });
     expect(dlg.querySelector('.rx-caph [role=status]')?.textContent).toBe('Not set up');
     expect(within(dlg).queryByRole('switch')).toBeNull();
-    expect(within(dlg).queryByRole('region', { name: 'Why auto-sweep does not run' })).toBeNull();
-    const setup = within(dlg).getByRole('group', { name: 'Set up auto-sweep' });
+    expect(within(dlg).queryByRole('region', { name: 'Why Auto-sweep does not run' })).toBeNull();
+    const setup = within(dlg).getByRole('group', { name: 'Set up Auto-sweep' });
     expect(await within(setup).findByText('Claude Code is installed')).toBeTruthy();
-    await user.click(await within(setup).findByRole('button', { name: 'Start auto-sweep' }));
+    await user.click(await within(setup).findByRole('button', { name: 'Start Auto-sweep' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
     expect(screen.queryByRole('heading', { level: 2, name: 'Settings' })).toBeNull();
   });
@@ -303,7 +303,7 @@ describe('the Auto-sweep card', () => {
     info.blur();
     // No status chip, no status line, and no steps: the switch is the state.
     expect(screen.queryByText('Not set up')).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Set up auto-sweep' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Set up Auto-sweep' })).toBeNull();
     expect(r.puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
     await user.click(sw);
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.auto': 'true' }));
@@ -385,19 +385,19 @@ describe('the check before Auto-sweep turns on', () => {
     const d = await page(drive(view({ enabled: false, state: 'off' })));
     d.s.pf = SIGNED_OUT;
     await user.click(await ring());
-    const setup = within(await screen.findByRole('dialog', { name: 'Auto-sweep' })).getByRole('group', { name: 'Set up auto-sweep' });
+    const setup = within(await screen.findByRole('dialog', { name: 'Auto-sweep' })).getByRole('group', { name: 'Set up Auto-sweep' });
     expect(await within(setup).findByText('You are not signed in to Claude Code.')).toBeTruthy();
     expect(within(setup).getByText('Claude Code is installed')).toBeTruthy();
     expect(within(setup).getByText('In a terminal, run `claude auth login`. Then select Recheck.')).toBeTruthy();
     // The sweep manager is gone, so the setup shows no optional step. @req FR:reactor/sweep-driver/settings.card.merge
     expect(within(setup).queryByText('Optional')).toBeNull();
     expect(within(setup).queryByText(/manager/i)).toBeNull();
-    expect(within(setup).getByRole('button', { name: 'Start auto-sweep' })).toBeDisabled();
+    expect(within(setup).getByRole('button', { name: 'Start Auto-sweep' })).toBeDisabled();
     expect(d.host.policy).not.toHaveBeenCalledWith({ 'queue.agent.auto': 'true' });
     d.s.pf = PASS;
     await user.click(within(setup).getByRole('button', { name: 'Recheck' }));
-    await waitFor(() => expect(within(setup).getByRole('button', { name: 'Start auto-sweep' })).toBeEnabled());
-    await user.click(within(setup).getByRole('button', { name: 'Start auto-sweep' }));
+    await waitFor(() => expect(within(setup).getByRole('button', { name: 'Start Auto-sweep' })).toBeEnabled());
+    await user.click(within(setup).getByRole('button', { name: 'Start Auto-sweep' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
   });
 
@@ -422,7 +422,7 @@ describe('the check before Auto-sweep turns on', () => {
     expect(await screen.findByText("Can't turn on: You are not signed in to Claude Code. In a terminal, run `claude auth login`.")).toBeTruthy();
     expect(sw).not.toBeChecked();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Set up auto-sweep' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Set up Auto-sweep' })).toBeNull();
     expect(puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
     // The runner never reads as set up while the check fails.
     expect(screen.queryByText(/^Verified/)).toBeNull();
@@ -579,7 +579,7 @@ describe('a driver that stopped itself', () => {
     history.replaceState(null, '', '#/monitoring');
     const d = await page(drive(stopped()));
     const mon = await screen.findByRole('main', { name: 'Monitoring' });
-    expect(await within(within(mon).getByRole('region', { name: 'Why auto-sweep does not run' })).findByText('Paused: 3 runs failed. Fix the cause, then resume.')).toBeTruthy();
+    expect(await within(within(mon).getByRole('region', { name: 'Why Auto-sweep does not run' })).findByText('Paused: 3 runs failed. Fix the cause, then resume.')).toBeTruthy();
     d.host.pauseDriver.mockRejectedValueOnce(new Error('Cannot resume yet: Claude Code is not signed in.'));
     await user.click(within(mon).getByRole('button', { name: 'Resume' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Cannot resume yet');
@@ -698,7 +698,7 @@ describe('controls that cannot work are off with a reason', () => {
 describe('why auto-sweep does not run', () => {
   const pop = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await ring()); return screen.findByRole('dialog', { name: 'Auto-sweep' }); };
   const mon = async () => { history.replaceState(null, '', '#/monitoring'); return screen.findByRole('main', { name: 'Monitoring' }); };
-  const card = (root: HTMLElement) => within(root).getByRole('region', { name: 'Why auto-sweep does not run' });
+  const card = (root: HTMLElement) => within(root).getByRole('region', { name: 'Why Auto-sweep does not run' });
   /**
    * @req FR:reactor/sweep-driver/why.card
    * @req FR:reactor/sweep-driver/why.card.paused
@@ -774,8 +774,8 @@ describe('why auto-sweep does not run', () => {
     await page(drive(view({ enabled: false, state: 'off' })));
     expect((await ring()).getAttribute('aria-label')).toBe('Auto-sweep is not set up. Open to set it up.');
     const m = await mon();
-    expect(within(m).queryByRole('region', { name: 'Why auto-sweep does not run' })).toBeNull();
-    expect(within(m).queryByRole('button', { name: /Set up auto-sweep/ })).toBeNull();
+    expect(within(m).queryByRole('region', { name: 'Why Auto-sweep does not run' })).toBeNull();
+    expect(within(m).queryByRole('button', { name: /Set up Auto-sweep/ })).toBeNull();
   });
   /**
    * @req FR:reactor/sweep-driver/why.card.off
@@ -785,9 +785,9 @@ describe('why auto-sweep does not run', () => {
     const user = userEvent.setup();
     await page(drive(view({ enabled: false, state: 'off' })));
     const p = await pop(user);
-    expect(within(p).queryByRole('region', { name: 'Why auto-sweep does not run' })).toBeNull();
+    expect(within(p).queryByRole('region', { name: 'Why Auto-sweep does not run' })).toBeNull();
     expect(within(p).queryByRole('switch')).toBeNull();
-    expect(within(p).getByRole('group', { name: 'Set up auto-sweep' })).toBeTruthy();
+    expect(within(p).getByRole('group', { name: 'Set up Auto-sweep' })).toBeTruthy();
   });
   /**
    * @req FR:reactor/sweep-driver/why.card
@@ -800,7 +800,7 @@ describe('why auto-sweep does not run', () => {
     const sweep = await screen.findByRole('region', { name: 'Sweep' });
     expect(await within(sweep).findByRole('switch', { name: 'Auto-sweep' })).toBeChecked();
     expect(within(sweep).queryByText(/Paused/)).toBeNull();
-    expect(within(sweep).queryByRole('region', { name: 'Why auto-sweep does not run' })).toBeNull();
+    expect(within(sweep).queryByRole('region', { name: 'Why Auto-sweep does not run' })).toBeNull();
     const resume = within(sweep).getByRole('button', { name: 'Resume' });
     await waitFor(() => expect(resume).toBeEnabled());
     await user.click(resume);
@@ -818,7 +818,7 @@ describe('why auto-sweep does not run', () => {
     expect(await within(sweep).findByRole('button', { name: 'Pause' })).toBeTruthy();
     expect(within(sweep).queryByText(/Waiting for capacity/)).toBeNull();
     expect(within(sweep).queryByText(/Memory 92%/)).toBeNull();
-    expect(within(sweep).queryByRole('region', { name: 'Why auto-sweep does not run' })).toBeNull();
+    expect(within(sweep).queryByRole('region', { name: 'Why Auto-sweep does not run' })).toBeNull();
   });
 });
 

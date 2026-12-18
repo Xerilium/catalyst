@@ -51,7 +51,7 @@ function RunRow({ run, now }: { run: Run; now: number }) {
 }
 
 /**
- * The ring in a button with its tip, and the popover. It shows the real Auto-run state: a setup panel while not set up, the capacity and Pause all while running,
+ * The ring in a button with its tip, and the popover. It shows the real Auto-sweep state: a setup panel while not set up, the capacity and Pause all while running,
  * and the stop card while paused or held. It has no on/off switch.
  * @req FR:reactor/sweep-driver/gauge.tip
  * @req FR:reactor/sweep-driver/gauge.popover

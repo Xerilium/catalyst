@@ -251,8 +251,8 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
   - **FR:gauge.tip.cause** (P1): Page MUST label the ring with the text of `cause` while a metric is near or over
 - **FR:gauge.popover** (P1): Page MUST open a popover on a click of the ring
   - **FR:gauge.popover.switch** (P1): Popover MUST be titled `Auto-sweep` and show its state: `Not set up`, `Running`, `Paused`, or `Waiting for capacity`, and MUST NOT show an on/off switch
-  - **FR:gauge.popover.setup** (P1): While Auto-run is not set up, the popover MUST be a setup panel: each check with its state and its fix, and `Set up auto-run`, which turns Auto-run on once every required check passes; it MUST NOT send the owner to Settings
-  - **FR:gauge.popover.running** (P1): While Auto-run runs, the popover MUST show the capacity, the active runs, and Pause all; while paused or waiting it shows the stop card (`FR:why.card`)
+  - **FR:gauge.popover.setup** (P1): While Auto-sweep is not set up, the popover MUST be a setup panel: each check with its state and its fix, and `Set up Auto-sweep`, which turns Auto-sweep on once every required check passes; it MUST NOT send the owner to Settings
+  - **FR:gauge.popover.running** (P1): While Auto-sweep runs, the popover MUST show the capacity, the active runs, and Pause all; while paused or waiting it shows the stop card (`FR:why.card`)
   - **FR:gauge.popover.list** (P1): Popover MUST list each active run with its PR, kind, short id, age, CPU, memory, and status
   - **FR:gauge.popover.stop** (P1): Popover MUST offer Pause all and MUST NOT offer to stop a session, because only Monitoring stops a session (`FR:monitor.procs.stop`)
   - **FR:gauge.popover.usage** (P1): Popover MUST show one line for each metric near or over that names its top consumers, such as `Memory 87%: Chrome, Claude, Docker`, and MUST NOT list the consumers, which only Monitoring shows
@@ -313,7 +313,7 @@ Project Maintainer needs to see what uses the CPU, the memory, the sessions, and
 
 ### FR:settings: Set the limits
 
-Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
+Project Maintainer needs an Auto-sweep card in Settings so that the limits change without a file edit.
 
 - **FR:settings.card** (P1): Page MUST show one card titled "Sweep": the basic block first (the AI connection line and the Auto-sweep row, and nothing else), then a place for the setting of where runs go when the host offers it, then a `Details` disclosure, then folded blocks: the limits (max sessions, max servers, CPU limit, memory limit, near mark, and max retries, whose info says a failed action is retried that many times, then parked, and Auto-sweep pauses when that many actions park in a row), Catalyst repo health, and Non-Catalyst repos
   - **FR:settings.card.status** (P1): Page MUST show Auto-sweep as a switch labeled `Auto-sweep` with an info icon whose balloon says `Sweeps your PRs in the background. Actions you click always run now.`, with `Pause` while it runs or waits for capacity and a primary `Resume` while it is paused
@@ -334,16 +334,16 @@ Project Maintainer needs an Auto-run card in Settings so that the limits change 
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
   - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, near mark 50-99, retries 0-5 (default 3); the field takes sessions and servers above the slider range up to 16
 
-### FR:why: See why auto-run does not run, and fix it
+### FR:why: See why Auto-sweep does not run, and fix it
 
-Project Maintainer needs every place that shows Auto-run to say why no run starts and to offer the fix, so that a pause never hides its way out.
+Project Maintainer needs every place that shows Auto-sweep to say why no run starts and to offer the fix, so that a pause never hides its way out.
 
-- **FR:why.card** (P1): Page MUST show a stop card while Auto-run is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
+- **FR:why.card** (P1): Page MUST show a stop card while Auto-sweep is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
   - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`), by the driver (`FR:breaker.page`), or by an older build
   - **FR:why.card.held** (P1): Card MUST say `Waiting for capacity` with the reason and that runs start again by themselves, offer Check again, and offer Change limits for a wait by load, never Resume
   - **FR:why.card.off** (P1): Monitoring MUST NOT show a card while Auto-sweep is not set up, because AI actions run without it; the popover shows its setup panel (`FR:gauge.popover.setup`), and Settings shows the switch
   - **FR:why.card.one** (P2): Popover MUST NOT show a second Resume or Pause beside the card
-- **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-run does not run and name the action, such as `Paused by you. Open to resume.`
+- **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-sweep does not run and name the action, such as `Paused by you. Open to resume.`
 - **FR:why.waiting** (P1): Page MUST show the state `waiting` as `Waiting for capacity` with its reason everywhere it shows the state: Monitoring, the popover, and the ring
 
 ### FR:breaker: Stop when runs fail
@@ -373,7 +373,7 @@ Project Maintainer needs the switch to refuse to turn on when runs cannot work, 
   - **FR:preflight.check.legacy** (P2): Host MUST ignore the saved key `queue.agent.manager.repo` on read
 - **FR:preflight.block** (P1): Host MUST refuse to save `queue.agent.auto` as on while a required check fails
 - **FR:preflight.page** (P1): Page MUST run the check when the owner turns the switch on, keep the switch off when it fails, and disable it with the reason until a recheck passes
-  - **FR:preflight.page.sheet** (P1): Page MUST open a dialog that lists each check with a fix hint, a Recheck button, and Turn on once every required check passes; its title says Auto-run is ready once they pass
+  - **FR:preflight.page.sheet** (P1): Page MUST open a dialog that lists each check with a fix hint, a Recheck button, and Turn on once every required check passes; its title says Auto-sweep is ready once they pass
   - ~~**FR:preflight.page.manager**~~: [deprecated: FR:settings.card.merge] Dialog MUST offer to confirm the Sweep Manager folder and start it, as an optional step
   - **FR:preflight.page.where** (P2): The Settings setup and the popover MUST both use the same check and the same reason
 
@@ -381,7 +381,7 @@ Project Maintainer needs the switch to refuse to turn on when runs cannot work, 
 
 Project Maintainer needs every control to work end to end or to be off with a reason, so that nothing silently does nothing.
 
-- **FR:audit.disabled** (P1): Page MUST grey a control that cannot work now and show the reason and what unblocks it, such as the Auto-run switch while a check fails, Install Catalyst while Git, Node.js, or the GitHub CLI is missing, and Clear failed runs when no run failed
+- **FR:audit.disabled** (P1): Page MUST grey a control that cannot work now and show the reason and what unblocks it, such as the Auto-sweep switch while a check fails, Install Catalyst while Git, Node.js, or the GitHub CLI is missing, and Clear failed runs when no run failed
 
 ### FR:ai: Offer AI actions only when they run
 

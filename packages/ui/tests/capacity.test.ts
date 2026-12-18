@@ -45,7 +45,7 @@ describe('the capacity view model', () => {
     expect(stateWord(view({ state: 'waiting' }))).toBe('Waiting for capacity');
     expect(stateWord(view({ state: 'off', enabled: false }))).toBe('Not set up');
     // A failed check holds until it is fixed, so the tip names the fix, not a wait. @req FR:reactor/sweep-driver/switch.state.check
-    expect(tipOf(view({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Waiting for capacity: Can't run: Claude Code is not signed in. Set up auto-sweep to fix it.");
+    expect(tipOf(view({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Waiting for capacity: Can't run: Claude Code is not signed in. Set up Auto-sweep to fix it.");
   });
 
   /** @req FR:reactor/sweep-driver/gauge.ring */
