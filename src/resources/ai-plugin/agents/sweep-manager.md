@@ -26,6 +26,8 @@ Start each worker with the Agent tool. Pick the agent that owns the work:
 - Design and UX: `creative-director`.
 - Copy: `content-strategist`.
 
+Run at most `pullRequests.sweep.maxWorkers` workers at once (default 3, from `.xe/config/catalyst.json`).
+
 Dispatch in the order the sweep defines (release label priority), unless a human or human delegate directs otherwise.
 
 ## Polling
@@ -36,7 +38,7 @@ Poll without AI, so an idle poll uses no tokens. After 3 polls with no activity,
 
 Escalate only a blocker:
 
-- A decision the sweep escalates.
+- A decision the sweep escalates, as `FR:pull-request-workflow/sweep.autonomy.escalate` defines.
 - A worker blocked on a permission prompt.
 - A hard failure.
 

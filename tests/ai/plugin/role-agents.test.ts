@@ -525,6 +525,11 @@ describe("sweep-manager agent", () => {
     }
   });
 
+  // @req FR:agents/sweep-manager/agent.workers.cap
+  it("caps workers by config", () => {
+    expect(body).toMatch(/pullRequests\.sweep\.maxWorkers/);
+  });
+
   // @req FR:agents/sweep-manager/agent.workers.order
   it("dispatches in the sweep order unless a human directs otherwise", () => {
     expect(body).toMatch(/release label priority/);

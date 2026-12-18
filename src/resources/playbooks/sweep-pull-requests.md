@@ -94,7 +94,7 @@ Only for PRs with unresolved threads, failing checks, or conflicts.
    - Then push with `--force-with-lease`.
    - Never merge the base branch in. It shows every merged file as changed in the PR.
 5. Failing checks: fix only code the PR touches, unless a human reviewer explicitly asks for a boy-scout fix.
-6. Escalate instead of applying anything that changes scope or design, affects customers or system reliability, changes a user interface, user experience, or public API, or changes security or legal posture. Escalate once when a review keeps widening a partly done set of changes. Put it in the report only, never as a PR comment. A reply that hands a question back to the user on an authored PR carries 🧭.
+6. Escalate instead of applying anything that changes scope or design, goes against the intent or scope of the PR or the repo, affects customers or system reliability, affects performance, usability, or overall quality, changes a user interface, user experience, or external interface (API, CLI, or MCP), or changes security or legal posture. Escalate once when a review keeps widening a partly done set of changes. Put it in the report only, never as a PR comment. A reply that hands a question back to the user on an authored PR carries 🧭.
 
 Never discard or overwrite uncommitted work you did not create. If the PR's branch is checked out in another worktree with uncommitted changes, defer the PR.
 

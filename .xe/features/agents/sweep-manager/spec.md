@@ -9,6 +9,7 @@ dependencies:
   - agents/engineer
   - agents/product-manager
   - ai-plugin
+  - config-settings
   - pull-request-workflow
 ---
 
@@ -36,6 +37,8 @@ Developer needs a sweep manager to run the sweep across their pull requests so t
     > - @req FR:agents/architect/agent.@ai-agent
     > - @req FR:agents/creative-director/agent.@ai-agent
     > - @req FR:agents/content-strategist/agent.@ai-agent
+  - **FR:agent.workers.cap** (P2): Sweep manager MUST run at most `pullRequests.sweep.maxWorkers` workers at once
+    > - @req FR:config-settings/$config-sweep
   - **FR:agent.workers.order** (P2): Sweep manager MUST dispatch workers in the order the sweep defines, unless a human or a human delegate directs otherwise
     > - @req FR:pull-request-workflow/sweep.survey.order
 - **FR:agent.poll** (P1): Sweep manager MUST poll for new activity without AI, so an idle poll uses no tokens
