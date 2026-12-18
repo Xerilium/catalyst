@@ -11,8 +11,8 @@
 - Per-repo overrides of the Auto-sweep limits, the run place, and the commands
 - An Agent SDK backend with an API key, or with Anthropic approval for the owner's sign-in
   - **Why**: The SDK gives in-process hooks and `interrupt()`, but Anthropic does not allow a claude.ai sign-in in a third-party product without approval. `claude -p --input-format stream-json` gives live messages today (`FR:live`).
-- Decide what Reactor does with its runs when it quits
-  - **Why**: Stop in Monitoring is the only stop the owner asked for, but quit still stops each run, so no session runs with no host to clean its worktree.
+- Decide whether a run can outlive Reactor: today a quit asks first (`FR:run.stop.quit.ask`) and then stops each run
+  - **Why**: A run with no host leaves its worktree and its result with no one to clean or read them.
 
 ## Unverified on Windows
 
@@ -22,3 +22,9 @@
 - Server ports: `netstat` gives the pid only
 - `npx catalyst pr` and `claude` through their `.cmd` shims
 - The orphan sweep of a worktree that a running process holds open
+- The orphan check reads the command line with PowerShell `Get-CimInstance`, so a `claude.cmd` run under cmd.exe or node.exe shows as claude
+- The stop of a run: `taskkill /T` without `/F` asks a console process to close, and a process with no window may ignore it until the forced stop 5 seconds later
+- The PATH of the host: Windows keeps the PATH it started with and never reads a login shell, so a tool installed after the login is missing until a restart
+- Cloud runs: `claude --cloud` needs a terminal, and Windows has no `script`, so cloud runs refuse to start there
+- The CPU and memory read: one PowerShell `Get-CimInstance Win32_Process` call each sample, which can take more than a second
+- Reveal and open the log: `explorer.exe /select,` with a path that has spaces

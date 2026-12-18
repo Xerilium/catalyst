@@ -67,9 +67,10 @@ export function reapOrphans(pids: number[], { commandOf = processCommand, kill =
 export function processCommand(pid: number, platform: NodeJS.Platform = process.platform): string | undefined {
   try {
     const out = platform === 'win32'
-      ? execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
+      // The command line, not the image name: a `claude.cmd` run shows as cmd.exe or node.exe, and only its command line names claude.
+      ? execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
       : execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8', timeout: 5000 });
-    return out.trim() && !/^INFO:/.test(out.trim()) ? out.trim() : undefined;
+    return out.trim() || undefined;
   } catch { return undefined; }
 }
 
