@@ -235,7 +235,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const v = await driver?.verify();
     if (v) flash(v.ok ? { text: t('aiVerified', { s: Math.max(1, Math.round(v.durationMs / 1000)) }), key: 'ai-test' } : { text: t('aiVerifyFailed', { error: v.error ?? '' }), key: 'ai-test', error: true });
   };
-  const aiGate: AiGate = { ...gateOf(driver), onFix: (fix) => { if (fix === 'monitoring') openMonitoring?.(); else if (fix === 'verify') void runTest(); else void driver?.autoRun.setup(); } };
+  const aiGate: AiGate = { ...gateOf(driver), onFix: (fix) => { if (fix === 'monitoring') openMonitoring?.(); else void runTest(); } };
   const closeMonitoring = () => { setMonitoringOpen(false); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
   const list = state.phase === 'ready' ? state.list : null;
@@ -522,7 +522,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     }
     if (!cur || !onRowOrBody) return;
     const { row, key, group } = cur;
-    const more = hasDetails(row.detail, group, savedFor(key, row));
+    const more = hasDetails(row.detail, group, savedFor(key, row), row.stale);
     if (k.type === 'open') { stop(); open(row.url); }
     else if (k.type === 'external') { stop(); open(row.url, { external: true }); }
     else if (k.type === 'action' && host.setAction) { stop(); setMenuKey(key); }

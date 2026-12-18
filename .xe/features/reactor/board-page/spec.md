@@ -182,7 +182,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
   - **FR:details.state** (P2): Page MUST show the state of a draft PR as its own field `State`, worded `Draft`
   - **FR:details.where** (P2): Page MUST label `Status` only the lines that say where the PR stands: the report items, and the age of the WIP label in the two Autopilot sweep groups
   - **FR:details.blockers** (P1): Details MUST show a `Blockers` field that lists each blocker of `FR:reactor/queue/rows.blockers`, with each failing check as a nested link that shows its name and state
-    - **FR:details.stale** (P1): Details MUST show one plain line for a row the host marks stale, with the reason, such as `Label says Needs: Review, but 3 threads are unresolved. Status is out of date.`
+    - **FR:details.stale** (P1): Details MUST show one plain line for a row the host marks stale: the reason, then `Status is out of date. Reactor is updating it.`, such as `Label says Needs: Review, but 3 threads are unresolved. Status is out of date. Reactor is updating it.`, and MUST NOT offer an action for it
     - **FR:details.blockers.stale** (P1): Details MUST say `Needs attention label may be outdated: no failing checks or open threads.` for a PR that `FR:reactor/queue/rows.blockers.label` marks
   - **FR:details.size** (P2): Details MUST show the size as labeled numbers, never one bare `Size` field: `Lines` as `+{added} −{deleted}`, `Files changed` as a count, and `.xe lines` in the Autopilot groups with a tooltip that says what it counts
   - **FR:details.attrs** (P2): Page MUST show each attribute the queue carries as its own field, in sentence case, in the grid of `FR:details.grid`, and MUST NOT show a field with no value
@@ -334,8 +334,6 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.now.error** (P1): Page MUST show the host's message in an alert line when an action fails, and MUST put the row back as it was
   - **FR:act.now.flag** (P2): Select MUST offer `Remove {name}` in place of the label action when the row has the flag
   - **FR:act.now.approve** (P1): Page MUST ask the owner to confirm before it sends Approve
-- **FR:act.status** (P1): Select MUST offer `Update status`, with its icon, for a stale row only while the host says the action is available, which is only in a Catalyst repo
-  - **FR:act.status.confirm** (P1): Page MUST ask the owner to confirm before it sends `update-status`: `Runs npx catalyst pr on this PR. It updates the labels and merges only if the PR is ready.`
     > - @req FR:reactor/actions/approve.review
 
 ### FR:read: Read a PR beside the board

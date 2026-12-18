@@ -285,11 +285,11 @@ describe('the Auto-run card', () => {
    * @req FR:reactor/sweep-driver/settings.card.fold
    * @req FR:reactor/sweep-driver/settings.card.merge
    */
-  it('is one card with the Auto-run status row, a one-line summary of the limits while folded, and the limits as sliders with readouts', async () => {
+  it('is one card with the Auto-run switch, a one-line summary of the limits while folded, and the limits as sliders with readouts', async () => {
     const user = userEvent.setup();
     await open();
     expect(screen.getAllByRole('heading', { level: 3 }).filter((h) => /Sweep|manager|Auto-run/i.test(h.textContent ?? '')).map((h) => h.textContent)).toEqual(['Sweep']);
-    expect(screen.queryByRole('switch', { name: /Auto-run|automatically/ })).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Auto-run' })).not.toBeChecked();
     expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 2 servers · CPU 80% · Memory 85% · 2 retries');
     expect(screen.queryByRole('slider', { name: 'Max sessions' })).toBeNull();
     await limits(user);
@@ -305,32 +305,29 @@ describe('the Auto-run card', () => {
    * @req FR:reactor/board-page/look.controls.info
    * @req FR:reactor/sweep-driver/settings.card.on
    */
-  it('shows Not set up with one Turn on button, turns Auto-run on when the check passes, and says what Auto-run does in a tooltip', async () => {
+  it('shows Auto-run as a switch with what it does in a balloon, and turns it on when the check passes', async () => {
     const user = userEvent.setup();
     const r = await open();
-    const row = screen.getByText('Auto-run', { selector: '.rx-autol *, .rx-autol' }).closest('.rx-acrow') as HTMLElement;
-    expect(within(row).getByRole('status')).toHaveTextContent('Not set up');
+    const sw = screen.getByRole('switch', { name: 'Auto-run' });
+    const row = sw.closest('.rx-srow') as HTMLElement;
     // The words show on hover, with no click, and go when the pointer leaves. @req FR:reactor/board-page/look.controls.info
     const info = within(row).getByRole('button', { name: /information/i });
     await user.hover(info);
-    expect(await screen.findByText(/Runs the queued AI actions \(Review, Sweep, and Update\) on your PRs/)).toBeTruthy();
+    expect(await screen.findByText('Sweeps your PRs in the background. Actions you click always run now.')).toBeTruthy();
     await user.unhover(info);
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
     // Keyboard focus shows them too, and Esc closes them.
     await user.keyboard('{Shift}');
     info.focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/Runs the queued AI actions/);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/Actions you click always run now/);
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
     info.blur();
-    // A click or tap shows them as well.
-    await user.click(info);
-    expect(await screen.findByText(/Runs the queued AI actions/)).toBeTruthy();
-    // One button, no steps: the folder and the manager wait behind Details.
-    expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(['', 'Turn on']);
+    // No status chip, no status line, and no steps: the switch is the state.
+    expect(screen.queryByText('Not set up')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Set up auto-run' })).toBeNull();
     expect(r.puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
-    await user.click(within(row).getByRole('button', { name: 'Turn on' }));
+    await user.click(sw);
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.auto': 'true' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -415,7 +412,9 @@ describe('the check before Auto-run turns on', () => {
     expect(await within(setup).findByText('You are not signed in to Claude Code.')).toBeTruthy();
     expect(within(setup).getByText('Claude Code is installed')).toBeTruthy();
     expect(within(setup).getByText('In a terminal, run `claude auth login`. Then select Recheck.')).toBeTruthy();
-    expect(within(setup).getByText('Optional')).toBeTruthy();
+    // The sweep manager is gone, so the setup shows no optional step. @req FR:reactor/sweep-driver/settings.card.merge
+    expect(within(setup).queryByText('Optional')).toBeNull();
+    expect(within(setup).queryByText(/manager/i)).toBeNull();
     expect(within(setup).getByRole('button', { name: 'Start auto-run' })).toBeDisabled();
     expect(d.host.policy).not.toHaveBeenCalledWith({ 'queue.agent.auto': 'true' });
     d.s.pf = PASS;
@@ -430,32 +429,29 @@ describe('the check before Auto-run turns on', () => {
    * @req FR:reactor/sweep-driver/settings.card.on
    * @req FR:reactor/sweep-driver/preflight.page.where
    */
-  it('keeps Auto-run off in Settings while a check fails, says the first failed check and its fix in one line, and turns it on when Try again passes', async () => {
+  it('keeps Auto-run off in Settings while a check fails, says the first failed check and its fix in one line, and turns it on when the next try passes', async () => {
     const user = userEvent.setup();
     const puts: Record<string, string>[] = [];
-    const startManager = vi.fn(async () => ({ status: 'running' as const, folder: '/work/manager', defaultFolder: '/work/manager', maxWorkers: 3 }));
     const h = {
       queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [], repos: [] }) as never),
       subscribe: vi.fn(() => () => undefined), act: vi.fn(async () => undefined), open: vi.fn(),
       policy: vi.fn(async (next?: Record<string, string>) => { if (next) puts.push(next); return { file: '/x', values: {}, repos: [] } as PolicyView; }),
       preflight: vi.fn(async () => SIGNED_OUT),
-      manager: vi.fn(async () => ({ status: 'not-found' as const, folder: '/work/manager', defaultFolder: '/work/manager', maxWorkers: 3 })),
-      startManager,
-      confirm: vi.fn(async () => true),
     };
     render(<SettingsView host={h as never} onDone={() => undefined} />);
     await screen.findByRole('heading', { level: 3, name: 'Sweep' });
-    await user.click(await screen.findByRole('button', { name: 'Turn on' }));
+    const sw = await screen.findByRole('switch', { name: 'Auto-run' });
+    await user.click(sw);
     expect(await screen.findByText("Can't turn on: You are not signed in to Claude Code. In a terminal, run `claude auth login`.")).toBeTruthy();
+    expect(sw).not.toBeChecked();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Set up auto-run' })).toBeNull();
     expect(puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
     // The runner never reads as set up while the check fails.
     expect(screen.queryByText(/^Verified/)).toBeNull();
     h.preflight.mockResolvedValue(PASS);
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(sw);
     await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.auto': 'true' }));
-    expect(startManager).not.toHaveBeenCalled();
   });
 });
 
@@ -703,26 +699,15 @@ describe('controls that cannot work are off with a reason', () => {
     manager: vi.fn(async () => ({ status: 'not-found' as const, folder: '/w', defaultFolder: '/w', maxWorkers: 3 })),
     startManager: vi.fn(),
   });
-  /** @req FR:reactor/sweep-driver/audit.disabled */
-  it('greys Start of the sweep manager while Claude Code is signed out, and says what unblocks it', async () => {
-    const h = settingsHost(SIGNED_OUT);
-    render(<SettingsView host={h as never} onDone={() => undefined} />);
-    // The manager sits behind Details.
-    await userEvent.click(await screen.findByRole('button', { name: 'Show details' }));
-    const start = await screen.findByRole('button', { name: 'Start' });
-    await waitFor(() => expect(start).toBeDisabled());
-    expect(start).toHaveAttribute('title', 'Cannot start: You are not signed in to Claude Code.');
-    expect(screen.getByText('Cannot start: You are not signed in to Claude Code.')).toBeTruthy();
-  });
-  /** @req FR:reactor/sweep-driver/audit.disabled */
-  it('keeps Start on when the checks pass', async () => {
+  /** @req FR:reactor/sweep-driver/settings.card.merge */
+  it('shows no sweep manager in Settings, even when the host still offers one', async () => {
     const h = settingsHost(PASS);
     render(<SettingsView host={h as never} onDone={() => undefined} />);
-    // The manager sits behind Details.
-    await userEvent.click(await screen.findByRole('button', { name: 'Show details' }));
-    const start = await screen.findByRole('button', { name: 'Start' });
-    await waitFor(() => expect(h.preflight).toHaveBeenCalled());
-    expect(start).toBeEnabled();
+    await screen.findByRole('heading', { level: 3, name: 'Sweep' });
+    expect(screen.queryByText(/manager/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change folder' })).toBeNull();
+    expect(h.manager).not.toHaveBeenCalled();
   });
   /** @req FR:reactor/sweep-driver/audit.disabled */
   it('greys Clear failed when no run failed', async () => {
@@ -833,13 +818,13 @@ describe('why auto-run does not run', () => {
    * @req FR:reactor/sweep-driver/why.card
    * @req FR:reactor/sweep-driver/settings.card.status
    */
-  it('shows Paused with the same reason and a primary Resume in the status row of Settings, and Pause while it runs', async () => {
+  it('shows a primary Resume beside the Auto-run switch of Settings while paused, with no state words, and Pause while it runs', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/settings');
     const d = await page(drive(view({ state: 'paused', pausedBy: 'owner' })));
     const sweep = await screen.findByRole('region', { name: 'Sweep' });
-    expect(await within(sweep).findByText('Paused', { selector: '[role=status] *, [role=status]' })).toBeTruthy();
-    expect(within(sweep).getByText('Paused by you. No new run starts until you resume.')).toBeTruthy();
+    expect(await within(sweep).findByRole('switch', { name: 'Auto-run' })).toBeChecked();
+    expect(within(sweep).queryByText(/Paused/)).toBeNull();
     expect(within(sweep).queryByRole('region', { name: 'Why auto-run does not run' })).toBeNull();
     const resume = within(sweep).getByRole('button', { name: 'Resume' });
     await waitFor(() => expect(resume).toBeEnabled());
@@ -851,12 +836,12 @@ describe('why auto-run does not run', () => {
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(true));
   });
   /** @req FR:reactor/sweep-driver/settings.card.live */
-  it('shows a hold by load as Held in Settings, in the words of Monitoring, with no resource reason', async () => {
+  it('shows a wait for capacity in Settings as the switch on with Pause, with no state words and no resource reason', async () => {
     history.replaceState(null, '', '#/settings');
     await page(drive(view({ state: 'waiting', hold: 'load', reason: 'Memory 92% over 85%' })));
     const sweep = await screen.findByRole('region', { name: 'Sweep' });
-    expect(await within(sweep).findByText('Waiting for capacity', { selector: '[role=status] *, [role=status]' })).toBeTruthy();
-    expect(within(sweep).getByRole('button', { name: 'Pause' })).toBeTruthy();
+    expect(await within(sweep).findByRole('button', { name: 'Pause' })).toBeTruthy();
+    expect(within(sweep).queryByText(/Waiting for capacity/)).toBeNull();
     expect(within(sweep).queryByText(/Memory 92%/)).toBeNull();
     expect(within(sweep).queryByRole('region', { name: 'Why auto-run does not run' })).toBeNull();
   });
@@ -1132,7 +1117,7 @@ describe("what's using it", () => {
   });
 });
 
-describe('AI actions offered only when they run', () => {
+describe('AI actions offered only when they can run now', () => {
   const AI = /Review|Sweep|Assist|Autopilot|Comment/;
   const open = async (v: DriverView | null, extra: Record<string, unknown> = {}) => {
     const user = userEvent.setup();
@@ -1149,7 +1134,7 @@ describe('AI actions offered only when they run', () => {
   const names = (items: HTMLElement[]) => items.map((i) => i.textContent ?? '');
 
   /**
-   * One row per state: the AI items show only when Auto-run runs them now or on Resume.
+   * One row per state: the AI items show whenever a click runs them now, whatever the Auto-run state.
    * @req FR:reactor/sweep-driver/ai.menu
    * @req FR:reactor/sweep-driver/ai.menu.off
    * @req FR:reactor/sweep-driver/ai.menu.other
@@ -1158,9 +1143,11 @@ describe('AI actions offered only when they run', () => {
     ['running', view({ aiActions: { ready: true } }), true, ''],
     ['paused by the owner', view({ state: 'paused', pausedBy: 'owner', aiActions: { ready: true } }), true, ''],
     ['held by load', view({ state: 'waiting', hold: 'load', aiActions: { ready: true } }), true, ''],
-    ['not set up', view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Auto-run is not set up', fix: 'setup' } }), false, 'Set up auto-run'],
-    ['held by a failed check', view({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), false, 'Set up auto-run'],
-    ['paused by the driver', view({ state: 'paused', pausedBy: 'driver', reason: '3 runs failed.', aiActions: { ready: false, reason: 'Auto-run paused after failed runs', fix: 'monitoring' } }), false, 'Open monitoring'],
+    ['Auto-run off', view({ enabled: false, state: 'off', aiActions: { ready: true } }), true, ''],
+    ['not verified', view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Run a test to confirm AI actions work', fix: 'verify' } }), false, 'Run a test'],
+    ['a failed check from an older host', view({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), false, 'Run a test'],
+    ['waiting for capacity', view({ state: 'waiting', hold: 'load', aiActions: { ready: false, reason: 'Waiting for capacity (CPU 92%)', fix: 'monitoring' } }), false, 'Open monitoring'],
+    ['paused by the driver', view({ state: 'paused', pausedBy: 'driver', reason: '3 runs failed.', aiActions: { ready: true } }), true, ''],
   ] as const)('%s', async (_name, v, ready, fix) => {
     const { items } = await open(v);
     const text = names(items);
@@ -1171,15 +1158,18 @@ describe('AI actions offered only when they run', () => {
       return;
     }
     expect(text.some((x) => AI.test(x.replace(/AI actions are off.*$/, '')) && !/AI actions are off/.test(x))).toBe(false);
-    const info = screen.getByRole('menuitem', { name: new RegExp(`AI actions are off: ${v.aiActions!.reason}`) });
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const info = screen.getByRole('menuitem', { name: new RegExp(`AI actions are off: ${esc(v.aiActions!.reason!)}`) });
     expect(info).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('menuitem', { name: new RegExp(fix) })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: new RegExp(`${fix}$`) })).not.toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByText(/queue until/)).toBeNull();
+    // A click runs an AI action now, so no fix sends the owner to set up Auto-run. @req FR:reactor/sweep-driver/ai.menu.off
+    expect(text.some((x) => /auto-run/i.test(x))).toBe(false);
   });
 
   /** @req FR:reactor/sweep-driver/ai.menu.icons */
   it('shows an icon on every item, the info item too', async () => {
-    for (const v of [view({ aiActions: { ready: true } }), view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Auto-run is not set up', fix: 'setup' } })]) {
+    for (const v of [view({ aiActions: { ready: true } }), view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Run a test to confirm AI actions work', fix: 'verify' } })]) {
       const { items } = await open(v);
       for (const i of items) expect(i.querySelector('.rx-emo')?.textContent?.trim()).toBeTruthy();
       cleanup();
@@ -1190,11 +1180,12 @@ describe('AI actions offered only when they run', () => {
    * @req FR:reactor/sweep-driver/ai.menu.off
    * @req FR:reactor/sweep-driver/preflight.page.sheet
    */
-  it('opens the setup dialog from Set up auto-run, and Monitoring from Open monitoring', async () => {
-    const a = await open(view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }));
-    await a.user.click(screen.getByRole('menuitem', { name: /Set up auto-run/ }));
-    await waitFor(() => expect(a.host.preflight).toHaveBeenCalled());
-    expect(await screen.findByRole('dialog')).toBeTruthy();
+  it('runs the test from Run a test, opens no setup dialog, and opens Monitoring from Open monitoring', async () => {
+    const verifyAi = vi.fn(async () => ({ ok: true, at: new Date(NOW).toISOString(), durationMs: 900 }));
+    const a = await open(view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), { verifyAi });
+    await a.user.click(screen.getByRole('menuitem', { name: /Run a test/ }));
+    await waitFor(() => expect(verifyAi).toHaveBeenCalled());
+    expect(screen.queryByRole('dialog', { name: /Auto-run/ })).toBeNull();
     cleanup();
     const b = await open(view({ state: 'paused', pausedBy: 'driver', reason: 'x', aiActions: { ready: false, reason: 'Auto-run paused after failed runs', fix: 'monitoring' } }));
     await b.user.click(screen.getByRole('menuitem', { name: /Open monitoring/ }));
@@ -1217,7 +1208,7 @@ describe('AI actions offered only when they run', () => {
       return box;
     };
     expect(await byKey(view({ aiActions: { ready: true } }))).not.toBeNull();
-    expect(await byKey(view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Auto-run is not set up', fix: 'setup' } }))).toBeNull();
+    expect(await byKey(view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Run a test to confirm AI actions work', fix: 'verify' } }))).toBeNull();
     const r = rig([mk(1, 'review')], {}, {}, { setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();

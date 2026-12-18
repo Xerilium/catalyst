@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SettingsView, type CatalystView, type CommandsView, type ManagerView, type PolicyView, type QueueHost } from '../src';
+import { SettingsView, type CatalystView, type CommandsView, type PolicyView, type QueueHost } from '../src';
 
 const START: Record<string, string> = { 'queue.owners': 'acme' };
 
@@ -27,7 +27,6 @@ const found = (over: Partial<CommandsView> = {}): CommandsView => ({
   repos: { 'acme/web': { path: '/code/web', commands: [{ name: '/deploy', source: 'repo' }, { name: '/ship', source: 'repo' }] } },
   ...over,
 });
-const mgr = (over: Partial<ManagerView> = {}): ManagerView => ({ status: 'not-found', folder: '/data/sweep-manager', defaultFolder: '/data/sweep-manager', maxWorkers: 3, ...over });
 
 beforeEach(() => localStorage.clear());
 
@@ -527,97 +526,11 @@ describe('Catalyst repo health', () => {
   });
 });
 
-describe('Sweep manager', () => {
-  /** The manager rows sit in the folded Details block of the Sweep card. */
-  const details = async () => userEvent.click(await screen.findByRole('button', { name: 'Show details' }));
-  /**
-   * @req FR:reactor/board-page/settings.manager
-   * @req FR:reactor/board-page/settings.manager.start
-   */
-  it('shows the session name and the Running chip with no Start button while it runs, above the commands', async () => {
-    await show(rig(START, { catalyst: async () => cat(), manager: async () => mgr({ status: 'running', session: 'abcdef123456', sessionName: 'Sweep Manager v7', maxWorkers: 4 }), pickFolder: async () => null }));
-    // Folded, the Details row says the state in one line.
-    await waitFor(() => expect(screen.getByTestId('details-summary')).toHaveTextContent('Sweep manager: Running'));
-    await details();
-    expect(await screen.findByText('Sweep Manager v7')).toBeInTheDocument();
-    expect(screen.getByText('Running')).toBeInTheDocument();
-    expect(screen.getByText('Session abcdef12')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-    // The manager is a detail of the Sweep card, above its other folds.
-    expect(screen.getByText('Sweep Manager v7').closest('section')).toHaveAttribute('aria-label', 'Details');
-    expect(screen.getByText('Sweep Manager v7').closest('.rx-card')).toHaveAttribute('aria-label', 'Sweep');
-    expect(screen.getByText('Sweep Manager v7').compareDocumentPosition(screen.getByRole('region', { name: 'Non-Catalyst repos' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(screen.queryByText(/never starts/)).toBeNull();
-  });
-  /** @req FR:reactor/board-page/settings.manager.start */
-  it('shows Start in place of the chip when nothing runs, and asks only before the first start', async () => {
-    const user = userEvent.setup();
-    const startManager = vi.fn(async () => mgr({ status: 'running', pinned: 'new-id', session: 'new-id' }));
-    const confirm = vi.fn(async () => false);
-    await show(rig(START, { manager: async () => mgr(), startManager, confirm }));
-    await details();
-    const go = await screen.findByRole('button', { name: 'Start' });
-    expect(screen.getByText('No manager running', { selector: '.rx-wn' })).toBeInTheDocument();
-    expect(screen.getByText('Not started')).toBeInTheDocument();
-    expect(screen.queryByText('Running')).toBeNull();
-    await user.click(go);
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Start the sweep manager?', detail: expect.stringContaining('/data/sweep-manager') }));
-    expect(startManager).not.toHaveBeenCalled();
-    confirm.mockResolvedValueOnce(true);
-    await user.click(go);
-    await waitFor(() => expect(startManager).toHaveBeenCalledOnce());
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Start' })).toBeNull());
-    expect(screen.getByText('Running')).toBeInTheDocument();
-  });
-  it('starts with no question when a session was started before', async () => {
-    const user = userEvent.setup();
-    const startManager = vi.fn(async () => mgr({ status: 'running', pinned: 'old', session: 'old' }));
-    const confirm = vi.fn(async () => false);
-    await show(rig(START, { manager: async () => mgr({ pinned: 'old' }), startManager, confirm }));
-    await details();
-    await user.click(await screen.findByRole('button', { name: 'Start' }));
-    expect(confirm).not.toHaveBeenCalled();
-    await waitFor(() => expect(startManager).toHaveBeenCalledOnce());
-  });
-  it('shows why a start failed', async () => {
-    const user = userEvent.setup();
-    await show(rig(START, { manager: async () => mgr({ pinned: 'old' }), startManager: async () => { throw new Error('Claude Code is not installed.'); }, confirm: async () => true }));
-    await details();
-    await user.click(await screen.findByRole('button', { name: 'Start' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Claude Code is not installed.');
-  });
-  /** @req FR:reactor/board-page/settings.manager.folder */
-  it('opens the folder from its link, and changes it with the pencil and the shell picker', async () => {
-    const user = userEvent.setup();
-    const revealManager = vi.fn(async () => undefined);
-    const r = rig(START, { manager: async () => mgr({ folder: '/mine' }), pickFolder: async () => '/picked', revealManager });
-    await show(r);
-    await details();
-    await user.click(await screen.findByRole('button', { name: '/mine' }));
-    expect(revealManager).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('button', { name: 'Reveal' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Change folder' }));
-    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.manager.repo': '/picked' }));
-    await user.click(screen.getByRole('button', { name: 'Use default' }));
-    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.manager.repo': '' }));
-  });
-  it('shows a path field after the pencil in a browser, with no picker', async () => {
-    const user = userEvent.setup();
-    const r = rig(START, { manager: async () => mgr() });
-    await show(r);
-    await details();
-    await user.click(await screen.findByRole('button', { name: 'Change folder' }));
-    const field = await screen.findByRole('textbox', { name: 'Working folder of the sweep manager' });
-    expect(field).toHaveValue('/data/sweep-manager');
-    await user.clear(field);
-    await user.type(field, '/elsewhere');
-    await user.tab();
-    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.manager.repo': '/elsewhere' }));
-  });
+describe('Sweep limits', () => {
   /** @req FR:reactor/sweep-driver/settings.card.edit */
   it('sets sessions at once with a slider in the limits of the same card, saved when the owner lets go', async () => {
     const user = userEvent.setup();
-    const r = rig(START, { manager: async () => mgr() });
+    const r = rig(START);
     await show(r);
     await user.click(await screen.findByRole('button', { name: 'Show limits' }));
     const slider = await screen.findByRole('slider', { name: 'Max sessions' });
@@ -635,7 +548,7 @@ describe('Sweep manager', () => {
    */
   it('takes a higher number in the value field, with a gentle warning nested under the limit and no block', async () => {
     const user = userEvent.setup();
-    const r = rig(START, { manager: async () => mgr() });
+    const r = rig(START);
     await show(r);
     await user.click(await screen.findByRole('button', { name: 'Show limits' }));
     expect(screen.queryByRole('button', { name: /Custom/ })).toBeNull();

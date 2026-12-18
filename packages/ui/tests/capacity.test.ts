@@ -116,8 +116,8 @@ describe('the AI action gate', () => {
    */
   it('follows the host, offers all with no driver, and none while the state is unknown', () => {
     expect(gateOf(undefined)).toEqual({ ready: true });
-    expect(gateOf({ view: null, error: '' })).toEqual({ ready: false, reason: 'Checking auto-run…' });
-    expect(gateOf({ view: null, error: 'boom' })).toEqual({ ready: false, reason: 'Auto-run did not answer' });
+    expect(gateOf({ view: null, error: '' })).toEqual({ ready: false, reason: 'Checking AI actions…' });
+    expect(gateOf({ view: null, error: 'boom' })).toEqual({ ready: false, reason: 'Reactor did not answer' });
     expect(gateOf({ view: view({ aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), error: '' })).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
     expect(gateOf({ view: view({ aiActions: { ready: true } }), error: '' })).toEqual({ ready: true });
   });

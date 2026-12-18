@@ -291,14 +291,14 @@ Project Maintainer needs to see what uses the CPU, the memory, the sessions, and
 
 Project Maintainer needs an Auto-run card in Settings so that the limits change without a file edit.
 
-- **FR:settings.card** (P1): Page MUST show one card titled "Sweep": the runner row first, laid out like the Account (an icon tile, the name, one status line, and its actions), then its health line, then a `Details` disclosure, then folded blocks: the limits (max sessions, max servers, CPU limit, memory limit, near mark, max retries, and pause after failures), Catalyst repo health, and Non-Catalyst repos
-  - **FR:settings.card.status** (P1): Page MUST show Auto-run as a status on the runner row, never a switch, with an info icon whose tooltip says what Auto-run does: `Not set up` with a primary `Turn on` while `queue.agent.auto` is off, `Running` with `Pause` while it runs, `Held` with `Pause` while a hold stops new runs, in the words Monitoring uses, and `Paused` with the reason and a primary `Resume` while it is paused
+- **FR:settings.card** (P1): Page MUST show one card titled "Sweep": the basic block first (the AI connection line and the Auto-run row, and nothing else), then a place for the setting of where runs go when the host offers it, then a `Details` disclosure, then folded blocks: the limits (max sessions, max servers, CPU limit, memory limit, near mark, max retries, and pause after failures), Catalyst repo health, and Non-Catalyst repos
+  - **FR:settings.card.status** (P1): Page MUST show Auto-run as a switch labeled `Auto-run` with an info icon whose balloon says `Sweeps your PRs in the background. Actions you click always run now.`, with `Pause` while it runs or waits for capacity and a primary `Resume` while it is paused
   - ~~**FR:settings.card.setup**~~: [deprecated: FR:settings.card.on] `Set up auto-run` MUST open the setup inline under the row: the Sweep Manager folder, then each check of `FR:preflight.page`, then a `Start auto-run` button that turns Auto-run on only once every required check passes
-  - **FR:settings.card.on** (P1): `Turn on` MUST run the check of `FR:preflight.page` and turn Auto-run on only when every required check passes; when one fails, the health line MUST say the first failed check and its fix in one line, and the button MUST stay to try again, with no list of steps
-  - **FR:settings.card.verify** (P1): The health line MUST say `Verified` with the time of the last passing test, `Not verified` before any test, or `Failing` with the reason, with a `Test` button that runs the host check of the runner; Page MUST NOT show the runner as set up without a passing test, and MUST keep `Test` off with the reason when the host cannot test
-  - **FR:settings.card.details** (P2): The `Details` disclosure MUST hold the sweep manager and its working folder (`FR:reactor/board-page/settings.manager`), folded by default
-  - **FR:settings.card.live** (P2): Settings MUST NOT show resource use or the reason of a hold by load, because only Monitoring and the popover refresh it live
-  - **FR:settings.card.merge** (P1): Page MUST NOT show the sweep manager and Auto-run as two sections, and MUST show no title twice
+  - **FR:settings.card.on** (P1): Turning the switch on MUST run the check of `FR:preflight.page` and turn Auto-run on only when every required check passes; when one fails, the switch MUST stay off and one line under it MUST say the first failed check and its fix, with no list of steps
+  - **FR:settings.card.verify** (P1): The AI connection line MUST say `AI connection: Verified`, `AI connection: Not verified` before any check, or `AI connection: Failing` with the reason, with no button; a pass MUST stay `Verified` until a later failure, with no time limit in its words
+  - **FR:settings.card.details** (P2): The `Details` disclosure MUST show the fixed root folder of the worktrees that runs use, read only, and a subtle `Run a test` that runs the host check of the runner, off with the reason when the host cannot test, folded by default
+  - **FR:settings.card.live** (P2): Settings MUST NOT show resource use or the reason of a wait for capacity, because only Monitoring and the popover refresh it live
+  - **FR:settings.card.merge** (P1): Page MUST NOT show a sweep manager anywhere in Settings: no status, session ID, working folder control, Start, or Stop, and MUST show no title twice
   - **FR:settings.card.fold** (P2): Page MUST fold the limits, the Catalyst repo health, and the Non-Catalyst repos each behind a row with its own chevron and a one-line summary while folded, and MUST show the open limits nested like the repos of a collection: indented, on the same tinted background
   - ~~**FR:settings.card.slider**~~: [deprecated: FR:settings.card.edit] Page MUST show each limit as a slider with a value readout, add a Custom field to sessions and servers for the higher values up to 16, and show each helper as an info icon with a tooltip, never as text beside the control
   - **FR:settings.card.edit** (P1): Page MUST show each limit as a slider and its value as plain text that edits in place, right-aligned in one column, and show each helper as an info icon with a tooltip, never as text beside the control
@@ -315,7 +315,7 @@ Project Maintainer needs every place that shows Auto-run to say why no run start
 - **FR:why.card** (P1): Page MUST show a stop card while Auto-run is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
   - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`), by the driver (`FR:breaker.page`), or by an older build
   - **FR:why.card.held** (P1): Card MUST say why runs wait and that they start again by themselves, offer Check again, and offer Change limits for a hold by load, never Resume
-  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is not set up, with `Set up auto-run` through the check of `FR:preflight.page`; the popover shows its setup panel (`FR:gauge.popover.setup`), and Settings shows `Set up auto-run` instead
+  - **FR:why.card.off** (P1): Monitoring MUST show a card while Auto-run is not set up, with `Set up auto-run` through the check of `FR:preflight.page`; the popover shows its setup panel (`FR:gauge.popover.setup`), and Settings shows the Auto-run switch instead
   - **FR:why.card.one** (P2): Popover MUST NOT show a second Resume or Pause beside the card
 - **FR:why.tip** (P1): Gauge tip and label MUST say why Auto-run does not run and name the action, such as `Paused by you. Open to resume.`
 
@@ -346,7 +346,7 @@ Project Maintainer needs the switch to refuse to turn on when runs cannot work, 
 - **FR:preflight.block** (P1): Host MUST refuse to save `queue.agent.auto` as on while a required check fails
 - **FR:preflight.page** (P1): Page MUST run the check when the owner turns the switch on, keep the switch off when it fails, and disable it with the reason until a recheck passes
   - **FR:preflight.page.sheet** (P1): Page MUST open a dialog that lists each check with a fix hint, a Recheck button, and Turn on once every required check passes; its title says Auto-run is ready once they pass
-  - **FR:preflight.page.manager** (P2): Dialog MUST offer to confirm the Sweep Manager folder and start it, as an optional step
+  - ~~**FR:preflight.page.manager**~~: [deprecated: FR:settings.card.merge] Dialog MUST offer to confirm the Sweep Manager folder and start it, as an optional step
   - **FR:preflight.page.where** (P2): The Settings setup and the popover MUST both use the same check and the same reason
 
 ### FR:audit: Offer only what works
@@ -363,7 +363,7 @@ Project Maintainer needs the board to offer an AI action only when a run can sta
   - **FR:ai.view.ready** (P1): Host MUST answer ready while every required check passes and a proof of `FR:verify.proof` holds or no test has run yet, whatever the Auto-run state, because the host tests before the first run
   - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, then `The AI test failed: {error}` with the fix `verify`
 - **FR:ai.menu** (P1): Action menu MUST offer Review, Sweep, Assist, Autopilot, and Comment only while `aiActions` is ready, and the page MUST NOT start a comment by key otherwise
-  - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix: `Set up auto-run` opens the check dialog of `FR:preflight.page.sheet`, `Open monitoring` opens Monitoring, and `Run a test` runs the test of `FR:verify`
+  - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix when the host names one: `Run a test` runs the test of `FR:verify`, and `Open monitoring` opens Monitoring; Menu MUST NOT offer to set up Auto-run, because a click runs an AI action now without it
   - **FR:ai.menu.other** (P1): Menu MUST keep Done, Refresh, Snooze, Approve, the labels, and Clear in every state
   - **FR:ai.menu.icons** (P2): Menu MUST show an icon on every item
   - **FR:ai.menu.host** (P2): Menu MUST offer every action for a host with no driver, because such a host runs its actions itself

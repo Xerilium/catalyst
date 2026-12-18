@@ -1,15 +1,15 @@
 /**
- * The Settings blocks that concern agents and Catalyst: the sweep manager details, the Catalyst repo health, and the commands of each repo that does not use Catalyst.
+ * The Settings blocks that concern agents and Catalyst: the Catalyst repo health, and the commands of each repo that does not use Catalyst.
  * Each block folds behind a row with its own chevron and a one-line summary, inside the Sweep card.
  */
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Edit16Regular, Folder16Regular, InfoLabel, Input, Link, MessageBar, MessageBarActions, MessageBarBody, Option, OptionGroup, Play16Regular, ProgressBar, Skeleton, SkeletonItem } from './genesis';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, MessageBar, MessageBarActions, MessageBarBody, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
-import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, ManagerView, Pm, PmView, QueueHost } from './host';
+import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost } from './host';
 import type { Values } from './policy';
 import { S, t } from './strings';
-import { DEFAULT_COLLECTION_ICON, Emo, RepoIcon } from './icons';
+import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { repoIcon } from './emoji';
 
 type Save = (patch: Values, text: string) => Promise<void>;
@@ -229,104 +229,6 @@ export function CommandsBlock({ host, values, save, cat, loading, repos, file = 
           </div>
         );
       })}
-    </>
-  );
-}
-
-/** The sweep manager as the Details fold reads it: the view, the reason Start is off, and its actions. */
-export interface ManagerState { view: ManagerView | null; error: string; busy: boolean; blocker: string; editing: boolean; start: () => Promise<void>; change: () => Promise<void>; setFolder: (path: string) => void; stopEdit: () => void; reveal: () => void; unpin: () => void }
-
-/**
- * Reads the sweep manager again when its folder or its pin changes, and starts it, asking only before the first start.
- * @req FR:reactor/board-page/settings.manager
- * @req FR:reactor/board-page/settings.manager.start
- */
-export function useManager(host: QueueHost, values: Values, save: Save): ManagerState | null {
-  const [view, setView] = useState<ManagerView | null>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(false);
-  // Start needs Claude Code installed and signed in; without it the button is off and says why. @req FR:reactor/sweep-driver/audit.disabled
-  const [blocker, setBlocker] = useState('');
-  useEffect(() => {
-    let live = true;
-    host.preflight?.().then((p) => { const c = p.checks.find((x) => (x.id === 'claude' || x.id === 'auth') && !x.ok); if (live) setBlocker(c ? t('sManagerBlocked', { reason: c.id === 'claude' ? S.pfClaudeFail : S.pfAuthFail }) : ''); }).catch(() => undefined);
-    return () => { live = false; };
-  }, [host]);
-  const load = useCallback(() => { host.manager?.().then((v) => { setView(v); setError(''); }).catch((e: unknown) => setError(fail(e))); }, [host]);
-  // The settings changed, so the folder or the pin may have too.
-  useEffect(() => { load(); }, [load, values['queue.agent.manager.repo'], values['queue.agent.manager.session']]);
-  if (!host.manager) return null;
-  const setFolder = (path: string) => { setEditing(false); if (path !== (values['queue.agent.manager.repo'] ?? '')) void save({ 'queue.agent.manager.repo': path }, S.sToastManager); };
-  return {
-    view, error, busy, blocker, editing,
-    start: async () => {
-      if (!view || !host.startManager) return;
-      // Only a first start asks: nothing is pinned yet. @req FR:reactor/board-page/settings.manager.start
-      if (!view.pinned) {
-        const ask = { message: S.sManagerDialog, detail: t('sManagerDetail', { folder: view.folder }), confirm: S.sManagerGo, cancel: S.sManagerCancel };
-        const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? false);
-        if (!ok) return;
-      }
-      setBusy(true);
-      try { setView(await host.startManager()); setError(''); } catch (e) { setError(fail(e)); } finally { setBusy(false); }
-    },
-    change: async () => {
-      if (!host.pickFolder) { setEditing((e) => !e); return; }
-      try { const p = await host.pickFolder(); if (p) setFolder(p); } catch (e) { setError(fail(e)); }
-    },
-    setFolder,
-    stopEdit: () => setEditing(false),
-    reveal: () => { host.revealManager?.().catch((e: unknown) => setError(fail(e))); },
-    unpin: () => void save({ 'queue.agent.manager.session': '' }, S.sToastManager),
-  };
-}
-
-/** True while the manager has a live session. */
-export const managerLive = (m: ManagerState | null): boolean => m?.view?.status === 'running' || m?.view?.status === 'idle';
-
-/** The one-line summary of the Details fold: the manager's state. */
-export const managerSummary = (m: ManagerState | null): string => (!m?.view ? '' : t('sManagerSummary', { status: { running: S.sManagerRunning, idle: S.sManagerIdle, 'not-found': S.sManagerNone }[m.view.status] }));
-
-/**
- * The sweep manager rows of the Details fold: its session name with a status chip while it runs or a Start button when it does not, then the working folder as a link with a pencil, and the pinned session.
- * @req FR:reactor/board-page/settings.manager
- * @req FR:reactor/board-page/settings.manager.folder
- * @req FR:reactor/board-page/settings.manager.start
- * @req FR:reactor/sweep-driver/settings.card.details
- */
-export function ManagerDetails({ m, host }: { m: ManagerState; host: QueueHost }) {
-  const { view } = m;
-  const live = managerLive(m);
-  const status = view ? { running: S.sManagerRunning, idle: S.sManagerIdle, 'not-found': '' }[view.status] : '';
-  return (
-    <>
-      <div className="rx-srow rx-mrow">
-        <span className="rx-grow rx-mname">
-          <span className="rx-wn"><Emo text={view?.sessionName ?? S.sManagerName} /></span>
-          {view && <span className="rx-m">{live && view.session ? t('sManagerSession', { id: view.session.slice(0, 8) }) : S.sManagerNone}</span>}
-        </span>
-        {view && live && <span className="rx-mst" data-status={view.status} role="status"><i aria-hidden />{status}</span>}
-        {view && !live && <Button size="small" icon={<Play16Regular />} disabled={m.busy || !host.startManager || !!m.blocker} title={m.blocker || undefined} onClick={() => void m.start()}>{S.sManagerStart}</Button>}
-      </div>
-      {view && !live && m.blocker && <p className="rx-srow rx-m rx-err" role="status">{m.blocker}</p>}
-      <div className="rx-srow">
-        <span className="rx-grow">{S.sManagerFolder}</span>
-        {view && (m.editing
-          ? <Input size="small" className="rx-pathin" aria-label={S.sManagerFolderLabel} autoFocus key={view.folder} defaultValue={view.folder}
-              onBlur={(e) => { const v = e.currentTarget.value.trim(); m.setFolder(!v || v === view.defaultFolder ? '' : v); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); else if (e.key === 'Escape') { e.stopPropagation(); m.stopEdit(); } }} />
-          : <Link as="button" className="rx-path rx-pathlink" title={S.sManagerOpen} onClick={m.reveal}><Folder16Regular aria-hidden /> <bdi>{view.folder}</bdi></Link>)}
-        <Button size="small" appearance="subtle" icon={<Edit16Regular />} aria-label={S.sManagerEdit} title={S.sManagerEdit} onClick={() => void m.change()} />
-        {view && view.folder !== view.defaultFolder && <Button size="small" appearance="subtle" onClick={() => m.setFolder('')}>{S.sManagerDefault}</Button>}
-      </div>
-      {view?.pinned && live && (
-        <div className="rx-srow">
-          <span className="rx-grow">{S.sManagerPinned}</span>
-          <code className="rx-path">{view.pinned.slice(0, 8)}</code>
-          <Button size="small" appearance="subtle" onClick={m.unpin}>{S.sManagerUnpin}</Button>
-        </div>
-      )}
-      {m.error && <p className="rx-srow rx-err" role="alert">{m.error}</p>}
     </>
   );
 }

@@ -56,8 +56,8 @@ function statusLines(d: RowDetail | undefined, group: GroupId, now: number): str
  * True when the row has any text for its details.
  * @req FR:reactor/board-page/details.toggle.none
  */
-export function hasDetails(d: RowDetail | undefined, group: GroupId, saved?: SavedFor): boolean {
-  return !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || !!d?.author || !!d?.draft || !!d?.blockers || d?.files !== undefined || statusLines(d, group, 0).length > 0;
+export function hasDetails(d: RowDetail | undefined, group: GroupId, saved?: SavedFor, stale?: boolean): boolean {
+  return !!stale || !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || !!d?.author || !!d?.draft || !!d?.blockers || d?.files !== undefined || statusLines(d, group, 0).length > 0;
 }
 
 const age = (now: number, iso?: string) => (iso ? sinceText(now - Date.parse(iso)) : '');
@@ -153,6 +153,7 @@ function Blockers({ b, open }: { b: NonNullable<RowDetail['blockers']>; open: Op
  * @req FR:reactor/board-page/details.size
  * @req FR:reactor/board-page/details.grid.rule
  * @req FR:reactor/board-page/details.indent
+ * @req FR:reactor/board-page/details.stale
  */
 function Details({ row, group, now, saved, open }: { row: QueueRow; group: GroupId; now: number; saved: SavedFor; open: Open }) {
   const d = row.detail ?? { subject: row.title };
@@ -169,6 +170,7 @@ function Details({ row, group, now, saved, open }: { row: QueueRow; group: Group
       {d.problem && <Kv label={S.dProblem}><Text value={d.problem} /></Kv>}
       {proposal && <Kv label={S.dProposal}><Text value={proposal} /></Kv>}
       {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} /></Kv>}
+      {row.stale && <Kv label={S.dStaleLabel}><span data-testid="stale">{[row.staleReason, S.dStaleText].filter(Boolean).join(' ')}</span></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
       {d.blockers && <Kv label={S.dBlockers}><Blockers b={d.blockers} open={open} /></Kv>}
       {d.author && <Kv label={S.dAuthor}>{d.author}</Kv>}
@@ -236,11 +238,13 @@ export interface SelectProps { kind?: ActionKind; /** The repo has no Autopilot 
  * @req FR:reactor/board-page/act.now.busy
  * @req FR:reactor/board-page/act.now.flag
  */
-/** The AI actions, which only Auto-run runs. @req FR:reactor/sweep-driver/ai.menu */
+/** The AI actions, which a click runs now once the host says they work. @req FR:reactor/sweep-driver/ai.menu */
 export const AI_KINDS: readonly ActionKind[] = ['review', 'sweep', 'assist', 'autopilot'];
 
 /** Whether the menu offers the AI actions, and the fix when it does not. @req FR:reactor/sweep-driver/ai.menu */
-export interface AiGate { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify'; onFix?: (fix: 'setup' | 'monitoring' | 'verify') => void }
+export interface AiGate { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify'; onFix?: (fix: 'monitoring' | 'verify') => void }
+/** The fix the menu offers: Open monitoring, else Run a test. A click runs an AI action now, so no fix sets up Auto-run. @req FR:reactor/sweep-driver/ai.menu.off */
+export const menuFix = (fix: AiGate['fix']): 'monitoring' | 'verify' | undefined => (fix === 'monitoring' ? 'monitoring' : fix ? 'verify' : undefined);
 export const AiGateContext = createContext<AiGate>({ ready: true });
 
 /**
@@ -263,6 +267,7 @@ function ActionMenu({ kind, autopilotOff, flags = [], busy, hasComment, open, on
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   const choices = actionChoices().filter((k) => gate.ready || !AI_KINDS.includes(k));
+  const fix = menuFix(gate.fix);
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
       <MenuTrigger disableButtonEnhancement>
@@ -282,7 +287,7 @@ function ActionMenu({ kind, autopilotOff, flags = [], busy, hasComment, open, on
             : <>
                 <MenuDivider />
                 <MenuItem key="ai-off" disabled className="rx-mi-off"><MenuLine text={`🚫 ${t('aiOff', { reason: gate.reason ?? '' })}`} /></MenuItem>
-                {gate.fix && gate.onFix && <MenuItem key="ai-fix" onClick={() => gate.onFix!(gate.fix!)}><MenuLine text={gate.fix === 'setup' ? `⚙️ ${S.aiSetup}` : gate.fix === 'verify' ? `🧪 ${S.aiVerify}` : `📊 ${S.aiMonitoring}`} /></MenuItem>}
+                {fix && gate.onFix && <MenuItem key="ai-fix" onClick={() => gate.onFix!(fix)}><MenuLine text={fix === 'verify' ? `🧪 ${S.aiVerify}` : `📊 ${S.aiMonitoring}`} /></MenuItem>}
               </>}
         </MenuList>
       </MenuPopover>
@@ -339,7 +344,7 @@ export interface RowProps {
  */
 export function BoardRow({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved }: RowProps) {
   const d = row.detail;
-  const more = hasDetails(d, group, saved);
+  const more = hasDetails(d, group, saved, row.stale);
   const feature = d?.feature ?? '';
   const subject = `${d?.draft ? S.draftPrefix : ''}${d?.subject ?? row.title}`;
   const type = d?.type;

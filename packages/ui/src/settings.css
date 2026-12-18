@@ -171,7 +171,6 @@
 .rx-kids > .rx-cmdrepo { padding-inline-start: var(--rx-indent); }
 /* A suggestion from a platform Reactor cannot run yet. @req FR:reactor/board-page/settings.commands.suggest.platform */
 .rx-otag { margin-inline-start: var(--gen-space-s); padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--gen-color-text-primary) 8%, transparent); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); white-space: nowrap; }
-/* The Sweep Manager: status, folder, workers, Start. @req FR:reactor/board-page/settings.manager */
 .rx-acrow + .rx-srow::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
 .rx-mav { background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
 .rx-mst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); }
@@ -182,9 +181,6 @@
 /* Auto-run: neutral while not set up, green while it runs, amber while paused. @req FR:reactor/sweep-driver/settings.card.status */
 .rx-mst[data-status=paused] i, .rx-mst[data-status=held] i { background: var(--gen-color-status-warning-fg); }
 .rx-auto .rx-mst { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
-.rx-autow > .rx-srow { min-height: 0; padding-block: var(--gen-space-xxs); }
-.rx-autow > .rx-srow:first-child { padding-top: 0; }
-.rx-autow > .rx-srow::before { display: none; }
 .rx-setb { padding: var(--gen-space-xs) var(--gen-space-m) 0 var(--rx-indent); }
 .rx-setb .rx-pfl { margin: 0; }
 .rx-mono, .rx-path { font-family: var(--gen-type-code-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: var(--gen-type-caption1-size); }
@@ -237,7 +233,6 @@
 
 /* Monitoring: the meters, the table of runs, and the governor log. @req FR:reactor/sweep-driver/monitor.page */
 .rx-monc { max-width: 880px; }
-.rx-mgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--gen-space-m); }
 .rx-meter { border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-1); padding: var(--gen-space-m); min-width: 0; }
 .rx-meter-n { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-meter-v { font-size: var(--gen-type-title3-size, 20px); font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; color: var(--gen-color-text-primary); }
@@ -294,24 +289,19 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-infom:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; border-radius: 2px; }
 
 /* The Sweep card. @req FR:reactor/sweep-driver/settings.card */
-/* The runner: laid out like the Account. Its dot stays neutral until a test passes. @req FR:reactor/sweep-driver/settings.card.verify */
-.rx-runner .rx-mst { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
-.rx-runner .rx-mst[data-status=running]:not([data-proven]) i { background: var(--gen-color-text-secondary); }
-.rx-runner .rx-aact { align-items: center; }
-/* The health line sits in the text column of the runner, as part of it, with no hairline. */
-.rx-srow.rx-vline { min-height: 0; padding: 0 var(--gen-space-l) var(--gen-space-m) calc(var(--gen-space-l) + 40px + var(--gen-space-m)); margin-top: calc(var(--gen-space-s) * -1); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
-.rx-acrow + .rx-srow.rx-vline::before, .rx-autow + .rx-srow.rx-vline::before { display: none; }
+/* The basic block: the AI connection line, then the Auto-run switch with Pause or Resume. @req FR:reactor/sweep-driver/settings.card.verify @req FR:reactor/sweep-driver/settings.card.status */
+.rx-basic > .rx-srow.rx-vline { gap: var(--gen-space-s); }
 .rx-vic { display: inline-flex; flex: none; color: var(--gen-color-status-warning-fg); }
 .rx-vline[data-health=ok] .rx-vic { color: var(--gen-color-status-success-fg); }
 .rx-vline[data-health=fail] .rx-vic, .rx-vline[data-health=fail] .rx-vtext { color: var(--gen-color-status-error-fg); }
 .rx-vline[data-health=busy] .rx-vic { color: var(--gen-color-text-secondary); }
-.rx-vnone { min-height: 0; margin: 0; padding: 0 var(--gen-space-l) var(--gen-space-m) calc(var(--gen-space-l) + 40px + var(--gen-space-m)); }
-.rx-vnone::before { display: none; }
+.rx-autol { display: inline-flex; align-items: center; gap: var(--gen-space-xxs); }
+/* The switch track starts at the left edge of the icon of the line above. */
+.rx-autosw.fui-Switch { margin-inline-start: calc(var(--gen-space-xs) * -1); }
+.rx-basic > .rx-err { min-height: 0; margin: 0; padding-block: 0 var(--gen-space-s); }
+.rx-basic > .rx-err::before { display: none; }
 .rx-spin { animation: rx-spin 1s linear infinite; }
 @keyframes rx-spin { to { transform: rotate(360deg); } }
-.rx-autow { padding-inline-start: calc(var(--gen-space-l) + 40px + var(--gen-space-m) - var(--gen-space-m)); }
-.rx-autow > .rx-srow { min-height: 0; padding-block: 0 var(--gen-space-xs); }
-.rx-autow > .rx-srow::before { display: none; }
 /* A fold of the Sweep card: a hairline above each fold row, and a summary that never wraps. @req FR:reactor/sweep-driver/settings.card.fold */
 .rx-sfold > .rx-fold::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
 .rx-fsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
