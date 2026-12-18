@@ -75,3 +75,13 @@
 **Why**: A title like "logs no console.error" held passing runs. Playwright prints browser console output only when a test logs it, in no fixed shape, so matching every other line fails closed.
 
 **Rejected**: Match only a fixed `console.error:` shape, which misses errors a test logs its own way. Reading the JSON reporter needs a reporter flag the repository's own script may not pass.
+
+## PR state actions live here
+
+**Decision**: `github-pr-state-get` and `github-pr-state-set`, with the `PrState` data model, are specified in this feature. The comment format is in `pr-state`.
+
+**Date**: 2026-12-17
+
+**Why**: Playbook actions live in `playbook-actions-*` features. This feature moves to Arc in 0.5, and the PR state actions move with it.
+
+**Rejected**: Specifying the actions in `pr-state` (breaks the convention).

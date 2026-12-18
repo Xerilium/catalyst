@@ -72,7 +72,7 @@ export abstract class GitHubActionBase<TConfig, TResult>
     try {
       // Step 1: Validate configuration
       this.validateConfig(config);
-      logger.debug('GitHubAction', 'Execute', `${actionName} executing`, { config: JSON.stringify(config) });
+      logger.debug('GitHubAction', 'Execute', `${actionName} executing`, { config: this.describeConfig(config) });
 
       // Step 2: Execute GitHub operation
       const data = await this.executeGitHubOperation(config);
@@ -81,7 +81,7 @@ export abstract class GitHubActionBase<TConfig, TResult>
       const successMessage = this.getSuccessMessage(data);
       const resultValue = this.formatResultValue(data);
       logger.verbose('GitHubAction', 'Execute', `${actionName} completed`, { message: successMessage });
-      logger.trace('GitHubAction', 'Execute', `${actionName} result`, { value: resultValue });
+      logger.trace('GitHubAction', 'Execute', `${actionName} result`, { value: this.describeResult(resultValue) });
 
       return {
         code: 'Success',
@@ -121,6 +121,20 @@ export abstract class GitHubActionBase<TConfig, TResult>
   }
 
   /**
+   * Config text for the debug log. Override to leave out content that must not be logged.
+   */
+  protected describeConfig(config: TConfig): string {
+    return JSON.stringify(config);
+  }
+
+  /**
+   * Result value for the trace log. Override to leave out content that must not be logged.
+   */
+  protected describeResult(value: unknown): unknown {
+    return value;
+  }
+
+  /**
    * Execute a GitHub CLI command
    */
   protected executeCommand(command: string): string {
@@ -146,9 +160,10 @@ export abstract class GitHubActionBase<TConfig, TResult>
   /**
    * Run the GitHub CLI with an argument list, without a shell, so values need
    * no quoting and the command works on Windows without bash. `env` replaces
-   * the inherited environment for this one call.
+   * the inherited environment for this one call. `input` goes to stdin, for
+   * request bodies too large for the command line.
    */
-  protected executeGh(args: string[], env?: NodeJS.ProcessEnv): string {
+  protected executeGh(args: string[], env?: NodeJS.ProcessEnv, input?: string): string {
     const logger = LogManager.framework();
     logger.trace('GitHubAction', 'ExecuteGh', 'Executing CLI command', { args: args.slice(0, 3).join(' ') });
 
@@ -160,6 +175,7 @@ export abstract class GitHubActionBase<TConfig, TResult>
         maxBuffer: MAX_OUTPUT_BYTES,
         stdio: ['pipe', 'pipe', 'pipe'],
         ...(env ? { env } : {}),
+        ...(input !== undefined ? { input } : {}),
       });
       return String(output ?? '').trim();
     } catch (error: any) {
