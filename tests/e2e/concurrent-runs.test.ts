@@ -15,8 +15,8 @@ import { spawn } from 'child_process';
 
 const launcher = path.resolve('dist/launchers/catalyst.js');
 
-// Enough parallel starts to hit the same millisecond, few enough to keep CI load low
-const RUN_COUNT = 6;
+// Enough parallel starts to collide reliably on the pre-fix code (5 of 5 runs failed at 16, 3 of 5 at 6)
+const RUN_COUNT = 16;
 
 interface RunResult {
   code: number | null;
