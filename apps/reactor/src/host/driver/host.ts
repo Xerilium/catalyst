@@ -161,17 +161,13 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     driver.poke();
     return p;
   };
-  // A proof that ended by time alone is renewed while Auto-run is on and every check passes, at most once an hour. @req FR:reactor/sweep-driver/verify.proof.renew
-  const renew = (p: Preflight) => {
-    if (!p.ok || !driver.view().enabled || !verifier.due()) return;
-    verifier.tried();
-    void verify().catch(() => undefined);
-  };
-  const recheck = () => { preflight().then(renew).catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
+  const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
     driver, routes: createDriverRoutes(driver, preflight, verify), preflight,
     start() {
       recheck();
+      // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto
+      if (verifier.needed()) void verify().catch(() => undefined);
       checking = clock.every(recheck, CHECK_MS);
       auto = clock.every(() => { if (!mock && scheduler.due()) void scheduler.tick(); }, AUTO_CHECK_MS);
       if (begin()) return;

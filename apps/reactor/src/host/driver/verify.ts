@@ -5,24 +5,22 @@ import { readFileSync } from 'node:fs';
 import { writeAtomic } from '../actions';
 import { reactorPath } from '../userdir';
 import type { SweepExecutor } from './executor';
-import type { Verification } from './types';
+import type { Notice, Verification } from './types';
 
 /** The limit of one test. @req FR:reactor/sweep-driver/verify.same */
 export const VERIFY_MS = 90_000;
-/** How long a proof holds. @req FR:reactor/sweep-driver/verify.proof */
-export const PROOF_MS = 24 * 3_600_000;
-/** The least time between two tests the host runs by itself. @req FR:reactor/sweep-driver/verify.proof.renew */
-export const RENEW_MS = 3_600_000;
-/** The reason while no proof holds. @req FR:reactor/sweep-driver/ai.view.reason */
-export const NEED_TEST = 'Run a test to confirm AI actions work';
+/** The least time between two tests the host runs by itself after a failed one. @req FR:reactor/sweep-driver/verify.auto */
+export const RETEST_MS = 15 * 60_000;
+/** The reason while no proof holds and no test has run. @req FR:reactor/sweep-driver/ai.view.reason */
+export const NEED_TEST = 'Reactor checks the AI connection before the first run';
 
 /** The test file: `REACTOR_VERIFY_FILE`, else `~/.xe/reactor/verify.json`. @req FR:reactor/sweep-driver/verify.persist */
 export function verifyFile(env: NodeJS.ProcessEnv = process.env): string {
   return env.REACTOR_VERIFY_FILE || reactorPath('verify.json');
 }
 
-/** Whether a proof holds, and why not. */
-export interface Proof { ok: boolean; reason?: string; /** True when the last test failed. */ failed?: boolean }
+/** Whether runs may start: a proof holds, or no test ran since the last one ended. `pending` asks the host to test before the first run. */
+export interface Proof { ok: boolean; reason?: string; /** True when the last test failed. */ failed?: boolean; /** True when no proof holds yet and the host tests first. */ pending?: boolean }
 
 export interface Verifier {
   /** Runs the test, or answers the result of the one that runs. @req FR:reactor/sweep-driver/verify.once */
@@ -34,20 +32,26 @@ export interface Verifier {
   ran(): void;
   /** Drops the proof: a failure no retry can mend, or a sign-out. */
   broke(why: string): void;
-  /** True when the proof ended by time alone and no test ran by itself in the last hour. */
-  due(): boolean;
-  /** Marks a test the host runs by itself. */
-  tried(): void;
+  /** True when the host should test before the next run: no proof holds, no test runs, and a failed test is at least 15 minutes old. @req FR:reactor/sweep-driver/verify.auto */
+  needed(): boolean;
+  /** The notice of a failed test, for the Notifications tray. @req FR:reactor/sweep-driver/verify.notice */
+  notice(): Notice | undefined;
 }
 
 interface State {
   last?: Verification;
   proof?: { at: string; via: 'test' | 'run'; runner?: string };
   dropped?: { at: string; why: string };
-  tried?: string;
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
+
+/** The fix of a failed test, in the words of the notice. */
+function fixOf(error: string | undefined): string {
+  if (/not (logged|signed) in|\/login|unauthorized|authentication|api key/i.test(error ?? '')) return 'Sign in to Claude Code. Reactor checks again before the next run.';
+  if (/not installed|not found|ENOENT/i.test(error ?? '')) return 'Install Claude Code. Reactor checks again before the next run.';
+  return 'Fix the cause. Reactor checks again before the next run, at most every 15 minutes.';
+}
 const ms = (s: string | undefined) => (s ? Date.parse(s) : NaN);
 
 /**
@@ -57,7 +61,8 @@ const ms = (s: string | undefined) => (s ? Date.parse(s) : NaN);
  * @req FR:reactor/sweep-driver/verify.persist
  * @req FR:reactor/sweep-driver/verify.proof
  * @req FR:reactor/sweep-driver/verify.proof.drop
- * @req FR:reactor/sweep-driver/verify.proof.renew
+ * @req FR:reactor/sweep-driver/verify.auto
+ * @req FR:reactor/sweep-driver/verify.notice
  */
 export function createVerifier({ executor, file = verifyFile(), now = Date.now, runner = () => undefined, timeoutMs = VERIFY_MS }: {
   executor: Pick<SweepExecutor, 'verify'>;
@@ -80,6 +85,14 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     const r = runner();
     if (p.runner && r && p.runner !== r) return false;
     return !(state.last && !state.last.ok && ms(state.last.at) >= ms(p.at));
+  };
+
+  /** True when the last test failed and no proof or drop came after it. */
+  const failedLast = (): boolean => {
+    const last = state.last;
+    if (!last || last.ok) return false;
+    if (state.proof && ms(state.proof.at) > ms(last.at)) return false;
+    return !(state.dropped && ms(state.dropped.at) > ms(last.at));
   };
 
   const once = async (): Promise<Verification> => {
@@ -111,10 +124,10 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     },
     view: () => (state.last || running ? { ...(state.last ?? {}), ...(running ? { running: true } : {}) } : undefined),
     proof() {
-      if (standing() && now() - ms(state.proof!.at) <= PROOF_MS) return { ok: true };
-      const last = state.last;
-      if (last && !last.ok && !(state.dropped && ms(state.dropped.at) > ms(last.at))) return { ok: false, reason: `The AI test failed: ${last.error ?? 'no reason given.'}`, failed: true };
-      return { ok: false, reason: NEED_TEST };
+      // A proof holds until something drops it, with no time limit. @req FR:reactor/sweep-driver/verify.proof
+      if (standing()) return { ok: true };
+      if (failedLast()) return { ok: false, reason: `The AI test failed: ${state.last!.error ?? 'no reason given.'}`, failed: true };
+      return { ok: true, pending: true, reason: NEED_TEST };
     },
     ran() { const r = runner(); state.proof = { at: iso(now()), via: 'run', ...(r ? { runner: r } : {}) }; save(); },
     broke(why) {
@@ -122,7 +135,11 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
       state.dropped = { at: iso(now()), why };
       save();
     },
-    due: () => !running && standing() && now() - ms(state.proof!.at) > PROOF_MS && !(now() - ms(state.tried) < RENEW_MS),
-    tried() { state.tried = iso(now()); save(); },
+    needed: () => !running && !standing() && !(failedLast() && now() - ms(state.last!.at) < RETEST_MS),
+    notice() {
+      if (!failedLast()) return undefined;
+      const last = state.last!;
+      return { id: `verify:${last.at}`, at: last.at, kind: 'error', text: `The AI check failed: ${(last.error ?? 'no reason given.').replace(/\.$/, '')}.`, fix: fixOf(last.error) };
+    },
   };
 }

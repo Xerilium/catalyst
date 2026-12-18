@@ -1,14 +1,14 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { aiActionsOf, createDriver } from '../src/host/driver/driver';
 import { createUiExecutor, VERIFY_PROMPT } from '../src/host/driver/executor';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
 import { createDriverRoutes } from '../src/host/driver/routes';
 import { LaunchError, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
-import { createVerifier, PROOF_MS, RENEW_MS, VERIFY_MS, NEED_TEST } from '../src/host/driver/verify';
+import { createVerifier, RETEST_MS, VERIFY_MS, NEED_TEST } from '../src/host/driver/verify';
 import { createDispatcher } from '../src/host/dispatch';
 import { startHost, type RunningHost } from '../src/host/serve';
 import { createStore } from '../src/host/store';
@@ -101,17 +101,20 @@ describe('AI test', () => {
 });
 
 describe('proof', () => {
-  /** @req FR:reactor/sweep-driver/verify.proof */
-  it('asks for a test before any proof, and holds a proof for 24 hours', async () => {
+  /**
+   * @req FR:reactor/sweep-driver/verify.proof
+   * @req FR:reactor/sweep-driver/verify.auto
+   */
+  it('lets runs start before any test, tests first, and holds a proof with no time limit', async () => {
     const r = rig([fakeRunner().r]);
-    expect(r.v.proof()).toEqual({ ok: false, reason: NEED_TEST });
+    expect(r.v.proof()).toEqual({ ok: true, pending: true, reason: NEED_TEST });
+    expect(r.v.needed()).toBe(true);
     await r.v.run();
     expect(r.v.proof()).toEqual({ ok: true });
-    r.move(PROOF_MS - 1);
-    expect(r.v.proof().ok).toBe(true);
-    r.move(2);
-    expect(r.v.proof()).toEqual({ ok: false, reason: NEED_TEST });
-    expect(PROOF_MS).toBe(24 * HOUR);
+    expect(r.v.needed()).toBe(false);
+    r.move(365 * 24 * HOUR);
+    expect(r.v.proof()).toEqual({ ok: true });
+    expect(r.v.needed()).toBe(false);
   });
   /** @req FR:reactor/sweep-driver/verify.proof */
   it('takes a real run that ended well as proof', () => {
@@ -125,6 +128,22 @@ describe('proof', () => {
     await r.v.run();
     expect(r.v.proof()).toEqual({ ok: false, reason: 'The AI test failed: The agent did not answer OK.', failed: true });
   });
+  /**
+   * @req FR:reactor/sweep-driver/verify.notice
+   * @req FR:reactor/sweep-driver/verify.auto
+   */
+  it('answers a failed test as a notice with the fix, and tests again at most every 15 minutes', async () => {
+    const r = rig([fakeRunner({ result: { ok: false, error: 'The agent reported an error: Not logged in · Please run /login' } }).r]);
+    expect(r.v.notice()).toBeUndefined();
+    const t = await r.v.run();
+    expect(r.v.notice()).toEqual({ id: `verify:${t.at}`, at: t.at, kind: 'error', text: 'The AI check failed: The agent reported an error: Not logged in · Please run /login.', fix: 'Sign in to Claude Code. Reactor checks again before the next run.' });
+    expect(r.v.needed()).toBe(false);
+    r.move(RETEST_MS);
+    expect(r.v.needed()).toBe(true);
+    // A real run that ends well clears the notice.
+    r.v.ran();
+    expect(r.v.notice()).toBeUndefined();
+  });
   /** @req FR:reactor/sweep-driver/verify.proof.drop */
   it('drops the proof on a later failure that no retry can mend, on a sign-out, or a runner change', async () => {
     let runner = 'cli 2.1.0';
@@ -132,28 +151,13 @@ describe('proof', () => {
     await r.v.run();
     r.move(1000);
     r.v.broke('Claude Code is not signed in.');
-    expect(r.v.proof()).toEqual({ ok: false, reason: NEED_TEST });
+    expect(r.v.proof()).toEqual({ ok: true, pending: true, reason: NEED_TEST });
+    expect(r.v.needed()).toBe(true);
     r.move(1000);
     await r.v.run();
-    expect(r.v.proof().ok).toBe(true);
+    expect(r.v.proof()).toEqual({ ok: true });
     runner = 'cli 2.2.0';
-    expect(r.v.proof()).toEqual({ ok: false, reason: NEED_TEST });
-  });
-  /** @req FR:reactor/sweep-driver/verify.proof.renew */
-  it('is due for a test again only when the proof ended by time, at most once an hour', async () => {
-    const r = rig([fakeRunner().r]);
-    expect(r.v.due()).toBe(false);
-    await r.v.run();
-    expect(r.v.due()).toBe(false);
-    r.move(PROOF_MS + 1);
-    expect(r.v.due()).toBe(true);
-    r.v.tried();
-    expect(r.v.due()).toBe(false);
-    r.move(RENEW_MS);
-    expect(r.v.due()).toBe(true);
-    r.v.broke('Claude Code is not signed in.');
-    expect(r.v.due()).toBe(false);
-    expect(RENEW_MS).toBe(HOUR);
+    expect(r.v.needed()).toBe(true);
   });
 });
 
@@ -177,12 +181,15 @@ describe('AI actions gate', () => {
     const dir = mkdtempSync(join(tmpdir(), 'reactor-vdrv-'));
     const calls: string[] = [];
     const values = { 'queue.agent.auto': 'true' };
-    const verifier = { proof: () => ({ ok: false, reason: NEED_TEST }), view: () => ({ ok: false, at: 'x', durationMs: 1, error: 'e' }), ran: () => { calls.push('ran'); }, broke: (w: string) => { calls.push(`broke:${w}`); } };
+    let proof: { ok: boolean; reason?: string; failed?: boolean; pending?: boolean } = { ok: false, reason: 'The AI test failed: e', failed: true };
+    const verifier = { proof: () => proof, view: () => ({ ok: false, at: 'x', durationMs: 1, error: 'e' }), ran: () => { calls.push('ran'); }, broke: (w: string) => { calls.push(`broke:${w}`); } };
     let finish: (s: 'done' | 'failed', e?: string) => void = () => undefined;
     const ex = { name: 'ui', canRun: () => true, run: () => new Promise<{ status: 'done' | 'failed'; error?: string }>((ok) => { finish = (s, e) => ok({ status: s, ...(e ? { error: e } : {}) }); }) };
     const dispatcher = createDispatcher({ file: join(dir, 'd.json') });
     const driver = createDriver({ executors: [ex], dispatcher, comments: { list: () => [], consume: () => undefined }, registry: createRegistry({ file: join(dir, 'r.json') }), governor: createGovernor({ limits: () => parseLimits(values) }), sampler: { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() }, values: () => values, file: join(dir, 'drv.json'), verifier });
-    expect(driver.view()).toMatchObject({ aiActions: { ready: false, fix: 'verify' }, verify: { ok: false, error: 'e' } });
+    expect(driver.view()).toMatchObject({ state: 'waiting', hold: 'check', aiActions: { ready: false, fix: 'verify' }, verify: { ok: false, error: 'e' } });
+    proof = { ok: true, pending: true, reason: NEED_TEST };
+    expect(driver.view().aiActions).toEqual({ ready: true });
     dispatcher.dispatch({ key: 'o/r#1', kind: 'review', repoClass: 'catalyst' });
     await driver.tick();
     finish('done');
@@ -192,6 +199,36 @@ describe('AI actions gate', () => {
     finish('failed', 'Not logged in · Please run /login');
     await driver.idle();
     expect(calls).toEqual(['ran', 'broke:Claude Code is not signed in. Sign in, then resume.']);
+  });
+});
+
+describe('silent AI check', () => {
+  /**
+   * @req FR:reactor/sweep-driver/verify.auto
+   * @req FR:reactor/sweep-driver/verify.notice
+   */
+  it('tests before the first run, holds runs and answers a notice when the test fails, and runs once it passes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-vsil-'));
+    const values = { 'queue.agent.auto': 'false' };
+    let pass = false;
+    const order: string[] = [];
+    const runners: Runner[] = [{ name: 'cli', ownFolder: false, canLaunch: () => true, launch: async (spec) => { order.push(spec.maxTurns ? 'test' : 'run'); return { pid: 1, done: Promise.resolve(pass || !spec.maxTurns ? { ok: true, text: 'OK' } : { ok: false, error: 'Not logged in' }), cancel: () => undefined }; } }];
+    const ex = createUiExecutor({ runners, lists: () => ({ allow: [], deny: [] }), worktrees: { prepare: async () => ({ dir: '/tmp/x', cleanup: async () => undefined }) }, scratch: async () => ({ dir: '/tmp/empty', cleanup: async () => undefined }), env: {} });
+    let t = Date.UTC(2026, 11, 17, 10);
+    const verifier = createVerifier({ executor: ex, file: join(dir, 'v.json'), now: () => t, runner: () => 'cli 2.1.0' });
+    const dispatcher = createDispatcher({ file: join(dir, 'd.json') });
+    const driver = createDriver({ executors: [ex], dispatcher, comments: { list: () => [], consume: () => undefined }, registry: createRegistry({ file: join(dir, 'r.json') }), governor: createGovernor({ limits: () => parseLimits(values) }), sampler: { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() }, values: () => values, file: join(dir, 'drv.json'), verifier });
+    dispatcher.dispatch({ key: 'o/r#1', kind: 'review', repoClass: 'catalyst' });
+    await driver.tick();
+    await vi.waitFor(() => expect(verifier.view()?.running).toBeFalsy());
+    await driver.tick();
+    expect(order).toEqual(['test']);
+    expect(driver.view()).toMatchObject({ state: 'off', aiActions: { ready: false, fix: 'verify' }, notices: [{ kind: 'error', fix: expect.stringMatching(/Sign in/) }] });
+    pass = true;
+    t += RETEST_MS;
+    await driver.tick();
+    await vi.waitFor(() => expect(order).toEqual(['test', 'test', 'run']));
+    expect(driver.view().notices).toBeUndefined();
   });
 });
 

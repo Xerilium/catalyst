@@ -361,7 +361,7 @@ Project Maintainer needs the board to offer an AI action only when a run can sta
 
 - **FR:ai.view** (P1): Host MUST answer `aiActions` in the view, with `ready`, and a `reason` and a `fix` (`setup`, `monitoring`, or `verify`) while not ready
   - **FR:ai.view.ready** (P1): Host MUST answer ready while every required check passes and a proof of `FR:verify.proof` holds or no test has run yet, whatever the Auto-run state, because the host tests before the first run
-  - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, then `Run a test to confirm AI actions work` or `The AI test failed: {error}` with the fix `verify`
+  - **FR:ai.view.reason** (P1): Host MUST name the first fix as the reason: `Install Claude Code`, `Sign in to Claude Code`, `Fix the Auto-run limits`, then `The AI test failed: {error}` with the fix `verify`
 - **FR:ai.menu** (P1): Action menu MUST offer Review, Sweep, Assist, Autopilot, and Comment only while `aiActions` is ready, and the page MUST NOT start a comment by key otherwise
   - **FR:ai.menu.off** (P1): Menu MUST put one disabled item `AI actions are off: {reason}` in their place, and one item for the fix: `Set up auto-run` opens the check dialog of `FR:preflight.page.sheet`, `Open monitoring` opens Monitoring, and `Run a test` runs the test of `FR:verify`
   - **FR:ai.menu.other** (P1): Menu MUST keep Done, Refresh, Snooze, Approve, the labels, and Clear in every state
@@ -374,7 +374,7 @@ Project Maintainer needs the board to offer an AI action only when a run can sta
 Project Maintainer needs proof that a run starts and ends well on this machine so that the board never offers an AI action that only waits in a queue.
 
 - **FR:verify.@http** (P1): `POST /api/driver/verify` runs the AI test and answers its result (`FR:$verification`), for a hidden Test action only
-- **FR:verify.auto** (P1): Host MUST run the test by itself, with no page step: at start when no proof holds, and before the first run that needs a proof
+- **FR:verify.auto** (P1): Host MUST run the test by itself, with no page step: at start when no proof holds, and before the first run that needs a proof, and again at most every 15 minutes after a failed test; a failed test MUST hold new runs with the hold `check`
   - **FR:verify.notice** (P1): Host MUST answer a failed test as a notice in the view (`FR:$notice`) with the reason and the fix
 - **FR:verify.same** (P1): Host MUST run the test through the executor, the backends, the deny list, the hook, and the clean environment of a real run, in an empty folder with no repo, with one short prompt, one turn, and a limit of 90 seconds
   - **FR:verify.pass** (P1): Host MUST pass the test only when the run ends well and the agent answers `OK`

@@ -13,7 +13,7 @@ import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Notice, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -56,7 +56,9 @@ export interface DriverDeps {
   /** The last check before runs, kept fresh by the host; undefined before the first. @req FR:reactor/sweep-driver/switch.state.check */
   check?: () => Preflight | undefined;
   /** The AI test and its proof; leave out for a driver that needs no proof. @req FR:reactor/sweep-driver/verify.proof */
-  verifier?: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke'>;
+  verifier?: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke'> & Partial<Pick<Verifier, 'needed' | 'run' | 'notice'>>;
+  /** The notices of other parts, such as a status update that failed. @req FR:reactor/sweep-driver/status.history */
+  notices?: () => Notice[];
   /** Removes the requests and comments that no longer apply, and answers them. @req FR:reactor/sweep-driver/clean.tick */
   clean?: () => Promise<Cleanup[]>;
 }
@@ -272,7 +274,9 @@ export function createDriver(d: DriverDeps): Driver {
   const blocked = () => d.blocked?.();
   // A failed required check holds runs, so none starts only to fail. @req FR:reactor/sweep-driver/switch.state.check
   const failing = () => failedChecks(d.check?.());
-  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || d.governor.held() ? 'waiting' : 'running');
+  // A failed AI check holds runs until a later check passes. @req FR:reactor/sweep-driver/verify.auto
+  const unproved = (): string | undefined => { const p = d.verifier?.proof(); return p && !p.ok ? p.reason ?? 'The AI check failed.' : undefined; };
+  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || unproved() || d.governor.held() ? 'waiting' : 'running');
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
 
   /** The pending work, in order: sweep, review, assist, comment; oldest first. @req FR:reactor/sweep-driver/run.order */
@@ -401,6 +405,12 @@ export function createDriver(d: DriverDeps): Driver {
     reapCleared();
     // A request the owner asks for runs at once, whatever Auto-run says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
     if (stopped || blocked() || failing().length) return;
+    // The host checks the AI connection by itself before the first run that needs it. @req FR:reactor/sweep-driver/verify.auto
+    const v = d.verifier;
+    if (v && pending().length) {
+      if (v.needed?.() && v.run) { void v.run().then(() => api.poke(), () => undefined); return; }
+      if (unproved()) return;
+    }
     for (;;) {
       if (!d.governor.admit(usage()).ok) return;
       const w = pending().find((x) => !inflight.has(keyOf(x.key, runKind(x))));
@@ -467,14 +477,17 @@ export function createDriver(d: DriverDeps): Driver {
       const s = state();
       const lock = blocked();
       const checks = failing();
-      const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length ? 'check' : 'load';
-      const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Can't run: ${checks.map((c) => c.reason).join(' ')}` : d.governor.reason(used));
+      const ai = unproved();
+      const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length || ai ? 'check' : 'load';
+      const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Can't run: ${checks.map((c) => c.reason).join(' ')}` : ai ?? d.governor.reason(used));
+      // @req FR:reactor/sweep-driver/verify.notice
+      const notices = [d.verifier?.notice?.(), ...(d.notices?.() ?? [])].filter((n): n is Notice => !!n);
       // @req FR:reactor/sweep-driver/governor.cause
       const causes = d.governor.causes(usage(), used);
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events() };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}) };
     },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
