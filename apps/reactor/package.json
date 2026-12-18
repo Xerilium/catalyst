@@ -22,6 +22,7 @@
     "@xerilium/catalyst-ui": "workspace:*",
     "@xerilium/genesis-core": "0.1.0",
     "@xerilium/genesis-ui": "0.1.0",
+    "node-pty": "1.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

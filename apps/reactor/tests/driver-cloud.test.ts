@@ -194,7 +194,7 @@ describe('cloud executor', () => {
   // @req FR:reactor/sweep-driver/cloud.fail
   it('refuses to start from a base clone Claude Code does not trust, and names the one step', async () => {
     const r = cloudRig({ trusted: false });
-    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: `Folder not trusted yet. Run cd ${r.base} && claude once, and choose Yes, I trust this folder.`, noRetry: true });
+    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: 'Folder not trusted yet. Set up cloud for o/r in Settings.', noRetry: true });
     expect(r.calls.some((c) => c.cmd === 'script')).toBe(false);
     // The trust dialog in the output says the same.
     expect(classify('Quick safety check: Is this a project you created or one you trust?', '/b')).toBe(trustFix('/b'));
@@ -228,7 +228,7 @@ describe('cloud executor', () => {
   it('ends a request at once, with no retry, for a repo with no cloud pass', async () => {
     const r = cloudRig({ pass: false });
     expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: checkFirst('o/r'), noRetry: true });
-    expect(checkFirst('o/r')).toBe('Check cloud for o/r in Settings first.');
+    expect(checkFirst('o/r')).toBe('Set up cloud for o/r in Settings first.');
     expect(r.calls).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/cloud.start.once
@@ -443,7 +443,7 @@ describe('cloud check of a repo', () => {
     const t = cloudRig({ pass: false, list, trusted: false });
     await t.ex.validate('o/r');
     await settle(t);
-    expect(t.store.repo('o/r')).toMatchObject({ state: 'fail', reason: trustFix(t.base) });
+    expect(t.store.repo('o/r')).toMatchObject({ state: 'fail', reason: trustFix('o/r') });
     expect(checkResult('Result: pass')).toEqual({ ok: true });
   });
   // @req FR:reactor/sweep-driver/cloud.validate.none

@@ -6,6 +6,7 @@ packages:
 allowBuilds:
   esbuild: true
   electron: true
+  node-pty: true
   '@parcel/watcher': set this to true or false
   electron-winstaller: false
 verifyDepsBeforeRun: false

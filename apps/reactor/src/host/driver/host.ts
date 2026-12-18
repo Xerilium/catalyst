@@ -13,6 +13,7 @@ import { createDriver, realClock, type Driver } from './driver';
 import { createUiExecutor } from './executor';
 import { cloudSessions, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
 import { createCloudRoutes } from './executor-cloud-routes';
+import { createCloudSetup, loadPty, terminalApp } from './executor-cloud-setup';
 import { createCloudStore } from './executor-cloud-store';
 import { createContextStore } from './context';
 import { createStatusPlanner } from './status';
@@ -205,9 +206,15 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     driver.poke();
     return p;
   };
+  // The owner trusts the base clone in a terminal panel, or in the terminal app when the panel cannot load. @req FR:reactor/sweep-driver/cloud.setup.terminal @req FR:reactor/sweep-driver/cloud.setup.fallback
+  const setup = createCloudSetup({
+    cloud, env: process.env,
+    ...(mock ? {} : { pty: loadPty() }),
+    openApp: async (dir) => { const c = terminalApp(process.platform, dir); if (!c || mock) return false; return (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
+  });
   const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
-    driver, routes: both(createCloudRoutes(cloud, registry, () => driver.poke()), createDriverRoutes(driver, preflight, verify)), preflight,
+    driver, routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify)), preflight,
     start() {
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto

@@ -85,7 +85,7 @@ export function anyCloud(values: Record<string, string>): boolean {
 export const baseDir = (repo: string): string => reactorPath('cloud', ...repo.split('/'));
 
 /** The fix of a base clone that Claude Code does not trust yet. @req FR:reactor/sweep-driver/cloud.base.trust */
-export const trustFix = (dir: string): string => `Folder not trusted yet. Run cd ${dir} && claude once, and choose Yes, I trust this folder.`;
+export const trustFix = (repo: string): string => `Folder not trusted yet. Set up cloud for ${repo} in Settings.`;
 
 /**
  * Whether Claude Code trusts a folder: it reads `~/.claude.json` and never writes it.
@@ -211,9 +211,9 @@ export function parseStart(raw: string): { id?: string; url?: string } {
 }
 
 /** A start failure in words, with its fix. Undefined when the class is not known. @req FR:reactor/sweep-driver/cloud.fail */
-export function classify(raw: string, dir = ''): string | undefined {
+export function classify(raw: string, repo = ''): string | undefined {
   const out = plain(raw);
-  if (/quick safety check|trust this folder|do you trust/i.test(out)) return trustFix(dir);
+  if (/quick safety check|trust this folder|do you trust/i.test(out)) return trustFix(repo);
   if (/not (logged|signed) in|failed to authenticate|auth setup failed|claude auth login|\/login/i.test(out)) return 'Claude Code is not signed in with a Claude account. Run `claude auth login`, then try again.';
   if (/disabled by your organization|allow_remote_sessions|third-party provider|bedrock|vertex/i.test(out)) return 'Cloud sessions are off for this account. Ask an Owner to turn them on, or run on This Mac.';
   if (/not on GitHub|unpushed|was not checked out/i.test(out)) return 'The PR branch is not on GitHub. Push it, then try again.';
@@ -300,6 +300,10 @@ export interface CloudExecutor extends SweepExecutor {
   recheck(runId: string): Promise<{ found: boolean; report?: string; error?: string }>;
   /** The kept state: the tracked sessions and the check of each repo. */
   state(): ReturnType<CloudStore['get']>;
+  /** Makes the base clone of a repo when there is none. @req FR:reactor/sweep-driver/cloud.setup */
+  ensureBase(repo: string): Promise<{ dir: string } | { error: string }>;
+  /** Whether Claude Code trusts the base clone of a repo. @req FR:reactor/sweep-driver/cloud.setup.detect */
+  trustedBase(repo: string): boolean;
 }
 
 const realSleep = (ms: number, signal: AbortSignal) => new Promise<void>((ok) => {
@@ -310,7 +314,7 @@ const realSleep = (ms: number, signal: AbortSignal) => new Promise<void>((ok) =>
 });
 
 /** The fix of a repo with no cloud pass yet. @req FR:reactor/sweep-driver/cloud.validate.gate */
-export const checkFirst = (repo: string): string => `Check cloud for ${repo} in Settings first.`;
+export const checkFirst = (repo: string): string => `Set up cloud for ${repo} in Settings first.`;
 
 /**
  * @req FR:reactor/sweep-driver/cloud.choose
@@ -355,16 +359,22 @@ export function createCloudExecutor({
     return next;
   };
 
+  /** Makes the base clone when there is none. @req FR:reactor/sweep-driver/cloud.base */
+  const ensure = async (repo: string): Promise<{ dir: string } | Outcome> => {
+    const dir = base(repo);
+    if (existsSync(join(dir, '.git'))) return { dir };
+    mkdirSync(dirname(dir), { recursive: true });
+    const c = await gh(['repo', 'clone', repo, dir, '--', '--depth', '1']);
+    return c.code === 0 ? { dir } : failed(`Reactor cannot clone ${repo} with the GitHub CLI. Sign in with \`gh auth login\`, then try again.`);
+  };
+
   /** Makes the base clone when there is none, checks its trust, and checks out the branch. */
   const prepare = async (repo: string, branch: string): Promise<{ dir: string } | Outcome> => {
-    const dir = base(repo);
-    if (!existsSync(join(dir, '.git'))) {
-      mkdirSync(dirname(dir), { recursive: true });
-      const c = await gh(['repo', 'clone', repo, dir, '--', '--depth', '1']);
-      if (c.code !== 0) return failed(`Reactor cannot clone ${repo} with the GitHub CLI. Sign in with \`gh auth login\`, then try again.`);
-    }
+    const b = await ensure(repo);
+    if (!('dir' in b)) return b;
+    const dir = b.dir;
     // Reactor reads the trust and never answers the dialog. @req FR:reactor/sweep-driver/cloud.base.trust
-    if (!trusted(dir)) return failed(trustFix(dir), { noRetry: true });
+    if (!trusted(dir)) return failed(trustFix(repo), { noRetry: true });
     const f = await git(dir, ['fetch', '--depth', '1', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
     if (f.code !== 0) return failed(`Reactor cannot fetch ${branch} of ${repo}. Make sure the branch is on GitHub, then try again.`);
     const co = await git(dir, ['checkout', '--force', '-B', branch, `origin/${branch}`]);
@@ -383,7 +393,7 @@ export function createCloudExecutor({
       const s = parseStart(r.out);
       if (s.url) return { url: s.url };
       // A session may exist after a start with no link, so no start is tried again. @req FR:reactor/sweep-driver/cloud.start.once
-      return failed(classify(r.out, p.dir) ?? `The cloud session did not start: ${plain(r.out).trim().split('\n').pop() || 'no output'}`, { noRetry: true });
+      return failed(classify(r.out, repo) ?? `The cloud session did not start: ${plain(r.out).trim().split('\n').pop() || 'no output'}`, { noRetry: true });
     });
   };
 
@@ -518,6 +528,9 @@ export function createCloudExecutor({
     },
 
     state: () => store.get(),
+
+    ensureBase: (repo) => serial(repo, () => ensure(repo)).then((r) => ('dir' in r ? r : { error: r.error ?? 'Reactor cannot copy the repo.' })),
+    trustedBase: (repo) => trusted(base(repo)),
   };
   return ex;
 }

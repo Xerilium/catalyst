@@ -47,6 +47,10 @@ describe('installers', () => {
     expect(c.asar).toBe(true);
     expect(c.npmRebuild).toBe(false);
   });
+  // @req FR:reactor/sweep-driver/cloud.setup.pack
+  it('unpacks the node-pty prebuilds from the archive, so the terminal of the cloud setup runs', () => {
+    expect(builderConfig({}).asarUnpack).toEqual(['dist/node_modules/node-pty/prebuilds/**']);
+  });
 
   // @req FR:reactor/app/install.signed
   it('lists the missing signing inputs per platform', () => {

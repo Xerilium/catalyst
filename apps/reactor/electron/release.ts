@@ -35,10 +35,11 @@ export function assertSigning(platform: Platform, env: NodeJS.ProcessEnv): void 
 
 /**
  * The electron-builder configuration.
- * The app is bundled by esbuild, so no node_modules ship with it.
+ * The app is bundled by esbuild, so no node_modules ship with it, apart from the copy of `node-pty` the build puts in `dist/node_modules`.
  * @req FR:reactor/app/install.@installer
  * @req FR:reactor/app/install.standalone
  * @req FR:reactor/app/host.icon
+ * @req FR:reactor/sweep-driver/cloud.setup.pack
  */
 export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
   const signMac = isRelease(env);
@@ -48,6 +49,8 @@ export function builderConfig(env: NodeJS.ProcessEnv): Configuration {
     directories: { output: 'release', buildResources: 'build' },
     files: ['dist/**', 'package.json', '!dist/**/*.map', '!node_modules/**'],
     asar: true,
+    // A native module and its helper cannot run from the archive. @req FR:reactor/sweep-driver/cloud.setup.pack
+    asarUnpack: ['dist/node_modules/node-pty/prebuilds/**'],
     npmRebuild: false,
     // Reactor tags never take a CLI tag. @req FR:reactor/app/install.update.feed
     publish: { provider: 'github', owner: 'Xerilium', repo: 'catalyst', releaseType: 'release', tagNamePrefix: 'reactor-v' },
