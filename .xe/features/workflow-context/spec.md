@@ -92,7 +92,7 @@ Playbook Engine needs a shared scope action so context gathering, scope approval
   - **FR:scope.approve.mode** (P2): [deferred] Action MUST ask for the execution mode only when neither the request nor config sets one
     > - @req FR:execution-modes.default
     > - @req FR:$execution-mode
-  > - @req FR:context-storage/standards.auq.function
+    > - @req FR:context-storage/standards.auq.function
 - **FR:scope.setup** (P2): Action MUST determine a kebab-cased rollout ID
   - **FR:scope.setup.plan** (P2): Action MUST create the rollout plan from the template
     > - @req FR:feature-context/rollout.template
@@ -101,8 +101,9 @@ Playbook Engine needs a shared scope action so context gathering, scope approval
     > - @req FR:commit.trailer
   - **FR:scope.setup.fresh-base** (P1): Under `autonomous` mode, action MUST create each new rollout branch from the fresh remote default branch
   - **FR:scope.setup.fresh-base.resume** (P1): Action MUST keep the existing commits on a resumed rollout branch
-  - **FR:scope.setup.fresh-base.open-pr** (P1): When the session branch has an open PR for the same effort, action MUST keep its commits and count them as rollout commits
-  - **FR:scope.setup.fresh-base.foreign** (P1): When the session branch has commits and no open PR for the same effort, action MUST reset it to the fresh default branch
+  - **FR:scope.setup.fresh-base.open-pr** (P1): Action MUST keep the commits of a session branch whose open PR is for the same effort
+    - Those commits count as rollout commits.
+  - **FR:scope.setup.fresh-base.foreign** (P1): Action MUST reset a session branch with commits and no same-effort PR to the fresh default branch
 - **FR:scope.output** (P2): Output:
   - `rollout-id` (string) – propagated to subsequent phases
   - `execution-mode` (@req FR:$execution-mode) – propagated to subsequent phases
@@ -129,7 +130,7 @@ Playbook Engine needs a shared audit action so completeness checks against the r
 - **FR:audit.boy-scout** (P2): For each pre-existing issue to fix during closure, action MUST append `- Boy Scout: {what} — {why}` to the rollout's `## Notes`
   - **FR:audit.boy-scout.timing** (P2): Action MUST append the entry before the fix runs
   - **FR:audit.boy-scout.owner** (P2): Calling playbook MUST run the fix, not audit
-  > - @req FR:engineering-context/eng.principles
+    > - @req FR:engineering-context/eng.principles
 - **FR:audit.output** (P2): Output:
   - Critical gaps – routed back to prior phase
   - Non-critical gaps – itemized for the review action's Remaining list
@@ -177,31 +178,36 @@ Playbook Engine needs a shared closure action so external-issue routing, cleanup
   - `execution-mode` (@req FR:$execution-mode)
   - `pr-type` (string) — caller-supplied PR title type (Feature, Bug, Blueprint)
 - **FR:closure.save** (P2): Action MUST present the user with options to persist work via AUQ
-  - Options: commit to current branch, create pull request, or skip.
   > - @req FR:context-storage/standards.auq.function
+  - Options: commit to current branch, create pull request, or skip.
 - **FR:closure.sequence** (P2): Under `autonomous` execution mode, action MUST commit and open the pull request BEFORE the review action runs
   - **FR:closure.sequence.review-first** (P2): Under `interactive`, `checkpoint-review`, `spec-review`, and `final-review` modes, action MUST offer commit/PR ONLY AFTER the review action runs
 - **FR:closure.external-issues** (P2): Action MUST surface external issues discovered during implementation
   - **FR:closure.external-issues.route** (P2): Action MUST route each external issue via AUQ
-    - Options: GitHub issue, feature feedback file, rollout note, or skip.
     > - @req FR:context-storage/standards.auq.function
     > - @req FR:feedback-loop/playbook.routing.feature-file
+    - Options: GitHub issue, feature feedback file, rollout note, or skip.
 - **FR:closure.follow-on** (P2): Action MUST identify follow-on work (queued runs, skipped scope, friction noted during execution)
   - **FR:closure.follow-on.route** (P2): Action MUST route follow-on work via AUQ
-    - Options: start next run, address now, defer to GitHub issue, or stop here.
     > - @req FR:context-storage/standards.auq.function
+    - Options: start next run, address now, defer to GitHub issue, or stop here.
 - **FR:closure.cleanup** (P2): Action MUST clean up temporary files (rollout plan, scope context files) on user confirmation
   - Interim cleanup is a hard `rm`; recoverable cleanup via a session-scoped recycle bin is a planned feature.
   - **FR:closure.cleanup.scope** (P2): Action MUST NOT delete files outside the repository
-  > - @req FR:feature-context/rollout.ephemeral
-  > - @req FR:feature-context/rollout.@file
+  - **FR:closure.cleanup.rollout** (P1): Action MUST commit the removal of a rollout plan that git tracks
+    > - @req FR:feature-context/rollout.ephemeral.merge
+    > - @req FR:feature-context/rollout.ephemeral
+    > - @req FR:feature-context/rollout.@file
 - **FR:closure.commit** (P2): Action MUST commit to the current branch when requested via the closure AUQ using commit standards
   > - @req FR:commit.trailer
+  - **FR:closure.commit.rollout** (P3): Action MAY commit a retained rollout plan on the pull request branch
+    > - @req FR:feature-context/rollout.ephemeral.commit
 - **FR:closure.pr** (P2): Action MUST create a pull request when requested or under `autonomous` mode, using the repo PR template, if available
   - Title MUST follow Conventional Commits: `{type}({feature-id}): {change-description}`; for init/blueprint, set `feature-id` to `init` or `blueprint`; for multi-feature PRs, use the primary feature ID, or drop `({feature-id})` when none applies
   - Body: Use Completed/Remaining/Findings structure from review summary
   - **FR:closure.pr.foreign-commits** (P1): Action MUST NOT open a pull request whose branch holds commits from outside the rollout
-  - **FR:closure.pr.existing** (P1): When the branch has an open PR, action MUST push to it and MUST NOT open a second PR
+  - **FR:closure.pr.existing** (P1): Action MUST push to the open PR when the branch already has one
+    - **FR:closure.pr.existing.single** (P1): Action MUST NOT open a second PR for the branch
 - **FR:closure.output** (P2): Output:
   - Rollout state – deleted on confirmed completion, retained when continued work is queued
   - Persisted work – commit, pull request, or none (per user selection)

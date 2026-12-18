@@ -39,11 +39,11 @@ Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to route exter
 Only delete files the user confirmed; never delete files outside the repository:
 
 - Context files noted during scope phase
-- The rollout plan (`.xe/rollouts/rollout-{rollout-id}.md`) — untracked scratch; `rm` it, never commit it
+- The rollout plan (`.xe/rollouts/rollout-{rollout-id}.md`) — it may live on the PR branch, but it must be removed before the PR merges unless its `keep_until` frontmatter date covers the merge. If git tracks it, remove it with `git rm` and commit the removal
 
 ### 4. Commit (if requested in Q1)
 
-‼️▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/workflow-commit.md with `feature-id` = primary feature ID (or `init` / `blueprint`; omit when unclear), `files` = every path touched during rollout (NOT the rollout plan — it is untracked scratch), `description` summarizing what changed and why.
+‼️▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/workflow-commit.md with `feature-id` = primary feature ID (or `init` / `blueprint`; omit when unclear), `files` = every path touched during rollout, plus the rollout plan when it is retained for queued runs or git tracks it (to commit its edits or removal), `description` summarizing what changed and why.
 
 ### 5. Create pull request (if requested or `autonomous` mode)
 
@@ -61,7 +61,7 @@ _If PR not approved and execution mode is not `autonomous`, skip this step._
    8. If a cherry-pick has a conflict, STOP and ask via AUQ.
    9. Run the tests again. Push with `git push --force-with-lease`.
    10. Never open a PR while foreign commits remain.
-3. If rollout is complete, delete rollout plan at `.xe/rollouts/rollout-{rollout-id}.md` (leave if incomplete)
+3. If rollout is complete, delete rollout plan at `.xe/rollouts/rollout-{rollout-id}.md` and commit the removal when git tracks it (leave if incomplete: a retained rollout must be removed before the PR is marked ready, unless `keep_until` covers the merge)
 4. Create pull request into default branch, unless an open PR already has this branch as its head: then push to it, skip steps 5-8, and leave its title and body unchanged
 5. Set title using Conventional Commits: `{type}({feature-id}): {change-description}` — prefer repo PR naming guidelines if defined. Keep the title plain: NEVER add `🤖 [AI]` or `⚛️ [Catalyst]` to it; the marker belongs only in the PR body
    - For init/blueprint PRs, set `feature-id` to `init` or `blueprint`

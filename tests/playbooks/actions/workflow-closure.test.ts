@@ -120,9 +120,18 @@ describe("workflow-closure action", () => {
   });
 
   // @req FR:workflow-context/closure.cleanup
-  it("should treat the rollout plan as untracked scratch — rm, do not commit", () => {
-    expect(content).toMatch(/untracked|do NOT commit|scratch/i);
-    expect(content).toMatch(/NOT the rollout plan|not commit the file/i);
+  // @req FR:workflow-context/closure.cleanup.rollout
+  it("should remove a tracked rollout plan with a committed removal before merge, unless keep_until covers it", () => {
+    expect(content).toMatch(/may live on the PR branch, but it must be removed before the PR merges/);
+    expect(content).toMatch(/keep_until/);
+    expect(content).toMatch(/git rm/);
+    expect(content).toMatch(/commit the removal when git tracks it/);
+  });
+
+  // @req FR:workflow-context/closure.commit.rollout
+  it("should allow committing a retained rollout plan and never call it untracked scratch", () => {
+    expect(content).toMatch(/plus the rollout plan when it is retained for queued runs or git tracks it/);
+    expect(content).not.toMatch(/untracked scratch|never commit it|NOT the rollout plan/i);
   });
 
   // @req FR:workflow-context/closure.output
@@ -138,6 +147,7 @@ describe("workflow-closure action", () => {
   });
 
   // @req FR:workflow-context/closure.pr.existing
+  // @req FR:workflow-context/closure.pr.existing.single
   it("should push to an existing open PR instead of opening a second one", () => {
     expect(content).toMatch(
       /unless an open PR already has this branch as its head: then push to it, skip steps 5-8/,
