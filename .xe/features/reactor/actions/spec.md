@@ -59,6 +59,7 @@ Project Maintainer needs to read one stale row again so that it is right without
 - **FR:refresh.one** (P1): Host MUST read the PR from GitHub again, rebuild the list with that PR's new facts, and tell the page
   - **FR:refresh.one.closed** (P2): Host MUST drop the row when the PR is no longer open
   - **FR:refresh.one.fallback** (P2): Host MUST read the whole list when it has no list to patch
+  - **FR:refresh.one.overtaken** (P1): When a full read begins during the read of one PR, Host MUST wait for the full read to end and then patch its list with the PR again, up to 3 times, in place of a second full read, so the PR is on the board when the read ends
 
 ### FR:approve: Approve a PR
 

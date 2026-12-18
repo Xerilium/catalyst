@@ -341,10 +341,38 @@ export function wakeWatch({ onWake, now = Date.now, everyMs = 60_000, lateMs = W
   return { tick, close: () => stop(timer as never) };
 }
 
+/** Whether the row of a PR key (`owner/repo#n`) is in a list. */
+export const onBoard = (list: QueueList, key: string): boolean => {
+  const k = key.toLowerCase();
+  return list.rows.some((r) => { const m = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/i.exec(r.url); return !!m && `${m[1]}#${m[2]}`.toLowerCase() === k; });
+};
+
+/** The most patches of one PR after a full read overtook the read. @req FR:reactor/actions/refresh.one.overtaken */
+const OVERTAKEN_TRIES = 3;
+
+/**
+ * Reads one PR again and puts the new list in place, and answers whether its row is on the board after.
+ * A full read that begins meanwhile wins; the PR is then patched into its list, so the PR is on the board when this ends.
+ * @req FR:reactor/actions/refresh.one
+ * @req FR:reactor/actions/refresh.one.fallback
+ * @req FR:reactor/actions/refresh.one.overtaken
+ */
+export async function refreshOne(key: string, d: { readOne(key: string): Promise<QueueList | undefined>; ready(): boolean; store: Pick<Store, 'put' | 'rebuild' | 'idle' | 'get'>; log: Log }): Promise<boolean> {
+  const began = Date.now();
+  for (let i = 0; i < OVERTAKEN_TRIES && d.ready(); i++) {
+    const list = await d.readOne(key).catch((e: unknown) => { d.log.write('refresh.one.failed', { key, error: e instanceof Error ? e.message : String(e) }); throw e; });
+    d.log.write('refresh.one', { key, ms: Date.now() - began, patched: !!list, ...(i ? { tries: i + 1 } : {}) });
+    if (list) { d.store.put(list); return onBoard(list, key); }
+    await d.store.idle();
+  }
+  if (!d.ready()) await d.store.rebuild();
+  return onBoard(await d.store.get(), key);
+}
+
 /** The store a host runs: the reader and the saved list wired together. */
 export interface HostStore extends Store {
-  /** Reads one PR again, then puts the new list in place; a full read when it cannot patch the last one. */
-  refreshPr(key: string): Promise<void>;
+  /** Reads one PR again, then puts the new list in place; a full read when it cannot patch the last one. Answers whether the row of the PR is on the board after. */
+  refreshPr(key: string): Promise<boolean>;
   /** Each repo's last and next check and the rate-limit budget, for Monitoring. */
   polling(): PollView;
   /**
@@ -401,14 +429,8 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     // A manual refresh reads every repo, still batched. @req FR:reactor/github-connection/poll.manual
     refresh: () => { reader.force(); return store.refresh(); },
     refreshed: () => { reader.force(); return store.refreshed(); },
-    /** @req FR:reactor/actions/refresh.one.fallback */
-    async refreshPr(key) {
-      const began = Date.now();
-      const list = await reader.readOne(key).catch((e: unknown) => { log.write('refresh.one.failed', { key, error: e instanceof Error ? e.message : String(e) }); throw e; });
-      log.write('refresh.one', { key, ms: Date.now() - began, patched: !!list });
-      if (list) store.put(list); else await store.rebuild();
-    },
+    refreshPr: (key) => refreshOne(key, { readOne: (k) => reader.readOne(k), ready: () => reader.relist() !== undefined, store, log }),
   };
-  actions?.bind({ refresh: (key) => out.refreshPr(key), relist: () => void store.relist(), autopilotAvailable: (repo) => autopilot.available(repo) });
+  actions?.bind({ refresh: async (key) => { await out.refreshPr(key); }, relist: () => void store.relist(), autopilotAvailable: (repo) => autopilot.available(repo) });
   return out;
 }
