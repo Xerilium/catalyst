@@ -118,6 +118,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.extras.comment** (P3): Row MUST show the comment tag as `💬` and its age, with the comment text on hover
   - **FR:open.rows.extras.server** (P2): Row MUST open the server link through the host, outside the pane
   - **FR:open.rows.stalled** (P2): Row MUST show a flat, borderless `ClockAlarm` icon chip after the PR number cluster when the row is stalled, in the muted text color with no fill, as `role=img` with the label `Stalled: {reason}`, and the same text as its tooltip, and MUST NOT take a column
+  - **FR:open.rows.parked** (P2): Row MUST show a flat, borderless `ArrowSyncDismiss` icon chip, like the stalled chip (`FR:open.rows.stalled`), while Auto-sweep has parked the PR (`FR:reactor/sweep-driver/park`), as `role=img` with the label and tooltip `Auto-sweep stopped on this PR after repeated errors. Retrying later.` then the error the host gives, and MUST NOT take a column or add a filter
     > - @req FR:reactor/queue/rows.stalled
   - **FR:open.rows.extras.draft** (P3): Row MUST show a `Draft` chip on a draft PR in Waiting on others
   - **FR:open.rows.extras.milestone** (P3): Row MUST show the milestone at no more than 9 characters, with `{repo name} · {milestone}` on hover
@@ -183,6 +184,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
   - **FR:details.where** (P2): Page MUST label `Status` only the lines that say where the PR stands: the report items, and the age of the WIP label in the two Autopilot sweep groups
   - **FR:details.blockers** (P1): Details MUST show a `Blockers` field that lists each blocker of `FR:reactor/queue/rows.blockers`, with each failing check as a nested link that shows its name and state
     - **FR:details.stale** (P1): Details MUST show one plain line for a row the host marks stale: the reason, then `Status is out of date. Reactor is updating it.`, such as `Label says Needs: Review, but 3 threads are unresolved. Status is out of date. Reactor is updating it.`, and MUST NOT offer an action for it
+    - **FR:details.parked** (P2): Details MUST show a parked PR as one `Auto-sweep` line: `Stopped after repeated errors. Retrying {when}.`, then the error the host gives
     - **FR:details.blockers.stale** (P1): Details MUST say `Needs attention label may be outdated: no failing checks or open threads.` for a PR that `FR:reactor/queue/rows.blockers.label` marks
   - **FR:details.size** (P2): Details MUST show the size as labeled numbers, never one bare `Size` field: `Lines` as `+{added} −{deleted}`, `Files changed` as a count, and `.xe lines` in the Autopilot groups with a tooltip that says what it counts
   - **FR:details.attrs** (P2): Page MUST show each attribute the queue carries as its own field, in sentence case, in the grid of `FR:details.grid`, and MUST NOT show a field with no value

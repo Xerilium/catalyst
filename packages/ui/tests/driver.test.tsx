@@ -324,7 +324,7 @@ describe('the Auto-sweep card', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
     const row = screen.getByText('Max retries').closest('.rx-srow') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText('A failed action is retried this many times, then parked. Auto-sweep pauses when that many actions park in a row.')).toBeTruthy();
+    expect(await screen.findByText('A failed action is retried this many times, then parked and tried again later.')).toBeTruthy();
     expect(screen.queryByRole('slider', { name: 'Pause after failures' })).toBeNull();
   });
 

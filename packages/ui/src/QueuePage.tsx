@@ -18,7 +18,7 @@ import { MonitoringView } from './MonitoringView';
 import { useDriver } from './driver';
 import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
-import { AI_KINDS, AiGateContext, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
+import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
 // The styles read Genesis `--gen-` values only.
@@ -239,6 +239,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const v = await driver?.verify();
     if (v) flash(v.ok ? { text: t('aiVerified', { s: Math.max(1, Math.round(v.durationMs / 1000)) }), key: 'ai-test' } : { text: t('aiVerifyFailed', { error: v.error ?? '' }), key: 'ai-test', error: true });
   };
+  // The PRs Auto-sweep parked, for their row chip and details. @req FR:reactor/board-page/open.rows.parked
+  const parked = useMemo(() => parkedMap(driver?.view?.parked), [driver?.view?.parked]);
   const aiGate: AiGate = { ...gateOf(driver), onFix: (fix) => { if (fix === 'monitoring') openMonitoring?.(); else void runTest(); } };
   const closeMonitoring = () => { setMonitoringOpen(false); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
@@ -570,7 +572,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => pane.wrap(
     <div className="rx-page" data-platform={platform}>
-      <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><div className="rx-bd">{body}</div></AiGateContext.Provider></BoardColumn.Provider>
+      <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}

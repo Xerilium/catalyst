@@ -3,7 +3,7 @@
  */
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { Button, ChevronRight16Regular, ClockAlarm16Regular, InfoBalloon, InfoLabel, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
+import { Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
@@ -16,6 +16,15 @@ export type Open = (url: string, options?: OpenOptions) => void;
 
 /** The board column, so a menu stays inside it and never reaches under the pane. @req FR:reactor/board-page/read.layer.menu */
 export const BoardColumn = createContext<HTMLElement | null>(null);
+/** One PR Auto-sweep parked after repeated errors. Mirrors the host. @req FR:reactor/sweep-driver/park */
+export interface ParkedPr { key: string; at: string; retryAt: string; error?: string }
+/** The parked PRs by their lower-case `owner/repo#n`. */
+export const ParkedContext = createContext<ReadonlyMap<string, ParkedPr>>(new Map());
+/** The parked PRs of the host by key. */
+export const parkedMap = (list: readonly ParkedPr[] | undefined): ReadonlyMap<string, ParkedPr> => new Map((list ?? []).map((p) => [p.key.toLowerCase(), p]));
+const parkedOf = (m: ReadonlyMap<string, ParkedPr>, row: QueueRow) => m.get(`${row.repo}#${row.number}`.toLowerCase());
+/** The words of the parked chip: why in plain words, then the error. @req FR:reactor/board-page/open.rows.parked */
+export const parkedText = (p: ParkedPr) => [S.parkedChip, p.error].filter(Boolean).join(' ');
 
 /**
  * A link opens in the pane on a plain click and in the default browser on Cmd-click, Ctrl-click, or middle-click. It never swallows the click.
@@ -95,16 +104,21 @@ function Pinned({ row, group }: { row: QueueRow; group: GroupId }) {
  * @req FR:reactor/board-page/open.rows.extras.draft
  * @req FR:reactor/board-page/open.rows.extras.eta
  * @req FR:reactor/board-page/open.rows.stalled
+ * @req FR:reactor/board-page/open.rows.parked
  */
 function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor }) {
   const d = row.detail;
-  if (!d) return null;
+  const parked = parkedOf(useContext(ParkedContext), row);
+  // A PR Auto-sweep parked: a flat chip, like the stalled chip. @req FR:reactor/board-page/open.rows.parked
+  const park = parked && <span className="rx-stall rx-park" role="img" aria-label={parkedText(parked)} title={parkedText(parked)} tabIndex={0}><ArrowSyncDismiss16Regular /></span>;
+  if (!d) return park ?? null;
   const action = saved.action ?? (d.pending && d.pending.kind !== 'comment' ? { kind: d.pending.kind as ActionKind, at: d.pending.at } : undefined);
   const comment = saved.comment ?? (d.pending?.kind === 'comment' ? { text: '', at: d.pending.at } : undefined);
   return (
     <>
       {group === 'live' && (d.server ? <Link href={d.server} title={S.server} aria-label={S.server} {...outside(d.server, open)}>💻</Link> : <span title={S.noServer} aria-label={S.noServer}>—</span>)}
       {(group === 'sweep' || group === 'sweep-active') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
+      {park}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
       {group === 'waiting-draft' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}
       {(group === 'review' || group === 'unreviewed') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
@@ -159,9 +173,12 @@ function Blockers({ b, open }: { b: NonNullable<RowDetail['blockers']>; open: Op
  * @req FR:reactor/board-page/details.grid.rule
  * @req FR:reactor/board-page/details.indent
  * @req FR:reactor/board-page/details.stale
+ * @req FR:reactor/board-page/details.parked
  */
 function Details({ row, group, now, saved, open }: { row: QueueRow; group: GroupId; now: number; saved: SavedFor; open: Open }) {
   const d = row.detail ?? { subject: row.title };
+  const parked = parkedOf(useContext(ParkedContext), row);
+  const retry = parked && Date.parse(parked.retryAt) - now;
   const action = saved.action ?? (d.pending && d.pending.kind !== 'comment' ? { kind: d.pending.kind as ActionKind, at: d.pending.at } : undefined);
   const why = group === 'review' ? d.blocker ?? d.why : d.why ?? d.blocker;
   const proposal = d.proposal ?? (group === 'decision' ? d.ask : undefined);
@@ -169,6 +186,8 @@ function Details({ row, group, now, saved, open }: { row: QueueRow; group: Group
   return (
     <div className="rx-dt" id={detailId(row)}><div className="rx-dti">
       {saved.error && <Kv label={S.dFailed}><Text value={saved.error} /></Kv>}
+      {/* @req FR:reactor/board-page/details.parked */}
+      {parked && <Kv label={S.dParked}>{[t('dParkedText', { when: retry && retry > 0 ? t('dParkedIn', { age: sinceText(retry) }) : S.dParkedSoon }), parked.error].filter(Boolean).join(' ')}</Kv>}
       {action && <Kv label={S.dAction}>{t('dActionText', { text: actionText(action.kind), age: age(now, action.at) })}</Kv>}
       {saved.comment && <Kv label={S.dComment}><span className="rx-pre">{saved.comment.text}</span></Kv>}
       {d.context && <Kv label={S.dContext}><Text value={d.context} /></Kv>}
@@ -348,7 +367,7 @@ export interface RowProps {
  */
 export function BoardRow({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved }: RowProps) {
   const d = row.detail;
-  const more = hasDetails(d, group, saved, row.stale);
+  const more = hasDetails(d, group, saved, row.stale) || !!parkedOf(useContext(ParkedContext), row);
   const feature = d?.feature ?? '';
   const subject = `${d?.draft ? S.draftPrefix : ''}${d?.subject ?? row.title}`;
   const type = d?.type;

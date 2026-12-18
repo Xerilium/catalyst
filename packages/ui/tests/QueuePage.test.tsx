@@ -181,6 +181,22 @@ describe('board', () => {
     expect(chip).toHaveAttribute('title', 'Stalled: Failing check ci. No agent works on it.');
     expect(within(rowOf(2)).queryByRole('img', { name: /Stalled/ })).toBeNull();
   });
+  // @req FR:reactor/board-page/open.rows.parked
+  // @req FR:reactor/board-page/details.parked
+  it('marks a PR Auto-sweep parked with a flat chip that says why in plain words and the error, and lists it in the details', async () => {
+    const user = userEvent.setup();
+    const parked = [{ key: 'ACME/app#1', at: new Date(NOW - 600_000).toISOString(), retryAt: new Date(NOW + 50 * 60_000).toISOString(), error: 'The agent reported an error: boom.' }];
+    const driver = vi.fn(async () => ({ enabled: true, state: 'running' as const, capacity: { meters: [], binding: 'sessions' as const }, parked }));
+    await show(host(list([mk(1, 'approval'), mk(2, 'approval')]), { driver }));
+    const tip = 'Auto-sweep stopped on this PR after repeated errors. Retrying later. The agent reported an error: boom.';
+    const chip = await within(rowOf(1)).findByRole('img', { name: tip });
+    expect(chip).toHaveAttribute('title', tip);
+    expect(chip.querySelector('svg')).not.toBeNull();
+    expect(chip.textContent).toBe('');
+    expect(within(rowOf(2)).queryByRole('img', { name: /Auto-sweep stopped/ })).toBeNull();
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Toggle details' }));
+    expect(within(rowOf(1)).getByText('Stopped after repeated errors. Retrying in 50m. The agent reported an error: boom.')).toBeInTheDocument();
+  });
   // @req FR:reactor/board-page/open.groups.layered
   // @req FR:reactor/board-page/open.groups.layered.count
   // @req FR:reactor/board-page/open.groups.layered.state
