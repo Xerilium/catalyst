@@ -2,6 +2,7 @@
  * The list cache: answers from the last good list, refreshes in the background, keeps the last good list on a failed read.
  */
 import type { QueueList, QueueRow, ReadStep, RefreshResult } from '@xerilium/catalyst-queue/schema';
+import type { CacheStat } from './driver/types';
 import { noLog, type Log } from './log';
 
 /** The rows that are new, gone, or changed between two lists. A row's estimate and its age never count as a change. */
@@ -36,6 +37,8 @@ export interface Store {
   status(): { step?: ReadStep; ownOnly?: boolean };
   /** Resolves when no read is in flight. */
   idle(): Promise<void>;
+  /** The in-memory caches of the reader, with rough sizes when `sized`. @req FR:reactor/sweep-driver/memory */
+  memory?(sized: boolean): CacheStat[];
 }
 
 /**

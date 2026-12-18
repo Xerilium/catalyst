@@ -1125,3 +1125,19 @@ describe('agent account', () => {
     expect(JSON.stringify(r.logs)).not.toContain('me@example.com');
   });
 });
+
+describe('memory of Reactor in the usage', () => {
+  // @req FR:reactor/sweep-driver/memory
+  // @req FR:reactor/sweep-driver/memory.series
+  it('adds the memory of Reactor to the usage on request, samples it at start, and names the lists of the driver', async () => {
+    const r = rig();
+    let sampled = 0;
+    const reactor = { totalMB: 1, parts: [{ id: 'host' as const, label: 'App host', memMB: 1 }], host: { rssMB: 1, heapMB: 1, externalMB: 0, arrayBuffersMB: 0, caches: [] }, trend: [1] };
+    const d = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: { ...r.sampler, usage: async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } }) }, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), memory: { view: () => reactor, sample: () => { sampled++; } } });
+    d.start();
+    expect(sampled).toBe(1);
+    expect((await d.usage()).reactor).toEqual(reactor);
+    expect(d.caches().map((c) => c.name)).toEqual(expect.arrayContaining(['History notes', 'Notices', 'Run output', 'Runs', 'Dispatch records']));
+    await d.stop();
+  });
+});

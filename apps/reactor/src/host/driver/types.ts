@@ -57,6 +57,21 @@ export interface Proc {
   folder?: string;
 }
 
+/** One in-memory cache of the host: its entries and, when cheap to tell, its rough size. @req FR:reactor/sweep-driver/$reactor-memory */
+export interface CacheStat { name: string; entries: number; approxMB?: number }
+/** One part of Reactor by process type. @req FR:reactor/sweep-driver/$reactor-memory */
+export interface ReactorPart { id: 'host' | 'board' | 'pane' | 'gpu' | 'network' | 'other'; label: string; memMB: number }
+/** What Reactor itself uses. @req FR:reactor/sweep-driver/$reactor-memory */
+export interface ReactorMemory {
+  totalMB: number;
+  parts: ReactorPart[];
+  host: { rssMB: number; heapMB: number; externalMB: number; arrayBuffersMB: number; caches: CacheStat[] };
+  /** The total in MB once a minute, oldest first. */
+  trend: number[];
+  trendFrom?: string;
+  growth?: string;
+}
+
 /** What uses the machine. @req FR:reactor/sweep-driver/$usage */
 export interface Usage {
   /** False when the process list cannot be read. */
@@ -73,6 +88,8 @@ export interface Usage {
   serverList?: Proc[];
   /** Each session, Reactor first. */
   sessionList?: Proc[];
+  /** On request, the memory of Reactor. @req FR:reactor/sweep-driver/memory */
+  reactor?: ReactorMemory;
 }
 
 /** What pushes the most pressing metric. @req FR:reactor/sweep-driver/$cause */

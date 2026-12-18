@@ -2,11 +2,13 @@
  * The queue reader the host runs: the PR library with the owner's own GitHub sign-in. The token stays in this process.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type { CacheStat } from './driver/types';
+import { approxMB } from './driver/memory';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
 import { buildQueue } from '@xerilium/catalyst-queue/queue';
-import { AutopilotCache, GitHub, LabelCache, getToken } from '@xerilium/catalyst-queue/github';
+import { AutopilotCache, GitHub, LabelCache, etagStats, getToken } from '@xerilium/catalyst-queue/github';
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
 import { Poller, type PollOptions, type PollSaved } from '@xerilium/catalyst-queue/poll';
 import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
@@ -98,6 +100,14 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
     force(): void { forceNext = true; },
     /** @req FR:reactor/github-connection/poll.view */
     polling(): PollView { return poll.view(); },
+    /** The GitHub answers it keeps and the facts of the last read. @req FR:reactor/sweep-driver/memory */
+    memory(sized: boolean): CacheStat[] {
+      const e = etagStats(io.etags);
+      return [
+        { name: 'GitHub answers', entries: e.entries, ...(sized ? { approxMB: e.approxMB } : {}) },
+        { name: 'PR facts of the last read', entries: state?.facts.length ?? 0, ...(sized && state ? { approxMB: approxMB(state.facts) ?? 0 } : {}) },
+      ];
+    },
     /**
      * Makes each repo not checked for the start interval due now. Answers how many.
      * @req FR:reactor/github-connection/poll.catchup
@@ -423,6 +433,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
   });
   const out: HostStore = {
     ...store,
+    memory: (sized) => reader.memory(sized),
     autopilot,
     polling: () => reader.polling(),
     catchUp,

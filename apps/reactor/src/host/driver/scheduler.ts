@@ -99,6 +99,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         const kind = r.group ? AUTO_ACTION[r.group] : undefined;
         if (kind && !r.detail?.agent) want.set(lc(`${r.repo}#${r.number}`), { kind, group: r.group!, ...(r.detail?.updatedAt ? { updatedAt: r.detail.updatedAt } : {}) });
       }
+      // A PR off the board drops its mark. @req FR:reactor/sweep-driver/memory.caps
+      if (rows.length) { const on = new Set(rows.map((r) => lc(`${r.repo}#${r.number}`))); for (const k of marks.keys()) if (!on.has(k)) marks.delete(k); }
       // An item whose PR no longer needs its action leaves the worklist.
       for (const [k, w] of items) if (want.get(lc(w.key))?.kind !== w.kind) items.delete(k);
       const out: string[] = [];

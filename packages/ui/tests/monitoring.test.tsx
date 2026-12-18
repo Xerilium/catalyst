@@ -463,3 +463,34 @@ describe('GitHub checks', () => {
     expect(within(n.main).queryByRole('region', { name: 'GitHub checks' })).toBeNull();
   });
 });
+
+describe('memory of Reactor in the details flyout', () => {
+  const reactor = {
+    totalMB: 1370, parts: [{ id: 'host', label: 'App host', memMB: 424 }, { id: 'board', label: 'Board window', memMB: 411 }, { id: 'pane', label: 'PR browser', memMB: 315 }, { id: 'gpu', label: 'Graphics', memMB: 125 }, { id: 'network', label: 'Network', memMB: 95 }],
+    host: { rssMB: 424, heapMB: 180, externalMB: 12, arrayBuffersMB: 4, caches: [{ name: 'GitHub answers', entries: 900, approxMB: 40 }, { name: 'History notes', entries: 120 }] },
+    trend: [1200, 1250, 1300, 1370], trendFrom: new Date(NOW).toISOString(), growth: 'Reactor memory rose 25% in the last hour with no new data.',
+  };
+  /**
+   * @req FR:reactor/sweep-driver/monitor.usage.reactor
+   * @req FR:reactor/sweep-driver/monitor.usage.trend
+   */
+  it('expands the Reactor row into its parts in plain words, the app host numbers, and each cache, with a trend line and the growth sentence', async () => {
+    const user = userEvent.setup();
+    const u = { ...usage([c('Google Chrome', 3000), c('Reactor', 1370, { procs: 5, reactor: 5 })]), reactor };
+    const d = drive(view(), [run('run-1')], u);
+    const { main } = await open(d);
+    await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details' }));
+    const fly = await screen.findByRole('dialog', { name: 'Memory and CPU' }, SLOW);
+    const toggle = await within(fly).findByRole('button', { name: 'Reactor' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(fly).getAllByTestId('reactor-trend')).toHaveLength(1);
+    expect(fly).toHaveTextContent('Reactor memory rose 25% in the last hour with no new data.');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const inside = within(fly).getByRole('group', { name: 'Inside Reactor' });
+    expect([...inside.querySelectorAll('.rx-urx-l li span:first-child')].map((x) => x.textContent)).toEqual(['App host', 'Board window', 'PR browser', 'Graphics', 'Network']);
+    expect(inside).toHaveTextContent('App host: heap 180 MB, external 12 MB, array buffers 4 MB');
+    expect(inside).toHaveTextContent('GitHub answers: 900 entries, about 40 MB');
+    expect(inside).toHaveTextContent('History notes: 120 entries');
+  });
+});

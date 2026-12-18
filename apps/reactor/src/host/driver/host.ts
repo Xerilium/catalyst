@@ -2,6 +2,8 @@
  * Builds the sweep driver for a host: the real edges, or the scripted ones when `REACTOR_MOCK_RUNNER=1`. `REACTOR_MOCK_USAGE=real` reads the real process list with the scripted runner.
  */
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { approxMB, createMemory, type AppMetric } from './memory';
+import type { CacheStat } from './types';
 import { execTool } from '../proc';
 import { actionsFile, type Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
@@ -66,7 +68,7 @@ const AUTO_CHECK_MS = 60_000;
  * @req FR:reactor/sweep-driver/switch.never.writer
  * @req FR:reactor/sweep-driver/arc.seam
  */
-export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log }): HostDriver {
+export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog, metrics, kindOf }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log; /** Electron's process list, for the parts of Reactor. @req FR:reactor/sweep-driver/memory */ metrics?: () => AppMetric[]; /** Whether a renderer pid is the board window or the PR browser. */ kindOf?: (pid: number) => 'board' | 'pane' | undefined }): HostDriver {
   const values = () => readValues(policyFile(env, appDir));
   const mock = env.REACTOR_MOCK_RUNNER === '1';
   const clock = realClock;
@@ -189,6 +191,18 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     now: clock.now,
     log: write,
   });
+  // What Reactor itself uses: its parts, the app host, and each cache. @req FR:reactor/sweep-driver/memory
+  let driverRef: { caches(): CacheStat[] } | undefined;
+  const memory = createMemory({
+    ...(metrics ? { metrics } : {}), ...(kindOf ? { kindOf } : {}),
+    caches: (sized) => [
+      { name: 'Board', entries: board?.rows.length ?? 0, ...(sized && board ? { approxMB: approxMB(board) ?? 0 } : {}) },
+      { name: 'PR details', entries: board?.rows.filter((r) => r.detail).length ?? 0 },
+      ...(store.memory?.(sized) ?? []),
+      { name: 'Catalyst repos', entries: catalystRepos.size },
+      ...(driverRef?.caches() ?? []),
+    ],
+  });
   const driver = createDriver({
     // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
     executors: [cloud, executor],
@@ -208,7 +222,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     otherSessions: () => cloudSessions(registry.list()),
     collectionOf: (repo) => collectionOfRepo(values(), repo),
     workspace: () => trees.stats!(),
+    memory,
   });
+  driverRef = driver;
   let auto: (() => void) | undefined;
   // Each board change checks the queue again. @req FR:reactor/sweep-driver/clean.tick
   store.subscribe(keepBoard);

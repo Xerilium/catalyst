@@ -453,6 +453,13 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ubar { display: block; height: 4px; border-radius: 2px; background: var(--gen-color-surface-stroke); overflow: hidden; }
 .rx-ubar-f { display: block; height: 100%; border-radius: 2px; background: var(--gen-color-text-secondary); }
 .rx-urow-c { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+/* The Reactor row of the memory list: its name opens its parts, and a small trend line sits by its figure. @req FR:reactor/sweep-driver/monitor.usage.reactor @req FR:reactor/sweep-driver/monitor.usage.trend */
+.rx-urow-t { all: unset; cursor: pointer; font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-urow-t:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
+.rx-utrend { flex: none; margin-left: auto; color: var(--gen-color-text-secondary); }
+.rx-urx { margin: var(--gen-space-s) 0 0; padding: var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: 4px; }
+.rx-urx-l, .rx-urx-c { list-style: none; margin: 0; padding: 0; }
+.rx-urx-l li { display: flex; justify-content: space-between; gap: var(--gen-space-s); }
 .rx-ubadge { display: inline-block; padding: 0 6px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 999px; color: var(--gen-color-text-primary); }
 /* The popover cause lines sit under the meters with no list. @req FR:reactor/sweep-driver/gauge.popover.usage */
 .rx-use-p { margin: 0 8px 6px; }

@@ -2,6 +2,7 @@
  * The status planner: it finds the rows whose label is stale and hands the driver an `update-status` work for each, once per cooldown.
  */
 import { parentOf, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { trim } from './memory';
 import type { Work } from './executor';
 
 /** The least time between two status updates of one PR. @req FR:reactor/sweep-driver/status.cooldown */
@@ -46,6 +47,7 @@ export function createStatusPlanner({ board, catalyst, now = Date.now }: StatusP
         return [{ id: `status:${key}`, key, kind: 'update-status' as const, repoClass: 'catalyst' as const, at: list.at }];
       });
     },
-    started(key) { last.set(key.toLowerCase(), now()); },
+    // Only the last PRs keep their cooldown. @req FR:reactor/sweep-driver/memory.caps
+    started(key) { last.delete(key.toLowerCase()); last.set(key.toLowerCase(), now()); trim(last, 2000); },
   };
 }

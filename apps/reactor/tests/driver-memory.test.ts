@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { createMemory, SERIES_MAX, splitParts, STEP_MS, trim, type AppMetric } from '../src/host/driver/memory';
+import { createDeps } from '../src/host/driver/deps';
+import { GitHub, MAX_ETAG_BYTES, etagStats, type EtagCache, type Fetch } from '@xerilium/catalyst-queue/github';
+
+const MB = 1024; // workingSetSize is in KB
+const metric = (pid: number, type: string, mb: number, serviceName?: string): AppMetric => ({ pid, type, memory: { workingSetSize: mb * MB }, ...(serviceName ? { serviceName } : {}) });
+const usage = (rss: number, heap = 50): NodeJS.MemoryUsage => ({ rss: rss * 1048576, heapUsed: heap * 1048576, heapTotal: 0, external: 3 * 1048576, arrayBuffers: 1048576 });
+
+describe('memory of Reactor', () => {
+  // @req FR:reactor/sweep-driver/memory
+  // @req FR:reactor/sweep-driver/monitor.usage.reactor
+  it('splits Reactor into its parts in plain words by process type, and the board window from the PR browser by pid', () => {
+    const parts = splitParts([
+      metric(1, 'Browser', 424), metric(2, 'Tab', 411), metric(3, 'Tab', 315), metric(4, 'GPU', 125),
+      metric(5, 'Utility', 95, 'network.mojom.NetworkService'), metric(6, 'Utility', 20, 'storage.mojom.StorageService'),
+    ], (pid) => (pid === 2 ? 'board' : pid === 3 ? 'pane' : undefined));
+    expect(parts).toEqual([
+      { id: 'host', label: 'App host', memMB: 424 },
+      { id: 'board', label: 'Board window', memMB: 411 },
+      { id: 'pane', label: 'PR browser', memMB: 315 },
+      { id: 'gpu', label: 'Graphics', memMB: 125 },
+      { id: 'network', label: 'Network', memMB: 95 },
+      { id: 'other', label: 'Helpers', memMB: 20 },
+    ]);
+  });
+  // @req FR:reactor/sweep-driver/memory
+  it('answers the numbers of the app host and each cache, with sizes only on request, and the host alone with no Electron list', () => {
+    const asked: boolean[] = [];
+    const m = createMemory({ usage: () => usage(300), caches: (sized) => { asked.push(sized); return [{ name: 'Board', entries: 40, ...(sized ? { approxMB: 2 } : {}) }]; } });
+    m.sample();
+    const v = m.view();
+    expect(v.parts).toEqual([{ id: 'host', label: 'App host', memMB: 300 }]);
+    expect(v.totalMB).toBe(300);
+    expect(v.host).toEqual({ rssMB: 300, heapMB: 50, externalMB: 3, arrayBuffersMB: 1, caches: [{ name: 'Board', entries: 40, approxMB: 2 }] });
+    expect(asked).toEqual([false, true]);
+  });
+  // @req FR:reactor/sweep-driver/memory.series
+  it('keeps one point a minute for 24 hours at most', () => {
+    let t = 0;
+    const m = createMemory({ now: () => t, usage: () => usage(100) });
+    m.sample();
+    t += STEP_MS - 1;
+    m.sample();
+    expect(m.view().trend).toHaveLength(1);
+    for (let i = 0; i < SERIES_MAX + 10; i++) { t += STEP_MS; m.sample(); }
+    expect(m.view().trend).toHaveLength(SERIES_MAX);
+    expect(m.view().trendFrom).toBe(new Date(t - (SERIES_MAX - 1) * STEP_MS).toISOString());
+  });
+  // @req FR:reactor/sweep-driver/monitor.usage.trend
+  it('says when memory rose more than 20% in an hour with no new cache entries, and nothing when the data grew too', () => {
+    let t = 0;
+    let rss = 100;
+    let entries = 10;
+    const m = createMemory({ now: () => t, usage: () => usage(rss), caches: () => [{ name: 'Board', entries }] });
+    for (let i = 0; i <= 60; i++) { m.sample(); t += STEP_MS; rss += 0.5; }
+    expect(m.view().growth).toBe('Reactor memory rose 30% in the last hour with no new data.');
+    entries = 20;
+    t += STEP_MS;
+    m.sample();
+    expect(m.view().growth).toBeUndefined();
+    const flat = createMemory({ now: () => t, usage: () => usage(100) });
+    for (let i = 0; i <= 60; i++) { flat.sample(); t += STEP_MS; }
+    expect(flat.view().growth).toBeUndefined();
+  });
+});
+
+describe('caps on what grows with use', () => {
+  // @req FR:reactor/sweep-driver/memory.caps
+  it('trims a map or a set to its newest entries', () => {
+    const m = new Map([[1, 'a'], [2, 'b'], [3, 'c']]);
+    trim(m, 2);
+    expect([...m.keys()]).toEqual([2, 3]);
+    const s = new Set([1, 2, 3]);
+    trim(s, 1);
+    expect([...s]).toEqual([3]);
+  });
+  // @req FR:reactor/sweep-driver/memory.caps
+  it('keeps the install of the last 100 folders only', async () => {
+    const calls: string[] = [];
+    const deps = createDeps({ exists: (p) => p.includes('.bin') });
+    for (let i = 0; i < 150; i++) await deps.ensure(`/w/${i}`, 'o/r', async (cmd, a, o) => { calls.push(o.cwd); return { code: 0, out: '' }; }, {});
+    await deps.ensure('/w/149', 'o/r', async (cmd, a, o) => { calls.push(o.cwd); return { code: 0, out: '' }; }, {});
+    await deps.ensure('/w/0', 'o/r', async (cmd, a, o) => { calls.push(o.cwd); return { code: 0, out: '' }; }, {});
+    expect(calls.filter((c) => c === '/w/149')).toHaveLength(1);
+    expect(calls.filter((c) => c === '/w/0')).toHaveLength(2);
+  });
+  // @req FR:reactor/sweep-driver/memory.caps
+  // @req FR:reactor/github-connection/read.cond.store
+  it('keeps the GitHub answers under 64 MB, the oldest going first, and answers their entries and size', async () => {
+    const big = 'x'.repeat(9 * 1024 * 1024);
+    let n = 0;
+    const f: Fetch = async () => ({ ok: true, status: 200, headers: { get: (k: string) => (k === 'etag' ? `"e${n++}"` : null) }, json: async () => ({ big }) });
+    const etags: EtagCache = new Map();
+    const gh = new GitHub('t', f, 0, etags);
+    for (let i = 0; i < 6; i++) await (gh as unknown as { call(u: string): Promise<unknown> }).call(`https://api.github.com/repos/o/r/pulls/${i}`).catch(() => undefined);
+    const s = etagStats(etags);
+    expect(s.entries).toBeGreaterThan(0);
+    expect(s.approxMB * 1048576).toBeLessThanOrEqual(MAX_ETAG_BYTES);
+    expect([...etags.keys()].some((k) => k.endsWith('/pulls/0'))).toBe(false);
+    expect([...etags.keys()].some((k) => k.endsWith('/pulls/5'))).toBe(true);
+  });
+});

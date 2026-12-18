@@ -3,6 +3,7 @@
  * and, only to confirm a PR that left the board, the state of that one PR.
  */
 import type { DispatchKind, QueueList, SavedActions } from '@xerilium/catalyst-queue/schema';
+import { trim } from './memory';
 import type { AgentDispatcher } from '../dispatch';
 import { isActive, type Cleanup, type Run } from './types';
 
@@ -58,7 +59,10 @@ export function createCleaner(d: CleanerDeps): Cleaner {
     const hit = states.get(k);
     if (hit && now() - hit.at < STATE_MS) return hit.state;
     const state = await d.prState?.(key).catch(() => undefined);
+    states.delete(k);
     states.set(k, { at: now(), state });
+    // Only the last PRs keep their state. @req FR:reactor/sweep-driver/memory.caps
+    trim(states, 2000);
     return state;
   };
 

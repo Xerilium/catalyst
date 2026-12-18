@@ -4,6 +4,10 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { causeOf, detailLine } from './errors';
+import { trim } from './memory';
+
+/** The most folders whose install is kept. */
+const MAX_DIRS = 100;
 
 export type DepsExec = (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal?: AbortSignal }) => Promise<{ code: number; out: string }>;
 /** A folder ready for `catalyst`: the command that runs the copy of the repo. */
@@ -62,6 +66,8 @@ export function createDeps({ exists = existsSync, platform = process.platform }:
           return { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out, ...(details ? { details } : {}) };
         });
       done.set(dir, p);
+      // A worktree is new for each run, so only the last folders stay. @req FR:reactor/sweep-driver/memory.caps
+      trim(done, MAX_DIRS);
       // A failed install may work on the next run, so only a good one is kept.
       void p.then((r) => { if (!r.ok) done.delete(dir); });
       return p;

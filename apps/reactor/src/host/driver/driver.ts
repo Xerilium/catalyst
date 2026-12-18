@@ -16,9 +16,10 @@ import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
 import type { Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
+import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage } from './types';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage, type CacheStat } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -74,6 +75,8 @@ export interface DriverDeps {
   workspace?: () => Promise<Workspace>;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
   auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked'>;
+  /** What Reactor itself uses, for the usage on request; sampled once a minute. @req FR:reactor/sweep-driver/memory */
+  memory?: Pick<Memory, 'view' | 'sample'>;
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
   context?: Pick<ContextStore, 'load' | 'save'>;
   /** The collection of a repo, as the board names it, for a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
@@ -83,6 +86,8 @@ export interface DriverDeps {
 export interface Driver {
   /** Reconciles, then starts the tick and the sampling. */
   start(): void;
+  /** The in-memory lists of the driver, with their entries and rough size. @req FR:reactor/sweep-driver/memory */
+  caches(): CacheStat[];
   /** Ends the timers and stops each run, and starts no run after it. A run that stops this way goes back to queued at the next start. Settles when the runs ended. @req FR:reactor/sweep-driver/run.stop */
   stop(): Promise<void>;
   /** Looks for work at once: an action was saved. */
@@ -169,6 +174,9 @@ export function fatalReason(error: string | undefined): string | undefined {
   if (/overloaded|usage limit|rate_limit_error|\b529\b|no capacity/i.test(error)) return 'The AI service has no capacity now. Reactor tries again soon.';
   return undefined;
 }
+
+/** The most offers to run locally that stay. @req FR:reactor/sweep-driver/memory.caps */
+const MAX_OFFERS = 50;
 
 /** The wait before one run tries again while a systemic cause holds. @req FR:reactor/sweep-driver/breaker.recheck */
 export const RECHECK_MS = 5 * 60_000;
@@ -423,6 +431,8 @@ export function createDriver(d: DriverDeps): Driver {
     const live = new Set([...open, ...comments]);
     let changed = false;
     for (const id of halted) if (!comments.has(id)) { halted.delete(id); changed = true; }
+    // A comment sent to this Mac that is gone leaves the set. @req FR:reactor/sweep-driver/memory.caps
+    for (const id of localIds) if (!comments.has(id)) localIds.delete(id);
     for (const [id, n] of tries) {
       if (!live.has(id)) { tries.delete(id); failedAt.delete(id); changed = true; }
       else if (comments.has(id) && n >= limit()) { halted.add(id); tries.delete(id); failedAt.delete(id); changed = true; }
@@ -495,6 +505,8 @@ export function createDriver(d: DriverDeps): Driver {
    */
   const offer = (w: Work, runId: string, error?: string) => {
     offers.set(runId, w);
+    // The oldest offers go, with their notices. @req FR:reactor/sweep-driver/memory.caps
+    for (const id of offers.keys()) { if (offers.size <= MAX_OFFERS) break; offers.delete(id); runNotices.delete(`local:${id}`); }
     runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped: ${clip(error) ?? 'No result.'}`, fix: 'Run it locally, or open the session to help it.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
@@ -705,7 +717,8 @@ export function createDriver(d: DriverDeps): Driver {
       const stale = d.registry.reconcile();
       const back = d.dispatcher.reclaim(new Set());
       if (stale.length || back.length) log('driver.reconcile', { runs: stale.length, requests: back.length });
-      stops = [clock.every(() => void api.tick(), TICK_MS), clock.every(() => void api.sample(), SAMPLE_MS)];
+      stops = [clock.every(() => void api.tick(), TICK_MS), clock.every(() => void api.sample(), SAMPLE_MS), ...(d.memory ? [clock.every(() => d.memory!.sample(), STEP_MS)] : [])];
+      d.memory?.sample();
       void api.sample().then(() => api.tick());
     },
     stop() {
@@ -828,9 +841,28 @@ export function createDriver(d: DriverDeps): Driver {
     async usage() {
       if (!d.sampler.usage) return UNREADABLE;
       // The top 10, with the Reactor group after them when it is not among them. @req FR:reactor/sweep-driver/governor.top.reactor
-      try { return await d.sampler.usage({ ...query(d.registry.active().filter((r) => r.pid !== undefined), TOP_ON_ASK), withReactor: true }); } catch { return UNREADABLE; }
+      let u: Usage;
+      try { u = await d.sampler.usage({ ...query(d.registry.active().filter((r) => r.pid !== undefined), TOP_ON_ASK), withReactor: true }); } catch { u = UNREADABLE; }
+      // The parts of Reactor and its caches. @req FR:reactor/sweep-driver/memory
+      let reactor: ReturnType<Memory['view']> | undefined;
+      try { reactor = d.memory?.view(); } catch { reactor = undefined; }
+      return reactor ? { ...u, reactor } : u;
     },
     runs: () => d.registry.list(),
+    caches() {
+      const out = [...details.values()].reduce((a, x) => a + (x.output?.length ?? 0), 0);
+      return [
+        { name: 'History notes', entries: notes.length, ...(notes.length ? { approxMB: approxMB(notes)! } : {}) },
+        { name: 'Notices', entries: runNotices.size },
+        { name: 'Run output', entries: details.size, approxMB: Math.round((out * 2 / 1048576) * 10) / 10 },
+        { name: 'Runs', entries: d.registry.list().length },
+        { name: 'Dispatch records', entries: d.dispatcher.list().length },
+        { name: 'Retry counts', entries: tries.size },
+        { name: 'Run-locally offers', entries: offers.size },
+        { name: 'Cleanups', entries: cleaned.length },
+        { name: 'Parked PRs', entries: d.auto?.parked?.().length ?? 0 },
+      ];
+    },
     subscribe(fn) {
       subs.add(fn);
       const offs = [d.registry.subscribe(fn), d.governor.subscribe(fn)];

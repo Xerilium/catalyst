@@ -11,7 +11,9 @@ export interface Consumer { label: string; stem?: string; procs: number; /** The
 /** One session or server on the machine; its command has `…` for the arguments. @req FR:reactor/sweep-driver/governor.census.list */
 export interface Proc { pid: number; label: string; stem?: string; command: string; reactor: boolean; memMB: number; cpu?: number; /** The `owner/repo#n` of its run. */ run?: string; /** The last folder name of where a session works. @req FR:reactor/sweep-driver/governor.census.folder */ folder?: string }
 /** What uses the machine. @req FR:reactor/sweep-driver/$usage */
-export interface Usage { ok: boolean; memOnly?: boolean; mem: Consumer[]; cpu: Consumer[]; servers: { reactor: number; other: number }; sessions: { reactor: number; other: number }; serverList?: Proc[]; sessionList?: Proc[] }
+export interface Usage { ok: boolean; memOnly?: boolean; mem: Consumer[]; cpu: Consumer[]; servers: { reactor: number; other: number }; sessions: { reactor: number; other: number }; serverList?: Proc[]; sessionList?: Proc[]; /** On request, what Reactor itself uses. @req FR:reactor/sweep-driver/memory */ reactor?: ReactorMemory }
+/** What Reactor itself uses: its parts, the app host and its caches, and the total once a minute. @req FR:reactor/sweep-driver/$reactor-memory */
+export interface ReactorMemory { totalMB: number; parts: { id: string; label: string; memMB: number }[]; host: { rssMB: number; heapMB: number; externalMB: number; arrayBuffersMB: number; caches: { name: string; entries: number; approxMB?: number }[] }; trend: number[]; trendFrom?: string; growth?: string }
 /** Whether the board may offer AI actions, and the fix when not. @req FR:reactor/sweep-driver/ai.view */
 export interface AiActions { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify' }
 /** The result of one AI test. @req FR:reactor/sweep-driver/$verification */

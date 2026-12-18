@@ -311,6 +311,11 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 - **FR:monitor.usage** (P1): Page MUST offer a `See details` link directly under the Memory meter that opens a flyout with only the top memory users, then the top CPU users, one list after the other
   - **FR:monitor.usage.top** (P1): Each list MUST show the top 7 groups; when Reactor is not among them, it MUST show the first 5, a `⋯` row, and the Reactor row (7 rows), with every row the same height so the layout never moves, and the Reactor row marked in the accent color
   - **FR:monitor.usage.case** (P2): Each list MUST show one row for names that differ only in case, such as `claude` and `Claude`
+  - **FR:monitor.usage.reactor** (P1): The Reactor row of the memory list MUST expand into its parts in plain words: `App host`, `Board window`, `PR browser`, `Graphics`, `Network`, and `Helpers` for the rest, each with its memory; the `App host` part MUST show its heap, external, and array buffer memory and each in-memory cache with its entry count and approximate size
+  - **FR:monitor.usage.trend** (P1): The Reactor row MUST show a small trend line of the total Reactor memory of the last 24 hours, and say in one plain sentence when that memory rose more than 20% in the last hour while the caches gained no entries
+- **FR:memory** (P1): Host MUST answer the memory of Reactor in `reactor` of the usage on request (`FR:$reactor-memory`): its parts by process type from Electron, the numbers of the app host from Node.js, and the entries of each in-memory cache, with no heap snapshot and no profiler
+  - **FR:memory.series** (P1): Host MUST keep the total Reactor memory once a minute for the last 24 hours (1,440 points at most), with the cache entries of each point, in memory only
+  - **FR:memory.caps** (P1): Host MUST cap each list and cache that grows with use: output tails, notice, History, and cleanup lists, log lines, dispatch records, the GitHub answers it keeps (by count and by size), the folders it installed, the marks of PRs, and the offers to run locally
 - **FR:monitor.procs** (P1): Page MUST show a Sessions section and a Servers section, each with a toggle at its top right: `All`, `Reactor ({n} of {limit})`, and `Other ({n})`, Reactor by default, and a row per process (`FR:governor.census.list`), Reactor first
   - **FR:monitor.procs.active** (P1): Each session row MUST show its name, kind, age, memory, and status, and MUST show Stop only on a session that Reactor can stop, as a borderless control at the row end with no outlined icon, with no empty Stop column
   - **FR:monitor.procs.once** (P1): Page MUST show a run once: in Sessions while it runs, and in History once it ends
@@ -619,6 +624,13 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `mem` (Consumer[]), `cpu` (Consumer[]) — The top of each, 3 in a cause and 8 on request: `label`, `stem` (optional), `procs`, `reactor` (processes Reactor started), `memMB`, `memPct`, `cpu` (optional, percent of the machine)
   - `servers`, `sessions` — `reactor` and `other` counts
   - `serverList`, `sessionList` (Proc[], optional) — `pid`, `label`, `stem` (optional), `command` (the program and stem, with `…` for the arguments), `reactor` (boolean), `memMB`, `cpu` (optional), `run` (optional, the `key` of its run), `folder` (optional, the last folder name of a session) (@req FR:governor.census.list)
+  - `reactor` (@req FR:$reactor-memory, optional) — On request, the memory of Reactor (@req FR:memory)
+- **FR:$reactor-memory** (P1): **`ReactorMemory`** — What Reactor itself uses.
+  - `totalMB` (number) — The sum of the parts
+  - `parts` (object[]) — `id` (`host`, `board`, `pane`, `gpu`, `network`, or `other`), `label`, and `memMB`
+  - `host` (object) — `rssMB`, `heapMB`, `externalMB`, `arrayBuffersMB`, and `caches`: `name`, `entries`, and `approxMB` (optional)
+  - `trend` (number[]) — The total in MB once a minute, oldest first, the last 24 hours at most; `trendFrom` (ISO 8601) is the time of the first
+  - `growth` (string, optional) — The plain sentence of `FR:monitor.usage.trend`
 - **FR:$verification** (P1): **`Verification`** — The result of one AI test.
   - `ok` (boolean) — True when the test passed
   - `at` (string) — ISO 8601, when it ended

@@ -162,7 +162,11 @@ const secondaryLimit = async (res: { ok: boolean; status: number; json(): Promis
 const graphqlLimited = (r: Node): boolean => !!r?.errors?.some((e: Node) => e.type === 'RATE_LIMITED' || /rate limit/i.test(String(e.message ?? '')));
 
 /** REST answers by URL, kept with their ETag so a repeat read can be conditional. */
-export type EtagCache = Map<string, { etag: string; json: unknown }>;
+export type EtagCache = Map<string, { etag: string; json: unknown; /** The rough size of the answer, in bytes. */ bytes?: number }>;
+/** The most bytes of answers the store keeps; the oldest go first. @req FR:reactor/github-connection/read.cond.store */
+export const MAX_ETAG_BYTES = 64 * 1024 * 1024;
+/** The entries of the store and their rough size in MB. @req FR:reactor/sweep-driver/memory */
+export const etagStats = (c: EtagCache): { entries: number; approxMB: number } => { let b = 0; for (const e of c.values()) b += e.bytes ?? 0; return { entries: c.size, approxMB: Math.round((b / 1048576) * 10) / 10 }; };
 /** The quota GitHub reported last, by rate-limit resource (`core`, `graphql`, `search`). */
 export type RateBudget = Record<string, { remaining: number; limit: number; resetAt: string }>;
 /** One open PR of a repo summary: the fields that show a change. */
@@ -238,7 +242,7 @@ export class GitHub {
     // A GraphQL rate limit arrives as a 200 with errors; it carries the same reset headers.
     if (graphqlLimited(json as Node)) throw this.limited(h);
     const etag = body ? null : h('etag');
-    if (etag) this.remember(key, { etag, json });
+    if (etag) { let bytes = 0; try { bytes = (JSON.stringify(json)?.length ?? 0) * 2; } catch { bytes = 0; } this.remember(key, { etag, json, bytes }); }
     return { json, notModified: false };
   }
 
@@ -287,10 +291,14 @@ export class GitHub {
    * Keep one answer with its ETag; the oldest entry goes when the store is full.
    * @req FR:reactor/github-connection/read.cond.store
    */
-  private remember(url: string, entry: { etag: string; json: unknown }): void {
+  private remember(url: string, entry: { etag: string; json: unknown; bytes?: number }): void {
     this.etags.delete(url);
     this.etags.set(url, entry);
     if (this.etags.size > MAX_ETAGS) this.etags.delete(this.etags.keys().next().value as string);
+    // The store is capped by size too: a few large answers must not grow it without end. @req FR:reactor/sweep-driver/memory.caps
+    let total = 0;
+    for (const e of this.etags.values()) total += e.bytes ?? 0;
+    for (const [k, e] of this.etags) { if (total <= MAX_ETAG_BYTES || this.etags.size <= 1) break; total -= e.bytes ?? 0; this.etags.delete(k); }
   }
 
   /**
