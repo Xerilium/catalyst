@@ -102,7 +102,7 @@ describe("build runs catalyst init unattended", () => {
     expect(prompter.asked).toEqual([]);
   });
 
-  it("closes stdin so a missed prompt exits instead of hanging", () => {
+  it("closes stdin for init", () => {
     expect(initCall).toMatch(/stdio:\s*\['ignore'/);
     expect(initCall).not.toContain("stdio: 'inherit'");
   });
