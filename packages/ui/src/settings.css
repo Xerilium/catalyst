@@ -159,6 +159,7 @@
 .rx-kids > .rx-cmdrepo::before { content: ''; position: absolute; inset-inline: var(--rx-indent) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
 .rx-cmdhead { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; }
 .rx-cmdname { flex: 1 1 auto; min-width: 0; font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-noap { flex: none; white-space: nowrap; }
 .rx-inst { display: grid; gap: var(--gen-space-xs); margin: 0; }
 .rx-cmdf { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: var(--gen-space-s); }
 .rx-cmdf .fui-Input, .rx-cmdf .fui-Combobox { width: 100%; min-width: 0; }

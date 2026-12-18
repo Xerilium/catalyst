@@ -1,9 +1,9 @@
 /**
- * The Settings blocks that concern agents and Catalyst: the Catalyst repo health, and the commands of each repo that does not use Catalyst.
+ * The Settings blocks that concern agents and Catalyst: the Catalyst repos, and the other repos with their commands, Install, and Autopilot.
  * Each block folds behind a row with its own chevron and a one-line summary, inside the Sweep card.
  */
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, MessageBar, MessageBarActions, MessageBarBody, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
+import { ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
 import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost } from './host';
@@ -125,7 +125,7 @@ function PrRun({ run, host, busy, done, failure, onRetry, onBranch, className = 
 
 /**
  * What the label sync did, under the pull request link: each failed label with its reason, or why it did not run.
- * @req FR:reactor/board-page/settings.health.install.labels
+ * @req FR:reactor/board-page/settings.commands.repos.install.labels
  */
 function LabelsNote({ labels }: { labels: CatalystPr['labels'] }) {
   if (!labels) return null;
@@ -173,14 +173,71 @@ export const plainRepos = (cat: CatalystView | null, repos: string[]): string[] 
   return [...new Set(repos)].filter((r) => plain.has(r.toLowerCase())).sort((a, b) => a.localeCompare(b));
 };
 
-/** The count line of the Non-Catalyst repos fold. */
-export const commandsSummary = (cat: CatalystView | null, count: number): string => (!cat ? S.sHealthReading : count === 0 ? S.sCommandsNoRepos : count === 1 ? S.sCommandsOneRepo : t('sCommandsRepos', { count }));
+/** The count line of the Other repos fold: the repos, and how many have no Autopilot label. @req FR:reactor/board-page/settings.commands.repos */
+export const commandsSummary = (cat: CatalystView | null, count: number, noAp = 0): string => (!cat ? S.sHealthReading
+  : [count === 0 ? S.sCommandsNoRepos : count === 1 ? S.sCommandsOneRepo : t('sCommandsRepos', { count }), noAp === 1 ? S.sHealthNoAutopilotOne : noAp > 1 ? t('sHealthNoAutopilot', { n: noAp }) : ''].filter(Boolean).join(' · '));
+
+/** The inputs of an install. */
+type InstallInput = { platform: string[]; labels: boolean; pm: Pm };
 
 /**
- * The Non-Catalyst repos block: a Sweep, Review, and Update field for each repo in a collection that does not use Catalyst. An empty field runs the built-in guidance.
- * The suggestions come from every agent platform found, under a header for each source, and each repo says which local clone its own commands come from.
- * Install and Autopilot live in the Catalyst repo health block, so this block holds the commands only.
+ * The head of one other repo: its name, `No Autopilot` when it has no Autopilot label, and a `⋯` menu with Install Catalyst… and Enable Autopilot….
+ * Install asks first, then shows its progress and the pull request under the head.
+ * @req FR:reactor/board-page/settings.commands.repos.menu
+ * @req FR:reactor/board-page/settings.commands.repos.install
+ * @req FR:reactor/board-page/settings.commands.repos.install.labels
+ * @req FR:reactor/board-page/settings.menus
+ * @req FR:reactor/app/host.install.can
+ */
+function OtherRepoHead({ host, repo, can, ap }: { host: QueueHost; repo: string; /** Whether an install can run here, and why not. */ can: { ok: boolean; reason?: string }; ap?: AutopilotHandle }) {
+  const [run, setRun] = useState<Run>();
+  const [asking, setAsking] = useState(false);
+  // The inputs of the last install, so a leftover-branch choice runs with the same ones.
+  const last = useRef<InstallInput>({ platform: ['claude'], labels: true, pm: 'npm' });
+  const install = async (i: InstallInput, branch?: BranchMode) => {
+    if (!host.installCatalyst) return;
+    setAsking(false);
+    last.current = i;
+    setRun({ state: 'busy' });
+    try { setRun({ state: 'done', pr: await host.installCatalyst({ repo, platform: i.platform, setup: 'auto', labels: i.labels, pm: i.pm, ...(branch ? { branch } : {}) }) }); }
+    catch (e) { setRun(failed(e)); }
+  };
+  const settled = run?.state === 'done' || run?.state === 'open';
+  const noAp = !!ap?.off(repo);
+  const canInstall = !!host.installCatalyst && !settled;
+  const canAp = noAp && !!ap?.can;
+  return (
+    <>
+      <div className="rx-cmdhead">
+        <div className="rx-cmdname" title={repo}>{repo}</div>
+        {noAp && <span className="rx-m rx-noap" title={S.sEnableAutopilotTip}>{S.sOtherNoAutopilot}</span>}
+        {(canInstall || canAp) && (
+          <Menu>
+            <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: repo })} /></MenuTrigger>
+            <MenuPopover>
+              <MenuList>
+                {canInstall && <MenuItem icon={<ArrowDownload16Regular />} disabled={!can.ok || run?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(true)}>{S.sInstallItem}</MenuItem>}
+                {canAp && <MenuItem icon={<Bot16Regular />} disabled={ap!.busy(repo)} title={S.sEnableAutopilotTip} onClick={() => ap!.ask(repo)}>{S.sHealthAutopilotGo}</MenuItem>}
+              </MenuList>
+            </MenuPopover>
+          </Menu>
+        )}
+      </div>
+      {host.installCatalyst && !can.ok && !settled && <p className="rx-m rx-inst rx-vbehind" role="status">{t('sInstallOff', { reason: can.reason ?? '' })}</p>}
+      {asking && <InstallDialog host={host} repo={repo} onGo={(platform, labels, pm) => void install({ platform, labels, pm })} onCancel={() => setAsking(false)} />}
+      <PrRun run={run} host={host} className="rx-inst" busy={t('sInstalling', { repo })} done={t('sInstalled', { repo })} failure={(reason) => t('sInstallFailed', { repo, reason })}
+        onRetry={() => setAsking(true)} onBranch={(mode) => void install(last.current, mode)}>
+        {run?.state === 'done' && <LabelsNote labels={run.pr.labels} />}
+      </PrRun>
+    </>
+  );
+}
+
+/**
+ * The Other repos block: for each repo in a collection that does not use Catalyst, a head with its `⋯` menu (Install Catalyst… and Enable Autopilot…), then a Sweep, Review, and Update field.
+ * An empty field runs the built-in guidance. The suggestions come from every agent platform found, under a header for each source, and each repo says which local clone its own commands come from.
  * @req FR:reactor/board-page/settings.commands.repos
+ * @req FR:reactor/board-page/settings.commands.repos.menu
  * @req FR:reactor/board-page/settings.commands.fallback
  * @req FR:reactor/board-page/settings.commands.hint
  * @req FR:reactor/board-page/settings.commands.none
@@ -190,8 +247,11 @@ export const commandsSummary = (cat: CatalystView | null, count: number): string
  * @req FR:reactor/board-page/settings.commands.suggest.clone
  * @req FR:reactor/board-page/settings.nest
  */
-export function CommandsBlock({ host, values, save, cat, loading, repos, file = '' }: { host: QueueHost; values: Values; save: Save; cat: CatalystView | null; loading: boolean; /** The repos that the policy names in a collection and that show on the board. */ repos: string[]; /** The config file, for the fix when no clone is found. */ file?: string }) {
+export function CommandsBlock({ host, values, save, cat, loading, repos, file = '', ap }: { host: QueueHost; values: Values; save: Save; cat: CatalystView | null; loading: boolean; /** The repos that the policy names in a collection and that show on the board. */ repos: string[]; /** The config file, for the fix when no clone is found. */ file?: string; /** Autopilot per repo. */ ap?: AutopilotHandle }) {
   const saved = parseRepoCommands(values[REPO_COMMANDS_KEY]);
+  // Install needs Git, Node.js, and the GitHub CLI; the item is off with the reason when one is missing. @req FR:reactor/app/host.install.can
+  const [can, setCan] = useState<{ ok: boolean; reason?: string }>({ ok: true });
+  useEffect(() => { let live = true; if (host.installCatalyst) host.canInstallCatalyst?.().then((c) => { if (live) setCan(c); }).catch(() => undefined); return () => { live = false; }; }, [host]);
   const [found, setFound] = useState<CommandsView | null>(null);
   const others = plainRepos(cat, repos);
   const key = others.join(',');
@@ -217,7 +277,7 @@ export function CommandsBlock({ host, values, save, cat, loading, repos, file = 
         const groups = groupCommands(found?.commands ?? [], mine?.commands, cannot);
         return (
           <div className="rx-cmdrepo" key={repo} role="group" aria-label={repo}>
-            <div className="rx-cmdhead"><div className="rx-cmdname" title={repo}>{repo}</div></div>
+            <OtherRepoHead host={host} repo={repo} can={can} ap={ap} />
             {mine && (mine.path
               ? <p className="rx-m rx-inst" data-testid="commands-clone">{t('sCmdClone', { path: mine.path })}</p>
               : <p className="rx-vbehind rx-inst" data-testid="commands-clone">{mine.clone ? t('sCmdNoClone', { repo, path: mine.clone }) : t('sCmdNoCloneSet', { repo, file: file || '~/.xe/config/reactor.json' })}</p>)}
@@ -248,7 +308,7 @@ function useFirstFocus() {
 
 /**
  * The package manager pick of an install or an upgrade: npm until the host answers, then the one it found, with where it came from.
- * @req FR:reactor/board-page/settings.health.install.pm
+ * @req FR:reactor/board-page/settings.commands.repos.install.pm
  */
 function PmField({ host, repo, pm, onPm }: { host?: QueueHost; repo: string; pm: Pm; onPm: (pm: Pm) => void }) {
   const [from, setFrom] = useState<PmView['from'] | null>(null);
@@ -275,9 +335,9 @@ function PmField({ host, repo, pm, onPm }: { host?: QueueHost; repo: string; pm:
 
 /**
  * The confirm dialog of an install: what Reactor does, the platforms `catalyst init` sets up (Claude Code by default), the package manager, and whether to apply the recommended labels (on by default). Nothing runs until the owner confirms.
- * @req FR:reactor/board-page/settings.health.install
- * @req FR:reactor/board-page/settings.health.install.labels
- * @req FR:reactor/board-page/settings.health.install.pm
+ * @req FR:reactor/board-page/settings.commands.repos.install
+ * @req FR:reactor/board-page/settings.commands.repos.install.labels
+ * @req FR:reactor/board-page/settings.commands.repos.install.pm
  * @req FR:reactor/app/host.install.inputs
  */
 function InstallDialog({ host, repo, onGo, onCancel }: { host?: QueueHost; repo: string; onGo: (platform: string[], labels: boolean, pm: Pm) => void; onCancel: () => void }) {
@@ -411,15 +471,14 @@ function HealthSkeleton() {
 }
 
 /**
- * The Catalyst repo health block of the Sweep card, folded by default behind a summary of what needs the owner.
- * Inside: the Catalyst versions in two groups (Needs upgrade, open; Up to date, folded), the repos not using Catalyst with Install…, and the repos without the Autopilot label with Enable Autopilot….
+ * The Catalyst repos block of the Sweep card, folded by default behind a summary of what needs the owner.
+ * Inside: the Catalyst versions in two groups (Needs upgrade, open; Up to date, folded), and the Catalyst repos without the Autopilot label with Upgrade via PR, which runs `catalyst init` again.
+ * A repo that does not use Catalyst is in Other repos, not here.
  * Rows sort by collection, in the order of the Collections list, then by friendly name, under a header for each collection; a repo row starts at the left edge of the collection name.
  * The block keeps its size while it reads.
  * @req FR:reactor/board-page/settings.health
  * @req FR:reactor/board-page/settings.health.size
  * @req FR:reactor/board-page/settings.health.autopilot
- * @req FR:reactor/board-page/settings.health.install
- * @req FR:reactor/board-page/settings.health.install.labels
  * @req FR:reactor/board-page/settings.catalyst
  * @req FR:reactor/board-page/settings.catalyst.dev
  * @req FR:reactor/board-page/settings.catalyst.align
@@ -432,18 +491,15 @@ function HealthSkeleton() {
  * @req FR:reactor/board-page/settings.nest.group
  * @req FR:reactor/app/host.catalyst.latest
  */
-export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, groups = [], plain = [], ap, apRepos = [] }: { host?: QueueHost; cat: CatalystView | null; loading: boolean; /** Friendly repo names by lower-case `owner/repo`. */ names?: Record<string, string>; /** The icon the owner chose for each repo, by lower-case `owner/repo`. */ icons?: Record<string, string>; /** The collections in the order of the Settings list. */ groups?: CatalystGroup[]; /** The repos of the collections that do not use Catalyst. */ plain?: string[]; /** Autopilot per repo. */ ap?: AutopilotHandle; /** The repos whose Autopilot label is checked. */ apRepos?: string[] }) {
-  const [open, setOpen] = useState({ needs: true, ok: false, install: true, ap: true });
+export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, groups = [], ap }: { host?: QueueHost; cat: CatalystView | null; loading: boolean; /** Friendly repo names by lower-case `owner/repo`. */ names?: Record<string, string>; /** The icon the owner chose for each repo, by lower-case `owner/repo`. */ icons?: Record<string, string>; /** The collections in the order of the Settings list. */ groups?: CatalystGroup[]; /** Autopilot per repo. */ ap?: AutopilotHandle }) {
+  const [open, setOpen] = useState({ needs: true, ok: false, ap: true });
   const [runs, setRuns] = useState<Record<string, Run>>({});
   const [asking, setAsking] = useState<string | null>(null);
-  const [installing, setInstalling] = useState<string | null>(null);
   const [all, setAll] = useState<'ask' | 'busy' | { ok: number; n: number; failed: string[] } | null>(null);
-  // The inputs of the last install of each repo, so a leftover-branch choice runs with the same ones.
-  const last = useRef<Record<string, { platform: string[]; labels: boolean; pm: Pm }>>({});
   const body = useRef<HTMLDivElement>(null);
-  // Upgrade and Install need the same tools. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can
+  // Upgrade needs Git, Node.js, and the GitHub CLI. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can
   const [can, setCan] = useState<{ ok: boolean; reason?: string }>({ ok: true });
-  useEffect(() => { let live = true; if (host?.upgradeCatalyst || host?.installCatalyst) host.canInstallCatalyst?.().then((c) => { if (live) setCan(c); }).catch(() => undefined); return () => { live = false; }; }, [host]);
+  useEffect(() => { let live = true; if (host?.upgradeCatalyst) host.canInstallCatalyst?.().then((c) => { if (live) setCan(c); }).catch(() => undefined); return () => { live = false; }; }, [host]);
   const reading = loading || !cat || (ap ? !ap.ready : false);
   // The block keeps the height it had with its rows, so the next read reserves it. @req FR:reactor/board-page/settings.health.size
   useLayoutEffect(() => { if (!reading && body.current) { try { localStorage.setItem(HEALTH_H, String(Math.round(body.current.getBoundingClientRect().height))); } catch { /* no storage */ } } });
@@ -455,8 +511,8 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
   const all_: CatRow[] = cat ? Object.entries(cat.repos).filter(([, v]) => v.catalyst).map(([repo, v]) => ({ repo, ...(v.version ? { version: v.version } : {}), behind: isBehind(v.version, cat.current), name: nameOf(repo), group: groupOf(repo) })).sort(byGroup) : [];
   const behind = all_.filter((r) => r.behind);
   const current = all_.filter((r) => !r.behind);
-  const bare = plain.map((repo) => ({ repo, name: nameOf(repo), group: groupOf(repo) })).sort(byGroup);
-  const noAp = ap?.can ? [...new Set(apRepos)].filter((r) => ap.off(r)).map((repo) => ({ repo, name: nameOf(repo), group: groupOf(repo) })).sort(byGroup) : [];
+  // The Catalyst repos that the host says have no Autopilot label. @req FR:reactor/board-page/settings.health.autopilot
+  const noAp = ap ? all_.filter((r) => ap.off(r.repo)) : [];
 
   /** One upgrade; true when it opened a PR or found one open. */
   const upgrade = async (repo: string, o: { branch?: BranchMode } = {}): Promise<boolean> => {
@@ -476,15 +532,6 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
     const bad: string[] = [];
     for (const repo of repos) if (!(await upgrade(repo))) bad.push(repo);
     setAll({ ok: repos.length - bad.length, n: repos.length, failed: bad });
-  };
-  /** One install, with the inputs of the confirm dialog. @req FR:reactor/board-page/settings.health.install */
-  const install = async (repo: string, i: { platform: string[]; labels: boolean; pm: Pm }, branch?: BranchMode) => {
-    if (!host?.installCatalyst) return;
-    setInstalling(null);
-    last.current[repo] = i;
-    setRuns((m) => ({ ...m, [repo]: { state: 'busy' } }));
-    try { const pr = await host.installCatalyst({ repo, platform: i.platform, setup: 'auto', labels: i.labels, pm: i.pm, ...(branch ? { branch } : {}) }); setRuns((m) => ({ ...m, [repo]: { state: 'done', pr } })); }
-    catch (e) { setRuns((m) => ({ ...m, [repo]: failed(e) })); }
   };
   const canUpgrade = !!host?.upgradeCatalyst && /^\d+\.\d+\.\d+$/.test(base);
   const settled = (repo: string) => { const st = runs[repo]; return st?.state === 'done' || st?.state === 'open'; };
@@ -506,39 +553,26 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
           </span>
           {r.behind && canUpgrade && !settled(r.repo) && <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>}
         </div>
-        {asking === r.repo && <UpgradeDialog host={host} repo={r.repo} name={spaced(r.repo)} version={base} onGo={() => void upgrade(r.repo)} onCancel={() => setAsking(null)} />}
         {host && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
       </Fragment>
     );
   });
-  const installs = bare.map((r, i) => {
+  /** The Catalyst repos without Autopilot: Upgrade via PR runs `catalyst init` again, which adds the label. @req FR:reactor/board-page/settings.health.autopilot */
+  const autopilots = noAp.map((r, i) => {
     const st = runs[r.repo];
     return (
       <Fragment key={r.repo}>
-        {head(r.group, i, bare)}
+        {head(r.group, i, noAp)}
         <div className="rx-srow rx-catr" role="group" aria-label={r.repo}>
           <span className="rx-cati" aria-hidden><RepoIcon value={icons[r.repo.toLowerCase()] ?? repoIcon(r.repo)} /></span>
           <span className="rx-grow" title={r.repo}>{r.name}</span>
-          {host?.installCatalyst && !settled(r.repo) && <Button size="small" appearance="outline" icon={<ArrowDownload16Regular />} disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setInstalling(r.repo)}>{S.sHealthInstallGo}</Button>}
+          {r.version && <span className="rx-m rx-mono">{r.version}</span>}
+          {canUpgrade && !settled(r.repo) && <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? S.sHealthAutopilotTip : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>}
         </div>
-        {installing === r.repo && <InstallDialog host={host} repo={r.repo} onGo={(platform, labels, pm) => void install(r.repo, { platform, labels, pm })} onCancel={() => setInstalling(null)} />}
-        {host && <PrRun run={st} host={host} className="rx-catn" busy={t('sInstalling', { repo: r.repo })} done={t('sInstalled', { repo: r.repo })} failure={(reason) => t('sInstallFailed', { repo: r.repo, reason })}
-          onRetry={() => setInstalling(r.repo)} onBranch={(mode) => void install(r.repo, last.current[r.repo] ?? { platform: ['claude'], labels: true, pm: 'npm' }, mode)}>
-          {st?.state === 'done' && <LabelsNote labels={st.pr.labels} />}
-        </PrRun>}
+        {host && !r.behind && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
       </Fragment>
     );
   });
-  const autopilots = noAp.map((r, i) => (
-    <Fragment key={r.repo}>
-      {head(r.group, i, noAp)}
-      <div className="rx-srow rx-catr">
-        <span className="rx-cati" aria-hidden><RepoIcon value={icons[r.repo.toLowerCase()] ?? repoIcon(r.repo)} /></span>
-        <span className="rx-grow" title={r.repo}>{r.name}</span>
-        <Button size="small" appearance="outline" icon={<Bot16Regular />} disabled={ap!.busy(r.repo)} onClick={() => ap!.ask(r.repo)}>{S.sHealthAutopilotGo}</Button>
-      </div>
-    </Fragment>
-  ));
   const section = (key: keyof typeof open, label: string, n: number, rows: ReactNode, extra?: ReactNode, title?: ReactNode) => n > 0 && (
     <section className="rx-catset" aria-label={label}>
       <div className="rx-srow rx-fold rx-catf" onClick={(e) => { if (!(e.target as HTMLElement).closest('button:not(.rx-chev2), .rx-infol')) setOpen((o) => ({ ...o, [key]: !o[key] })); }}>
@@ -552,20 +586,19 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
       {open[key] && <div className="rx-hsub" role="group" aria-label={label}>{rows}</div>}
     </section>
   );
-  const parts = [behind.length === 1 ? S.sHealthUpgradeOne : behind.length ? t('sHealthUpgrade', { n: behind.length }) : '', bare.length === 1 ? S.sHealthNoCatalystOne : bare.length ? t('sHealthNoCatalyst', { n: bare.length }) : '', noAp.length === 1 ? S.sHealthNoAutopilotOne : noAp.length ? t('sHealthNoAutopilot', { n: noAp.length }) : ''].filter(Boolean);
+  const parts = [behind.length === 1 ? S.sHealthUpgradeOne : behind.length ? t('sHealthUpgrade', { n: behind.length }) : '', noAp.length === 1 ? S.sHealthNoAutopilotOne : noAp.length ? t('sHealthNoAutopilot', { n: noAp.length }) : ''].filter(Boolean);
   const summary = reading ? S.sHealthReading : parts.length ? <span className="rx-vbehind">{parts.join(' · ')}</span> : S.sHealthOk;
   return (
     <Fold id="health" label={S.sHealth} show={S.sHealthShow} hide={S.sHealthHide} summary={summary} testid="health-summary">
       {reading ? (cat || loading ? <HealthSkeleton /> : <p className="rx-note rx-srow" role="status">{S.sCatalystNone}</p>) : (
         <div ref={body} className="rx-health rx-cat">
-          {/* One line for the tools both Upgrade and Install need, named for the action the block offers. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can */}
-          {!can.ok && (canUpgrade && behind.length > 0 ? <p className="rx-m rx-srow rx-vbehind" role="status" data-testid="upgrade-off">{t('sUpgradeOff', { reason: can.reason ?? '' })}</p>
-            : host?.installCatalyst && bare.length > 0 ? <p className="rx-m rx-srow rx-vbehind" role="status" data-testid="upgrade-off">{t('sInstallOff', { reason: can.reason ?? '' })}</p> : null)}
-          {all_.length === 0 && bare.length === 0 && noAp.length === 0 && <p className="rx-note rx-srow" role="status">{S.sCatalystNone}</p>}
+          {/* One line for the tools Upgrade needs. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can */}
+          {!can.ok && canUpgrade && (behind.length > 0 || noAp.length > 0) && <p className="rx-m rx-srow rx-vbehind" role="status" data-testid="upgrade-off">{t('sUpgradeOff', { reason: can.reason ?? '' })}</p>}
+          {all_.length === 0 && <p className="rx-note rx-srow" role="status">{S.sCatalystNone}</p>}
           {section('needs', S.sCatalystNeeds, behind.length, versions(behind), canUpgrade && can.ok && behind.length > 1 && <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button>)}
           {section('ok', S.sCatalystUpToDate, current.length, versions(current))}
-          {section('install', S.sHealthInstall, bare.length, installs)}
-          {section('ap', S.sHealthAutopilot, noAp.length, autopilots, undefined, <InfoLabel info={S.sEnableAutopilotTip}>{S.sHealthAutopilot}</InfoLabel>)}
+          {section('ap', S.sHealthAutopilot, noAp.length, autopilots, undefined, <InfoLabel info={S.sHealthAutopilotTip}>{S.sHealthAutopilot}</InfoLabel>)}
+          {asking && <UpgradeDialog host={host} repo={asking} name={spaced(asking)} version={base} onGo={() => void upgrade(asking)} onCancel={() => setAsking(null)} />}
           {cat?.reactor && <p className="rx-srow rx-vbehind" role="status">{t('sCatalystReactor', { version: cat.reactor.latest })}</p>}
         </div>
       )}

@@ -160,12 +160,12 @@ describe('the folds of the Sweep card', () => {
    * @req FR:reactor/sweep-driver/settings.card.fold
    * @req FR:reactor/sweep-driver/settings.card.details
    */
-  it('folds Details, Limits, Catalyst repo health, and Non-Catalyst repos by default, each with a one-line summary, and keeps an open fold open', async () => {
+  it('folds Details, Limits, Catalyst repos, and Other repos by default, each with a one-line summary, and keeps an open fold open', async () => {
     const user = userEvent.setup();
     const r = rig({ catalyst: async () => cat() });
     const card = await show(r.h, driver(r.h as never, { ...VIEW, workspace: { root: '/data/m', worktrees: 0, branches: 0, diskMB: 0 } }));
-    await waitFor(() => expect(screen.getByTestId('health-summary')).toHaveTextContent('1 to upgrade · 1 without Catalyst'));
-    expect([...card.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(['Details', 'Limits', 'Catalyst repo health', 'Non-Catalyst repos']);
+    await waitFor(() => expect(screen.getByTestId('health-summary')).toHaveTextContent('1 to upgrade'));
+    expect([...card.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(['Details', 'Limits', 'Catalyst repos', 'Other repos']);
     expect([...card.querySelectorAll('.rx-chev2')].every((c) => c.getAttribute('aria-expanded') === 'false')).toBe(true);
     expect(screen.getByTestId('details-summary')).toHaveTextContent('/data/m');
     expect(screen.queryByText('/data/m', { selector: '.rx-kids *' })).toBeNull();
@@ -186,7 +186,7 @@ describe('the folds of the Sweep card', () => {
     const r = rig({ catalyst: () => new Promise(() => undefined) });
     await show(r.h);
     expect(screen.getByTestId('health-summary')).toHaveTextContent('Reading repos…');
-    await user.click(screen.getByRole('button', { name: 'Show Catalyst repo health' }));
+    await user.click(screen.getByRole('button', { name: 'Show Catalyst repos' }));
     const sk = document.querySelector('.rx-hskel') as HTMLElement;
     expect(sk).toHaveStyle({ minHeight: '220px' });
     expect(sk.querySelectorAll('.rx-hsk').length).toBeGreaterThanOrEqual(5);
@@ -195,7 +195,7 @@ describe('the folds of the Sweep card', () => {
   it('puts each repo row under its collection header, one step in, in the health block', async () => {
     const user = userEvent.setup();
     await show(rig({ catalyst: async () => cat(), upgradeCatalyst: vi.fn() }).h);
-    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repo health' }));
+    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repos' }));
     const block = await screen.findByRole('group', { name: 'Needs upgrade' });
     expect([...block.children].map((c) => c.className.match(/rx-cat[gr]/)?.[0])).toEqual(['rx-catg', 'rx-catr']);
     // The header and the row each hold a 24px icon slot, so the row's icon starts where the header's name does.
@@ -204,14 +204,15 @@ describe('the folds of the Sweep card', () => {
 });
 
 describe('the package manager of an install or an upgrade', () => {
-  /** @req FR:reactor/board-page/settings.health.install.pm */
+  /** @req FR:reactor/board-page/settings.commands.repos.install.pm */
   it('picks the one the host finds, says where it came from, and passes the pick', async () => {
     const user = userEvent.setup();
     const installCatalyst = vi.fn(async () => ({ number: 1, url: 'u' }));
     const catalystPm = vi.fn(async () => ({ pm: 'pnpm', from: 'owner' }));
     await show(rig({ catalyst: async () => cat(), installCatalyst, catalystPm }).h);
-    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repo health' }));
-    await user.click(await within(await screen.findByRole('group', { name: 'acme/web' })).findByRole('button', { name: 'Install…' }));
+    await user.click(await screen.findByRole('button', { name: 'Show other repos' }));
+    await user.click(within(await screen.findByRole('group', { name: 'acme/web' })).getByRole('button', { name: 'More for acme/web' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
     const dlg = await screen.findByRole('alertdialog', { name: 'Install Catalyst in acme/web?' });
     const pm = within(dlg).getByRole('group', { name: 'Package manager' });
     expect(within(pm).getAllByRole('radio').map((x) => x.closest('label')!.textContent!.trim())).toEqual(['npm', 'pnpm', 'Yarn', 'Bun']);
@@ -228,7 +229,7 @@ describe('the package manager of an install or an upgrade', () => {
     const upgradeCatalyst = vi.fn(async () => ({ number: 1, url: 'u' }));
     const catalystPm = vi.fn(async () => ({ pm: 'pnpm', from: 'repo' }));
     await show(rig({ catalyst: async () => cat(), upgradeCatalyst, catalystPm }).h);
-    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repo health' }));
+    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repos' }));
     await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
     const dlg = await screen.findByRole('alertdialog');
     expect(within(dlg).queryAllByRole('radio')).toHaveLength(0);
@@ -244,7 +245,7 @@ describe('the package manager of an install or an upgrade', () => {
     const user = userEvent.setup();
     const catalystPm = vi.fn(async () => ({ pm: 'yarn', from: 'owner' }));
     await show(rig({ catalyst: async () => cat(), upgradeCatalyst: vi.fn(async () => ({ number: 1, url: 'u' })), catalystPm }).h);
-    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repo health' }));
+    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repos' }));
     await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
     const dlg = await screen.findByRole('alertdialog');
     await waitFor(() => expect(catalystPm).toHaveBeenCalled());

@@ -61,12 +61,12 @@ describe('the page', () => {
     expect(document.querySelector('header, nav')).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.order */
-  it('orders the sections Account, Appearance, Collections, Sweep, and Logs, with Catalyst repo health and Non-Catalyst repos as folds of Sweep', async () => {
+  it('orders the sections Account, Appearance, Collections, Sweep, and Logs, with Catalyst repos and Other repos as folds of Sweep', async () => {
     await show(rig(START, { catalyst: async () => ({ current: '1.0.0', repos: {} }), openLog: async () => undefined }));
     await screen.findByRole('heading', { level: 3, name: 'Logs' });
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep', 'Logs']);
     const sweep = screen.getByRole('region', { name: 'Sweep' });
-    expect([...sweep.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(['Limits', 'Catalyst repo health', 'Non-Catalyst repos']);
+    expect([...sweep.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(['Limits', 'Catalyst repos', 'Other repos']);
   });
   /**
    * @req FR:reactor/board-page/settings.structure.collapse

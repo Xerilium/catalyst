@@ -122,7 +122,7 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
       say({ text, undo: () => { host.policy!(restore(before)).then((v) => { setView(v); say({ text: S.sToastUndone }); }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); } });
     } catch (e) { setError(t('sSaveFailed', { message: e instanceof Error ? e.message : String(e) })); }
   };
-  // Autopilot per repo, for the Catalyst repo health block. @req FR:reactor/board-page/settings.health.autopilot
+  // Autopilot per repo, for the Catalyst repos and the Other repos blocks. @req FR:reactor/board-page/settings.health.autopilot @req FR:reactor/board-page/settings.commands.repos.menu
   const cmdRepos = view ? commandRepos(view.values, known) : [];
   const { handle: ap, dialog: apDialog } = useAutopilot(host, [...read.map((r) => r.repo), ...cmdRepos], { done: (text) => say({ text }), fail: (text) => { setError(text); } });
   /** @req FR:reactor/board-page/settings.appearance */
@@ -130,6 +130,7 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
 
   if (!host.policy) return <main className="rx-set" aria-label={S.settingsTitle}><p className="rx-note">{S.sUnavailable}</p></main>;
   const blocks = view ? buildCollections(view, read, open) : [];
+  const plain = plainRepos(cat, cmdRepos);
   const none = !!view && !(view.values['queue.owners'] ?? '').trim();
   const word = search.trim().toLowerCase();
   const filtering = word !== '' || show !== 'all';
@@ -182,15 +183,15 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
                 </div>
               </>
             )}
-            {/* Catalyst repo health and Non-Catalyst repos are folds of the Sweep card, not sections. @req FR:reactor/board-page/settings.order */}
+            {/* Catalyst repos and Other repos are folds of the Sweep card, not sections. @req FR:reactor/board-page/settings.order */}
             <Label>{S.sSweep}</Label>
             {/* Where runs go, when the host runs them. @req FR:reactor/sweep-driver/cloud.settings @req FR:reactor/sweep-driver/cloud.setup */}
             {host.setupCloud && <CloudSetupDialog host={host} onDone={reloadCloud} />}
             <SweepCard host={host} driver={driver} values={view.values} save={save} runIn={host.preflight ? <RunInRow host={host} values={view.values} save={save} onChange={() => driver?.refresh()} /> : undefined}>
-              {host.catalyst && <CatalystHealth host={host} cat={cat} loading={!catDone} names={names} icons={icons} plain={plainRepos(cat, cmdRepos)} ap={ap} apRepos={[...read.map((r) => r.repo), ...cmdRepos]}
+              {host.catalyst && <CatalystHealth host={host} cat={cat} loading={!catDone} names={names} icons={icons} ap={ap}
                 groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} />}
-              {/* After the health block, so "non-Catalyst" reads in context; it needs the Catalyst answer to know which repos it lists. */}
-              {host.catalyst && <Fold id="commands" label={S.sNonCatalyst} show={S.sCommandsShow} hide={S.sCommandsHide} summary={commandsSummary(cat, plainRepos(cat, cmdRepos).length)} testid="commands-summary"><CommandsBlock host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={cmdRepos} file={view.file} /></Fold>}
+              {/* After Catalyst repos, so "Other" reads in context; it needs the Catalyst answer to know which repos it lists. */}
+              {host.catalyst && <Fold id="commands" label={S.sNonCatalyst} show={S.sCommandsShow} hide={S.sCommandsHide} summary={commandsSummary(cat, plain.length, plain.filter((r) => ap.off(r)).length)} testid="commands-summary"><CommandsBlock host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={cmdRepos} file={view.file} ap={ap} /></Fold>}
             </SweepCard>
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
