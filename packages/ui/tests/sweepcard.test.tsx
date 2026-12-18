@@ -109,7 +109,7 @@ describe('the basic block of the Sweep card', () => {
     const body = within(card).getByRole('group', { name: 'Details' });
     expect(within(body).getByText('~/.xe/reactor/worktrees')).toBeInTheDocument();
     expect(within(body).queryByRole('textbox')).toBeNull();
-    expect(within(body).getAllByRole('button').map((b) => b.textContent).filter(Boolean)).toEqual(['10 min', 'Run a test']);
+    expect(within(body).getAllByRole('button').map((b) => b.textContent).filter(Boolean)).toEqual(['20 min', 'Run a test']);
     await user.click(within(body).getByRole('button', { name: 'Run a test' }));
     expect(verify).toHaveBeenCalledOnce();
     expect(line(card)).toHaveTextContent('AI connection: Testing…');
@@ -136,7 +136,7 @@ describe('the basic block of the Sweep card', () => {
     await show(r.h, driver(r.h as never, VIEW));
     await details(user);
     const body = screen.getByRole('group', { name: 'Details' });
-    expect(within(body).getByTestId('auto-min')).toHaveTextContent('Looks every 10 min');
+    expect(within(body).getByTestId('auto-min')).toHaveTextContent('Looks every 20 min');
     await user.click(within(body).getByRole('button', { name: 'Edit Minutes between looks' }));
     const f = within(body).getByRole('spinbutton', { name: 'Minutes between looks' });
     await user.clear(f); await user.type(f, '0{Enter}');

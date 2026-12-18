@@ -1,11 +1,12 @@
 /**
  * The repo rules of the Settings window: each edit returns the `queue.*` keys to save. Pure.
  */
+import { RULE_KEYS } from '@xerilium/catalyst-queue/settings';
 import type { PolicyView } from './host';
 
 export type Values = Record<string, string>;
-/** The keys the policy route accepts. @req FR:reactor/queue-feed/edit.keys */
-export const KEYS = ['queue.owners', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.repo-commands', 'queue.agent.manager.repo', 'queue.agent.manager.session', 'queue.agent.maxWorkers'] as const;
+/** The keys a repo-rules undo saves back, from the one settings list. @req FR:reactor/queue-feed/edit.keys.one */
+export const KEYS = [...RULE_KEYS, 'queue.agent.maxWorkers'] as const;
 
 const csv = (s = ''): string[] => s.split(',').map((x) => x.trim()).filter(Boolean);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();

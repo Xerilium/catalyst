@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { isSettingKey, SETTING_KEYS } from '@xerilium/catalyst-queue/settings';
 import { createPolicy } from '../src/host/policy';
 import { startHost, type RunningHost } from '../src/host/serve';
 import { createStore } from '../src/host/store';
@@ -70,10 +71,25 @@ describe('PUT /api/policy', () => {
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ 'queue.user': 'jo' });
   });
   // @req FR:reactor/queue-feed/edit.keys
-  it('accepts each whitelisted key', async () => {
+  it('accepts and answers each key of the settings list', async () => {
     const { base } = await boot({});
-    const keys = ['queue.owners', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos'];
-    expect((await put(base, Object.fromEntries(keys.map((k) => [k, 'v'])))).status).toBe(200);
+    const res = await put(base, Object.fromEntries(SETTING_KEYS.map((k) => [k, 'v'])));
+    expect(res.status).toBe(200);
+    expect(Object.keys((await res.json()).values).sort()).toEqual([...SETTING_KEYS].sort());
+  });
+  // @req FR:reactor/queue-feed/edit.keys.one
+  it('accepts every key that the Settings window or Host names, except the keys only the file sets', async () => {
+    // Keys that Host reads from the file but that no window saves: labels, file names, and old keys.
+    const fileOnly = ['queue.ignore', 'queue.label.autopilot', 'queue.projects', 'queue.project-icons', 'queue.agent.stopAfter', 'queue.agent.manager.repo', 'queue.json'];
+    const root = join(__dirname, '..', '..', '..');
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : /\.tsx?$/.test(e.name) && !/\.test\./.test(e.name) ? [join(d, e.name)] : []));
+    const named = (d: string) => new Set(walk(join(root, d)).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/['"`](queue\.[a-zA-Z][\w.-]*)['"`]/g)].map((m) => m[1]!)));
+    const ui = named('packages/ui/src');
+    const host = named('apps/reactor/src');
+    expect(ui.size).toBeGreaterThan(10);
+    expect([...ui, ...host].filter((k) => !isSettingKey(k) && !fileOnly.includes(k))).toEqual([]);
+    // The Settings window saves its keys through the list, so the list holds each one it names.
+    expect([...ui].filter((k) => !isSettingKey(k) && k !== 'queue.ignore')).toEqual([]);
   });
   // @req FR:reactor/queue-feed/edit.store.new
   // @req FR:reactor/queue-feed/edit.store.path

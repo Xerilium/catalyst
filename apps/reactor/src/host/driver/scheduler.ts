@@ -2,6 +2,7 @@
  * Auto-sweep: the background actions. On an interval it queues the AI action of each PR that needs one; the driver runs it like any request.
  */
 import type { DispatchRequest, GroupId, QueueList } from '@xerilium/catalyst-queue/schema';
+import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { isOn } from './driver';
 
 /**
@@ -15,11 +16,11 @@ const ON_CHANGE: ReadonlySet<GroupId> = new Set<GroupId>(['autopilot-approved', 
 /** The least time between two actions the scheduler queues for one PR. @req FR:reactor/sweep-driver/auto.cooldown */
 export const COOLDOWN_MS = 60 * 60_000;
 
-/** The interval of the looks: `queue.agent.autoMin`, 1 to 120 minutes, default 10. @req FR:reactor/sweep-driver/auto.tick */
+/** The interval of the looks: `queue.agent.autoMin`, 1 to 120 minutes, default 20. @req FR:reactor/sweep-driver/auto.tick */
 export function autoMs(values: Record<string, string>): number {
   const v = values['queue.agent.autoMin']?.trim();
   const n = Number(v);
-  return (v && Number.isInteger(n) && n >= 1 && n <= 120 ? n : 10) * 60_000;
+  return (v && Number.isInteger(n) && n >= 1 && n <= 120 ? n : AUTO_MIN_DEFAULT) * 60_000;
 }
 
 export interface SchedulerDeps {

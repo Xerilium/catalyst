@@ -43,10 +43,10 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[] } = {}) 
 describe('Auto-sweep', () => {
   // @req FR:reactor/sweep-driver/auto.tick
   it('reads the interval in minutes, 1 to 120, default 10', () => {
-    expect(autoMs({})).toBe(10 * 60_000);
+    expect(autoMs({})).toBe(20 * 60_000);
     expect(autoMs({ 'queue.agent.autoMin': '30' })).toBe(30 * 60_000);
-    expect(autoMs({ 'queue.agent.autoMin': '0' })).toBe(10 * 60_000);
-    expect(autoMs({ 'queue.agent.autoMin': '121' })).toBe(10 * 60_000);
+    expect(autoMs({ 'queue.agent.autoMin': '0' })).toBe(20 * 60_000);
+    expect(autoMs({ 'queue.agent.autoMin': '121' })).toBe(20 * 60_000);
   });
   /**
    * @req FR:reactor/sweep-driver/auto.tick

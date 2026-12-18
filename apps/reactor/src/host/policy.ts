@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { loadPolicy, repoList, searchRepos } from '@xerilium/catalyst-queue/read';
+import { isSettingKey, SETTING_KEYS } from '@xerilium/catalyst-queue/settings';
 import { ActionError, renameRetry } from './actions';
 import { plainError } from './plain';
 import { policyFile } from './queue';
@@ -12,18 +13,13 @@ import { userPolicyFile } from './userdir';
 import type { Store } from './store';
 
 /**
- * The keys a save accepts. A key outside this list, `queue.ignore` included, is rejected, and a file keeps one it already has.
+ * The keys a save accepts: the one list that the Settings window also uses. `queue.ignore` is not in it, and a file keeps one it already has.
  * @req FR:reactor/queue-feed/edit.keys
+ * @req FR:reactor/queue-feed/edit.keys.one
  * @req FR:reactor/queue-feed/edit.keys.ignore
  * @req FR:reactor/sweep-driver/preflight.check.legacy
  */
-export const POLICY_KEYS = ['queue.owners', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.repo-commands', 'queue.agent.maxWorkers',
-  // The sweep driver. @req FR:reactor/sweep-driver/switch.config @req FR:reactor/sweep-driver/governor.config @req FR:reactor/sweep-driver/merge.allow
-  'queue.agent.auto', 'queue.agent.maxSessions', 'queue.agent.maxServers', 'queue.agent.cpu', 'queue.agent.mem', 'queue.agent.timeoutMin', 'queue.agent.maxRetries', 'queue.agent.stopAfter', 'queue.agent.serverPattern', 'queue.agent.allow', 'queue.agent.deny', 'queue.agent.chief',
-  // @req FR:reactor/sweep-driver/cloud.choose @req FR:reactor/sweep-driver/cloud.capacity @req FR:reactor/sweep-driver/cloud.track.timeout
-  'queue.agent.runIn', 'queue.agent.runIn.repos', 'queue.agent.runIn.collections', 'queue.agent.cloudMax', 'queue.agent.cloudTimeoutMin',
-  // @req FR:reactor/sweep-driver/governor.near
-  'queue.driver.nearPercent'] as const;
+export const POLICY_KEYS = SETTING_KEYS;
 
 /** The old key of each renamed key. */
 const LEGACY: Record<string, string> = { 'queue.collections': 'queue.projects', 'queue.collection-icons': 'queue.project-icons' };
@@ -76,8 +72,8 @@ export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetc
     put(body) {
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ActionError(400, 'The policy must be an object.');
       const entries = Object.entries(body as Record<string, unknown>);
-      const bad = entries.find(([k, v]) => !(POLICY_KEYS as readonly string[]).includes(k) || typeof v !== 'string');
-      if (bad) throw new ActionError(400, `Cannot save ${bad[0]}. Keys are ${POLICY_KEYS.join(', ')}, and every value is text.`);
+      const bad = entries.find(([k, v]) => !isSettingKey(k) || typeof v !== 'string');
+      if (bad) throw new ActionError(400, isSettingKey(bad[0]) ? `Cannot save ${bad[0]}. The value must be text.` : `Cannot save ${bad[0]}. Reactor has no setting with this name.`);
       const f = file();
       let json: Record<string, unknown>;
       try { json = readJson(f); } catch (e) { throw plainError(e, f); }

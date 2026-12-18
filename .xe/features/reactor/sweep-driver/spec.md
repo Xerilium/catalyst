@@ -126,7 +126,7 @@ Project Maintainer needs a new comment on a PR to reach the session that works t
 
 Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a schedule so that Autopilot PRs move with no click.
 
-- **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 10, range 1-120) while Auto-sweep is on and not paused, and queue the AI action of each PR that needs one
+- **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 20, range 1-120) while Auto-sweep is on and not paused, and queue the AI action of each PR that needs one
   - ~~**FR:auto.needs**~~: [deprecated: FR:auto.map] A PR needs AI action when the last board read places it in Pending sweep (`FR:reactor/queue/groups.sweep.pending`)
   - **FR:auto.drain** (P1): Host MUST queue no new action while a queued request waits, so the queue drains first, oldest first (`FR:run.order.oldest`)
   - **FR:auto.map** (P1): Host MUST map the group of the last board read to the action, and give no other group an action:
@@ -333,7 +333,7 @@ Project Maintainer needs an Auto-sweep card in Settings so that the limits chang
   - **FR:settings.card.on** (P1): Turning the switch on MUST run the check of `FR:preflight.page` and turn Auto-sweep on only when every required check passes; when one fails, the switch MUST stay off and one line under it MUST say the first failed check and its fix, with no list of steps
   - **FR:settings.card.verify** (P1): The AI connection line MUST say `AI connection: Verified`, `AI connection: Not verified` before any check, or `AI connection: Failing` with the reason, with no button; a pass MUST stay `Verified` until a later failure, with no time limit in its words
   - **FR:settings.card.details** (P2): The `Details` disclosure MUST show the fixed root folder of the worktrees that runs use, read only, and a subtle `Run a test` that runs the host check of the runner, off with the reason when the host cannot test, folded by default
-  - **FR:settings.card.interval** (P2): The `Details` disclosure MUST say how often Auto-sweep looks as one plain line, such as `Looks every 10 min`, with the minutes as a value that edits in place (`FR:settings.card.edit.field`) and saves `queue.agent.autoMin`, a whole number from 1 to 120
+  - **FR:settings.card.interval** (P2): The `Details` disclosure MUST say how often Auto-sweep looks as one plain line, such as `Looks every 20 min`, with the minutes as a value that edits in place (`FR:settings.card.edit.field`) and saves `queue.agent.autoMin`, a whole number from 1 to 120
   - **FR:settings.card.pause** (P2): `Pause` MUST say on hover and on keyboard focus: `Pause stops new sweeps from starting. Running ones finish.`
   - **FR:settings.card.live** (P2): Settings MUST NOT show resource use or the reason of a wait for capacity, because only Monitoring and the popover refresh it live
   - **FR:settings.card.merge** (P1): Page MUST NOT show a sweep manager anywhere in Settings: no status, session ID, working folder control, Start, or Stop, and MUST show no title twice

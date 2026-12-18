@@ -42,6 +42,7 @@
     "./render": "./src/render.ts",
     "./commands": "./src/commands.ts",
     "./versions": "./src/versions.ts",
-    "./policy": "./src/policy.ts"
+    "./policy": "./src/policy.ts",
+    "./settings": "./src/settings.ts"
   }
 }

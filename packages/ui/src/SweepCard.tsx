@@ -7,6 +7,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { ArrowSync16Regular, Beaker16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, PauseCircle16Regular, Play16Regular, Slider, Switch, Tooltip, Warning16Regular } from './genesis';
 import { Fold } from './AgentSettings';
 import type { Driver } from './driver';
+import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { firstFix } from './autoRun';
 import { autoOn, limitsOf, wholeIn, withHigh } from './capacity';
 import type { QueueHost } from './host';
@@ -15,7 +16,7 @@ import { S, t } from './strings';
 
 type Save = (patch: Values, text: string) => Promise<void>;
 /** The minutes between looks when the owner set none: the default of the host. @req FR:reactor/sweep-driver/auto.tick */
-const AUTO_MIN = 10;
+const AUTO_MIN = AUTO_MIN_DEFAULT;
 const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The text of a helper: an info icon with a tooltip, beside the label of a single-line control. */
