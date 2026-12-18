@@ -84,10 +84,15 @@ File properties read from the working tree unless marked base branch.
   - `longLivedBranches` (string[]) — Branches never deleted or retargeted
     - Default: `[]`
   - `reconcile` (@req FR:$config-reconcile)
+  - `sweep` (@req FR:$config-sweep)
   - `merge` (@req FR:$config-merge)
 - **FR:$config-reconcile** (P2): **`ReconcileConfig`** — Settings for pull request reconcile
   - `skipChecks` (string[]) — Check names reconcile ignores
     - Default: `[]`
+- **FR:$config-sweep** (P3): **`SweepConfig`** — Settings for the sweep manager
+  - `maxWorkers` (int) — Most workers the sweep manager runs at once
+    - Default: `3`; a value below 1 is not valid, and the sweep manager uses `3`
+    - Rationale: Each worker costs tokens and a worktree. A cap lets a project trade sweep speed for cost.
 - **FR:$config-merge** (P1): **`MergeConfig`** — Settings for Autopilot merges
   - `excludeRepos` (string[]) — `owner/repo` patterns, `*` wildcards, that Autopilot never merges
     - Default: `[]`
