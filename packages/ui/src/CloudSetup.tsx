@@ -3,7 +3,7 @@
  * Reactor shows the trust question of Claude Code and never answers it.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowSync16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle16Regular, InfoLabel } from './genesis';
+import { ArrowSync16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle16Regular, InfoLabel, useUncontrolledFocus } from './genesis';
 import type { CloudSetupState, QueueHost } from './host';
 import { S, t } from './strings';
 
@@ -27,29 +27,40 @@ type Xterm = { open(el: HTMLElement): void; write(d: string): void; onData(fn: (
 
 /**
  * The terminal panel: xterm.js, fed by the output of the host terminal, and sending the keys of the owner.
+ * The panel is outside the control of the focus trap of the dialog, so the trap does not take the focus back from the terminal.
+ * It takes the focus when it opens, again after the dialog places its first focus, on a click, and when the focus falls to nothing.
  * @req FR:reactor/sweep-driver/cloud.setup.terminal
+ * @req FR:reactor/sweep-driver/cloud.setup.terminal.focus
  */
 function TerminalPanel({ host, repo }: { host: QueueHost; repo: string }) {
   const el = useRef<HTMLDivElement>(null);
+  const term = useRef<Xterm | undefined>(undefined);
+  const free = useUncontrolledFocus();
   useEffect(() => {
-    let term: Xterm | undefined;
     let off: (() => void) | undefined;
     let gone = false;
+    let frame = 0;
     const early: string[] = [];
-    off = host.onCloudSetup?.(repo, (e) => { if (e.type === 'out') { if (term) term.write(e.data); else early.push(e.data); } });
+    off = host.onCloudSetup?.(repo, (e) => { if (e.type === 'out') { if (term.current) term.current.write(e.data); else early.push(e.data); } });
     void (async () => {
       const [{ Terminal }] = await Promise.all([import('@xterm/xterm'), import('@xterm/xterm/css/xterm.css')]);
       if (gone || !el.current) return;
-      term = new Terminal({ cols: 100, rows: 24, convertEol: false, cursorBlink: true, fontSize: 13 }) as unknown as Xterm;
-      term.open(el.current);
-      for (const d of early.splice(0)) term.write(d);
-      term.onData((d) => void host.cloudSetupInput?.(repo, d));
-      void host.cloudSetupResize?.(repo, term.cols, term.rows);
-      term.focus();
+      const x = new Terminal({ cols: 100, rows: 24, convertEol: false, cursorBlink: true, fontSize: 13 }) as unknown as Xterm;
+      term.current = x;
+      x.open(el.current);
+      for (const d of early.splice(0)) x.write(d);
+      x.onData((d) => void host.cloudSetupInput?.(repo, d));
+      void host.cloudSetupResize?.(repo, x.cols, x.rows);
+      x.focus();
+      frame = requestAnimationFrame(() => { if (!gone) x.focus(); });
     })();
-    return () => { gone = true; off?.(); term?.dispose(); };
+    // Focus that falls to nothing, such as when the dialog renders again, goes back to the terminal.
+    const box = el.current;
+    const lost = (e: FocusEvent) => { if (!e.relatedTarget) requestAnimationFrame(() => { if (!gone && (!document.activeElement || document.activeElement === document.body)) term.current?.focus(); }); };
+    box?.addEventListener('focusout', lost);
+    return () => { gone = true; cancelAnimationFrame(frame); box?.removeEventListener('focusout', lost); off?.(); term.current?.dispose(); term.current = undefined; };
   }, [host, repo]);
-  return <div ref={el} className="rx-term" role="group" aria-label={S.sSetupTerminal} />;
+  return <div ref={el} {...free} className="rx-term" role="group" aria-label={S.sSetupTerminal} onClick={() => term.current?.focus()} />;
 }
 
 const STEPS = ['copy', 'trust', 'check'] as const;

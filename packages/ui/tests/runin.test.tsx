@@ -67,16 +67,24 @@ describe('the Run in row', () => {
   });
 });
 
-/** A fake xterm: it keeps what it shows and passes keys on. */
+/** A fake xterm: like xterm.js, it takes keys in a hidden text area, keeps what it shows, and passes keys on. */
 const xterm = vi.hoisted(() => ({ shown: [] as string[], key: (_d: string) => undefined as void }));
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     cols = 100; rows = 24;
-    open(el: HTMLElement) { el.setAttribute('data-xterm', '1'); }
+    area?: HTMLTextAreaElement;
+    open(el: HTMLElement) {
+      el.setAttribute('data-xterm', '1');
+      this.area = document.createElement('textarea');
+      this.area.className = 'xterm-helper-textarea';
+      this.area.setAttribute('aria-label', 'Terminal input');
+      this.area.addEventListener('keydown', (e) => { if (e.key.length === 1) xterm.key(e.key); });
+      el.appendChild(this.area);
+    }
     write(d: string) { xterm.shown.push(d); }
     onData(fn: (d: string) => void) { xterm.key = fn; }
-    focus() { /* no focus in jsdom */ }
-    dispose() { /* nothing to free */ }
+    focus() { this.area?.focus(); }
+    dispose() { this.area?.remove(); }
   },
 }));
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
@@ -146,6 +154,29 @@ describe('Run in for a collection and a repo', () => {
     r.emit({ type: 'state', state: { repo: 'acme/app', step: 'done', dir: '/d', check: { state: 'pass', at: 'x' } } });
     expect(await within(dlg).findByText('Cloud is ready for acme/app.')).toBeInTheDocument();
     await user.click(within(dlg).getByRole('button', { name: 'Close' }));
+  });
+  /** @req FR:reactor/sweep-driver/cloud.setup.terminal.focus */
+  it('gives the terminal the keyboard focus when it opens and on a click, and the focus trap of the dialog does not take it back', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({ 'queue.agent.runIn.repos': 'acme/app=cloud' });
+    await openRepos(r.h, user);
+    await user.click(await screen.findByRole('button', { name: 'More for acme/app' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Set up cloud for this repo' }));
+    const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });
+    const area = await within(dlg).findByRole('textbox', { name: 'Terminal input' });
+    await waitFor(() => expect(area).toHaveFocus());
+    // The panel is outside the control of the focus trap.
+    expect(within(dlg).getByRole('group', { name: /terminal/i }).getAttribute('data-tabster')).toContain('uncontrolled');
+    await user.keyboard('y');
+    expect(r.input).toHaveBeenCalledWith('acme/app', 'y');
+    // A click on a button takes the focus; a click on the panel gives it back to the terminal.
+    within(dlg).getByRole('button', { name: 'Cancel' }).focus();
+    expect(area).not.toHaveFocus();
+    await user.click(within(dlg).getByRole('group', { name: /terminal/i }));
+    expect(area).toHaveFocus();
+    await user.keyboard('1');
+    expect(r.input).toHaveBeenCalledWith('acme/app', '1');
+    await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
   });
   /** @req FR:reactor/sweep-driver/cloud.setup @req FR:reactor/sweep-driver/cloud.settings.check */
   it('says why a step failed and starts again on Try again, and shows the reason of a failed check on the row', async () => {
