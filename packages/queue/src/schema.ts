@@ -243,6 +243,8 @@ export interface RowDetail {
   /** What the current PR data shows blocks it. @req FR:reactor/queue/rows.blockers */
   blockers?: RowBlockers;
   updatedAt?: string; wipAt?: string;
+  /** The head commit, and the count of reviews, comments, and thread comments read. @req FR:reactor/queue/rows.fields.activity */
+  head?: string; talk?: number;
   milestone?: { name: string; dueOn?: string; /** GitHub reports the milestone closed. @req FR:reactor/queue/rows.milestone */ closed?: boolean };
   latest?: boolean;
   /** The flags the PR's labels set. @req FR:reactor/queue/rows.fields.flags */

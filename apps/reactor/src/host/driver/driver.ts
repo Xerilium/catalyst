@@ -76,7 +76,7 @@ export interface DriverDeps {
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked'>;
+  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled'>;
   /** What Reactor itself uses, for the usage on request; sampled once a minute. @req FR:reactor/sweep-driver/memory */
   memory?: Pick<Memory, 'view' | 'sample'>;
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
@@ -497,6 +497,8 @@ export function createDriver(d: DriverDeps): Driver {
     // A failed action parks and holds no other PR; only the owner pauses. @req FR:reactor/sweep-driver/breaker @req FR:reactor/sweep-driver/park
     // A run that ended well proves AI actions work. @req FR:reactor/sweep-driver/verify.proof.drop
     if (status === 'done') d.verifier?.ran();
+    // A run that ended done handled the PR: it comes back only once the PR changes. @req FR:reactor/sweep-driver/auto.handled.any
+    if (status === 'done' && w.kind !== 'update-status' && e.why !== 'shutdown') d.auto?.handled?.(w.key);
     // A cloud run the owner may run on this Mac asks in a notice in its place. @req FR:reactor/sweep-driver/cloud.local.breaker
     if (gaveUp && !more.offerLocal && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'warning', text: `Parked ${prLabel(w.key, d.values()['queue.names'])} after every retry.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
     if (gaveUp && more.offerLocal && e.why !== 'shutdown') offer(w, e.runId, error);

@@ -1,11 +1,14 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { autoMs, COOLDOWN_MS, createScheduler } from '../src/host/driver/scheduler';
 
-const row = (n: number, group: QueueRow['group'], updatedAt = '2026-12-17T09:00:00Z'): QueueRow => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group, detail: { subject: `PR ${n}`, updatedAt } });
-const list = (rows: QueueRow[]): QueueList => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 });
+const row = (n: number, group: QueueRow['group'], updatedAt = '2026-12-17T09:00:00Z', act: { head?: string; talk?: number } = {}): QueueRow => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group, detail: { subject: `PR ${n}`, updatedAt, ...act } });
+const list = (rows: QueueRow[], at = '2026-12-17T10:00:00Z'): QueueList => ({ v: 1, at, user: 'u', rows, stalled: 0, hidden: 0 });
 
-function rig(opts: { values?: Record<string, string>; rows?: QueueRow[] } = {}) {
+function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: string } = {}) {
   let t = Date.UTC(2026, 11, 17, 10);
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
   let board = list(opts.rows ?? [row(1, 'sweep'), row(2, 'sweep-active'), row(3, 'review')]);
@@ -20,6 +23,7 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[] } = {}) 
     busy: (key) => open.has(key),
     plan: async (key, kind) => ({ repoClass: 'catalyst', command: `/catalyst:pr-${kind} ${key.split('#')[1]}` }),
     lastRun: (key) => ran.get(key),
+    ...(opts.file ? { file: opts.file } : {}),
     now: () => t,
     log: (e, f) => logs.push([e, f]),
   });
@@ -29,7 +33,8 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[] } = {}) 
     s, values, logs, open, ran, run,
     kinds: () => s.pending().map((w) => `${w.kind}:${w.key}`),
     advance: (ms: number) => { t += ms; },
-    setBoard: (rows: QueueRow[]) => { board = list(rows); },
+    setBoard: (rows: QueueRow[], at?: string) => { board = list(rows, at); },
+    now: () => t,
     pause: (p: boolean) => { paused = p; },
   };
 }
@@ -50,17 +55,56 @@ describe('Auto-sweep', () => {
    */
   it('adds the action of each group that needs one to its worklist, as work with no request, and skips a PR in a session', async () => {
     const inSession = { ...row(8, 'unreviewed'), detail: { subject: 's', agent: 'https://claude.ai/s/1' } };
-    const r = rig({ rows: [row(1, 'sweep'), row(2, 'sweep-active'), row(3, 'review'), row(4, 'unreviewed'), row(5, 'autopilot'), row(6, 'autopilot-attention'), row(7, 'autopilot-draft'), row(9, 'autopilot-approved'), row(10, 'approval'), row(11, 'waiting'), inSession] });
-    expect(await r.s.tick()).toEqual(['o/r#1', 'o/r#4', 'o/r#5', 'o/r#6', 'o/r#7', 'o/r#9']);
-    expect(r.kinds()).toEqual(['sweep:o/r#1', 'review:o/r#4', 'sweep:o/r#5', 'sweep:o/r#6', 'sweep:o/r#7', 'sweep:o/r#9']);
+    const r = rig({ rows: [row(1, 'sweep'), row(2, 'sweep-active'), row(3, 'review'), row(4, 'unreviewed'), row(5, 'autopilot', '2026-12-17T09:00:00Z', { head: 'b1', talk: 0 }), row(6, 'autopilot-attention'), row(7, 'autopilot-draft'), row(9, 'autopilot-approved', '2026-12-17T09:00:00Z', { head: 'd1', talk: 0 }), row(10, 'approval'), row(11, 'waiting'), inSession] });
+    // A Needs Autopilot PR that no run handled waits for its first change. @req FR:reactor/sweep-driver/auto.changed.first
+    expect(await r.s.tick()).toEqual(['o/r#1', 'o/r#4']);
+    expect(r.kinds()).toEqual(['sweep:o/r#1', 'review:o/r#4']);
+    r.setBoard([row(1, 'sweep'), row(4, 'unreviewed'), row(5, 'autopilot', '2026-12-17T09:00:00Z', { head: 'b2', talk: 0 }), row(6, 'autopilot-attention'), row(7, 'autopilot-draft'), row(9, 'autopilot-approved', '2026-12-17T09:00:00Z', { head: 'd1', talk: 1 })], '2026-12-17T10:05:00Z');
+    expect(await r.s.tick()).toEqual(['o/r#5', 'o/r#9']);
     expect(r.s.pending()[1]).toMatchObject({ id: 'auto:o/r#4', key: 'o/r#4', kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 4' });
     expect(r.logs).toContainEqual(['driver.auto', { key: 'o/r#4', kind: 'review', group: 'unreviewed' }]);
   });
-  // @req FR:reactor/sweep-driver/auto.changed
-  it('adds a Needs Autopilot PR only when it changed after its last run, and a Pending sweep PR by the cooldown alone', async () => {
+  // @req FR:reactor/sweep-driver/auto.handled.fallback
+  it('with no mark, adds a PR in any group only when it was updated after the end of its last run', async () => {
     const r = rig({ rows: [row(5, 'autopilot', '2026-12-17T09:00:00Z'), row(9, 'autopilot-approved', '2026-12-17T09:30:00Z'), row(1, 'sweep', '2026-12-17T08:00:00Z')] });
     for (const k of ['o/r#5', 'o/r#9', 'o/r#1']) r.ran.set(k, '2026-12-17T09:15:00Z');
-    expect(await r.s.tick()).toEqual(['o/r#9', 'o/r#1']);
+    expect(await r.s.tick()).toEqual(['o/r#9']);
+  });
+  /**
+   * @req FR:reactor/sweep-driver/auto.handled
+   * @req FR:reactor/sweep-driver/auto.handled.baseline
+   * @req FR:reactor/sweep-driver/auto.handled.any
+   */
+  it('adds a handled PR again only for a new commit, review, or comment, never for a new label, and the run itself is no change', async () => {
+    const r = rig({ rows: [row(1, 'sweep', '2026-12-17T09:00:00Z', { head: 'a1', talk: 2 }), row(4, 'unreviewed', '2026-12-17T09:00:00Z', { head: 'c1', talk: 0 })] });
+    expect(await r.s.tick()).toEqual(['o/r#1', 'o/r#4']);
+    for (const k of ['o/r#1', 'o/r#4']) { r.s.started(k); r.s.ended(k, 'done'); r.s.handled!(k); }
+    // The first read after the runs shows their own commit and review: that is the baseline.
+    r.advance(60_000);
+    r.setBoard([row(1, 'sweep', '2026-12-17T10:01:00Z', { head: 'a2', talk: 3 }), row(4, 'unreviewed', '2026-12-17T10:01:00Z', { head: 'c1', talk: 1 })], new Date(r.now()).toISOString());
+    r.s.observe!();
+    r.advance(COOLDOWN_MS);
+    // A new label moves the update time only.
+    r.setBoard([row(1, 'sweep', '2026-12-17T11:00:00Z', { head: 'a2', talk: 3 }), row(4, 'unreviewed', '2026-12-17T11:00:00Z', { head: 'c1', talk: 1 })], new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual([]);
+    // A new comment on #4 brings it back; #1 stays out.
+    r.setBoard([row(1, 'sweep', '2026-12-17T11:00:00Z', { head: 'a2', talk: 3 }), row(4, 'unreviewed', '2026-12-17T11:05:00Z', { head: 'c1', talk: 2 })], new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual(['o/r#4']);
+  });
+  // @req FR:reactor/sweep-driver/auto.handled.keep
+  it('keeps the marks across restarts, and drops the mark of a PR that left the board', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'rx-auto-')), 'auto.json');
+    const a = rig({ file, rows: [row(1, 'sweep', '2026-12-17T09:00:00Z', { head: 'a1', talk: 0 }), row(2, 'sweep', '2026-12-17T09:00:00Z', { head: 'b1', talk: 0 })] });
+    for (const k of ['o/r#1', 'o/r#2']) a.s.handled!(k);
+    a.advance(60_000);
+    a.setBoard([row(1, 'sweep', '2026-12-17T09:00:00Z', { head: 'a1', talk: 0 }), row(2, 'sweep', '2026-12-17T09:00:00Z', { head: 'b1', talk: 0 })], new Date(a.now()).toISOString());
+    a.s.observe!();
+    const b = rig({ file, rows: [row(1, 'sweep', '2026-12-17T12:00:00Z', { head: 'a1', talk: 0 })] });
+    b.advance(COOLDOWN_MS);
+    expect(await b.s.tick()).toEqual([]);
+    // #2 left the board, so its mark went with it.
+    const c = rig({ file, rows: [row(2, 'sweep', '2026-12-17T09:00:00Z', { head: 'b1', talk: 0 })] });
+    expect(await c.s.tick()).toEqual(['o/r#2']);
   });
   // @req FR:reactor/sweep-driver/auto.dedupe
   it('adds a PR once, and skips a PR that has an open request or a live run', async () => {

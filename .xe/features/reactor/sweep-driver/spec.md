@@ -140,11 +140,17 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     | Group | Action |
     | --- | --- |
     | Needs review > Pending AI review (`FR:reactor/queue/groups.review.pending`) | review |
-    | Needs Autopilot > Approved, Needs attention, Pending review, Draft (`FR:reactor/queue/groups.autopilot`) | sweep, only when changed (`FR:auto.changed`) |
+    | Needs Autopilot > Approved, Needs attention, Pending review, Draft (`FR:reactor/queue/groups.autopilot`) | sweep, only when it changed after Reactor first saw it (`FR:auto.changed.first`) |
     | Autopilot > Pending sweep (`FR:reactor/queue/groups.sweep.pending`) | sweep |
 
     The owner's drafts get a sweep, because they can have comments; a draft of another person gets an action only when the owner asks for it. A PR in a session gets none. The command of each action follows the repo (`FR:reactor/actions/dispatch.command.catalyst`)
-  - **FR:auto.changed** (P1): Host MUST add a sweep for a Needs Autopilot PR only when the PR was updated after the start of its last run
+  - ~~**FR:auto.changed**~~: [deprecated: FR:auto.handled] Host MUST add a sweep for a Needs Autopilot PR only when the PR was updated after the start of its last run
+  - **FR:auto.handled** (P1): In every group, Host MUST add an action for a PR that a run handled before only when the PR changed after the end of that run: a new head commit, a new review or comment (`FR:reactor/queue/rows.fields.activity`), or a new blocker (`FR:reactor/queue/rows.blockers`); a new label alone, or a later update time alone, MUST NOT count; a PR with no change MUST NOT enter the worklist
+    - **FR:auto.handled.baseline** (P1): Host MUST take what the first board read after the end of a run shows as the mark of the PR, so the commits and comments of the run itself never count as a change
+    - **FR:auto.handled.any** (P1): Every run of the PR that ends done MUST set its mark, an Auto-sweep item or one the owner asked for, but not a status update (`FR:status.run`)
+    - **FR:auto.handled.fallback** (P2): When the host has no mark of the PR but its registry has a run, Host MUST count the PR as changed only when it was updated after the end of that run
+    - **FR:auto.handled.keep** (P1): Host MUST keep the mark of each PR (the end of its last run and what the board showed then) in `~/.xe/reactor/auto.json` across restarts, for at most 2,000 PRs, and drop the mark of a PR that left the board
+  - **FR:auto.changed.first** (P1): A Needs Autopilot PR that no run handled MUST get a mark when Host first sees it, with no action, so it gets a sweep only once it changes
   - **FR:auto.dedupe** (P1): Host MUST NOT add an action for a PR that has an open request, a worklist item, or a live run
   - **FR:auto.cooldown** (P1): Host MUST NOT add an action for a PR within 60 minutes of the start of the last worklist item of that PR
   - **FR:auto.retries** (P1): Host MUST retry a failed worklist item as a request (`FR:run.retry`), and MUST NOT add an action for a PR whose last worklist item is parked (`FR:run.retry.giveup`) until the PR changes on the board or its park time passes (`FR:park`)
@@ -245,6 +251,7 @@ Project Maintainer needs a Catalyst PR whose label is out of date to update itse
 
 - **FR:status.run** (P1): Host MUST run `npx catalyst pr {number}` through the executor, with no agent, for each row marked stale (`FR:reactor/queue/rows.stale`) in a Catalyst repo, with no Autopilot label, that is not a draft, whether Auto-sweep is on or off
   - **FR:status.cooldown** (P1): Host MUST run it at most once per PR in 60 minutes, and not while another run of the PR goes; a failed update waits for the cooldown and is not retried before it
+  - **FR:status.changed** (P1): Host MUST run a status update of a PR again only when the PR changed after the last one, as `FR:auto.handled` tells a change, never on the cooldown alone
   - **FR:status.merge** (P1): Host MUST NOT add a merge step of its own; the command merges only when the PR is ready
   - **FR:status.deps** (P1): Before Host runs `catalyst` in a folder, it MUST run the install of the repo once for that folder, with the package manager its lock file names (npm with none), unless the copy of Catalyst of the repo is in its `node_modules`; it MUST then run `catalyst` the way a customer does with that package manager (`npx`, `pnpm exec`, `yarn`, `bunx`), set so it never downloads, and so never runs the npx cache or another package of that name; a folder with no copy of its own after the install MUST end the run with `Catalyst is not installed in {repo}.` and no retry; a failed install MUST end the run with its cause (`FR:cause`) or `Could not install the dependencies of {repo}.`, the output in its details, and no `catalyst` command
 - **FR:cause** (P1): Host MUST name the cause of a failed package or `catalyst` command in plain words only when its output shows it: the registry not reachable (`ENOTFOUND`, `ETIMEDOUT`, `ECONNRESET`), no access to a package (`E401`, `E403`), a version not found (`E404`, `ETARGET`), a dependency conflict (`ERESOLVE`), a full disk (`ENOSPC`), a folder it cannot write (`EACCES`, `EPERM`) or that is in the way (`ENOTEMPTY`), a tool not installed, and a module that does not load or a run from the npx cache (`Catalyst is not installed in {repo}.`, a cause of that repo, not a retry); else it MUST use a generic sentence, and keep the raw error line in the details

@@ -203,6 +203,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - **FR:rows.fields.flags** (P2): Row MUST carry `flags`: each of `live`, `blocker`, `priority`, and `stretch` whose label the PR has, so the page can offer to remove it
   - **FR:rows.fields.age** (P2): Row MUST carry the time of the last update and the age of the WIP label
   - **FR:rows.fields.size** (P2): Row MUST carry the added lines, the deleted lines, and the count of changed files, as GitHub counts them
+  - **FR:rows.fields.activity** (P1): Row MUST carry the head commit (`head`) and the count of reviews, comments, and thread comments it read (`talk`), so a reader can tell a PR that changed from one that only got a new label
 - **FR:rows.blockers** (P1): Row MUST carry the blockers that the current PR data shows, never a label alone: each failing check with its name, state, and link; the count of unresolved review threads with the first author, a snippet, and a link; a merge conflict; the reviewers who asked for changes; and a missing required review
   - **FR:rows.blockers.label** (P1): Row MUST mark a PR whose Needs attention label the current data does not back, because it has no blocker of `FR:rows.blockers`
 - **FR:rows.stale** (P1): Row MUST carry `stale` and `staleReason` when a `Needs:` label asks for a step that a blocker of `FR:rows.blockers` stops, such as `Needs: Review` with unresolved threads, failing checks, or a merge conflict, and MUST keep its group as the rules place it

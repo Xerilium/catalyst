@@ -153,7 +153,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   };
   // The last board read, kept from the store with no new read. @req FR:reactor/sweep-driver/clean.merged
   let board: QueueList | undefined;
-  const keepBoard = () => { store.get().then((l) => { board = l; if (!mock) learnRepos(l); driver.poke(); }, () => undefined); };
+  // Each read sets the baseline of the runs that ended before it. @req FR:reactor/sweep-driver/auto.handled.baseline
+  const keepBoard = () => { store.get().then((l) => { board = l; if (!mock) learnRepos(l); scheduler.observe?.(); statusPlan.observe?.(); driver.poke(); }, () => undefined); };
   // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
   const prState = async (key: string): Promise<PrState | undefined> => {
     const [repo = '', n = ''] = key.split('#');
@@ -187,7 +188,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       const authored = kind === 'sweep' && repoClass === 'other' ? await w.authored(repo, Number(n)) : false;
       return { repoClass, command: commandFor(kind, repoClass, repo, Number(n), values(), authored) };
     },
-    lastRun: (key) => registry.list().filter((x) => x.key.toLowerCase() === key.toLowerCase()).map((x) => x.startedAt).sort().at(-1),
+    // The end of the last finished run that was not a status update. @req FR:reactor/sweep-driver/auto.handled.fallback
+    lastRun: (key) => registry.list().filter((x) => x.key.toLowerCase() === key.toLowerCase() && x.endedAt && x.status === 'done' && x.kind !== 'update-status').map((x) => x.endedAt!).sort().at(-1),
+    ...(mock ? {} : { file: reactorPath('auto.json') }),
     now: clock.now,
     log: write,
   });

@@ -16,14 +16,27 @@ describe('status planner', () => {
     const p = createStatusPlanner({ board: () => list([row(1), row(6, { repo: 'x/y' })]), catalyst: (r) => (r === 'o/r' ? true : undefined) });
     expect(p.pending()).toEqual([{ id: 'status:o/r#1', key: 'o/r#1', kind: 'update-status', repoClass: 'catalyst', at: '2026-12-17T10:00:00Z' }]);
   });
-  // @req FR:reactor/sweep-driver/status.cooldown
-  it('offers a PR again only after the cooldown from its last start', () => {
-    let t = 0;
-    const p = createStatusPlanner({ board: () => list([row(1)]), catalyst: () => true, now: () => t });
+  /**
+   * @req FR:reactor/sweep-driver/status.cooldown
+   * @req FR:reactor/sweep-driver/status.changed
+   * @req FR:reactor/sweep-driver/auto.handled.baseline
+   */
+  it('offers a PR again only once it changed after its last update, and never before the cooldown', () => {
+    const T0 = Date.parse('2026-12-17T10:00:00Z');
+    let t = T0;
+    let board = { ...list([row(1, { detail: { subject: 's', head: 'a1', talk: 2 } })]), at: '2026-12-17T09:59:00Z' };
+    const p = createStatusPlanner({ board: () => board, catalyst: () => true, now: () => t });
     p.started('o/r#1');
-    t = STATUS_COOLDOWN_MS - 1;
+    // The first read after the update sets the baseline: the update itself is no change.
+    board = { ...board, at: '2026-12-17T10:01:00Z', rows: [row(1, { detail: { subject: 's', head: 'a1', talk: 2 } })] };
+    p.observe!();
+    t = T0 + STATUS_COOLDOWN_MS;
     expect(p.pending()).toEqual([]);
-    t = STATUS_COOLDOWN_MS;
+    // A label alone is no change; a new comment is, and it waits for the cooldown.
+    board = { ...board, at: '2026-12-17T10:20:00Z', rows: [row(1, { detail: { subject: 's', head: 'a1', talk: 3 } })] };
+    t = T0 + 30 * 60_000;
+    expect(p.pending()).toEqual([]);
+    t = T0 + STATUS_COOLDOWN_MS;
     expect(p.pending()).toHaveLength(1);
   });
 });

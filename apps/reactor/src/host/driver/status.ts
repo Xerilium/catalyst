@@ -3,6 +3,7 @@
  */
 import { parentOf, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { trim } from './memory';
+import { changedSince, type HandledMark } from './handled';
 import type { Work } from './executor';
 
 /** The least time between two status updates of one PR. @req FR:reactor/sweep-driver/status.cooldown */
@@ -18,6 +19,8 @@ export interface StatusPlannerDeps {
 export interface StatusPlanner {
   pending(): Work[];
   started(key: string): void;
+  /** A new board read: sets the baseline of each update that has none. @req FR:reactor/sweep-driver/auto.handled.baseline */
+  observe?(): void;
 }
 
 /**
@@ -33,21 +36,31 @@ export function wantsStatus(r: QueueRow): boolean {
 /**
  * @req FR:reactor/sweep-driver/status.run
  * @req FR:reactor/sweep-driver/status.cooldown
+ * @req FR:reactor/sweep-driver/status.changed
  */
 export function createStatusPlanner({ board, catalyst, now = Date.now }: StatusPlannerDeps): StatusPlanner {
-  const last = new Map<string, number>();
+  const last = new Map<string, HandledMark>();
   return {
     pending() {
       const list = board();
       if (!list) return [];
+      const boardAt = Date.parse(list.at) || now();
       return list.rows.filter((r) => wantsStatus(r) && catalyst(r.repo) === true).flatMap((r) => {
         const key = `${r.repo}#${r.number}`;
-        const at = last.get(key.toLowerCase());
-        if (at !== undefined && now() - at < STATUS_COOLDOWN_MS) return [];
+        const m = last.get(key.toLowerCase());
+        // A label still stale after an update runs again only once the PR changed. @req FR:reactor/sweep-driver/status.changed
+        if (m !== undefined) { const c = changedSince(m, r, boardAt); if (c.mark) last.set(key.toLowerCase(), c.mark); if (!c.changed) return []; }
+        if (m !== undefined && now() - m.end < STATUS_COOLDOWN_MS) return [];
         return [{ id: `status:${key}`, key, kind: 'update-status' as const, repoClass: 'catalyst' as const, at: list.at }];
       });
     },
     // Only the last PRs keep their cooldown. @req FR:reactor/sweep-driver/memory.caps
-    started(key) { last.delete(key.toLowerCase()); last.set(key.toLowerCase(), now()); trim(last, 2000); },
+    observe() {
+      const list = board();
+      if (!list) return;
+      const boardAt = Date.parse(list.at) || now();
+      for (const r of list.rows) { const k = `${r.repo}#${r.number}`.toLowerCase(); const m = last.get(k); if (m && m.fp === undefined) { const c = changedSince(m, r, boardAt); if (c.mark) last.set(k, c.mark); } }
+    },
+    started(key) { last.delete(key.toLowerCase()); last.set(key.toLowerCase(), { end: now() }); trim(last, 2000); },
   };
 }

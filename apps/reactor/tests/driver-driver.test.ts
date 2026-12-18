@@ -111,6 +111,21 @@ describe('sessions of runs', () => {
   });
 });
 
+describe('handled marks', () => {
+  // @req FR:reactor/sweep-driver/auto.handled.any
+  it('marks a PR handled when any of its runs ends done, an owner request included, and not when it fails', async () => {
+    const handled: string[] = [];
+    const r = rig({ auto: { pending: () => [], started: () => undefined, ended: () => undefined, handled: (k) => handled.push(k) } });
+    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'done' });
+    r.fx.started[1]!.finish({ status: 'failed', error: 'boom', retryable: false });
+    await flush();
+    expect(handled).toEqual(['o/r#1']);
+  });
+});
+
 describe('switch', () => {
   // @req FR:reactor/sweep-driver/switch.config
   // @req FR:reactor/sweep-driver/switch.config.default

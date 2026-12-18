@@ -1,7 +1,11 @@
 /**
  * Auto-sweep: the background actions. On an interval it adds the AI action of each PR that needs one to its worklist; the driver starts each item with no request.
  */
+import { readFileSync } from 'node:fs';
 import type { DispatchRequest, GroupId, QueueList } from '@xerilium/catalyst-queue/schema';
+import { writeAtomic } from '../actions';
+import { activityOf, changedSince, type HandledMark } from './handled';
+import { trim } from './memory';
 import type { Work } from './executor';
 import type { Parked } from './types';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
@@ -12,7 +16,7 @@ import { isOn } from './driver';
  * @req FR:reactor/sweep-driver/auto.map
  */
 export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unreviewed: 'review', 'autopilot-approved': 'sweep', 'autopilot-attention': 'sweep', autopilot: 'sweep', 'autopilot-draft': 'sweep', sweep: 'sweep' };
-/** The groups that get a sweep only when the PR changed after its last run. @req FR:reactor/sweep-driver/auto.changed */
+/** The groups whose PR gets a mark at first sight, so a sweep waits for a change. @req FR:reactor/sweep-driver/auto.changed.first */
 const ON_CHANGE: ReadonlySet<GroupId> = new Set<GroupId>(['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft']);
 
 /** The least time between two actions the scheduler queues for one PR. @req FR:reactor/sweep-driver/auto.cooldown */
@@ -35,8 +39,10 @@ export interface SchedulerDeps {
   busy: (key: string) => boolean;
   /** The class and the command of the action, as a click finds them. @req FR:reactor/sweep-driver/auto.map */
   plan: (key: string, kind: AutoKind) => Promise<{ repoClass: DispatchRequest['repoClass']; command?: string }>;
-  /** The start of the last run of the PR, ISO 8601, or undefined. @req FR:reactor/sweep-driver/auto.changed */
+  /** The end of the last finished run of the PR, ISO 8601, or undefined. @req FR:reactor/sweep-driver/auto.handled.fallback */
   lastRun?: (key: string) => string | undefined;
+  /** Where the marks persist; none keeps them in memory. @req FR:reactor/sweep-driver/auto.handled.keep */
+  file?: string;
   now: () => number;
   log: (event: string, fields: Record<string, unknown>) => void;
 }
@@ -56,6 +62,10 @@ export interface Scheduler {
   ended(key: string, status: 'done' | 'cancelled' | 'gaveup', error?: string): void;
   /** The parked PRs. @req FR:reactor/sweep-driver/park */
   parked?(): Parked[];
+  /** A run of the PR ended done: its mark starts now. @req FR:reactor/sweep-driver/auto.handled.any */
+  handled?(key: string): void;
+  /** A new board read: sets the baseline of each mark that has none. @req FR:reactor/sweep-driver/auto.handled.baseline */
+  observe?(): void;
 }
 
 /** The id of the worklist item of a PR. */
@@ -63,6 +73,8 @@ export const autoId = (key: string) => `auto:${key}`;
 
 /** The last start, and of a parked item: the board time, when it parked, how often in a row, and why. */
 interface Mark { at?: number; parked?: string; parkedAt?: number; level?: number; error?: string }
+/** The most PRs whose handled mark persists. @req FR:reactor/sweep-driver/auto.handled.keep */
+const MAX_HANDLED = 2000;
 
 /** The waits of a parked item: 1 hour, then 4 hours, then once a day. @req FR:reactor/sweep-driver/park */
 export const PARK_MS = [60 * 60_000, 4 * 60 * 60_000, 24 * 60 * 60_000];
@@ -72,7 +84,10 @@ const parkWait = (level = 0) => PARK_MS[Math.min(level, PARK_MS.length - 1)]!;
  * @req FR:reactor/sweep-driver/auto.tick
  * @req FR:reactor/sweep-driver/auto.worklist
  * @req FR:reactor/sweep-driver/auto.map
- * @req FR:reactor/sweep-driver/auto.changed
+ * @req FR:reactor/sweep-driver/auto.handled
+ * @req FR:reactor/sweep-driver/auto.handled.keep
+ * @req FR:reactor/sweep-driver/auto.handled.fallback
+ * @req FR:reactor/sweep-driver/auto.changed.first
  * @req FR:reactor/sweep-driver/auto.dedupe
  * @req FR:reactor/sweep-driver/auto.cooldown
  * @req FR:reactor/sweep-driver/auto.retries
@@ -83,6 +98,24 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   const marks = new Map<string, Mark>();
   const items = new Map<string, Work>();
   const lc = (k: string) => k.toLowerCase();
+  // The run that last handled each PR, kept across restarts. @req FR:reactor/sweep-driver/auto.handled.keep
+  const handled = new Map<string, HandledMark>();
+  if (d.file) { try { const x = JSON.parse(readFileSync(d.file, 'utf8')) as { handled?: Record<string, HandledMark> }; for (const [k, m] of Object.entries(x.handled ?? {})) if (typeof m?.end === 'number') handled.set(k, m); } catch { /* none yet */ } }
+  let dirty = false;
+  const keep = () => { if (!dirty || !d.file) return; dirty = false; trim(handled, MAX_HANDLED); try { writeAtomic(d.file, { v: 1, handled: Object.fromEntries(handled) }); } catch (e) { d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) }); } };
+  const mark = (k: string, m: HandledMark) => { handled.delete(k); handled.set(k, m); dirty = true; };
+  /** True when the PR has something new for a run. @req FR:reactor/sweep-driver/auto.handled */
+  const fresh = (key: string, r: QueueList['rows'][number], group: GroupId, boardAt: number): boolean => {
+    const k = lc(key);
+    const m = handled.get(k);
+    if (m) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); return c.changed; }
+    // A run the registry knows, from before the marks: only an update after its end counts. @req FR:reactor/sweep-driver/auto.handled.fallback
+    const ran = d.lastRun?.(key);
+    if (ran) return Date.parse(r.detail?.updatedAt ?? '') > Date.parse(ran);
+    // A Needs Autopilot PR gets its mark at first sight, and waits for a change. @req FR:reactor/sweep-driver/auto.changed.first
+    if (ON_CHANGE.has(group)) { const upd = r.detail?.updatedAt; mark(k, { end: d.now(), fp: activityOf(r) ?? '', ...(upd ? { upd } : {}) }); return false; }
+    return true;
+  };
   let last: number | undefined;
   const updatedOf = (key: string) => d.board()?.rows.find((r) => lc(`${r.repo}#${r.number}`) === lc(key))?.detail?.updatedAt;
   return {
@@ -99,8 +132,9 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         const kind = r.group ? AUTO_ACTION[r.group] : undefined;
         if (kind && !r.detail?.agent) want.set(lc(`${r.repo}#${r.number}`), { kind, group: r.group!, ...(r.detail?.updatedAt ? { updatedAt: r.detail.updatedAt } : {}) });
       }
-      // A PR off the board drops its mark. @req FR:reactor/sweep-driver/memory.caps
-      if (rows.length) { const on = new Set(rows.map((r) => lc(`${r.repo}#${r.number}`))); for (const k of marks.keys()) if (!on.has(k)) marks.delete(k); }
+      // A PR off the board drops its marks. @req FR:reactor/sweep-driver/memory.caps @req FR:reactor/sweep-driver/auto.handled.keep
+      if (rows.length) { const on = new Set(rows.map((r) => lc(`${r.repo}#${r.number}`))); for (const k of marks.keys()) if (!on.has(k)) marks.delete(k); for (const k of handled.keys()) if (!on.has(k)) { handled.delete(k); dirty = true; } }
+      const boardAt = Date.parse(d.board()?.at ?? '') || d.now();
       // An item whose PR no longer needs its action leaves the worklist.
       for (const [k, w] of items) if (want.get(lc(w.key))?.kind !== w.kind) items.delete(k);
       const out: string[] = [];
@@ -108,11 +142,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         const key = `${r.repo}#${r.number}`;
         const w = want.get(lc(key));
         if (!w || items.has(lc(key)) || d.busy(key)) continue;
-        // A Needs Autopilot PR that did not change since its last run has nothing new. @req FR:reactor/sweep-driver/auto.changed
-        if (ON_CHANGE.has(w.group)) {
-          const ran = d.lastRun?.(key);
-          if (ran && !(Date.parse(w.updatedAt ?? '') > Date.parse(ran))) continue;
-        }
+        // A PR with no change since the run that handled it has nothing new, in every group. @req FR:reactor/sweep-driver/auto.handled
+        if (!fresh(key, r, w.group, boardAt)) continue;
         const m = marks.get(lc(key));
         if (m?.at !== undefined && d.now() - m.at < COOLDOWN_MS) continue;
         // A parked item waits for the PR to change or its park time. @req FR:reactor/sweep-driver/auto.retries @req FR:reactor/sweep-driver/park
@@ -126,6 +157,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           d.log('driver.failure', { key, error: e instanceof Error ? e.message : String(e) });
         }
       }
+      keep();
       return out;
     },
     pending: () => [...items.values()].sort((a, b) => a.at.localeCompare(b.at)),
@@ -135,6 +167,14 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const m = marks.get(lc(key)) ?? {};
       if (status === 'gaveup') marks.set(lc(key), { ...m, parked: updatedOf(key) ?? '', parkedAt: d.now(), level: m.parked !== undefined ? (m.level ?? 0) + 1 : 0, ...(error ? { error } : {}) });
       else { delete m.parked; delete m.parkedAt; delete m.level; delete m.error; marks.set(lc(key), m); }
+    },
+    handled(key) { mark(lc(key), { end: d.now() }); keep(); },
+    observe() {
+      const list = d.board();
+      if (!list) return;
+      const boardAt = Date.parse(list.at) || d.now();
+      for (const r of list.rows) { const k = lc(`${r.repo}#${r.number}`); const m = handled.get(k); if (m && m.fp === undefined) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); } }
+      keep();
     },
     parked() {
       const out: Parked[] = [];
