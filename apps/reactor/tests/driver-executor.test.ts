@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
 import { createUiExecutor, type Work } from '../src/host/driver/executor';
-import { LaunchError, cliRunner, killTree, managerRunner, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
+import { LaunchError, cliRunner, killTree, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
 import { createWorktrees } from '../src/host/driver/worktree';
 
 const work = (o: Partial<Work> = {}): Work => ({ id: 'q1', key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/catalyst:pr-sweep 5', at: '2026-12-17T10:00:00Z', ...o });
@@ -28,9 +28,8 @@ const ctx = () => { const ac = new AbortController(); const spawned: { backend: 
 
 describe('ui executor', () => {
   // @req FR:reactor/sweep-driver/run.backend
-  // @req FR:reactor/sweep-driver/run.backend.manager
-  it('uses the first backend that can launch, and skips a manager that does not cover the repo', async () => {
-    const m = fakeRunner('manager', { can: false });
+  it('uses the first backend that can launch, and skips one that cannot', async () => {
+    const m = fakeRunner('sdk', { can: false });
     const s = fakeRunner('sdk', { can: false });
     const c = fakeRunner('cli', { result: { ok: true } });
     const x = ctx();
@@ -41,7 +40,7 @@ describe('ui executor', () => {
   });
   // @req FR:reactor/sweep-driver/run.backend.fallback
   it('tries the next backend only when a launch fails', async () => {
-    const m = fakeRunner('manager', { launch: 'fail' });
+    const m = fakeRunner('sdk', { launch: 'fail' });
     const c = fakeRunner('cli', { result: { ok: true } });
     expect(await exec([m.r, c.r]).run(work(), ctx().c)).toEqual({ status: 'done' });
     expect(m.specs).toHaveLength(1);
@@ -49,13 +48,13 @@ describe('ui executor', () => {
   });
   // @req FR:reactor/sweep-driver/run.backend.fallback
   it('fails with the last launch error when no backend starts', async () => {
-    const m = fakeRunner('manager', { launch: 'fail' });
+    const m = fakeRunner('sdk', { launch: 'fail' });
     const c = fakeRunner('cli', { launch: 'fail' });
     expect(await exec([m.r, c.r]).run(work(), ctx().c)).toMatchObject({ status: 'failed', error: 'cli down', retryable: false });
   });
   // @req FR:reactor/sweep-driver/run.backend.runfail
   it('does not try the next backend when a run fails', async () => {
-    const m = fakeRunner('manager', { result: { ok: false, error: 'bad', retryable: true } });
+    const m = fakeRunner('sdk', { result: { ok: false, error: 'bad', retryable: true } });
     const c = fakeRunner('cli', { result: { ok: true } });
     expect(await exec([m.r, c.r]).run(work(), ctx().c)).toEqual({ status: 'failed', error: 'bad', retryable: true });
     expect(c.specs).toHaveLength(0);
@@ -88,7 +87,7 @@ describe('ui executor', () => {
     await exec([c.r]).run(work(), ctx().c);
     expect(c.specs[0]!.cwd).toBe('/w/1');
     expect(cleaned).toBe(1);
-    const m = fakeRunner('manager', { result: { ok: true }, ownFolder: true });
+    const m = fakeRunner('sdk', { result: { ok: true }, ownFolder: true });
     await exec([m.r]).run(work(), ctx().c);
     expect(cleaned).toBe(1);
   });
@@ -242,12 +241,9 @@ describe('kill tree', () => {
 describe('other backends', () => {
   // @req FR:reactor/sweep-driver/run.backend
   // @req FR:reactor/sweep-driver/run.backend.stub
-  it('reports the SDK and the manager as unavailable until they are built', async () => {
+  it('reports the SDK as unavailable until it is built', async () => {
     expect(sdkRunner().canLaunch(work())).toBe(false);
     await expect(sdkRunner().launch(spec())).rejects.toBeInstanceOf(LaunchError);
-    expect(managerRunner().canLaunch(work())).toBe(false);
-    await expect(managerRunner().launch(spec())).rejects.toBeInstanceOf(LaunchError);
-    expect(managerRunner({ covers: () => true, send: async () => ({ done: Promise.resolve({ ok: true }), cancel: () => undefined }) }).canLaunch(work())).toBe(true);
   });
 });
 

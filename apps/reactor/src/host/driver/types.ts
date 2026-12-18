@@ -156,7 +156,7 @@ export interface Run {
   /** `owner/repo#n` */
   key: string;
   kind: RunKind;
-  /** `manager`, `sdk`, `cli`, or another executor name. */
+  /** `sdk`, `cli`, or another executor name. */
   backend: string;
   pid?: number;
   /** ISO 8601 */

@@ -15,7 +15,7 @@ import { createPreflight, type Preflight } from './preflight';
 import { createGovernor, parseLimits } from './governor';
 import { mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
 import { createRegistry, runsFile } from './registry';
-import { cliRunner, managerRunner, reapOrphans, sdkRunner } from './runner';
+import { cliRunner, reapOrphans, sdkRunner } from './runner';
 import { createLock, lockFile } from './lock';
 import { createDriverRoutes, type DriverRoutes } from './routes';
 import { createSampler } from './sampler';
@@ -54,7 +54,7 @@ const AUTO_CHECK_MS = 60_000;
  * @req FR:reactor/sweep-driver/switch.never.writer
  * @req FR:reactor/sweep-driver/arc.seam
  */
-export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog, manager }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log; /** Whether a Sweep Manager runs. */ manager?: () => Promise<boolean> }): HostDriver {
+export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log }): HostDriver {
   const values = () => readValues(policyFile(env, appDir));
   const mock = env.REACTOR_MOCK_RUNNER === '1';
   const clock = realClock;
@@ -67,7 +67,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const executor = mock
     ? createUiExecutor({ runners: [mockRunner({ verifyFails: env.REACTOR_MOCK_VERIFY === 'fail' })], lists: () => readLists(values()), worktrees: mockWorktrees, scratch: async () => ({ dir: '', cleanup: async () => undefined }), log: write })
     : createUiExecutor({
-      runners: [managerRunner(), sdkRunner(), cliRunner()],
+      runners: [sdkRunner(), cliRunner()],
       lists: () => readLists(values()),
       // The hook file is written again before each run; a run with no hook does not start. @req FR:reactor/sweep-driver/switch.never.hook
       settings: () => installHook(reactorPath('hooks', 'guard.cjs')),
@@ -151,7 +151,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   actions.subscribe(() => driver.poke());
   // A mock run needs no Claude Code; `REACTOR_MOCK_AUTH=out` shows the signed-out check. @req FR:reactor/sweep-driver/preflight.check
   const mockProbe: Proc = async (_c, args) => (args[0] === 'auth' ? { code: 0, out: JSON.stringify({ loggedIn: env.REACTOR_MOCK_AUTH !== 'out' }) } : { code: 0, out: '' });
-  const raw = createPreflight({ proc: mock ? mockProbe : probe, values, env: process.env, ...(manager ? { manager } : {}) });
+  const raw = createPreflight({ proc: mock ? mockProbe : probe, values, env: process.env });
   const preflight = async (): Promise<Preflight> => {
     const p = await raw();
     last = p;

@@ -26,23 +26,12 @@ describe('Catalyst route', () => {
   });
 });
 
-describe('Sweep Manager routes', () => {
-  const view = { status: 'not-found', folder: '/f', defaultFolder: '/f', maxWorkers: 3 };
-  // @req FR:reactor/app/host.manager
-  it('reads on GET, starts only on POST, and reveals on POST', async () => {
-    const manager = { get: vi.fn(async () => view), start: vi.fn(async () => ({ ...view, status: 'running' })), reveal: vi.fn() };
-    const base = await up({ manager: manager as never });
-    expect(await (await fetch(`${base}/api/manager`)).json()).toEqual(view);
-    expect((await fetch(`${base}/api/manager/start`)).status).toBe(405);
-    expect(manager.start).not.toHaveBeenCalled();
-    expect((await (await fetch(`${base}/api/manager/start`, { method: 'POST' })).json() as { status: string }).status).toBe('running');
-    expect((await fetch(`${base}/api/manager/reveal`, { method: 'POST' })).status).toBe(204);
-    expect(manager.reveal).toHaveBeenCalledOnce();
-  });
-  it('says why a start is refused', async () => {
-    const base = await up({ manager: { get: async () => view as never, start: async () => { throw new ActionError(409, 'A Sweep Manager is already running.'); }, reveal: () => undefined } });
-    const res = await fetch(`${base}/api/manager/start`, { method: 'POST' });
-    expect(res.status).toBe(409);
+describe('no Sweep Manager', () => {
+  // @req FR:reactor/sweep-driver/preflight.check.legacy
+  it('answers 404 on the old manager routes', async () => {
+    const base = await up({});
+    expect((await fetch(`${base}/api/manager`)).status).toBe(404);
+    expect((await fetch(`${base}/api/manager/start`, { method: 'POST' })).status).toBe(404);
   });
 });
 

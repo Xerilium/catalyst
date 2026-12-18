@@ -47,11 +47,9 @@ describe('preflight', () => {
     expect(p.ok).toBe(false);
     expect(p.checks.find((c) => c.id === 'limits')!.reason).toContain('queue.agent.maxSessions');
   });
-  // @req FR:reactor/sweep-driver/preflight.check.manager
-  it('lists the Sweep Manager as optional, and it never blocks', async () => {
-    const p = await createPreflight({ proc: proc(), values: () => ({}), manager: async () => false })();
-    expect(p.checks.find((c) => c.id === 'manager')).toMatchObject({ ok: false, optional: true });
-    expect(p.ok).toBe(true);
-    expect((await createPreflight({ proc: proc(), values: () => ({}), manager: async () => { throw new Error('x'); } })()).ok).toBe(true);
+  // @req FR:reactor/sweep-driver/preflight.check.legacy
+  it('has no Sweep Manager check', async () => {
+    const p = await createPreflight({ proc: proc(), values: () => ({ 'queue.agent.manager.repo': '/f' }) })();
+    expect(p.checks.map((c) => c.id)).toEqual(['claude', 'auth', 'limits']);
   });
 });

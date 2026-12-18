@@ -140,17 +140,3 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
 export function sdkRunner(): Runner {
   return { name: 'sdk', ownFolder: false, canLaunch: () => false, launch: () => Promise.reject(new LaunchError('The Agent SDK backend is not available.')) };
 }
-
-/**
- * The Sweep Manager backend. A live interactive session takes no message from outside yet, so without `send` it never launches.
- * @req FR:reactor/sweep-driver/run.backend.manager
- * @req FR:reactor/sweep-driver/run.backend.stub
- */
-export function managerRunner({ covers = () => false, send }: { covers?: (w: Work) => boolean; send?: (spec: LaunchSpec) => Promise<RunHandle> } = {}): Runner {
-  return {
-    name: 'manager',
-    ownFolder: true,
-    canLaunch: (w) => !!send && covers(w),
-    launch: (spec) => (send ? send(spec) : Promise.reject(new LaunchError('The Sweep Manager cannot take work yet.'))),
-  };
-}

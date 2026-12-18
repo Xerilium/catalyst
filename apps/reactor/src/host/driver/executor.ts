@@ -90,7 +90,7 @@ export interface SweepExecutor {
 }
 
 export interface UiExecutorDeps {
-  /** Backends in order: manager, sdk, cli. @req FR:reactor/sweep-driver/run.backend */
+  /** Backends in order: sdk, cli. @req FR:reactor/sweep-driver/run.backend */
   runners: Runner[];
   lists: () => { allow: string[]; deny: string[] };
   /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */
@@ -110,7 +110,6 @@ export interface UiExecutorDeps {
  * @req FR:reactor/sweep-driver/run.backend
  * @req FR:reactor/sweep-driver/run.backend.fallback
  * @req FR:reactor/sweep-driver/run.backend.runfail
- * @req FR:reactor/sweep-driver/run.backend.manager
  * @req FR:reactor/sweep-driver/run.worktree
  * @req FR:reactor/sweep-driver/arc.seam
  * @req FR:reactor/sweep-driver/switch.never.tools

@@ -140,7 +140,7 @@ export function fatalReason(error: string | undefined): string | undefined {
 /** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
 export const BACKOFF_MS = 30_000;
 
-/** The words of the first fix, by check. Runs need only Claude Code, so the sweep manager never blocks. @req FR:reactor/sweep-driver/ai.view.reason */
+/** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
 const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-run limits' };
 
 /** The required checks that failed and block runs. */

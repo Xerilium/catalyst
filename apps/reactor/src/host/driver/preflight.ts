@@ -3,7 +3,7 @@
  */
 import type { Proc } from './safety';
 
-export type CheckId = 'claude' | 'auth' | 'limits' | 'manager';
+export type CheckId = 'claude' | 'auth' | 'limits';
 export interface Check { id: CheckId; ok: boolean; /** An optional check never blocks the switch. */ optional?: boolean; /** Plain words; empty when the check passed. */ reason: string }
 export interface Preflight { ok: boolean; checks: Check[]; /** The version line of Claude Code, when found; a change drops the proof of AI actions. @req FR:reactor/sweep-driver/verify.proof.drop */ version?: string }
 
@@ -31,14 +31,11 @@ export function invalidLimits(values: Record<string, string>): string[] {
 
 /**
  * @req FR:reactor/sweep-driver/preflight.check
- * @req FR:reactor/sweep-driver/preflight.check.manager
  */
-export function createPreflight({ proc, values, manager, env = process.env }: {
+export function createPreflight({ proc, values, env = process.env }: {
   /** Runs a command. A test replaces it, so no `claude` starts. */
   proc: Proc;
   values: () => Record<string, string>;
-  /** Whether a Sweep Manager runs. Leave out when the host has none. */
-  manager?: () => Promise<boolean>;
   env?: NodeJS.ProcessEnv;
 }): () => Promise<Preflight> {
   return async () => {
@@ -55,10 +52,6 @@ export function createPreflight({ proc, values, manager, env = process.env }: {
     checks.push({ id: 'auth', ok: signed, reason: signed ? '' : found ? 'Claude Code is not signed in.' : 'Claude Code must be installed first.' });
     const bad = invalidLimits(values());
     checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `Not valid: ${bad.join(', ')}.` : '' });
-    if (manager) {
-      const up = await manager().catch(() => false);
-      checks.push({ id: 'manager', ok: up, optional: true, reason: up ? '' : 'No Sweep Manager runs.' });
-    }
     return { ok: checks.every((c) => c.ok || c.optional), checks, ...(version ? { version } : {}) };
   };
 }

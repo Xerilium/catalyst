@@ -15,8 +15,9 @@ import type { Store } from './store';
  * The keys a save accepts. A key outside this list, `queue.ignore` included, is rejected, and a file keeps one it already has.
  * @req FR:reactor/queue-feed/edit.keys
  * @req FR:reactor/queue-feed/edit.keys.ignore
+ * @req FR:reactor/sweep-driver/preflight.check.legacy
  */
-export const POLICY_KEYS = ['queue.owners', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.repo-commands', 'queue.agent.manager.repo', 'queue.agent.manager.session', 'queue.agent.maxWorkers',
+export const POLICY_KEYS = ['queue.owners', 'queue.exclude-repos', 'queue.emoji', 'queue.names', 'queue.collections', 'queue.collection-icons', 'queue.first-repos', 'queue.repo-commands', 'queue.agent.maxWorkers',
   // The sweep driver. @req FR:reactor/sweep-driver/switch.config @req FR:reactor/sweep-driver/governor.config @req FR:reactor/sweep-driver/merge.allow
   'queue.agent.auto', 'queue.agent.maxSessions', 'queue.agent.maxServers', 'queue.agent.cpu', 'queue.agent.mem', 'queue.agent.timeoutMin', 'queue.agent.maxRetries', 'queue.agent.stopAfter', 'queue.agent.serverPattern', 'queue.agent.allow', 'queue.agent.deny', 'queue.agent.chief',
   // @req FR:reactor/sweep-driver/governor.near

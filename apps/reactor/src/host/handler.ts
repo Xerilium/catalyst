@@ -9,7 +9,6 @@ import type { PolicyApi } from './policy';
 import type { Store } from './store';
 import type { Log } from './log';
 import type { CatalystApi } from './catalyst';
-import type { ManagerApi } from './manager';
 import type { CommandsApi } from './commands';
 import type { InstallApi, Pm } from './install';
 import type { AutopilotApi } from './autopilot';
@@ -22,7 +21,7 @@ const branchOf = (v: unknown): { branch?: 'reuse' | 'new' } => (v === 'reuse' ||
 const pmOf = (v: unknown): { pm?: Pm } => (typeof v === 'string' && v ? { pm: v as Pm } : {});
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The Sweep Manager routes; a host without it answers 404 on them. */ manager?: ManagerApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
+export interface Extras { actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -99,7 +98,6 @@ export function sameOrigin(req: IncomingMessage, own: (host: string) => boolean)
  * @req FR:reactor/queue-feed/edit.keys.reject
  * @req FR:reactor/queue-feed/edit.search.private
  * @req FR:reactor/app/host.catalyst
- * @req FR:reactor/app/host.manager
  * @req FR:reactor/app/host.commands
  * @req FR:reactor/app/host.install
  * @req FR:reactor/sweep-driver/registry.private
@@ -210,20 +208,6 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       json(res, 200, await extras.install.upgrade({ repo: typeof b.repo === 'string' ? b.repo : '', version: typeof b.version === 'string' ? b.version : '', ...branchOf(b.branch), ...pmOf(b.pm) }));
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message, ...e.detail });
-      else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
-    }
-    return true;
-  }
-  if ((path === '/api/manager' || path === '/api/manager/start' || path === '/api/manager/reveal') && extras.manager) {
-    try {
-      if (path === '/api/manager') {
-        if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-        json(res, 200, await extras.manager.get());
-      } else if (method !== 'POST') json(res, 405, { message: 'Method not allowed.' });
-      else if (path === '/api/manager/start') json(res, 200, await extras.manager.start());
-      else { extras.manager.reveal(); res.writeHead(204).end(); }
-    } catch (e) {
-      if (e instanceof ActionError) json(res, e.status, { message: e.message });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
     }
     return true;
