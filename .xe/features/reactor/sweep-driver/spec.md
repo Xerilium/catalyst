@@ -288,9 +288,9 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
 - **FR:monitor.page** (P1): Page MUST open Monitoring in the window the way it opens Settings, with a Back button
   > - @req FR:reactor/board-page/settings.@view
 - **FR:monitor.meters** (P2): Page MUST show a meter per metric with its value, its limit, and a short history line
-  - **FR:monitor.checks** (P2): Monitoring MUST show one line under Capacity with the next check of GitHub and the requests the quota has left, such as `Next check in 3 min · 2,100 of 5,000 requests left`, and the reset time in place of the next check while the quota holds the reads
+  - **FR:monitor.checks** (P2): Monitoring MUST show a `GitHub checks` section, last on the page, with two label and value rows: `Next check`, such as `In 3 min`, or the reset time while the quota holds the reads, and `Requests left`, such as `2,100 of 5,000`; it MUST show no section when the host gives no checks
   - **FR:monitor.meters.tone** (P2): Page MUST color each meter value by pressure with the thresholds of the ring
-- **FR:monitor.order** (P1): Page MUST show, in order: the stop card, Capacity (the meters with no card around them), Queued for AI, Sessions, Servers, and History
+- **FR:monitor.order** (P1): Page MUST show, in order: the stop card, Capacity (the meters with no card around them), Queued for AI, Sessions, Servers, History, and GitHub checks
 - **FR:monitor.flyout** (P1): Page MUST show each detail in a full-height flyout from the right of the board region that never covers the browser pane, opened by a click or Enter anywhere on its row, with no underlined text on the row
 - **FR:monitor.table** (P1): Page MUST show History: the finished runs, the pause, resume, and hold events, and the cleanups of `FR:clean.log` in one list, newest first
   - **FR:monitor.table.order** (P1): Page MUST list the runs newest first, here and in the popover
@@ -301,13 +301,13 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.table.config** (P2): History MUST show each `config` note (`FR:config.history`) apart from the runs: a settings icon, the setting in plain words, the old and the new value as `old → new`, and the key in a muted tone
   - **FR:monitor.clear** (P1): Page MUST offer Clear failed runs, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
     - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
-- **FR:monitor.usage** (P1): Page MUST offer a `See details` link directly under the CPU and Memory meters that opens a flyout with only the top memory users, then the top CPU users, one list after the other
-  - **FR:monitor.usage.top** (P1): Each list MUST show the top 10 groups; when Reactor is not among them, it MUST show the first 8, a `⋯` row, and the Reactor row, with every row the same height so the layout never moves, and the Reactor row marked in the accent color
+- **FR:monitor.usage** (P1): Page MUST offer a `See details` link directly under the Memory meter that opens a flyout with only the top memory users, then the top CPU users, one list after the other
+  - **FR:monitor.usage.top** (P1): Each list MUST show the top 7 groups; when Reactor is not among them, it MUST show the first 6, a `⋯` row, and the Reactor row, with every row the same height so the layout never moves, and the Reactor row marked in the accent color
   - **FR:monitor.usage.case** (P2): Each list MUST show one row for names that differ only in case, such as `claude` and `Claude`
 - **FR:monitor.procs** (P1): Page MUST show a Sessions section and a Servers section, each with a toggle at its top right: `All`, `Reactor ({n} of {limit})`, and `Other ({n})`, Reactor by default, and a row per process (`FR:governor.census.list`), Reactor first
-  - **FR:monitor.procs.active** (P1): Each session row MUST show its name, kind, age, memory, and status, and MUST show Stop only on a session that Reactor can stop, with no empty Stop column
+  - **FR:monitor.procs.active** (P1): Each session row MUST show its name, kind, age, memory, and status, and MUST show Stop only on a session that Reactor can stop, as a borderless control at the row end with no outlined icon, with no empty Stop column
   - **FR:monitor.procs.once** (P1): Page MUST show a run once: in Sessions while it runs, and in History once it ends
-  - **FR:monitor.procs.empty** (P2): Sessions with no row MUST say what the host looks for: the Claude Code processes on this machine, started by Reactor or not
+  - **FR:monitor.procs.empty** (P2): A Monitoring list with no row MUST say only `None`, and History with no entry only `Nothing to display`
   - **FR:monitor.procs.detail** (P1): A session row MUST open its details flyout: the folder (`FR:governor.census.folder`), the parent session, CPU, memory, process id, start time, who started it, Stop for a session that Reactor can stop, and an `Open session` link only when the host gives a link to the session
   - **FR:monitor.procs.stop** (P1): Stop MUST ask to confirm with `Stopping loses the tokens this session spent.`, and MUST offer `Save and stop` beside Stop only while the host reports it for the session (`canSaveStop`)
   - **FR:monitor.procs.cloud** (P1): Sessions MUST show the cloud sessions apart from the local ones, with the kind `Cloud`, a count of their own, and no CPU or memory, because they use no capacity of this machine

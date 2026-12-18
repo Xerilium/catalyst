@@ -1,13 +1,13 @@
 /**
- * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued for AI, Sessions, Servers, and History. Each detail opens in the full-height flyout.
+ * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued for AI, Sessions, Servers, History, and GitHub checks. Each detail opens in the full-height flyout.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Regular, ToggleButton } from './genesis';
+import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
 import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Note, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
-import { checksText, originOf, ownedBy, reactorFirst, sessionsOf, settingName, type Owner } from './monitor';
+import { checksFacts, originOf, ownedBy, reactorFirst, sessionsOf, settingName, type Owner } from './monitor';
 import type { PollView } from '@xerilium/catalyst-queue/schema';
 import { queuedCommand, queuedKind, queuedNumber, stillNeeded } from './queued';
 import { StopCard } from './StopCard';
@@ -52,7 +52,7 @@ const kindWord = (kind: string): string => (['review', 'sweep', 'assist', 'autop
 const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMeterCpu' | 'monMeterMem'> = { sessions: 'monMeterSessions', servers: 'monMeterServers', cpu: 'monMeterCpu', mem: 'monMeterMem' };
 
 /**
- * Capacity: the four meters with no card around them, and `See details` directly under the CPU and Memory meters.
+ * Capacity: the four meters with no card around them, and `See details` directly under the Memory meter.
  * @req FR:reactor/sweep-driver/monitor.meters
  * @req FR:reactor/sweep-driver/monitor.order
  * @req FR:reactor/sweep-driver/monitor.usage
@@ -67,21 +67,24 @@ function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: () 
         ? <div className="rx-mgrid2">
             <div className="rx-mgrp">{meter('sessions')}{meter('servers')}</div>
             <div className="rx-mgrp">
-              {meter('cpu')}{meter('mem')}
-              <Button appearance="transparent" size="small" className="rx-capmore" icon={<DataUsage16Regular />} aria-haspopup="dialog" onClick={onDetails}>{S.monMachineLink}</Button>
+              {meter('cpu')}
+              <div className="rx-mcol">
+                {meter('mem')}
+                <Button appearance="transparent" size="small" className="rx-capmore" icon={<DataUsage16Regular />} aria-haspopup="dialog" onClick={onDetails}>{S.monMachineLink}</Button>
+              </div>
             </div>
           </div>
         : <p className="rx-note" role="status">{S.monLoading}</p>}
-      <ChecksLine driver={driver} />
     </section>
   );
 }
 
 /**
- * The Checks line under Capacity: the next check of GitHub and the quota left, read from the host on the poll of the view.
+ * GitHub checks, last on the page: the next check of GitHub and the quota left, read from the host on the poll of the view. No section when the host has none.
  * @req FR:reactor/sweep-driver/monitor.checks
+ * @req FR:reactor/sweep-driver/monitor.order
  */
-function ChecksLine({ driver }: { driver: Driver }) {
+function ChecksSection({ driver }: { driver: Driver }) {
   const [v, setV] = useState<PollView | null>(null);
   const read = driver.host.polling;
   useEffect(() => {
@@ -92,9 +95,17 @@ function ChecksLine({ driver }: { driver: Driver }) {
     const id = setInterval(pull, POLL_MS);
     return () => { live = false; clearInterval(id); };
   }, [driver.host, read]);
-  const text = checksText(v, driver.now());
-  if (!text) return null;
-  return <p className="rx-m rx-checks" data-testid="checks">{text}</p>;
+  const f = checksFacts(v, driver.now());
+  if (!f.next && !f.left) return null;
+  return (
+    <section aria-labelledby="rx-mon-chk">
+      <Lab id="rx-mon-chk" title={S.chkTitle} />
+      <dl className="rx-facts rx-chk">
+        {f.next && <Fact name={S.chkNextName}>{f.next}</Fact>}
+        {f.left && <Fact name={S.chkLeftName}>{f.left}</Fact>}
+      </dl>
+    </section>
+  );
 }
 
 /**
@@ -163,7 +174,7 @@ function StopConfirm({ s: now, onStop, onCancel }: { s: Session | null; onStop: 
           <DialogContent><p className="rx-m">{S.sesStopLoss}</p></DialogContent>
           <DialogActions>
             {s.canSaveStop && <Button appearance="primary" icon={<Save16Regular />} onClick={() => onStop(s, 'save')}>{S.sesSaveStop}</Button>}
-            <Button appearance={s.canSaveStop ? 'secondary' : 'primary'} icon={<Stop16Regular />} onClick={() => onStop(s, 'stop')}>{S.monStop}</Button>
+            <Button appearance={s.canSaveStop ? 'secondary' : 'primary'} icon={<Stop16Filled />} onClick={() => onStop(s, 'stop')}>{S.monStop}</Button>
             <Button icon={<Dismiss16Regular />} data-autofocus onClick={onCancel}>{S.sesStopCancel}</Button>
           </DialogActions>
         </DialogBody>
@@ -200,14 +211,14 @@ function SessionFlyout({ s, sessions, servers, now, onStop, onSaveStop, onLink, 
       {!cloud && (
         <div className="rx-fsec">
           <div className="rx-qfly-h">{S.sesServers}</div>
-          {mine.length === 0 ? <p className="rx-m">{S.sesNoServers}</p> : <ul className="rx-seslist">{mine.map((x) => <li key={x.pid}><code className="rx-mono rx-cutc" title={x.command}>{x.command}</code>{x.port !== undefined && <span className="rx-m">:{x.port}</span>}</li>)}</ul>}
+          {mine.length === 0 ? <p className="rx-m">{S.listNone}</p> : <ul className="rx-seslist">{mine.map((x) => <li key={x.pid}><code className="rx-mono rx-cutc" title={x.command}>{x.command}</code>{x.port !== undefined && <span className="rx-m">:{x.port}</span>}</li>)}</ul>}
         </div>
       )}
       {(s.stoppable || s.url) && (
         <div className="rx-qfly-a">
           {s.url && <Button size="small" appearance="secondary" icon={<Open16Regular />} onClick={() => onLink(s.url!)}>{S.sesOpenLink}</Button>}
           {s.stoppable && s.canSaveStop && <Button size="small" icon={<Save16Regular />} onClick={() => onSaveStop(s)}>{S.sesSaveStop}</Button>}
-          {s.stoppable && <Button size="small" icon={<Stop16Regular />} onClick={() => onStop(s)}>{S.monStop}</Button>}
+          {s.stoppable && <Button size="small" icon={<Stop16Filled />} onClick={() => onStop(s)}>{S.monStop}</Button>}
         </div>
       )}
     </Flyout>
@@ -221,7 +232,7 @@ function SessionTable({ list, cloud, now, empty, onOpen, onStop }: { list: Sessi
   return (
     <div className="rx-card rx-tbl rx-mtbl" data-cloud={cloud || undefined}>
       <table aria-label={cloud ? S.sesCloudTable : S.sesLocalTable}>
-        <thead><tr>{cols.map((h, i) => <th key={h} scope="col" className={h === S.procColMem ? 'rx-num' : i === 0 ? 'rx-cmd' : undefined}>{h}</th>)}{stops && <th scope="col"><span className="rx-vh">{S.sessColStop}</span></th>}</tr></thead>
+        <thead><tr>{cols.map((h, i) => <th key={h} scope="col" className={h === S.procColMem ? 'rx-num' : i === 0 ? 'rx-cmd' : undefined}>{h}</th>)}{stops && <th scope="col" className="rx-end"><span className="rx-vh">{S.sessColStop}</span></th>}</tr></thead>
         <tbody>
           {list.length === 0 && <tr><td colSpan={cols.length + (stops ? 1 : 0)} className="rx-note">{empty}</td></tr>}
           {list.map((s) => (
@@ -231,7 +242,7 @@ function SessionTable({ list, cloud, now, empty, onOpen, onStop }: { list: Sessi
               <td>{age(now, s.startedAt)}</td>
               {!cloud && <td className="rx-num">{memText(s.memMB)}</td>}
               <td data-status={s.status}><span className="rx-dot" aria-hidden />{s.status === 'active' ? S.sesActive : S.sesIdle}</td>
-              {stops && <td>{s.stoppable && <Button size="small" appearance="subtle" icon={<Stop16Regular />} aria-label={t('sesStop', { name: s.name })} onClick={(e) => { e.stopPropagation(); onStop(s); }}>{S.monStop}</Button>}</td>}
+              {stops && <td className="rx-end">{s.stoppable && <Button size="small" appearance="transparent" className="rx-stopb" icon={<Stop16Filled />} aria-label={t('sesStop', { name: s.name })} onClick={(e) => { e.stopPropagation(); onStop(s); }}>{S.monStop}</Button>}</td>}
             </tr>
           ))}
         </tbody>
@@ -267,7 +278,7 @@ function SessionsSection({ driver, meter }: { driver: Driver; meter?: Meter }) {
   const ws = driver.view?.workspace;
   const reactor = local.filter((s) => s.owner === 'reactor').length;
   const clouds = every.length - local.length;
-  const empty = !driver.view ? S.useLoading : owner === 'reactor' ? S.sesNoReactor : owner === 'outside' ? S.sesNoOther : S.procNoSessionsFound;
+  const empty = !driver.view ? S.useLoading : S.listNone;
   const end = (s: Session, mode: StopMode) => { setAsk(null); setOpen(null); void driver.stop(s.id, mode === 'save' ? { save: true } : undefined); };
   const confirm = (s: Session) => { setOpen(null); setAsk(s); };
   return (
@@ -316,6 +327,7 @@ function ServerFlyout({ s, sessions, now, onClose }: { s: Server | null; session
  * The dev servers: the All, Reactor, and Other toggle, and a row per server with its command, port, and origin, Reactor first. A row opens its details.
  * @req FR:reactor/sweep-driver/monitor.procs
  * @req FR:reactor/sweep-driver/monitor.procs.command
+ * @req FR:reactor/sweep-driver/monitor.procs.empty
  * @req FR:reactor/sweep-driver/monitor.flyout
  * @req FR:reactor/sweep-driver/governor.census.list
  */
@@ -326,7 +338,7 @@ function ServersSection({ driver, meter }: { driver: Driver; meter?: Meter }) {
   const sessions = driver.view?.sessions ?? [];
   const list = ownedBy(all, owner);
   const reactor = all.filter((s) => s.owner === 'reactor').length;
-  const empty = !driver.view ? S.useLoading : owner === 'reactor' ? S.srvNoReactor : owner === 'outside' ? S.srvNoOther : S.procNoServers;
+  const empty = !driver.view ? S.useLoading : S.listNone;
   return (
     <section aria-labelledby="rx-proc-servers">
       <Lab id="rx-proc-servers" title={S.procServers}>
@@ -414,6 +426,7 @@ function QueuedFlyout({ q, row, runs, now, onCancel, onClose }: { q: Queued | nu
  * @req FR:reactor/sweep-driver/monitor.queued.act
  * @req FR:reactor/sweep-driver/monitor.flyout
  * @req FR:reactor/sweep-driver/ai.queued
+ * @req FR:reactor/sweep-driver/monitor.procs.empty
  */
 function QueuedSection({ items, rows, runs, now, waiting = 0, onCancel }: { items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; /** The Auto-sweep worklist items that wait to start. */ waiting?: number; onCancel: (q: Queued) => void }) {
   const [open, setOpen] = useState<Queued | null>(null);
@@ -426,7 +439,7 @@ function QueuedSection({ items, rows, runs, now, waiting = 0, onCancel }: { item
         <table>
           <thead><tr>{[S.queuedColItem, S.queuedColTitle, S.queuedColKind, S.queuedColAge].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
           <tbody>
-            {items.length === 0 && <tr><td colSpan={4} className="rx-note">{S.queuedNone}</td></tr>}
+            {items.length === 0 && <tr><td colSpan={4} className="rx-note">{S.listNone}</td></tr>}
             {items.map((q) => {
               const row = rowOf(q.key);
               const kind = queuedKind(q);
@@ -552,6 +565,7 @@ function ConfigLine({ note, at }: { note: Note; at: number }) {
  * @req FR:reactor/sweep-driver/monitor.procs.once
  * @req FR:reactor/sweep-driver/monitor.clear
  * @req FR:reactor/sweep-driver/monitor.log
+ * @req FR:reactor/sweep-driver/monitor.procs.empty
  */
 function HistorySection({ driver }: { driver: Driver }) {
   const [chips, setChips] = useState<Set<Chip>>(new Set());
@@ -582,7 +596,7 @@ function HistorySection({ driver }: { driver: Driver }) {
       </div>
       <div className="rx-card">
         {shown.length === 0
-          ? <p className="rx-note rx-srow">{all.length === 0 ? S.histNone : S.histNoMatch}</p>
+          ? <p className="rx-note rx-srow">{S.listEmpty}</p>
           : <ul className="rx-monlog" aria-label={S.histTitle}>
               {shown.map((e, i) => e.kind === 'run'
                 ? <li key={e.run.id} className="rx-hli" data-kind="run" data-status={e.run.status}>
@@ -654,6 +668,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         <SessionsSection driver={driver} meter={view ? meterOf(view, 'sessions') : undefined} />
         <ServersSection driver={driver} meter={view ? meterOf(view, 'servers') : undefined} />
         <HistorySection driver={driver} />
+        <ChecksSection driver={driver} />
         <DetailsFlyout open={details} view={view} usage={live.usage} onClose={() => setDetails(false)} />
       </div>
     </main>

@@ -36,10 +36,14 @@
 .rx-nundo.fui-Button { min-width: 0; height: 16px; padding: 0; color: var(--gen-color-brand-50); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
 .rx-ndis.fui-Button { min-width: 24px; width: 24px; height: 24px; opacity: .7; }
 .rx-nitem:hover .rx-ndis, .rx-ndis:focus-visible { opacity: 1; }
-.rx-nempty { display: grid; justify-items: center; gap: var(--gen-space-s); margin: 0; padding: var(--gen-space-xl) var(--gen-space-l); color: var(--gen-color-text-secondary); text-align: center; outline: none; }
-.rx-nempty svg { width: 24px; height: 24px; opacity: .6; }
+.rx-nempty { margin: 0; padding: var(--gen-space-m) var(--gen-space-l); color: var(--gen-color-text-secondary); text-align: center; outline: none; }
 .rx-bell[data-place=top] { position: relative; }
 .rx-nbadge { position: absolute; top: 2px; inset-inline-end: 0; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); font-size: 10px; line-height: 16px; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
 @keyframes rx-nin { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @keyframes rx-ndown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rx-ntoast .rx-markin, .rx-npop { animation: none; } }
+/* A blocked Auto-sweep: the bell in the error color, and the reason with its actions first in the list. @req FR:reactor/board-page/notify.blocked */
+.rx-bell[data-blocked] .rx-tg, .rx-bell[data-blocked] .fui-Button__icon { color: var(--gen-color-status-error-fg); }
+.rx-nblock { flex: none; display: grid; grid-template-columns: 20px 1fr; align-items: start; gap: var(--gen-space-s); padding: 10px 12px 10px 16px; border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); font-size: var(--gen-type-body1-size); line-height: 20px; }
+.rx-nblock .rx-nico { color: var(--gen-color-status-error-fg); }
+.rx-nact { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); margin-top: var(--gen-space-xs); }

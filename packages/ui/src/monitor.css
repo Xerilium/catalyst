@@ -1,9 +1,10 @@
-/* Monitoring: the meters with See details under CPU and Memory, the details flyout, and the Sessions and Servers tables. */
+/* Monitoring: the meters with See details under Memory, the details flyout, the Sessions and Servers tables, and GitHub checks. */
 
-/* Two groups of two meters; See details sits directly under the CPU and Memory group. */
+/* Two groups of two meters; See details sits directly under the Memory meter, in its column. */
 .rx-mgrid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--gen-space-m); }
-.rx-mgrp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gen-space-m); align-content: start; }
-.rx-mgrp .rx-capmore.fui-Button { grid-column: 1 / -1; justify-self: start; margin: calc(var(--gen-space-s) - var(--gen-space-m)) 0 0; }
+.rx-mgrp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gen-space-m); align-items: start; }
+.rx-mcol { display: grid; gap: var(--gen-space-xs); min-width: 0; }
+.rx-mcol .rx-capmore.fui-Button { justify-self: start; }
 
 /* The details flyout: generous space between the header and each list; every row has the same height, so the list never moves. */
 .rx-topfly .rx-usew { margin-top: var(--gen-space-l); }
@@ -36,8 +37,13 @@
 
 /* Words for assistive technology only. */
 .rx-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* The Checks line sits under the meters, quiet like a note. @req FR:reactor/sweep-driver/monitor.checks */
-.rx-checks { margin: var(--gen-space-s) 0 0; }
+/* GitHub checks: label and value rows, with no card. @req FR:reactor/sweep-driver/monitor.checks */
+.rx-chk { margin: 0; padding-inline: var(--gen-space-m); }
+
+/* Stop at the row end: a plain control with no border and no box around its icon. @req FR:reactor/sweep-driver/monitor.procs.active */
+.rx-mtbl .rx-end { text-align: end; width: 1%; white-space: nowrap; }
+.rx-stopb.fui-Button { min-width: 0; padding-inline: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
+.rx-stopb.fui-Button:hover { color: var(--gen-color-status-error-fg); }
 
 /* A setting the owner changed: muted, with its key, so it does not read as a run. */
 .rx-cfgl { color: var(--gen-color-text-secondary); }

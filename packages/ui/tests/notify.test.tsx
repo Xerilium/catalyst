@@ -4,16 +4,16 @@ import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GroupId, QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { NotifyProvider, NotifyTray, TOAST_MS, useNotify, type NoticeInput } from '../src/notify';
+import { blockedOf, listPlace, NotifyProvider, NotifyTray, TOAST_MS, useNotify, type Blocked, type NoticeInput } from '../src/notify';
 import { FlyoutRoot } from '../src/flyout';
 import { QueuePage, type QueueHost } from '../src';
 import { ready } from './rig';
 
 let push: (n: NoticeInput) => void = () => undefined;
 function Grab() { const p = useNotify(); if (p) push = p; return null; }
-function Rig({ place = 'rail', root }: { place?: 'rail' | 'top'; root?: boolean }) {
+function Rig({ place = 'rail', root, blocked }: { place?: 'rail' | 'top'; root?: boolean; blocked?: Blocked }) {
   const [el, setEl] = useState<HTMLElement | null>(null);
-  const tray: ReactNode = <><Grab /><NotifyTray place={place} /></>;
+  const tray: ReactNode = <><Grab /><NotifyTray place={place} blocked={blocked} /></>;
   return (
     <FluentProvider theme={webLightTheme}>
       <NotifyProvider>
@@ -106,7 +106,7 @@ describe('notifications tray', () => {
     await user.click(within(list).getByRole('button', { name: 'Clear all' }));
     expect(within(list).queryByRole('listitem')).toBeNull();
     expect(within(list).queryByRole('button', { name: 'Clear all' })).toBeNull();
-    expect(list).toHaveTextContent('No notifications.');
+    expect(list).toHaveTextContent('Nothing to display');
     await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
     expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
   });
@@ -150,6 +150,66 @@ describe('notifications tray', () => {
     expect(screen.getByTestId('region')).toContainElement(screen.getByRole('status'));
     await user.click(bell());
     expect(screen.getByTestId('region')).toContainElement(screen.getByRole('dialog', { name: 'Notifications' }));
+  });
+});
+
+describe('notifications list place', () => {
+  const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+  const ROOT = rect(232, 52, 1074, 1180);
+  /** @req FR:reactor/board-page/notify.list.place */
+  it('opens above a rail bell, aligned to its start edge, and inside the window', () => {
+    expect(listPlace('rail', rect(8, 1058, 223, 1094), ROOT)).toEqual({ left: -224, bottom: 128, maxHeight: 992 });
+  });
+  /** @req FR:reactor/board-page/notify.list.place */
+  it('opens below a top bar bell, aligned to its end edge when its start edge would push the list out of the region', () => {
+    const top = rect(1000, 8, 1032, 40);
+    const p = listPlace('top', top, rect(0, 52, 1074, 1180));
+    expect(p).toMatchObject({ left: 1032 - 360, top: -6 });
+    expect(listPlace('top', rect(100, 8, 132, 40), rect(0, 52, 1074, 1180))).toMatchObject({ left: 100 });
+  });
+});
+
+describe('a blocked Auto-sweep', () => {
+  /** @req FR:reactor/board-page/notify.blocked */
+  it('shows the bell in the error color, and the reason and its actions first in the list', async () => {
+    const user = userEvent.setup();
+    const fix = vi.fn();
+    render(<Rig blocked={{ reason: 'Claude Code is not signed in.', actions: [{ label: 'Set up', icon: <span />, run: fix }] }} />);
+    say({ text: 'Older.' });
+    expect(bell()).toHaveAttribute('data-blocked', 'true');
+    expect(bell()).toHaveAccessibleName(/^Notifications, Auto-sweep is blocked/);
+    await user.click(bell());
+    const list = screen.getByRole('dialog', { name: 'Notifications' });
+    const alert = within(list).getByRole('alert');
+    expect(alert).toHaveTextContent('Claude Code is not signed in.');
+    expect(alert.compareDocumentPosition(within(list).getByRole('list')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(within(alert).getByRole('button', { name: 'Set up' }));
+    expect(fix).toHaveBeenCalledTimes(1);
+  });
+  /**
+   * @req FR:reactor/board-page/notify.blocked
+   */
+  it('reads the block of the view, with Set up and Check again', () => {
+    const setup = vi.fn(async () => undefined);
+    const refresh = vi.fn();
+    const d = (blocked?: { reason: string }) => ({ view: { blocked }, autoRun: { setup }, refresh }) as never;
+    expect(blockedOf(undefined)).toBeUndefined();
+    expect(blockedOf(d())).toBeUndefined();
+    const b = blockedOf(d({ reason: 'Another Reactor runs the sweep.' }))!;
+    expect(b.reason).toBe('Another Reactor runs the sweep.');
+    expect(b.actions.map((x) => x.label)).toEqual(['Set up Auto-sweep', 'Check again']);
+    b.actions[0]!.run();
+    b.actions[1]!.run();
+    expect(setup).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+  /** @req FR:reactor/board-page/notify.blocked */
+  it('shows no error color and no reason while not blocked', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    expect(bell()).not.toHaveAttribute('data-blocked');
+    await user.click(bell());
+    expect(within(screen.getByRole('dialog', { name: 'Notifications' })).queryByRole('alert')).toBeNull();
   });
 });
 

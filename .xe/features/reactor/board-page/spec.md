@@ -647,6 +647,8 @@ Project Maintainer needs every notice in one place so that a notice they missed 
 - **FR:notify** (P2): Page MUST keep the notices of the session in a Notifications tray: a bell with the unread count, in the rail above the capacity gauge
   - **FR:notify.place** (P2): The tray MUST work in each rail state: a tile in the expanded and the collapsed rail, and a top bar button when the rail is hidden or absent
   - **FR:notify.list** (P2): The tray MUST open a list of the notices, newest first, each with an icon for its kind, its text, its time, and a Dismiss button, with `Mark all read` and `Clear all`
+    - **FR:notify.list.place** (P2): The list MUST open above a rail bell and below a top bar bell, aligned to the edge of the bell, and stay inside the window
+  - **FR:notify.blocked** (P1): While the host reports that Auto-sweep is blocked, the bell MUST show in the error color, and the list MUST show the reason and its actions first
   - **FR:notify.toast** (P2): Page MUST show each new notice next to the tray for 5 seconds, then keep it in the tray as unread until the owner opens the list or clears it
   - **FR:notify.error** (P2): An error notice MUST stay next to the tray until the owner dismisses it or opens the list
   - **FR:notify.keys** (P2): The tray MUST open on a click, `Enter`, or `Space`, take the focus, close on `Esc`, and give the focus back

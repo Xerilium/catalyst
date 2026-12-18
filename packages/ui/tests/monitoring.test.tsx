@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueuePage, type DriverView, type Run } from '../src';
 import type { Consumer, Usage } from '../src/capacity';
 import type { Server, Session } from '../src/driver';
-import { checksText, mergeCase, originOf, topRows } from '../src/monitor';
+import { checksFacts, mergeCase, originOf, topRows } from '../src/monitor';
 import type { PollView } from '@xerilium/catalyst-queue/schema';
 import { mk, NOW, rig, ready } from './rig';
 
@@ -70,12 +70,12 @@ describe('the top users', () => {
   });
 
   /** @req FR:reactor/sweep-driver/monitor.usage.top */
-  it('shows the top 10, or the first 8, a more row, and Reactor when Reactor is not in the top 10', () => {
+  it('shows the top 7, or the first 6, a more row, and Reactor when Reactor is not in the top 7', () => {
     const many = Array.from({ length: 12 }, (_, i) => c(`App ${i + 1}`, 1000 - i * 10));
     const label = (r: ReturnType<typeof topRows>[number]) => (r.kind === 'more' ? '⋯' : r.reactor ? `*${r.c.label}` : r.c.label);
-    expect(topRows([...many, c('Reactor', 5)], 'mem').map(label)).toEqual(['App 1', 'App 2', 'App 3', 'App 4', 'App 5', 'App 6', 'App 7', 'App 8', '⋯', '*Reactor']);
-    expect(topRows([...many, c('Reactor', 995)], 'mem').map(label)).toEqual(['App 1', '*Reactor', 'App 2', 'App 3', 'App 4', 'App 5', 'App 6', 'App 7', 'App 8', 'App 9']);
-    expect(topRows(many, 'mem')).toHaveLength(10);
+    expect(topRows([...many, c('Reactor', 5)], 'mem').map(label)).toEqual(['App 1', 'App 2', 'App 3', 'App 4', 'App 5', 'App 6', '⋯', '*Reactor']);
+    expect(topRows([...many, c('Reactor', 995)], 'mem').map(label)).toEqual(['App 1', '*Reactor', 'App 2', 'App 3', 'App 4', 'App 5', 'App 6']);
+    expect(topRows(many, 'mem')).toHaveLength(7);
   });
 });
 
@@ -85,7 +85,7 @@ describe('monitoring capacity', () => {
    * @req FR:reactor/sweep-driver/monitor.usage
    * @req FR:reactor/sweep-driver/monitor.order
    */
-  it('shows the meters with no card and no cause line, and See details directly under the CPU and Memory meters', async () => {
+  it('shows the meters with no card and no cause line, and See details directly under the Memory meter', async () => {
     const cause = { kind: 'mem' as const, used: 70, limit: 85, level: 'near' as const, text: 'Memory 70%: Google Chrome 3.1 GB.' };
     const { main } = await open(drive(view({ cause, causes: [cause] })));
     const cap = await section(main, 'Capacity');
@@ -93,9 +93,9 @@ describe('monitoring capacity', () => {
     expect(cap.querySelector('.rx-card')).toBeNull();
     expect(cap.textContent).not.toMatch(/limit 85%|Near/);
     const link = within(cap).getByRole('button', { name: 'See details' });
-    // The link is the next item after the Memory meter, in the group of CPU and Memory.
+    // The link is the next item after the Memory meter, in its column, and not under CPU.
     expect(link.previousElementSibling).toBe(within(cap).getByRole('meter', { name: 'Memory' }));
-    expect(within(link.parentElement!).getByRole('meter', { name: 'CPU' })).toBeTruthy();
+    expect(within(link.parentElement!).queryByRole('meter', { name: 'CPU' })).toBeNull();
   });
 
   /**
@@ -122,12 +122,12 @@ describe('monitoring capacity', () => {
     expect(fly.querySelector('[aria-pressed]')).toBeNull();
     expect(within(fly).queryAllByRole('button', { name: /stop|end|kill/i })).toHaveLength(0);
     const mem = await within(lists[0]!).findAllByRole('listitem');
-    expect(mem).toHaveLength(10);
+    expect(mem).toHaveLength(8);
     expect(mem.every((li) => li.classList.contains('rx-urow'))).toBe(true);
-    expect(mem[8]!.getAttribute('aria-label')).toBe('More apps');
-    expect(mem[9]!.textContent).toContain('reactor');
-    expect(mem[9]).toHaveAttribute('data-reactor', 'true');
-    expect(mem.slice(0, 9).some((li) => li.hasAttribute('data-reactor'))).toBe(false);
+    expect(mem[6]!.getAttribute('aria-label')).toBe('More apps');
+    expect(mem[7]!.textContent).toContain('reactor');
+    expect(mem[7]).toHaveAttribute('data-reactor', 'true');
+    expect(mem.slice(0, 7).some((li) => li.hasAttribute('data-reactor'))).toBe(false);
     for (const bar of lists[0]!.querySelectorAll('.rx-ubar')) expect(bar.getAttribute('aria-hidden')).toBe('true');
   });
 
@@ -289,13 +289,24 @@ describe('monitoring sessions', () => {
   });
 
   /** @req FR:reactor/sweep-driver/monitor.procs.empty */
-  it('says what Sessions looks for when it finds none', async () => {
+  it('says only None in an empty list, and Nothing to display in an empty History', async () => {
     const user = userEvent.setup();
-    const { main } = await open(drive(view({ sessions: [] }), []));
+    const { main } = await open(drive(view({ sessions: [], servers: [] }), []));
     const ses = await section(main, 'Sessions');
-    expect(within(ses).getByText('Reactor runs no session now.')).toBeTruthy();
+    expect(rowsOf(ses).map((r) => r.textContent)).toEqual(['None']);
     await user.click(within(ses).getByRole('button', { name: 'All' }));
-    expect(within(ses).getByText('No Claude Code sessions found. Reactor looks for every Claude Code process on this machine, started by Reactor or not.')).toBeTruthy();
+    expect(rowsOf(ses).map((r) => r.textContent)).toEqual(['None']);
+    expect(rowsOf(await section(main, 'Servers')).map((r) => r.textContent)).toEqual(['None']);
+    expect(rowsOf(await section(main, 'Queued for AI')).map((r) => r.textContent)).toEqual(['None']);
+    expect((await section(main, 'History')).querySelector('.rx-note')).toHaveTextContent(/^Nothing to display$/);
+  });
+
+  /** @req FR:reactor/sweep-driver/monitor.procs.active */
+  it('shows Stop as a plain control in the end cell of the row', async () => {
+    const { main } = await open();
+    const stop = within(await section(main, 'Sessions')).getByRole('button', { name: 'Stop Sweep on api#54' });
+    expect(stop).toHaveClass('rx-stopb');
+    expect(stop.closest('td')).toHaveClass('rx-end');
   });
 });
 
@@ -379,7 +390,7 @@ describe('the Auto-sweep worklist and setting changes', () => {
     const { main } = await open(drive(view({ autoWaiting: 4 })));
     const q = await section(main, 'Queued for AI');
     expect(q.querySelector('.rx-lab')?.textContent).toContain('Auto-sweep: 4 PRs waiting');
-    expect(within(q).getByText('Nothing queued')).toBeTruthy();
+    expect(within(q).getByText('None')).toBeTruthy();
     cleanup();
     const none = await open(drive(view({ autoWaiting: 0 })));
     expect((await section(none.main, 'Queued for AI')).textContent).not.toContain('Auto-sweep:');
@@ -410,35 +421,40 @@ describe('monitoring order', () => {
    * @req FR:reactor/sweep-driver/monitor.order
    * @req FR:reactor/sweep-driver/monitor.queued
    */
-  it('shows Capacity, Queued for AI, Sessions, Servers, and History in order', async () => {
-    const { main } = await open();
+  it('shows Capacity, Queued for AI, Sessions, Servers, History, and GitHub checks in order', async () => {
+    const d = drive();
+    const { main } = await open({ ...d, host: { ...d.host, polling: vi.fn(async () => ({ repos: [], budget: { core: { remaining: 1, limit: 2, resetAt: '' } } })) } as never });
+    await section(main, 'GitHub checks');
     await section(main, 'Queued for AI');
     const heads = within(main).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(heads.filter((h) => ['Capacity', 'Queued for AI', 'Sessions', 'Servers', 'History'].includes(h ?? ''))).toEqual(['Capacity', 'Queued for AI', 'Sessions', 'Servers', 'History']);
+    expect(heads.filter((h) => ['Capacity', 'Queued for AI', 'Sessions', 'Servers', 'History', 'GitHub checks'].includes(h ?? ''))).toEqual(['Capacity', 'Queued for AI', 'Sessions', 'Servers', 'History', 'GitHub checks']);
+    expect(heads.at(-1)).toBe('GitHub checks');
   });
 });
 
-describe('the Checks line', () => {
+describe('GitHub checks', () => {
   const pv = (over: Partial<PollView> = {}): PollView => ({ repos: [{ repo: 'acme/api', nextAt: new Date(NOW + 180_000).toISOString(), running: 0 }, { repo: 'acme/web', nextAt: new Date(NOW + 600_000).toISOString(), running: 0 }], budget: { core: { remaining: 4900, limit: 5000, resetAt: '' }, graphql: { remaining: 2100, limit: 5000, resetAt: '' } }, ...over });
   /** @req FR:reactor/sweep-driver/monitor.checks */
-  it('says the earliest next check and the GraphQL requests left, the quota hold first, and nothing with no data', () => {
-    expect(checksText(pv(), NOW)).toBe('Next check in 3 min · 2,100 of 5,000 requests left');
-    expect(checksText(pv({ repos: [{ repo: 'a/b', nextAt: new Date(NOW + 20_000).toISOString(), running: 1 }] }), NOW)).toBe('Next check in under a minute · 2,100 of 5,000 requests left');
-    expect(checksText(pv({ repos: [{ repo: 'a/b', nextAt: new Date(NOW - 1).toISOString(), running: 0 }], budget: {} }), NOW)).toBe('Next check now');
-    expect(checksText(pv({ heldUntil: new Date(NOW + 3_600_000).toISOString() }), NOW)).toMatch(/^Checks wait for the quota until .+ · 2,100 of 5,000 requests left$/);
-    expect(checksText({ repos: [], budget: {} }, NOW)).toBe('');
-    expect(checksText(null, NOW)).toBe('');
+  it('gives the earliest next check and the GraphQL requests left, the quota hold in place of the next check, and nothing with no data', () => {
+    expect(checksFacts(pv(), NOW)).toEqual({ next: 'In 3 min', left: '2,100 of 5,000' });
+    expect(checksFacts(pv({ repos: [{ repo: 'a/b', nextAt: new Date(NOW + 20_000).toISOString(), running: 1 }] }), NOW).next).toBe('In under a minute');
+    expect(checksFacts(pv({ repos: [{ repo: 'a/b', nextAt: new Date(NOW - 1).toISOString(), running: 0 }], budget: {} }), NOW)).toEqual({ next: 'Now' });
+    expect(checksFacts(pv({ heldUntil: new Date(NOW + 3_600_000).toISOString() }), NOW).next).toMatch(/^Waits for the quota until .+$/);
+    expect(checksFacts({ repos: [], budget: {} }, NOW)).toEqual({});
+    expect(checksFacts(null, NOW)).toEqual({});
   });
   /** @req FR:reactor/sweep-driver/monitor.checks */
-  it('shows the line under Capacity from the host, and no line when the host has none', async () => {
+  it('shows the section last with Next check and Requests left rows, no line under Capacity, and no section when the host has none', async () => {
     const d = drive();
     const polling = vi.fn(async () => pv());
     const m = await open({ ...d, host: { ...d.host, polling } as never });
-    const cap = await section(m.main, 'Capacity');
-    await waitFor(() => expect(within(cap).getByTestId('checks')).toHaveTextContent('Next check in 3 min · 2,100 of 5,000 requests left'));
+    const sec = await section(m.main, 'GitHub checks');
+    await waitFor(() => expect(within(sec).getAllByRole('term').map((x) => x.textContent)).toEqual(['Next check', 'Requests left']));
+    expect(within(sec).getAllByRole('definition').map((x) => x.textContent)).toEqual(['In 3 min', '2,100 of 5,000']);
+    expect((await section(m.main, 'Capacity')).textContent).not.toMatch(/requests left|Next check/);
     cleanup();
     const n = await open();
-    const cap2 = await section(n.main, 'Capacity');
-    expect(within(cap2).queryByTestId('checks')).toBeNull();
+    await section(n.main, 'History');
+    expect(within(n.main).queryByRole('region', { name: 'GitHub checks' })).toBeNull();
   });
 });

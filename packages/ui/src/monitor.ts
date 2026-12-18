@@ -8,7 +8,7 @@ import type { Server, Session } from './driver';
 
 /** The rows of a top list: the top groups, or the first ones, a `⋯` row, and the Reactor row. */
 export type TopRow = { kind: 'item'; c: Consumer; reactor: boolean } | { kind: 'more' };
-export const TOP_N = 10;
+export const TOP_N = 7;
 
 const isReactor = (c: Pick<Consumer, 'label'>): boolean => c.label.toLowerCase() === 'reactor';
 /** The friendlier of two names: a name with capitals wins over one without. */
@@ -34,7 +34,7 @@ export function mergeCase(list: Consumer[], kind: 'cpu' | 'mem'): Consumer[] {
 }
 
 /**
- * The rows of one top list: the top 10; when Reactor is not among them, the first 8, a `⋯` row, and the Reactor row, so the row count stays.
+ * The rows of one top list: the top 7; when Reactor is not among them, the first 6, a `⋯` row, and the Reactor row.
  * @req FR:reactor/sweep-driver/monitor.usage.top
  */
 export function topRows(list: Consumer[], kind: 'cpu' | 'mem', n = TOP_N): TopRow[] {
@@ -42,7 +42,7 @@ export function topRows(list: Consumer[], kind: 'cpu' | 'mem', n = TOP_N): TopRo
   const item = (c: Consumer): TopRow => ({ kind: 'item', c, reactor: isReactor(c) });
   const at = all.findIndex(isReactor);
   if (at < n) return all.slice(0, n).map(item);
-  return [...all.slice(0, n - 2).map(item), { kind: 'more' }, item(all[at]!)];
+  return [...all.slice(0, n - 1).map(item), { kind: 'more' }, item(all[at]!)];
 }
 
 /** The filter of Sessions and Servers. @req FR:reactor/sweep-driver/monitor.procs */
@@ -73,24 +73,27 @@ export function sessionsOf(listed: Session[] | undefined, runs: Run[], name: (r:
   return [...(listed ?? []), ...extra];
 }
 
+/** The rows of GitHub checks; a row is left out when the host does not know it. */
+export interface ChecksFacts { next?: string; left?: string }
+
 /**
- * The Checks line of Monitoring: when the host checks GitHub next, and the requests the quota has left.
+ * The rows of GitHub checks in Monitoring: when the host checks GitHub next, and the requests the quota has left.
  * The GraphQL quota leads, because the reads spend it; empty when the host knows no repo and no quota yet.
  * @req FR:reactor/sweep-driver/monitor.checks
  */
-export function checksText(v: PollView | null | undefined, now: number): string {
-  if (!v) return '';
-  const parts: string[] = [];
+export function checksFacts(v: PollView | null | undefined, now: number): ChecksFacts {
+  if (!v) return {};
+  const out: ChecksFacts = {};
   const held = v.heldUntil ? Date.parse(v.heldUntil) : NaN;
   const next = Math.min(...v.repos.map((r) => Date.parse(r.nextAt)).filter((x) => Number.isFinite(x)));
-  if (Number.isFinite(held) && held > now) parts.push(t('chkHeld', { time: new Date(held).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }));
+  if (Number.isFinite(held) && held > now) out.next = t('chkHeld', { time: new Date(held).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
   else if (Number.isFinite(next)) {
     const ms = next - now;
-    parts.push(ms <= 0 ? t('chkNow') : t('chkNext', { wait: ms < 60_000 ? t('chkSec') : t('chkMin', { n: Math.round(ms / 60_000) }) }));
+    out.next = ms <= 0 ? t('chkNow') : t('chkNext', { wait: ms < 60_000 ? t('chkSec') : t('chkMin', { n: Math.round(ms / 60_000) }) });
   }
   const b = v.budget.graphql ?? v.budget.core ?? Object.values(v.budget)[0];
-  if (b) parts.push(t('chkLeft', { left: b.remaining.toLocaleString('en-US'), limit: b.limit.toLocaleString('en-US') }));
-  return parts.join(' · ');
+  if (b) out.left = t('chkLeft', { left: b.remaining.toLocaleString('en-US'), limit: b.limit.toLocaleString('en-US') });
+  return out;
 }
 
 /** The plain name of each setting the Sweep card saves. */
