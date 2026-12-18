@@ -126,11 +126,15 @@ type StopMode = 'stop' | 'save';
  * The check before Stop: Stop loses the tokens the session spent, so the dialog says so, and offers Save and stop when the host can save.
  * @req FR:reactor/sweep-driver/monitor.procs.stop
  */
-function StopConfirm({ s, onStop, onCancel }: { s: Session | null; onStop: (s: Session, mode: StopMode) => void; onCancel: () => void }) {
+function StopConfirm({ s: now, onStop, onCancel }: { s: Session | null; onStop: (s: Session, mode: StopMode) => void; onCancel: () => void }) {
+  // The dialog stays mounted and only its open state changes. A remount right after a close let the focus trap of the old dialog hide the new one from assistive technology.
+  const last = useRef<Session | null>(null);
+  if (now) last.current = now;
+  const s = last.current;
   if (!s) return null;
   const title = t('sesStopTitle', { name: s.name });
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
+    <Dialog open={!!now} modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
       <DialogSurface aria-label={title}>
         <DialogBody>
           <DialogTitle>{title}</DialogTitle>

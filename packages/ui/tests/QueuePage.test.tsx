@@ -133,10 +133,11 @@ describe('board', () => {
     expect(within(rowOf(4)).getByRole('link', { name: 'Running server' })).toHaveAttribute('href', 'http://localhost:3000');
     expect(rowOf(5)).toHaveTextContent('ETA Dec 6 14:30');
     expect(rowOf(5)).toHaveTextContent('v1');
+    // A sub-group opens with its parent. A click on it would close it, and its rows go when the fade timer ends.
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
-    await user.click(screen.getByRole('button', { name: /Pending review/ }));
     await user.click(screen.getByRole('button', { name: /^🤖 Autopilot\s?1/ }));
-    await user.click(screen.getByRole('button', { name: /Pending sweep/ }));
+    expect(screen.getByRole('button', { name: /Pending review/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Pending sweep/ })).toHaveAttribute('aria-expanded', 'true');
     expect(rowOf(6)).toHaveTextContent('.xe 6');
     expect(rowOf(6)).not.toHaveTextContent('99 ln');
     expect(rowOf(7)).toHaveTextContent('9h');
@@ -770,7 +771,6 @@ describe('board rows', () => {
     const user = userEvent.setup();
     await show(host(rows));
     await user.click(screen.getByRole('button', { name: /^🏷️ Needs Autopilot/ }));
-    await user.click(screen.getByRole('button', { name: /Pending review/ }));
     expect(within(rowOf(2)).getByTitle('No server running')).toHaveTextContent('—');
     expect(within(rowOf(3)).getByTitle('.xe/ lines changed')).toHaveTextContent('.xe ?');
   });
@@ -779,7 +779,6 @@ describe('board rows', () => {
     const user = userEvent.setup();
     await show(host(rows));
     await user.click(screen.getByRole('button', { name: /^🤖 Autopilot/ }));
-    await user.click(screen.getByRole('button', { name: /Pending sweep/ }));
     await user.click(rowOf(4).querySelector('[data-cell=subject]')!);
     expect(rowOf(4)).toHaveTextContent('WIP label added 5d ago');
   });
