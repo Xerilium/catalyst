@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
@@ -319,5 +320,27 @@ describe('pane layers of the app', () => {
     await user.hover(screen.getByText('Hover'));
     await waitFor(() => expect(screen.getByTestId('layer-root')).toContainElement(screen.getByRole('tooltip', { hidden: true })));
     cleanup();
+  });
+});
+
+describe('a PR that is not on the board', () => {
+  /** @req FR:reactor/board-page/settings.pr.open.plain */
+  it('opens as a plain page with no stale note when asked, and as a board PR with the note otherwise', async () => {
+    const URL9 = 'https://github.com/acme/app/pull/9';
+    const host = { pane: { command: () => undefined, onState: () => () => undefined }, open: vi.fn() } as unknown as QueueHost;
+    function Page({ plain }: { plain: boolean }) {
+      const [saved, setSaved] = useState<NonNullable<PageState['pane']>>({});
+      const p = usePane({ host, saved, save: setSaved, ready: true, rows: [mk(1)] });
+      return p.wrap(<button type="button" onClick={() => p.openUrl(URL9, plain ? { plain: true } : undefined)}>Open</button>);
+    }
+    const user = userEvent.setup();
+    render(<Page plain />);
+    await user.click(await screen.findByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(host.open).toHaveBeenCalledWith(URL9));
+    expect(screen.queryByText('This PR is no longer in the list.')).toBeNull();
+    cleanup();
+    render(<Page plain={false} />);
+    await user.click(await screen.findByRole('button', { name: 'Open' }));
+    expect(await screen.findByText('This PR is no longer in the list.')).toBeInTheDocument();
   });
 });

@@ -596,6 +596,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.pr.branch** (P1): When the branch is already on GitHub, Page MUST NOT stop at a dead end: with an open pull request it MUST link to it as `Already open` and use it as the result; with no pull request it MUST offer `Open PR from branch` and `Start over on a new branch`
   - **FR:settings.pr.compact** (P2): The result MUST show its lines, such as the pull request link and what the label sync did, as one compact block under the repo, with no blank space between the lines
   - **FR:settings.pr.open** (P1): A click on the pull request link MUST open it inside Reactor, in the pane beside the board, as a click on a board row does, and MUST NOT open the browser
+    - **FR:settings.pr.open.plain** (P1): When the host answers `listed: false` (`FR:reactor/app/host.install.refresh`), the link MUST open the PR address in the pane as a plain page, with no note that the PR left the list
   - **FR:settings.catalyst.dev** (P2): Page MUST read `X.Y.Z-dev` as in progress toward `X.Y.Z` and compare only the base version, so a `-dev` repo at or above the current version is up to date
   - **FR:settings.catalyst.align** (P3): The summary row and the repo rows MUST use the same padding and left edge as the rows of the other cards, and a repo name MUST show with spaces around each `/`
   - **FR:settings.catalyst.quiet** (P3): The card MUST say in one quiet line when every repo is up to date, and MUST NOT show an alert for an unknown version

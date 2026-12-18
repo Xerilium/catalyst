@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import type { CatalystView, PolicyView, QueueHost } from './host';
 import type { Driver } from './driver';
+import type { OpenOptions } from './pane';
 import { CatalystHealth, CommandsBlock, Fold, OpenPr, commandsSummary, plainRepos, useAutopilot } from './AgentSettings';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
@@ -60,7 +61,7 @@ export function SettingsView(props: Parameters<typeof Settings>[0]) {
   return <OpenPr.Provider value={props.onOpenPr}><GroupsGuideProvider><Settings {...props} /></GroupsGuideProvider></OpenPr.Provider>;
 }
 
-function Settings({ host, driver, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-sweep card says why it does not run. */ driver?: Driver; onDone: () => void; /** Opens a pull request inside Reactor, as a board row does. @req FR:reactor/board-page/settings.pr.open */ onOpenPr?: (url: string) => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
+function Settings({ host, driver, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-sweep card says why it does not run. */ driver?: Driver; onDone: () => void; /** Opens a pull request inside Reactor, as a board row does. @req FR:reactor/board-page/settings.pr.open */ onOpenPr?: (url: string, o?: OpenOptions) => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
   const [view, setView] = useState<PolicyView | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);

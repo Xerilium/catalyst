@@ -240,6 +240,27 @@ describe('Other repos', () => {
     expect(onOpenPr).toHaveBeenCalledWith('https://github.test/acme/web/pull/7');
     expect(r.h.open).not.toHaveBeenCalled();
   });
+  /**
+   * @req FR:reactor/board-page/settings.pr.open
+   * @req FR:reactor/board-page/settings.pr.open.plain
+   */
+  it('opens a PR the host put on the board as a board PR, and one it could not as a plain page', async () => {
+    for (const listed of [true, false]) {
+      const user = userEvent.setup();
+      const onOpenPr = vi.fn();
+      const installCatalyst = vi.fn(async () => ({ number: 7, url: 'https://github.test/acme/web/pull/7', listed }));
+      const r = rig(START, { catalyst: async () => cat(), installCatalyst });
+      render(<SettingsView host={r.h} onDone={vi.fn()} onOpenPr={onOpenPr} />);
+      await screen.findByRole('heading', { level: 2, name: 'Settings' });
+      const g = await install('acme/web');
+      await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Install' }));
+      await user.click(await within(g).findByRole('link', { name: 'View PR' }, { timeout: 5000 }));
+      if (listed) expect(onOpenPr.mock.calls).toEqual([['https://github.test/acme/web/pull/7']]);
+      else expect(onOpenPr.mock.calls).toEqual([['https://github.test/acme/web/pull/7', { plain: true }]]);
+      cleanup();
+      localStorage.clear();
+    }
+  });
   /** @req FR:reactor/board-page/settings.commands.repos.install.labels */
   it('offers Apply recommended labels on by default, passes the choice, and lists each label that failed under the PR link', async () => {
     const user = userEvent.setup();

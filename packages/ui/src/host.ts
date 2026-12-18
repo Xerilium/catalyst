@@ -27,13 +27,13 @@ export interface CommandPlatform { id: string; name: string; runs: boolean; reas
 /** The commands of every agent platform found, Claude Code first, and of each repo's local clone (no path when none was found). */
 export interface CommandsView { platforms: CommandPlatform[]; commands: CommandSuggestion[]; repos: Record<string, { path?: string; clone?: string; commands: CommandSuggestion[] }> }
 /** What an install or upgrade opened; `labels` is set when the owner asked for them. */
-export interface CatalystPr { number: number; url: string; labels?: { applied: boolean; failed: { label: string; reason: string }[]; note?: string } }
+export interface CatalystPr { number: number; url: string; /** False when the host could not put the PR on the board. @req FR:reactor/app/host.install.refresh */ listed?: boolean; labels?: { applied: boolean; failed: { label: string; reason: string }[]; note?: string } }
 /**
  * What a failed install or upgrade throws, beside its short message: the raw output, and for a branch an earlier run left, the code, the branch, and its open pull request.
  * @req FR:reactor/app/host.install.error
  * @req FR:reactor/app/host.install.branch
  */
-export interface CatalystPrFailure { message: string; details?: string; code?: 'pr-open' | 'branch-exists'; branch?: string; pr?: { number: number; url: string } }
+export interface CatalystPrFailure { message: string; details?: string; code?: 'pr-open' | 'branch-exists'; branch?: string; pr?: { number: number; url: string; listed?: boolean } }
 /** What to do with a branch an earlier run left with no pull request. */
 export type BranchMode = 'reuse' | 'new';
 /** The Autopilot label of the policy, and the named repos that do not have it. @req FR:reactor/app/host.autopilot */

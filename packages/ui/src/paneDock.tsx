@@ -63,6 +63,8 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const pane = host.pane;
   const [state, setState] = useState<PaneState>(IDLE);
   const [win, setWin] = useState(() => window.innerWidth);
+  // The address opened as a plain page, not as a board PR.
+  const [plain, setPlain] = useState<string | null>(null);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const [flyRoot, setFlyRoot] = useState<HTMLElement | null>(null);
   const [finding, setFinding] = useState(false);
@@ -84,6 +86,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   /** A plain click loads a GitHub address in the pane and opens it; anything else goes to the host. */
   const openUrl = (u: string, o?: OpenOptions) => {
     if (!pane || o?.external || !u.startsWith(GITHUB)) { if (o) host.open(u, o); else host.open(u); return; }
+    setPlain(o?.plain ? u : null);
     patch({ open: true, url: u });
     host.open(u);
   };
@@ -158,7 +161,8 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
 
   const keys = new Set(rows.map(rowKey));
   const active = open ? prKeyOf(url) : null;
-  const stale = !!active && !keys.has(active);
+  // A plain page is not a board PR, so it is never stale. @req FR:reactor/board-page/settings.pr.open.plain
+  const stale = !!active && !keys.has(active) && url !== plain;
   let notice: PaneNotice | 'stale' | undefined = missing ? undefined : state.notice ?? (stale ? 'stale' : undefined);
   const noticeId = notice ? `${typeof notice === 'string' ? notice : notice.kind}|${url}` : '';
   if (noticeId === dismissed) notice = undefined;

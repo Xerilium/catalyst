@@ -9,6 +9,7 @@ import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, s
 import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
 import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost } from './host';
 import type { Values } from './policy';
+import type { OpenOptions } from './pane';
 import { S, t } from './strings';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { repoIcon } from './emoji';
@@ -78,10 +79,10 @@ function CommandField({ repo, step, saved, place, tip, groups, onSave }: { repo:
  * Opens a pull request inside Reactor, in the pane beside the board, as a click on a board row does. Settings gets it from the board page.
  * @req FR:reactor/board-page/settings.pr.open
  */
-export const OpenPr = createContext<((url: string) => void) | undefined>(undefined);
+export const OpenPr = createContext<((url: string, o?: OpenOptions) => void) | undefined>(undefined);
 
 /** The state of one install or upgrade run. */
-type Run = { state: 'busy' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string } } | { state: 'branch'; branch: string } | { state: 'error'; message: string; details?: string };
+type Run = { state: 'busy' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string; listed?: boolean } } | { state: 'branch'; branch: string } | { state: 'error'; message: string; details?: string };
 
 /**
  * A failure as a run state: the open PR of a leftover branch is the result, and a branch with no PR offers its two ways on.
@@ -100,6 +101,7 @@ const failed = (e: unknown): Run => {
  * @req FR:reactor/board-page/settings.pr.error
  * @req FR:reactor/board-page/settings.pr.branch
  * @req FR:reactor/board-page/settings.pr.open
+ * @req FR:reactor/board-page/settings.pr.open.plain
  * @req FR:reactor/board-page/settings.pr.compact
  */
 function PrRun({ run, host, busy, done, failure, onRetry, onBranch, className = '', children }: { run?: Run; host: QueueHost; busy: string; done: string; failure: (reason: string) => string; onRetry: () => void; onBranch: (mode: BranchMode) => void; className?: string; /** Shown under the link when done. */ children?: ReactNode }) {
@@ -108,10 +110,11 @@ function PrRun({ run, host, busy, done, failure, onRetry, onBranch, className = 
   const openPr = useContext(OpenPr);
   if (!run) return null;
   // A plain click opens the PR in Reactor; with no board page, the host loads it in its pane or a new tab.
-  const link = (url: string, text: string) => <Link href={url} onClick={(e) => { e.preventDefault(); if (openPr) openPr(url); else host.open(url); }}>{text}</Link>;
+  // A PR the host could not put on the board opens as a plain page. @req FR:reactor/board-page/settings.pr.open.plain
+  const link = (pr: { url: string; listed?: boolean }, text: string) => { const o = pr.listed === false ? { plain: true } : undefined; return <Link href={pr.url} onClick={(e) => { e.preventDefault(); if (openPr) { if (o) openPr(pr.url, o); else openPr(pr.url); } else if (o) host.open(pr.url, o); else host.open(pr.url); }}>{text}</Link>; };
   if (run.state === 'busy') return <div className={`rx-prun ${className}`} role="status" aria-live="polite"><p className="rx-m rx-progt">{busy}</p><ProgressBar /></div>;
-  if (run.state === 'done') return <div className={`rx-prdone ${className}`}><p className="rx-m" role="status">{done} {link(run.pr.url, S.sInstalledLink)}</p>{children}</div>;
-  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{S.sBranchPrOpen} {link(run.pr.url, t('sBranchPrLink', { n: run.pr.number }))}</p>;
+  if (run.state === 'done') return <div className={`rx-prdone ${className}`}><p className="rx-m" role="status">{done} {link(run.pr, S.sInstalledLink)}</p>{children}</div>;
+  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { n: run.pr.number }))}</p>;
   if (run.state === 'branch') {
     return (
       <div className={`rx-brn ${className}`}>
