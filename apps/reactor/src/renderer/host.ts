@@ -130,6 +130,14 @@ export function httpHost(): ReactorHost {
     async cloudSetupResize(repo: string, cols: number, rows: number) { await fetch('/api/cloud/setup/resize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, cols, rows }) }); },
     async stopCloudSetup(repo: string) { await fetch('/api/cloud/setup/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo }) }); },
     async recheckCloudRun(id: string) { const res = await fetch(`/api/cloud/runs/${encodeURIComponent(id)}/check`, { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as { found: boolean; message?: string }; },
+    // Only a route of this host: a path the host named, never another address. @req FR:reactor/board-page/notify.action
+    async post(path: string, body?: Record<string, unknown>) {
+      if (!/^\/api\/[\w./%-]+$/.test(path) || path.includes('..')) throw new Error('That action is not a route of Reactor.');
+      const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+      if (!res.ok) await fail(res);
+      const x: unknown = await res.json().catch(() => ({}));
+      return x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {};
+    },
     async verifyAi() { const res = await fetch('/api/driver/verify', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as Verification; },
     async clearFailedRuns() { const res = await fetch('/api/runs/clear-failed', { method: 'POST' }); if (!res.ok) await fail(res); return ((await res.json()) as { cleared: number }).cleared; },
     async stopRun(id, opts) { const res = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel${opts?.save ? '?save=1' : ''}`, { method: 'POST' }); if (!res.ok) await fail(res); },

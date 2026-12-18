@@ -4,13 +4,14 @@ import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GroupId, QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { blockedOf, listPlace, NotifyProvider, NotifyTray, TOAST_MS, useNotify, type Blocked, type NoticeInput } from '../src/notify';
+import { blockedOf, listPlace, NotifyProvider, NotifyTray, TOAST_MS, useNotify, useNotifyApi, type Blocked, type HostNotice, type NoticeInput } from '../src/notify';
 import { FlyoutRoot } from '../src/flyout';
 import { QueuePage, type QueueHost } from '../src';
 import { ready } from './rig';
 
 let push: (n: NoticeInput) => void = () => undefined;
-function Grab() { const p = useNotify(); if (p) push = p; return null; }
+let tray: ReturnType<typeof useNotifyApi>;
+function Grab() { const p = useNotify(); tray = useNotifyApi(); if (p) push = p; return null; }
 function Rig({ place = 'rail', root, blocked }: { place?: 'rail' | 'top'; root?: boolean; blocked?: Blocked }) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const tray: ReactNode = <><Grab /><NotifyTray place={place} blocked={blocked} /></>;
@@ -169,6 +170,39 @@ describe('notifications list place', () => {
   });
 });
 
+describe('host notices', () => {
+  const h = (id: string, text = 'Auto-sweep paused: Boom.', action?: string): HostNotice => ({ id, text, kind: 'error', at: '2026-12-17T10:00:00.000Z', ...(action ? { action } : {}) });
+  const sync = (list: HostNotice[]) => act(() => tray!.sync(list));
+  /**
+   * @req FR:reactor/board-page/notify.host
+   * @req FR:reactor/board-page/notify.action
+   */
+  it('adds each host notice once, follows its text, runs its action, and keeps a dismissed one gone while the host keeps it', async () => {
+    const user = userEvent.setup();
+    const run = vi.fn();
+    render(<Rig />);
+    act(() => tray!.onAction(run));
+    sync([h('breaker', undefined, 'Resume')]);
+    sync([h('breaker', undefined, 'Resume')]);
+    expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
+    await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Resume' }));
+    expect(run).toHaveBeenCalledWith('breaker');
+    sync([h('breaker', 'Auto-sweep paused: Boom again.', 'Resume')]);
+    await user.click(bell());
+    const l = screen.getByRole('dialog', { name: 'Notifications' });
+    expect(within(l).getAllByRole('listitem').map((li) => li.querySelector('.rx-ntext')?.textContent)).toEqual(['Auto-sweep paused: Boom again.']);
+    await user.click(within(l).getByRole('button', { name: /^Dismiss: Auto-sweep paused/ }));
+    sync([h('breaker', undefined, 'Resume')]);
+    expect(screen.queryByText(/Auto-sweep paused/)).toBeNull();
+    // Once the host drops it, the same cause shows again when it comes back.
+    sync([]);
+    sync([h('breaker', undefined, 'Resume')]);
+    expect(screen.getAllByText('Auto-sweep paused: Boom.').length).toBeGreaterThan(0);
+    sync([]);
+    expect(screen.queryByText('Auto-sweep paused: Boom.')).toBeNull();
+  });
+});
+
 describe('a blocked Auto-sweep', () => {
   /** @req FR:reactor/board-page/notify.blocked */
   it('shows the bell in the error color, and the reason and its actions first in the list', async () => {
@@ -188,20 +222,20 @@ describe('a blocked Auto-sweep', () => {
   });
   /**
    * @req FR:reactor/board-page/notify.blocked
+   * @req FR:reactor/board-page/notify.action
    */
-  it('reads the block of the view, with Set up and Check again', () => {
-    const setup = vi.fn(async () => undefined);
-    const refresh = vi.fn();
-    const d = (blocked?: { reason: string }) => ({ view: { blocked }, autoRun: { setup }, refresh }) as never;
-    expect(blockedOf(undefined)).toBeUndefined();
-    expect(blockedOf(d())).toBeUndefined();
-    const b = blockedOf(d({ reason: 'Another Reactor runs the sweep.' }))!;
-    expect(b.reason).toBe('Another Reactor runs the sweep.');
-    expect(b.actions.map((x) => x.label)).toEqual(['Set up Auto-sweep', 'Check again']);
-    b.actions[0]!.run();
-    b.actions[1]!.run();
-    expect(setup).toHaveBeenCalledTimes(1);
-    expect(refresh).toHaveBeenCalledTimes(1);
+  it('reads the block of the view with only the action of its notice', () => {
+    const run = vi.fn();
+    const d = (blocked?: { reason: string; notice?: string }, notices: unknown[] = [], prompts: unknown[] = []) => ({ view: { blocked, notices, prompts } }) as never;
+    expect(blockedOf(undefined, run)).toBeUndefined();
+    expect(blockedOf(d(), run)).toBeUndefined();
+    const check = blockedOf(d({ reason: "AI actions can't run.", notice: 'check' }, [{ id: 'check', at: '', kind: 'error', text: 'x', action: { label: 'Set up Auto-sweep', open: 'auto-setup' } }]), run)!;
+    expect(check).toMatchObject({ reason: "AI actions can't run.", notice: 'check' });
+    expect(check.actions.map((x) => x.label)).toEqual(['Set up Auto-sweep']);
+    check.actions[0]!.run();
+    expect(run).toHaveBeenCalledWith('check');
+    // A cause with no notice action offers no made-up action.
+    expect(blockedOf(d({ reason: 'Another Reactor runs the sweep.' }), run)!.actions).toEqual([]);
   });
   /** @req FR:reactor/board-page/notify.blocked */
   it('shows no error color and no reason while not blocked', async () => {

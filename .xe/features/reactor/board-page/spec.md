@@ -648,11 +648,22 @@ Project Maintainer needs every notice in one place so that a notice they missed 
   - **FR:notify.place** (P2): The tray MUST work in each rail state: a tile in the expanded and the collapsed rail, and a top bar button when the rail is hidden or absent
   - **FR:notify.list** (P2): The tray MUST open a list of the notices, newest first, each with an icon for its kind, its text, its time, and a Dismiss button, with `Mark all read` and `Clear all`
     - **FR:notify.list.place** (P2): The list MUST open above a rail bell and below a top bar bell, aligned to the edge of the bell, and stay inside the window
-  - **FR:notify.blocked** (P1): While the host reports that Auto-sweep is blocked, the bell MUST show in the error color, and the list MUST show the reason and its actions first
+  - **FR:notify.blocked** (P1): While the host reports that Auto-sweep is blocked, the bell MUST show in the error color, and the list MUST show the reason and the action of its notice first, with no other hard-coded action
+  - **FR:notify.host** (P1): Page MUST put each notice of the host (`FR:reactor/sweep-driver/$notice`) in the tray once, with its fix after its text and its action as a button, and remove it when the host drops it; a host notice the owner dismissed MUST stay dismissed while the host keeps it
+  - **FR:notify.action** (P1): A notice action MUST open the setup prompt of its notice (`FR:prompt`), open the page step it names, or post to its host route, and MUST say a failure as an error notice
   - **FR:notify.toast** (P2): Page MUST show each new notice next to the tray for 5 seconds, then keep it in the tray as unread until the owner opens the list or clears it
   - **FR:notify.error** (P2): An error notice MUST stay next to the tray until the owner dismisses it or opens the list
   - **FR:notify.keys** (P2): The tray MUST open on a click, `Enter`, or `Space`, take the focus, close on `Esc`, and give the focus back
   - **FR:notify.session** (P3): Page MUST keep the notices for the session only, and forget them when the window closes
+
+### FR:prompt: Choose where held cloud work runs
+
+Project Maintainer needs one plain choice when cloud work waits for setup, so that they set it up or run it locally in one step.
+
+- **FR:prompt.dialog** (P1): Page MUST show a setup prompt (`FR:reactor/sweep-driver/$prompt`) as a dialog in the board region, beside the pane: the repo, the count of held PRs, and what is missing, with `Set up now`, a `Run locally` menu of `This PR` (or `These {n} PRs`), `This repo`, `This collection`, and `All repos`, each with an icon, and `Not now`
+  - **FR:prompt.setup** (P1): `Set up now` MUST post the choice and open `Set up cloud` for the repo (`FR:reactor/sweep-driver/cloud.setup.prompt`)
+  - **FR:prompt.place** (P1): A `Run locally` choice MUST post the choice, close the dialog, and say the effect as a notice
+- **FR:prompt.open** (P1): Page MUST open the dialog from the action of its notice, and once when a prompt holds a PR whose AI action the owner just asked for on the board
 
 ### FR:look: See the board in the Genesis look
 

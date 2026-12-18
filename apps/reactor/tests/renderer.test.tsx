@@ -109,6 +109,25 @@ describe('httpHost', () => {
   });
 });
 
+describe('httpHost post', () => {
+  // @req FR:reactor/board-page/notify.action
+  it('posts to a route the host named, with a JSON body, and answers the JSON', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ open: 'cloud-setup', repo: 'o/r' }) }));
+    vi.stubGlobal('fetch', f);
+    expect(await httpHost().post!('/api/driver/prompts/setup%3Ao%2Fr', { choice: 'setup' })).toEqual({ open: 'cloud-setup', repo: 'o/r' });
+    expect(f).toHaveBeenCalledWith('/api/driver/prompts/setup%3Ao%2Fr', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"choice":"setup"}' });
+  });
+  // @req FR:reactor/board-page/notify.action
+  it('refuses a path that is not a route of this host, and throws the host message on a refusal', async () => {
+    const f = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'The driver is not paused.' }) }));
+    vi.stubGlobal('fetch', f);
+    await expect(httpHost().post!('https://example.com/api/x')).rejects.toThrow('not a route');
+    await expect(httpHost().post!('/api/../x')).rejects.toThrow('not a route');
+    expect(f).not.toHaveBeenCalled();
+    await expect(httpHost().post!('/api/driver/resume')).rejects.toThrow('The driver is not paused.');
+  });
+});
+
 describe('httpHost actions', () => {
   // @req FR:reactor/actions/set.@http
   // @req FR:reactor/actions/comment.@http

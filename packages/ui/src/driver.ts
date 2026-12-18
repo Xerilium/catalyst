@@ -24,7 +24,13 @@ export interface Workspace { root: string; worktrees: number; branches: number; 
 /** One History entry that is not a run or a hold. @req FR:reactor/sweep-driver/context.history */
 export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status' | 'config'; text: string; items?: string[]; /** The old and the new value of a `config` note. @req FR:reactor/sweep-driver/config.history */ from?: string; to?: string; by?: 'owner' }
 /** One thing the owner must fix; the page puts each new `id` in the Notifications tray. @req FR:reactor/sweep-driver/verify.notice */
-export interface DriverNotice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string }
+export interface DriverNotice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string; /** The one action that fixes it. @req FR:reactor/board-page/notify.action */ action?: NoticeAction }
+/** A host route the page posts to, or a page step it opens. Mirrors the host. @req FR:reactor/sweep-driver/block.notice.action */
+export interface NoticeAction { label: string; path?: string; open?: 'auto-setup' }
+/** The choices of a setup prompt. Mirrors the host. @req FR:reactor/sweep-driver/cloud.hold.choices */
+export type PromptChoiceId = 'setup' | 'local-pr' | 'local-repo' | 'local-collection' | 'local-all';
+/** One choice the owner must make before held cloud work runs. Mirrors the host. @req FR:reactor/sweep-driver/$prompt */
+export interface DriverPrompt { id: string; at: string; kind: 'cloud-setup'; repo: string; collection: string; /** The held PRs, `owner/repo#n`. */ keys: string[]; text: string; missing: string[]; choices: { id: PromptChoiceId; label: string }[]; started?: boolean }
 
 /** Sample sessions for tests and previews. */
 export const FIXTURE_SESSIONS: Session[] = [

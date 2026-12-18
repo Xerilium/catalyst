@@ -4,8 +4,8 @@
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Alert16Regular, Alert20Regular, ArrowSync16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, Delete16Regular, Dismiss12Regular, ErrorCircle16Regular, Info16Regular, Settings16Regular, Tooltip, Warning16Regular } from './genesis';
-import type { Driver } from './driver';
+import { Alert16Regular, Alert20Regular, ArrowSync16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, CloudSync16Regular, Delete16Regular, Desktop16Regular, Dismiss12Regular, ErrorCircle16Regular, Info16Regular, Play16Regular, Settings16Regular, Tooltip, Warning16Regular } from './genesis';
+import type { Driver, NoticeAction } from './driver';
 import { useFlyoutRoot } from './flyout';
 import { Pop } from './pop';
 import { countText } from './rail';
@@ -13,12 +13,15 @@ import { S, sinceText, t } from './strings';
 import './notify.css';
 
 export type NoticeKind = 'done' | 'info' | 'warning' | 'error';
-export interface Notice { id: string; text: string; kind: NoticeKind; at: number; read: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void }
+export interface Notice { id: string; text: string; kind: NoticeKind; at: number; read: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void; /** The `id` of a notice of the host. @req FR:reactor/board-page/notify.host */ hostId?: string; /** The label of the action of a host notice; the page runs it. @req FR:reactor/board-page/notify.action */ action?: string }
+/** A notice of the host, as the tray keeps it. @req FR:reactor/board-page/notify.host */
+export interface HostNotice { id: string; text: string; kind: 'warning' | 'error'; at: string; /** The label of its action. */ action?: string }
 export interface NoticeInput { text: string; kind?: NoticeKind; undo?: () => void }
 
 /** How long a toast shows; an error toast stays until dismissed. @req FR:reactor/board-page/notify.toast */
 export const TOAST_MS = 5000;
 const KEY = 'reactor.notices';
+const GONE_KEY = 'reactor.notices.dismissed';
 const MAX = 100;
 
 interface Api {
@@ -30,17 +33,28 @@ interface Api {
   readAll: () => void;
   hideToast: () => void;
   undo: (id: string) => void;
+  /** Matches the host notices in the tray to the list of the host. */
+  sync: (list: HostNotice[]) => void;
+  /** Sets what runs the action of a host notice. */
+  onAction: (fn: ((hostId: string) => void) | undefined) => void;
+  /** Runs the action of a notice. */
+  act: (id: string) => void;
 }
 const Ctx = createContext<Api | undefined>(undefined);
 
 /** Adds a notice to the tray; undefined outside a tray provider. */
 export const useNotify = () => useContext(Ctx)?.push;
+/** The whole tray, for the page that feeds it the host notices; undefined outside a tray provider. */
+export const useNotifyApi = () => useContext(Ctx);
 
 /** The notices saved for this window: plain text, kind, time, and read state; Undo does not outlive the page. @req FR:reactor/board-page/notify.session */
 const load = (): Notice[] => {
   try { const v = JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as Notice[]; return Array.isArray(v) ? v.filter((n) => typeof n?.text === 'string') : []; } catch { return []; }
 };
 const save = (items: Notice[]) => { try { sessionStorage.setItem(KEY, JSON.stringify(items.map(({ undo: _u, ...n }) => n))); } catch { /* no storage */ } };
+/** The host notices the owner dismissed, while the host keeps them. @req FR:reactor/board-page/notify.host */
+const loadGone = (): Set<string> => { try { const v = JSON.parse(sessionStorage.getItem(GONE_KEY) ?? '[]') as unknown; return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []); } catch { return new Set(); } };
+const saveGone = (gone: Set<string>) => { try { sessionStorage.setItem(GONE_KEY, JSON.stringify([...gone])); } catch { /* no storage */ } };
 
 /**
  * Holds the notices of the session for the page under it.
@@ -48,12 +62,18 @@ const save = (items: Notice[]) => { try { sessionStorage.setItem(KEY, JSON.strin
  * @req FR:reactor/board-page/notify.toast
  * @req FR:reactor/board-page/notify.error
  * @req FR:reactor/board-page/notify.session
+ * @req FR:reactor/board-page/notify.host
+ * @req FR:reactor/board-page/notify.action
  */
 export function NotifyProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Notice[]>(load);
   const [toastId, setToastId] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const seq = useRef(0);
+  const latest = useRef(items);
+  latest.current = items;
+  const gone = useRef<Set<string>>(loadGone());
+  const hostRun = useRef<((hostId: string) => void) | undefined>(undefined);
   useEffect(() => { save(items); }, [items]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const hideToast = useCallback(() => { clearTimeout(timer.current); setToastId(null); }, []);
@@ -65,13 +85,41 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     setToastId(id);
     if (kind !== 'error') timer.current = setTimeout(() => setToastId(null), TOAST_MS);
   }, []);
+  const forget = useCallback((list: Notice[]) => { let changed = false; for (const n of list) if (n.hostId && !gone.current.has(n.hostId)) { gone.current.add(n.hostId); changed = true; } if (changed) saveGone(gone.current); }, []);
+  // A host notice shows once, follows its text and action, and leaves with its cause. @req FR:reactor/board-page/notify.host
+  const sync = useCallback((list: HostNotice[]) => {
+    const all = latest.current;
+    const live = new Set(list.map((h) => h.id));
+    if ([...gone.current].some((id) => !live.has(id))) { gone.current = new Set([...gone.current].filter((id) => live.has(id))); saveGone(gone.current); }
+    let changed = false;
+    const kept = all.filter((n) => { const keep = !n.hostId || live.has(n.hostId); if (!keep) changed = true; return keep; }).map((n) => {
+      const h = n.hostId ? list.find((x) => x.id === n.hostId) : undefined;
+      if (!h || (h.text === n.text && h.kind === n.kind && h.action === n.action)) return n;
+      changed = true;
+      const { action: _a, ...rest } = n;
+      return { ...rest, text: h.text, kind: h.kind, ...(h.action ? { action: h.action } : {}) };
+    });
+    const fresh = list.filter((h) => !gone.current.has(h.id) && !kept.some((n) => n.hostId === h.id)).map((h): Notice => {
+      const at = Date.parse(h.at);
+      return { id: `host-${(seq.current += 1)}-${h.id}`, hostId: h.id, text: h.text, kind: h.kind, at: Number.isNaN(at) ? Date.now() : at, read: false, ...(h.action ? { action: h.action } : {}) };
+    });
+    if (!changed && !fresh.length) return;
+    const next = [...fresh.sort((a, b) => b.at - a.at), ...kept].slice(0, MAX);
+    latest.current = next;
+    setItems(next);
+    const top = fresh[0];
+    if (top) { clearTimeout(timer.current); setToastId(top.id); if (top.kind !== 'error') timer.current = setTimeout(() => setToastId(null), TOAST_MS); }
+  }, []);
   const api = useMemo<Api>(() => ({
     items,
     toast: items.find((n) => n.id === toastId) ?? null,
     push,
     hideToast,
-    dismiss: (id) => { setItems((all) => all.filter((n) => n.id !== id)); if (id === toastId) hideToast(); },
-    clear: () => { setItems([]); hideToast(); },
+    dismiss: (id) => { forget(items.filter((n) => n.id === id)); setItems((all) => all.filter((n) => n.id !== id)); if (id === toastId) hideToast(); },
+    clear: () => { forget(items); setItems([]); hideToast(); },
+    sync,
+    onAction: (fn) => { hostRun.current = fn; },
+    act: (id) => { const n = items.find((x) => x.id === id); if (n?.hostId) hostRun.current?.(n.hostId); if (id === toastId) hideToast(); },
     readAll: () => setItems((all) => (all.some((n) => !n.read) ? all.map((n) => (n.read ? n : { ...n, read: true })) : all)),
     undo: (id) => {
       const n = items.find((x) => x.id === id);
@@ -80,7 +128,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
       setItems((all) => all.map((x) => (x.id === id ? { ...x, read: true, undo: undefined } : x)));
       if (id === toastId) hideToast();
     },
-  }), [items, toastId, push, hideToast]);
+  }), [items, toastId, push, hideToast, sync, forget]);
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
@@ -113,20 +161,32 @@ export function listPlace(place: 'rail' | 'top', b: Box, r: Box, w = LIST_W): { 
     : { left, top: b.bottom - r.top + GAP, maxHeight: r.bottom - b.bottom - GAP - PAD };
 }
 
-/** Why Auto-sweep is blocked, and what fixes it. @req FR:reactor/board-page/notify.blocked */
-export interface Blocked { reason: string; actions: { label: string; icon: ReactElement; run: () => void }[] }
+/** Why Auto-sweep is blocked, and what fixes it. `notice` is the host notice of the cause, which the list then shows only here. @req FR:reactor/board-page/notify.blocked */
+export interface Blocked { reason: string; notice?: string; actions: { label: string; icon: ReactElement; run: () => void }[] }
 
 /**
- * The block the host reports on the view, with Set up and Check again; undefined while nothing blocks.
+ * The icon of a notice action, by what it does.
+ * @req FR:reactor/board-page/notify.action
+ */
+export function actionIcon(a: NoticeAction | undefined, prompt = false): ReactElement {
+  if (prompt) return <CloudSync16Regular />;
+  if (a?.open === 'auto-setup') return <Settings16Regular />;
+  if (a?.path?.endsWith('/resume')) return <Play16Regular />;
+  if (a?.path?.endsWith('/local')) return <Desktop16Regular />;
+  return <ArrowSync16Regular />;
+}
+
+/**
+ * The block the host reports on the view, with the action of its notice; undefined while nothing blocks.
  * @req FR:reactor/board-page/notify.blocked
  */
-export function blockedOf(driver: Driver | undefined): Blocked | undefined {
+export function blockedOf(driver: Driver | undefined, run: (hostId: string) => void): Blocked | undefined {
   const v = driver?.view;
   if (!driver || !v?.blocked) return undefined;
-  return { reason: v.blocked.reason || S.notifyBlockedNone, actions: [
-    { label: S.aiSetup, icon: <Settings16Regular />, run: () => void driver.autoRun.setup() },
-    { label: S.whyCheck, icon: <ArrowSync16Regular />, run: () => driver.refresh() },
-  ] };
+  const id = v.blocked.notice;
+  const n = id ? v.notices?.find((x) => x.id === id) : undefined;
+  const prompt = !!id && !!v.prompts?.some((p) => p.id === id);
+  return { reason: v.blocked.reason || S.notifyBlockedNone, ...(id ? { notice: id } : {}), actions: n?.action ? [{ label: n.action.label, icon: actionIcon(n.action, prompt), run: () => run(n.id) }] : [] };
 }
 
 /**
@@ -173,10 +233,13 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
   const unread = api.items.filter((n) => !n.read).length;
   const show = () => { api.hideToast(); setOpen(true); };
   // What the list showed counts as read once it closes. @req FR:reactor/board-page/notify.toast
-  const close = () => { setOpen(false); api.readAll(); requestAnimationFrame(() => bell.current?.focus()); };
+  // An action can open a dialog, such as the setup prompt; the focus stays in it, because a focus outside a modal dialog hides the dialog.
+  const close = () => { setOpen(false); api.readAll(); requestAnimationFrame(() => { if (!document.querySelector('.fui-DialogSurface')) bell.current?.focus(); }); };
   const tip = blocked ? t('notifyBlocked', { reason: blocked.reason }) : unread ? t('notifyTip', { n: unread }) : S.notifyTitle;
   const name = blocked ? t('notifyBlocked', { reason: blocked.reason }) : unread ? t('notifyLabel', { n: unread }) : S.notifyTitle;
   const inRoot = (node: ReactNode) => (root ? createPortal(node, root) : node);
+  // The notice of the block shows once, at the top. @req FR:reactor/board-page/notify.blocked
+  const shown = blocked?.notice ? api.items.filter((n) => n.hostId !== blocked.notice) : api.items;
 
   const button = place === 'rail' ? (
     <Tooltip relationship="description" positioning="after" withArrow content={tip}>
@@ -205,6 +268,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
               <span className="rx-nico" aria-hidden>{ICON[toast.kind]}</span>
               <span className="rx-ntext">{toast.text}</span>
               {toast.undo && <Button size="small" appearance="transparent" onClick={() => api.undo(toast.id)}>{S.undo}</Button>}
+              {toast.action && <Button size="small" appearance="transparent" onClick={() => api.act(toast.id)}>{toast.action}</Button>}
               <button type="button" className="rx-nx" aria-label={S.notifyDismiss} onClick={api.hideToast}><Dismiss12Regular aria-hidden /></button>
             </span>
           )}
@@ -227,17 +291,18 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
                 </span>
               </div>
             )}
-            {api.items.length === 0
+            {shown.length === 0
               ? <p className="rx-nempty" data-autofocus={blocked ? undefined : true} tabIndex={-1}>{S.listEmpty}</p>
               : (
                 <ul className="rx-nlist">
-                  {api.items.map((n, i) => (
+                  {shown.map((n, i) => (
                     <li key={n.id} className="rx-nitem" data-kind={n.kind} data-unread={!n.read || undefined}>
                       <span className="rx-nico" role="img" aria-label={t(`notifyKind_${n.kind}`)}>{ICON[n.kind]}</span>
                       <span className="rx-nbody">
                         <span className="rx-ntext">{n.text}</span>
                         <span className="rx-nmeta"><time dateTime={new Date(n.at).toISOString()} title={new Date(n.at).toLocaleString()}>{when(n.at, now)}</time>
-                          {n.undo && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => api.undo(n.id)}>{S.undo}</Button>}</span>
+                          {n.undo && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => api.undo(n.id)}>{S.undo}</Button>}
+                          {n.action && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.act(n.id); }}>{n.action}</Button>}</span>
                       </span>
                       <Button size="small" appearance="subtle" className="rx-ndis" data-autofocus={(i === 0 && !blocked) || undefined} icon={<Dismiss12Regular />} aria-label={`${S.notifyDismiss}: ${n.text}`}
                         onClick={(e) => { const next = (e.currentTarget.closest('li')?.nextElementSibling ?? e.currentTarget.closest('li')?.previousElementSibling)?.querySelector<HTMLElement>('.rx-ndis'); api.dismiss(n.id); requestAnimationFrame(() => (next ?? bell.current)?.focus()); }} />

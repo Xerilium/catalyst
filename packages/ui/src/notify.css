@@ -47,3 +47,5 @@
 .rx-nblock { flex: none; display: grid; grid-template-columns: 20px 1fr; align-items: start; gap: var(--gen-space-s); padding: 10px 12px 10px 16px; border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); font-size: var(--gen-type-body1-size); line-height: 20px; }
 .rx-nblock .rx-nico { color: var(--gen-color-status-error-fg); }
 .rx-nact { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); margin-top: var(--gen-space-xs); }
+/* The setup prompt: one short line and its choices. @req FR:reactor/board-page/prompt.dialog */
+.rx-prompt { max-width: 480px; }

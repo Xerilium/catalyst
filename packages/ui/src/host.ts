@@ -172,6 +172,8 @@ export interface QueueHost {
   cloudSetupResize?(repo: string, cols: number, rows: number): Promise<void>;
   /** Stops the setup of a repo. */
   stopCloudSetup?(repo: string): Promise<void>;
+  /** Posts to a route the host named, such as the action of a notice or a choice of a setup prompt, and answers its JSON. @req FR:reactor/board-page/notify.action */
+  post?(path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
 
 /** The last cloud check of a repo. Mirrors the host. @req FR:reactor/sweep-driver/cloud.validate.keep */

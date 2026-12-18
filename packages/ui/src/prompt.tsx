@@ -1,0 +1,150 @@
+/**
+ * The host notices on the page: each one in the Notifications tray with its action, and the setup prompt of held cloud work as a dialog.
+ */
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { openCloudSetup } from './CloudSetup';
+import type { Driver, DriverPrompt, PromptChoiceId } from './driver';
+import { Apps16Regular, BranchRequest16Regular, Button, CloudSync16Regular, Collections16Regular, Desktop16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Folder16Regular, Menu, MenuButton, MenuItem, MenuList, MenuPopover, MenuTrigger } from './genesis';
+import type { QueueHost } from './host';
+import { blockedOf, useNotifyApi, type Blocked } from './notify';
+import { S, t } from './strings';
+
+/** How long a PR the owner just asked an AI action for may still open its prompt. */
+export const WATCH_MS = 120_000;
+
+/** The route of a choice of a prompt. @req FR:reactor/sweep-driver/cloud.hold.@http */
+const promptPath = (id: string) => `/api/driver/prompts/${encodeURIComponent(id)}`;
+const lower = (s: string) => s.toLowerCase();
+
+/** The words of a place choice once it saved. */
+function doneText(p: DriverPrompt, choice: PromptChoiceId): string {
+  if (choice === 'local-pr') return p.keys.length > 1 ? t('promptDonePrN', { n: p.keys.length }) : S.promptDonePr1;
+  if (choice === 'local-repo') return t('promptDoneRepo', { repo: p.repo });
+  if (choice === 'local-collection') return t('promptDoneCollection', { collection: p.collection });
+  return S.promptDoneAll;
+}
+
+/**
+ * The setup prompt: what is missing, `Set up now`, a `Run locally` menu with an icon on each item, and `Not now`.
+ * Fluent mounts it in the layer of the board region, so it never covers the pane.
+ * @req FR:reactor/board-page/prompt.dialog
+ * @req FR:reactor/board-page/prompt.setup
+ * @req FR:reactor/board-page/prompt.place
+ * @req FR:reactor/app/pane.layer.region
+ */
+export function PromptDialog({ prompt: p, onChoose, onClose }: { prompt: DriverPrompt; onChoose: (choice: PromptChoiceId) => Promise<void>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const has = (id: PromptChoiceId) => p.choices.some((c) => c.id === id);
+  const choose = (choice: PromptChoiceId) => { setBusy(true); void onChoose(choice).finally(() => setBusy(false)); };
+  const title = t('promptTitle', { repo: p.repo });
+  const wait = p.keys.length === 1 ? S.promptWait1 : t('promptWaitN', { n: p.keys.length });
+  return (
+    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
+      <DialogSurface aria-label={title} className="rx-prompt">
+        <DialogBody>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogContent>{t('promptBody', { wait, missing: p.missing.join(', ') })}</DialogContent>
+          <DialogActions>
+            {has('setup') && <Button appearance="primary" icon={<CloudSync16Regular />} disabled={busy} onClick={() => choose('setup')}>{S.promptSetup}</Button>}
+            <Menu positioning={{ position: 'below', align: 'start' }}>
+              <MenuTrigger disableButtonEnhancement><MenuButton icon={<Desktop16Regular />} disabled={busy}>{S.promptLocal}</MenuButton></MenuTrigger>
+              <MenuPopover>
+                <MenuList>
+                  {has('local-pr') && <MenuItem icon={<BranchRequest16Regular />} onClick={() => choose('local-pr')}>{p.keys.length > 1 ? t('promptLocalPrN', { n: p.keys.length }) : S.promptLocalPr1}</MenuItem>}
+                  {has('local-repo') && <MenuItem icon={<Folder16Regular />} onClick={() => choose('local-repo')}>{S.promptLocalRepo}</MenuItem>}
+                  {has('local-collection') && p.collection && <MenuItem icon={<Collections16Regular />} onClick={() => choose('local-collection')}>{S.promptLocalCollection}</MenuItem>}
+                  {has('local-all') && <MenuItem icon={<Apps16Regular />} onClick={() => choose('local-all')}>{S.promptLocalAll}</MenuItem>}
+                </MenuList>
+              </MenuPopover>
+            </Menu>
+            <Button appearance="secondary" onClick={onClose}>{S.promptLater}</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
+export interface HostNotices {
+  /** The block for the bell, with the action of its notice. */
+  blocked: Blocked | undefined;
+  /** Notes a PR the owner just asked an AI action for, so its prompt opens once it shows. */
+  watch: (key: string) => void;
+  /** The prompt dialog, while one is open. */
+  dialog: ReactNode;
+}
+
+/**
+ * Puts the notices of the host in the tray, runs their actions, and opens the setup prompt from its notice
+ * or once for a PR the owner just asked an AI action for on the board.
+ * @req FR:reactor/board-page/notify.host
+ * @req FR:reactor/board-page/notify.action
+ * @req FR:reactor/board-page/notify.blocked
+ * @req FR:reactor/board-page/prompt.open
+ * @req FR:reactor/sweep-driver/verify.page
+ * @req FR:reactor/sweep-driver/cloud.setup.prompt
+ */
+export function useHostNotices(host: QueueHost, driver: Driver | undefined, now: () => number = Date.now): HostNotices {
+  const api = useNotifyApi();
+  const view = driver?.view;
+  const [openId, setOpenId] = useState<string | null>(null);
+  const watched = useRef(new Map<string, number>());
+  const fail = useCallback((e: unknown) => api?.push({ text: t('notifyFailed', { error: e instanceof Error ? e.message : String(e) }), kind: 'error' }), [api]);
+
+  const notices = view?.notices;
+  useEffect(() => {
+    if (!api || !driver || !view) return;
+    // The fix goes with the reason, so the notice says what to do.
+    api.sync((notices ?? []).map((n) => ({ id: n.id, text: n.fix ? `${n.text} ${n.fix}` : n.text, kind: n.kind, at: n.at, ...(n.action ? { action: n.action.label } : {}) })));
+  }, [api, driver, view, notices]);
+
+  // The action of a host notice: its prompt, its page step, or its route.
+  const run = useCallback((hostId: string) => {
+    const v = driver?.view;
+    if (!driver || !v) return;
+    if (v.prompts?.some((p) => p.id === hostId)) { setOpenId(hostId); return; }
+    const a = v.notices?.find((n) => n.id === hostId)?.action;
+    if (!a) return;
+    if (a.open === 'auto-setup') { void driver.autoRun.setup(); return; }
+    if (!a.path || !host.post) return;
+    void host.post(a.path).then((r) => {
+      if (r.open === 'cloud-setup' && typeof r.repo === 'string') openCloudSetup([r.repo]);
+    }, fail).finally(() => driver.refresh());
+  }, [driver, host, fail]);
+  const runRef = useRef(run);
+  runRef.current = run;
+  useEffect(() => { api?.onAction((id) => runRef.current(id)); return () => api?.onAction(undefined); }, [api]);
+
+  // A prompt for a PR the owner just asked for opens once. @req FR:reactor/board-page/prompt.open
+  const prompts = view?.prompts;
+  useEffect(() => {
+    const w = watched.current;
+    for (const [k, at] of w) if (now() - at > WATCH_MS) w.delete(k);
+    if (!prompts?.length || !w.size || openId) return;
+    const p = prompts.find((x) => x.keys.some((k) => w.has(lower(k))));
+    if (!p) return;
+    for (const k of p.keys) w.delete(lower(k));
+    setOpenId(p.id);
+  }, [prompts, openId, now]);
+  const watch = useCallback((key: string) => { watched.current.set(lower(key), now()); }, [now]);
+
+  const prompt = openId ? prompts?.find((p) => p.id === openId) : undefined;
+  // A prompt the host dropped closes. @req FR:reactor/sweep-driver/cloud.hold.clear
+  useEffect(() => { if (openId && view && !prompt) setOpenId(null); }, [openId, view, prompt]);
+
+  const choose = async (choice: PromptChoiceId) => {
+    if (!prompt || !host.post) return;
+    try {
+      const r = await host.post(promptPath(prompt.id), { choice });
+      setOpenId(null);
+      if (choice === 'setup') openCloudSetup([typeof r.repo === 'string' ? r.repo : prompt.repo]);
+      else api?.push({ text: doneText(prompt, choice) });
+    } catch (e) { fail(e); } finally { driver?.refresh(); }
+  };
+
+  return {
+    blocked: blockedOf(driver, run),
+    watch,
+    dialog: prompt ? <PromptDialog prompt={prompt} onChoose={choose} onClose={() => setOpenId(null)} /> : null,
+  };
+}

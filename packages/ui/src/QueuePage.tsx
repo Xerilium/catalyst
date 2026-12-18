@@ -26,7 +26,9 @@ import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, 
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
-import { blockedOf, NotifyProvider, NotifyTray, useNotify } from './notify';
+import { NotifyProvider, NotifyTray, useNotify } from './notify';
+import { useHostNotices } from './prompt';
+import { CloudSetupDialog } from './CloudSetup';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
 
@@ -199,6 +201,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Monitoring is a view in this window too, beside Settings: @req FR:reactor/sweep-driver/monitor.page
   const [monitoringOpen, setMonitoringOpen] = useState(() => location.hash.replace(/^#\/?/, '').startsWith('monitoring'));
   const driver = useDriver(host, now);
+  // The notices of the host in the tray, and the setup prompt of held cloud work. @req FR:reactor/board-page/notify.host @req FR:reactor/board-page/prompt.open
+  const hostUi = useHostNotices(host, driver, now);
   const [refreshing, setRefreshing] = useState(false);
   /** What the last refresh did or why it failed; a result fades, an error stays until the next refresh. @req FR:reactor/board-page/state.refresh.result */
   const [note, setNote] = useState<{ text: string; error: boolean } | undefined>();
@@ -388,6 +392,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const op = flag ? (row.detail?.flags?.includes(flag) ? 'remove' : 'add') : undefined;
     setBusy((b) => ({ ...b, [key]: kind }));
     setErr(key);
+    // A setup prompt that holds this PR opens once it shows. @req FR:reactor/board-page/prompt.open
+    if (AI_KINDS.includes(kind)) hostUi.watch(key);
     if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add' } }));
     try {
       const r = (await host.setAction(key, { kind, ...(op ? { op } : {}) })) as ActResult | void;
@@ -563,6 +569,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => pane.wrap(
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><div className="rx-bd">{body}</div></AiGateContext.Provider></BoardColumn.Provider>
+      {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
+      {hostUi.dialog}
+      {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
     setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} search={settingsSearch} onDone={closeSettings} onOpenPr={(url) => { closeSettings(); open(url); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side,
   );
@@ -573,14 +582,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined}
       rail={list && list.rows.length > 0 ? { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits } : undefined}
       refresh={list ? { onClick: () => void refresh(), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined } : undefined}
-      pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={railOn && rail.shown ? undefined : <NotifyTray place="top" blocked={blockedOf(driver)} />} {...extra} />
+      pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={railOn && rail.shown ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />} {...extra} />
   );
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar());
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar());
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
-  const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={blockedOf(driver)} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
