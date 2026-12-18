@@ -211,10 +211,12 @@ describe('Other repos', () => {
     const again = await screen.findByRole('alertdialog', {}, { timeout: 5000 });
     await user.click(within(again).getByRole('checkbox', { name: 'Cursor' }));
     await user.click(within(again).getByRole('button', { name: 'Install' }));
-    expect(await within(g).findByText('Installing Catalyst in acme/web…')).toBeInTheDocument();
+    expect(await within(g).findByText('Installing Catalyst in acme / web…')).toBeInTheDocument();
     expect(installCatalyst).toHaveBeenCalledWith({ repo: 'acme/web', platform: ['claude', 'cursor'], setup: 'auto', labels: true, pm: 'npm' });
     done({ number: 7, url: 'https://github.test/acme/web/pull/7' });
     const link = await within(g).findByRole('link', { name: 'View PR' });
+    // @req FR:reactor/board-page/settings.pr.done
+    expect(within(g).getByRole('status')).toHaveTextContent('Opened an install PR for acme / web. View PR');
     await user.click(link);
     // With no board page, a click asks the host to load the PR in its pane, not the browser. @req FR:reactor/board-page/settings.pr.open
     expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/web/pull/7');
@@ -378,17 +380,17 @@ describe('Other repos', () => {
     expect(installCatalyst).not.toHaveBeenCalled();
   });
   /** @req FR:reactor/board-page/settings.pr.error */
-  it('shows why an install failed in short words, with the raw output only behind Show details', async () => {
+  it('shows why an install failed in short words, with the raw output only behind Details', async () => {
     const user = userEvent.setup();
-    const r = rig(START, { catalyst: async () => cat(), installCatalyst: async () => { throw Object.assign(new Error('Could not push to acme/web. Check that you can write to it, then retry.'), { details: 'remote: Permission denied (403)' }); } });
+    const r = rig(START, { catalyst: async () => cat(), installCatalyst: async () => { throw Object.assign(new Error('Your GitHub sign-in cannot push to it.'), { details: 'remote: Permission denied (403)' }); } });
     await show(r);
     const g = await install('acme/web');
     await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Install' }));
-    expect(await within(g).findByRole('alert')).toHaveTextContent('Could not install Catalyst in acme/web. Could not push to acme/web. Check that you can write to it, then retry.');
+    expect(await within(g).findByRole('alert')).toHaveTextContent('Could not install Catalyst in acme / web. Your GitHub sign-in cannot push to it.');
     expect(within(g).queryByText(/Permission denied/)).toBeNull();
-    await user.click(within(g).getByRole('button', { name: 'Show details' }));
+    await user.click(within(g).getByRole('button', { name: 'Details' }));
     expect(within(g).getByText('remote: Permission denied (403)')).toBeInTheDocument();
-    await user.click(within(g).getByRole('button', { name: 'Hide details' }));
+    await user.click(within(g).getByRole('button', { name: 'Details' }));
     expect(within(g).queryByText(/Permission denied/)).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.pr.branch */
@@ -538,19 +540,40 @@ describe('Catalyst repos', () => {
   });
   /** @req FR:reactor/board-page/settings.catalyst.upgrade */
   /** @req FR:reactor/board-page/settings.pr.error */
-  it('shows why an upgrade failed in short words, with Retry, and the raw output behind Show details', async () => {
+  it('shows why an upgrade failed in one short sentence with no package manager words, with Retry, and the raw output behind Details', async () => {
     const user = userEvent.setup();
     const raw = 'ERR_PNPM_NO_MATCHING_VERSION No matching version found for @xerilium/catalyst@0.4.2';
-    await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst: async () => { throw Object.assign(new Error('Catalyst 0.4.2 is not on npm yet. The GitHub release is out, but the package is not published. Try again later.'), { details: raw }); } }));
+    await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst: async () => { throw Object.assign(new Error('Catalyst 0.4.2 is not published yet.'), { details: raw }); } }));
     await openHealth();
     await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
     await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Upgrade' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not upgrade Catalyst in acme / app. Catalyst 0.4.2 is not on npm yet.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not upgrade acme / app. Catalyst 0.4.2 is not published yet.');
+    expect(screen.getByRole('alert').textContent).not.toMatch(/pnpm|npm |yarn/);
     expect(screen.queryByText(raw)).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Show details' }));
+    await user.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByText(raw)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/settings.pr.done */
+  it('says an upgrade PR opened with its link, and a repo already up to date with no failure', async () => {
+    const user = userEvent.setup();
+    let current = false;
+    const upgradeCatalyst = vi.fn(async () => { if (current) throw Object.assign(new Error('acme/app is up to date.'), { code: 'up-to-date' }); return { number: 4, url: 'https://github.test/acme/app/pull/4' }; });
+    await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst }));
+    await openHealth();
+    await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
+    await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Upgrade' }));
+    expect(await screen.findByText(/Opened an upgrade PR for acme \/ app\./)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View PR' })).toBeInTheDocument();
+    cleanup();
+    current = true;
+    await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst }));
+    await openHealth();
+    await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
+    await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Upgrade' }));
+    expect(await screen.findByText('acme / app is up to date.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.catalyst.upgrade.off */
   it('keeps Upgrade focusable but off, with the reason in its tooltip and once at the top of the block, when the tools do not run', async () => {
@@ -615,7 +638,7 @@ describe('Catalyst repos', () => {
     expect(upgradeCatalyst.mock.calls.map(([i]) => i.repo)).toEqual(['acme/app', 'acme/lib', 'acme/web']);
     expect(most).toBe(1);
     expect(screen.getByRole('link', { name: 'PR #9' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Show details' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Details' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/settings.catalyst.all.pick */
   it('upgrades only the repos left checked', async () => {

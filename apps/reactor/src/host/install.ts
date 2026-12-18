@@ -157,7 +157,7 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       writeText(bodyFile, o.body);
       const pr = await proc('gh', ['pr', 'create', '--repo', o.repo, '--head', o.branch, '--base', base, '--title', o.title, '--body-file', bodyFile], { env });
       const url = pr.code === 0 ? /https:\/\/\S+\/pull\/(\d+)/.exec(pr.out) : null;
-      if (!url) throw failure(502, `Could not open the PR from ${o.branch}. Retry, or open the PR on GitHub.`, pr.out);
+      if (!url) throw failure(502, `GitHub did not open the PR from ${o.branch}.`, pr.out);
       return { number: Number(url[1]), url: url[0], branch: o.branch };
     } finally {
       for (const d of [dir, bodyFile]) { try { remove(d); } catch { /* a temp folder left behind is harmless */ } }
@@ -194,10 +194,10 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
     const must = async (cmd: string, args: string[], what: string, status = 502, extra: NodeJS.ProcessEnv = {}) => { const r = await run(cmd, args, extra); if (r.code !== 0) throw failure(status, what, r.out); return r.out; };
     try {
       const cloned = await proc('gh', ['repo', 'clone', o.repo, dir, '--', '--depth', '1'], { env });
-      if (cloned.code !== 0) throw failure(502, `Could not clone ${o.repo}. Check your GitHub access, then retry.`, cloned.out);
+      if (cloned.code !== 0) throw failure(502, 'Your GitHub sign-in cannot clone it.', cloned.out);
       const from = o.check(dir);
-      const base = (await must('git', ['rev-parse', '--abbrev-ref', 'HEAD'], 'Could not read the default branch of the clone. Retry.')).trim() || 'main';
-      await must('git', ['checkout', '-b', branch], `Could not make the branch ${branch}. Retry.`);
+      const base = (await must('git', ['rev-parse', '--abbrev-ref', 'HEAD'], 'Reactor cannot read its default branch.')).trim() || 'main';
+      await must('git', ['checkout', '-b', branch], `Reactor cannot make the branch ${branch}.`);
       // Local only: the clone never stages these, and the repo's own rules stay as they are. @req FR:reactor/app/host.install.ignore
       const exclude = join(dir, '.git', 'info', 'exclude');
       const had = readText(exclude) ?? '';
@@ -213,29 +213,29 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       if (pkg.code !== 0) pkg = await run(add[0], add[1], { NODE_AUTH_TOKEN: token });
       if (pkg.code !== 0) {
         const version = /@(\d+\.\d+\.\d+)$/.exec(o.spec)?.[1];
-        throw failure(502, version && NO_VERSION.test(pkg.out) ? `Catalyst ${version} is not on npm yet. The GitHub release is out, but the package is not published. Try again later.` : 'Could not add the Catalyst package. Check your network and npm access, then retry.', pkg.out);
+        throw failure(502, version && NO_VERSION.test(pkg.out) ? `Catalyst ${version} is not published yet.` : 'Catalyst did not download. Check your network.', pkg.out);
       }
       const init = tool.exec(['catalyst', 'init', ...o.init]);
-      await must(init[0], init[1], '`catalyst init` failed in the clone. Show the details to see why, then retry.', 502, { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
+      await must(init[0], init[1], '`catalyst init` failed.', 502, { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
       if (o.mid) await o.mid((args) => { const [cmd, a] = tool.exec(args); return run(cmd, a); });
-      await must('git', ['add', '-A'], 'Could not stage the changes. Retry.');
-      const staged = (await must('git', ['diff', '--cached', '--name-only'], 'Could not read the changes. Retry.')).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-      if (staged.length === 0) throw new ActionError(409, '`catalyst init` changed nothing, so there is nothing to open.');
+      await must('git', ['add', '-A'], 'Reactor cannot stage the changes.');
+      const staged = (await must('git', ['diff', '--cached', '--name-only'], 'Reactor cannot read the changes.')).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      if (staged.length === 0) throw new ActionError(409, '`catalyst init` changed nothing.');
       const deps = staged.find((p) => /(^|\/)node_modules\//.test(p));
-      if (deps) throw new ActionError(500, `Reactor stopped before the commit: it would commit ${deps}, and node_modules is never committed.`);
+      if (deps) throw new ActionError(500, `Reactor stopped: it would commit ${deps}.`);
       // @req FR:reactor/app/host.trailer
-      await must('git', ['commit', '-m', withTrailer(o.title)], 'Could not commit the changes. Retry.');
+      await must('git', ['commit', '-m', withTrailer(o.title)], 'Reactor cannot commit the changes.');
       const pushed = await run('git', ['push', '-u', 'origin', branch]);
       if (pushed.code !== 0) {
         // Another run pushed the branch since the check.
         if (/already exists|rejected/i.test(pushed.out)) throw failure(409, `The branch ${branch} is already in ${o.repo}, with no pull request.`, pushed.out, { code: 'branch-exists', branch });
-        throw failure(502, `Could not push to ${o.repo}. Check that you can write to it, then retry.`, pushed.out);
+        throw failure(502, 'Your GitHub sign-in cannot push to it.', pushed.out);
       }
       // The body has line breaks, so it goes in a file beside the clone, never as an argument.
       writeText(bodyFile, o.body(from));
-      const pr = await must('gh', ['pr', 'create', '--repo', o.repo, '--head', branch, '--base', base, '--title', o.title, '--body-file', bodyFile], `Pushed ${branch}, but could not open the PR. Retry, or open the PR on GitHub.`);
+      const pr = await must('gh', ['pr', 'create', '--repo', o.repo, '--head', branch, '--base', base, '--title', o.title, '--body-file', bodyFile], `GitHub did not open the PR from ${branch}.`);
       const url = /https:\/\/\S+\/pull\/(\d+)/.exec(pr);
-      if (!url) throw failure(502, `Pushed ${branch}, but GitHub did not answer the PR link. Look for the PR on GitHub.`, pr);
+      if (!url) throw failure(502, `GitHub did not answer the PR link for ${branch}.`, pr);
       return { number: Number(url[1]), url: url[0], branch };
     } finally {
       for (const d of [dir, bodyFile, ghOff]) { try { remove(d); } catch { /* a temp folder left behind is harmless */ } }
@@ -278,7 +278,7 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
         check: (dir) => {
           if (!exists(join(dir, '.xe', 'config', 'catalyst.json'))) throw new ActionError(409, `${repo} does not use Catalyst yet. Install it first.`);
           const at = installedVersion({ packageJson: readText(join(dir, 'package.json')), packageLock: readText(join(dir, 'package-lock.json')), pnpmLock: readText(join(dir, 'pnpm-lock.yaml')) })?.version;
-          if (at && !isBehind(at, version)) throw new ActionError(409, `${repo} has Catalyst ${at}, which is not older than ${version}.`);
+          if (at && !isBehind(at, version)) throw new ActionError(409, `${repo} is up to date.`, { code: 'up-to-date', version: at });
           return at;
         },
       });

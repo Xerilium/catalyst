@@ -82,7 +82,7 @@ function CommandField({ repo, step, saved, place, tip, groups, onSave }: { repo:
 export const OpenPr = createContext<((url: string, o?: OpenOptions) => void) | undefined>(undefined);
 
 /** The state of one install or upgrade run. */
-type Run = { state: 'busy' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string; listed?: boolean }; /** Found on load or refresh, not by a run. */ found?: boolean } | { state: 'branch'; branch: string; found?: boolean } | { state: 'error'; message: string; details?: string };
+type Run = { state: 'busy' } | { state: 'current' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string; listed?: boolean }; /** Found on load or refresh, not by a run. */ found?: boolean } | { state: 'branch'; branch: string; found?: boolean } | { state: 'error'; message: string; details?: string };
 
 /**
  * A failure as a run state: the open PR of a leftover branch is the result, and a branch with no PR offers its two ways on.
@@ -92,6 +92,8 @@ const failed = (e: unknown): Run => {
   const x = (e ?? {}) as Partial<CatalystPrFailure>;
   if (x.code === 'pr-open' && x.pr) return { state: 'open', pr: x.pr };
   if (x.code === 'branch-exists' && x.branch) return { state: 'branch', branch: x.branch };
+  // A repo at the version is no failure. @req FR:reactor/board-page/settings.pr.done
+  if (x.code === 'up-to-date') return { state: 'current' };
   return { state: 'error', message: fail(e), ...(typeof x.details === 'string' && x.details ? { details: x.details } : {}) };
 };
 
@@ -103,8 +105,9 @@ const failed = (e: unknown): Run => {
  * @req FR:reactor/board-page/settings.pr.open
  * @req FR:reactor/board-page/settings.pr.open.plain
  * @req FR:reactor/board-page/settings.pr.compact
+ * @req FR:reactor/board-page/settings.pr.done
  */
-function PrRun({ run, host, busy, done, failure, onRetry, onBranch, className = '', children }: { run?: Run; host: QueueHost; busy: string; done: string; failure: (reason: string) => string; onRetry: () => void; onBranch: (mode: BranchMode) => void; className?: string; /** Shown under the link when done. */ children?: ReactNode }) {
+function PrRun({ run, host, busy, done, current = '', failure, onRetry, onBranch, className = '', children }: { run?: Run; host: QueueHost; busy: string; done: string; /** The words for a repo already up to date. */ current?: string; failure: (reason: string) => string; onRetry: () => void; onBranch: (mode: BranchMode) => void; className?: string; /** Shown under the link when done. */ children?: ReactNode }) {
   const [more, setMore] = useState(false);
   const id = useId();
   const openPr = useContext(OpenPr);
@@ -113,6 +116,7 @@ function PrRun({ run, host, busy, done, failure, onRetry, onBranch, className = 
   // A PR the host could not put on the board opens as a plain page. @req FR:reactor/board-page/settings.pr.open.plain
   const link = (pr: { url: string; listed?: boolean }, text: string) => { const o = pr.listed === false ? { plain: true } : undefined; return <Link href={pr.url} onClick={(e) => { e.preventDefault(); if (openPr) { if (o) openPr(pr.url, o); else openPr(pr.url); } else if (o) host.open(pr.url, o); else host.open(pr.url); }}>{text}</Link>; };
   if (run.state === 'busy') return <div className={`rx-prun ${className}`} role="status" aria-live="polite"><p className="rx-m rx-progt">{busy}</p><ProgressBar /></div>;
+  if (run.state === 'current') return <p className={`rx-m ${className}`} role="status">{current}</p>;
   if (run.state === 'done') return <div className={`rx-prdone ${className}`}><p className="rx-m" role="status">{done} {link(run.pr, S.sInstalledLink)}</p>{children}</div>;
   if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{run.found ? S.sInstallPrOpen : S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { n: run.pr.number }))}</p>;
   if (run.state === 'branch') {
@@ -128,7 +132,7 @@ function PrRun({ run, host, busy, done, failure, onRetry, onBranch, className = 
       <MessageBar intent="error" role="alert">
         <MessageBarBody>{failure(run.message)}</MessageBarBody>
         <MessageBarActions>
-          {run.details && <Button size="small" appearance="transparent" aria-expanded={more} aria-controls={id} onClick={() => setMore(!more)}>{more ? S.sDetailsHide : S.sDetailsShow}</Button>}
+          {run.details && <Button size="small" appearance="transparent" aria-expanded={more} aria-controls={id} onClick={() => setMore(!more)}>{S.sPrDetails}</Button>}
           <Button size="small" onClick={onRetry}>{S.sUpgradeRetry}</Button>
         </MessageBarActions>
       </MessageBar>
@@ -212,7 +216,7 @@ type InstallInput = { platform: string[]; labels: boolean; pm: Pm };
  * @req FR:reactor/board-page/settings.install.state
  * @req FR:reactor/board-page/settings.install.refresh
  */
-function OtherRepoHead({ host, repo, can, ap, info, onRefresh }: { host: QueueHost; repo: string; /** Whether an install can run here, and why not. */ can: { ok: boolean; reason?: string }; ap?: AutopilotHandle; /** What the host knows of Catalyst here. */ info?: RepoCatalyst; /** Reads the repo again. */ onRefresh?: () => Promise<void> }) {
+function OtherRepoHead({ host, repo, name = repo, can, ap, info, onRefresh }: { host: QueueHost; repo: string; /** The friendly name of the repo. */ name?: string; /** Whether an install can run here, and why not. */ can: { ok: boolean; reason?: string }; ap?: AutopilotHandle; /** What the host knows of Catalyst here. */ info?: RepoCatalyst; /** Reads the repo again. */ onRefresh?: () => Promise<void> }) {
   const [run, setRun] = useState<Run | undefined>(() => installRun(info));
   // A new read shows its state, unless a run is busy.
   useEffect(() => { setRun((r) => (r?.state === 'busy' ? r : installRun(info) ?? (r?.state === 'done' ? r : undefined))); }, [info]);
@@ -220,7 +224,7 @@ function OtherRepoHead({ host, repo, can, ap, info, onRefresh }: { host: QueueHo
   const refresh = async () => {
     if (!onRefresh) return;
     setRefreshing(true);
-    try { await onRefresh(); } catch (e) { setRun({ state: 'error', message: t('sRepoRefreshFailed', { repo, reason: fail(e) }) }); } finally { setRefreshing(false); }
+    try { await onRefresh(); } catch (e) { setRun({ state: 'error', message: t('sRepoRefreshFailed', { repo: name, reason: fail(e) }) }); } finally { setRefreshing(false); }
   };
   const [asking, setAsking] = useState(false);
   // The inputs of the last install, so a leftover-branch choice runs with the same ones.
@@ -258,7 +262,7 @@ function OtherRepoHead({ host, repo, can, ap, info, onRefresh }: { host: QueueHo
       </div>
       {host.installCatalyst && !can.ok && !settled && <p className="rx-m rx-inst rx-vbehind" role="status">{t('sInstallOff', { reason: can.reason ?? '' })}</p>}
       {asking && <InstallDialog host={host} repo={repo} onGo={(platform, labels, pm) => void install({ platform, labels, pm })} onCancel={() => setAsking(false)} />}
-      <PrRun run={run} host={host} className="rx-inst" busy={t('sInstalling', { repo })} done={t('sInstalled', { repo })} failure={(reason) => t('sInstallFailed', { repo, reason })}
+      <PrRun run={run} host={host} className="rx-inst" busy={t('sInstalling', { repo: name })} done={t('sInstalled', { repo: name })} failure={(reason) => t('sInstallFailed', { repo: name, reason })}
         onRetry={() => setAsking(true)} onBranch={(mode) => void install(last.current, mode)}>
         {run?.state === 'done' && <LabelsNote labels={run.pr.labels} />}
       </PrRun>
@@ -280,7 +284,7 @@ function OtherRepoHead({ host, repo, can, ap, info, onRefresh }: { host: QueueHo
  * @req FR:reactor/board-page/settings.commands.suggest.clone
  * @req FR:reactor/board-page/settings.nest
  */
-export function CommandsBlock({ host, values, save, cat: loaded, loading, repos, file = '', ap }: { host: QueueHost; values: Values; save: Save; cat: CatalystView | null; loading: boolean; /** The repos that the policy names in a collection and that show on the board. */ repos: string[]; /** The config file, for the fix when no clone is found. */ file?: string; /** Autopilot per repo. */ ap?: AutopilotHandle }) {
+export function CommandsBlock({ host, values, save, cat: loaded, loading, repos, file = '', ap, names }: { host: QueueHost; /** The friendly repo names. */ names?: Record<string, string>; values: Values; save: Save; cat: CatalystView | null; loading: boolean; /** The repos that the policy names in a collection and that show on the board. */ repos: string[]; /** The config file, for the fix when no clone is found. */ file?: string; /** Autopilot per repo. */ ap?: AutopilotHandle }) {
   const saved = parseRepoCommands(values[REPO_COMMANDS_KEY]);
   // A refresh of one repo puts its new answer over the loaded one; a repo that now has Catalyst leaves. @req FR:reactor/board-page/settings.install.refresh
   const [over, setOver] = useState<Record<string, RepoCatalyst>>({});
@@ -314,7 +318,7 @@ export function CommandsBlock({ host, values, save, cat: loaded, loading, repos,
         const groups = groupCommands(found?.commands ?? [], mine?.commands, cannot);
         return (
           <div className="rx-cmdrepo" key={repo} role="group" aria-label={repo}>
-            <OtherRepoHead host={host} repo={repo} can={can} ap={ap} info={cat?.repos[repo]} {...(refreshOf ? { onRefresh: refreshOf(repo) } : {})} />
+            <OtherRepoHead host={host} repo={repo} name={repoLabel(repo, names)} can={can} ap={ap} info={cat?.repos[repo]} {...(refreshOf ? { onRefresh: refreshOf(repo) } : {})} />
             {mine && (mine.path
               ? <p className="rx-m rx-inst" data-testid="commands-clone">{t('sCmdClone', { path: mine.path })}</p>
               : <p className="rx-vbehind rx-inst" data-testid="commands-clone">{mine.clone ? t('sCmdNoClone', { repo, path: mine.clone }) : t('sCmdNoCloneSet', { repo, file: file || '~/.xe/config/reactor.json' })}</p>)}
@@ -590,7 +594,7 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
           </span>
           {r.behind && canUpgrade && !settled(r.repo) && <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>}
         </div>
-        {host && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
+        {host && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} current={t('sUpToDate', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
       </Fragment>
     );
   });
@@ -606,7 +610,7 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
           {r.version && <span className="rx-m rx-mono">{r.version}</span>}
           {canUpgrade && !settled(r.repo) && <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? S.sHealthAutopilotTip : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>}
         </div>
-        {host && !r.behind && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
+        {host && !r.behind && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} current={t('sUpToDate', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
       </Fragment>
     );
   });

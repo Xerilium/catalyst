@@ -192,7 +192,7 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
               {host.catalyst && <CatalystHealth host={host} cat={cat} loading={!catDone} names={names} icons={icons} ap={ap}
                 groups={blocks.map((b) => ({ name: b.name, ...(collectionIcons(view.values)[b.name] ? { icon: collectionIcons(view.values)[b.name] } : {}), repos: b.repos.map((l) => l.repo) }))} />}
               {/* After Catalyst repos, so "Other" reads in context; it needs the Catalyst answer to know which repos it lists. */}
-              {host.catalyst && <Fold id="commands" label={S.sNonCatalyst} show={S.sCommandsShow} hide={S.sCommandsHide} summary={commandsSummary(cat, plain.length, plain.filter((r) => ap.off(r)).length)} testid="commands-summary"><CommandsBlock host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={cmdRepos} file={view.file} ap={ap} /></Fold>}
+              {host.catalyst && <Fold id="commands" label={S.sNonCatalyst} show={S.sCommandsShow} hide={S.sCommandsHide} summary={commandsSummary(cat, plain.length, plain.filter((r) => ap.off(r)).length)} testid="commands-summary"><CommandsBlock host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={cmdRepos} file={view.file} ap={ap} names={names} /></Fold>}
             </SweepCard>
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />

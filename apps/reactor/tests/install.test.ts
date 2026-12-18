@@ -73,7 +73,7 @@ describe('install Catalyst', () => {
     expect(npm[0]!.env.NODE_AUTH_TOKEN).toBeUndefined();
     expect(npm[1]!.env.NODE_AUTH_TOKEN).toBe('tok');
     const bad = shell({ fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'E401' } : undefined) });
-    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'Could not add the Catalyst package. Check your network and npm access, then retry.', detail: { details: expect.stringContaining('E401') } });
+    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'Catalyst did not download. Check your network.', detail: { details: expect.stringContaining('E401') } });
     expect(bad.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
   });
   it('uses the package manager of the repo', async () => {
@@ -201,22 +201,22 @@ describe('a branch left from an earlier run', () => {
 
 describe('a failure the owner can act on', () => {
   // @req FR:reactor/app/host.install.error
-  it('says a version is not on npm yet when the registry does not have it, with the raw output as details', async () => {
+  it('says a version is not published yet when the registry does not have it, with the raw output as details', async () => {
     const out = 'ERR_PNPM_NO_MATCHING_VERSION No matching version found for @xerilium/catalyst@0.4.2\nThe latest release of @xerilium/catalyst is "0.4.1".';
     const { api } = shell({ files: ['.xe/config/catalyst.json', 'pnpm-lock.yaml'], fail: (c) => (c.cmd === 'pnpm' ? { code: 1, out } : undefined) });
     const e = await api.upgrade({ repo: 'acme/web', version: '0.4.2' }).catch((x: unknown) => x as ActionError);
-    expect(e).toMatchObject({ status: 502, message: 'Catalyst 0.4.2 is not on npm yet. The GitHub release is out, but the package is not published. Try again later.' });
+    expect(e).toMatchObject({ status: 502, message: 'Catalyst 0.4.2 is not published yet.' });
     expect((e as ActionError).detail.details).toContain('ERR_PNPM_NO_MATCHING_VERSION');
-    expect((e as ActionError).message).not.toContain('pnpm view');
+    expect((e as ActionError).message).not.toMatch(/pnpm|npm |yarn|package/i);
   });
   // @req FR:reactor/app/host.install.error
-  it('says what failed and what to do for a clone, a push, and a pull request, with the output apart', async () => {
+  it('says the cause of a failed clone, push, and pull request in one short sentence, with the output apart', async () => {
     const clone = shell({ fail: (c) => (c.args[1] === 'clone' ? { code: 1, out: 'HTTP 404' } : undefined) });
-    await expect(clone.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Could not clone acme/web. Check your GitHub access, then retry.', detail: { details: 'HTTP 404' } });
+    await expect(clone.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Your GitHub sign-in cannot clone it.', detail: { details: 'HTTP 404' } });
     const push = shell({ fail: (c) => (c.args[0] === 'push' ? { code: 1, out: 'permission denied' } : undefined) });
-    await expect(push.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Could not push to acme/web. Check that you can write to it, then retry.', detail: { details: 'permission denied' } });
+    await expect(push.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Your GitHub sign-in cannot push to it.', detail: { details: 'permission denied' } });
     const pr = shell({ fail: (c) => (c.args[0] === 'pr' && c.args[1] === 'create' ? { code: 1, out: 'GraphQL error' } : undefined) });
-    await expect(pr.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: `Pushed ${BRANCH}, but could not open the PR. Retry, or open the PR on GitHub.`, detail: { details: 'GraphQL error' } });
+    await expect(pr.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: `GitHub did not open the PR from ${BRANCH}.`, detail: { details: 'GraphQL error' } });
   });
 });
 
@@ -238,6 +238,7 @@ describe('upgrade Catalyst', () => {
     expect(removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
   });
   // @req FR:reactor/app/host.upgrade.safe
+  // @req FR:reactor/app/host.install.error
   it('refuses a bad version, a repo with no Catalyst, and a repo at or above the version, and cleans up', async () => {
     await expect(shell().api.upgrade({ repo: 'acme/web', version: 'latest' })).rejects.toMatchObject({ status: 400 });
     await expect(shell().api.upgrade({ repo: 'nope', version: '1.2.3' })).rejects.toMatchObject({ status: 400 });
@@ -246,7 +247,7 @@ describe('upgrade Catalyst', () => {
     expect(plain.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
     for (const v of ['1.2.3', '1.3.0', '1.2.3-dev']) {
       const at = shell({ files: ['.xe/config/catalyst.json', 'package-lock.json'], texts: { 'package-lock.json': lock(v), 'package.json': '{"devDependencies":{"@xerilium/catalyst":"^1.0.0"}}' } });
-      await expect(at.api.upgrade({ repo: 'acme/web', version: '1.2.3' })).rejects.toMatchObject({ status: 409 });
+      await expect(at.api.upgrade({ repo: 'acme/web', version: '1.2.3' })).rejects.toMatchObject({ status: 409, message: 'acme/web is up to date.', detail: { code: 'up-to-date' } });
       expect(at.calls.some((c) => c.args[0] === 'push')).toBe(false);
     }
   });

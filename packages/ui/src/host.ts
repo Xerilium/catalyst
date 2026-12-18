@@ -33,7 +33,7 @@ export interface CatalystPr { number: number; url: string; /** False when the ho
  * @req FR:reactor/app/host.install.error
  * @req FR:reactor/app/host.install.branch
  */
-export interface CatalystPrFailure { message: string; details?: string; code?: 'pr-open' | 'branch-exists'; branch?: string; pr?: { number: number; url: string; listed?: boolean } }
+export interface CatalystPrFailure { message: string; details?: string; code?: 'pr-open' | 'branch-exists' | 'up-to-date'; branch?: string; pr?: { number: number; url: string; listed?: boolean } }
 /** What to do with a branch an earlier run left with no pull request. */
 export type BranchMode = 'reuse' | 'new';
 /** The Autopilot label of the policy, and the named repos that do not have it. @req FR:reactor/app/host.autopilot */
