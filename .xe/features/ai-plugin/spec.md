@@ -90,6 +90,8 @@ AI Agent needs the project's Catalyst package installed before running a workflo
 - **FR:bootstrap.restore** (P1): Bootstrap MUST run the package manager's install command when `package.json` declares `@xerilium/catalyst`
 - **FR:bootstrap.add** (P1): Bootstrap MUST add `@xerilium/catalyst` as a dev dependency when `package.json` doesn't declare it
   - **FR:bootstrap.add.workspace-root** (P2): Bootstrap MUST pass the workspace-root flag when adding at a workspace root (pnpm `-w`, Yarn classic `-W`)
+- **FR:bootstrap.self** (P1): Bootstrap MUST NOT add `@xerilium/catalyst` to the project when the project's `package.json` name is `@xerilium/catalyst`
+  - **FR:bootstrap.self.stale** (P2): Bootstrap MUST tell the user to refresh the repo's own install or use another checkout's CLI when the Catalyst repo's installed package is missing or older than the declared minimum
 - **FR:bootstrap.corepack** (P3): Bootstrap SHOULD run pnpm or yarn through Corepack when the binary isn't on PATH
 - **FR:bootstrap.pnp** (P2): Bootstrap MUST skip installation in Yarn Plug'n'Play projects
 - **FR:bootstrap.failure** (P1): Bootstrap MUST exit non-zero when installation fails, is skipped, or the version check fails
