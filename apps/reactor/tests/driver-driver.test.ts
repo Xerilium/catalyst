@@ -972,12 +972,15 @@ describe('PR context and status in the driver', () => {
     await flush();
     expect(started).toEqual(['o/r#2']);
     expect(r.dispatcher.list()).toEqual([]);
-    r.fx.started[0]!.finish({ status: 'failed', error: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', output: 'Error: gh api failed: HTTP 502 Bad Gateway\n    at run (~/cli.js:1:1)' });
     await driver.idle();
     await flush();
     // The friendly name of the PR, one plain sentence, and Details for the log. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
-    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'error', text: 'Could not update FinOps hubs PR 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', path: '/api/log/open' } }]);
+    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'error', text: 'Could not update FinOps hubs PR 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', open: 'details' } }]);
     expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', text: 'Could not update FinOps hubs PR 2.' });
+    // The details of the notice: the PR, its link, and the output. @req FR:reactor/sweep-driver/status.details
+    expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs PR 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
+    expect(driver.noticeDetail('nope')).toBeUndefined();
     expect(r.registry.list()[0]!.status).toBe('failed');
     due = true;
     await driver.tick();

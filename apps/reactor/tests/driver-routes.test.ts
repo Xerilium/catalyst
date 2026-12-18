@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { createDriver } from '../src/host/driver/driver';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
@@ -38,6 +38,18 @@ describe('driver routes', () => {
     const v = await (await fetch(url(host, '/api/driver'))).json();
     expect(v).toMatchObject({ enabled: true, state: 'running', capacity: { binding: expect.any(String), meters: expect.any(Array) } });
     expect(v.capacity.meters.map((m: { kind: string }) => m.kind)).toEqual(['sessions', 'servers', 'cpu', 'mem']);
+  });
+  // @req FR:reactor/sweep-driver/status.details
+  it('answers the details of a notice by its id, 404 when it is gone, and no other method', async () => {
+    const { host, driver } = await start();
+    const d = { id: 'status:o/r#2', at: '2026-12-17T10:00:00Z', kind: 'error' as const, text: 'Could not update o/r PR 2.', key: 'o/r#2', output: 'Error: x' };
+    vi.spyOn(driver, 'noticeDetail').mockImplementation((id) => (id === d.id ? d : undefined));
+    const res = await fetch(url(host, '/api/driver/notices/' + encodeURIComponent(d.id)));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(d);
+    expect((await fetch(url(host, '/api/driver/notices/gone'))).status).toBe(404);
+    const p = await fetch(url(host, '/api/driver/notices/' + encodeURIComponent(d.id)), { method: 'POST' });
+    expect(p.status).toBe(405);
   });
   // @req FR:reactor/sweep-driver/switch.@http.pause
   it('pauses and resumes', async () => {

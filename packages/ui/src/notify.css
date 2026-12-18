@@ -72,3 +72,15 @@
 .rx-prompt .fui-DialogActions { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: nowrap; gap: 8px; margin-top: 8px; }
 .rx-prompt .fui-DialogActions .fui-Button, .rx-prompt .fui-DialogActions .fui-MenuButton { white-space: nowrap; min-width: 0; flex: none; }
 .rx-bi { display: inline-flex; }
+/* The details of a notice. @req FR:reactor/board-page/notify.details */
+.rx-nd { display: grid; gap: var(--gen-space-l); }
+.rx-nd-grid { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--gen-space-l); margin: 0; }
+.rx-nd-grid dt { color: var(--gen-color-text-secondary); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; line-height: 20px; }
+.rx-nd-grid dd { margin: 0; overflow-wrap: anywhere; }
+.rx-nd-prs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rx-nd-prs li { display: grid; gap: 2px; }
+.rx-nd-msg { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); overflow-wrap: anywhere; }
+.rx-nd-outh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; color: var(--gen-color-text-secondary); }
+.rx-nd-pre { margin: 0; max-height: 50vh; overflow: auto; padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; line-height: 18px; white-space: pre; }
+.rx-nd-foot { margin: var(--gen-space-l) 0 0; font-size: var(--gen-type-caption1-size); }
+.rx-nd-wait { color: var(--gen-color-text-secondary); }

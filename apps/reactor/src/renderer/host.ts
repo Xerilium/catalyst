@@ -162,6 +162,12 @@ export function httpHost(): ReactorHost {
       if (!res.ok) throw Object.assign(new Error(body?.message ?? 'Refresh failed.'), body?.resetAt ? { resetAt: body.resetAt } : {});
       return body;
     },
+    async noticeDetail(id: string) {
+      const res = await fetch(`/api/driver/notices/${encodeURIComponent(id)}`);
+      if (res.status === 404) return undefined;
+      if (!res.ok) await fail(res);
+      return (await res.json()) as never;
+    },
     async openLog() { await fetch('/api/log/open', { method: 'POST' }); },
     async revealLog() { await fetch('/api/log/reveal', { method: 'POST' }); },
     async actions() { return (await fetch('/api/actions')).json(); },

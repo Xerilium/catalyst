@@ -26,7 +26,9 @@ export interface Note { at: string; key: string; kind: 'followups' | 'context' |
 /** One thing the owner must fix; the page puts each new `id` in the Notifications tray. @req FR:reactor/sweep-driver/verify.notice */
 export interface DriverNotice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string; /** The one action that fixes it. @req FR:reactor/board-page/notify.action */ action?: NoticeAction; /** When its cause cleared, and what fixed it. @req FR:reactor/board-page/notify.resolved */ resolved?: { at: string; outcome: string } }
 /** A host route the page posts to, or a page step it opens. Mirrors the host. @req FR:reactor/sweep-driver/block.notice.action */
-export interface NoticeAction { label: string; path?: string; open?: 'auto-setup' }
+export interface NoticeAction { label: string; path?: string; open?: 'auto-setup' | 'details' }
+/** The details of a notice. Mirrors the host. @req FR:reactor/board-page/notify.details */
+export interface NoticeDetail extends DriverNotice { key?: string; label?: string; url?: string; output?: string }
 /** The choices of a setup prompt. Mirrors the host. @req FR:reactor/sweep-driver/cloud.hold.choices */
 export type PromptChoiceId = 'setup' | 'local-pr' | 'local-repo' | 'local-collection' | 'local-all';
 /** One choice the owner must make before held cloud work runs. Mirrors the host. @req FR:reactor/sweep-driver/$prompt */

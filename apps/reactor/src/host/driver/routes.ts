@@ -89,6 +89,16 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, driver.view());
         return true;
       }
+      // The details of one notice, by its id. @req FR:reactor/sweep-driver/status.details
+      const nd = /^\/api\/driver\/notices\/([^/]+)$/.exec(path);
+      if (nd) {
+        if (method !== 'GET') { no(res); return true; }
+        let id = '';
+        try { id = decodeURIComponent(nd[1]!); } catch { json(res, 404, { message: 'Not found.' }); return true; }
+        const x = driver.noticeDetail(id);
+        if (!x) json(res, 404, { message: 'That notice is gone.' }); else json(res, 200, x);
+        return true;
+      }
       if (path === '/api/runs') { if (method !== 'GET') no(res); else json(res, 200, driver.runs().map(publicRun)); return true; }
       if (path === '/api/runs/clear-failed') {
         if (method !== 'POST') no(res); else json(res, 200, { cleared: driver.clearFailed() });

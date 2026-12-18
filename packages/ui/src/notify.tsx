@@ -39,6 +39,10 @@ interface Api {
   undo: (id: string) => void;
   /** Matches the host notices in the tray to the list of the host. */
   sync: (list: HostNotice[]) => void;
+  /** Sets what opens the details of host notices. @req FR:reactor/board-page/notify.details */
+  onDetails: (fn: ((hostIds: string[], title?: string) => void) | undefined) => void;
+  /** Opens the details of host notices. */
+  details: (hostIds: string[], title?: string) => void;
   /** Sets what runs the action of a host notice. */
   onAction: (fn: ((hostId: string) => void) | undefined) => void;
   /** Runs the action of a notice. */
@@ -115,6 +119,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
   latest.current = items;
   const gone = useRef<Set<string>>(loadGone());
   const hostRun = useRef<((hostId: string) => void) | undefined>(undefined);
+  const hostDetails = useRef<((hostIds: string[], title?: string) => void) | undefined>(undefined);
   useEffect(() => { save(items); }, [items]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const hideToast = useCallback(() => { clearTimeout(timer.current); setToastId(null); setToastText(null); }, []);
@@ -177,6 +182,8 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     clear: () => { forget(items); setItems([]); hideToast(); },
     sync,
     onAction: (fn) => { hostRun.current = fn; },
+    onDetails: (fn) => { hostDetails.current = fn; },
+    details: (ids, title) => hostDetails.current?.(ids, title),
     act: (id) => { const n = items.find((x) => x.id === id); if (n?.hostId) hostRun.current?.(n.hostId); if (id === toastId) hideToast(); },
     readAll: () => setItems((all) => (all.some((n) => !n.read) ? all.map((n) => (n.read ? n : { ...n, read: true })) : all)),
     undo: (id) => {
@@ -412,6 +419,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
                           <span className="rx-ntext">{t('notifyGroup', { title: e.title, n: e.items.length })}</span>
                           {done && latest.resolved && <span className="rx-nout">{t('notifyResolved', { outcome: latest.resolved })}</span>}
                           <span className="rx-nmeta"><time dateTime={new Date(latest.at).toISOString()} title={new Date(latest.at).toLocaleString()}>{when(latest.at, now)}</time>
+                            {e.items.some((n) => n.hostId) && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.details(e.items.flatMap((n) => (n.hostId ? [n.hostId] : [])), e.title); }}>{S.notifyDetails}</Button>}
                             <Button size="small" appearance="transparent" className="rx-nundo" aria-expanded={open1} aria-controls={sub} onClick={() => toggle(e.key)}>{open1 ? S.notifyGroupHide : t('notifyGroupShow', { n: e.items.length })}</Button></span>
                           {open1 && <ul className="rx-nlist rx-nsub" id={sub}>{e.items.map((n) => item(n, false))}</ul>}
                         </span>

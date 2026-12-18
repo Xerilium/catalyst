@@ -1,0 +1,82 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { NoticeDetails } from '../src/noticeDetail';
+import type { NoticeDetail } from '../src/driver';
+import type { QueueHost } from '../src/host';
+
+const AT = '2026-12-17T10:00:00.000Z';
+const NOW = () => Date.parse(AT) + 5 * 60_000;
+const detail = (n: number, more: Partial<NoticeDetail> = {}): NoticeDetail => ({
+  id: `status:o/r#${n}`, at: AT, kind: 'error', text: `Could not update FinOps hubs PR ${n}.`, fix: `catalyst pr ${n} failed: Error: gh api failed: HTTP 502.`,
+  action: { label: 'Details', open: 'details' }, key: `o/r#${n}`, label: `FinOps hubs PR ${n}`, url: `https://github.com/o/r/pull/${n}`,
+  output: `Error: gh api failed: HTTP 502\n    at run (~/cli.js:1:1)`, ...more,
+});
+const hostOf = (list: NoticeDetail[]) => {
+  const open = vi.fn();
+  const revealLog = vi.fn(async () => undefined);
+  const noticeDetail = vi.fn(async (id: string) => list.find((d) => d.id === id));
+  return { host: { open, revealLog, noticeDetail } as unknown as QueueHost, open, revealLog, noticeDetail };
+};
+
+describe('notice details', () => {
+  /** @req FR:reactor/board-page/notify.details */
+  it('shows the PR, time, status, error, and output of a notice, opens the PR in the pane, copies the output, and reveals the full log', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const h = hostOf([detail(7)]);
+    render(<NoticeDetails host={h.host} ids={['status:o/r#7']} onClose={() => undefined} now={NOW} />);
+    const fly = await screen.findByRole('dialog', { name: 'Could not update FinOps hubs PR 7.' });
+    expect(h.noticeDetail).toHaveBeenCalledWith('status:o/r#7');
+    expect(await within(fly).findByText('Active')).toBeInTheDocument();
+    expect(within(fly).getByText('catalyst pr 7 failed: Error: gh api failed: HTTP 502.')).toBeInTheDocument();
+    const pre = fly.querySelector('pre')!;
+    expect(pre).toHaveTextContent('at run (~/cli.js:1:1)');
+    await user.click(within(fly).getByRole('link', { name: 'FinOps hubs PR 7' }));
+    expect(h.open).toHaveBeenCalledWith('https://github.com/o/r/pull/7');
+    await user.click(within(fly).getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(detail(7).output);
+    expect(within(fly).getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    await user.click(within(fly).getByRole('button', { name: 'Open full log' }));
+    expect(h.revealLog).toHaveBeenCalled();
+  });
+
+  /** @req FR:reactor/board-page/notify.details @req FR:reactor/sweep-driver/block.resolve */
+  it('says a resolved notice is resolved, with its outcome, and offers no action', async () => {
+    const h = hostOf([detail(7, { resolved: { at: AT, outcome: 'Status updated' }, action: { label: 'Retry', path: '/x' } })]);
+    render(<NoticeDetails host={h.host} ids={['status:o/r#7']} onClose={() => undefined} onAction={vi.fn()} now={NOW} />);
+    expect(await screen.findByText('Resolved: Status updated')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  /** @req FR:reactor/board-page/notify.details */
+  it('runs the action of an active notice from the flyout, and closes it', async () => {
+    const user = userEvent.setup();
+    const onAction = vi.fn();
+    const onClose = vi.fn();
+    const h = hostOf([detail(7, { action: { label: 'Retry', path: '/x' } })]);
+    render(<NoticeDetails host={h.host} ids={['status:o/r#7']} onClose={onClose} onAction={onAction} now={NOW} />);
+    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(onAction).toHaveBeenCalledWith('status:o/r#7');
+  });
+
+  /** @req FR:reactor/board-page/notify.details.group */
+  it('lists each PR of a group with its error, under the title of the group', async () => {
+    const h = hostOf([5, 4, 3, 2].map((n) => detail(n)));
+    render(<NoticeDetails host={h.host} ids={[5, 4, 3, 2].map((n) => `status:o/r#${n}`)} title="Could not update FinOps hubs PRs" onClose={() => undefined} now={NOW} />);
+    const fly = await screen.findByRole('dialog', { name: 'Could not update FinOps hubs PRs' });
+    const prs = await within(fly).findByRole('list', { name: 'PRs' });
+    expect(within(prs).getAllByRole('listitem').map((li) => li.querySelector('a, span')!.textContent)).toEqual(['FinOps hubs PR 5', 'FinOps hubs PR 4', 'FinOps hubs PR 3', 'FinOps hubs PR 2']);
+    expect(within(prs).getByText('catalyst pr 3 failed: Error: gh api failed: HTTP 502.')).toBeInTheDocument();
+    expect(within(fly).getByText('Output of FinOps hubs PR 5')).toBeInTheDocument();
+  });
+
+  /** @req FR:reactor/board-page/notify.details */
+  it('says the notice is gone when the host no longer has it', async () => {
+    const h = hostOf([]);
+    render(<NoticeDetails host={h.host} ids={['status:o/r#7']} onClose={() => undefined} now={NOW} />);
+    expect(await screen.findByText('This notice is gone.')).toBeInTheDocument();
+  });
+});

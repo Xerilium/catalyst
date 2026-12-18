@@ -8,7 +8,7 @@ import { reactorPath } from '../userdir';
 import { mergeStep, buildPrompt, runEnv, type MergeDeps } from './safety';
 import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
 import type { Worktree, Worktrees } from './worktree';
-import { crashed, errorLine } from './errors';
+import { crashed, errorLine, redact } from './errors';
 
 /** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */
 export interface Work {
@@ -79,6 +79,8 @@ export interface Outcome {
   exitCode?: number;
   /** The final report of the agent, which the host turns into the PR context. @req FR:reactor/sweep-driver/context.write */
   report?: string;
+  /** The output of a command that failed, already cut and redacted, for the details of its notice. @req FR:reactor/sweep-driver/status.details.keep */
+  output?: string;
   /** The session id the run used, for a later resume. @req FR:reactor/sweep-driver/context.resume */
   sessionId?: string;
   /** True when a retry must not start: a cloud run with no result would start a second session. @req FR:reactor/sweep-driver/cloud.track.timeout */
@@ -248,9 +250,10 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
       const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
       if (r.code === 0) return { status: 'done', exitCode: 0, ...(tail ? { report: tail } : {}) };
       // The whole output goes to the log; the notice says the first line that names the error. @req FR:reactor/sweep-driver/status.history.plain
-      log('status.failed', { key: w.key, code: r.code, crashed: crashed(r.out), output: r.out.slice(-20_000) });
+      const output = redact(r.out);
+      log('status.failed', { key: w.key, code: r.code, crashed: crashed(r.out), output });
       const line = errorLine(r.out);
-      return { status: 'failed', exitCode: r.code, error: line ? `catalyst pr ${n} failed: ${line}` : `catalyst pr ${n} stopped with code ${r.code}.`, retryable: false };
+      return { status: 'failed', exitCode: r.code, error: line ? `catalyst pr ${n} failed: ${line}` : `catalyst pr ${n} stopped with code ${r.code}.`, retryable: false, ...(output ? { output } : {}) };
     } finally { await wt.cleanup().catch(() => undefined); }
   }
 

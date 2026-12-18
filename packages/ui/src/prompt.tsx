@@ -9,6 +9,7 @@ import { repoTitle } from './board';
 import type { QueueHost } from './host';
 import { blockedOf, useNotifyApi, type Blocked } from './notify';
 import { S, t } from './strings';
+import { NoticeDetails } from './noticeDetail';
 
 /** How long a PR the owner just asked an AI action for may still open its prompt. */
 export const WATCH_MS = 120_000;
@@ -96,6 +97,7 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
   const api = useNotifyApi();
   const view = driver?.view;
   const [openId, setOpenId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<{ ids: string[]; title?: string } | null>(null);
   const watched = useRef(new Map<string, number>());
   const fail = useCallback((e: unknown) => api?.push({ text: t('notifyFailed', { error: e instanceof Error ? e.message : String(e) }), kind: 'error' }), [api]);
 
@@ -115,6 +117,8 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
     const a = v.notices?.find((n) => n.id === hostId)?.action;
     if (!a) return;
     if (a.open === 'auto-setup') { void driver.autoRun.setup(); return; }
+    // Details opens a flyout, never the log file. @req FR:reactor/board-page/notify.details
+    if (a.open === 'details') { setDetail({ ids: [hostId] }); return; }
     if (!a.path || !host.post) return;
     void host.post(a.path).then((r) => {
       if (r.open === 'cloud-setup' && typeof r.repo === 'string') openCloudSetup([r.repo]);
@@ -123,6 +127,7 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
   const runRef = useRef(run);
   runRef.current = run;
   useEffect(() => { api?.onAction((id) => runRef.current(id)); return () => api?.onAction(undefined); }, [api]);
+  useEffect(() => { api?.onDetails((ids, title) => setDetail({ ids, ...(title ? { title } : {}) })); return () => api?.onDetails(undefined); }, [api]);
 
   // A prompt for a PR the owner just asked for opens once. @req FR:reactor/board-page/prompt.open
   const prompts = view?.prompts;
@@ -154,6 +159,9 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
   return {
     blocked: blockedOf(driver, run),
     watch,
-    dialog: prompt ? <PromptDialog prompt={prompt} onChoose={choose} onClose={() => setOpenId(null)} /> : null,
+    dialog: <>
+      {prompt && <PromptDialog prompt={prompt} onChoose={choose} onClose={() => setOpenId(null)} />}
+      {detail && <NoticeDetails host={host} ids={detail.ids} {...(detail.title ? { title: detail.title } : {})} onClose={() => setDetail(null)} onAction={run} now={now} />}
+    </>,
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crashed, errorLine } from '../src/host/driver/errors';
+import { crashed, DETAIL_MAX, errorLine, redact } from '../src/host/driver/errors';
 
 /** The output of `catalyst pr` that ended on an uncaught exception, as Node.js prints it. */
 const CRASH = [
@@ -38,5 +38,26 @@ describe('errorLine', () => {
   });
   it('cuts a long line', () => {
     expect(errorLine(`Error: ${'x'.repeat(400)}`)!.length).toBe(200);
+  });
+});
+
+describe('redact', () => {
+  // @req FR:reactor/sweep-driver/status.details.keep
+  it('hides tokens and secret values, writes each home folder as ~, and keeps the last 8 KB', () => {
+    const out = [
+      'at run (/home/dev/.npm/_npx/1/node_modules/cli.js:1:1)',
+      'cwd /Users/someone/dev/repo',
+      'GH_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+      'Authorization: Bearer abc.def.ghi',
+      'key github_pat_11ABCDEFG0123456789_abcdefghijklmnop',
+      '"api_key": "sk-ant-api03-secretvalue"',
+    ].join('\n');
+    const r = redact(out, '/home/dev')!;
+    expect(r).toContain('at run (~/.npm/_npx/1/node_modules/cli.js:1:1)');
+    expect(r).toContain('cwd ~/dev/repo');
+    expect(r).not.toMatch(/ghp_|github_pat_|sk-ant-|abc\.def\.ghi|someone/);
+    expect(r).toContain('Authorization: Bearer [redacted]');
+    expect(redact('x'.repeat(DETAIL_MAX + 10))!.length).toBe(DETAIL_MAX);
+    expect(redact('')).toBeUndefined();
   });
 });

@@ -18,7 +18,7 @@ import type { Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage } from './types';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -120,6 +120,8 @@ export interface Driver {
   runLocal(runId: string): DispatchRequest | { comment: string } | undefined;
   /** Names the outcome of a notice the owner resolves now, so the tray says what fixed it. @req FR:reactor/sweep-driver/block.resolve.outcome */
   resolveNotice(id: string, outcome: string): void;
+  /** The details of an open or resolved notice, or undefined. @req FR:reactor/sweep-driver/status.details */
+  noticeDetail(id: string): NoticeDetail | undefined;
 }
 
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.oldest */
@@ -330,6 +332,8 @@ export function createDriver(d: DriverDeps): Driver {
   let prompts = new Map<string, Prompt>();
   // @req FR:reactor/sweep-driver/block.resolve
   const noticeLog = new NoticeLog(() => clock.now());
+  // The PR and the output of each notice, for its details. @req FR:reactor/sweep-driver/status.details.keep
+  const details = new Map<string, { key: string; output?: string }>();
   // The cloud runs the owner may run on this Mac, by run id. @req FR:reactor/sweep-driver/cloud.local
   const offers = new Map<string, Work>();
   // The saved comments the owner sent to this Mac. @req FR:reactor/sweep-driver/cloud.local
@@ -505,11 +509,16 @@ export function createDriver(d: DriverDeps): Driver {
     );
   };
   /** A status update that failed: a History note and a notice. @req FR:reactor/sweep-driver/status.history */
-  const statusFailed = (w: Work, error?: string) => {
+  const statusFailed = (w: Work, error?: string, output?: string) => {
+    const id = `status:${w.key}`;
+    details.delete(id);
+    details.set(id, { key: w.key, ...(output ? { output } : {}) });
+    // Only the newest 50 stay, so the details never grow without end.
+    for (const k of details.keys()) { if (details.size <= 50) break; details.delete(k); }
     const n = w.key.slice(w.key.indexOf('#') + 1);
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
     const text = `Could not update ${prLabel(w.key, d.values()['queue.names'])}.`;
-    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: error ? clip(error)! : `Run catalyst pr ${n} in the repo to see why.`, action: { label: 'Details', path: '/api/log/open' } });
+    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: error ? clip(error)! : `Run catalyst pr ${n} in the repo to see why.`, action: { label: 'Details', open: 'details' } });
     addNote({ key: w.key, kind: 'status', text, ...(error ? { items: [clip(error)!] } : {}) });
   };
 
@@ -527,6 +536,7 @@ export function createDriver(d: DriverDeps): Driver {
     let error: string | undefined;
     let exitCode: number | undefined;
     let noRetry: boolean | undefined;
+    let output: string | undefined;
     let more: { setup?: SetupNeed; offerLocal?: boolean } = {};
     try {
       let out: Outcome;
@@ -542,11 +552,12 @@ export function createDriver(d: DriverDeps): Driver {
       error = out.error;
       exitCode = out.exitCode;
       noRetry = out.noRetry;
+      output = out.output;
       more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}) };
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
       if (status === 'done') after(w, out);
     } finally { stopTimer(); if (runNotices.delete(`overdue:${e.runId}`)) emit(); }
-    if (w.kind === 'update-status' && status !== 'done' && status !== 'cancelled') statusFailed(w, error);
+    if (w.kind === 'update-status' && status !== 'done' && status !== 'cancelled') statusFailed(w, error, output);
     end(w, e, status, error, exitCode, noRetry, more);
   };
 
@@ -782,6 +793,15 @@ export function createDriver(d: DriverDeps): Driver {
       paused = false; why = ''; trip = undefined; streak = 0; save(); emit(); void api.tick();
     },
     resolveNotice(id, outcome) { noticeLog.hint(id, outcome); },
+    noticeDetail(id) {
+      const v = api.view();
+      const n = [...(v.notices ?? []), ...(v.resolved ?? [])].find((x) => x.id === id);
+      if (!n) return undefined;
+      const x = details.get(id);
+      const key = x?.key;
+      const [repo = '', num = ''] = key ? key.split('#') : [];
+      return { ...n, ...(key ? { key, label: prLabel(key, d.values()['queue.names']), url: `https://github.com/${repo}/pull/${num}` } : {}), ...(x?.output ? { output: x.output } : {}) };
+    },
     paused: () => paused,
     cancel(runId, opts) {
       const run = d.registry.get(runId);

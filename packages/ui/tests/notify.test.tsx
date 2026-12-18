@@ -326,8 +326,16 @@ describe('grouped notices', () => {
     expect(row).toHaveTextContent('Could not update FinOps hubs PRs · 5 times');
     await user.click(within(row!).getByRole('button', { name: 'Show 5' }));
     expect(row!.querySelectorAll('.rx-nsub > li')).toHaveLength(5);
-    expect(within(row!).getAllByRole('button', { name: 'Details' })).toHaveLength(5);
-    await user.click(within(row!).getByRole('button', { name: 'Dismiss all: Could not update FinOps hubs PRs' }));
+    expect(row!.querySelectorAll('.rx-nsub button')).not.toHaveLength(0);
+    expect([...row!.querySelectorAll('.rx-nsub > li')].every((li) => within(li as HTMLElement).queryByRole('button', { name: 'Details' }))).toBe(true);
+    // Details of the group opens one flyout for each PR of it. @req FR:reactor/board-page/notify.details.group
+    const seen = vi.fn();
+    act(() => tray!.onDetails(seen));
+    await user.click(within(row!).getAllByRole('button', { name: 'Details' })[0]!);
+    expect(seen).toHaveBeenCalledWith([5, 4, 3, 2, 1].map((n) => `status:FinOps hubs#${n}`), 'Could not update FinOps hubs PRs');
+    await user.click(bell());
+    const [again] = rows();
+    await user.click(within(again!).getByRole('button', { name: 'Dismiss all: Could not update FinOps hubs PRs' }));
     expect(tray!.items).toHaveLength(0);
   });
   /** @req FR:reactor/board-page/notify.group */

@@ -269,7 +269,12 @@ export interface Note { at: string; key: string; kind: 'followups' | 'context' |
  */
 export interface Notice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string; /** The one action that fixes it: the page posts to `path`. @req FR:reactor/sweep-driver/block.notice.action */ action?: NoticeAction; /** Set once its cause cleared: when, and what fixed it. @req FR:reactor/sweep-driver/block.resolve */ resolved?: { at: string; outcome: string } }
 /** A host route the page posts to, or a page step the page opens. @req FR:reactor/sweep-driver/block.notice.action */
-export type NoticeAction = { label: string; path: string; open?: never } | { label: string; open: 'auto-setup'; path?: never };
+export type NoticeAction = { label: string; path: string; open?: never } | { label: string; open: 'auto-setup' | 'details'; path?: never };
+/**
+ * What the details of a notice show: the notice, its PR, and the output of the command that failed.
+ * @req FR:reactor/sweep-driver/status.details
+ */
+export interface NoticeDetail extends Notice { key?: string; /** The PR by its friendly name, such as `FinOps hubs PR 1213`. */ label?: string; url?: string; /** The last 8 KB of the output, redacted. */ output?: string }
 
 /** The choices of a setup prompt, in order. @req FR:reactor/sweep-driver/cloud.hold.choices */
 export type PromptChoiceId = 'setup' | 'local-pr' | 'local-repo' | 'local-collection' | 'local-all';

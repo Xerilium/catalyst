@@ -478,7 +478,7 @@ describe('context and status in the ui executor', () => {
     const logs: { e: string; f: Record<string, unknown> }[] = [];
     const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
     const res = await exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, log: (e, f) => logs.push({ e, f }), exec: async () => ({ code: 1, out }) }).run(work({ kind: 'update-status' }), ctx().c);
-    expect(res).toEqual({ status: 'failed', exitCode: 1, error, retryable: false });
+    expect(res).toEqual({ status: 'failed', exitCode: 1, error, retryable: false, output: out });
     expect((res as { error: string }).error).not.toMatch(/Node\.js v|\bat run\b|}/);
     expect(logs).toContainEqual({ e: 'status.failed', f: { key: expect.any(String), code: 1, crashed: crash, output: out } });
   });
