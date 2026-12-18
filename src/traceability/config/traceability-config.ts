@@ -50,6 +50,12 @@ export interface TraceabilityConfig {
 const DEFAULT_CONFIG: TraceabilityConfig = fromConfig(createConfig());
 
 /**
+ * Default glob patterns that scans skip (vendored, VCS, and build output folders).
+ * @req FR:req-traceability/scan.exclude
+ */
+export const DEFAULT_SCAN_EXCLUDE: readonly string[] = DEFAULT_CONFIG.scan.exclude;
+
+/**
  * Traceability settings from the Catalyst config object.
  */
 function fromConfig(config: CatalystConfig): TraceabilityConfig {
