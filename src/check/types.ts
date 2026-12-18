@@ -17,6 +17,10 @@ export interface Document {
   content: string;
   /** Scopes a pull request title may use: feature IDs plus allowed scopes; set on pull request documents so rules stay pure */
   scopes?: string[];
+  /** True when the pull request for the current branch is open and not a draft; set on pull request and rollout documents */
+  pullRequestReady?: boolean;
+  /** Current UTC date, `YYYY-MM-DD`; set on rollout documents so rules stay pure */
+  today?: string;
 }
 
 /** A violation as a rule reports it, before severity is applied. */
@@ -46,6 +50,11 @@ export interface Rule {
   description: string;
   /** Kind of document the rule inspects */
   documents: DocumentKind;
+  /**
+   * Severity when no config entry matches; `warning` when omitted.
+   * @req FR:cli-check/registry.default
+   */
+  defaultSeverity?: 'error' | 'warning';
   /** @req FR:cli-check/registry.pure */
   check(doc: Document): RawFinding[];
   /**

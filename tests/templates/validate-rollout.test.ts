@@ -135,6 +135,39 @@ describe('rollout.md template validation', () => {
     });
   });
 
+  describe('FR:rollout.ephemeral: Merge and keep_until', () => {
+    // @req FR:feature-context/rollout.ephemeral.commit
+    // @req FR:feature-context/rollout.ephemeral.merge
+    it('should allow committing on a pull request branch and require removal before merge', () => {
+      expect(content).toMatch(/[Cc]ommit it on the pull request branch/);
+      expect(content).toMatch(/[Rr]emove it before the pull request merges/);
+    });
+
+    // @req FR:feature-context/rollout.frontmatter.keep-until
+    // @req FR:feature-context/rollout.ephemeral.merge.keep
+    it('should document the optional keep_until frontmatter date', () => {
+      expect(content).toMatch(/`keep_until: YYYY-MM-DD`/);
+      expect(content).toMatch(/keep_until[^\n]*through that date/);
+    });
+
+    // @req FR:feature-context/rollout.ephemeral.merge.keep.when
+    it('should say when to use keep_until', () => {
+      expect(content).toMatch(/Use only when work outlives the pull request/);
+    });
+  });
+
+  describe('FR:rollout.active-state.contract: Reader contract', () => {
+    // @req FR:feature-context/rollout.active-state.contract
+    it('should name Active State as the section other tools may read', () => {
+      expect(content).toMatch(/Other tools may read this\./);
+    });
+
+    // @req FR:feature-context/rollout.active-state.contract.tolerant
+    it('should tell readers what to tolerate', () => {
+      expect(content).toMatch(/[Rr]eaders tolerate missing fields, `None` values, unknown fields, and free-form text/);
+    });
+  });
+
   describe('NFR:cost.tokens: Token optimization', () => {
     // @req NFR:feature-context/cost.tokens
     // Character count correlates better with AI token cost than line count —

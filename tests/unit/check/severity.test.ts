@@ -13,6 +13,14 @@ describe('resolveSeverity', () => {
     expect(resolveSeverity('spec.actor', {})).toBe('warning');
   });
 
+  // @req FR:cli-check/severity.default.declared
+  // @req FR:cli-check/registry.default
+  it('falls back to the declared default of the rule when no entry matches', () => {
+    expect(resolveSeverity('rollout.merge', {}, 'error')).toBe('error');
+    expect(resolveSeverity('rollout.merge', { 'rollout.*': 'warning' }, 'error')).toBe('warning');
+    expect(resolveSeverity('rollout.merge', { 'rollout.merge': 'disable' }, 'error')).toBe('disable');
+  });
+
   // @req FR:cli-check/severity.precedence
   it('prefers an exact entry over a wildcard', () => {
     expect(resolveSeverity('spec.actor', { 'spec.*': 'error', 'spec.actor': 'disable' })).toBe('disable');

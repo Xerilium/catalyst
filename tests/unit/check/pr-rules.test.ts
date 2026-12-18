@@ -5,7 +5,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { loadFeatureIds, loadPullRequestTitle } from '../../../src/check/documents';
+import { loadFeatureIds, loadPullRequest } from '../../../src/check/documents';
 import { getRule } from '../../../src/check/registry';
 import { runChecks } from '../../../src/check/runner';
 import type { Document } from '../../../src/check/types';
@@ -88,13 +88,15 @@ describe('pr.title-* rules', () => {
   });
 });
 
-describe('loadPullRequestTitle', () => {
+describe('loadPullRequest', () => {
   let dir: string;
+  let noEvent: string;
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-pr-'));
     fs.mkdirSync(path.join(dir, '.xe', 'features', 'a'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.xe', 'features', 'a', 'spec.md'), '# a');
     fs.mkdirSync(path.join(dir, 'bin'));
+    noEvent = path.join(dir, 'no-event.json');
   });
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -104,30 +106,68 @@ describe('loadPullRequestTitle', () => {
     fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     return file;
   };
+  const ghJson = (pr: object): string => fakeGh(`echo '${JSON.stringify(pr)}'`);
+  const event = (payload: object): string => {
+    const file = path.join(dir, 'event.json');
+    fs.writeFileSync(file, JSON.stringify(payload));
+    return file;
+  };
   const posix = process.platform === 'win32' ? it.skip : it;
 
   // @req FR:cli-check/pr-title.input
-  posix('reads the title and feature IDs', () => {
-    const gh = fakeGh('echo "feat(a): Add thing"');
-    expect(loadPullRequestTitle(dir, gh)).toEqual({ path: 'pull-request', content: 'feat(a): Add thing', scopes: ['a'] });
+  // @req FR:cli-check/rollout.input
+  posix('reads the title, ready state, and feature IDs from gh', () => {
+    const gh = ghJson({ title: 'feat(a): Add thing', isDraft: false, state: 'OPEN' });
+    expect(loadPullRequest(dir, { gh, eventPath: noEvent })).toEqual({
+      path: 'pull-request',
+      content: 'feat(a): Add thing',
+      scopes: ['a'],
+      pullRequestReady: true,
+    });
     expect(loadFeatureIds(dir)).toEqual(['a']);
+  });
+
+  // @req FR:cli-check/rollout.input
+  posix('reports a draft or closed pull request as not ready', () => {
+    expect(loadPullRequest(dir, { gh: ghJson({ title: 't', isDraft: true, state: 'OPEN' }), eventPath: noEvent })?.pullRequestReady).toBe(false);
+    expect(loadPullRequest(dir, { gh: ghJson({ title: 't', isDraft: false, state: 'MERGED' }), eventPath: noEvent })?.pullRequestReady).toBe(false);
+  });
+
+  // @req FR:cli-check/pr-title.input
+  // @req FR:cli-check/rollout.input
+  it('prefers the GitHub Actions event payload over gh', () => {
+    const eventPath = event({ pull_request: { title: 'fix(a): Payload', draft: false, state: 'open' } });
+    expect(loadPullRequest(dir, { gh: path.join(dir, 'bin', 'missing'), eventPath })).toEqual({
+      path: 'pull-request',
+      content: 'fix(a): Payload',
+      scopes: ['a'],
+      pullRequestReady: true,
+    });
+    const draftPath = event({ pull_request: { title: 't', draft: true, state: 'open' } });
+    expect(loadPullRequest(dir, { gh: path.join(dir, 'bin', 'missing'), eventPath: draftPath })?.pullRequestReady).toBe(false);
+  });
+
+  // @req FR:cli-check/pr-title.skip
+  it('falls back to gh when the event payload has no pull request', () => {
+    const eventPath = event({ ref: 'refs/heads/main' });
+    expect(loadPullRequest(dir, { gh: path.join(dir, 'bin', 'missing'), eventPath })).toBeUndefined();
   });
 
   // @req FR:cli-check/pr-title.skip
   posix('skips when gh fails (no PR, unauthenticated, offline)', () => {
     const gh = fakeGh('echo "no pull requests found" >&2; exit 1');
-    expect(loadPullRequestTitle(dir, gh)).toBeUndefined();
+    expect(loadPullRequest(dir, { gh, eventPath: noEvent })).toBeUndefined();
   });
 
   // @req FR:cli-check/pr-title.skip
   it('skips when gh is not installed', () => {
-    expect(loadPullRequestTitle(dir, path.join(dir, 'bin', 'gh'))).toBeUndefined();
+    expect(loadPullRequest(dir, { gh: path.join(dir, 'bin', 'gh'), eventPath: noEvent })).toBeUndefined();
   });
 
   // @req FR:cli-check/pr-title.skip
-  posix('skips when gh prints nothing', () => {
-    const gh = fakeGh('exit 0');
-    expect(loadPullRequestTitle(dir, gh)).toBeUndefined();
+  posix('skips when gh prints nothing or no title', () => {
+    expect(loadPullRequest(dir, { gh: fakeGh('exit 0'), eventPath: noEvent })).toBeUndefined();
+    expect(loadPullRequest(dir, { gh: ghJson({ title: '', isDraft: false, state: 'OPEN' }), eventPath: noEvent })).toBeUndefined();
   });
 });
 

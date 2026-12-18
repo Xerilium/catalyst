@@ -53,30 +53,66 @@ export function loadFeatureIds(root: string): string[] {
   return loadSpecs(root).map((d) => d.path.replace(/^\.xe\/features\//, '').replace(/\/spec\.md$/, ''));
 }
 
+/** Where to read the pull request from. */
+export interface PullRequestSource {
+  /** `gh` executable; default `gh` */
+  gh?: string;
+  /** GitHub Actions event payload; default `GITHUB_EVENT_PATH` */
+  eventPath?: string;
+}
+
+interface PullRequestInfo {
+  title: string;
+  ready: boolean;
+}
+
 /**
- * The title of the pull request attached to the current branch, as a document.
- * Undefined when there is no pull request or `gh` is missing, unauthenticated, or offline.
- * @req FR:cli-check/pr-title.input
- * @req FR:cli-check/pr-title.skip
+ * The pull request from the GitHub Actions event payload. CI checks out a detached merge commit, where `gh pr view` finds nothing.
+ * Undefined when there is no payload or it is not a pull request event.
  */
-export function loadPullRequestTitle(root: string, gh = 'gh'): Document | undefined {
+function readEventPullRequest(eventPath: string | undefined): PullRequestInfo | undefined {
+  if (!eventPath || !fs.existsSync(eventPath)) {return undefined;}
   try {
-    const out = execFileSync(gh, ['pr', 'view', '--json', 'title', '--jq', '.title'], {
+    const pr = (JSON.parse(fs.readFileSync(eventPath, 'utf-8')) as { pull_request?: { title?: string; draft?: boolean; state?: string } }).pull_request;
+    return pr ? { title: pr.title ?? '', ready: pr.state === 'open' && pr.draft !== true } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The pull request for the current branch from one `gh pr view` call; undefined when gh fails or finds nothing. */
+function readGhPullRequest(root: string, gh: string): PullRequestInfo | undefined {
+  try {
+    const out = execFileSync(gh, ['pr', 'view', '--json', 'title,isDraft,state'], {
       cwd: root,
       encoding: 'utf-8',
       maxBuffer: MAX_OUTPUT_BYTES,
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 15000,
     });
-    const title = out.replace(/\r?\n$/, '');
-    return title ? { path: PULL_REQUEST_PATH, content: title, scopes: loadFeatureIds(root) } : undefined;
+    if (!out.trim()) {return undefined;}
+    const pr = JSON.parse(out) as { title?: string; isDraft?: boolean; state?: string };
+    return { title: pr.title ?? '', ready: pr.state === 'OPEN' && pr.isDraft !== true };
   } catch {
     return undefined;
   }
 }
 
 /**
- * Git-tracked `.xe/rollouts/rollout-*.md` files except the blueprint rollout, sorted by path. Untracked rollouts are legitimate scratch.
+ * The pull request for the current branch, as a document: its title, plus whether it is ready to merge.
+ * Undefined when there is no pull request or `gh` is missing, unauthenticated, or offline.
+ * @req FR:cli-check/pr-title.input
+ * @req FR:cli-check/pr-title.skip
+ * @req FR:cli-check/rollout.input
+ */
+export function loadPullRequest(root: string, { gh = 'gh', eventPath = process.env.GITHUB_EVENT_PATH }: PullRequestSource = {}): Document | undefined {
+  const pr = readEventPullRequest(eventPath) ?? readGhPullRequest(root, gh);
+  const title = pr?.title.replace(/\r?\n$/, '');
+  return pr && title ? { path: PULL_REQUEST_PATH, content: title, scopes: loadFeatureIds(root), pullRequestReady: pr.ready } : undefined;
+}
+
+/**
+ * Git-tracked `.xe/rollouts/rollout-*.md` files except the blueprint rollout, sorted by path. Untracked rollouts are out of scope.
  * @req FR:cli-check/rollout.input
  */
 export function loadTrackedRollouts(root: string): Document[] {

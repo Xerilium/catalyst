@@ -13,17 +13,18 @@ export type SeverityConfig = Record<string, Severity>;
 const SEVERITIES: Severity[] = ['error', 'warning', 'disable'];
 
 /**
- * Severity for a rule: exact entry, else the longest matching wildcard, else `warning`.
+ * Severity for a rule: exact entry, else the longest matching wildcard, else the rule's declared default, else `warning`.
  * @req FR:cli-check/severity.default
+ * @req FR:cli-check/severity.default.declared
  * @req FR:cli-check/severity.precedence
  * @req FR:cli-check/severity.precedence.wildcard
  */
-export function resolveSeverity(ruleId: string, config: SeverityConfig): Severity {
+export function resolveSeverity(ruleId: string, config: SeverityConfig, declared: Severity = 'warning'): Severity {
   if (Object.prototype.hasOwnProperty.call(config, ruleId)) {return config[ruleId];}
   const wildcard = Object.keys(config)
     .filter((k) => k.endsWith('*') && ruleId.startsWith(k.slice(0, -1)))
     .sort((a, b) => b.length - a.length)[0];
-  return wildcard ? config[wildcard] : 'warning';
+  return wildcard ? config[wildcard] : declared;
 }
 
 const invalid = (message: string): CatalystError =>

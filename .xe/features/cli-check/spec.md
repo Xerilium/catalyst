@@ -48,6 +48,7 @@ Developer needs rules defined as registry data so that a new check costs one ent
 - **FR:registry.reserved** (P2): Registry MUST NOT register rules under the `traceability` namespace
 - **FR:registry.pure** (P2): Rule MUST derive findings from the document content alone
 - **FR:registry.fix** (P3): Rule MAY provide a fix that derives corrected content from the document content alone
+- **FR:registry.default** (P3): Rule MAY declare `error` or `warning` as its default severity
 - **FR:registry.output** (P2): Finding (@req FR:$finding) — one per violation
 
 ### FR:severity: Rule Severity
@@ -57,7 +58,8 @@ Developer needs per-rule severity in project config so that a repo adopts checks
 - **FR:severity.@json** (P2): Interface: `.xe/config/catalyst.json`, key `check.rules`
   > - @req FR:config-settings/$config-check
 - **FR:severity.input** (P2): Map from rule ID or `{namespace}.*` pattern to `error`, `warning`, or `disable`
-- **FR:severity.default** (P2): Command MUST treat a rule with no matching entry as `warning`
+- **FR:severity.default** (P2): Command MUST treat a rule with no matching entry and no declared default as `warning`
+  - **FR:severity.default.declared** (P3): Command MUST apply the rule's declared default severity when no entry matches
 - **FR:severity.precedence** (P2): Command MUST apply an exact rule ID entry over any wildcard entry
   - **FR:severity.precedence.wildcard** (P3): Command MUST apply the wildcard with the longest prefix when several match and no exact entry exists
 - **FR:severity.disable** (P3): Command MUST skip a rule whose severity is `disable`
@@ -112,11 +114,28 @@ Developer or AI Agent needs spec template mistakes caught mechanically so that r
 
 ### FR:rollout: Rollout Rules
 
-Developer or AI Agent needs finished rollout plans caught mechanically so that working files never reach a PR.
+Developer or AI Agent needs committed rollout plans caught before merge so that working files never land on the default branch.
 
-- **FR:rollout.input** (P2): Every git-tracked `.xe/rollouts/rollout-*.md` except `rollout-blueprint.md`, as repo-relative path and content; untracked rollouts are not in scope
-- **FR:rollout.committed** (P1): Rule `rollout.committed` MUST flag a document with no unchecked task outside the Final Review section
-  > - @req FR:feature-context/rollout.ephemeral
+- **FR:rollout.input** (P2):
+  - Rollouts — every git-tracked `.xe/rollouts/rollout-*.md`, as repo-relative path and content; untracked rollouts are not in scope
+  - Pull request ready (boolean) — true when the pull request for the current branch is open and not a draft; read from the GitHub Actions event payload when present, else `gh pr view`; false when neither finds one
+  - Today (string) — current UTC date, `YYYY-MM-DD`
+- **FR:rollout.blueprint** (P2): Command MUST leave `rollout-blueprint.md` out of the rollouts it checks
+  - Rationale: The blueprint rollout is tracked on the default branch by design.
+- ~~**FR:rollout.committed**~~: [deprecated: FR:rollout.merge] Rule `rollout.committed` MUST flag a document with no unchecked task outside the Final Review section
+- **FR:rollout.merge** (P1): Rule `rollout.merge` MUST flag each rollout when the pull request is ready
+  > - @req FR:feature-context/rollout.ephemeral.merge
+  - **FR:rollout.merge.draft** (P2): Rule `rollout.merge` MUST NOT flag a rollout when the pull request is not ready
+    > - @req FR:feature-context/rollout.ephemeral.commit
+  - **FR:rollout.merge.keep** (P2): Rule `rollout.merge` MUST NOT flag a rollout whose `keep_until` date is today or later and that has an unchecked task outside the Final Review section
+    > - @req FR:feature-context/rollout.ephemeral.merge.keep
+    - **FR:rollout.merge.keep.complete** (P2): Rule `rollout.merge` MUST flag a rollout with no unchecked task outside the Final Review section, whatever its `keep_until` date
+      - Rationale: A finished rollout must not survive on the default branch.
+  - **FR:rollout.merge.message** (P2): Rule `rollout.merge` MUST tell the developer to remove the rollout file before merging
+  - **FR:rollout.merge.severity** (P1): Rule `rollout.merge` MUST declare `error` as its default severity
+- **FR:rollout.keep-until** (P3): Rule `rollout.keep-until` MUST flag a `keep_until` value that is not a real `YYYY-MM-DD` date, whether or not the pull request is ready
+  > - @req FR:feature-context/rollout.frontmatter.keep-until
+  - Rule `rollout.keep-until` has no declared default severity, so it reports as `warning`; an invalid date never exempts a rollout from `rollout.merge`.
 
 ### FR:code: Code Rules
 
@@ -126,7 +145,8 @@ Developer or AI Agent needs `@req` links in code and tests checked so that each 
 - **FR:code.filter** (P3): Command MUST leave code files out of scope when a feature filter is given
 - **FR:code.req-file-top** (P2): Rule `code.req-file-top` MUST flag an `@req` link in a file's opening comment written with `//` or `/* */`
   - **FR:code.req-file-top.entity** (P3): Rule `code.req-file-top` MUST allow an `@req` link in a comment that sits directly on a declaration
-- **FR:code.req-file-top-other** (P3): Rule `code.req-file-top-other` MUST flag an `@req` link in a file's opening comment written with any other comment syntax, including `#`, `--`, `;`, `%`, `<# #>`, and `<!-- -->`
+- **FR:code.req-file-top-other** (P3): Rule `code.req-file-top-other` MUST flag an `@req` link in a file's opening comment written with any other comment syntax
+  - Examples: `#`, `--`, `;`, `%`, `<# #>`, and `<!-- -->`.
   - **FR:code.req-file-top-other.entity** (P3): Rule `code.req-file-top-other` MUST allow an `@req` link in a comment that sits directly on a declaration
 - **FR:code.output** (P2): Finding (@req FR:$finding) — one per file-top `@req` link, with `line` set to the link's line
 
@@ -135,10 +155,11 @@ Developer or AI Agent needs `@req` links in code and tests checked so that each 
 Developer or AI Agent needs the pull request title checked so that titles stay machine-readable and name a real feature.
 
 - **FR:pr-title.input** (P2):
-  - Pull request title (string) — title of the pull request attached to the current branch, read with `gh pr view`
+  - Pull request title (string) — title of the pull request for the current branch, read from the GitHub Actions event payload when present, else `gh pr view`
   - Feature IDs (string[]) — every feature ID under `.xe/features`
   - Allowed scopes (string[]) — optional `check.prTitleScopes` from `.xe/config/catalyst.json`; default `[]`
-- **FR:pr-title.skip** (P2): Command MUST skip the pull request rules, with no finding and no error, when the PR lookup fails or finds nothing
+- **FR:pr-title.skip** (P2): Command MUST skip the pull request rules silently when the PR lookup fails or finds nothing
+  - Silently: no finding and no error.
 - **FR:pr-title.filter** (P3): Command MUST leave the pull request title out of scope when a feature filter is given
 - **FR:pr-title.format** (P2): Rule `pr.title-format` MUST flag a title that is not `type(scope): subject` with a conventional commit `type`
 - **FR:pr-title.subject** (P3): Rule `pr.title-subject` MUST flag a subject that does not start with an uppercase letter
