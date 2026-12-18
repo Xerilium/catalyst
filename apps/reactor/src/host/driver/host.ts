@@ -74,7 +74,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const executor = mock
     ? createUiExecutor({ runners: [mockRunner({ verifyFails: env.REACTOR_MOCK_VERIFY === 'fail' })], lists: () => readLists(values()), worktrees: mockWorktrees, scratch: async () => ({ dir: '', cleanup: async () => undefined }), log: write })
     : createUiExecutor({
-      runners: [sdkRunner(), cliRunner()],
+      // Stream input lets a comment reach the live run; `queue.agent.input` = `text` falls back. @req FR:reactor/sweep-driver/live.input @req FR:reactor/sweep-driver/live.input.text
+      runners: [sdkRunner(), cliRunner({ input: () => (values()['queue.agent.input'] === 'text' ? 'text' : 'stream') })],
       lists: () => readLists(values()),
       // The hook file is written again before each run; a run with no hook does not start. @req FR:reactor/sweep-driver/switch.never.hook
       settings: () => installHook(reactorPath('hooks', 'guard.cjs')),

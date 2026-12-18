@@ -56,7 +56,20 @@ export interface RunContext {
   spawned(info: { backend: string; pid?: number; url?: string }): void;
   /** The id of the run in the registry. @req FR:reactor/sweep-driver/cloud.prompt */
   runId?: string;
+  /** Hands the driver a channel to the running agent, when the backend takes messages while it works. @req FR:reactor/sweep-driver/live.send */
+  live?(channel: LiveRun): void;
 }
+
+/** A channel to a running agent. @req FR:reactor/sweep-driver/live.send */
+export interface LiveRun {
+  /** True while the run takes another message. */
+  open(): boolean;
+  /** Sends one message; false when the run takes no more. */
+  send(text: string): boolean;
+}
+
+/** The message of Save and stop: the agent ends with a report the host saves to the PR context. @req FR:reactor/sweep-driver/live.savestop */
+export const SAVE_STOP_PROMPT = 'Reactor asks you to stop now. Start no new step. Push only work that is complete and passes its checks. Then end with your final report: what you did, what is left, the open threads, and the next step, so the next run of this PR continues from it.';
 export interface Outcome {
   status: 'done' | 'failed' | 'cancelled';
   error?: string;
@@ -130,6 +143,7 @@ export interface UiExecutorDeps {
  * @req FR:reactor/sweep-driver/run.worktree
  * @req FR:reactor/sweep-driver/arc.seam
  * @req FR:reactor/sweep-driver/switch.never.tools
+ * @req FR:reactor/sweep-driver/live.send
  */
 export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, scratch = emptyFolder, exec }: UiExecutorDeps): SweepExecutor {
   /**
@@ -139,6 +153,14 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
   const go = async (w: Work, prompt: string, ctx: RunContext, folder: () => Promise<Worktree>, maxTurns?: number): Promise<TestOutcome> => {
     let wt: Worktree | undefined;
     let handle: RunHandle | undefined;
+    // The driver talks to whichever handle runs now: a resume that failed starts a second one. @req FR:reactor/sweep-driver/live.send
+    let ended = false;
+    const channel: LiveRun = {
+      open: () => !ended && !!handle?.send && (handle.open?.() ?? true),
+      send: (t) => !ended && !!handle?.send && handle.send(t),
+    };
+    let shared = false;
+    const share = (h: RunHandle) => { if (h.send && !shared) { shared = true; ctx.live?.(channel); } };
     try {
       const { allow, deny } = lists();
       let last = 'No backend could start the run.';
@@ -158,6 +180,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
           continue;
         }
         ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}) });
+        share(handle);
         const h = handle;
         const stop = () => h.cancel();
         if (ctx.signal.aborted) stop(); else ctx.signal.addEventListener('abort', stop, { once: true });
@@ -168,7 +191,9 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
           log('driver.resume-failed', { key: w.key, backend: r.name });
           const { resume: _lost, ...fresh } = spec;
           const h2 = await r.launch(fresh);
+          handle = h2;
           ctx.spawned({ backend: r.name, ...(h2.pid !== undefined ? { pid: h2.pid } : {}) });
+          share(h2);
           const stop2 = () => h2.cancel();
           if (ctx.signal.aborted) stop2(); else ctx.signal.addEventListener('abort', stop2, { once: true });
           res = await h2.done;
@@ -181,6 +206,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
       }
       return { status: 'failed', error: last, retryable: false };
     } finally {
+      ended = true;
       await wt?.cleanup().catch(() => undefined);
     }
   };

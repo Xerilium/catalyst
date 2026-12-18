@@ -113,7 +113,7 @@ export function httpHost(): ReactorHost {
     // The AI test. @req FR:reactor/sweep-driver/verify.@http
     async verifyAi() { const res = await fetch('/api/driver/verify', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as Verification; },
     async clearFailedRuns() { const res = await fetch('/api/runs/clear-failed', { method: 'POST' }); if (!res.ok) await fail(res); return ((await res.json()) as { cleared: number }).cleared; },
-    async stopRun(id) { const res = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); if (!res.ok) await fail(res); },
+    async stopRun(id, opts) { const res = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel${opts?.save ? '?save=1' : ''}`, { method: 'POST' }); if (!res.ok) await fail(res); },
     onRuns(fn) { const es = new EventSource('/api/runs/events'); es.addEventListener('change', () => fn()); es.onmessage = () => fn(); return () => es.close(); },
     /** @req FR:reactor/board-page/banner.input */
     async banners() {

@@ -2,6 +2,7 @@
  * The runners: the only code that starts an agent process. A test replaces every one of them.
  */
 import { execFileSync, spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { spawnTool } from '../proc';
 import type { Work } from './executor';
 
@@ -14,6 +15,10 @@ export interface RunHandle {
   done: Promise<RunResult>;
   /** Stops the run: a polite stop first, then a forced stop. Safe to call twice. @req FR:reactor/sweep-driver/run.cancel */
   cancel(): void;
+  /** Sends one more message to the running agent. False when the run takes no more input. Absent when the backend cannot. @req FR:reactor/sweep-driver/live.send */
+  send?(text: string): boolean;
+  /** True while `send` takes another message. @req FR:reactor/sweep-driver/live.savestop */
+  open?(): boolean;
 }
 export interface Runner {
   name: string;
@@ -68,21 +73,33 @@ export function processCommand(pid: number, platform: NodeJS.Platform = process.
   } catch { return undefined; }
 }
 
+/** How a run gets its input: `stream` takes more messages while it works; `text` takes the prompt once. @req FR:reactor/sweep-driver/live.input */
+export type InputMode = 'stream' | 'text';
+
+/** One stream-json user message line. @req FR:reactor/sweep-driver/live.input */
+const userLine = (text: string, uuid: string): string => `${JSON.stringify({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: '', uuid })}\n`;
+
 /**
- * `claude -p` with stream-json output. The prompt goes in on stdin, so it shows in no process list.
+ * `claude -p` with stream-json output, on the owner's own Claude Code sign-in. The prompt goes in on stdin, so it shows in no process list.
+ * With stream input the run stays open for more messages, and the input ends once each message has its answer.
  * @req FR:reactor/sweep-driver/run.backend
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/switch.never.hook
  * @req NFR:reactor/sweep-driver/safe
  * @req FR:reactor/app/host.launch
+ * @req FR:reactor/sweep-driver/live.input
+ * @req FR:reactor/sweep-driver/live.input.text
+ * @req FR:reactor/sweep-driver/live.input.auth
+ * @req FR:reactor/sweep-driver/live.end
  */
-export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', platform = process.platform, timer, kill, taskkill, graceMs }: { spawn?: Spawn; command?: string; platform?: NodeJS.Platform; timer?: Timer; kill?: Kill; taskkill?: (args: string[]) => void; graceMs?: number } = {}): Runner {
+export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', platform = process.platform, timer, kill, taskkill, graceMs, input = () => 'text', uuid = randomUUID }: { spawn?: Spawn; command?: string; platform?: NodeJS.Platform; timer?: Timer; kill?: Kill; taskkill?: (args: string[]) => void; graceMs?: number; input?: () => InputMode; uuid?: () => string } = {}): Runner {
   return {
     name: 'cli',
     ownFolder: false,
     canLaunch: () => true,
     launch: (spec) => new Promise<RunHandle>((ok, no) => {
-      const args = ['-p', '--output-format', 'stream-json', '--verbose'];
+      const stream = input() === 'stream';
+      const args = stream ? ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['-p', '--output-format', 'stream-json', '--verbose'];
       if (spec.allow.length) args.push('--allowedTools', spec.allow.join(','));
       if (spec.deny.length) args.push('--disallowedTools', spec.deny.join(','));
       if (spec.settings) args.push('--settings', spec.settings);
@@ -100,12 +117,34 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       let drop: (() => void) | undefined;
       let settle: (r: RunResult) => void = () => undefined;
       const done = new Promise<RunResult>((r) => { settle = r; });
+      // The messages sent that have no answer yet, and whether the input is still open. @req FR:reactor/sweep-driver/live.end
+      const unanswered = new Set<string>();
+      let open = stream;
+      const endInput = () => { if (!open) return; open = false; try { child.stdin?.end(); } catch { /* the run ends anyway */ } };
+      const write = (text: string): boolean => {
+        if (!open || cancelled || exited) return false;
+        const id = uuid();
+        try { child.stdin?.write(userLine(text, id)); } catch { return false; }
+        unanswered.add(id);
+        return true;
+      };
+      // A result names the messages it answered. An older Claude Code names only the last of them, or none, so its result answers all.
+      const answered = (ids: unknown) => {
+        if (Array.isArray(ids)) for (const id of ids) unanswered.delete(String(id)); else unanswered.clear();
+        if (!unanswered.size) endInput();
+      };
       let buf = '';
       child.stdout?.on('data', (d: Buffer | string) => {
         buf += String(d);
         const lines = buf.split('\n');
         buf = lines.pop() ?? '';
-        for (const l of lines) { try { const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown; session_id?: unknown }; if (typeof j.session_id === 'string' && /^[\w-]{8,}$/.test(j.session_id)) session = j.session_id; if (j.type === 'result') { isError = !!j.is_error; if (typeof j.result === 'string') { if (isError) why = j.result; else answer = j.result; } } } catch { /* not a JSON line */ } }
+        for (const l of lines) {
+          try {
+            const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown; session_id?: unknown; user_message_uuids?: unknown };
+            if (typeof j.session_id === 'string' && /^[\w-]{8,}$/.test(j.session_id)) session = j.session_id;
+            if (j.type === 'result') { isError = !!j.is_error; if (typeof j.result === 'string') { if (isError) why = j.result; else answer = j.result; } if (stream) answered(j.user_message_uuids); }
+          } catch { /* not a JSON line */ }
+        }
       });
       child.once('error', (e: NodeJS.ErrnoException) => {
         if (!started) { no(new LaunchError(e.code === 'ENOENT' ? 'Claude Code is not installed: the `claude` command was not found.' : `The run did not start: ${e.message}`)); return; }
@@ -114,13 +153,17 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       });
       child.once('spawn', () => {
         started = true;
-        try { child.stdin?.on('error', () => undefined); child.stdin?.end(spec.prompt); } catch { /* the run reads its prompt or fails */ }
+        try { child.stdin?.on('error', () => undefined); if (!stream) child.stdin?.end(spec.prompt); } catch { /* the run reads its prompt or fails */ }
+        if (stream) write(spec.prompt);
         ok({
           ...(child.pid !== undefined ? { pid: child.pid } : {}),
           done,
+          ...(stream ? { send: write, open: () => open && !cancelled && !exited } : {}),
           cancel() {
             if (cancelled || exited || child.pid === undefined) return;
             cancelled = true;
+            // The input ends before the signal, so a pending prompt cancels at once.
+            endInput();
             drop = killTree({ pid: child.pid, platform, alive: () => !exited, ...(kill ? { kill } : {}), ...(taskkill ? { taskkill } : {}), ...(timer ? { timer } : {}), ...(graceMs !== undefined ? { graceMs } : {}) });
           },
         });

@@ -7,7 +7,7 @@ import { writeAtomic } from '../actions';
 import type { AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
 import type { ContextStore } from './context';
-import type { Work, SweepExecutor, Outcome } from './executor';
+import { SAVE_STOP_PROMPT, type Work, type SweepExecutor, type Outcome, type LiveRun } from './executor';
 import type { Governor } from './governor';
 import type { Preflight } from './preflight';
 import type { Registry } from './registry';
@@ -89,8 +89,10 @@ export interface Driver {
   resume(): void;
   /** True while the pause flag is set, whatever the switch says. @req FR:reactor/sweep-driver/breaker.resume.guard */
   paused(): boolean;
-  /** Stops one run. Answers it, or undefined when there is none. */
-  cancel(runId: string): Run | undefined;
+  /** Stops one run; with `save`, it asks the run to save its work and stop, when the run takes a message. Answers it, or undefined when there is none. @req FR:reactor/sweep-driver/live.savestop */
+  cancel(runId: string, opts?: { save?: boolean }): Run | undefined;
+  /** True while Save and stop can reach the run. @req FR:reactor/sweep-driver/live.savestop */
+  canSaveStop(runId: string): boolean;
   /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed(): number;
   /** What uses the machine now, read on request with the top 8. @req FR:reactor/sweep-driver/governor.top.@http */
@@ -194,7 +196,7 @@ const clip = (s: string | undefined): string | undefined => { const t = s?.repla
 /** Why and when the breaker stopped the driver. @req FR:reactor/sweep-driver/breaker.status */
 interface Trip { failures: number; error?: string; at: string }
 
-interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortController; why?: 'timeout' | 'cancel' | 'shutdown'; request?: string; done: Promise<void> }
+interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortController; why?: 'timeout' | 'cancel' | 'shutdown'; request?: string; done: Promise<void>; /** The channel to the running agent, when it takes messages. @req FR:reactor/sweep-driver/live.send */ live?: LiveRun }
 
 /**
  * @req FR:reactor/sweep-driver/run.now
@@ -233,6 +235,11 @@ interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortControl
  * @req FR:reactor/sweep-driver/clean.tick
  * @req FR:reactor/sweep-driver/clean.log
  * @req NFR:reactor/sweep-driver/cost
+ * @req FR:reactor/sweep-driver/live.send
+ * @req FR:reactor/sweep-driver/live.send.note
+ * @req FR:reactor/sweep-driver/live.savestop
+ * @req FR:reactor/sweep-driver/live.savestop.fallback
+ * @req FR:reactor/sweep-driver/live.savestop.report
  */
 export function createDriver(d: DriverDeps): Driver {
   const clock = d.clock ?? realClock;
@@ -438,7 +445,7 @@ export function createDriver(d: DriverDeps): Driver {
         if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
       }
       try {
-        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}) }); } });
+        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, live: (l) => { e.live = l; emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}) }); } });
       } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
       error = out.error;
       exitCode = out.exitCode;
@@ -480,10 +487,29 @@ export function createDriver(d: DriverDeps): Driver {
     emit();
   };
 
+  /**
+   * Sends each new saved comment to the live run of its PR, and consumes it. A run that takes no message leaves the comment pending.
+   * @req FR:reactor/sweep-driver/live.send
+   * @req FR:reactor/sweep-driver/live.send.note
+   */
+  const deliver = () => {
+    for (const c of d.comments.list()) {
+      const id = `comment:${c.key}:${c.at}`;
+      if (halted.has(id)) continue;
+      const e = [...inflight.values()].find((x) => x.key.toLowerCase() === c.key.toLowerCase() && x.request !== id && x.live?.open());
+      if (!e?.live?.send(c.text)) continue;
+      d.comments.consume(c);
+      log('driver.send', { key: c.key, run: e.runId });
+      addNote({ key: c.key, kind: 'context', text: `Sent a comment to the live run of ${c.key}.` });
+    }
+  };
+
   const look = async () => {
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
-    if (stopped || blocked() || failing().length) return;
+    if (stopped) return;
+    deliver();
+    if (blocked() || failing().length) return;
     // The host checks the AI connection by itself before the first run that needs it. @req FR:reactor/sweep-driver/verify.auto
     const v = d.verifier;
     if (v && pending().length) {
@@ -510,7 +536,9 @@ export function createDriver(d: DriverDeps): Driver {
 
   const sessionsView = () => {
     const other = d.otherSessions?.() ?? [];
-    return { ...(inv || other.length ? { sessions: [...other, ...(inv?.sessions ?? [])], servers: inv?.servers ?? [] } : {}), ...(ws ? { workspace: ws } : {}) };
+    // A session reports Save and stop only while its run takes a message. @req FR:reactor/sweep-driver/live.savestop.report
+    const mine = (inv?.sessions ?? []).map((s) => (entries.get(s.id)?.live?.open() ? { ...s, canSaveStop: true } : s));
+    return { ...(inv || other.length ? { sessions: [...other, ...mine], servers: inv?.servers ?? [] } : {}), ...(ws ? { workspace: ws } : {}) };
   };
 
   const api: Driver = {
@@ -587,12 +615,15 @@ export function createDriver(d: DriverDeps): Driver {
       paused = false; why = ''; trip = undefined; streak = 0; save(); emit(); void api.tick();
     },
     paused: () => paused,
-    cancel(runId) {
+    cancel(runId, opts) {
       const run = d.registry.get(runId);
       const e = entries.get(runId);
+      // Save and stop asks the run to end with a report; a run that takes no message stops as Stop does.
+      if (opts?.save && e?.live?.open() && e.live.send(SAVE_STOP_PROMPT)) { log('driver.savestop', { key: e.key, run: runId }); return run ? d.registry.get(runId) : undefined; }
       if (e && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); }
       return run ? d.registry.get(runId) : undefined;
     },
+    canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),
     clearFailed: () => d.registry.clearFailed(),
     async usage() {
       if (!d.sampler.usage) return UNREADABLE;

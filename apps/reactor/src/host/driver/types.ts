@@ -216,6 +216,8 @@ export interface Session {
   parentId?: string;
   /** The link of a cloud session, where it stops. @req FR:reactor/sweep-driver/cloud.track.link */
   url?: string;
+  /** True while Save and stop can reach the run of the session. @req FR:reactor/sweep-driver/live.savestop.report */
+  canSaveStop?: boolean;
 }
 
 /** One dev server on the machine. @req FR:reactor/sweep-driver/view.servers @req FR:reactor/sweep-driver/$server */

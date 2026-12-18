@@ -41,6 +41,7 @@ export const publicRun = (r: Run): Run => ({
  * @req FR:reactor/sweep-driver/governor.top.@http
  * @req FR:reactor/sweep-driver/verify.@http
  * @req FR:reactor/sweep-driver/governor.hold.live
+ * @req FR:reactor/sweep-driver/live.savestop
  */
 export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>, verify?: () => Promise<Verification>): DriverRoutes {
   return {
@@ -91,7 +92,9 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         if (method !== 'POST') { no(res); return true; }
         let id = '';
         try { id = decodeURIComponent(cancel[1]!); } catch { json(res, 404, { message: 'Not found.' }); return true; }
-        const run = driver.cancel(id);
+        // `?save=1` asks the run to save its work and stop. @req FR:reactor/sweep-driver/live.savestop
+        const save = new URLSearchParams((req.url ?? '').split('?')[1] ?? '').get('save') === '1';
+        const run = save ? driver.cancel(id, { save: true }) : driver.cancel(id);
         if (run) json(res, 200, publicRun(run)); else json(res, 404, { message: 'That run does not exist.' });
         return true;
       }
