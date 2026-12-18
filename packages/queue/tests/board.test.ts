@@ -487,3 +487,18 @@ describe('drafts', () => {
     expect(buildQueue([pr({ draft: true, labels: ['Status: ⏸️ Paused'] })], ctx(), none).rows[0]!.group).toBe('paused');
   });
 });
+
+describe('stale label', () => {
+  const row = (o: Parameters<typeof pr>[0]) => buildQueue([pr(o)], ctx(), none).rows[0]!;
+  // @req FR:reactor/queue/rows.stale
+  it('marks a Needs label that a blocker stops, with the reason, and keeps the group', () => {
+    const plain = row({ labels: ['Needs: Review'] });
+    expect(plain.stale).toBeUndefined();
+    const r = row({ labels: ['Needs: Review'], threads: [{ resolved: false, lastAuthor: 'a', lastBody: 'x' }], mergeable: 'CONFLICTING' });
+    expect(r).toMatchObject({ stale: true, staleReason: 'The label says Needs: Review, but the PR has 1 open thread and a merge conflict.' });
+    expect(r.group).toBe(buildQueue([pr({ labels: ['Needs: Review'], threads: [{ resolved: false, lastAuthor: 'a', lastBody: 'x' }], mergeable: 'CONFLICTING' })], ctx(), none).rows[0]!.group);
+    const f = row({ labels: ['needs review'], checks: [{ name: 'ci', state: 'fail' as const }, { name: 'lint', state: 'fail' as const }] });
+    expect(f.staleReason).toBe('The label says needs review, but the PR has 2 failing checks.');
+    expect(row({ threads: [{ resolved: false, lastAuthor: 'a', lastBody: 'x' }] }).stale).toBeUndefined();
+  });
+});

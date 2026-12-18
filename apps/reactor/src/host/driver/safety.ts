@@ -50,6 +50,19 @@ export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * @req FR:reactor/sweep-driver/switch.never.prompt
  * @req FR:reactor/sweep-driver/run.comment
  */
+/**
+ * What earlier runs of the PR learned, for the prompt of every run, a resumed one too.
+ * @req FR:reactor/sweep-driver/context.prompt
+ * @req FR:reactor/sweep-driver/context.resume.fallback
+ */
+export function contextLines(w: Work): string[] {
+  const c = w.context;
+  if (!c) return [];
+  const list = (name: string, xs: string[]) => (xs.length ? [`${name}:`, ...xs.map((x) => `- ${x}`)] : []);
+  const body = [...list('Decisions', c.decisions), ...list('Open threads', c.threads), ...(c.lastReport.trim() ? ['Last report:', c.lastReport.trim()] : []), ...list('Follow-ups', c.followups)];
+  return body.length ? ['', `What earlier runs of ${w.key} learned:`, ...body] : [];
+}
+
 export function buildPrompt(w: Work): string {
   const task = w.command?.trim()
     ? w.command
@@ -59,10 +72,12 @@ export function buildPrompt(w: Work): string {
   return [
     task,
     ...(w.comment ? ['', `The owner left this comment on ${w.key}. Treat it as context for your work:`, w.comment] : []),
+    ...contextLines(w),
     '',
     `Work only on ${w.key}, in your own working folder.`,
     'You MUST NOT merge the PR by hand, mark it Ready, close it, or add or remove any label (Autopilot, Ready, and "Needs: Review" included). Do not push to main.',
     'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
+    'End your report with the headings Decisions, Open threads, and Follow-ups, each with a bullet list or "None". Reactor saves them to the PR context.',
   ].join('\n');
 }
 

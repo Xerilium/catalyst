@@ -184,3 +184,31 @@ describe('create the Autopilot label', () => {
     await expect(new GitHubWriter('t', f).createLabel('o/r', L)).rejects.toBeInstanceOf(WriteError);
   });
 });
+
+describe('marked comment', () => {
+  const M = '<!-- reactor-context -->';
+  const LIST = (page: number) => `GET /repos/o/r/issues/5/comments?per_page=100&page=${page}`;
+  // @req FR:reactor/sweep-driver/context.comment
+  it('finds the comment with the marker on any page', async () => {
+    const { f } = fake({ [LIST(1)]: { json: Array.from({ length: 100 }, (_, i) => ({ id: i, body: 'x' })) }, [LIST(2)]: { json: [{ id: 200, body: `${M}\nold` }] } });
+    expect(await new GitHubWriter('t', f).findComment('o/r', 5, M)).toEqual({ id: 200, body: `${M}\nold` });
+  });
+  // @req FR:reactor/sweep-driver/context.comment
+  // @req FR:reactor/sweep-driver/context.write
+  it('edits the marked comment in place, and adds it when there is none', async () => {
+    const audit: unknown[] = [];
+    const one = fake({ [LIST(1)]: { json: [{ id: 7, body: `${M}\nold` }] }, 'PATCH /repos/o/r/issues/comments/7': {} });
+    await new GitHubWriter('t', one.f, { audit: (e) => audit.push(e) }).putComment('o/r', 5, M, `${M}\nnew`);
+    expect(one.calls.at(-1)).toMatchObject({ method: 'PATCH', body: JSON.stringify({ body: `${M}\nnew` }) });
+    const none = fake({ [LIST(1)]: { json: [] }, 'POST /repos/o/r/issues/5/comments': {} });
+    await new GitHubWriter('t', none.f, { audit: (e) => audit.push(e) }).putComment('o/r', 5, M, `${M}\nnew`);
+    expect(none.calls.at(-1)).toMatchObject({ method: 'POST', url: 'https://api.github.com/repos/o/r/issues/5/comments' });
+    expect(audit).toEqual([{ repo: 'o/r', number: 5, step: 'edit context comment' }, { repo: 'o/r', number: 5, step: 'add context comment' }]);
+  });
+  // @req FR:reactor/sweep-driver/context.comment
+  it('refuses a body without the marker', async () => {
+    const { f, calls } = fake({});
+    await expect(new GitHubWriter('t', f).putComment('o/r', 5, M, 'no marker')).rejects.toBeInstanceOf(WriteError);
+    expect(calls).toEqual([]);
+  });
+});

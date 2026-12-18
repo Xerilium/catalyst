@@ -1,5 +1,5 @@
 /**
- * Auto-run: the background sweeps. On an interval it queues a sweep for each PR that needs AI action; the driver runs it like any request.
+ * Auto-sweep: the background sweeps. On an interval it queues a sweep for each PR that needs AI action; the driver runs it like any request.
  */
 import type { DispatchRequest, QueueList } from '@xerilium/catalyst-queue/schema';
 import { isOn } from './driver';
@@ -16,7 +16,7 @@ export function autoMs(values: Record<string, string>): number {
 
 export interface SchedulerDeps {
   values: () => Record<string, string>;
-  /** True while the owner or the breaker paused Auto-run. */
+  /** True while the owner or the breaker paused Auto-sweep. */
   paused: () => boolean;
   /** The last board read, with no new read. */
   board: () => QueueList | undefined;

@@ -110,7 +110,7 @@ describe('cleanup in the driver', () => {
    * @req FR:reactor/sweep-driver/clean.tick
    * @req FR:reactor/sweep-driver/clean.log
    */
-  it('cleans at each tick, even while Auto-run is off, logs each one, and keeps the last 50 in the view and the file', async () => {
+  it('cleans at each tick, even while Auto-sweep is off, logs each one, and keeps the last 50 in the view and the file', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'reactor-cdrv-'));
     const values = { 'queue.agent.auto': 'false' };
     let n = 0;

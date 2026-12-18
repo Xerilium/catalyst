@@ -184,6 +184,37 @@ export class GitHubWriter {
     }
     throw new WriteError(404, `${repo} has no label "${names[0]}". Add the label to the repo first.`);
   }
+
+  /**
+   * The first comment of a PR that holds the marker, or undefined. Reads at most 10 pages.
+   * @req FR:reactor/sweep-driver/context.comment
+   */
+  async findComment(repo: string, n: number, marker: string): Promise<{ id: number; body: string } | undefined> {
+    for (let page = 1; page <= 10; page++) {
+      const list = (await this.call('GET', `/repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`)).json as { id: number; body?: string }[];
+      const hit = list.find((c) => typeof c.body === 'string' && c.body.includes(marker));
+      if (hit) return { id: hit.id, body: hit.body! };
+      if (list.length < 100) return undefined;
+    }
+    return undefined;
+  }
+
+  /**
+   * Edits the comment that holds the marker in place, or adds it when there is none. The body must hold the marker, so the next write finds it.
+   * @req FR:reactor/sweep-driver/context.comment
+   * @req FR:reactor/sweep-driver/context.write
+   */
+  async putComment(repo: string, n: number, marker: string, body: string): Promise<void> {
+    if (!body.includes(marker)) throw new WriteError(400, 'The comment has no marker.');
+    const found = await this.findComment(repo, n, marker);
+    if (found) {
+      await this.call('PATCH', `/repos/${repo}/issues/comments/${found.id}`, { body });
+      this.opts.audit?.({ repo, number: n, step: 'edit context comment' });
+    } else {
+      await this.call('POST', `/repos/${repo}/issues/${n}/comments`, { body });
+      this.opts.audit?.({ repo, number: n, step: 'add context comment' });
+    }
+  }
 }
 
 /** Throws the plain reason for a refused request. */

@@ -6,6 +6,7 @@ import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from '../actions';
 import type { AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
+import type { ContextStore } from './context';
 import type { Work, SweepExecutor, Outcome } from './executor';
 import type { Governor } from './governor';
 import type { Preflight } from './preflight';
@@ -13,7 +14,7 @@ import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Notice, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type PausedBy, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -61,6 +62,10 @@ export interface DriverDeps {
   notices?: () => Notice[];
   /** Removes the requests and comments that no longer apply, and answers them. @req FR:reactor/sweep-driver/clean.tick */
   clean?: () => Promise<Cleanup[]>;
+  /** The status updates due now, as `update-status` work with the id `status:{key}`; `started` begins the cooldown of the PR. @req FR:reactor/sweep-driver/status.run */
+  status?: { pending(): Work[]; started(key: string): void };
+  /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
+  context?: Pick<ContextStore, 'load' | 'save'>;
 }
 
 export interface Driver {
@@ -91,6 +96,8 @@ export interface Driver {
   subscribe(fn: () => void): () => void;
   /** Resolves when no run is going. */
   idle(): Promise<void>;
+  /** Adds a History note. @req FR:reactor/sweep-driver/context.history */
+  note(n: Omit<Note, 'at'>): void;
 }
 
 const ORDER: Record<Work['kind'], number> = { 'update-status': -1, sweep: 0, review: 1, assist: 2, comment: 3 };
@@ -99,6 +106,8 @@ const TICK_MS = 10_000;
 /** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
 const KEEP_CLEANED = 50;
 const SAMPLE_MS = 5_000;
+/** The notes the view and the file keep. @req FR:reactor/sweep-driver/context.history */
+const KEEP_NOTES = 50;
 
 /** @req FR:reactor/sweep-driver/switch.config */
 export const isOn = (values: Record<string, string>): boolean => /^(true|on|yes|1)$/i.test((values['queue.agent.auto'] ?? '').trim());
@@ -141,13 +150,13 @@ export function fatalReason(error: string | undefined): string | undefined {
 export const BACKOFF_MS = 30_000;
 
 /** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
-const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-run limits', cloud: 'Set up cloud runs' };
+const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-sweep limits', cloud: 'Set up cloud runs' };
 
 /** The required checks that failed and block runs. */
 const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter((c) => !c.ok && !c.optional && c.id in FIX) : []);
 
 /**
- * Whether the board may offer AI actions: when every required check passes and a test or a real run proved they work, whatever Auto-run says.
+ * Whether the board may offer AI actions: when every required check passes and a test or a real run proved they work, whatever Auto-sweep says.
  * @req FR:reactor/sweep-driver/ai.view
  * @req FR:reactor/sweep-driver/ai.view.ready
  * @req FR:reactor/sweep-driver/ai.view.reason
@@ -157,7 +166,7 @@ export function aiActionsOf(check?: Preflight, proof: Proof = { ok: true }): AiA
   const failed = failedChecks(check)[0];
   // The cloud check names its own fix. @req FR:reactor/sweep-driver/cloud.ready
   const fix = failed ? (failed.id === 'cloud' && failed.reason ? failed.reason : FIX[failed.id]) : undefined;
-  // The Auto-run state does not matter: a click runs now. @req FR:reactor/sweep-driver/ai.view.ready
+  // The Auto-sweep state does not matter: a click runs now. @req FR:reactor/sweep-driver/ai.view.ready
   if (fix) return { ready: false, reason: fix, fix: 'setup' };
   // Queued is not enough: only a proof that runs end well offers the actions. @req FR:reactor/sweep-driver/verify.proof
   return proof.ok ? { ready: true } : { ready: false, reason: proof.reason ?? 'Run a test to confirm AI actions work', fix: 'verify' };
@@ -242,8 +251,13 @@ export function createDriver(d: DriverDeps): Driver {
   let stopped = false;
   // The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log
   let cleaned: Cleanup[] = [];
+  // The History notes, oldest first. @req FR:reactor/sweep-driver/context.history
+  let notes: Note[] = [];
+  // The notices of runs: a status update that failed, by PR, and a run past its wall clock, by run. @req FR:reactor/sweep-driver/status.history @req FR:reactor/sweep-driver/run.timeout.flag
+  const runNotices = new Map<string, Notice>();
   try {
-    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown; cleaned?: unknown };
+    const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown; cleaned?: unknown; notes?: unknown };
+    if (Array.isArray(j.notes)) notes = (j.notes as Note[]).filter((n) => n && typeof n.at === 'string' && typeof n.key === 'string' && typeof n.kind === 'string' && typeof n.text === 'string').slice(-KEEP_NOTES);
     if (Array.isArray(j.cleaned)) cleaned = (j.cleaned as Cleanup[]).filter((c) => c && typeof c.at === 'string' && typeof c.key === 'string' && typeof c.kind === 'string' && typeof c.reason === 'string').slice(-KEEP_CLEANED);
     paused = j.paused === true;
     if (paused && typeof j.why === 'string') why = j.why;
@@ -256,7 +270,8 @@ export function createDriver(d: DriverDeps): Driver {
   } catch { /* not paused */ }
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
-  const save = () => { try { writeAtomic(file, { paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { writeAtomic(file, { paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}) }); } catch { /* the flag lives until restart */ } };
+  const addNote = (n: Omit<Note, 'at'>) => { notes = [...notes, { at: new Date(clock.now()).toISOString(), ...n }].slice(-KEEP_NOTES); save(); emit(); };
   const limit = () => maxRetries(d.values()) + 1;
   let stops: (() => void)[] = [];
   let looking: Promise<void> | undefined;
@@ -281,6 +296,7 @@ export function createDriver(d: DriverDeps): Driver {
   const unproved = (): string | undefined => { const p = d.verifier?.proof(); return p && !p.ok ? p.reason ?? 'The AI check failed.' : undefined; };
   const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || unproved() || d.governor.held() ? 'waiting' : 'running');
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
+  const busy = (key: string) => [...inflight.values()].some((e) => e.key.toLowerCase() === key.toLowerCase());
 
   /** The pending work, in order: sweep, review, assist, comment; oldest first. @req FR:reactor/sweep-driver/run.order */
   const pending = (): Work[] => {
@@ -289,6 +305,8 @@ export function createDriver(d: DriverDeps): Driver {
     const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), at: r.at }));
     const comments = d.comments.list();
     for (const c of comments) if (!halted.has(`comment:${c.key}:${c.at}`)) out.push({ id: `comment:${c.key}:${c.at}`, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at });
+    // A status update runs with no agent, whatever Auto-sweep says, and is never tried again: its cooldown brings it back. @req FR:reactor/sweep-driver/status.run
+    for (const w of d.status?.pending() ?? []) if (w.kind === 'update-status' && w.id === `status:${w.key}`) out.push(w);
     // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
     // A pause holds the retries, which run on their own, and leaves a first try the owner asked for. @req FR:reactor/sweep-driver/switch.state.pause
     const ready = out.filter((w) => (tries.get(w.id) ?? 0) < limit() && !(paused && (tries.get(w.id) ?? 0) > 0) && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS));
@@ -313,13 +331,14 @@ export function createDriver(d: DriverDeps): Driver {
     if (changed) save();
   };
 
-  /** Ends the run of a request the owner cleared. @req FR:reactor/sweep-driver/run.cancel */
-  const reapCleared = () => {
-    const open = new Set(d.dispatcher.list().filter((r) => r.status === 'claimed').map((r) => r.id));
-    for (const e of inflight.values()) if (e.request && !e.request.startsWith('comment:') && !open.has(e.request) && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); }
-  };
 
   const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean) => {
+    // A status update has no request, no retry, and no part in the breaker. @req FR:reactor/sweep-driver/status.cooldown
+    if (w.id.startsWith('status:')) {
+      d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
+      log(status === 'done' ? 'driver.stop' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, status, ...(clip(error) ? { error: clip(error) } : {}) });
+      return;
+    }
     const comment = w.id.startsWith('comment:');
     const failed = status === 'failed' || status === 'timeout';
     // Only a try that ran counts; a stop by the owner or by shutdown does not. @req FR:reactor/sweep-driver/run.retry.count
@@ -358,29 +377,72 @@ export function createDriver(d: DriverDeps): Driver {
     log(status === 'done' ? 'driver.stop' : gaveUp ? 'driver.giveup' : failed ? 'driver.failure' : 'driver.stop', { key: w.key, request: w.id, run: e.runId, status: final, ...(clip(error) ? { error: clip(error) } : {}) });
   };
 
+  /**
+   * After a run that ended well: the report goes to the PR context and a History note; a status update gets its note.
+   * @req FR:reactor/sweep-driver/context.write
+   * @req FR:reactor/sweep-driver/run.followups
+   * @req FR:reactor/sweep-driver/status.history
+   */
+  const after = (w: Work, out: Outcome) => {
+    const n = w.key.slice(w.key.indexOf('#') + 1);
+    if (w.kind === 'update-status') {
+      runNotices.delete(`status:${w.key}`);
+      addNote({ key: w.key, kind: 'status', text: `Updated the status with catalyst pr ${n}.`, ...(out.report ? { items: [out.report] } : {}) });
+      return;
+    }
+    if (!d.context || !out.report) return;
+    void d.context.save(w.key, { report: out.report, ...(out.sessionId ? { sessionId: out.sessionId } : {}) }).then(
+      (c) => addNote(c.followups.length ? { key: w.key, kind: 'followups', text: `Saved ${c.followups.length} follow-ups to the PR context.`, items: [...c.followups] } : { key: w.key, kind: 'context', text: 'Saved the run report to the PR context.' }),
+      (x: unknown) => log('driver.context', { key: w.key, error: x instanceof Error ? x.message : String(x) }),
+    );
+  };
+  /** A status update that failed: a History note and a notice. @req FR:reactor/sweep-driver/status.history */
+  const statusFailed = (w: Work, error?: string) => {
+    const n = w.key.slice(w.key.indexOf('#') + 1);
+    const text = `Could not update the status of ${w.key}.`;
+    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: error ? `catalyst pr ${n} said: ${clip(error)}` : `Run catalyst pr ${n} in the repo to see why.` });
+    addNote({ key: w.key, kind: 'status', text, ...(error ? { items: [clip(error)!] } : {}) });
+  };
+
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
     // @req FR:reactor/sweep-driver/cloud.track.timeout
-    const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, ex.timeoutMs?.() ?? timeoutMs(d.values()));
+    // A cloud run past its wall clock ends only its tracking. A run on this Mac is never stopped by Reactor: it gets a notice, and the owner may stop it. @req FR:reactor/sweep-driver/run.timeout.flag
+    const wall = ex.timeoutMs?.() ?? timeoutMs(d.values());
+    const stopTimer = clock.after(() => {
+      if (ex.place === 'cloud') { e.why = 'timeout'; e.ac.abort(); return; }
+      runNotices.set(`overdue:${e.runId}`, { id: `overdue:${e.runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The run of ${w.key} goes past ${Math.round(wall / 60_000)} min.`, fix: 'Open Monitoring and stop it if it is stuck.' });
+      log('driver.overdue', { key: w.key, request: w.id, run: e.runId });
+      emit();
+    }, wall);
     let status: Exclude<RunStatus, 'starting' | 'running'> = 'failed';
     let error: string | undefined;
     let exitCode: number | undefined;
     let noRetry: boolean | undefined;
     try {
       let out: Outcome;
+      // The context of the PR goes in the prompt; a run on this Mac may resume its session. @req FR:reactor/sweep-driver/context.prompt @req FR:reactor/sweep-driver/context.resume
+      let run = w;
+      if (d.context && w.kind !== 'update-status') {
+        const c = await d.context.load(w.key).catch((x: unknown) => { log('driver.context', { key: w.key, error: x instanceof Error ? x.message : String(x) }); return undefined; });
+        if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
+      }
       try {
-        out = await ex.run(w, { signal: e.ac.signal, runId: e.runId, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}) }); } });
+        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}) }); } });
       } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
       error = out.error;
       exitCode = out.exitCode;
       noRetry = out.noRetry;
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
-    } finally { stopTimer(); }
+      if (status === 'done') after(w, out);
+    } finally { stopTimer(); if (runNotices.delete(`overdue:${e.runId}`)) emit(); }
+    if (w.kind === 'update-status' && status !== 'done' && status !== 'cancelled') statusFailed(w, error);
     end(w, e, status, error, exitCode, noRetry);
   };
 
   const begin = (w: Work, ex: SweepExecutor): void => {
     const rk = runKind(w);
-    if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
+    if (w.id.startsWith('status:')) d.status?.started(w.key);
+    else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
     const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1 });
     log('driver.claim', { key: w.key, request: w.id, run: run.id, kind: w.kind });
     log('driver.start', { key: w.key, request: w.id, run: run.id, executor: ex.name });
@@ -396,7 +458,7 @@ export function createDriver(d: DriverDeps): Driver {
     });
   };
 
-  /** Removes what no longer applies, at each look, also while Auto-run is off. @req FR:reactor/sweep-driver/clean.tick */
+  /** Removes what no longer applies, at each look, also while Auto-sweep is off. @req FR:reactor/sweep-driver/clean.tick */
   const tidyQueue = async () => {
     if (!d.clean) return;
     const out = await d.clean();
@@ -409,8 +471,7 @@ export function createDriver(d: DriverDeps): Driver {
 
   const look = async () => {
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
-    reapCleared();
-    // A request the owner asks for runs at once, whatever Auto-run says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
+    // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
     if (stopped || blocked() || failing().length) return;
     // The host checks the AI connection by itself before the first run that needs it. @req FR:reactor/sweep-driver/verify.auto
     const v = d.verifier;
@@ -421,7 +482,8 @@ export function createDriver(d: DriverDeps): Driver {
     // A held item is passed over, so a full cloud limit does not hold a run on this Mac, nor the other way. @req FR:reactor/sweep-driver/cloud.capacity
     const held = new Set<string>();
     for (;;) {
-      const w = pending().find((x) => !held.has(x.id) && !inflight.has(keyOf(x.key, runKind(x))));
+      // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
+      const w = pending().find((x) => !held.has(x.id) && !busy(x.key));
       if (!w) return;
       const ex = d.executors.find((x) => x.canRun(w));
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
@@ -490,14 +552,15 @@ export function createDriver(d: DriverDeps): Driver {
       const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length || ai ? 'check' : 'load';
       const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Can't run: ${checks.map((c) => c.reason).join(' ')}` : ai ?? d.governor.reason(used));
       // @req FR:reactor/sweep-driver/verify.notice
-      const notices = [d.verifier?.notice?.(), ...(d.notices?.() ?? [])].filter((n): n is Notice => !!n);
+      const notices = [d.verifier?.notice?.(), ...(d.notices?.() ?? []), ...runNotices.values()].filter((n): n is Notice => !!n);
       // @req FR:reactor/sweep-driver/governor.cause
       const causes = d.governor.causes(usage(), used);
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}) };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(notes.length ? { notes: [...notes] } : {}) };
     },
+    note: addNote,
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
       // @req FR:reactor/sweep-driver/breaker.resume.audit

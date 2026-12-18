@@ -222,6 +222,25 @@ export function blockersOf(pr: QueueFacts, user: string): RowBlockers | undefine
   if (Object.keys(b).length) return b;
   return attention(pr) ? { stale: true } : undefined;
 }
+/**
+ * A `Needs:` label that a blocker stops, with the reason in plain words: unresolved threads, failing checks, or a merge conflict.
+ * A Needs attention label is not stale here: it asks the owner to look.
+ * @req FR:reactor/queue/rows.stale
+ */
+export function staleOf(pr: QueueFacts): { stale: true; staleReason: string } | undefined {
+  const label = pr.labels.find((l) => /^needs\b:?/i.test(l.trim()) && !/attention/i.test(l));
+  if (!label) return undefined;
+  const threads = (pr.threads ?? []).filter((t) => !t.resolved).length;
+  const failing = pr.checks.filter((c) => c.state === 'fail').length;
+  const parts = [
+    ...(threads ? [`${threads} open thread${threads === 1 ? '' : 's'}`] : []),
+    ...(failing ? [`${failing} failing check${failing === 1 ? '' : 's'}`] : []),
+    ...(pr.mergeable === 'CONFLICTING' ? ['a merge conflict'] : []),
+  ];
+  if (!parts.length) return undefined;
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+  return { stale: true, staleReason: `The label says ${label.trim()}, but the PR has ${list}.` };
+}
 const cut = (t: string | undefined, n: number) => (t ? words(t, n) : undefined);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const two = (n: number) => String(n).padStart(2, '0');

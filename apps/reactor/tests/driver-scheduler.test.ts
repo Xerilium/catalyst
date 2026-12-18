@@ -69,7 +69,7 @@ describe('background sweeps', () => {
   });
   // @req FR:reactor/sweep-driver/auto.tick
   // @req FR:reactor/sweep-driver/switch.state.pause
-  it('queues nothing while Auto-run is off or paused', async () => {
+  it('queues nothing while Auto-sweep is off or paused', async () => {
     const off = rig({ values: { 'queue.agent.auto': 'false' } });
     expect(await off.s.tick()).toEqual([]);
     const p = rig();

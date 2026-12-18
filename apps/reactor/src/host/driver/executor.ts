@@ -119,6 +119,8 @@ export interface UiExecutorDeps {
   folderId?: (w: Work) => string;
   /** The empty folder of the AI test. */
   scratch?: () => Promise<Worktree>;
+  /** Runs a command with no agent, such as `npx catalyst pr`. @req FR:reactor/sweep-driver/status.run */
+  exec?: (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal }) => Promise<{ code: number; out: string }>;
 }
 
 /**
@@ -129,7 +131,7 @@ export interface UiExecutorDeps {
  * @req FR:reactor/sweep-driver/arc.seam
  * @req FR:reactor/sweep-driver/switch.never.tools
  */
-export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, scratch = emptyFolder }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, scratch = emptyFolder, exec }: UiExecutorDeps): SweepExecutor {
   /**
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
    * @req FR:reactor/sweep-driver/verify.same
@@ -147,7 +149,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         try {
           if (!r.ownFolder) wt ??= await folder();
           const hook = settings();
-          spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}) };
+          spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(w.resume && !maxTurns ? { resume: w.resume } : {}) };
           handle = await r.launch(spec);
         } catch (e) {
           // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
@@ -159,12 +161,23 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         const h = handle;
         const stop = () => h.cancel();
         if (ctx.signal.aborted) stop(); else ctx.signal.addEventListener('abort', stop, { once: true });
-        const res: RunResult = await h.done;
+        let res: RunResult = await h.done;
         ctx.signal.removeEventListener('abort', stop);
+        // A lost session starts again as a new session, with the context in the prompt. @req FR:reactor/sweep-driver/context.resume.fallback
+        if (res.resumeFailed && spec.resume && !ctx.signal.aborted) {
+          log('driver.resume-failed', { key: w.key, backend: r.name });
+          const { resume: _lost, ...fresh } = spec;
+          const h2 = await r.launch(fresh);
+          ctx.spawned({ backend: r.name, ...(h2.pid !== undefined ? { pid: h2.pid } : {}) });
+          const stop2 = () => h2.cancel();
+          if (ctx.signal.aborted) stop2(); else ctx.signal.addEventListener('abort', stop2, { once: true });
+          res = await h2.done;
+          ctx.signal.removeEventListener('abort', stop2);
+        }
         if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled', backend: r.name };
         const exit = res.exitCode !== undefined ? { exitCode: res.exitCode } : {};
         if (!res.ok) return { status: 'failed', backend: r.name, ...exit, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
-        return { status: 'done', backend: r.name, ...exit, ...(res.text ? { text: res.text } : {}) };
+        return { status: 'done', backend: r.name, ...exit, ...(res.text ? { text: res.text } : {}), ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) };
       }
       return { status: 'failed', error: last, retryable: false };
     } finally {
@@ -175,13 +188,32 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     name: 'ui',
     canRun: () => true,
     async run(w, ctx) {
-      const { status, error, retryable, exitCode } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
-      if (status === 'done') await finish(w);
-      return { status, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}) };
+      if (w.kind === 'update-status') return status(w, ctx);
+      const { status: st, error, retryable, exitCode, report, sessionId } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
+      if (st === 'done') await finish(w);
+      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
   };
+
+  /**
+   * Updates a stale status: `npx catalyst pr {n}` in a worktree of the PR, with no agent and no merge step of its own.
+   * @req FR:reactor/sweep-driver/status.run
+   * @req FR:reactor/sweep-driver/status.merge
+   */
+  async function status(w: Work, ctx: RunContext): Promise<Outcome> {
+    if (!exec) return { status: 'failed', error: 'This host cannot run commands.', retryable: false };
+    const n = w.key.slice(w.key.indexOf('#') + 1);
+    const wt = await worktrees.prepare(w, folderId(w));
+    try {
+      ctx.spawned({ backend: 'command' });
+      const r = await exec('npx', ['catalyst', 'pr', n], { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
+      if (ctx.signal.aborted) return { status: 'cancelled' };
+      const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
+      return r.code === 0 ? { status: 'done', exitCode: 0, ...(tail ? { report: tail } : {}) } : { status: 'failed', exitCode: r.code, error: `catalyst pr ${n} stopped with code ${r.code}${tail ? `: ${tail}` : ''}`, retryable: false };
+    } finally { await wt.cleanup().catch(() => undefined); }
+  }
 
   /** A sweep of an Autopilot PR may end in the one guarded merge step. @req FR:reactor/sweep-driver/merge */
   async function finish(w: Work): Promise<void> {

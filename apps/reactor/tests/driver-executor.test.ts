@@ -148,7 +148,7 @@ describe('cli runner', () => {
    * @req FR:reactor/sweep-driver/verify.same
    * @req FR:reactor/sweep-driver/verify.pass
    */
-  it('limits the AI test to one turn and answers its words, and keeps the words of a real run to itself', async () => {
+  it('limits the AI test to one turn and answers its words, and answers the words of a real run as its report', async () => {
     const child = fakeChild();
     let seen: string[] = [];
     const r = cliRunner({ spawn: ((_c: string, args: string[]) => { seen = args; setTimeout(() => child.emit('spawn'), 0); return child; }) as never, platform: 'darwin' });
@@ -162,7 +162,26 @@ describe('cli runner', () => {
     const h2 = await r2.launch(spec());
     c2.stdout.emit('data', Buffer.from('{"type":"result","is_error":false,"result":"I did things"}\n'));
     c2.emit('close', 0);
-    expect(await h2.done).toEqual({ ok: true, exitCode: 0 });
+    expect(await h2.done).toEqual({ ok: true, exitCode: 0, report: 'I did things' });
+  });
+  /**
+   * @req FR:reactor/sweep-driver/context.resume
+   * @req FR:reactor/sweep-driver/context.resume.fallback
+   */
+  it('resumes the session it is given, answers the session id, and tells a lost session apart', async () => {
+    const child = fakeChild();
+    let seen: string[] = [];
+    const r = cliRunner({ spawn: ((_c: string, args: string[]) => { seen = args; setTimeout(() => child.emit('spawn'), 0); return child; }) as never, platform: 'darwin' });
+    const h = await r.launch({ ...spec(), resume: 'sess-1234567' });
+    expect(seen.slice(-2)).toEqual(['--resume', 'sess-1234567']);
+    child.stdout.emit('data', Buffer.from('{"type":"system","session_id":"sess-1234567"}\n{"type":"result","is_error":false,"result":"ok"}\n'));
+    child.emit('close', 0);
+    expect(await h.done).toEqual({ ok: true, exitCode: 0, sessionId: 'sess-1234567', report: 'ok' });
+    const lost = fakeChild();
+    const r2 = cliRunner({ spawn: (() => { setTimeout(() => lost.emit('spawn'), 0); return lost; }) as never, platform: 'darwin' });
+    const h2 = await r2.launch({ ...spec(), resume: 'gone-1234567' });
+    lost.emit('close', 1);
+    expect(await h2.done).toMatchObject({ ok: false, resumeFailed: true });
   });
   // @req FR:reactor/sweep-driver/run.backend.runfail
   it('reports a failed run as a result, retryable on a crash and not on an agent error', async () => {
@@ -404,5 +423,46 @@ describe('dispatcher claim and finish', () => {
     d.claim(a.id); d.claim(b.id);
     expect(d.reclaim(new Set([b.id]))).toEqual([a.id]);
     expect(d.list().map((x) => x.status)).toEqual(['queued', 'claimed']);
+  });
+});
+
+describe('context and status in the ui executor', () => {
+  /**
+   * @req FR:reactor/sweep-driver/context.prompt
+   * @req FR:reactor/sweep-driver/context.resume
+   * @req FR:reactor/sweep-driver/context.write
+   */
+  it('puts the context in the prompt, resumes the session, and answers the report and the session id', async () => {
+    const c = fakeRunner('cli', { result: { ok: true, report: 'Did it', sessionId: 'sess-7654321' } });
+    const out = await exec([c.r]).run(work({ context: { decisions: ['Keep X'], threads: [], lastReport: 'Earlier', followups: ['Do Y'] }, resume: 'sess-1234567' }), ctx().c);
+    expect(out).toEqual({ status: 'done', report: 'Did it', sessionId: 'sess-7654321' });
+    expect(c.specs[0]!.resume).toBe('sess-1234567');
+    expect(c.specs[0]!.prompt).toMatch(/learned:[\s\S]*Keep X[\s\S]*Earlier[\s\S]*Do Y/);
+    expect(c.specs[0]!.prompt).toMatch(/Decisions, Open threads, and Follow-ups/);
+  });
+  // @req FR:reactor/sweep-driver/context.resume.fallback
+  it('starts a new session when the resume fails', async () => {
+    const specs: LaunchSpec[] = [];
+    const r: Runner = { name: 'cli', ownFolder: false, canLaunch: () => true, launch: async (s) => { specs.push(s); return { done: Promise.resolve(s.resume ? { ok: false, resumeFailed: true } : { ok: true }) as Promise<RunResult>, cancel: () => undefined }; } };
+    expect(await exec([r]).run(work({ resume: 'gone-1234567' }), ctx().c)).toEqual({ status: 'done' });
+    expect(specs.map((s) => s.resume)).toEqual(['gone-1234567', undefined]);
+  });
+  /**
+   * @req FR:reactor/sweep-driver/status.run
+   * @req FR:reactor/sweep-driver/status.merge
+   */
+  it('updates a stale status with npx catalyst pr in a worktree, with no agent and no merge step', async () => {
+    cleaned = 0;
+    const calls: { cmd: string; args: string[]; cwd: string }[] = [];
+    const merged: string[] = [];
+    const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async (cmd: string) => { merged.push(cmd); return { code: 0, out: '' }; }, log: () => undefined });
+    const c = fakeRunner('cli', { result: { ok: true } });
+    const run = (code: number) => exec([c.r], { merge, exec: async (cmd, args, o) => { calls.push({ cmd, args, cwd: o.cwd }); return { code, out: 'line 1\nLabels updated.' }; } }).run(work({ kind: 'update-status' }), ctx().c);
+    expect(await run(0)).toEqual({ status: 'done', exitCode: 0, report: 'line 1 Labels updated.' });
+    expect(calls).toEqual([{ cmd: 'npx', args: ['catalyst', 'pr', '5'], cwd: '/w/1' }]);
+    expect(c.specs).toHaveLength(0);
+    expect(merged).toEqual([]);
+    expect(cleaned).toBe(1);
+    expect(await run(2)).toMatchObject({ status: 'failed', retryable: false, error: expect.stringContaining('code 2') });
   });
 });

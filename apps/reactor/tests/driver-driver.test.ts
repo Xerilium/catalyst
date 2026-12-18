@@ -51,7 +51,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[] } = {}) {
+function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -66,7 +66,7 @@ function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -81,7 +81,7 @@ describe('switch', () => {
     expect(isOn({ 'queue.agent.auto': 'on' })).toBe(true);
   });
   // @req FR:reactor/sweep-driver/run.now
-  it('runs a request the owner asks for while Auto-run is off', async () => {
+  it('runs a request the owner asks for while Auto-sweep is off', async () => {
     const r = rig({ values: { 'queue.agent.auto': 'false' } });
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
@@ -198,7 +198,7 @@ describe('run loop', () => {
     expect(r.fx.started.map((p) => `${p.work.kind}:${p.work.key}`)).toEqual(['sweep:o/r#3', 'sweep:o/r#4', 'review:o/r#2', 'assist:o/r#1', 'comment:o/r#9']);
   });
   // @req FR:reactor/sweep-driver/run.claim.once
-  it('never starts two runs for one PR and kind', async () => {
+  it('never starts two runs for one PR, of any kind', async () => {
     const r = rig();
     queue(r, 'o/r#1', 'sweep');
     await Promise.all([r.driver.tick(), r.driver.tick(), r.driver.tick()]);
@@ -207,9 +207,12 @@ describe('run loop', () => {
     r.driver.poke();
     await flush();
     expect(r.fx.started).toHaveLength(1);
-    // The same PR with another kind may run beside it.
+    // Another kind for the same PR waits until the first run ends.
     queue(r, 'o/r#1', 'review');
     await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
     expect(r.fx.started).toHaveLength(2);
   });
   // @req FR:reactor/sweep-driver/run.claim.once
@@ -391,14 +394,28 @@ describe('capacity', () => {
 });
 
 describe('timeout, retry, cancel', () => {
-  // @req FR:reactor/sweep-driver/run.timeout
-  it('stops a run after the wall clock and marks it timeout', async () => {
+  // @req FR:reactor/sweep-driver/run.timeout.flag
+  it('never stops a run on this Mac after the wall clock: it adds a notice until the run ends', async () => {
     const r = rig({ values: { 'queue.agent.timeoutMin': '2', 'queue.agent.maxRetries': '0' } });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.clock.fire(121_000);
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
+    expect(r.driver.view().notices?.[0]).toMatchObject({ kind: 'warning', text: 'The run of o/r#1 goes past 2 min.' });
+    r.fx.started[0]!.finish({ status: 'done' });
+    await r.driver.idle();
+    await flush();
+    expect(r.registry.list()[0]!.status).toBe('done');
+    expect(r.driver.view().notices).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/cloud.track.timeout
+  it('ends the tracking of a cloud run after its wall clock and marks it timeout', async () => {
+    const fx = fakeExecutor('cloud');
+    const ex = { ...fx.ex, place: 'cloud' as const, admit: () => undefined, timeoutMs: () => 60_000 };
+    const r = rig({ values: { 'queue.agent.maxRetries': '0' }, executors: [ex] });
     const q = queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
-    r.clock.fire(119_000);
-    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
-    r.clock.fire(2_000);
+    r.clock.fire(61_000);
     await r.driver.idle();
     expect(r.registry.list()[0]!.status).toBe('gaveup');
     expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('failed');
@@ -528,14 +545,17 @@ describe('timeout, retry, cancel', () => {
     expect(r.driver.cancel('nope')).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/run.cancel
-  it('stops a run when the owner clears its request', async () => {
+  it('lets a run finish when the owner clears its request, and when the owner pauses', async () => {
     const r = rig();
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     r.dispatcher.cancel('o/r#1', 'sweep');
+    r.driver.pause();
     await r.driver.tick();
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
+    r.fx.started[0]!.finish({ status: 'done' });
     await r.driver.idle();
-    expect(r.registry.list()[0]!.status).toBe('cancelled');
+    expect(r.registry.list()[0]!.status).toBe('done');
   });
   // @req FR:reactor/sweep-driver/run.cancel
   it('stops every run at shutdown and puts the requests back at the next start', async () => {
@@ -724,7 +744,7 @@ describe('the breaker', () => {
   });
 });
 
-describe('why auto-run does not run', () => {
+describe('why auto-sweep does not run', () => {
   const at = (r: ReturnType<typeof rig>, json: unknown, extra: Partial<Parameters<typeof createDriver>[0]> = {}) => {
     writeFileSync(join(r.dir, 'driver.json'), JSON.stringify(json));
     return createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), log: (e, f) => r.logs.push([e, f]), ...extra });
@@ -823,7 +843,7 @@ describe('AI actions offered only when they run', () => {
     createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), check });
 
   /**
-   * One row per state of Auto-run: ready, reason, and fix.
+   * One row per state of Auto-sweep: ready, reason, and fix.
    * @req FR:reactor/sweep-driver/ai.view
    * @req FR:reactor/sweep-driver/ai.view.ready
    * @req FR:reactor/sweep-driver/ai.view.reason
@@ -837,7 +857,7 @@ describe('AI actions offered only when they run', () => {
     expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('auth')).view().aiActions).toEqual({ ready: false, reason: 'Sign in to Claude Code', fix: 'setup' });
     expect(withCheck(rig({ values: { 'queue.agent.auto': 'false' } }), () => fail('claude')).view().aiActions).toEqual({ ready: false, reason: 'Install Claude Code', fix: 'setup' });
     // Held by a failed check.
-    expect(withCheck(rig(), () => fail('limits')).view()).toMatchObject({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Fix the Auto-run limits', fix: 'setup' } });
+    expect(withCheck(rig(), () => fail('limits')).view()).toMatchObject({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Fix the Auto-sweep limits', fix: 'setup' } });
     // Paused by the owner: a click still runs.
     const owner = withCheck(rig(), () => pass);
     owner.pause();
@@ -895,5 +915,69 @@ describe('AI actions offered only when they run', () => {
     expect(asks[0]).toMatchObject({ runPids: [101], top: 8, runs: [{ pid: 101, key: 'o/r#1' }] });
     const none = rig();
     expect(await none.driver.usage()).toMatchObject({ ok: false });
+  });
+});
+
+describe('PR context and status in the driver', () => {
+  /**
+   * @req FR:reactor/sweep-driver/context.prompt
+   * @req FR:reactor/sweep-driver/context.resume
+   * @req FR:reactor/sweep-driver/context.write
+   * @req FR:reactor/sweep-driver/run.followups
+   * @req FR:reactor/sweep-driver/context.history
+   */
+  it('loads the context into the work, resumes on this Mac, and saves the report with a History note', async () => {
+    const saved: unknown[] = [];
+    const ctxOf = { decisions: [], threads: [], lastReport: 'x', followups: [], sessionId: 'sess-1234567' };
+    const r = rig({ context: { load: async () => ctxOf, save: async (_k, o) => { saved.push(o); return { ...ctxOf, followups: ['Do Y'] }; } } });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started[0]!.work).toMatchObject({ context: ctxOf, resume: 'sess-1234567' });
+    r.fx.started[0]!.finish({ status: 'done', report: 'Done.', sessionId: 'sess-7654321' });
+    await r.driver.idle();
+    await flush();
+    expect(saved).toEqual([{ report: 'Done.', sessionId: 'sess-7654321' }]);
+    expect(r.driver.view().notes).toEqual([expect.objectContaining({ key: 'o/r#1', kind: 'followups', items: ['Do Y'] })]);
+    // The notes outlive a restart.
+    expect(createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({}), clock: r.clock, file: join(r.dir, 'driver.json') }).view().notes).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/context.resume
+  it('gives a cloud run the context and no session to resume', async () => {
+    const fx = fakeExecutor('cloud');
+    const ctxOf = { decisions: [], threads: [], lastReport: 'x', followups: [], sessionId: 'sess-1234567' };
+    const r = rig({ executors: [{ ...fx.ex, place: 'cloud', admit: () => undefined }], context: { load: async () => ctxOf, save: async () => ctxOf } });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await flush();
+    expect(fx.started[0]!.work.context).toEqual(ctxOf);
+    expect(fx.started[0]!.work.resume).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/status.history
+  it('notes each status update, and adds a notice for a failure until the next one ends well', async () => {
+    const started: string[] = [];
+    let due = true;
+    const r = rig();
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({}), clock: r.clock, file: join(r.dir, 'd2.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: (k) => { started.push(k); due = false; } } });
+    driver.start();
+    await driver.tick();
+    await flush();
+    expect(started).toEqual(['o/r#2']);
+    expect(r.dispatcher.list()).toEqual([]);
+    r.fx.started[0]!.finish({ status: 'failed', error: 'no token' });
+    await driver.idle();
+    await flush();
+    expect(driver.view().notices).toEqual([expect.objectContaining({ id: 'status:o/r#2', kind: 'error' })]);
+    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', text: 'Could not update the status of o/r#2.' });
+    expect(r.registry.list()[0]!.status).toBe('failed');
+    due = true;
+    await driver.tick();
+    await flush();
+    r.fx.started[1]!.finish({ status: 'done', report: 'Labels updated.' });
+    await driver.idle();
+    await flush();
+    expect(driver.view().notices).toBeUndefined();
+    expect(driver.view().notes?.at(-1)).toMatchObject({ kind: 'status', text: 'Updated the status with catalyst pr 2.', items: ['Labels updated.'] });
+    await driver.stop();
   });
 });

@@ -225,7 +225,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
         const on = !!body && typeof body === 'object' && isOn({ 'queue.agent.auto': String((body as Record<string, unknown>)['queue.agent.auto'] ?? '') });
         if (on && extras.preflight) {
           const p = await extras.preflight();
-          if (!p.ok) throw new ActionError(409, `Auto-run cannot turn on yet: ${p.checks.filter((c) => !c.ok && !c.optional).map((c) => c.reason).join(' ')}`);
+          if (!p.ok) throw new ActionError(409, `Auto-sweep cannot turn on yet: ${p.checks.filter((c) => !c.ok && !c.optional).map((c) => c.reason).join(' ')}`);
         }
         json(res, 200, policy.put(body));
       }

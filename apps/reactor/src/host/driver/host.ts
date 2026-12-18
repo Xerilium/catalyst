@@ -64,9 +64,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const write = (e: string, f: Record<string, unknown>) => log.write(e, f);
   // With no checkouts folder set, each run takes its worktree from a cache clone. @req FR:reactor/sweep-driver/run.worktree.checkouts
   const checkouts = () => env.REACTOR_CHECKOUTS || values()['queue.checkouts']?.split(',')[0]?.trim() || '';
-  const gh = (cmd: string, args: string[]) => proc(cmd, args, process.env).then((r) => { if (r.code !== 0) throw new Error('gh failed'); return r.out; });
   // Each run works in its own worktree under the fixed root. @req FR:reactor/sweep-driver/run.worktree
   const trees = createWorktrees({ checkouts });
+  const gh = (cmd: string, args: string[]) => proc(cmd, args, process.env).then((r) => { if (r.code !== 0) throw new Error('gh failed'); return r.out; });
   const executor = mock
     ? createUiExecutor({ runners: [mockRunner({ verifyFails: env.REACTOR_MOCK_VERIFY === 'fail' })], lists: () => readLists(values()), worktrees: mockWorktrees, scratch: async () => ({ dir: '', cleanup: async () => undefined }), log: write })
     : createUiExecutor({
@@ -106,12 +106,12 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     retry?.(); retry = undefined;
     running = true;
     driver.start();
+    // The worktrees and branches an earlier host left go before any run of this host. @req FR:reactor/sweep-driver/run.worktree.orphan
+    if (!mock) void trees.sweep?.().then((n) => { if (n.worktrees || n.branches) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) }));
     return true;
   };
   // The last board read, kept from the store with no new read. @req FR:reactor/sweep-driver/clean.merged
   let board: QueueList | undefined;
-    // The worktrees and branches an earlier host left go before any run of this host. @req FR:reactor/sweep-driver/run.worktree.orphan
-    if (!mock) void trees.sweep?.().then((n) => { if (n.worktrees || n.branches) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) }));
   const keepBoard = () => { store.get().then((l) => { board = l; driver.poke(); }, () => undefined); };
   // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
   const prState = async (key: string): Promise<PrState | undefined> => {
