@@ -30,10 +30,23 @@ export type CheckSource = "local" | "remote" | "remote-local";
 /** The start of a local CI pass comment */
 export const LOCAL_CI_PREFIX = "🤖 [AI] local CI passed";
 
+/** The start of a pr-loop pass comment */
+// @req FR:playbook-actions-git/github-pr-get.loop-review.pass
+export const LOOP_PASS_PREFIX = "🤖 [AI] pr-loop passed";
+
 /** The check source a config value sets: `remote-local` unless it names `remote` or `local` */
 // @req FR:config-settings/$config-merge
 export function checkSource(value: unknown): CheckSource {
   return value === "remote" || value === "local" ? value : "remote-local";
+}
+
+/** When a clean pr-loop is required: never, only without code owners, or always */
+export type LoopMode = "never" | "missing-codeowners" | "always";
+
+/** The loop mode a config value sets: `never` unless it names `always` or `missing-codeowners` */
+// @req FR:config-settings/$config-merge
+export function loopMode(value: unknown): LoopMode {
+  return value === "always" || value === "missing-codeowners" ? value : "never";
 }
 
 /** The policy when nothing is set: the catalog defaults */
@@ -312,8 +325,8 @@ export interface LocalCiCandidate {
 const SHA = /(?<![0-9a-z])[0-9a-f]{7,40}(?![0-9a-z])/gi;
 
 /**
- * The URL of the latest local CI pass comment for the head commit, or empty
- * when there is none. A comment counts when the PR author or the signed-in
+ * The URL of the latest pass comment (local CI unless another prefix is given)
+ * for the head commit, or empty when there is none. A comment counts when the PR author or the signed-in
  * user posted it, it starts with the pass prefix, and it names the head SHA
  * or was posted after the head commit.
  */
@@ -321,15 +334,17 @@ const SHA = /(?<![0-9a-z])[0-9a-f]{7,40}(?![0-9a-z])/gi;
 // @req FR:playbook-actions-git/github-pr-get.local-ci.author
 // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh
 // @req FR:playbook-actions-git/github-pr-get.local-ci.fresh.unread
+// @req FR:playbook-actions-git/github-pr-get.loop-review.pass
 // @req FR:playbook-actions-git/github-pr-get.local-ci.output
 export function localCiComment(
   comments: LocalCiCandidate[],
   pr: { author: string; viewer: string; headSha: string; headAt: string },
+  passPrefix: string = LOCAL_CI_PREFIX,
 ): string {
   const who = [pr.author, pr.viewer].filter(Boolean).map((l) => l.toLowerCase());
   const head = pr.headSha.toLowerCase();
   const headAt = pr.headAt ? Date.parse(pr.headAt) : NaN;
-  const prefix = LOCAL_CI_PREFIX.toLowerCase();
+  const prefix = passPrefix.toLowerCase();
   let best: LocalCiCandidate | undefined;
   for (const c of comments) {
     if (!who.includes(c.login.toLowerCase())) {

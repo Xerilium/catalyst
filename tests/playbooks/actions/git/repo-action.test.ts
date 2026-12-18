@@ -135,6 +135,47 @@ describe('GitHubRepoAction', () => {
     });
   });
 
+  describe('Review rules', () => {
+    const repo = JSON.stringify({ name: 'repo', owner: { login: 'owner' }, defaultBranchRef: { name: 'main' }, visibility: 'PUBLIC', url: 'u' });
+    /** Answer gh: rules is the rules API answer, branch the branch API answer, protection the classic reviews answer or an error */
+    const answer = (rules: object[], branch: object, protection: object | Error) => mockExecSync.mockImplementation(((command: string) => {
+      if (command.includes('gh repo view')) { return repo; }
+      if (command.includes('/rules/branches/')) { return JSON.stringify(rules); }
+      if (command.includes('/protection/required_pull_request_reviews')) { if (protection instanceof Error) { throw protection; } return JSON.stringify(protection); }
+      if (command.includes('/branches/main')) { return JSON.stringify(branch); }
+      return '{}';
+    }) as any);
+    const approvals = async () => ((await action.execute({ repository: 'owner/repo', reviewRules: true })).value as any)?.requiredApprovals;
+
+    // @req FR:playbook-actions-git/repository.info.review-rules
+    it('reports the most approvals a ruleset or branch protection requires', async () => {
+      answer([{ type: 'pull_request', parameters: { required_approving_review_count: 1 } }], { protected: true }, { required_approving_review_count: 2 });
+      expect(await approvals()).toBe(2);
+      answer([{ type: 'pull_request', parameters: { required_approving_review_count: 3 } }], { protected: false }, new Error('HTTP 404'));
+      expect(await approvals()).toBe(3);
+    });
+
+    // @req FR:playbook-actions-git/repository.info.review-rules.none
+    it('reports 0 with no protection and no pull request rule', async () => {
+      answer([{ type: 'deletion' }], { protected: false }, new Error('HTTP 404'));
+      expect(await approvals()).toBe(0);
+    });
+
+    // @req FR:playbook-actions-git/repository.info.review-rules.unread
+    it('reports null when it cannot read the protection rule', async () => {
+      answer([], { protected: true }, new Error('HTTP 403'));
+      expect(await approvals()).toBeNull();
+    });
+
+    // @req FR:playbook-actions-git/repository.info
+    it('reads no review rules unless asked', async () => {
+      answer([], { protected: false }, new Error('HTTP 404'));
+      const result = await action.execute({ repository: 'owner/repo' });
+      expect(result.value).not.toHaveProperty('requiredApprovals');
+      expect(mockExecSync).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('Primary property', () => {
     it('should have repository as primary property', () => {
       expect(GitHubRepoAction.primaryProperty).toBe('repository');

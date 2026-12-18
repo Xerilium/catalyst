@@ -8,6 +8,7 @@ dependencies:
   - init-agents
   - init-workflow
   - playbook-actions-controls
+  - playbook-actions-data
   - playbook-actions-git
   - playbook-actions-io
   - playbook-actions-scripts
@@ -70,6 +71,14 @@ Developer needs a single command to initialize Catalyst in their project so that
   > - @req FR:init-agents/sync.@playbook
 - **FR:init.labels** (P2): Command MUST sync the repository's standard labels
   > - @req FR:repo-labels/sync.@playbook
+- **FR:init.loop** (P2): Command MUST ask whether to let a clean pr-loop replace human review when the default branch needs none
+  > - @req FR:config-settings/$config-merge
+  > - @req FR:playbook-actions-git/repository.info.review-rules
+  - **FR:init.loop.save** (P2): Command MUST save the answer as that setting, keeping every other setting: `missing-codeowners` for yes, `never` for no
+    > - @req FR:config-settings/config.@json
+    > - @req FR:playbook-actions-data/json-write.write
+  - **FR:init.loop.default** (P2): Command MUST default the answer to no
+  - **FR:init.loop.skip** (P2): Command MUST NOT ask when that setting is already set, the required approvals can't be read, or the platform parameter is set
 - **FR:init.handoff** (P2): Command MUST output a closing message instructing the user to run `/catalyst:init` to set up product context
   > - @req FR:init-workflow/workflow.@ai-skill
   - **FR:init.handoff.once** (P2): Command MUST omit the `/catalyst:init` instruction when `.xe/product.md` already exists

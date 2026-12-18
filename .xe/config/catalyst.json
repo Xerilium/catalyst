@@ -44,5 +44,10 @@
   },
   "labels": {
     "style": "key-value"
+  },
+  "pullRequests": {
+    "merge": {
+      "requireLoop": "missing-codeowners"
+    }
   }
 }
