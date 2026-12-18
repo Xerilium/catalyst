@@ -5,7 +5,7 @@ import { join, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
 import { createDeps } from '../src/host/driver/deps';
-import { createUiExecutor, launchLine, savedSession, type Work } from '../src/host/driver/executor';
+import { createUiExecutor, launchLine, projectName, savedSession, stableFolder, type Work } from '../src/host/driver/executor';
 import { LaunchError, cliRunner, killTree, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
 import { createWorktrees, sourceOf, tilde } from '../src/host/driver/worktree';
 
@@ -348,6 +348,24 @@ describe('worktrees', () => {
     // The sources file lives in the fake disk too.
     return { w, calls, removed, branches, dirs, files, dev };
   };
+  // @req FR:reactor/sweep-driver/run.worktree.stable
+  it('adds the worktree of a PR at the same path again, after it removes a leftover there, and gives a held path a name of its own', async () => {
+    const x = world();
+    const first = await x.w.prepare(work(), 'o_r_5-sweep');
+    await first.cleanup();
+    // A crash left the folder behind.
+    x.dirs.add(join('/r/wt', 'o_r_5-sweep'));
+    const again = await x.w.prepare(work(), 'o_r_5-sweep');
+    expect(again.dir).toBe(first.dir);
+    const last = (f: (c: string[]) => boolean) => x.calls.map((c, i) => (f(c) ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
+    const add = last((c) => c[3] === 'worktree' && c[4] === 'add');
+    const rm = last((c) => c[3] === 'worktree' && c[4] === 'remove' && c[6] === again.dir);
+    expect(rm).toBeGreaterThan(-1);
+    expect(rm).toBeLessThan(add);
+    // While it runs, a second run of the same name works elsewhere.
+    const other = await x.w.prepare(work(), 'o_r_5-sweep');
+    expect(other.dir).not.toBe(again.dir);
+  });
   /**
    * @req FR:reactor/sweep-driver/run.worktree
    * @req FR:reactor/sweep-driver/run.worktree.owner
@@ -502,19 +520,31 @@ describe('context and status in the ui executor', () => {
   it('starts a new session at once, with no warning, when Claude Code no longer keeps the saved session', async () => {
     const c = fakeRunner('cli', { result: { ok: true } });
     const logs: [string, Record<string, unknown>][] = [];
-    expect(await exec([c.r], { sessionKnown: () => false, log: (e, f) => logs.push([e, f]) }).run(work({ resume: 'gone-1234567' }), ctx().c)).toEqual({ status: 'done' });
+    const asked: [string, string][] = [];
+    expect(await exec([c.r], { sessionKnown: (id, cwd) => { asked.push([id, cwd]); return false; }, log: (e, f) => logs.push([e, f]) }).run(work({ resume: 'gone-1234567' }), ctx().c)).toEqual({ status: 'done' });
+    // One launch, with no resume: no failed round trip. It asks for the working folder of the run.
     expect(c.specs.map((s) => s.resume)).toEqual([undefined]);
+    expect(asked).toEqual([['gone-1234567', '/w/1']]);
     expect(logs).toContainEqual(['driver.resume-missing', { key: 'o/r#5', message: 'Saved session not found, starting a new one' }]);
   });
   // @req FR:reactor/sweep-driver/context.resume.check
-  it('finds a saved session in any project folder of Claude Code', () => {
+  it('finds a saved session only in the project folder of the working folder, as claude --resume does', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rx-cc-'));
-    mkdirSync(join(dir, 'projects', '-w-1'), { recursive: true });
-    writeFileSync(join(dir, 'projects', '-w-1', 'sess-1234567.jsonl'), '{}\n');
+    mkdirSync(join(dir, 'projects', '-w-o-r-5-sweep'), { recursive: true });
+    writeFileSync(join(dir, 'projects', '-w-o-r-5-sweep', 'sess-1234567.jsonl'), '{}\n');
     const known = savedSession({ CLAUDE_CONFIG_DIR: dir });
-    expect(known('sess-1234567')).toBe(true);
-    expect(known('sess-7654321')).toBe(false);
-    expect(known('../x')).toBe(false);
+    expect(projectName('/w/o_r_5-sweep')).toBe('-w-o-r-5-sweep');
+    expect(known('sess-1234567', '/w/o_r_5-sweep')).toBe(true);
+    // The same session from another folder is not found.
+    expect(known('sess-1234567', '/w/o_r_5-sweep-mxt7q87s')).toBe(false);
+    expect(known('sess-7654321', '/w/o_r_5-sweep')).toBe(false);
+    expect(known('../x', '/w/o_r_5-sweep')).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/run.worktree.stable
+  it('names the worktree of a PR and kind the same on every run, and a status update apart', () => {
+    expect(stableFolder(work())).toBe('o_r_5-sweep');
+    expect(stableFolder(work({ kind: 'review', id: 'q9' }))).toBe('o_r_5-review');
+    expect(stableFolder(work({ kind: 'update-status', id: 'status:o/r#5' }))).toMatch(/^status_o_r_5-[a-z0-9]+$/);
   });
   /**
    * @req FR:reactor/sweep-driver/status.run

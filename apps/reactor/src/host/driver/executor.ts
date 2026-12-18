@@ -1,7 +1,7 @@
 /**
  * The executor seam, and the UI executor behind it: it launches an agent through the first backend that starts.
  */
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
@@ -151,8 +151,8 @@ export interface UiExecutorDeps {
   exec?: (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal }) => Promise<{ code: number; out: string }>;
   /** The install of the repo before `catalyst` runs in a folder. @req FR:reactor/sweep-driver/status.deps */
   deps?: ReturnType<typeof createDeps>;
-  /** True when Claude Code still keeps the saved file of a session. @req FR:reactor/sweep-driver/context.resume.check */
-  sessionKnown?: (id: string) => boolean;
+  /** True when Claude Code keeps the saved file of a session in the project folder of the working folder. @req FR:reactor/sweep-driver/context.resume.check */
+  sessionKnown?: (id: string, cwd: string) => boolean;
 }
 
 /** The literal words of what ran a run. @req FR:reactor/sweep-driver/registry.record.with */
@@ -170,14 +170,29 @@ export function launchLine(backend: string, spec: Pick<LaunchSpec, 'resume' | 'm
   return { command: redact(command) ?? command, ranWith: RAN_WITH[backend] ?? backend };
 }
 
-/** The session file of an id under the Claude Code projects folder, in any project. @req FR:reactor/sweep-driver/context.resume.check */
-export function savedSession(env: NodeJS.ProcessEnv = process.env): (id: string) => boolean {
+/**
+ * The project folder name Claude Code gives a working folder: its real path with each character that is not a letter or a digit as `-`.
+ * `claude --resume` finds a session only in the project folder of the current folder.
+ * @req FR:reactor/sweep-driver/context.resume.check
+ */
+export const projectName = (dir: string): string => dir.replace(/[^A-Za-z0-9]/g, '-');
+
+/** The session file of an id in the project folder of a working folder. @req FR:reactor/sweep-driver/context.resume.check */
+export function savedSession(env: NodeJS.ProcessEnv = process.env): (id: string, cwd: string) => boolean {
   const root = join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
-  return (id) => {
-    if (!/^[\w-]{8,}$/.test(id)) return false;
-    try { return readdirSync(root).some((p) => existsSync(join(root, p, `${id}.jsonl`))); } catch { return false; }
+  return (id, cwd) => {
+    if (!/^[\w-]{8,}$/.test(id) || !cwd) return false;
+    let real = cwd;
+    try { real = realpathSync(cwd); } catch { /* not there yet: its own path */ }
+    return existsSync(join(root, projectName(real), `${id}.jsonl`));
   };
 }
+
+/**
+ * The worktree name of a run: one path for each PR and action kind, so a later run works where Claude Code saved its session; a status update gets its own.
+ * @req FR:reactor/sweep-driver/run.worktree.stable
+ */
+export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}` : `${w.key.replace(/[^\w-]/g, '_')}-${w.kind}`);
 
 /**
  * @req FR:reactor/sweep-driver/run.backend
@@ -188,7 +203,7 @@ export function savedSession(env: NodeJS.ProcessEnv = process.env): (id: string)
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env) }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env) }: UiExecutorDeps): SweepExecutor {
   /**
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
    * @req FR:reactor/sweep-driver/verify.same
@@ -204,12 +219,8 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     };
     let shared = false;
     const share = (h: RunHandle) => { if (h.send && !shared) { shared = true; ctx.live?.(channel); } };
-    // A session that Claude Code no longer keeps is not resumed: a new one starts, and that is normal. @req FR:reactor/sweep-driver/context.resume.check
     let resume = w.resume && !maxTurns ? w.resume : undefined;
-    if (resume && !sessionKnown(resume)) {
-      log('driver.resume-missing', { key: w.key, message: 'Saved session not found, starting a new one' });
-      resume = undefined;
-    }
+    let checked = false;
     let warning: string | undefined;
     const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>) => launchLine(backend, s, prompt);
     try {
@@ -221,6 +232,11 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         let spec: LaunchSpec;
         try {
           if (!r.ownFolder) wt ??= await folder();
+          // A session that is not in the project folder of this working folder cannot resume: a new one starts at once, and that is normal. @req FR:reactor/sweep-driver/context.resume.check
+          if (resume && !checked) {
+            checked = true;
+            if (!sessionKnown(resume, wt?.dir ?? '')) { log('driver.resume-missing', { key: w.key, message: 'Saved session not found, starting a new one' }); resume = undefined; }
+          }
           const hook = settings();
           spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           handle = await r.launch(spec);

@@ -127,7 +127,9 @@ export function createWorktrees({
   const branchesOf = async (src: string): Promise<string[]> => String((await git('git', ['-C', src, 'for-each-ref', '--format=%(refname:short)', `refs/heads/${BRANCH_PREFIX}*`]).catch(() => '')) ?? '').split('\n').map((s) => s.trim()).filter((b) => b.startsWith(BRANCH_PREFIX));
 
   return {
-    async prepare(w, runId) {
+    async prepare(w, id) {
+      // A path a live run holds gets a name of its own. @req FR:reactor/sweep-driver/run.worktree.stable
+      const runId = inUse.has(id) ? `${id}-${now().toString(36)}` : id;
       const [owner = '', repo = ''] = w.key.slice(0, w.key.indexOf('#')).split('/');
       const n = w.key.slice(w.key.indexOf('#') + 1);
       const dir = join(root(), runId);
@@ -139,6 +141,13 @@ export function createWorktrees({
       try { src = (await ownerCheckout(owner, repo)) ?? (await cacheClone(owner, repo)); } catch { return empty(); }
       try {
         mkdir(root());
+        // A leftover at the same path goes first, with its branch, so the add finds the path free. @req FR:reactor/sweep-driver/run.worktree.stable
+        if (exists(dir)) {
+          await git('git', ['-C', src, 'worktree', 'remove', '--force', dir]).catch(() => undefined);
+          remove(dir);
+          await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
+          await git('git', ['-C', src, 'branch', '-D', branch]).catch(() => undefined);
+        }
         // The run-local branch starts at the head of the PR; with no PR head, at the head of the source.
         const fetched = await git('git', ['-C', src, 'fetch', '--quiet', 'origin', `+refs/pull/${n}/head:refs/heads/${branch}`]).then(() => true, () => false);
         await git('git', ['-C', src, 'worktree', 'add', ...(fetched ? [dir, branch] : ['-b', branch, dir])]);

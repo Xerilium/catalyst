@@ -87,6 +87,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.worktree.prune** (P3): Host MUST prune the worktree entries of the source repo when it removes a worktree
   - **FR:run.worktree.clean** (P1): Host MUST remove the worktree and its run-local branch when the run ends, in every end state
   - **FR:run.worktree.orphan** (P1): Host MUST remove, at start, each worktree under the root and each `reactor/run-*` branch of its source repos that no live run owns
+  - **FR:run.worktree.stable** (P1): Host MUST put the worktree of each PR and action kind at the same path on every run, `{root}/{owner}_{repo}_{number}-{kind}`, and remove a leftover worktree at that path before it adds one, so a later run of the PR works in the folder where Claude Code saved its session; a status update keeps a path of its own per run
   - **FR:run.worktree.os** (P1): Host MUST build each path with the path rules of the OS and the home folder the OS names, so worktrees work on macOS and Windows
 - **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context (`FR:context.comment`) and add a History note (`FR:$note`)
 - ~~**FR:run.timeout**~~: [deprecated: FR:run.timeout.flag] Host MUST stop a run after the wall clock in `queue.agent.timeoutMin`, default 15 minutes, and mark it `timeout`
@@ -239,7 +240,7 @@ Project Maintainer needs each run of a PR to start from what the last run learne
 - **FR:context.prompt** (P1): Host MUST load the context into the prompt of every run, local or cloud
 - **FR:context.resume** (P2): Host MAY start a local run with `claude --resume {session id}`, from the id in the `stream-json` output of the last run
   - **FR:context.resume.fallback** (P1): Host MUST start a new session with the context in the prompt when there is no id or the resume fails
-  - **FR:context.resume.check** (P1): Host MUST resume only a session whose saved file Claude Code still keeps; for any other id it MUST log `Saved session not found, starting a new one` and start a new session for the same PR and action, with no failure, no retry count, no park, and no notice
+  - **FR:context.resume.check** (P1): Host MUST resume only a session whose saved file Claude Code keeps in the project folder of the working folder of the run, because `claude --resume` finds a session only there; for any other id it MUST log `Saved session not found, starting a new one` and start a new session for the same PR and action, with no failure, no retry count, no park, and no notice
   - **FR:context.resume.lost** (P1): Host MUST treat a resume that Claude Code answers with `No conversation found` as a lost session, never as a failure: it MUST start a new session as `FR:context.resume.fallback` does, with no retry count, no park, and no notice, and add a `warning` History note (`FR:severity`) because the session file was there at launch
 - **FR:context.clean** (P1): Host MUST delete the cache and mark the comment closed in its header once the PR is merged or closed (`FR:clean.merged`)
 - **FR:context.history** (P2): Host MUST answer the last 50 notes as `notes` in the view and keep them in `~/.xe/reactor/driver.json`
