@@ -1,8 +1,8 @@
 /**
  * The queue: which PRs wait on the owner, in one order, one action each.
  */
-import { GROUP_ORDER, type GroupId, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
-import { actionOfGroup, boardGroupOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop, staleOf } from './board';
+import { GROUP_ORDER, LABEL_ACTION_KINDS, type GroupId, type LabelActionKind, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
+import { actionOfGroup, boardGroupOf, flagsOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop, staleOf } from './board';
 import { autopilotIn, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 import { repoExcluded } from './exclude';
@@ -40,6 +40,18 @@ export function reviewedAtHead(pr: QueueFacts, ctx: RuleCtx): boolean {
  * @req FR:reactor/queue/mine.excluded
  * @req FR:reactor/queue/rows.autopilot
  */
+/**
+ * The label actions of a PR: each kind whose label its repo has, or the PR itself has, so the page offers only actions that can work.
+ * While the repo's labels are unknown, only the labels the PR has count.
+ * @req FR:reactor/queue/rows.labels
+ */
+export function labelActionsOf(pr: QueueFacts, ctx: RuleCtx): LabelActionKind[] {
+  const repo = ctx.repoFlags?.get(pr.repo.toLowerCase());
+  const on = new Set<LabelActionKind>([...(repo ?? []), ...(flagsOf(pr) ?? [])]);
+  if ((repo && autopilotIn(pr.repo, ctx)) || isAutopilot(pr, ctx.policy)) on.add('autopilot');
+  return LABEL_ACTION_KINDS.filter((k) => on.has(k));
+}
+
 export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedActions = { actions: [], comments: [] }): QueueList {
   const seen = new Set<string>();
   type Built = { row: QueueRow; key: (number | string)[]; score: number; createdAt: string };
@@ -71,7 +83,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     built.push({
       key: groupKey(group, pr, d, s, ctx), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
       row: {
-        url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy), autopilotAvailable: autopilotIn(pr.repo, ctx), ...staleOf(pr),
+        url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy), autopilotAvailable: autopilotIn(pr.repo, ctx), labelActions: labelActionsOf(pr, ctx), ...staleOf(pr),
         reason: reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
         minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(isLatest ? { latest: true } : {}) },
       },

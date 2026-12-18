@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within, fireEvent } from '@testing-librar
 import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { GroupId, PageState, QueueList, QueueRow, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
+import { LABEL_ACTION_KINDS, type GroupId, type PageState, type QueueList, type QueueRow, type ReadStep, type SavedActions } from '@xerilium/catalyst-queue/schema';
 import { QueuePage, type QueueHost } from '../src';
 
 // The golden queue of the PR library: its rows carry no group yet, so it serves the footer and state tests.
@@ -13,7 +13,7 @@ const NOW = Date.parse(golden.at) + 12_000;
 
 /** One row of a group, with the detail the group carries. */
 const mk = (n: number, group: GroupId, over: Partial<QueueRow> = {}, detail: Partial<NonNullable<QueueRow['detail']>> = {}): QueueRow => ({
-  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, collection: 'Core', group,
+  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, collection: 'Core', group, labelActions: [...LABEL_ACTION_KINDS],
   detail: { subject: `Subject ${n}`, ...detail }, ...over,
 });
 const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ ...golden, rows, pendingLive: [], stalled: 0, hidden: 0, ...over });
@@ -413,7 +413,7 @@ describe('filters', () => {
 });
 
 describe('actions', () => {
-  const rows = list([mk(1, 'approval', { autopilotAvailable: true }), mk(2, 'approval', { repo: 'acme/focus', autopilotAvailable: false })]);
+  const rows = list([mk(1, 'approval', { autopilotAvailable: true }), mk(2, 'approval', { repo: 'acme/focus', autopilotAvailable: false, labelActions: ['live', 'blocker', 'priority', 'stretch'] })]);
   const saved = (over: Partial<SavedActions> = {}): SavedActions => ({ actions: [], comments: [], ...over });
   const withActions = (s: SavedActions = saved(), over: Partial<QueueHost> = {}) => host(rows, { actions: vi.fn(async () => s), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }), ...over });
   const menu = async (user: ReturnType<typeof userEvent.setup>, n: number) => { await user.click(within(rowOf(n)).getByRole('button', { name: 'Action' })); return screen.getAllByRole('menuitem'); };
@@ -421,10 +421,10 @@ describe('actions', () => {
   /**
    * @req FR:reactor/board-page/act.select
    * @req FR:reactor/board-page/act.select.kinds
-   * @req FR:reactor/board-page/act.select.autopilot
+   * @req FR:reactor/board-page/act.select.labels
    * @req FR:reactor/board-page/act.select.words
    */
-  it('offers every action with its name and description, and Autopilot off with the reason in a repo without the label', async () => {
+  it('offers every action with its name and description, and leaves Autopilot out in a repo without the label', async () => {
     const user = userEvent.setup();
     await show(withActions());
     const items = await menu(user, 1);
@@ -434,15 +434,48 @@ describe('actions', () => {
       '⭐ Release: PriorityAdd or remove the label', '🍒 Release: StretchAdd or remove the label', '🪄 AssistAsk an agent to move it forward', '💬 Comment…Write a note for the AI on this PRc',
     ]);
     await user.keyboard('{Escape}');
-    const off = (await menu(user, 2)).find((o) => o.textContent?.includes('Autopilot'))!;
-    expect(off.textContent).toBe("🤖 AutopilotAutopilot isn't available in this repo.");
-    expect(off).toHaveAttribute('aria-disabled', 'true');
-    await user.click(off);
-    expect((await screen.findAllByRole('menuitem')).length).toBeGreaterThan(0);
+    const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
+    expect(two.some((x) => x.includes('Autopilot'))).toBe(false);
+    expect(two.some((x) => x.includes('Release: Blocker'))).toBe(true);
   });
-  // @req FR:reactor/board-page/act.select.release
+  const KEEP = ['✅ Done', '🔍 Review', '💤 Snooze', '👍 Approve', '🧹 Sweep', '🔄 Refresh', '🪄 Assist', '💬 Comment…'];
+  const LABELED = { autopilot: '🤖 Autopilot', live: '🔬 Live test', blocker: '⛔ Release: Blocker', priority: '⭐ Release: Priority', stretch: '🍒 Release: Stretch' } as const;
+  /** @req FR:reactor/board-page/act.select.labels */
+  it.each(Object.keys(LABELED) as (keyof typeof LABELED)[])('offers %s only in a repo that has its label', async (kind) => {
+    const user = userEvent.setup();
+    await show(host(list([mk(1, 'approval', { labelActions: [kind] }), mk(2, 'approval', { repo: 'acme/other', labelActions: (Object.keys(LABELED) as (keyof typeof LABELED)[]).filter((k) => k !== kind) })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
+    const one = (await menu(user, 1)).map((o) => o.textContent ?? '');
+    for (const [k, name] of Object.entries(LABELED)) expect(one.some((x) => x.startsWith(name))).toBe(k === kind);
+    await user.keyboard('{Escape}');
+    const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
+    for (const [k, name] of Object.entries(LABELED)) expect(two.some((x) => x.startsWith(name))).toBe(k !== kind);
+  });
+  /** @req FR:reactor/board-page/act.select.labels @req FR:reactor/board-page/act.select.labels.sections */
+  it.each([
+    ['none of the labels', []],
+    ['labels not read yet', undefined],
+  ] as const)('offers only the actions that need no label in a repo with %s, with no empty section', async (_, labelActions) => {
+    const user = userEvent.setup();
+    await show(host(list([mk(1, 'approval', { labelActions: labelActions === undefined ? undefined : [...labelActions] })]), { actions: vi.fn(async () => saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }) }));
+    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).toHaveTextContent('🧹'));
+    const items = (await menu(user, 1)).map((o) => o.textContent ?? '');
+    expect(items[0]).toContain('✖ Clear');
+    for (const name of Object.values(LABELED)) expect(items.some((x) => x.startsWith(name))).toBe(false);
+    for (const name of KEEP) expect(items.some((x) => x.startsWith(name))).toBe(true);
+    // Each divider has an option on both sides.
+    for (const d of screen.getByRole('menu').querySelectorAll('[role=separator]')) { expect(d.previousElementSibling).not.toBeNull(); expect(d.nextElementSibling).not.toBeNull(); }
+  });
+  /** @req FR:reactor/board-page/act.select.labels @req FR:reactor/board-page/act.now.flag */
+  it('still offers Remove for a flag the PR has when the repo labels are not read yet', async () => {
+    const user = userEvent.setup();
+    await show(host(list([mk(1, 'approval', { labelActions: ['blocker'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
+    const items = (await menu(user, 1)).map((o) => o.textContent ?? '');
+    expect(items.some((x) => x.startsWith('✖ Remove ⛔ Release: Blocker'))).toBe(true);
+    expect(items.some((x) => x.startsWith('⭐ Release: Priority'))).toBe(false);
+  });
+  // @req FR:reactor/board-page/act.select.labels
   // @req FR:reactor/board-page/act.now.flag
-  it('offers the release actions in every repo, and Remove in place of the flag a PR has', async () => {
+  it('offers the release actions in each repo that has the labels, and Remove in place of the flag a PR has', async () => {
     const user = userEvent.setup();
     const flagged = list([mk(1, 'approval', {}, { flags: ['blocker'] }), mk(2, 'approval', { repo: 'acme/other' })]);
     await show(host(flagged, { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
@@ -584,13 +617,13 @@ describe('actions', () => {
     await user.keyboard('{Escape}');
     expect((await menu(user, 2))[0]).toHaveTextContent('✅ Done');
   });
-  // @req FR:reactor/board-page/act.select.autopilot
-  it('never sends Autopilot for a row in a repo without the label, and offers it on a row from a list saved before', async () => {
-    const setAction = vi.fn(async () => undefined);
-    await show(host(list([mk(1, 'approval'), mk(2, 'approval', { autopilotAvailable: false })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn() }));
+  // @req FR:reactor/board-page/act.select.labels
+  it('never offers Autopilot for a row in a repo without the label, nor on a row from a list saved before', async () => {
+    await show(host(list([mk(1, 'approval'), mk(2, 'approval', { autopilotAvailable: false, labelActions: ['live'] }), mk(3, 'approval', { labelActions: undefined })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn() }));
     const user = userEvent.setup();
-    await user.click((await menu(user, 2)).find((o) => o.textContent?.includes('Autopilot'))!);
-    expect(setAction).not.toHaveBeenCalled();
+    expect((await menu(user, 2)).some((o) => o.textContent?.includes('Autopilot'))).toBe(false);
+    await user.keyboard('{Escape}');
+    expect((await menu(user, 3)).some((o) => o.textContent?.includes('Autopilot'))).toBe(false);
     await user.keyboard('{Escape}');
     const on = (await menu(user, 1)).find((o) => o.textContent?.includes('Autopilot'))!;
     expect(on).not.toHaveAttribute('aria-disabled', 'true');

@@ -512,7 +512,6 @@ export const EN = {
   sCmdNoClone: 'No local clone of {{repo}} found, so its own commands are not listed. Clone it to {{path}}.',
   sCmdNoCloneSet: 'No local clone of {{repo}} found, so its own commands are not listed. Clone it under a code folder such as ~/dev, or set queue.checkouts in {{file}}.',
   sCmdClone: 'Reads commands from {{path}}',
-  autopilotOff: "Autopilot isn't available in this repo.",
   sEnableAutopilotTip: 'Adds the Autopilot label so Reactor can hand PRs to Autopilot.',
   sEnableAutopilotTitle: 'Enable Autopilot in {{repo}}?',
   sEnableAutopilotDetail: 'Reactor adds this label to the repo on GitHub, so it can hand PRs to Autopilot. This is scripted. No AI is used.',

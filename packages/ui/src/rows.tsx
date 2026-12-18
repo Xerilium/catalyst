@@ -2,7 +2,7 @@
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
-import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, isNeedsMe, type ActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
+import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Button, ChevronRight16Regular, ClockAlarm16Regular, InfoBalloon, InfoLabel, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
@@ -38,6 +38,11 @@ const outside = (url: string, open: Open) => ({ onClick: (e: MouseEvent) => { e.
  * @req FR:reactor/board-page/act.select.release
  */
 export const actionChoices = (): ActionKind[] => [...ACTION_KINDS];
+/**
+ * The actions a row offers: a label action only when its repo or the PR has the label, so no action fails for a missing label.
+ * @req FR:reactor/board-page/act.select.labels
+ */
+export const rowChoices = (labels: readonly LabelActionKind[] = []): ActionKind[] => actionChoices().filter((k) => !(LABEL_ACTION_KINDS as readonly string[]).includes(k) || labels.includes(k as LabelActionKind));
 
 /** The DOM id of a row's details, for `aria-controls`. */
 const detailId = (row: Pick<QueueRow, 'repo' | 'number'>) => `rx-dt-${row.repo.replace(/[^a-zA-Z0-9]+/g, '-')}-${row.number}`;
@@ -220,7 +225,7 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFoc
 }
 
 /** What the row does with the action menu. */
-export interface SelectProps { kind?: ActionKind; /** The repo has no Autopilot label, so Autopilot shows off with the reason. */ autopilotOff?: boolean; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
+export interface SelectProps { kind?: ActionKind; /** The label actions the repo or the PR has a label for; the others are left out. */ labels?: readonly LabelActionKind[]; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
 
 /**
  * The action menu: an emoji button, then each action with its name and its one-line description.
@@ -261,12 +266,13 @@ function MenuLine({ text, desc }: { text: string; desc?: string }) {
  * @req FR:reactor/sweep-driver/ai.menu.off
  * @req FR:reactor/sweep-driver/ai.menu.other
  * @req FR:reactor/sweep-driver/ai.menu.icons
- * @req FR:reactor/board-page/act.select.autopilot
+ * @req FR:reactor/board-page/act.select.labels
+ * @req FR:reactor/board-page/act.select.labels.sections
  */
-function ActionMenu({ kind, autopilotOff, flags = [], busy, hasComment, open, onOpen, onPick }: SelectProps) {
+function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, onPick }: SelectProps) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
-  const choices = actionChoices().filter((k) => gate.ready || !AI_KINDS.includes(k));
+  const choices = rowChoices(labels).filter((k) => gate.ready || !AI_KINDS.includes(k));
   const fix = menuFix(gate.fix);
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
@@ -276,10 +282,8 @@ function ActionMenu({ kind, autopilotOff, flags = [], busy, hasComment, open, on
       <MenuPopover className="rx-menu">
         <MenuList>
           {kind && <MenuItem key="clear" disabled={!!busy} onClick={() => onPick('')}><MenuLine text={t('act_clear', { icon: ACTION_ICON[kind] })} /></MenuItem>}
-          {kind && <MenuDivider />}
-          {choices.map((k) => (k === 'autopilot' && autopilotOff
-            ? <MenuItem key={k} disabled className="rx-mi-off"><MenuLine text={actionWord(k)} desc={S.autopilotOff} /></MenuItem>
-            : (FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
+          {kind && choices.length > 0 && <MenuDivider />}
+          {choices.map((k) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
             ? <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={t('act_remove', { name: actionWord(k) })} desc={actionHint(k)} /></MenuItem>
             : <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={actionWord(k)} desc={actionHint(k)} /></MenuItem>))}
           {gate.ready

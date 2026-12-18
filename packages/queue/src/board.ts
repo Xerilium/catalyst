@@ -1,7 +1,7 @@
 /**
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
-import { GROUP_ORDER, isNeedsMe, type Action, type FlagKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
+import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
@@ -12,12 +12,8 @@ const norm = (s: string) => s.replace(/[\p{Extended_Pictographic}︎️‍]/gu, 
  * @req FR:reactor/queue/rows.fields.flags
  */
 export function flagsOf(pr: QueueFacts): FlagKind[] | undefined {
-  const has = (re: RegExp) => pr.labels.some((l) => re.test(l));
-  const out: FlagKind[] = [];
-  if (has(/needs[^a-z]*live[^a-z]*test/i)) out.push('live');
-  if (has(/release[^a-z]*blocker/i)) out.push('blocker');
-  if (has(/release[^a-z]*priority/i)) out.push('priority');
-  if (has(/release[^a-z]*stretch/i)) out.push('stretch');
+  const on = new Set(pr.labels.map(flagOfLabel));
+  const out = FLAG_KINDS.filter((k) => on.has(k));
   return out.length ? out : undefined;
 }
 

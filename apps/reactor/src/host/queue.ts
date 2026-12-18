@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
 import { buildQueue } from '@xerilium/catalyst-queue/queue';
-import { AutopilotCache, GitHub, getToken } from '@xerilium/catalyst-queue/github';
+import { AutopilotCache, GitHub, LabelCache, getToken } from '@xerilium/catalyst-queue/github';
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
 import { Poller, type PollOptions, type PollSaved } from '@xerilium/catalyst-queue/poll';
 import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
@@ -62,7 +62,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   const poll = new Poller(pollOptions(appDir, env), Date.now, kept.load());
   /** Set by a manual refresh: the next read reads every repo. */
   let forceNext = false;
-  const io = { stats, etags: new Map(), autopilot, poll, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  const io = { stats, etags: new Map(), autopilot, labels: new LabelCache(), poll, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;

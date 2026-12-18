@@ -4,7 +4,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { repoExcluded } from './exclude';
-import type { PrCheck, PrComment, QueueFacts, PrThread, ReadStep } from './schema';
+import { FLAG_KINDS, flagOfLabel, type FlagKind, type PrCheck, type PrComment, type QueueFacts, type PrThread, type ReadStep } from './schema';
 
 /**
  */
@@ -432,6 +432,27 @@ export class GitHub {
     return out;
   }
 
+  /**
+   * The flag labels each repo has, in one request: a search of its labels for each flag, so a repo with many labels still answers.
+   * A repo GitHub gives no answer for is left out.
+   * @req FR:reactor/github-connection/read.labels
+   */
+  async flagLabels(repos: string[]): Promise<Map<string, FlagKind[]>> {
+    const safe = repos.filter((r) => REPO_NAME.test(r));
+    const out = new Map<string, FlagKind[]>();
+    if (!safe.length) return out;
+    const words: Record<FlagKind, string> = { live: 'live test', blocker: 'blocker', priority: 'priority', stretch: 'stretch' };
+    const each = FLAG_KINDS.map((k) => `${k}: labels(first: 20, query: ${JSON.stringify(words[k])}) { nodes { name } }`).join(' ');
+    const parts = safe.map((r, i) => { const [owner, name] = r.split('/'); return `r${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${each} }`; });
+    const res = (await this.call('https://api.github.com/graphql', { query: `query { ${parts.join(' ')} }` })) as Node;
+    safe.forEach((r, i) => {
+      const repo = res.data?.[`r${i}`];
+      if (!repo) return;
+      out.set(r.toLowerCase(), FLAG_KINDS.filter((k) => ((repo[k]?.nodes ?? []) as { name?: string }[]).some((l) => flagOfLabel(String(l.name ?? '')) === k)));
+    });
+    return out;
+  }
+
   /** CI for one head, read apart from the search: all check-run pages, then commit statuses. @req FR:reactor/github-connection/read.ci */
   async checks(repo: string, sha: string): Promise<PrCheck[]> {
     if (!sha) return [];
@@ -535,6 +556,28 @@ export async function readFactsLight(gh: GitHub, user: string, owners: string[],
   const keptUrls = new Set(kept.map((k) => k.url.toLowerCase()));
   await pool(out.filter((f) => keptUrls.has(f.url.toLowerCase())), 6, async (f) => { f.checks = await gh.checks(f.repo, f.headOid).catch(rethrowLimit(UNKNOWN_CI)); });
   return out;
+}
+
+/**
+ * The flag labels of each repo, kept in memory for 10 minutes a repo, so a read asks only once for the repos it has no fresh answer for.
+ * @req FR:reactor/github-connection/read.labels
+ * @req FR:reactor/github-connection/read.labels.cache
+ * @req FR:reactor/github-connection/read.labels.unknown
+ */
+export class LabelCache {
+  private readonly known = new Map<string, { at: number; flags: FlagKind[] }>();
+  constructor(private readonly ttlMs = 10 * 60_000, private readonly now: () => number = Date.now) {}
+  /** The flag labels of each lowercase repo with an answer. A failed or empty answer is left out, and is not kept. */
+  async flags(gh: Pick<GitHub, 'flagLabels'>, repos: string[]): Promise<Map<string, FlagKind[]>> {
+    const all = [...new Set(repos.map((r) => r.toLowerCase()))];
+    const fresh = (r: string) => { const k = this.known.get(r); return !!k && this.now() - k.at <= this.ttlMs; };
+    const ask = all.filter((r) => !fresh(r));
+    if (ask.length) {
+      const got = await gh.flagLabels(ask).catch(() => new Map<string, FlagKind[]>());
+      for (const [r, flags] of got) this.known.set(r, { at: this.now(), flags });
+    }
+    return new Map(all.filter(fresh).map((r) => [r, this.known.get(r)!.flags]));
+  }
 }
 
 /**

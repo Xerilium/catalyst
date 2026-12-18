@@ -1,7 +1,7 @@
 /**
  * Pure PR rules: group, state, next action, score, and order. No I/O. Policy comes in through the context.
  */
-import type { Action, CiState, PrCheck, PrComment, QueueFacts, PrReport, PrState, PrThread } from './schema';
+import type { Action, CiState, FlagKind, PrCheck, PrComment, QueueFacts, PrReport, PrState, PrThread } from './schema';
 import { entryMatches, type PrPolicy } from './policy';
 
 export const PR_GROUPS = ['processing', 'waiting', 'pending', 'paused'] as const;
@@ -19,6 +19,8 @@ export interface RuleCtx {
   tags?: Map<string, string>;
   /** Lowercase `owner/repo` names of the repos without the Autopilot label; a repo not named supports Autopilot. @req FR:reactor/queue/groups.autopilot.repo */
   noAutopilot?: Set<string>;
+  /** The flag labels each lowercase `owner/repo` has; a repo not named is unknown. @req FR:reactor/queue/rows.labels */
+  repoFlags?: Map<string, FlagKind[]>;
 }
 
 /**

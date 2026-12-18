@@ -62,6 +62,17 @@ export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
 export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
+/** The flag a label name sets, whatever style the repo names it in. @req FR:reactor/queue/rows.fields.flags */
+export function flagOfLabel(name: string): FlagKind | undefined {
+  if (/needs[^a-z]*live[^a-z]*test/i.test(name)) return 'live';
+  if (/release[^a-z]*blocker/i.test(name)) return 'blocker';
+  if (/release[^a-z]*priority/i.test(name)) return 'priority';
+  if (/release[^a-z]*stretch/i.test(name)) return 'stretch';
+  return undefined;
+}
+/** The kinds that work only when the repo has their label. @req FR:reactor/queue/rows.labels */
+export const LABEL_ACTION_KINDS = ['autopilot', ...FLAG_KINDS] as const;
+export type LabelActionKind = (typeof LABEL_ACTION_KINDS)[number];
 /** The kinds an agent does; the host records a request for each. @req FR:reactor/actions/dispatch.record */
 export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
@@ -186,6 +197,8 @@ export interface QueueRow {
   group?: GroupId;
   /** False only when the repo does not have the Autopilot label. A list saved before has none, which means true. @req FR:reactor/queue/rows.autopilot */
   autopilotAvailable?: boolean;
+  /** The label actions whose label the repo or the PR has; none while the repo's labels are unknown. @req FR:reactor/queue/rows.labels */
+  labelActions?: LabelActionKind[];
   /** True when the label asks for a step that the PR is not ready for, such as `Needs: Review` with open threads. @req FR:reactor/queue/rows.stale */
   stale?: boolean;
   /** Why the label is stale, in plain words. @req FR:reactor/queue/rows.stale */

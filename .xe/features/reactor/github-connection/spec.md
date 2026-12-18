@@ -89,6 +89,10 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:read.autopilot.cache** (P2): Reader MUST keep the answer of each repo in memory for 10 minutes, and MUST NOT ask again for a repo with a fresh answer
   - **FR:read.autopilot.unknown** (P2): Reader MUST count a repo as having the label when the request fails or gives no answer for that repo, and MUST NOT keep that answer
   - **FR:read.autopilot.set** (P2): Reader MUST let the host mark a repo as having the label, so a repo where the owner just added it reads as available at once
+- **FR:read.labels** (P2): Reader MUST find which of the action labels `Needs: Live test`, `Release: Blocker`, `Release: Priority`, and `Release: Stretch` each repo of a read has defined, in either label style, with one batched GraphQL request for all the repos that have no fresh answer
+  > - @req FR:reactor/queue/rows.labels
+  - **FR:read.labels.cache** (P2): Reader MUST keep the answer of each repo in memory for 10 minutes, and MUST NOT ask again for a repo with a fresh answer
+  - **FR:read.labels.unknown** (P2): Reader MUST give no answer for a repo when the request fails or gives no answer for it, and MUST NOT keep that answer
 
 ### FR:poll: See every change without spending the quota
 

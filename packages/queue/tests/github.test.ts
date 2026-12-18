@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReadStep } from '../src/schema';
-import { AutopilotCache, GitHub, RateLimitError, checksOf, factsOf, statusesOf, getToken, queriesFor, readFacts, readFactsLight, type Fetch } from '../src/github';
+import { AutopilotCache, GitHub, LabelCache, RateLimitError, checksOf, factsOf, statusesOf, getToken, queriesFor, readFacts, readFactsLight, type Fetch } from '../src/github';
 
 const node = (n: number, extra: Record<string, unknown> = {}) => ({
   url: `https://github.com/o/r/pull/${n}`, number: n, title: `T${n}`, isDraft: false, createdAt: 'c', updatedAt: 'u', body: '', headRefOid: `sha${n}`, mergeable: 'MERGEABLE',
@@ -535,6 +535,65 @@ describe('Autopilot label per repo', () => {
   it('asks nothing for no repos and skips a name that is not owner/repo', async () => {
     const { f, bodies } = gql({});
     expect([...(await new AutopilotCache().missing(new GitHub('t', f, 0), ['bad name', 'x"/y'], LABEL))]).toEqual([]);
+    expect(bodies).toHaveLength(0);
+  });
+});
+
+describe('LabelCache', () => {
+  /** A GraphQL answer: each repo's labels, matched to each flag search. */
+  const gql = (labels: Record<string, string[] | null>) => {
+    const bodies: { query: string }[] = [];
+    const f: Fetch = async (_url, init) => {
+      const b = JSON.parse(init.body ?? '{}') as { query: string };
+      bodies.push(b);
+      const data: Record<string, unknown> = {};
+      for (const m of b.query.matchAll(/(r\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\)/g)) {
+        const all = labels[`${m[2]}/${m[3]}`];
+        if (!all) { data[m[1]!] = null; continue; }
+        const one = (w: string) => ({ nodes: all.filter((l) => l.toLowerCase().includes(w)).map((name) => ({ name })) });
+        data[m[1]!] = { live: one('live'), blocker: one('blocker'), priority: one('priority'), stretch: one('stretch') };
+      }
+      return { ok: true, status: 200, json: async () => ({ data }) };
+    };
+    return { f, bodies };
+  };
+  // @req FR:reactor/github-connection/read.labels
+  it('finds the flag labels of every repo in one request, in either label style', async () => {
+    const { f, bodies } = gql({ 'a/b': ['Needs: Live test 🔬', 'Release: Blocker ⛔', 'release priority', 'release stretch'], 'c/d': ['release blocker', 'Priority: high'], 'e/f': [] });
+    const got = await new LabelCache().flags(new GitHub('t', f, 0), ['a/b', 'C/D', 'e/f', 'a/b']);
+    expect(Object.fromEntries(got)).toEqual({ 'a/b': ['live', 'blocker', 'priority', 'stretch'], 'c/d': ['blocker'], 'e/f': [] });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]!.query.match(/repository\(/g)).toHaveLength(3);
+  });
+  // @req FR:reactor/github-connection/read.labels.cache
+  it('keeps each answer for 10 minutes and asks only for the repos with no fresh answer', async () => {
+    let now = 0;
+    const { f, bodies } = gql({ 'a/b': ['release blocker'], 'c/d': [] });
+    const cache = new LabelCache(10 * 60_000, () => now);
+    const gh = new GitHub('t', f, 0);
+    await cache.flags(gh, ['a/b']);
+    expect(Object.fromEntries(await cache.flags(gh, ['a/b']))).toEqual({ 'a/b': ['blocker'] });
+    expect(bodies).toHaveLength(1);
+    await cache.flags(gh, ['a/b', 'c/d']);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]!.query).not.toContain('"a"');
+    now = 10 * 60_000 + 1;
+    await cache.flags(gh, ['a/b']);
+    expect(bodies).toHaveLength(3);
+  });
+  // @req FR:reactor/github-connection/read.labels.unknown
+  it('gives no answer for a repo when the request fails or gives none, and asks again next time', async () => {
+    const { f, bodies } = gql({ 'x/y': null });
+    const cache = new LabelCache();
+    expect((await cache.flags(new GitHub('t', f, 0), ['x/y'])).size).toBe(0);
+    await cache.flags(new GitHub('t', f, 0), ['x/y']);
+    expect(bodies).toHaveLength(2);
+    const down: Fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+    expect((await cache.flags(new GitHub('t', down, 0), ['x/y'])).size).toBe(0);
+  });
+  it('asks nothing for no repos and skips a name that is not owner/repo', async () => {
+    const { f, bodies } = gql({});
+    expect((await new LabelCache().flags(new GitHub('t', f, 0), ['bad name', 'x"/y'])).size).toBe(0);
     expect(bodies).toHaveLength(0);
   });
 });

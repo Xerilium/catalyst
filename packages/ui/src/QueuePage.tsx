@@ -18,7 +18,7 @@ import { MonitoringView } from './MonitoringView';
 import { useDriver } from './driver';
 import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
-import { AI_KINDS, AiGateContext, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
+import { AI_KINDS, AiGateContext, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
 // The styles read Genesis `--gen-` values only.
@@ -425,6 +425,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const key = rowKey(row);
     // An AI action that nothing would run is never started, by menu or by key. @req FR:reactor/sweep-driver/ai.menu
     if (!aiGate.ready && (v === 'comment' || AI_KINDS.includes(v as ActionKind))) return;
+    // A label action the repo has no label for is never sent. @req FR:reactor/board-page/act.select.labels
+    if (v !== '' && v !== 'comment' && !rowChoices(row.labelActions).includes(v)) return;
     if (v === 'comment') { setCommentFocus(key); setDraft(key, drafts[key] ?? saved.comments[key]?.text ?? ''); return; }
     if (v === '') void clear(key); else void act(row, v);
   };
@@ -605,7 +607,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
               onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
-              select={host.setAction ? { kind: saved.actions[key]?.kind, autopilotOff: r.autopilotAvailable === false, flags: r.detail?.flags, busy: busy[key], hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
+              select={host.setAction ? { kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key], hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
           );
         })}

@@ -2,14 +2,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GROUP_ORDER, PARENT_ORDER } from '@xerilium/catalyst-queue/schema';
+import { GROUP_ORDER, LABEL_ACTION_KINDS, PARENT_ORDER } from '@xerilium/catalyst-queue/schema';
 import type { Banner, GroupId, PageState, QueueList, QueueRow, RowDetail, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { QueuePage, type PaneEvent, type QueueHost } from '../src';
 
 const NOW = Date.parse('2026-12-13T12:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString();
 const mk = (n: number, group: GroupId, detail: Partial<RowDetail> = {}, over: Partial<QueueRow> = {}): QueueRow => ({
-  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, collection: 'Core', group,
+  url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, collection: 'Core', group, labelActions: [...LABEL_ACTION_KINDS],
   detail: { subject: `Subject ${n}`, ...detail }, ...over,
 });
 const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ v: 1, at: new Date(NOW).toISOString(), user: 'me', rows, pendingLive: [], stalled: 0, hidden: 0, collections: ['Core', 'Other'], ...over });

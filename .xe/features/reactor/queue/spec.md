@@ -211,6 +211,8 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - **FR:rows.type.other** (P2): Row MUST carry the type `other` when the title has no known prefix
   - **FR:rows.type.focus** (P3): Row MUST read `FR #123: x` and `AI #123: x` titles as type FR or AI and feature `#123`
 - **FR:rows.autopilot** (P2): Row MUST carry `autopilotAvailable`, false only when its repo does not support Autopilot (`FR:groups.autopilot.repo`)
+- **FR:rows.labels** (P2): Row MUST carry `labelActions`: each of `autopilot`, `live`, `blocker`, `priority`, and `stretch` whose label the read found in the PR's repo or on the PR, and none while the repo's labels are unknown
+  > - @req FR:reactor/github-connection/read.labels
 - **FR:rows.draft** (P2): Row MUST carry a draft flag for the owner's own draft PR
 - **FR:rows.feature** (P2): Row MUST carry the feature named in the title scope
 - **FR:rows.milestone** (P2): Row MUST carry the milestone name, due date, and whether it is closed

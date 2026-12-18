@@ -23,12 +23,12 @@ describe('readQueue with a poll state', () => {
   it('reads per repo, and a manual refresh reads the summaries again', async () => {
     const seen: string[] = [];
     const f: Fetch = async (url, init) => {
-      const kind = url.includes('/search/issues') ? 'search' : url.includes('/pulls?state=all') ? 'gate' : init.body?.includes('pullRequests(') ? 'summary' : init.body?.includes('nodes(ids') ? 'hydrate' : init.body?.includes('label(name') ? 'label' : url;
+      const kind = url.includes('/search/issues') ? 'search' : url.includes('/pulls?state=all') ? 'gate' : init.body?.includes('pullRequests(') ? 'summary' : init.body?.includes('nodes(ids') ? 'hydrate' : init.body?.includes('label(name') ? 'label' : init.body?.includes('labels(first') ? 'flags' : url;
       seen.push(kind);
       const json = kind === 'search' ? { total_count: 1, items: [{ node_id: 'N', html_url: 'https://github.com/o/a/pull/1', repository_url: 'https://api.github.com/repos/o/a', number: 1, pull_request: {} }] }
         : kind === 'summary' ? { data: { r0: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'N', url: 'https://github.com/o/a/pull/1', number: 1, updatedAt: 'u', headRefOid: 'h' }] } } } }
         : kind === 'hydrate' ? { data: { nodes: [{ url: 'https://github.com/o/a/pull/1', number: 1, title: 't', repository: { nameWithOwner: 'o/a' }, author: { login: 'me' }, headRefOid: 'h' }] } }
-        : kind === 'label' ? { data: {} } : url.includes('check-runs') ? { check_runs: [] } : { statuses: [] };
+        : kind === 'label' || kind === 'flags' ? { data: {} } : url.includes('check-runs') ? { check_runs: [] } : { statuses: [] };
       return { ok: true, status: 200, json: async () => json };
     };
     const io = { fetch: f, env: { GITHUB_TOKEN: 'x' }, now: () => new Date(), readFile: () => '{}', searchGapMs: 0, poll: new Poller() };
@@ -38,7 +38,8 @@ describe('readQueue with a poll state', () => {
     expect(seen.filter((s) => s === 'summary')).toHaveLength(1);
     seen.length = 0;
     await readQueue(io, policy);
-    expect(seen).toEqual(['label']);
+    // No label answer is kept, so each read asks for both again. @req FR:reactor/github-connection/read.labels.unknown
+    expect(seen.sort()).toEqual(['flags', 'label']);
     await readQueue(io, policy, undefined, undefined, { force: true });
     expect(seen.filter((s) => s === 'summary' || s === 'hydrate')).toEqual(['summary']);
   });
@@ -128,7 +129,10 @@ describe('readQueue Autopilot check', () => {
     if (url.endsWith('/reviews?per_page=100')) return json([]);
     if (url.endsWith('/graphql')) {
       posts.push(init.body ?? '');
-      return JSON.parse(init.body ?? '{}').query.includes('label(name: $l)') ? json({ data: { r0: { label: has ? { name: 'x' } : null } } }) : json({ data: { nodes: [] } });
+      const q = JSON.parse(init.body ?? '{}').query as string;
+      if (q.includes('label(name: $l)')) return json({ data: { r0: { label: has ? { name: 'x' } : null } } });
+      if (q.includes('labels(first: 20')) return json({ data: { r0: { live: { nodes: [] }, blocker: { nodes: [{ name: 'Release: Blocker ⛔' }] }, priority: { nodes: [] }, stretch: { nodes: [] } } } });
+      return json({ data: { nodes: [] } });
     }
     if (url.includes('/check-runs')) return json({ check_runs: [] });
     if (url.endsWith('/status')) return json({ statuses: [] });
@@ -146,5 +150,15 @@ describe('readQueue Autopilot check', () => {
     const on = await readQueue(io(fetchFor(true, [])), { ...loadPolicy(undefined, io(fetchFor(true, []))), user: 'owner' });
     expect(on.list.rows[0]).toMatchObject({ autopilotAvailable: true });
     expect(on.list.rows[0]?.group).not.toBe('waiting');
+  });
+  // @req FR:reactor/github-connection/read.labels
+  // @req FR:reactor/queue/rows.labels
+  it('reads the flag labels of the read repos once, and offers only the label actions the repo has', async () => {
+    const posts: string[] = [];
+    const off = await readQueue(io(fetchFor(false, posts)), { ...loadPolicy(undefined, io(fetchFor(false, []))), user: 'owner' });
+    expect(posts.filter((p) => p.includes('labels(first: 20'))).toHaveLength(1);
+    expect(off.list.rows[0]?.labelActions).toEqual(['blocker']);
+    const on = await readQueue(io(fetchFor(true, [])), { ...loadPolicy(undefined, io(fetchFor(true, []))), user: 'owner' });
+    expect(on.list.rows[0]?.labelActions).toEqual(['autopilot', 'blocker']);
   });
 });

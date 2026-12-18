@@ -293,10 +293,11 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - 🔄 Refresh
     - 🪄 Assist
     - 💬 Comment
-  - **FR:act.select.release** (P2): Select MUST offer the release options in every repo, between Refresh and Assist
-    - Options: ⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch
-    > - @req FR:reactor/actions/label
-    - Options: ⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch
+  - ~~**FR:act.select.release**~~: [deprecated: FR:act.select.labels] Select MUST offer the release options in every repo, between Refresh and Assist
+  - **FR:act.select.labels** (P1): Select MUST offer Autopilot, Live test, and the release options (⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch, between Refresh and Assist) only for a row whose `labelActions` holds that kind, and MUST leave each one out while the repo's labels are unknown
+    > - @req FR:reactor/queue/rows.labels
+    > - @req FR:reactor/actions/label.name.missing
+    - **FR:act.select.labels.sections** (P2): Select MUST NOT show a divider or section with no option in it
   - **FR:act.select.shape** (P2): Select MUST show only an icon, with no border and no resting background, in a 24px column
     - The icon is the set action emoji, or the horizontal ellipsis (Fluent MoreHorizontal) when none is set; hover and open show a subtle fill
     - Settings row menus use the same borderless ellipsis button
@@ -306,8 +307,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.select.words** (P2): Each menu option MUST show its full name, with the one-line description in muted 12px text below
   - **FR:act.select.on** (P3): Row MUST highlight the select while an action or a comment is set
   - ~~**FR:act.select.focus**~~: [deprecated: FR:act.select.autopilot] Select MUST leave out Autopilot for a PR in a focus repo
-  - **FR:act.select.autopilot** (P2): Select MUST show Autopilot as off, still listed and legible, with the reason `Autopilot isn't available in this repo.` for a row whose `autopilotAvailable` is false
-    > - @req FR:reactor/queue/rows.autopilot
+  - ~~**FR:act.select.autopilot**~~: [deprecated: FR:act.select.labels] Select MUST show Autopilot as off, still listed and legible, with the reason `Autopilot isn't available in this repo.` for a row whose `autopilotAvailable` is false
   - **FR:act.select.clear** (P2): Select MUST show `✖ Clear` and the emoji of the set action as its first option while an action is set
 - **FR:act.comment** (P1): Page MUST open a comment box on Comment and save it on `Cmd+Enter` or `Ctrl+Enter`
   > - @req FR:reactor/actions/comment.@http

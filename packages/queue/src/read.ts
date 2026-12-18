@@ -2,7 +2,7 @@
  * Read the queue from GitHub: token, policy, facts, then the gate. One call for every host.
  */
 import { Config } from './genesis';
-import { AutopilotCache, GitHub, RateLimitError, getToken, readFactsLight, type EtagCache, type Fetch, type ReadStats } from './github';
+import { AutopilotCache, GitHub, LabelCache, RateLimitError, getToken, readFactsLight, type EtagCache, type Fetch, type ReadStats } from './github';
 import { buildQueue } from './queue';
 import { readFactsPolled, type Poller } from './poll';
 import { collectionOf } from './rules';
@@ -15,7 +15,7 @@ import type { RuleCtx } from './rules';
 import type { PrPolicy } from './policy';
 
 
-export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number; /** Filled with the request counts of each read. */ stats?: ReadStats; /** Which repos have the Autopilot label; a host keeps one for its life. */ autopilot?: AutopilotCache; /** The per-repo read state a host keeps for its life; with none, every PR is read. */ poll?: Poller }
+export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number; /** Filled with the request counts of each read. */ stats?: ReadStats; /** Which repos have the Autopilot label; a host keeps one for its life. */ autopilot?: AutopilotCache; /** The flag labels of each repo; a host keeps one for its life. */ labels?: LabelCache; /** The per-repo read state a host keeps for its life; with none, every PR is read. */ poll?: Poller }
 
 /** Policy from an optional JSON file of flat `queue.*` keys over the defaults. */
 export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile'>): PrPolicy {
@@ -68,7 +68,9 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
     ? await readFactsPolled(gh, io.poll, { user, owners: policy.owners, keep, onStep, scope, force: opts.force })
     : await readFactsLight(gh, user, policy.owners, keep, onStep, scope);
   // One request for the label of every repo the read kept. @req FR:reactor/github-connection/read.autopilot
-  ctx.noAutopilot = await (io.autopilot ?? new AutopilotCache()).missing(gh, facts.filter((f) => inScope(f, ctx)).map((f) => f.repo), policy.labels.autopilot);
+  const repos = facts.filter((f) => inScope(f, ctx)).map((f) => f.repo);
+  // Both label reads ask GitHub at once. @req FR:reactor/github-connection/read.labels
+  [ctx.noAutopilot, ctx.repoFlags] = await Promise.all([(io.autopilot ?? new AutopilotCache()).missing(gh, repos, policy.labels.autopilot), (io.labels ?? new LabelCache()).flags(gh, repos)]);
   return { list: buildQueue(facts, ctx, saved), policy, state: { facts, ctx } };
 }
 

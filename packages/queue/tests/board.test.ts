@@ -405,6 +405,24 @@ describe('board scope and groups from the board', () => {
     expect(buildQueue([pr()], ctx(FOCUS), none).rows[0]!.autopilotAvailable).toBe(true);
     expect(buildQueue([pr({ author: 'dev', reviews: [], requested: ['owner'] })], ctx(), none).rows[0]!.autopilotAvailable).toBe(true);
   });
+  // @req FR:reactor/queue/rows.labels
+  it.each([
+    ['all of the labels', ['live', 'blocker', 'priority', 'stretch'], ['autopilot', 'live', 'blocker', 'priority', 'stretch']],
+    ['some of the labels', ['blocker', 'stretch'], ['autopilot', 'blocker', 'stretch']],
+    ['none of the labels', [], ['autopilot']],
+  ] as const)('carries the label actions of a repo with %s', (_, flags, want) => {
+    const c = { ...ctx(), repoFlags: new Map([['acme/app', [...flags]]]) };
+    expect(buildQueue([pr()], c, none).rows[0]!.labelActions).toEqual(want);
+  });
+  // @req FR:reactor/queue/rows.labels
+  it('leaves out Autopilot in a repo without its label, and every label action while the repo labels are unknown', () => {
+    expect(buildQueue([fp()], { ...ctx(FOCUS), repoFlags: new Map([['acme/off', ['live' as const]]]) }, none).rows[0]!.labelActions).toEqual(['live']);
+    expect(buildQueue([pr()], ctx(), none).rows[0]!.labelActions).toEqual([]);
+  });
+  // @req FR:reactor/queue/rows.labels
+  it('counts a label the PR has as one its repo has, even while the repo labels are unknown', () => {
+    expect(buildQueue([pr({ labels: ['Release: Blocker ⛔', 'Status: 🤖 Autopilot'] })], ctx(), none).rows[0]!.labelActions).toEqual(['autopilot', 'blocker']);
+  });
   // PR 409 of Xerilium/catalyst: own, non-draft, Autopilot and Blocker labels, mergeable, all checks green.
   // @req FR:reactor/queue/groups.others.mine
   it('puts a PR with the Autopilot label in a sweep leaf, never Pending merge', () => {

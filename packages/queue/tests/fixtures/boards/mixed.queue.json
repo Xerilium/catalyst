@@ -12,6 +12,7 @@
       "group": "unreviewed",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Your decision is due.",
       "minutes": 0,
       "detail": {
@@ -31,6 +32,7 @@
       "group": "unreviewed",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Your decision is due.",
       "minutes": 0,
       "detail": {
@@ -50,6 +52,7 @@
       "group": "decision",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Which license do we ship?",
       "minutes": 5,
       "detail": {
@@ -72,6 +75,7 @@
       "group": "decision",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Sign-off: sign-off until I ack the new limits",
       "minutes": 9,
       "detail": {
@@ -105,6 +109,7 @@
       "group": "live",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Live check needed.",
       "minutes": 10,
       "detail": {
@@ -124,6 +129,7 @@
       "group": "autopilot",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -148,6 +154,7 @@
       "group": "autopilot",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -167,6 +174,7 @@
       "group": "autopilot",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -186,6 +194,7 @@
       "group": "autopilot-draft",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -209,6 +218,7 @@
       "group": "autopilot-draft",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [],
       "reason": "Agent review clean. No open threads.",
       "minutes": 1,
       "detail": {
@@ -237,6 +247,9 @@
       "group": "sweep",
       "collection": "Core",
       "autopilotAvailable": true,
+      "labelActions": [
+        "autopilot"
+      ],
       "reason": "Your decision is due.",
       "minutes": 1,
       "detail": {
