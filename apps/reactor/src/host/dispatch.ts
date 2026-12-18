@@ -9,7 +9,7 @@ import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
 /** What a caller asks for. `command` is already filled in. */
-export interface DispatchInput { key: string; kind: DispatchKind; repoClass: DispatchRequest['repoClass']; command?: string }
+export interface DispatchInput { key: string; kind: DispatchKind; repoClass: DispatchRequest['repoClass']; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: DispatchRequest['runIn'] }
 
 /**
  * The seam to whatever launches agents. This pass records; a later pass reads the queue and starts them.
@@ -67,7 +67,7 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       const open = all.find(same);
       if (open) return open;
       // An assist request carries no command: the agent decides what the PR needs.
-      const req: DispatchRequest = { id: id(), key: input.key, kind: input.kind, repoClass: input.repoClass, ...(input.kind !== 'assist' && input.command ? { command: input.command } : {}), status: 'queued', at: now().toISOString() };
+      const req: DispatchRequest = { id: id(), key: input.key, kind: input.kind, repoClass: input.repoClass, ...(input.kind !== 'assist' && input.command ? { command: input.command } : {}), ...(input.runIn ? { runIn: input.runIn } : {}), status: 'queued', at: now().toISOString() };
       save([...all, req]);
       return req;
     },

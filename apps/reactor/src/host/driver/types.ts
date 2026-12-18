@@ -149,6 +149,10 @@ export interface DriverView {
   notes?: Note[];
   /** The open notices, oldest first. @req FR:reactor/sweep-driver/verify.notice */
   notices?: Notice[];
+  /** While a cause blocks runs: the reason of the first. @req FR:reactor/sweep-driver/block.flag */
+  blocked?: { reason: string };
+  /** The open setup prompts, oldest first. @req FR:reactor/sweep-driver/cloud.hold */
+  prompts?: Prompt[];
 }
 
 export type RunKind = 'review' | 'sweep' | 'assist' | 'update-status' | 'server';
@@ -261,4 +265,29 @@ export interface Note { at: string; key: string; kind: 'followups' | 'context' |
  * @req FR:reactor/sweep-driver/verify.notice
  * @req FR:reactor/sweep-driver/$notice
  */
-export interface Notice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string }
+export interface Notice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string; /** The one action that fixes it: the page posts to `path`. @req FR:reactor/sweep-driver/block.notice.action */ action?: NoticeAction }
+export interface NoticeAction { label: string; path: string }
+
+/** The choices of a setup prompt, in order. @req FR:reactor/sweep-driver/cloud.hold.choices */
+export type PromptChoiceId = 'setup' | 'local-pr' | 'local-repo' | 'local-collection' | 'local-all';
+/**
+ * One choice the owner must make before held work runs.
+ * @req FR:reactor/sweep-driver/$prompt
+ * @req FR:reactor/sweep-driver/cloud.hold.choices
+ */
+export interface Prompt {
+  /** `setup:{owner/repo}`, in lowercase. */
+  id: string;
+  at: string;
+  kind: 'cloud-setup';
+  repo: string;
+  collection: string;
+  /** The held PRs, `owner/repo#n`. */
+  keys: string[];
+  text: string;
+  /** What the setup lacks, in words. */
+  missing: string[];
+  choices: { id: PromptChoiceId; label: string }[];
+  /** True once the owner chose `Set up now`. */
+  started?: boolean;
+}

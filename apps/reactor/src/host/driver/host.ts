@@ -11,7 +11,7 @@ import type { Store } from '../store';
 import { reactorPath } from '../userdir';
 import { configNote, createDriver, realClock, type ConfigChange, type Driver } from './driver';
 import { createUiExecutor } from './executor';
-import { cloudSessions, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
+import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
 import { createCloudRoutes } from './executor-cloud-routes';
 import { createCloudSetup, loadPty, terminalApp } from './executor-cloud-setup';
 import { createCloudStore } from './executor-cloud-store';
@@ -50,7 +50,7 @@ const proc: Proc = (cmd, args, env) => execTool(cmd, args, { env, maxBuffer: 8 *
 /** A probe: it answers in 20 seconds at most, and never throws. */
 const probe: Proc = (cmd, args, env) => execTool(cmd, args, { env, timeout: 20_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
-export interface HostDriver { driver: Driver; routes: DriverRoutes; /** Adds a History note for each setting a save changed. @req FR:reactor/sweep-driver/config.history */ settingsChanged(c: ConfigChange[]): void; /** The check before the switch turns on. */ preflight: () => Promise<Preflight>; /** Takes the host lock and starts the driver, or holds it while another host runs. */ start(): void; /** Stops the driver, waits for its runs, and frees the lock. */ stop(): Promise<void> }
+export interface HostDriver { driver: Driver; routes: DriverRoutes; /** Adds a History note for each setting a save changed. @req FR:reactor/sweep-driver/config.history */ settingsChanged(c: ConfigChange[]): void; /** The check before the switch turns on. */ preflight: () => Promise<Preflight>; /** Takes the host lock and starts the driver, or holds it while another host runs. */ start(): void; /** Gives the routes the save of the settings, for a place choice of a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */ bindSettings(put: (patch: Record<string, string>) => void): void; /** Stops the driver, waits for its runs, and frees the lock. */ stop(): Promise<void> }
 
 /** The cloud routes first, then the driver routes. */
 const both = (a: DriverRoutes, b: DriverRoutes): DriverRoutes => ({ handle: async (req, res, path) => (await a.handle(req, res, path)) || b.handle(req, res, path) });
@@ -102,7 +102,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     });
   // Through the launcher, in the base clone of the repo. The mock never starts a cloud session. @req FR:reactor/sweep-driver/cloud.start
   const cloudExec: CloudExec = mock ? async () => ({ code: 1, out: 'Cloud runs are not available in the mock.' }) : (cmd, args, o) => execTool(cmd, args, { env: o.env, ...(o.cwd ? { cwd: o.cwd } : {}), maxBuffer: 8 * 1024 * 1024, timeout: o.timeoutMs ?? 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
-  // A failed cloud check sends every run to this Mac. @req FR:reactor/sweep-driver/cloud.choose.ready
+  // A failed cloud check holds the cloud runs and asks the owner. @req FR:reactor/sweep-driver/cloud.hold
   const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: createCloudStore(mock ? reactorPath('mock', 'cloud.json') : undefined), log: write, notReady: () => { const c = last?.checks.find((x) => x.id === 'cloud'); return c && !c.ok ? c.reason : undefined; } });
   // The PR context comment, written with the owner's GitHub sign-in. The mock writes none. @req FR:reactor/sweep-driver/context.comment
   const writer = async () => new GitHubWriter(await getToken(env), (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) });
@@ -165,7 +165,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // A stale status updates by itself, whatever Auto-sweep says. @req FR:reactor/sweep-driver/status.run
   const statusPlan = createStatusPlanner({ board: () => board, catalyst: (repo) => catalystRepos.get(repo.toLowerCase()) });
   // The AI test follows where runs go: with cloud runs, the cloud check stands for it, and no local session starts. @req FR:reactor/sweep-driver/verify.place
-  // A repo with no cloud pass runs on this Mac, so it needs the test here. @req FR:reactor/sweep-driver/cloud.choose.ready
+  // A repo set to the cloud never runs on this Mac in its place, so the setting alone decides. @req FR:reactor/sweep-driver/cloud.hold
   const cloudOn = () => { const rows = board?.rows ?? []; return rows.length ? rows.every((r) => cloud.where(r.repo) === 'cloud') : runInOf(values()) === 'cloud'; };
   const placed = placeVerifier(verifier, cloudOn);
   // Auto-sweep keeps its own worklist: the driver starts each item with no request, so only the owner's actions show as queued. @req FR:reactor/sweep-driver/auto.worklist
@@ -203,6 +203,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(mock ? {} : { status: statusPlan, auto: scheduler }),
     ...(contexts ? { context: contexts } : {}),
     otherSessions: () => cloudSessions(registry.list()),
+    collectionOf: (repo) => collectionOfRepo(values(), repo),
     workspace: () => trees.stats!(),
   });
   let auto: (() => void) | undefined;
@@ -229,11 +230,13 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(mock ? {} : { pty: loadPty() }),
     openApp: async (dir) => { const c = terminalApp(process.platform, dir); if (!c || mock) return false; return (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
   });
+  let putSettings: ((patch: Record<string, string>) => void) | undefined;
   const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
     driver,
     settingsChanged: (c) => { for (const x of c) driver.note(configNote(x)); },
-    routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify)), preflight,
+    bindSettings: (put) => { putSettings = put; },
+    routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This host cannot save settings.'); putSettings(p); } })), preflight,
     start() {
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto

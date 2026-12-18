@@ -7,7 +7,7 @@ import { writeAtomic } from '../actions';
 import type { AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
 import type { ContextStore } from './context';
-import { SAVE_STOP_PROMPT, type Work, type SweepExecutor, type Outcome, type LiveRun } from './executor';
+import { SAVE_STOP_PROMPT, type Work, type SweepExecutor, type Outcome, type LiveRun, type SetupNeed } from './executor';
 import type { Governor } from './governor';
 import type { Preflight } from './preflight';
 import type { Registry } from './registry';
@@ -15,7 +15,8 @@ import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
 import type { Scheduler } from './scheduler';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type PausedBy, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage } from './types';
+import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -39,7 +40,7 @@ export function driverFile(env: NodeJS.ProcessEnv = process.env): string {
 export interface DriverDeps {
   /** In order of choice; the last one is the UI executor, the default. @req FR:reactor/sweep-driver/arc.seam */
   executors: SweepExecutor[];
-  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'>;
+  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
   comments: { list(): PrSavedComment[]; /** Called when a comment run is done. */ consume(c: PrSavedComment): void };
   registry: Registry;
   governor: Governor;
@@ -73,6 +74,8 @@ export interface DriverDeps {
   auto?: Pick<Scheduler, 'pending' | 'started' | 'ended'>;
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
   context?: Pick<ContextStore, 'load' | 'save'>;
+  /** The collection of a repo, as the board names it, for a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
+  collectionOf?: (repo: string) => string;
 }
 
 export interface Driver {
@@ -107,6 +110,12 @@ export interface Driver {
   idle(): Promise<void>;
   /** Adds a History note. @req FR:reactor/sweep-driver/context.history */
   note(n: Omit<Note, 'at'>): void;
+  /** One open setup prompt, by id. @req FR:reactor/sweep-driver/cloud.hold */
+  prompt(id: string): Prompt | undefined;
+  /** Marks that the owner chose to set up now; the prompt stays until the repo is ready. @req FR:reactor/sweep-driver/cloud.hold.choices */
+  setupStarted(id: string): void;
+  /** Queues the action of a cloud run the driver offered to run on this Mac. Answers the request, or undefined when there is no such offer. @req FR:reactor/sweep-driver/cloud.local */
+  runLocal(runId: string): DispatchRequest | { comment: string } | undefined;
 }
 
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.oldest */
@@ -182,6 +191,18 @@ export function aiActionsOf(check?: Preflight, proof: Proof = { ok: true }): AiA
   // Queued is not enough: only a proof that runs end well offers the actions. @req FR:reactor/sweep-driver/verify.proof
   return proof.ok ? { ready: true } : { ready: false, reason: proof.reason ?? 'Run a test to confirm AI actions work', fix: 'verify' };
 }
+
+/** The choices of a setup prompt, in order. @req FR:reactor/sweep-driver/cloud.hold.choices */
+export const promptChoices = (repo: string, collection: string): Prompt['choices'] => [
+  { id: 'setup', label: 'Set up now' },
+  { id: 'local-pr', label: 'Run this PR on This Mac' },
+  { id: 'local-repo', label: `Run ${repo} on This Mac` },
+  ...(collection ? [{ id: 'local-collection' as const, label: `Run ${collection} on This Mac` }] : []),
+  { id: 'local-all', label: 'Run all repos on This Mac' },
+];
+/** The id of the setup prompt of a repo. */
+export const promptId = (repo: string): string => `setup:${repo.toLowerCase()}`;
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('{n}', String(n)));
 
 /** Why no run starts after the driver stopped. */
 const STOP_REASON = 'Reactor is stopping its runs. Restart Reactor to run them again.';
@@ -287,6 +308,12 @@ export function createDriver(d: DriverDeps): Driver {
   let invAt = 0;
   // The notices of runs: a status update that failed, by PR, and a run past its wall clock, by run. @req FR:reactor/sweep-driver/status.history @req FR:reactor/sweep-driver/run.timeout.flag
   const runNotices = new Map<string, Notice>();
+  // The setup prompts, by repo in lowercase, recomputed at each look. @req FR:reactor/sweep-driver/cloud.hold
+  let prompts = new Map<string, Prompt>();
+  // The cloud runs the owner may run on this Mac, by run id. @req FR:reactor/sweep-driver/cloud.local
+  const offers = new Map<string, Work>();
+  // The saved comments the owner sent to this Mac. @req FR:reactor/sweep-driver/cloud.local
+  const localIds = new Set<string>();
   try {
     const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown; cleaned?: unknown; notes?: unknown };
     if (Array.isArray(j.notes)) notes = (j.notes as Note[]).filter((n) => n && typeof n.at === 'string' && typeof n.key === 'string' && typeof n.kind === 'string' && typeof n.text === 'string').slice(-KEEP_NOTES);
@@ -336,9 +363,10 @@ export function createDriver(d: DriverDeps): Driver {
   const pending = (): Work[] => {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id)]);
-    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), at: r.at }));
+    // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
+    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), at: r.at }));
     const comments = d.comments.list();
-    for (const c of comments) if (!halted.has(`comment:${c.key}:${c.at}`)) out.push({ id: `comment:${c.key}:${c.at}`, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at });
+    for (const c of comments) { const id = `comment:${c.key}:${c.at}`; if (!halted.has(id)) out.push({ id, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at, ...(localIds.has(id) ? { runIn: 'local' as const } : {}) }); }
     // A status update runs with no agent, whatever Auto-sweep says, and is never tried again: its cooldown brings it back. @req FR:reactor/sweep-driver/status.run
     for (const w of d.status?.pending() ?? []) if (w.kind === 'update-status' && w.id === `status:${w.key}`) out.push(w);
     // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
@@ -370,7 +398,14 @@ export function createDriver(d: DriverDeps): Driver {
   };
 
 
-  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean) => {
+  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean } = {}) => {
+    // A place that needs setup holds the work: no try, no breaker, back to pending; the next look raises the prompt. @req FR:reactor/sweep-driver/cloud.hold.start @req FR:reactor/sweep-driver/cloud.hold.breaker
+    if (more.setup && status === 'failed') {
+      d.registry.finish(e.runId, 'cancelled', { error: clip(`Cloud setup needed for ${more.setup.repo}: ${more.setup.missing.join(', ')}.`)! });
+      if (e.why !== 'shutdown' && !isAuto(w.id) && !w.id.startsWith('comment:') && !w.id.startsWith('status:')) d.dispatcher.release(w.id);
+      log('driver.setup', { key: w.key, request: w.id, run: e.runId, missing: more.setup.missing });
+      return;
+    }
     // A status update has no request, no retry, and no part in the breaker. @req FR:reactor/sweep-driver/status.cooldown
     if (w.id.startsWith('status:')) {
       d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
@@ -401,7 +436,8 @@ export function createDriver(d: DriverDeps): Driver {
     // The breaker counts parked actions, not runs: each action has its retries first. @req FR:reactor/sweep-driver/breaker.parked
     if (status === 'done') { streak = 0; d.verifier?.ran(); }
     else if (failed) {
-      if (gaveUp) streak++;
+      // A cloud run the owner may run on this Mac asks in a notice, and does not count. @req FR:reactor/sweep-driver/cloud.local.breaker
+      if (gaveUp && !more.offerLocal) streak++;
       const fatal = fatalReason(error);
       if (fatal) d.verifier?.broke(fatal);
       if (!paused && (fatal || streak >= parkLimit(d.values()))) {
@@ -414,8 +450,19 @@ export function createDriver(d: DriverDeps): Driver {
         log('driver.trip', { key: w.key, request: w.id, run: e.runId, reason: why });
       }
     }
+    if (gaveUp && more.offerLocal && e.why !== 'shutdown') offer(w, e.runId, error);
+    if (status === 'done') for (const [id, o] of offers) if (o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
     if (failed && !gaveUp) log('driver.retry', { key: w.key, request: w.id, run: e.runId, attempt: n, ...(clip(error) ? { error: clip(error) } : {}) });
     log(status === 'done' ? 'driver.stop' : gaveUp ? 'driver.giveup' : failed ? 'driver.failure' : 'driver.stop', { key: w.key, request: w.id, run: e.runId, status: final, ...(clip(error) ? { error: clip(error) } : {}) });
+  };
+
+  /**
+   * Offers to run a cloud action on this Mac, in a notice; the owner chooses. @req FR:reactor/sweep-driver/cloud.track.blocked @req FR:reactor/sweep-driver/cloud.local
+   */
+  const offer = (w: Work, runId: string, error?: string) => {
+    offers.set(runId, w);
+    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The cloud run of ${w.key} stopped: ${clip(error) ?? 'no result'}`, fix: 'Run it on This Mac, or open the session to help it.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
+    emit();
   };
 
   /**
@@ -459,6 +506,7 @@ export function createDriver(d: DriverDeps): Driver {
     let error: string | undefined;
     let exitCode: number | undefined;
     let noRetry: boolean | undefined;
+    let more: { setup?: SetupNeed; offerLocal?: boolean } = {};
     try {
       let out: Outcome;
       // The context of the PR goes in the prompt; a run on this Mac may resume its session. @req FR:reactor/sweep-driver/context.prompt @req FR:reactor/sweep-driver/context.resume
@@ -473,11 +521,12 @@ export function createDriver(d: DriverDeps): Driver {
       error = out.error;
       exitCode = out.exitCode;
       noRetry = out.noRetry;
+      more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}) };
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
       if (status === 'done') after(w, out);
     } finally { stopTimer(); if (runNotices.delete(`overdue:${e.runId}`)) emit(); }
     if (w.kind === 'update-status' && status !== 'done' && status !== 'cancelled') statusFailed(w, error);
-    end(w, e, status, error, exitCode, noRetry);
+    end(w, e, status, error, exitCode, noRetry, more);
   };
 
   const begin = (w: Work, ex: SweepExecutor): void => {
@@ -528,11 +577,41 @@ export function createDriver(d: DriverDeps): Driver {
     }
   };
 
+  /**
+   * Finds the pending work whose place needs setup, and keeps one prompt per repo for it. A prompt whose repo is ready, or whose work left, goes.
+   * Answers the ids of the held work.
+   * @req FR:reactor/sweep-driver/cloud.hold
+   * @req FR:reactor/sweep-driver/cloud.hold.clear
+   */
+  const holdForSetup = (work: Work[]): Set<string> => {
+    const held = new Set<string>();
+    const next = new Map<string, Prompt>();
+    for (const w of work) {
+      const need = d.executors.find((x) => x.canRun(w))?.setup?.(w);
+      if (!need) continue;
+      held.add(w.id);
+      const id = promptId(need.repo);
+      const cur = next.get(id) ?? prompts.get(id);
+      const keys = [...new Set([...(next.get(id)?.keys ?? []), w.key])];
+      const collection = d.collectionOf?.(need.repo) ?? '';
+      const text = `Cloud setup needed for ${need.repo}: ${need.missing.join(', ')}. ${plural(keys.length, '1 PR waits', '{n} PRs wait')}.`;
+      next.set(id, { id, at: cur?.at ?? new Date(clock.now()).toISOString(), kind: 'cloud-setup', repo: need.repo, collection, keys, text, missing: need.missing, choices: promptChoices(need.repo, collection), ...(cur?.started ? { started: true } : {}) });
+    }
+    const before = JSON.stringify([...prompts.values()].map((p) => [p.id, p.text, p.started]));
+    const after = JSON.stringify([...next.values()].map((p) => [p.id, p.text, p.started]));
+    for (const p of next.values()) if (!prompts.has(p.id)) log('driver.setup', { repo: p.repo, missing: p.missing, keys: p.keys.length });
+    prompts = next;
+    if (before !== after) emit();
+    return held;
+  };
+
   const look = async () => {
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
     if (stopped) return;
     deliver();
+    // Work whose place needs setup waits for the owner's choice, and starts on a later look. @req FR:reactor/sweep-driver/cloud.hold
+    const setupHeld = holdForSetup(pending());
     if (blocked() || failing().length) return;
     // The host checks the AI connection by itself before the first run that needs it. @req FR:reactor/sweep-driver/verify.auto
     const v = d.verifier;
@@ -541,7 +620,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (unproved()) return;
     }
     // A held item is passed over, so a full cloud limit does not hold a run on this Mac, nor the other way. @req FR:reactor/sweep-driver/cloud.capacity
-    const held = new Set<string>();
+    const held = new Set<string>(setupHeld);
     // A worklist item passes the governor as any other run. @req FR:reactor/sweep-driver/auto.governor
     for (;;) {
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
@@ -630,15 +709,42 @@ export function createDriver(d: DriverDeps): Driver {
       const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length || ai ? 'check' : 'load';
       const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Can't run: ${checks.map((c) => c.reason).join(' ')}` : ai ?? d.governor.reason(used));
       // @req FR:reactor/sweep-driver/verify.notice
-      const notices = [d.verifier?.notice?.(), ...(d.notices?.() ?? []), ...runNotices.values()].filter((n): n is Notice => !!n);
+      const stamp = new Date(clock.now()).toISOString();
+      // Each cause that blocks runs is a notice with its fix, never a silent pause or hold. @req FR:reactor/sweep-driver/block.notice @req FR:reactor/sweep-driver/breaker.notice
+      const tripped = paused && by === 'driver' && why ? why : undefined;
+      const checkText = checks.length ? `AI actions can't run: ${checks.map((c) => c.reason).join(' ')}` : undefined;
+      const blockNotices: Notice[] = [
+        ...(tripped ? [{ id: 'breaker', at: trip?.at ?? stamp, kind: 'error' as const, text: `Auto-sweep paused: ${tripped}`, action: { label: 'Resume', path: '/api/driver/resume' } }] : []),
+        ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: checkText }] : []),
+        ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'warning', text: p.text, action: { label: 'Set up cloud', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
+      ];
+      const notices = [d.verifier?.notice?.(), ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()].filter((n): n is Notice => !!n);
+      // The first cause, for the red mark of Notifications; it clears with its cause. @req FR:reactor/sweep-driver/block.flag @req FR:reactor/sweep-driver/block.flag.clear
+      const blockedBy = tripped ?? checkText ?? ai ?? [...prompts.values()][0]?.text;
       // @req FR:reactor/sweep-driver/governor.cause
       const causes = d.governor.causes(usage(), used);
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...agentView(), ...sessionsView() };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(blockedBy ? { blocked: { reason: blockedBy } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
+    prompt: (id) => prompts.get(id.toLowerCase()),
+    setupStarted(id) { const p = prompts.get(id.toLowerCase()); if (p && !p.started) { prompts.set(p.id, { ...p, started: true }); log('driver.setup.start', { repo: p.repo }); emit(); } },
+    runLocal(runId) {
+      const w = offers.get(runId);
+      if (!w) return undefined;
+      offers.delete(runId);
+      runNotices.delete(`local:${runId}`);
+      log('driver.local', { key: w.key, request: w.id, run: runId });
+      let out: DispatchRequest | { comment: string } | undefined;
+      // A saved comment runs again here; any other action goes back as a request that names this Mac.
+      if (w.kind === 'comment') { halted.delete(w.id); localIds.add(w.id); save(); out = { comment: w.id }; }
+      else if (w.kind !== 'update-status' && d.dispatcher.dispatch) out = d.dispatcher.dispatch({ key: w.key, kind: w.kind, repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), runIn: 'local' });
+      emit();
+      api.poke();
+      return out;
+    },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
       // @req FR:reactor/sweep-driver/breaker.resume.audit

@@ -6,7 +6,7 @@ import { createDispatcher } from '../src/host/dispatch';
 import { aiActionsOf, createDriver, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
 import {
-  CHECK_MARKER, CLOUD_MIN_VERSION, CONTEXT_MARKER, NO_CATALYST, RUN_IN_COLLECTIONS, RUN_IN_REPOS, anyCloud, catalystFix, checkFirst, checkResult, classify, collectionOfRepo, isTrusted, plain, ptyCommand, runInFor, setRunIn, trustFix, cloudCheck, cloudMax, cloudPrompt, cloudSessions, cloudTimeoutMin, createCloudExecutor, findResult, parseStart, reportOf, runInOf, runLine, type CloudExec,
+  CHECK_MARKER, CLOUD_MIN_VERSION, CONTEXT_MARKER, NO_CATALYST, RUN_IN_COLLECTIONS, RUN_IN_PRS, RUN_IN_REPOS, statusOf, anyCloud, catalystFix, checkFirst, checkResult, classify, collectionOfRepo, isTrusted, plain, ptyCommand, runInFor, setRunIn, trustFix, cloudCheck, cloudMax, cloudPrompt, cloudSessions, cloudTimeoutMin, createCloudExecutor, findResult, parseStart, reportOf, runInOf, runLine, type CloudExec,
 } from '../src/host/driver/executor-cloud';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createPreflight, invalidLimits } from '../src/host/driver/preflight';
@@ -37,7 +37,7 @@ function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; start
   return { exec, calls };
 }
 
-function cloudRig(o: Parameters<typeof fakeExec>[0] & { values?: Record<string, string>; trusted?: boolean; platform?: NodeJS.Platform; pass?: boolean; storeFile?: string; notReady?: () => string | undefined } = {}) {
+function cloudRig(o: Parameters<typeof fakeExec>[0] & { values?: Record<string, string>; trusted?: boolean | (() => boolean); hasBase?: () => boolean; platform?: NodeJS.Platform; pass?: boolean; storeFile?: string; notReady?: () => string | undefined } = {}) {
   const fx = fakeExec(o);
   const root = mkdtempSync(join(tmpdir(), 'reactor-cloud-'));
   let t = 0;
@@ -47,7 +47,7 @@ function cloudRig(o: Parameters<typeof fakeExec>[0] & { values?: Record<string, 
   const logs: [string, Record<string, unknown>][] = [];
   const ex = createCloudExecutor({
     exec: fx.exec, values: () => values, env: { PATH: '/bin', GH_TOKEN: 'secret' }, store, log: (e, f) => logs.push([e, f]), ...(o.notReady ? { notReady: o.notReady } : {}),
-    base: (repo) => join(root, 'cloud', repo), trusted: () => o.trusted ?? true, platform: o.platform ?? 'darwin',
+    base: (repo) => join(root, 'cloud', repo), trusted: typeof o.trusted === 'function' ? o.trusted : () => (o.trusted as boolean | undefined) ?? true, hasBase: o.hasBase ?? (() => true), platform: o.platform ?? 'darwin',
     sleep: async (ms) => { t += ms; }, now: () => t, id: () => 'abc',
   });
   const spawned: { backend: string; url?: string }[] = [];
@@ -107,6 +107,20 @@ describe('cloud prompt and output', () => {
     const body = findResult([comment('run9')], 'run9')!;
     expect(reportOf(body, 'run9')).toBe('Reviewed the PR. Two nits.');
     expect(reportOf(`${CONTEXT_MARKER}\nDone.\n${runLine('run9')}`, 'run9')).toBe('Done.');
+  });
+  // @req FR:reactor/sweep-driver/cloud.prompt.status
+  it('tells the session to keep a status line of the run, and reads it', () => {
+    const p = cloudPrompt(work(), 'run9', 'feat/x');
+    expect(p).toContain('reactor-run:run9 working');
+    expect(p).toContain('reactor-run:run9 done');
+    expect(p).toContain('reactor-run:run9 blocked: {the reason in one sentence}');
+    expect(statusOf('x\nreactor-run:run9 working', 'run9')).toEqual({ status: 'working' });
+    expect(statusOf('x\nreactor-run:run9 done', 'run9')).toEqual({ status: 'done' });
+    expect(statusOf('x\nreactor-run:run9', 'run9')).toEqual({ status: 'done' });
+    expect(statusOf('x\nreactor-run:run9 blocked: The tests need a secret.', 'run9')).toEqual({ status: 'blocked', reason: 'The tests need a secret.' });
+    expect(statusOf('x\nreactor-run:run9 Blocked', 'run9')).toEqual({ status: 'blocked', reason: 'The session did not say why.' });
+    expect(statusOf('reactor-run:run90 done', 'run9')).toBeUndefined();
+    expect(reportOf(`${CONTEXT_MARKER}\nDone.\n${runLine('run9')} done`, 'run9')).toBe('Done.');
   });
 });
 
@@ -196,7 +210,7 @@ describe('cloud executor', () => {
   // @req FR:reactor/sweep-driver/cloud.fail
   it('refuses to start from a base clone Claude Code does not trust, and names the one step', async () => {
     const r = cloudRig({ trusted: false });
-    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: 'Folder not trusted yet. Set up cloud for o/r in Settings.', noRetry: true });
+    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: 'Folder not trusted yet. Set up cloud for o/r in Settings.', noRetry: true, setup: { repo: 'o/r', missing: ['Trust the folder'] } });
     expect(r.calls.some((c) => c.cmd === 'script')).toBe(false);
     // The trust dialog in the output says the same.
     expect(classify('Quick safety check: Is this a project you created or one you trust?', '/b')).toBe(trustFix('/b'));
@@ -226,10 +240,10 @@ describe('cloud executor', () => {
     const c = cloudRig({ clone: 128 });
     expect(await c.ex.run(work(), c.ctx())).toMatchObject({ status: 'failed', error: expect.stringMatching(/gh auth login/) });
   });
-  // @req FR:reactor/sweep-driver/cloud.validate.gate
-  it('ends a request at once, with no retry, for a repo with no cloud pass', async () => {
+  // @req FR:reactor/sweep-driver/cloud.hold.start
+  it('starts nothing for a repo with no cloud pass, and names the setup it needs', async () => {
     const r = cloudRig({ pass: false });
-    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: checkFirst('o/r'), noRetry: true });
+    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: checkFirst('o/r'), noRetry: true, setup: { repo: 'o/r', missing: ['Check cloud'] } });
     expect(checkFirst('o/r')).toBe('Set up cloud for o/r in Settings first.');
     expect(r.calls).toEqual([]);
   });
@@ -246,10 +260,11 @@ describe('cloud executor', () => {
   });
   // @req FR:reactor/sweep-driver/cloud.track.timeout
   // @req FR:reactor/sweep-driver/cloud.track.repoll
-  it('ends with no result after the wait, keeps the run waiting, and a check finds the late result', async () => {
+  // @req FR:reactor/sweep-driver/cloud.local
+  it('ends with no result after the wait, keeps the run waiting, offers this Mac, and a check finds the late result', async () => {
     const r = cloudRig({ values: { 'queue.agent.cloudTimeoutMin': '5' } });
     const out = await r.ex.run(work(), r.ctx());
-    expect(out).toEqual({ status: 'failed', error: 'No result in 5 min. Open the session: https://claude.ai/code/session_01ABC', noRetry: true });
+    expect(out).toEqual({ status: 'failed', error: 'No result in 5 min. Open the session: https://claude.ai/code/session_01ABC', noRetry: true, offerLocal: true });
     expect(r.time()).toBe(5 * 60_000);
     expect(r.ex.timeoutMs!()).toBe(10 * 60_000);
     expect(r.ex.state().sessions).toMatchObject([{ request: 'q1', run: 'run9', waiting: true }]);
@@ -260,6 +275,19 @@ describe('cloud executor', () => {
     expect(late.ex.state().sessions).toEqual([]);
     // No session starts on a check.
     expect(late.calls.some((c) => c.cmd === 'script')).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/cloud.track
+  // @req FR:reactor/sweep-driver/cloud.track.blocked
+  it('keeps tracking while the session works, and ends a blocked run with its reason, no retry, and an offer of this Mac', async () => {
+    const working = comment('run9').replace(runLine('run9'), `${runLine('run9')} working`);
+    const done = comment('run9').replace(runLine('run9'), `${runLine('run9')} done`);
+    const r = cloudRig({ polls: [working, done] });
+    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'done', report: 'Reviewed the PR. Two nits.' });
+    expect(r.calls.filter((c) => c.cmd === 'gh' && c.args[0] === 'api')).toHaveLength(2);
+    const blocked = comment('run9').replace(runLine('run9'), `${runLine('run9')} blocked: The tests need a secret.`);
+    const b = cloudRig({ polls: [blocked] });
+    expect(await b.ex.run(work(), b.ctx())).toEqual({ status: 'failed', error: 'The cloud session is blocked: The tests need a secret.', noRetry: true, offerLocal: true });
+    expect(b.ex.state().sessions).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/cloud.stop
   it('ends only the tracking on a stop and names the link', async () => {
@@ -385,20 +413,33 @@ describe('where each repo runs', () => {
     expect(r.ex.canRun(work({ key: 'o/keep#1' }))).toBe(false);
     expect(r.ex.canRun(work({ key: 'o/keep#1', runIn: 'cloud' }))).toBe(true);
   });
-  // @req FR:reactor/sweep-driver/cloud.choose.ready
-  it('sends a run to this Mac while its repo has no cloud pass or the cloud check fails, and logs why once for each repo', () => {
+  // @req FR:reactor/sweep-driver/cloud.hold
+  it('keeps a run of a repo set to the cloud there, and names each setup step it lacks', () => {
     let ok = true;
-    const r = cloudRig({ pass: false, notReady: () => (ok ? undefined : 'Update Claude Code.') });
-    expect(r.ex.canRun(work({ key: 'o/r#1' }))).toBe(false);
-    expect(r.ex.canRun(work({ key: 'o/r#2' }))).toBe(false);
-    expect(r.logs).toEqual([['cloud.local', { repo: 'o/r', reason: 'Set up cloud for o/r in Settings first.' }]]);
-    r.store.setRepo('o/r', { state: 'pass', at: '2026-12-17T09:00:00Z' });
+    let base = false;
+    let trust = false;
+    const r = cloudRig({ pass: false, notReady: () => (ok ? undefined : 'Update Claude Code.'), hasBase: () => base, trusted: () => trust });
+    // The setting decides; a repo that needs setup never runs on this Mac in its place.
     expect(r.ex.canRun(work({ key: 'o/r#1' }))).toBe(true);
+    expect(r.ex.setup!(work({ key: 'o/r#1' }))).toEqual({ repo: 'o/r', missing: ['Copy the repo', 'Trust the folder', 'Check cloud'] });
+    base = true; trust = true;
+    expect(r.ex.missing('o/r')).toEqual(['Check cloud']);
+    r.store.setRepo('o/r', { state: 'checking', at: '2026-12-17T09:00:00Z' });
+    expect(r.ex.missing('o/r')).toEqual(['Check cloud (running now)']);
+    r.store.setRepo('o/r', { state: 'pass', at: '2026-12-17T09:00:00Z' });
+    expect(r.ex.setup!(work({ key: 'o/r#1' }))).toBeUndefined();
     ok = false;
-    expect(r.ex.canRun(work({ key: 'o/r#1' }))).toBe(false);
-    expect(r.logs.at(-1)).toEqual(['cloud.local', { repo: 'o/r', reason: 'Update Claude Code.' }]);
-    // A run that names the cloud itself still goes there, and its gate names the fix.
-    expect(r.ex.canRun(work({ key: 'o/r#1', runIn: 'cloud' }))).toBe(true);
+    expect(r.ex.setup!(work({ key: 'o/r#1' }))).toEqual({ repo: 'o/r', missing: ['Update Claude Code'] });
+    // A session an earlier run started is tracked again with no setup.
+    r.store.put({ request: 'q1', line: 'run1', run: 'run1', key: 'o/r#1', url: 'https://claude.ai/code/s0', at: '2026-12-17T09:00:00Z' });
+    expect(r.ex.setup!(work({ id: 'q1', key: 'o/r#1' }))).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/cloud.choose
+  it('takes the place of one PR over its repo', () => {
+    const v = { [RUN_IN_REPOS]: 'o/r=cloud', [RUN_IN_PRS]: 'o/r#2=local' };
+    expect(runInFor(v, 'o/r', 'o/r#1')).toBe('cloud');
+    expect(runInFor(v, 'o/r', 'O/R#2')).toBe('local');
+    expect(anyCloud({ [RUN_IN_PRS]: 'o/r#2=cloud' })).toBe(true);
   });
   // @req FR:reactor/sweep-driver/cloud.ready
   it('checks the cloud while any setting sends runs there', async () => {

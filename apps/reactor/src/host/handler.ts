@@ -22,7 +22,10 @@ const branchOf = (v: unknown): { branch?: 'reuse' | 'new' } => (v === 'reuse' ||
 const pmOf = (v: unknown): { pm?: Pm } => (typeof v === 'string' && v ? { pm: v as Pm } : {});
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
-export interface Extras { /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
+export interface Extras { /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** Reads one PR into the board, such as a PR an install opened. @req FR:reactor/app/host.install.refresh */ refreshPr?: (key: string) => Promise<void>; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
+
+/** The longest wait for the read of an installed PR before the answer. @req FR:reactor/app/host.install.refresh */
+const REFRESH_WAIT_MS = 15_000;
 
 /** The most bytes of JSON a route reads. */
 const MAX_BODY = 64 * 1024;
@@ -191,29 +194,48 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     else json(res, 200, extras.commands.list((new URL(req.url ?? '', 'http://x').searchParams.get('repos') ?? '').split(',').filter(Boolean)));
     return true;
   }
+  /**
+   * Reads the PR of an install or an upgrade into the board before the answer, so the page opens it inside Reactor and the board shows it.
+   * A read that fails or takes too long leaves the answer as it is.
+   * @req FR:reactor/app/host.install.refresh
+   */
+  const landed = async <T extends { number: number; url: string }>(repo: string, pr: T): Promise<T & { key: string }> => {
+    const key = `${repo}#${pr.number}`;
+    if (extras.refreshPr) await Promise.race([extras.refreshPr(key).catch(() => undefined), new Promise((ok) => setTimeout(ok, REFRESH_WAIT_MS).unref?.())]);
+    return { ...pr, key };
+  };
+  /** A refusal for an open PR names it, read into the board as well. @req FR:reactor/app/host.install.branch */
+  const refused = async (repo: string, e: ActionError): Promise<Record<string, unknown>> => {
+    const pr = e.detail.pr as { number?: unknown; url?: unknown } | undefined;
+    return typeof pr?.number === 'number' && typeof pr.url === 'string' ? { ...e.detail, pr: await landed(repo, { number: pr.number, url: pr.url }) } : e.detail;
+  };
   if (path === '/api/catalyst/install' && extras.install) {
+    let repo = '';
     try {
       if (method === 'GET') { json(res, 200, await extras.install.can()); return true; }
       if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
       const b = (await readBody(req) ?? {}) as { repo?: unknown; platform?: unknown; setup?: unknown; labels?: unknown; branch?: unknown; pm?: unknown };
       const platform = Array.isArray(b.platform) ? b.platform.filter((p): p is string => typeof p === 'string') : undefined;
-      json(res, 200, await extras.install.install({ repo: typeof b.repo === 'string' ? b.repo : '', ...(platform ? { platform } : {}), ...(typeof b.setup === 'string' ? { setup: b.setup } : {}), ...(typeof b.labels === 'boolean' ? { labels: b.labels } : {}), ...branchOf(b.branch), ...pmOf(b.pm) }));
+      repo = typeof b.repo === 'string' ? b.repo : '';
+      json(res, 200, await landed(repo, await extras.install.install({ repo, ...(platform ? { platform } : {}), ...(typeof b.setup === 'string' ? { setup: b.setup } : {}), ...(typeof b.labels === 'boolean' ? { labels: b.labels } : {}), ...branchOf(b.branch), ...pmOf(b.pm) })));
     } catch (e) {
       // The details, the code, and an open pull request go with the message. @req FR:reactor/app/host.install.error
-      if (e instanceof ActionError) json(res, e.status, { message: e.message, ...e.detail });
+      if (e instanceof ActionError) json(res, e.status, { message: e.message, ...await refused(repo, e) });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
     }
     return true;
   }
   // @req FR:reactor/app/host.upgrade
   if (path === '/api/catalyst/upgrade' && extras.install) {
+    let repo = '';
     try {
       if (method === 'GET') { json(res, 200, await extras.install.can()); return true; }
       if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
       const b = (await readBody(req) ?? {}) as { repo?: unknown; version?: unknown; branch?: unknown; pm?: unknown };
-      json(res, 200, await extras.install.upgrade({ repo: typeof b.repo === 'string' ? b.repo : '', version: typeof b.version === 'string' ? b.version : '', ...branchOf(b.branch), ...pmOf(b.pm) }));
+      repo = typeof b.repo === 'string' ? b.repo : '';
+      json(res, 200, await landed(repo, await extras.install.upgrade({ repo, version: typeof b.version === 'string' ? b.version : '', ...branchOf(b.branch), ...pmOf(b.pm) })));
     } catch (e) {
-      if (e instanceof ActionError) json(res, e.status, { message: e.message, ...e.detail });
+      if (e instanceof ActionError) json(res, e.status, { message: e.message, ...await refused(repo, e) });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
     }
     return true;

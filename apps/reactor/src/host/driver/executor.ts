@@ -82,7 +82,13 @@ export interface Outcome {
   sessionId?: string;
   /** True when a retry must not start: a cloud run with no result would start a second session. @req FR:reactor/sweep-driver/cloud.track.timeout */
   noRetry?: boolean;
+  /** Set when the run did not start because its place needs setup: the work goes back to pending with no try. @req FR:reactor/sweep-driver/cloud.hold.start */
+  setup?: SetupNeed;
+  /** True when the owner may run the action on this Mac in place of the cloud: a blocked run, or one with no result. @req FR:reactor/sweep-driver/cloud.local */
+  offerLocal?: boolean;
 }
+/** What the place of a run lacks before a run can start there. @req FR:reactor/sweep-driver/cloud.hold */
+export interface SetupNeed { repo: string; missing: string[] }
 /** The end of an AI test: the outcome, the backend that ran it, and the answer. @req FR:reactor/sweep-driver/verify.same */
 export interface TestOutcome extends Outcome { backend?: string; text?: string }
 
@@ -115,6 +121,8 @@ export interface SweepExecutor {
   admit?(): string | undefined;
   /** The wall clock of a run, in ms, over `queue.agent.timeoutMin`. @req FR:reactor/sweep-driver/cloud.track.timeout */
   timeoutMs?(): number;
+  /** What the place of the work lacks, or undefined when a run can start there. The driver holds the work and asks the owner. @req FR:reactor/sweep-driver/cloud.hold */
+  setup?(work: Work): SetupNeed | undefined;
 }
 
 export interface UiExecutorDeps {

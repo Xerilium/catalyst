@@ -386,6 +386,7 @@ Project Maintainer needs the driver to stop itself when runs keep failing, so th
     - **FR:breaker.resume.guard** (P1): Host MUST refuse a resume with 409 while the driver is not paused, so a second resume changes nothing
     - **FR:breaker.resume.audit** (P2): Host MUST log each resume to the app log with the failure count and the reason it cleared
   - **FR:breaker.status** (P1): Host MUST answer `trip` in the view while the driver stopped itself, with the failed-run count, the last error, and the time, and keep it in `~/.xe/reactor/driver.json`
+  - **FR:breaker.notice** (P1): Host MUST raise a notice (`FR:block.notice`) for each pause by the driver, with `Resume` as its action, so a pause is never silent
   - **FR:breaker.page** (P1): Page MUST show the reason, the failed-run count, the last error, the time, and a Resume button in the popover and on Monitoring, only while the driver stopped itself
     - **FR:breaker.page.blocked** (P1): Page MUST check the preflight when it shows the stop, disable Resume with the reasons of the failed required checks, and offer Recheck, never a silent no-op
 
@@ -451,12 +452,27 @@ Project Maintainer needs the queue to drop the requests that no longer apply so 
 - **FR:clean.keep** (P1): Host MUST NOT remove a request or a comment that is less than 2 minutes old, whose own run goes, or that the last board read is older than
 - **FR:clean.log** (P1): Host MUST record each removal with its PR, its kind, and the reason, such as `Cleaned up: PR merged`, keep the last 50 in `~/.xe/reactor/driver.json`, and answer them as `cleaned` in the view
 
+### FR:block: Say when Auto-sweep is blocked
+
+Project Maintainer needs every cause that stops runs to show in Notifications with its fix, so that Auto-sweep never stops in silence.
+
+- **FR:block.notice** (P1): Host MUST raise a notice (`FR:$notice`) for each cause that blocks runs: a pause by the driver (`FR:breaker`), a failed required check (`FR:switch.state.check`), a failed AI test (`FR:verify.notice`), a setup prompt (`FR:cloud.hold`), and a blocked cloud run (`FR:cloud.track.blocked`)
+  - **FR:block.notice.action** (P1): A notice MUST name its action when one action fixes it, as `action` with a label and the host route it posts to: `Resume`, `Set up cloud`, or `Run locally`
+- **FR:block.flag** (P1): Host MUST answer `blocked` with the `reason` of the first cause in the view while any cause of `FR:block.notice` other than a blocked cloud run holds, so the page marks the Notifications icon
+  - **FR:block.flag.clear** (P1): Host MUST clear the flag and the notice when the cause clears or the owner resolves it, with no page step
+
 ### FR:cloud: Run AI actions as cloud sessions
 
 Project Maintainer who works only in cloud sessions needs Reactor to run its AI actions as Claude Code cloud sessions, so that no worktree is needed and the full board works.
 
-- **FR:cloud.choose** (P1): Host MUST pick where each AI action runs by the most specific setting: the repo in `queue.agent.runIn.repos`, then its collection in `queue.agent.runIn.collections`, then `queue.agent.runIn` (`local` by default); each map is `{name}={local|cloud}` pairs split by `;`
-  - **FR:cloud.choose.ready** (P1): Host MUST send a run to the cloud by a setting only when its repo has a cloud pass (`FR:cloud.validate.keep`) and the `cloud` check passes (`FR:cloud.ready`); any other run MUST go to this Mac, and Host MUST log why once for each repo
+- **FR:cloud.choose** (P1): Host MUST pick where each AI action runs by the most specific setting: the PR in `queue.agent.runIn.prs` (`owner/repo#n`), then the repo in `queue.agent.runIn.repos`, then its collection in `queue.agent.runIn.collections`, then `queue.agent.runIn` (`local` by default); each map is `{name}={local|cloud}` pairs split by `;`
+  - ~~**FR:cloud.choose.ready**~~: [deprecated: FR:cloud.hold] Host MUST send a run to the cloud by a setting only when its repo has a cloud pass and the `cloud` check passes; any other run MUST go to this Mac
+  - **FR:cloud.hold** (P1): Host MUST NOT start a run whose place is the cloud, by a setting or by the request, while its repo needs setup: no base clone, a folder not trusted, no cloud pass (`FR:cloud.validate.keep`), or a failed `cloud` check (`FR:cloud.ready`); it MUST keep the work pending (a request stays queued, a worklist item stays), count no try, and raise one setup prompt for the repo (`FR:$prompt`)
+    - **FR:cloud.hold.start** (P1): A start that finds the folder not trusted or the base clone gone MUST end the same way: the work goes back to pending with no try, and the prompt shows
+    - **FR:cloud.hold.breaker** (P1): A setup need MUST NOT count toward the breaker (`FR:breaker.parked`) and MUST NOT pause Auto-sweep
+    - **FR:cloud.hold.choices** (P1): The prompt MUST name what is missing and offer `Set up now`, which opens `Set up cloud` (`FR:cloud.setup`) for the repo, and `Run on This Mac` for this PR, this repo, this collection, or all repos; a place choice MUST save `queue.agent.runIn.prs`, `queue.agent.runIn.repos`, `queue.agent.runIn.collections`, or `queue.agent.runIn`, and the held work starts on the next look
+    - **FR:cloud.hold.@http** (P1): `POST /api/driver/prompts/{id}` with `choice` (`setup`, `local-pr`, `local-repo`, `local-collection`, or `local-all`) and, for `local-pr`, an optional `key`; it answers the view
+    - **FR:cloud.hold.clear** (P1): Host MUST drop the prompt once the repo is ready, the held work goes to this Mac, or no held work is left
   - **FR:cloud.choose.seam** (P1): Host MUST pick the executor per run by `canRun` (`FR:arc.seam`), so a run can also name its own place
 - **FR:cloud.base** (P1): Host MUST keep one read-only base clone per repo at `~/.xe/reactor/cloud/{owner}/{repo}`, and before each start fetch the PR head branch into it and check it out, one start per repo at a time
   - **FR:cloud.base.trust** (P1): Host MUST read, and never write, the workspace trust of the base clone from `~/.claude.json`, and MUST NOT answer the trust dialog; while it is not trusted, Host MUST refuse the start with `Folder not trusted yet. Set up cloud for {repo} in Settings.`
@@ -464,11 +480,15 @@ Project Maintainer who works only in cloud sessions needs Reactor to run its AI 
   - **FR:cloud.start.fork** (P2): Host MUST refuse a PR whose head branch is in a fork, with the reason
   - **FR:cloud.start.once** (P1): Host MUST keep each started session by its request in `~/.xe/reactor/cloud.json`, and MUST track that session again in place of a new start when the same request runs again, such as after a restart
   - **FR:cloud.start.windows** (P3): Host MUST refuse a cloud start on Windows with the reason, because it has no pseudo terminal command
-- **FR:cloud.prompt** (P1): Host MUST put the task, the PR context (`FR:context.prompt`), and the rules of a run in the prompt, and tell the session to write its final report into the PR context comment (`FR:context.comment`) and end the comment with the line `reactor-run:{run id}`
+- **FR:cloud.prompt** (P1): Host MUST put the task, the PR context (`FR:context.prompt`), and the rules of a run in the prompt, and tell the session to write its final report into the PR context comment (`FR:context.comment`) and end the comment with the status line of the run (`FR:cloud.prompt.status`)
+  - **FR:cloud.prompt.status** (P1): The prompt MUST tell the session to always keep the last line of the context comment `reactor-run:{run id} {status}`: `working` once it starts, then `done`, or `blocked: {reason}` when it cannot finish, also when it stops early
 - **FR:cloud.catalyst** (P1): For a Catalyst command, the prompt MUST first run `npx -y -p @xerilium/catalyst catalyst-bootstrap`, fall back to `npm install --no-save --no-package-lock @xerilium/catalyst`, and then follow `node_modules/@xerilium/catalyst/skills/{skill}/SKILL.md`, because a cloud session does not load the Catalyst plugin and needs no repo setup this way
   - **FR:cloud.catalyst.fail** (P1): The prompt MUST tell the session to report `Catalyst did not load: {error}` as its report and stop, and Host MUST end such a run as failed with no retry and the fix: add `@xerilium/catalyst` to the dev dependencies of the repo, or let the cloud environment reach `registry.npmjs.org`
-- **FR:cloud.track** (P1): Host MUST read the comments of the PR with read-only `gh` after 30 seconds, then at a wait that doubles up to 2 minutes, and end the run as done when the context comment has the line of the run, with its Last report as the report
-  - **FR:cloud.track.timeout** (P1): Host MUST end a cloud run with no result after `queue.agent.cloudTimeoutMin` minutes (default 60, range 5-240) with the error `No result in {n} min. Open the session: {link}`, keep the run as waiting for a result, and MUST NOT retry it, because a retry starts a second session
+- **FR:cloud.track** (P1): Host MUST read the comments of the PR with read-only `gh` after 30 seconds, then at a wait that doubles up to 2 minutes, and end the run by the status line of the run: `done`, or a bare line from an older prompt, ends it as done with its Last report as the report; `working` keeps the tracking
+  - **FR:cloud.track.blocked** (P1): On `blocked`, Host MUST end the run as failed with the reason and no retry, and raise a notice (`FR:block.notice`) that offers `Run locally` (`FR:cloud.local`)
+  - **FR:cloud.local** (P1): `POST /api/runs/{id}/local` MUST queue the action of a cloud run as a request that runs on this Mac; Host MUST offer it on a blocked cloud run and on one past its wait (`FR:cloud.track.timeout`), and MUST NOT run an action on this Mac in place of the cloud by itself
+    - **FR:cloud.local.breaker** (P1): A blocked cloud run, and one past its wait, MUST NOT count toward the breaker, because the notice asks the owner
+  - **FR:cloud.track.timeout** (P1): Host MUST end a cloud run with no result after `queue.agent.cloudTimeoutMin` minutes (default 60, range 5-240) with the error `No result in {n} min. Open the session: {link}`, keep the run as waiting for a result, raise a notice that offers `Run locally`, and MUST NOT retry it, because a retry starts a second session
   - **FR:cloud.track.repoll** (P1): `POST /api/cloud/runs/{id}/check` MUST read the PR once for a run that waits for a result, and mark the run done with its report when the line is there; Page MUST offer it as `Check for a result` on such a run
   - **FR:cloud.track.link** (P1): Registry MUST keep the session link as `url` of the run, and the view MUST show an active cloud run as a session of owner `reactor`, kind `cloud` (`Cloud`), with the link and not stoppable
   - **FR:cloud.track.nolink** (P2): Host MUST NOT read the status of a session by its link, because Claude Code has no command or API for it; the PR comment is the only completion signal
@@ -479,7 +499,7 @@ Project Maintainer who works only in cloud sessions needs Reactor to run its AI 
 - **FR:cloud.validate** (P1): `POST /api/cloud/validate` with a repo MUST start one cloud check of that repo only when the owner asks or the setup asks (`FR:cloud.setup`), never by itself: the session starts, reads the repo, loads Catalyst, and writes its result into one comment marked `<!-- reactor-cloud-check -->` on an open PR of the repo, the newest of the owner first
   - **FR:cloud.validate.none** (P2): Host MUST refuse a check of a repo with no open PR, with `Open a PR in this repo, then check again.`
   - **FR:cloud.validate.keep** (P1): Host MUST keep the last result of each repo in `~/.xe/reactor/cloud.json` and answer it at `GET /api/cloud`; a cloud run that ends well MUST also count as a pass
-  - **FR:cloud.validate.gate** (P1): Host MUST end a request that names the cloud itself (`FR:cloud.choose.seam`) at once with no retry, and `GET /api/cloud` MUST name the repo as not ready, until the repo has a pass, with `Set up cloud for {repo} in Settings first.`
+  - ~~**FR:cloud.validate.gate**~~: [deprecated: FR:cloud.hold] Host MUST end a request that names the cloud itself at once with no retry until the repo has a pass
 - **FR:cloud.settings** (P1): Page MUST set the default of where runs go in the `Run in` submenu of the Sweep menu (`FR:settings.card.menu`), with `This Mac` and `Cloud`, each with an icon, and MUST NOT show a separate `Run in` row or switch; while any setting sends runs to the cloud and the cloud check fails, the Sweep row MUST say so (`FR:settings.card.error`)
   - **FR:cloud.settings.scope** (P1): Page MUST offer `Run in` in the `⋯` menu of each collection and each repo row in Settings, with `Inherit`, `This Mac`, and `Cloud`, each with an icon; a row MUST show its place as plain text only when it differs from the place it inherits: `Local`, `Cloud ready`, or `Cloud needs setup`, with the reason in its tooltip
   - **FR:cloud.settings.check** (P1): The repo menu MUST offer `Set up cloud for this repo`, with a balloon that says it ends with one short cloud session that uses a little usage; the result of the last check sets the place text of the row (`Cloud ready` or `Cloud needs setup`), and a row MUST NOT show text that covers its controls
@@ -528,6 +548,8 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `agent` (object, optional) — `email` (string, optional) and `via` (string) of the signed-in AI platform (@req FR:view.agent)
   - `notes` (@req FR:$note[], optional) — The last notes, oldest first (@req FR:context.history)
   - `notices` (@req FR:$notice[], optional) — The open notices, oldest first (@req FR:verify.notice)
+  - `blocked` (object, optional) — `reason` (string) while a cause blocks runs (@req FR:block.flag)
+  - `prompts` (@req FR:$prompt[], optional) — The open setup prompts, oldest first (@req FR:cloud.hold)
 - **FR:$session** (P1): **`Session`** — One agent session on the machine.
   - `id` (string) — The run id for a Reactor run, else `pid:{pid}`
   - `name`, `folder` (string) — The title, first prompt, or folder name; the last folder name
@@ -552,6 +574,13 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 - **FR:$notice** (P1): **`Notice`** — One thing the owner must fix, for the Notifications tray.
   - `id` (string) — Stable, so the page shows each notice once
   - `at` (string), `kind` (`warning` or `error`), `text` (string), `fix` (string, optional)
+  - `action` (object, optional) — `label` (string) and `path` (string), the host route the page posts to (@req FR:block.notice.action)
+- **FR:$prompt** (P1): **`Prompt`** — One choice the owner must make before held work runs.
+  - `id` (string) — Stable: `setup:{owner/repo}`
+  - `at` (string), `kind` (`cloud-setup`), `repo`, `collection` (string), `keys` (string[]) — The held PRs
+  - `text` (string), `missing` (string[]) — What the setup lacks, in words
+  - `choices` (object[]) — `id` and `label`, in the order of `FR:cloud.hold.choices`
+  - `started` (boolean, optional) — True once the owner chose `Set up now`
 - **FR:$capacity** (P1): **`Capacity`** — The load against the limits.
   - `meters` (Meter[]) — `kind` (`sessions`, `servers`, `cpu`, or `mem`), `used` (number), `limit` (number)
   - `binding` (string) — The `kind` with the highest used over limit

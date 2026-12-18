@@ -131,11 +131,12 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.install.safe** (P1): Host MUST refuse a repo that already has `.xe/config/catalyst.json`, MUST clean up the temp folder on any failure, and MUST run no process or GitHub call in a test
   - **FR:host.install.branch** (P1): Before it clones, Host MUST look for the branch on GitHub: with an open pull request from it, MUST answer 409 with that pull request and change nothing; with no open pull request, MUST answer 409 with the branch, then on `branch: "reuse"` open the pull request from it, or on `branch: "new"` use the branch name with the next free `-{n}` suffix
     > - @req FR:reactor/board-page/settings.pr.branch
+  - **FR:host.install.refresh** (P1): Host MUST read the new or the open pull request into the board as one PR (`FR:reactor/actions/refresh.one`) before it answers, and answer its `key` with its number and link, so the page opens it inside Reactor and the board shows it with no full read
   - **FR:host.install.error** (P1): Host MUST answer a failure with a short message that says what failed, the cause, and what to do, and the raw tool output apart as `details`; a version the npm registry does not have MUST say that it is not on npm yet
 - **FR:host.upgrade** (P2): Host MUST upgrade Catalyst in a repo over `POST /api/catalyst/upgrade` with no AI: it clones the repo to a temp folder, sets the `@xerilium/catalyst` package to the requested version, runs `npx catalyst init --setup manual`, commits what changed, pushes a branch, opens a pull request, answers its number and link, and removes the temp folder; `GET /api/catalyst/upgrade` answers whether the tools run, as for an install; it takes `pm` as an install does
   > - @req FR:reactor/board-page/settings.catalyst.upgrade
   - **FR:host.upgrade.title** (P1): Host MUST title the commit and the pull request `chore(catalyst): Upgrade Catalyst to v{version}`
-  - **FR:host.upgrade.safe** (P1): Host MUST refuse a repo with no `.xe/config/catalyst.json`, a version that is not `X.Y.Z`, and a repo whose installed version is at or above it (a `-dev` version compares by its base), and MUST keep the rules of `host.install.ignore`, `host.install.labels` (with no label sync), `host.install.safe`, `host.install.branch`, and `host.install.error`
+  - **FR:host.upgrade.safe** (P1): Host MUST refuse a repo with no `.xe/config/catalyst.json`, a version that is not `X.Y.Z`, and a repo whose installed version is at or above it (a `-dev` version compares by its base), and MUST keep the rules of `host.install.ignore`, `host.install.labels` (with no label sync), `host.install.safe`, `host.install.branch`, `host.install.refresh`, and `host.install.error`
 
 ### FR:native: Feel like a native app
 

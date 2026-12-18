@@ -4,7 +4,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Driver } from './driver';
 import type { Preflight } from './preflight';
-import type { Run, Verification } from './types';
+import { choicePatch, PROMPT_CHOICES } from './prompts';
+import type { PromptChoiceId, Run, Verification } from './types';
 
 export interface DriverRoutes {
   /** Answers true when the path is one of its own. */
@@ -16,6 +17,17 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowed.' });
+
+/** A small JSON body; an empty or bad one is `{}`. */
+const body = (req: IncomingMessage): Promise<Record<string, unknown>> => new Promise((ok) => {
+  let s = '';
+  req.on('data', (c: Buffer) => { s += c.toString('utf8'); if (s.length > 10_000) req.destroy(); });
+  req.on('end', () => { try { const x: unknown = JSON.parse(s || '{}'); ok(x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {}); } catch { ok({}); } });
+  req.on('error', () => ok({}));
+});
+
+/** The settings the routes read and save, for a place choice of a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
+export interface RouteSettings { values(): Record<string, string>; put(patch: Record<string, string>): void }
 
 /** Only the fields of `Run`: nothing else of a run reaches a page. @req FR:reactor/sweep-driver/registry.private.body */
 export const publicRun = (r: Run): Run => ({
@@ -42,8 +54,10 @@ export const publicRun = (r: Run): Run => ({
  * @req FR:reactor/sweep-driver/verify.@http
  * @req FR:reactor/sweep-driver/governor.hold.live
  * @req FR:reactor/sweep-driver/live.savestop
+ * @req FR:reactor/sweep-driver/cloud.hold.@http
+ * @req FR:reactor/sweep-driver/cloud.local
  */
-export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>, verify?: () => Promise<Verification>): DriverRoutes {
+export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>, verify?: () => Promise<Verification>, settings?: RouteSettings): DriverRoutes {
   return {
     async handle(req, res, path) {
       const method = req.method ?? 'GET';
@@ -85,6 +99,35 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         res.write(': ready\n\n');
         const off = driver.subscribe(() => res.write('event: change\ndata: {}\n\n'));
         req.on('close', off);
+        return true;
+      }
+      // A choice of a setup prompt: set up now, or a place on this Mac. An empty body sets up now. @req FR:reactor/sweep-driver/cloud.hold.@http
+      const prompt = /^\/api\/driver\/prompts\/([^/]+)$/.exec(path);
+      if (prompt) {
+        if (method !== 'POST') { no(res); return true; }
+        let id = '';
+        try { id = decodeURIComponent(prompt[1]!); } catch { json(res, 404, { message: 'Not found.' }); return true; }
+        const p = driver.prompt(id);
+        if (!p) { json(res, 404, { message: 'That prompt is gone.' }); return true; }
+        const b = await body(req);
+        const choice = (typeof b.choice === 'string' ? b.choice : 'setup') as PromptChoiceId;
+        if (!PROMPT_CHOICES.includes(choice) || (choice === 'local-collection' && !p.collection)) { json(res, 400, { message: `Choose one of: ${p.choices.map((c) => c.id).join(', ')}.` }); return true; }
+        if (choice === 'setup') { driver.setupStarted(p.id); json(res, 200, { open: 'cloud-setup', repo: p.repo, view: driver.view() }); return true; }
+        if (!settings) { json(res, 409, { message: 'This host cannot save settings.' }); return true; }
+        const patch = choicePatch(settings.values(), p, choice, typeof b.key === 'string' ? b.key : undefined);
+        try { if (patch) settings.put(patch); } catch (e) { json(res, 400, { message: e instanceof Error ? e.message : 'The save failed.' }); return true; }
+        driver.poke();
+        json(res, 200, { view: driver.view() });
+        return true;
+      }
+      // The owner runs a cloud action on this Mac in place of the cloud; Reactor never does it by itself. @req FR:reactor/sweep-driver/cloud.local
+      const local = /^\/api\/runs\/([^/]+)\/local$/.exec(path);
+      if (local) {
+        if (method !== 'POST') { no(res); return true; }
+        let id = '';
+        try { id = decodeURIComponent(local[1]!); } catch { json(res, 404, { message: 'Not found.' }); return true; }
+        const r = driver.runLocal(id);
+        if (!r) json(res, 404, { message: 'That run has no offer to run on This Mac.' }); else json(res, 200, 'comment' in r ? { comment: r.comment } : { request: r });
         return true;
       }
       const cancel = /^\/api\/runs\/([^/]+)\/cancel$/.exec(path);

@@ -127,6 +127,7 @@ Project Maintainer needs to leave a note on a PR so that AI acts on it as an ins
   - `kind` (string) — `review`, `sweep`, or `assist`
   - `repoClass` (string) — `catalyst` or `other`
   - `command` (string, optional) — The command with `{pr}` and `{repo}` filled in
+  - `runIn` (string, optional) — `local` or `cloud`: where this one request runs, over the setting (@req FR:reactor/sweep-driver/cloud.local)
   - `status` (string) — `queued`, `claimed`, `done`, `failed`, or `cancelled`
   - `at` (string) — Record time, ISO 8601
 

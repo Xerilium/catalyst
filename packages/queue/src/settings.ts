@@ -25,7 +25,7 @@ export const SETTING_KEYS = [
   'queue.agent.timeoutMin', 'queue.agent.maxRetries', 'queue.agent.serverPattern', 'queue.agent.allow', 'queue.agent.deny', 'queue.agent.chief', 'queue.agent.input',
   'queue.driver.nearPercent',
   // Where runs go.
-  'queue.agent.runIn', 'queue.agent.runIn.repos', 'queue.agent.runIn.collections', 'queue.agent.cloudMax', 'queue.agent.cloudTimeoutMin',
+  'queue.agent.runIn', 'queue.agent.runIn.prs', 'queue.agent.runIn.repos', 'queue.agent.runIn.collections', 'queue.agent.cloudMax', 'queue.agent.cloudTimeoutMin',
   // How often the board polls GitHub.
   'queue.poll.fast-floor', 'queue.poll.idle', 'queue.poll.max', 'queue.poll.discover',
 ] as const;

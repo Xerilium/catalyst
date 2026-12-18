@@ -86,7 +86,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   stretch: 'Release stretch: add or remove the label',
 };
 /** @req FR:reactor/actions/$dispatch-request */
-export interface DispatchRequest { id: string; key: string; kind: DispatchKind; repoClass: 'catalyst' | 'other'; command?: string; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
+export interface DispatchRequest { id: string; key: string; kind: DispatchKind; repoClass: 'catalyst' | 'other'; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: 'local' | 'cloud'; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
 /**
  * What the host answers to an action: one plain line, and the details that apply.
  * @req FR:reactor/actions/set.result

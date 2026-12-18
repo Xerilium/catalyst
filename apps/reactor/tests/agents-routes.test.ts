@@ -56,7 +56,7 @@ describe('Commands and install routes', () => {
     expect((await fetch(`${base}/api/catalyst/install`, { method: 'PUT' })).status).toBe(405);
     expect(install).not.toHaveBeenCalled();
     const ok = await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/a', platform: ['claude', 'cursor'], setup: 'manual', labels: false }) });
-    expect(await ok.json()).toEqual({ number: 3, url: 'https://x.test/3', branch: 'b' });
+    expect(await ok.json()).toEqual({ number: 3, url: 'https://x.test/3', branch: 'b', key: 'o/a#3' });
     expect(install).toHaveBeenCalledWith({ repo: 'o/a', platform: ['claude', 'cursor'], setup: 'manual', labels: false });
     const no = await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/done' }) });
     expect(no.status).toBe(409);
@@ -68,7 +68,34 @@ describe('Commands and install routes', () => {
     expect(await (await fetch(`${base}/api/catalyst/upgrade`)).json()).toEqual({ ok: true });
     expect((await fetch(`${base}/api/catalyst/upgrade`, { method: 'PUT' })).status).toBe(405);
     const ok = await fetch(`${base}/api/catalyst/upgrade`, { method: 'POST', body: JSON.stringify({ repo: 'o/a', version: '1.2.3' }) });
-    expect(await ok.json()).toEqual({ number: 4, url: 'https://x.test/4', branch: 'chore/upgrade-catalyst-1.2.3' });
+    expect(await ok.json()).toEqual({ number: 4, url: 'https://x.test/4', branch: 'chore/upgrade-catalyst-1.2.3', key: 'o/a#4' });
     expect(upgrade).toHaveBeenCalledWith({ repo: 'o/a', version: '1.2.3' });
+  });
+  // @req FR:reactor/app/host.install.refresh
+  // @req FR:reactor/app/host.install.branch
+  it('reads the new or the open PR into the board as one PR before it answers, and answers its key', async () => {
+    const order: string[] = [];
+    const refreshPr = vi.fn(async (key: string) => { order.push(`read ${key}`); });
+    const install = vi.fn(async (i: { repo: string }) => {
+      if (i.repo === 'o/open') throw new ActionError(409, 'A PR from feat/install-catalyst is already open in o/open.', { code: 'pr-open', branch: 'feat/install-catalyst', pr: { number: 9, url: 'https://x.test/9' } });
+      if (i.repo === 'o/fail') throw new ActionError(502, 'The push failed.');
+      order.push('install');
+      return { number: 3, url: 'https://x.test/3', branch: 'feat/install-catalyst' };
+    });
+    const base = await up({ install: { install, can: async () => ({ ok: true }), upgrade: vi.fn(async () => ({ number: 4, url: 'https://x.test/4', branch: 'u' })) }, refreshPr });
+    const ok = await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/a' }) });
+    expect(await ok.json()).toEqual({ number: 3, url: 'https://x.test/3', branch: 'feat/install-catalyst', key: 'o/a#3' });
+    expect(order).toEqual(['install', 'read o/a#3']);
+    const open = await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/open' }) });
+    expect(open.status).toBe(409);
+    expect(await open.json()).toEqual({ message: 'A PR from feat/install-catalyst is already open in o/open.', code: 'pr-open', branch: 'feat/install-catalyst', pr: { number: 9, url: 'https://x.test/9', key: 'o/open#9' } });
+    expect(refreshPr).toHaveBeenLastCalledWith('o/open#9');
+    expect((await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/fail' }) })).status).toBe(502);
+    expect(refreshPr).toHaveBeenCalledTimes(2);
+    await fetch(`${base}/api/catalyst/upgrade`, { method: 'POST', body: JSON.stringify({ repo: 'o/b', version: '1.2.3' }) });
+    expect(refreshPr).toHaveBeenLastCalledWith('o/b#4');
+    // A read that fails leaves the answer as it is.
+    refreshPr.mockRejectedValueOnce(new Error('rate limited'));
+    expect(await (await fetch(`${base}/api/catalyst/install`, { method: 'POST', body: JSON.stringify({ repo: 'o/c' }) })).json()).toMatchObject({ key: 'o/c#3' });
   });
 });

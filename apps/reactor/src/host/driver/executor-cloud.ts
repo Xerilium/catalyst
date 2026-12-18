@@ -3,13 +3,13 @@
  * The CLI starts a cloud session with no prompt for input, but it has no command to read the status, the result, or to stop it.
  * So the session writes its report into the PR, and Reactor reads the PR with read-only `gh`.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { entryMatches, parseCollections } from '@xerilium/catalyst-queue/policy';
 import { reactorPath } from '../userdir';
 import { createCloudStore, type CloudStore, type RepoCheck } from './executor-cloud-store';
-import type { Outcome, PrContext, RunContext, RunIn, SweepExecutor, Work } from './executor';
+import type { Outcome, PrContext, RunContext, RunIn, SetupNeed, SweepExecutor, Work } from './executor';
 import type { Check } from './preflight';
 import { buildPrompt, runEnv } from './safety';
 import type { Run, Session } from './types';
@@ -33,6 +33,7 @@ export const CHECK_MIN = 20;
 /** The marker of the comment of a cloud check. @req FR:reactor/sweep-driver/cloud.validate */
 export const CHECK_MARKER = '<!-- reactor-cloud-check -->';
 /** The settings of where runs go, per repo and per collection. @req FR:reactor/sweep-driver/cloud.choose */
+export const RUN_IN_PRS = 'queue.agent.runIn.prs';
 export const RUN_IN_REPOS = 'queue.agent.runIn.repos';
 export const RUN_IN_COLLECTIONS = 'queue.agent.runIn.collections';
 
@@ -69,16 +70,16 @@ export function collectionOfRepo(values: Record<string, string>, repo: string): 
 }
 
 /**
- * Where the runs of one repo go: the repo setting, then its collection, then the default.
+ * Where the runs of one repo go: the PR setting when a key is given, then the repo setting, then its collection, then the default.
  * @req FR:reactor/sweep-driver/cloud.choose
  */
-export function runInFor(values: Record<string, string>, repo: string): RunIn {
-  return runInPairs(values[RUN_IN_REPOS])[repo.toLowerCase()] ?? runInPairs(values[RUN_IN_COLLECTIONS])[collectionOfRepo(values, repo).toLowerCase()] ?? runInOf(values);
+export function runInFor(values: Record<string, string>, repo: string, key?: string): RunIn {
+  return (key ? runInPairs(values[RUN_IN_PRS])[key.toLowerCase()] : undefined) ?? runInPairs(values[RUN_IN_REPOS])[repo.toLowerCase()] ?? runInPairs(values[RUN_IN_COLLECTIONS])[collectionOfRepo(values, repo).toLowerCase()] ?? runInOf(values);
 }
 
 /** Whether any setting sends runs to the cloud. @req FR:reactor/sweep-driver/cloud.ready */
 export function anyCloud(values: Record<string, string>): boolean {
-  return runInOf(values) === 'cloud' || [RUN_IN_REPOS, RUN_IN_COLLECTIONS].some((k) => Object.values(runInPairs(values[k])).includes('cloud'));
+  return runInOf(values) === 'cloud' || [RUN_IN_PRS, RUN_IN_REPOS, RUN_IN_COLLECTIONS].some((k) => Object.values(runInPairs(values[k])).includes('cloud'));
 }
 
 /** The base clone of a repo. @req FR:reactor/sweep-driver/cloud.base */
@@ -93,10 +94,21 @@ export const trustFix = (repo: string): string => `Folder not trusted yet. Set u
  */
 export function isTrusted(dir: string, file = join(homedir(), '.claude.json')): boolean {
   let projects: Record<string, { hasTrustDialogAccepted?: unknown }> = {};
-  try { projects = (JSON.parse(readFileSync(file, 'utf8')) as { projects?: typeof projects }).projects ?? {}; } catch { return false; }
+  try { projects = readProjects(file); } catch { return false; }
   let real = dir;
   try { real = realpathSync(dir); } catch { /* a folder not made yet */ }
   return [dir, real].some((d) => projects[d]?.hasTrustDialogAccepted === true);
+}
+
+/** The projects of the Claude Code file, read again only when the file changes, because each look of the driver asks. @req NFR:reactor/sweep-driver/cost */
+let trustCache: { file: string; stamp: string; projects: Record<string, { hasTrustDialogAccepted?: unknown }> } | undefined;
+function readProjects(file: string): Record<string, { hasTrustDialogAccepted?: unknown }> {
+  const st = statSync(file);
+  const stamp = `${st.mtimeMs}:${st.size}`;
+  if (trustCache?.file === file && trustCache.stamp === stamp) return trustCache.projects;
+  const projects = (JSON.parse(readFileSync(file, 'utf8')) as { projects?: Record<string, { hasTrustDialogAccepted?: unknown }> }).projects ?? {};
+  trustCache = { file, stamp, projects };
+  return projects;
 }
 
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -125,8 +137,31 @@ export const cloudMax = (values: Record<string, string>): number => whole(values
 /** The wait for a result, in minutes: `queue.agent.cloudTimeoutMin`, 5 to 240, default 60. @req FR:reactor/sweep-driver/cloud.track.timeout */
 export const cloudTimeoutMin = (values: Record<string, string>): number => whole(values['queue.agent.cloudTimeoutMin'], 5, 240, 60);
 
-/** The line that ends the context comment of one run. @req FR:reactor/sweep-driver/cloud.prompt */
+/** The line that ends the context comment of one run, with no status. @req FR:reactor/sweep-driver/cloud.prompt */
 export const runLine = (runId: string): string => `reactor-run:${runId}`;
+
+/** The status a cloud session keeps on the last line of the context comment. @req FR:reactor/sweep-driver/cloud.prompt.status */
+export type RunStatusLine = { status: 'working' } | { status: 'done' } | { status: 'blocked'; reason: string };
+
+/**
+ * The status of one run from a comment: the line `reactor-run:{id} {status}`. A bare line, from an older prompt, is done.
+ * Undefined when the comment has no line of the run.
+ * @req FR:reactor/sweep-driver/cloud.prompt.status
+ * @req FR:reactor/sweep-driver/cloud.track
+ */
+export function statusOf(body: string, runId: string): RunStatusLine | undefined {
+  const line = runLine(runId);
+  let found: RunStatusLine | undefined;
+  for (const raw of body.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (l !== line && !l.startsWith(`${line} `)) continue;
+    const rest = l.slice(line.length).trim();
+    const m = /^blocked\b:?\s*(.*)$/i.exec(rest);
+    // The last line of the run wins, so an update in place reads as the newest status.
+    found = m ? { status: 'blocked', reason: m[1]?.trim() || 'The session did not say why.' } : /^working\b/i.test(rest) ? { status: 'working' } : { status: 'done' };
+  }
+  return found;
+}
 
 const list = (title: string, items: string[]) => (items.length ? [`${title}:`, ...items.map((x) => `- ${x}`)] : []);
 
@@ -148,7 +183,9 @@ export function cloudPrompt(w: Work, runId: string, branch: string): string {
     'Use `gh api` REST calls for GitHub, because GraphQL is blocked in the cloud.',
     `When you finish, write your final report into the PR context comment of ${w.key}: edit the one comment that contains ${CONTEXT_MARKER}, or add it if there is none.`,
     `Keep its first line ${CONTEXT_MARKER} and its sections Decisions, Open threads, Last report, Follow-ups, and Session. Put your report under Last report and the next steps under Follow-ups.`,
-    `The last line of that comment MUST be exactly: ${runLine(runId)}`,
+    `The last line of that comment MUST always be the status of this run. Right after you start, write the comment with the last line exactly: ${runLine(runId)} working`,
+    `When you finish, set that line to exactly: ${runLine(runId)} done`,
+    `When you cannot finish, such as when a step fails or you need the owner, set that line to: ${runLine(runId)} blocked: {the reason in one sentence}`,
     'Write the comment also when you stop early or fail, and say why in Last report.',
   ].join('\n');
 }
@@ -251,15 +288,15 @@ export async function cloudCheck(run: (cmd: string, args: string[]) => Promise<{
  * @req FR:reactor/sweep-driver/cloud.track
  */
 export function findResult(bodies: string[], runId: string): string | undefined {
-  const line = runLine(runId);
-  return bodies.find((b) => b.includes(CONTEXT_MARKER) && b.split(/\r?\n/).some((l) => l.trim() === line));
+  return bodies.find((b) => b.includes(CONTEXT_MARKER) && !!statusOf(b, runId));
 }
 
 /** The Last report section of a context comment, else the whole comment with no marker and no run line. */
 export function reportOf(body: string, runId: string): string {
   const m = /^#+\s*Last report\s*$([\s\S]*?)(?=^#+\s|(?![\s\S]))/im.exec(body);
   const text = m?.[1] ?? body;
-  return text.split(/\r?\n/).filter((l) => l.trim() !== CONTEXT_MARKER && l.trim() !== runLine(runId)).join('\n').trim();
+  const line = runLine(runId);
+  return text.split(/\r?\n/).filter((l) => l.trim() !== CONTEXT_MARKER && l.trim() !== line && !l.trim().startsWith(`${line} `)).join('\n').trim();
 }
 
 /**
@@ -290,14 +327,18 @@ export interface CloudExecutorDeps {
   now?: () => number;
   id?: () => string;
   log?: (event: string, fields: Record<string, unknown>) => void;
-  /** Why the cloud check fails, or undefined while it passes or has not run. @req FR:reactor/sweep-driver/cloud.choose.ready */
+  /** Why the cloud check fails, or undefined while it passes or has not run. @req FR:reactor/sweep-driver/cloud.hold */
   notReady?: () => string | undefined;
+  /** Whether the base clone of a repo exists. @req FR:reactor/sweep-driver/cloud.hold */
+  hasBase?: (dir: string) => boolean;
 }
 
 /** The cloud executor, with the cloud check of a repo and a read for a late result. */
 export interface CloudExecutor extends SweepExecutor {
-  /** Where a run of the repo goes by the settings, the cloud pass, and the cloud check. @req FR:reactor/sweep-driver/cloud.choose.ready */
-  where(repo: string): RunIn;
+  /** Where a run of the repo, or of one PR, goes by the settings. @req FR:reactor/sweep-driver/cloud.choose */
+  where(repo: string, key?: string): RunIn;
+  /** What the cloud setup of a repo lacks, in words; empty when a run can start. @req FR:reactor/sweep-driver/cloud.hold */
+  missing(repo: string): string[];
   /** Starts a cloud check of a repo, and answers the state at once. @req FR:reactor/sweep-driver/cloud.validate */
   validate(repo: string): Promise<RepoCheck>;
   /** Reads the PR once for a run that waits for a result. @req FR:reactor/sweep-driver/cloud.track.repoll */
@@ -317,13 +358,14 @@ const realSleep = (ms: number, signal: AbortSignal) => new Promise<void>((ok) =>
   signal.addEventListener('abort', done, { once: true });
 });
 
-/** The fix of a repo with no cloud pass yet. @req FR:reactor/sweep-driver/cloud.validate.gate */
+/** The fix of a repo with no cloud pass yet. @req FR:reactor/sweep-driver/cloud.hold */
 export const checkFirst = (repo: string): string => `Set up cloud for ${repo} in Settings first.`;
 
 /**
  * @req FR:reactor/sweep-driver/cloud.choose
  * @req FR:reactor/sweep-driver/cloud.choose.seam
- * @req FR:reactor/sweep-driver/cloud.choose.ready
+ * @req FR:reactor/sweep-driver/cloud.hold
+ * @req FR:reactor/sweep-driver/cloud.hold.start
  * @req FR:reactor/sweep-driver/cloud.base
  * @req FR:reactor/sweep-driver/cloud.base.trust
  * @req FR:reactor/sweep-driver/cloud.start
@@ -341,26 +383,32 @@ export const checkFirst = (repo: string): string => `Set up cloud for ${repo} in
  * @req FR:reactor/sweep-driver/cloud.validate
  * @req FR:reactor/sweep-driver/cloud.validate.none
  * @req FR:reactor/sweep-driver/cloud.validate.keep
- * @req FR:reactor/sweep-driver/cloud.validate.gate
+ * @req FR:reactor/sweep-driver/cloud.track.blocked
+ * @req FR:reactor/sweep-driver/cloud.local
  * @req FR:reactor/sweep-driver/cloud.safe
  * @req FR:reactor/sweep-driver/arc.seam
  */
 export function createCloudExecutor({
   exec, values, env = process.env, store = createCloudStore(), base = baseDir, trusted = (d) => isTrusted(d), platform = process.platform,
   sleep = realSleep, now = Date.now, id = () => Math.random().toString(36).slice(2, 10), log = () => undefined, notReady = () => undefined,
+  hasBase = (dir) => existsSync(join(dir, '.git')),
 }: CloudExecutorDeps): CloudExecutor {
   let active = 0;
-  // The last reason each repo ran on this Mac, so the log names it once. @req FR:reactor/sweep-driver/cloud.choose.ready
-  const local = new Map<string, string>();
-  /** Where a run of the repo goes: a setting sends it to the cloud only once the repo has a pass and the cloud check passes. */
-  const whereOf = (repo: string): RunIn => {
-    if (runInFor(values(), repo) !== 'cloud') return 'local';
-    const why = store.repo(repo)?.state !== 'pass' ? checkFirst(repo) : notReady();
-    const k = repo.toLowerCase();
-    if (!why) { local.delete(k); return 'cloud'; }
-    if (local.get(k) !== why) { local.set(k, why); log('cloud.local', { repo, reason: why }); }
-    return 'local';
+  /** Where a run goes by the settings alone: a repo that needs setup holds its work, and never runs on this Mac in its place. @req FR:reactor/sweep-driver/cloud.hold */
+  const whereOf = (repo: string, key?: string): RunIn => runInFor(values(), repo, key);
+  /** What the setup of a repo lacks, in the words of the steps of Set up cloud. @req FR:reactor/sweep-driver/cloud.hold */
+  const missingOf = (repo: string): string[] => {
+    const dir = base(repo);
+    const why = notReady();
+    const pass = store.repo(repo)?.state === 'pass';
+    const out: string[] = [];
+    if (why) out.push(why.replace(/\.$/, ''));
+    if (!hasBase(dir)) out.push('Copy the repo');
+    if (!trusted(dir)) out.push('Trust the folder');
+    if (!pass) out.push(store.repo(repo)?.state === 'checking' ? 'Check cloud (running now)' : 'Check cloud');
+    return out;
   };
+  const need = (repo: string): SetupNeed | undefined => { const m = missingOf(repo); return m.length ? { repo, missing: m } : undefined; };
   // `gh` and `git` run with the sign-in of the owner; the agent gets no token. @req FR:reactor/sweep-driver/cloud.safe
   const gh = (args: string[]) => exec('gh', args, { env }).catch(() => ({ code: 1, out: '' }));
   const git = (dir: string, args: string[]) => exec('git', ['-C', dir, ...args], { env }).catch(() => ({ code: 1, out: '' }));
@@ -390,7 +438,7 @@ export function createCloudExecutor({
     if (!('dir' in b)) return b;
     const dir = b.dir;
     // Reactor reads the trust and never answers the dialog. @req FR:reactor/sweep-driver/cloud.base.trust
-    if (!trusted(dir)) return failed(trustFix(repo), { noRetry: true });
+    if (!trusted(dir)) return failed(trustFix(repo), { noRetry: true, setup: { repo, missing: ['Trust the folder'] } });
     const f = await git(dir, ['fetch', '--depth', '1', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
     if (f.code !== 0) return failed(`Reactor cannot fetch ${branch} of ${repo}. Make sure the branch is on GitHub, then try again.`);
     const co = await git(dir, ['checkout', '--force', '-B', branch, `origin/${branch}`]);
@@ -423,11 +471,13 @@ export function createCloudExecutor({
     return head.headRefName ? { branch: head.headRefName } : failed('Reactor cannot read the PR branch.');
   };
 
-  /** The marked comments of a PR that end with a run line, read once with read-only `gh`. */
+  /** The marked comments of a PR that carry a line of the run that ends it, read once with read-only `gh`. A `working` line does not end it. */
   const read = async (repo: string, n: string, marker: string, line: string): Promise<string | undefined> => {
     const r = await gh(['api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', `.[] | select(.body | contains("${marker}")) | .body`]);
-    if (r.code !== 0) return undefined;
-    return r.out.includes(marker) && r.out.split(/\r?\n/).some((l) => l.trim() === line) ? r.out : undefined;
+    if (r.code !== 0 || !r.out.includes(marker)) return undefined;
+    // @req FR:reactor/sweep-driver/cloud.prompt.status
+    const st = statusOf(r.out, line.slice('reactor-run:'.length));
+    return st && st.status !== 'working' ? r.out : undefined;
   };
 
   /** Reads the PR after 30 seconds, then at a wait that doubles up to 2 minutes, until the line shows or the wait ends. */
@@ -448,6 +498,9 @@ export function createCloudExecutor({
 
   /** The outcome of a context comment: done with its report, or failed when Catalyst did not load. */
   const outcomeOf = (repo: string, body: string, lineId: string): Outcome => {
+    const st = statusOf(body, lineId);
+    // A blocked session asks the owner; the owner may run the action on this Mac. @req FR:reactor/sweep-driver/cloud.track.blocked
+    if (st?.status === 'blocked') return failed(`The cloud session is blocked: ${st.reason.replace(/\.$/, '')}.`, { noRetry: true, offerLocal: true });
     const report = reportOf(findResult([body], lineId) ?? body, lineId);
     const noCatalyst = catalystFix(repo, report);
     return noCatalyst ? failed(noCatalyst, { noRetry: true }) : { status: 'done', report };
@@ -456,8 +509,11 @@ export function createCloudExecutor({
   const ex: CloudExecutor = {
     name: CLOUD,
     place: 'cloud',
-    canRun: (w) => (w.runIn ?? whereOf(w.key.split('#')[0] ?? '')) === 'cloud',
+    canRun: (w) => (w.runIn ?? whereOf(w.key.split('#')[0] ?? '', w.key)) === 'cloud',
     where: whereOf,
+    missing: missingOf,
+    // A run starts in the cloud only once the repo is set up; the driver holds the work and asks the owner. @req FR:reactor/sweep-driver/cloud.hold
+    setup: (w) => (store.session(w.id) ? undefined : need(w.key.split('#')[0] ?? '')),
     admit: () => (active >= cloudMax(values()) ? `${active} cloud runs are active, the limit is ${cloudMax(values())}.` : undefined),
     // The driver timer is a backstop after the wait of the tracking.
     timeoutMs: () => (cloudTimeoutMin(values()) + 5) * 60_000,
@@ -468,8 +524,8 @@ export function createCloudExecutor({
         // A session that an earlier run started is tracked again, not started twice. @req FR:reactor/sweep-driver/cloud.start.once
         let s = store.session(w.id);
         if (!s) {
-          // @req FR:reactor/sweep-driver/cloud.validate.gate
-          if (store.repo(repo)?.state !== 'pass') return failed(checkFirst(repo), { noRetry: true });
+          // @req FR:reactor/sweep-driver/cloud.hold.start
+          if (store.repo(repo)?.state !== 'pass') return failed(checkFirst(repo), { noRetry: true, setup: { repo, missing: ['Check cloud'] } });
           const head = await headOf(repo, n);
           if (!('branch' in head)) return head;
           const line = ctx.runId ?? w.id;
@@ -497,7 +553,8 @@ export function createCloudExecutor({
         }
         // The run waits for a result: a check reads the PR again, and no second session starts. @req FR:reactor/sweep-driver/cloud.track.repoll
         store.put({ ...s, waiting: true });
-        return failed(`No result in ${min} min. Open the session: ${s.url}`, { noRetry: true });
+        // The owner may run it on this Mac. @req FR:reactor/sweep-driver/cloud.local
+        return failed(`No result in ${min} min. Open the session: ${s.url}`, { noRetry: true, offerLocal: true });
       } finally { active--; }
     },
 
