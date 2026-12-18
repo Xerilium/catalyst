@@ -89,6 +89,37 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:read.autopilot.unknown** (P2): Reader MUST count a repo as having the label when the request fails or gives no answer for that repo, and MUST NOT keep that answer
   - **FR:read.autopilot.set** (P2): Reader MUST let the host mark a repo as having the label, so a repo where the owner just added it reads as available at once
 
+### FR:poll: See every change without spending the quota
+
+Project Maintainer needs Reactor to see every update in every repo it reads so that no PR goes stale, without per-PR reads that use up the GitHub quota.
+
+- **FR:poll.repo** (P1): Reader MUST read the open PRs of each repo with one batched GraphQL request for each group of up to 4 repos
+  - Fields: updated time, head, draft, mergeable, review decision, labels, unresolved thread count, and CI rollup state
+  - **FR:poll.repo.page** (P1): Reader MUST page a repo past 100 open PRs
+- **FR:poll.changed** (P1): Reader MUST read full facts and CI only for the PRs whose fields changed since the last read, and reuse the stored facts of the rest
+  - **FR:poll.changed.closed** (P1): Reader MUST drop a PR that is no longer open in its repo
+- **FR:poll.gate** (P1): Reader MUST check a due repo first with one conditional REST read of its most recently updated PR
+  - **FR:poll.gate.skip** (P1): Reader MUST skip the GraphQL read of a repo when GitHub answers `304`, no CI runs in the repo, and the idle cap has not passed since its last GraphQL read
+- **FR:poll.discover** (P2): Reader MUST find the repos with open PRs through the owner searches at most once in each discovery interval, and on each manual refresh
+- **FR:poll.due** (P1): Reader MUST read only the repos whose next check is due
+  - **FR:poll.due.ci** (P1): Reader MUST set the next check of a repo with running CI to the expected finish of its earliest running check, and never sooner than the fast floor
+    - Expected finish: start of the check plus its learned duration in that repo; 10 minutes when none is learned
+    - **FR:poll.due.ci.late** (P2): Reader MUST check a late check again after half the time it is late, from the fast floor up to 5 minutes
+  - **FR:poll.due.idle** (P1): Reader MUST check a repo with no running CI every idle interval, and after 3 checks with no change double the interval each check, up to the idle cap
+    - Rationale: Reactor sweeps every repo, so a quiet repo is never dropped; the `304` check costs no quota
+  - **FR:poll.due.jitter** (P2): Reader MUST move each next check by up to 10% at random, so repos do not read at once
+  - **FR:poll.due.config** (P2): Host MUST take the timing from the policy file, with these defaults:
+    - `queue.poll.fast-floor`: 30 seconds
+    - `queue.poll.idle`: 2 minutes
+    - `queue.poll.idle-cap`: 15 minutes
+    - `queue.poll.discover`: 10 minutes
+- **FR:poll.learn** (P2): Reader MUST learn how long each check takes in each repo from completed check runs
+  - **FR:poll.learn.keep** (P2): Host MUST keep the learned durations in the cache folder across restarts
+- **FR:poll.budget** (P1): Reader MUST track the remaining quota of each GitHub rate-limit resource from each answer
+  - **FR:poll.budget.guard** (P1): Reader MUST defer a scheduled repo read to the quota reset when less than 10% of its quota remains
+- **FR:poll.manual** (P1): Reader MUST read every repo on a manual refresh, still batched, whatever its next check
+- **FR:poll.view** (P2): Host MUST give the last check and next check of each repo and the rate-limit budget, for Monitoring
+
 ## Data Model
 
 None

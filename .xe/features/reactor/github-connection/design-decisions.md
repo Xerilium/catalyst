@@ -43,6 +43,18 @@
 - **Rejected**: Skipping the head read of PRs whose `updatedAt` is unchanged. Checks and reviews can change without it.
 - **Evidence**: [GitHub conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate).
 
+## Reads are per repo, gated, and timed by CI
+
+- **Decision**: The host reads per repo, not per PR. A due repo costs one conditional REST read of its most recently updated PR; a `304` with no running CI ends there. Otherwise one GraphQL request for each group of 4 repos returns every open PR with the fields that show a change, including the CI rollup state. Full facts and CI are read only for PRs whose fields changed. A repo with running CI is checked near the expected finish, from check durations learned per repo. A quiet repo backs off to a cap and is never dropped.
+- **Date**: 2026-12-17
+- **Why**: The per-PR read cost about 1400 requests and 210 GraphQL points for 287 PRs in 17 repos, took over 3 minutes, and hit the rate limit 4 times in one day. A `304` is free on the primary quota, and the rollup state shows CI changes that do not move `updatedAt`.
+- **Supersedes**: "Skipping the head read of PRs whose `updatedAt` is unchanged" in "Reads are conditional". The fields now include the rollup state, mergeable, review decision, and unresolved threads, so CI and review changes still show.
+- **Rejected**:
+  - PR 421 "then stop" after 7 days of no activity. Reactor must see every update, so a repo is never dropped.
+  - PR 421 steps of hours to days. An idle repo costs about nothing with the `304` gate, so long steps only delay updates.
+  - Rollup contexts in the summary. They are slow on large repos; only the rollup state is read, and check runs stay a REST read.
+- **Evidence**: Host log 2026-12-18 (1400 requests, 183-205 s a read); GraphQL dry runs (20 PRs full read 14 points; 2 repos, 140 PRs summary 6 points); [GitHub conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate).
+
 ## A failed head read hides one PR
 
 - **Decision**: A head read that fails for a reason other than a rate limit leaves that PR hidden. The queue still loads.
