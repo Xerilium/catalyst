@@ -141,6 +141,8 @@ export interface DriverView {
   servers?: Server[];
   /** @req FR:reactor/sweep-driver/view.workspace */
   workspace?: Workspace;
+  /** The Auto-sweep worklist items that wait to start. @req FR:reactor/sweep-driver/auto.count */
+  autoWaiting?: number;
   /** The last notes, oldest first. @req FR:reactor/sweep-driver/context.history */
   notes?: Note[];
   /** The open notices, oldest first. @req FR:reactor/sweep-driver/verify.notice */

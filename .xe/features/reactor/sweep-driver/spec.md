@@ -126,9 +126,12 @@ Project Maintainer needs a new comment on a PR to reach the session that works t
 
 Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a schedule so that Autopilot PRs move with no click.
 
-- **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 20, range 1-120) while Auto-sweep is on and not paused, and queue the AI action of each PR that needs one
+- **FR:auto.tick** (P1): Host MUST look every `queue.agent.autoMin` minutes (default 20, range 1-120) while Auto-sweep is on and not paused, and add the AI action of each PR that needs one to the Auto-sweep worklist
+  - **FR:auto.worklist** (P1): Host MUST keep the worklist in the driver and start its items with no request: an Auto-sweep action MUST NOT show as Queued for AI, and only an action the owner asked for MUST show there
+  - **FR:auto.count** (P1): Host MUST answer the number of worklist items that wait to start as `autoWaiting` (`FR:$driver-view`)
+  - **FR:auto.migrate** (P1): At start, Host MUST remove each saved action and queued request that an earlier build's Auto-sweep queued, as its log names them, and MUST keep each one the owner asked for
   - ~~**FR:auto.needs**~~: [deprecated: FR:auto.map] A PR needs AI action when the last board read places it in Pending sweep (`FR:reactor/queue/groups.sweep.pending`)
-  - **FR:auto.drain** (P1): Host MUST queue no new action while a queued request waits, so the queue drains first, oldest first (`FR:run.order.oldest`)
+  - **FR:auto.drain** (P1): Host MUST start a worklist item only when no action the owner asked for waits, so the queue drains first (`FR:run.order.oldest`)
   - **FR:auto.map** (P1): Host MUST map the group of the last board read to the action, and give no other group an action:
 
     | Group | Action |
@@ -138,12 +141,12 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     | Autopilot > Pending sweep (`FR:reactor/queue/groups.sweep.pending`) | sweep |
 
     The owner's drafts get a sweep, because they can have comments; a draft of another person gets an action only when the owner asks for it. A PR in a session gets none. The command of each action follows the repo (`FR:reactor/actions/dispatch.command.catalyst`)
-  - **FR:auto.changed** (P1): Host MUST queue a sweep for a Needs Autopilot PR only when the PR was updated after the start of its last run
-  - **FR:auto.dedupe** (P1): Host MUST NOT queue an action for a PR that has an open request or a live run
-  - **FR:auto.cooldown** (P1): Host MUST NOT queue an action for a PR within 60 minutes of the last action it queued for that PR
-  - **FR:auto.retries** (P1): Host MUST NOT queue an action for a PR whose last scheduled action is parked (`FR:run.retry.giveup`), until the PR changes on the board
-  - **FR:auto.governor** (P1): Host MUST start the queued sweeps only through the governor, as any other run
-- **FR:auto.audit** (P2): Host MUST log each action it queues with the PR, the kind, and the group
+  - **FR:auto.changed** (P1): Host MUST add a sweep for a Needs Autopilot PR only when the PR was updated after the start of its last run
+  - **FR:auto.dedupe** (P1): Host MUST NOT add an action for a PR that has an open request, a worklist item, or a live run
+  - **FR:auto.cooldown** (P1): Host MUST NOT add an action for a PR within 60 minutes of the start of the last worklist item of that PR
+  - **FR:auto.retries** (P1): Host MUST retry a failed worklist item as a request (`FR:run.retry`), and MUST NOT add an action for a PR whose last worklist item is parked (`FR:run.retry.giveup`), until the PR changes on the board
+  - **FR:auto.governor** (P1): Host MUST start each worklist item only through the governor, as any other run
+- **FR:auto.audit** (P2): Host MUST log each action it adds to the worklist with the PR, the kind, and the group
 
 ### FR:governor: Keep runs inside a capacity budget
 
@@ -509,6 +512,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `cause` (@req FR:$cause, optional) — The first of `causes`
   - `sessions` (@req FR:$session[], optional), `servers` (@req FR:$server[], optional) — Reactor first (@req FR:view.sessions, @req FR:view.servers)
   - `workspace` (object, optional) — `root` (string, `~` for the home folder), `worktrees`, `branches`, `diskMB` (@req FR:view.workspace)
+  - `autoWaiting` (number, optional) — The Auto-sweep worklist items that wait to start (@req FR:auto.count)
   - `notes` (@req FR:$note[], optional) — The last notes, oldest first (@req FR:context.history)
   - `notices` (@req FR:$notice[], optional) — The open notices, oldest first (@req FR:verify.notice)
 - **FR:$session** (P1): **`Session`** — One agent session on the machine.

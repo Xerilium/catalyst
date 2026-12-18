@@ -51,7 +51,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context'] } = {}) {
+function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -66,7 +66,7 @@ function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -986,5 +986,105 @@ describe('PR context and status in the driver', () => {
     expect(driver.view().notices).toBeUndefined();
     expect(driver.view().notes?.at(-1)).toMatchObject({ kind: 'status', text: 'Updated the status with catalyst pr 2.', items: ['Labels updated.'] });
     await driver.stop();
+  });
+});
+
+/** A worklist the test fills, as the scheduler does. */
+function worklist() {
+  const items: Work[] = [];
+  const calls: string[] = [];
+  return {
+    items, calls,
+    add: (key: string, kind: 'review' | 'sweep' = 'sweep') => { items.push({ id: `auto:${key}`, key, kind, repoClass: 'catalyst', command: `/c ${kind}`, at: '2026-12-17T09:00:00Z' }); },
+    auto: {
+      pending: () => [...items],
+      started: (key: string) => { calls.push(`started ${key}`); },
+      ended: (key: string, status: 'done' | 'cancelled' | 'gaveup') => { calls.push(`ended ${key} ${status}`); const i = items.findIndex((w) => w.key === key); if (i >= 0) items.splice(i, 1); },
+    },
+  };
+}
+
+describe('Auto-sweep worklist', () => {
+  // @req FR:reactor/sweep-driver/auto.worklist
+  // @req FR:reactor/sweep-driver/auto.governor
+  it('starts a worklist item with no request, through the governor, and ends it in the worklist', async () => {
+    const w = worklist();
+    const r = rig({ auto: w.auto });
+    w.add('o/r#1');
+    await r.driver.tick();
+    expect(r.fx.started.map((p) => p.work.id)).toEqual(['auto:o/r#1']);
+    expect(r.dispatcher.list()).toEqual([]);
+    expect(w.calls).toEqual(['started o/r#1']);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(w.calls).toEqual(['started o/r#1', 'ended o/r#1 done']);
+    expect(r.dispatcher.list()).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/auto.governor
+  it('holds a worklist item while the governor holds new runs', async () => {
+    const w = worklist();
+    const r = rig({ auto: w.auto, values: { 'queue.agent.maxSessions': '1' } });
+    queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    w.add('o/r#1');
+    await r.driver.tick();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#2']);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#2', 'o/r#1']);
+  });
+  // @req FR:reactor/sweep-driver/auto.drain
+  it('starts a worklist item only when no action the owner asked for waits', async () => {
+    const w = worklist();
+    const r = rig({ auto: w.auto, values: { 'queue.agent.maxSessions': '1' } });
+    queue(r, 'o/r#3', 'sweep');
+    await r.driver.tick();
+    // The worklist item is older than the owner's next request, and still waits for it.
+    w.add('o/r#1');
+    queue(r, 'o/r#2', 'review');
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#3', 'o/r#2']);
+    r.fx.started[1]!.finish({ status: 'done' });
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#3', 'o/r#2', 'o/r#1']);
+  });
+  // @req FR:reactor/sweep-driver/switch.state.pause
+  // @req FR:reactor/sweep-driver/auto.count
+  it('holds the worklist while paused or off, and answers how many items wait', async () => {
+    const w = worklist();
+    const r = rig({ auto: w.auto });
+    w.add('o/r#1'); w.add('o/r#2');
+    r.driver.pause();
+    await r.driver.tick();
+    expect(r.fx.started).toEqual([]);
+    expect(r.driver.view().autoWaiting).toBe(2);
+    r.values['queue.agent.auto'] = 'false';
+    await r.driver.tick();
+    expect(r.fx.started).toEqual([]);
+    expect(r.driver.view().autoWaiting).toBeUndefined();
+    r.values['queue.agent.auto'] = 'true';
+    r.driver.resume();
+    await flush();
+    expect(r.fx.started).toHaveLength(2);
+    expect(r.driver.view().autoWaiting).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/auto.retries
+  it('retries a failed worklist item, and parks it in the worklist after the last try', async () => {
+    const w = worklist();
+    const r = rig({ auto: w.auto, values: { 'queue.agent.maxRetries': '1' } });
+    w.add('o/r#1');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    expect(w.items).toHaveLength(1);
+    r.clock.fire(BACKOFF_MS + 1);
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(2);
+    r.fx.started[1]!.finish({ status: 'failed', error: 'boom' });
+    await flush();
+    expect(w.calls.at(-1)).toBe('ended o/r#1 gaveup');
+    expect(w.items).toEqual([]);
+    expect(r.dispatcher.list()).toEqual([]);
   });
 });
