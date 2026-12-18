@@ -63,6 +63,7 @@ const ms = (s: string | undefined) => (s ? Date.parse(s) : NaN);
  * @req FR:reactor/sweep-driver/verify.proof.drop
  * @req FR:reactor/sweep-driver/verify.auto
  * @req FR:reactor/sweep-driver/verify.notice
+ * @req FR:reactor/sweep-driver/block.notice.action
  */
 export function createVerifier({ executor, file = verifyFile(), now = Date.now, runner = () => undefined, timeoutMs = VERIFY_MS }: {
   executor: Pick<SweepExecutor, 'verify'>;
@@ -139,7 +140,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     notice() {
       if (!failedLast()) return undefined;
       const last = state.last!;
-      return { id: `verify:${last.at}`, at: last.at, kind: 'error', text: `The AI check failed: ${(last.error ?? 'no reason given.').replace(/\.$/, '')}.`, fix: fixOf(last.error) };
+      return { id: `verify:${last.at}`, at: last.at, kind: 'error', text: `The AI check failed: ${(last.error ?? 'No reason given.').replace(/\.$/, '')}.`, fix: fixOf(last.error), action: { label: 'Check again', path: '/api/driver/verify' } };
     },
   };
 }

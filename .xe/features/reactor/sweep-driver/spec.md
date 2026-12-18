@@ -439,7 +439,7 @@ Project Maintainer needs proof that a run starts and ends well on this machine s
 - **FR:verify.proof** (P1): Host MUST hold a proof from the last test that passed or the last real run that ended well until `FR:verify.proof.drop` drops it, with no time limit
   - **FR:verify.proof.drop** (P1): Host MUST drop the proof on a later run failure that no retry can mend (`FR:breaker.fatal`), on a sign-out, or when the runner changes: the backends or the version of Claude Code
   - ~~**FR:verify.proof.renew**~~: [deprecated: FR:verify.proof] Host MUST run the test again by itself, at most once an hour, while Auto-run is on, every required check passes, and the proof ended by time alone
-- **FR:verify.page** (P1): Page MUST show each new notice of `FR:$notice` in the Notifications tray
+- **FR:verify.page** (P1): Page MUST show each new notice of `FR:$notice` in the Notifications tray (`FR:reactor/board-page/notify.host`)
 
 ### FR:clean: Drop requests that no longer apply
 
@@ -457,8 +457,8 @@ Project Maintainer needs the queue to drop the requests that no longer apply so 
 Project Maintainer needs every cause that stops runs to show in Notifications with its fix, so that Auto-sweep never stops in silence.
 
 - **FR:block.notice** (P1): Host MUST raise a notice (`FR:$notice`) for each cause that blocks runs: a pause by the driver (`FR:breaker`), a failed required check (`FR:switch.state.check`), a failed AI test (`FR:verify.notice`), a setup prompt (`FR:cloud.hold`), and a blocked cloud run (`FR:cloud.track.blocked`)
-  - **FR:block.notice.action** (P1): A notice MUST name its action when one action fixes it, as `action` with a label and the host route it posts to: `Resume`, `Set up cloud`, or `Run locally`
-- **FR:block.flag** (P1): Host MUST answer `blocked` with the `reason` of the first cause in the view while any cause of `FR:block.notice` other than a blocked cloud run holds, so the page marks the Notifications icon
+  - **FR:block.notice.action** (P1): A notice MUST name its action when one action fixes it, as `action` with a label and either the host route the page posts to or the page step it opens: `Resume` for a pause, `Set up Auto-sweep` (page step `auto-setup`) for a failed required check, `Check again` for a failed AI test, `Set up cloud` for a setup prompt, and `Run locally` for a blocked cloud run
+- **FR:block.flag** (P1): Host MUST answer `blocked` with the `reason` and the `notice` id of the first cause in the view while any cause of `FR:block.notice` other than a blocked cloud run holds, so the page marks the Notifications icon
   - **FR:block.flag.clear** (P1): Host MUST clear the flag and the notice when the cause clears or the owner resolves it, with no page step
 
 ### FR:cloud: Run AI actions as cloud sessions
@@ -470,7 +470,7 @@ Project Maintainer who works only in cloud sessions needs Reactor to run its AI 
   - **FR:cloud.hold** (P1): Host MUST NOT start a run whose place is the cloud, by a setting or by the request, while its repo needs setup: no base clone, a folder not trusted, no cloud pass (`FR:cloud.validate.keep`), or a failed `cloud` check (`FR:cloud.ready`); it MUST keep the work pending (a request stays queued, a worklist item stays), count no try, and raise one setup prompt for the repo (`FR:$prompt`)
     - **FR:cloud.hold.start** (P1): A start that finds the folder not trusted or the base clone gone MUST end the same way: the work goes back to pending with no try, and the prompt shows
     - **FR:cloud.hold.breaker** (P1): A setup need MUST NOT count toward the breaker (`FR:breaker.parked`) and MUST NOT pause Auto-sweep
-    - **FR:cloud.hold.choices** (P1): The prompt MUST name what is missing and offer `Set up now`, which opens `Set up cloud` (`FR:cloud.setup`) for the repo, and `Run on This Mac` for this PR, this repo, this collection, or all repos; a place choice MUST save `queue.agent.runIn.prs`, `queue.agent.runIn.repos`, `queue.agent.runIn.collections`, or `queue.agent.runIn`, and the held work starts on the next look
+    - **FR:cloud.hold.choices** (P1): The prompt MUST name what is missing and offer `Set up now`, which opens `Set up cloud` (`FR:cloud.setup`) for the repo, and `Run locally` for this PR, this repo, this collection, or all repos; a place choice MUST save `queue.agent.runIn.prs`, `queue.agent.runIn.repos`, `queue.agent.runIn.collections`, or `queue.agent.runIn`, and the held work starts on the next look
     - **FR:cloud.hold.@http** (P1): `POST /api/driver/prompts/{id}` with `choice` (`setup`, `local-pr`, `local-repo`, `local-collection`, or `local-all`) and, for `local-pr`, an optional `key`; it answers the view
     - **FR:cloud.hold.clear** (P1): Host MUST drop the prompt once the repo is ready, the held work goes to this Mac, or no held work is left
   - **FR:cloud.choose.seam** (P1): Host MUST pick the executor per run by `canRun` (`FR:arc.seam`), so a run can also name its own place
@@ -509,6 +509,7 @@ Project Maintainer who works only in cloud sessions needs Reactor to run its AI 
     - **FR:cloud.setup.terminal.focus** (P1): The terminal panel MUST take the keyboard focus when it opens and on a click, and keep it inside the dialog, so the keys of the owner reach the terminal; the focus trap of the dialog MUST NOT take the focus back
   - **FR:cloud.setup.detect** (P1): Host MUST read the trust of the base clone every second while the step is open, end the terminal once the trust shows, and then start the cloud check (`FR:cloud.validate`)
   - **FR:cloud.setup.skip** (P1): Host MUST skip `Trust the folder` when the base clone is already trusted
+  - **FR:cloud.setup.prompt** (P1): Page MUST show a setup prompt (`FR:$prompt`) as a dialog (`FR:reactor/board-page/prompt`), and `Set up now` MUST open this dialog for its repo in the board region, beside the pane
   - **FR:cloud.setup.fallback** (P2): When the pseudo terminal cannot load, Host MUST open the terminal app of the OS in the base clone with `claude` (Terminal on macOS, a new console on Windows), detect the trust the same way, and the dialog MUST say what to answer there
   - **FR:cloud.setup.@http** (P1): The routes of the setup MUST be `POST /api/cloud/setup` (start, with a repo), `GET /api/cloud/setup/events?repo=` (a stream of terminal output and step changes), `POST /api/cloud/setup/input` (keys), `POST /api/cloud/setup/resize`, and `POST /api/cloud/setup/stop`
   - **FR:cloud.setup.pack** (P1): The installer MUST ship the `node-pty` prebuilds for macOS (arm64, x64) and Windows (x64) outside the archive, with `spawn-helper` executable, so the terminal starts with no build on the machine of the owner
@@ -549,7 +550,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `agent` (object, optional) — `email` (string, optional) and `via` (string) of the signed-in AI platform (@req FR:view.agent)
   - `notes` (@req FR:$note[], optional) — The last notes, oldest first (@req FR:context.history)
   - `notices` (@req FR:$notice[], optional) — The open notices, oldest first (@req FR:verify.notice)
-  - `blocked` (object, optional) — `reason` (string) while a cause blocks runs (@req FR:block.flag)
+  - `blocked` (object, optional) — `reason` (string) and `notice` (string, the `id` of its notice) while a cause blocks runs (@req FR:block.flag)
   - `prompts` (@req FR:$prompt[], optional) — The open setup prompts, oldest first (@req FR:cloud.hold)
 - **FR:$session** (P1): **`Session`** — One agent session on the machine.
   - `id` (string) — The run id for a Reactor run, else `pid:{pid}`
@@ -575,7 +576,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 - **FR:$notice** (P1): **`Notice`** — One thing the owner must fix, for the Notifications tray.
   - `id` (string) — Stable, so the page shows each notice once
   - `at` (string), `kind` (`warning` or `error`), `text` (string), `fix` (string, optional)
-  - `action` (object, optional) — `label` (string) and `path` (string), the host route the page posts to (@req FR:block.notice.action)
+  - `action` (object, optional) — `label` (string), and `path` (string), the host route the page posts to, or `open` (`auto-setup`), the page step it opens (@req FR:block.notice.action)
 - **FR:$prompt** (P1): **`Prompt`** — One choice the owner must make before held work runs.
   - `id` (string) — Stable: `setup:{owner/repo}`
   - `at` (string), `kind` (`cloud-setup`), `repo`, `collection` (string), `keys` (string[]) — The held PRs

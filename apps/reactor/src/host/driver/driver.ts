@@ -195,10 +195,10 @@ export function aiActionsOf(check?: Preflight, proof: Proof = { ok: true }): AiA
 /** The choices of a setup prompt, in order. @req FR:reactor/sweep-driver/cloud.hold.choices */
 export const promptChoices = (repo: string, collection: string): Prompt['choices'] => [
   { id: 'setup', label: 'Set up now' },
-  { id: 'local-pr', label: 'Run this PR on This Mac' },
-  { id: 'local-repo', label: `Run ${repo} on This Mac` },
-  ...(collection ? [{ id: 'local-collection' as const, label: `Run ${collection} on This Mac` }] : []),
-  { id: 'local-all', label: 'Run all repos on This Mac' },
+  { id: 'local-pr', label: 'Run this PR locally' },
+  { id: 'local-repo', label: `Run ${repo} locally` },
+  ...(collection ? [{ id: 'local-collection' as const, label: `Run ${collection} locally` }] : []),
+  { id: 'local-all', label: 'Run all repos locally' },
 ];
 /** The id of the setup prompt of a repo. */
 export const promptId = (repo: string): string => `setup:${repo.toLowerCase()}`;
@@ -461,7 +461,7 @@ export function createDriver(d: DriverDeps): Driver {
    */
   const offer = (w: Work, runId: string, error?: string) => {
     offers.set(runId, w);
-    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The cloud run of ${w.key} stopped: ${clip(error) ?? 'no result'}`, fix: 'Run it on This Mac, or open the session to help it.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
+    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The cloud run of ${w.key} stopped: ${clip(error) ?? 'No result.'}`, fix: 'Run it locally, or open the session to help it.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
 
@@ -710,23 +710,26 @@ export function createDriver(d: DriverDeps): Driver {
       const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Can't run: ${checks.map((c) => c.reason).join(' ')}` : ai ?? d.governor.reason(used));
       // @req FR:reactor/sweep-driver/verify.notice
       const stamp = new Date(clock.now()).toISOString();
-      // Each cause that blocks runs is a notice with its fix, never a silent pause or hold. @req FR:reactor/sweep-driver/block.notice @req FR:reactor/sweep-driver/breaker.notice
+      // Each cause that blocks runs is a notice with its fix, never a silent pause or hold. @req FR:reactor/sweep-driver/block.notice @req FR:reactor/sweep-driver/block.notice.action @req FR:reactor/sweep-driver/breaker.notice
       const tripped = paused && by === 'driver' && why ? why : undefined;
       const checkText = checks.length ? `AI actions can't run: ${checks.map((c) => c.reason).join(' ')}` : undefined;
       const blockNotices: Notice[] = [
         ...(tripped ? [{ id: 'breaker', at: trip?.at ?? stamp, kind: 'error' as const, text: `Auto-sweep paused: ${tripped}`, action: { label: 'Resume', path: '/api/driver/resume' } }] : []),
-        ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: checkText }] : []),
+        ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: checkText, action: { label: 'Set up Auto-sweep', open: 'auto-setup' as const } }] : []),
         ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'warning', text: p.text, action: { label: 'Set up cloud', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
       ];
-      const notices = [d.verifier?.notice?.(), ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()].filter((n): n is Notice => !!n);
+      const aiNotice = d.verifier?.notice?.();
+      const notices = [aiNotice, ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()].filter((n): n is Notice => !!n);
       // The first cause, for the red mark of Notifications; it clears with its cause. @req FR:reactor/sweep-driver/block.flag @req FR:reactor/sweep-driver/block.flag.clear
-      const blockedBy = tripped ?? checkText ?? ai ?? [...prompts.values()][0]?.text;
+      const firstPrompt = [...prompts.values()][0];
+      const blockedBy = tripped ?? checkText ?? ai ?? firstPrompt?.text;
+      const blockedNotice = tripped ? 'breaker' : checkText ? 'check' : ai ? aiNotice?.id : firstPrompt?.id;
       // @req FR:reactor/sweep-driver/governor.cause
       const causes = d.governor.causes(usage(), used);
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(blockedBy ? { blocked: { reason: blockedBy } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...agentView(), ...sessionsView() };
+      return { enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     prompt: (id) => prompts.get(id.toLowerCase()),

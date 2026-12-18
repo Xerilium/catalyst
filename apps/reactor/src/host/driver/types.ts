@@ -150,7 +150,7 @@ export interface DriverView {
   /** The open notices, oldest first. @req FR:reactor/sweep-driver/verify.notice */
   notices?: Notice[];
   /** While a cause blocks runs: the reason of the first. @req FR:reactor/sweep-driver/block.flag */
-  blocked?: { reason: string };
+  blocked?: { reason: string; /** The `id` of the notice of the cause, so the page shows its action. */ notice?: string };
   /** The open setup prompts, oldest first. @req FR:reactor/sweep-driver/cloud.hold */
   prompts?: Prompt[];
 }
@@ -266,7 +266,8 @@ export interface Note { at: string; key: string; kind: 'followups' | 'context' |
  * @req FR:reactor/sweep-driver/$notice
  */
 export interface Notice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string; /** The one action that fixes it: the page posts to `path`. @req FR:reactor/sweep-driver/block.notice.action */ action?: NoticeAction }
-export interface NoticeAction { label: string; path: string }
+/** A host route the page posts to, or a page step the page opens. @req FR:reactor/sweep-driver/block.notice.action */
+export type NoticeAction = { label: string; path: string; open?: never } | { label: string; open: 'auto-setup'; path?: never };
 
 /** The choices of a setup prompt, in order. @req FR:reactor/sweep-driver/cloud.hold.choices */
 export type PromptChoiceId = 'setup' | 'local-pr' | 'local-repo' | 'local-collection' | 'local-all';

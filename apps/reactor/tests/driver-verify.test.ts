@@ -136,7 +136,7 @@ describe('proof', () => {
     const r = rig([fakeRunner({ result: { ok: false, error: 'The agent reported an error: Not logged in · Please run /login' } }).r]);
     expect(r.v.notice()).toBeUndefined();
     const t = await r.v.run();
-    expect(r.v.notice()).toEqual({ id: `verify:${t.at}`, at: t.at, kind: 'error', text: 'The AI check failed: The agent reported an error: Not logged in · Please run /login.', fix: 'Sign in to Claude Code. Reactor checks again before the next run.' });
+    expect(r.v.notice()).toEqual({ id: `verify:${t.at}`, at: t.at, kind: 'error', text: 'The AI check failed: The agent reported an error: Not logged in · Please run /login.', fix: 'Sign in to Claude Code. Reactor checks again before the next run.', action: { label: 'Check again', path: '/api/driver/verify' } });
     expect(r.v.needed()).toBe(false);
     r.move(RETEST_MS);
     expect(r.v.needed()).toBe(true);

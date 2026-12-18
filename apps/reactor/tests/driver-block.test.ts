@@ -80,12 +80,12 @@ describe('work whose cloud setup is not done', () => {
       id: 'setup:c/r', at: expect.any(String), kind: 'cloud-setup', repo: 'c/r', collection: 'Work', keys: ['c/r#1', 'c/r#2'],
       text: 'Cloud setup needed for c/r: Trust the folder, Check cloud. 2 PRs wait.', missing: ['Trust the folder', 'Check cloud'],
       choices: [
-        { id: 'setup', label: 'Set up now' }, { id: 'local-pr', label: 'Run this PR on This Mac' }, { id: 'local-repo', label: 'Run c/r on This Mac' },
-        { id: 'local-collection', label: 'Run Work on This Mac' }, { id: 'local-all', label: 'Run all repos on This Mac' },
+        { id: 'setup', label: 'Set up now' }, { id: 'local-pr', label: 'Run this PR locally' }, { id: 'local-repo', label: 'Run c/r locally' },
+        { id: 'local-collection', label: 'Run Work locally' }, { id: 'local-all', label: 'Run all repos locally' },
       ],
     }]);
     expect(v.notices).toContainEqual(expect.objectContaining({ id: 'setup:c/r', kind: 'warning', action: { label: 'Set up cloud', path: '/api/driver/prompts/setup%3Ac%2Fr' } }));
-    expect(v.blocked).toEqual({ reason: 'Cloud setup needed for c/r: Trust the folder, Check cloud. 2 PRs wait.' });
+    expect(v.blocked).toEqual({ reason: 'Cloud setup needed for c/r: Trust the folder, Check cloud. 2 PRs wait.', notice: 'setup:c/r' });
   });
 
   // @req FR:reactor/sweep-driver/cloud.hold.clear
@@ -216,7 +216,7 @@ describe('causes that block runs', () => {
     const v = r.driver.view();
     expect(v.state).toBe('paused');
     expect(v.notices).toEqual([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Auto-sweep paused: An action failed after every retry. Fix the cause, then resume.', action: { label: 'Resume', path: '/api/driver/resume' } })]);
-    expect(v.blocked).toEqual({ reason: 'An action failed after every retry. Fix the cause, then resume.' });
+    expect(v.blocked).toEqual({ reason: 'An action failed after every retry. Fix the cause, then resume.', notice: 'breaker' });
     r.driver.resume();
     expect(r.driver.view().blocked).toBeUndefined();
     expect(r.driver.view().notices).toBeUndefined();
@@ -230,7 +230,7 @@ describe('causes that block runs', () => {
   it('raises a notice and the flag while a required check fails', () => {
     const r = rig({ check: { ok: false, checks: [{ id: 'auth', ok: false, reason: 'Sign in to Claude Code (`claude auth login`).' }] } });
     const v = r.driver.view();
-    expect(v.notices).toEqual([expect.objectContaining({ id: 'check', kind: 'error', text: "AI actions can't run: Sign in to Claude Code (`claude auth login`)." })]);
-    expect(v.blocked).toEqual({ reason: "AI actions can't run: Sign in to Claude Code (`claude auth login`)." });
+    expect(v.notices).toEqual([expect.objectContaining({ id: 'check', kind: 'error', text: "AI actions can't run: Sign in to Claude Code (`claude auth login`).", action: { label: 'Set up Auto-sweep', open: 'auto-setup' } })]);
+    expect(v.blocked).toEqual({ reason: "AI actions can't run: Sign in to Claude Code (`claude auth login`).", notice: 'check' });
   });
 });
