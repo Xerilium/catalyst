@@ -461,6 +461,8 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-capt { font-weight: var(--gen-type-weight-semibold); }
 .rx-capi { margin: 2px 8px 6px; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 .rx-capbody .rx-setup { margin: 0 4px; }
+/* The setup buttons keep their words on one line; the status beside them gives way. */
+.rx-seta > .fui-Button { flex: none; white-space: nowrap; }
 /* Queued: the PR, a card on its number, and the detail flyout. @req FR:reactor/sweep-driver/monitor.queued */
 /* The whole row opens the detail; nothing on it is underlined. @req FR:reactor/sweep-driver/monitor.flyout */
 .rx-qrow { cursor: pointer; }
