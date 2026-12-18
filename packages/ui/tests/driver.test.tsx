@@ -80,12 +80,12 @@ describe('the capacity gauge', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.ring.tone */
-  it('turns warn from 70% and limit at 100%', async () => {
-    const d = await page(drive(view({ capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 7, limit: 10 }, { kind: 'cpu', used: 1, limit: 80 }] } })));
+  it('turns warn from 70% of the CPU limit, and full, not an error, at the session limit', async () => {
+    const d = await page(drive(view({ capacity: { binding: 'cpu', meters: [{ kind: 'sessions', used: 1, limit: 10 }, { kind: 'cpu', used: 60, limit: 80 }] } })));
     expect((await ring()).querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('warn');
     d.s.view = view({ capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 3, limit: 3 }] } });
     act(() => d.s.listeners.forEach((f) => f()));
-    await waitFor(() => expect(screen.getByRole('button', { name: /Running/ }).querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('limit'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Running/ }).querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('full'));
   });
 
   /**

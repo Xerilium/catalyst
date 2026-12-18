@@ -202,6 +202,9 @@ export const setRepoNames = (names: Record<string, string> = {}): void => { NAME
 /** The friendly name of a repo or a PR key, else `owner / repo`, from the names of the last list. @req FR:reactor/board-page/names.label */
 export const repoTitle = (repoOrKey: string): string => repoLabel(repoOrKey, NAMES);
 
+/** The friendly name of a repo, else `owner/repo` as is. */
+export const repoFriendly = (repo: string): string => NAMES[repo.toLowerCase()] ?? repo;
+
 /** The display name of a repo, else its name without the owner. @req FR:reactor/board-page/filter.repo.tip */
 export const repoName = (repo: string): string => NAMES[repo.toLowerCase()] ?? baseName(repo);
 

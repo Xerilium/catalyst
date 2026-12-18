@@ -3,7 +3,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
+import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
 import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Note, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
@@ -12,6 +12,7 @@ import type { PollView } from '@xerilium/catalyst-queue/schema';
 import { queuedCommand, queuedKind, queuedNumber, stillNeeded } from './queued';
 import { StopCard } from './StopCard';
 import { TopList } from './UsageBlock';
+import { repoFriendly } from './board';
 import { S, actionName, ageText, flatTitle, t } from './strings';
 import './settings.css';
 import './monitor.css';
@@ -52,12 +53,12 @@ const kindWord = (kind: string): string => (['review', 'sweep', 'assist', 'autop
 const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMeterCpu' | 'monMeterMem'> = { sessions: 'monMeterSessions', servers: 'monMeterServers', cpu: 'monMeterCpu', mem: 'monMeterMem' };
 
 /**
- * Capacity: the four meters with no card around them, and `See details` directly under the Memory meter.
+ * Capacity: the four meters with no card around them, and `See details`, with no icon, directly under the CPU meter and under the Memory meter.
  * @req FR:reactor/sweep-driver/monitor.meters
  * @req FR:reactor/sweep-driver/monitor.order
  * @req FR:reactor/sweep-driver/monitor.usage
  */
-function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: () => void }) {
+function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: (kind: 'cpu' | 'mem') => void }) {
   const { view, history } = driver;
   const meter = (k: MeterKind) => { const m = view?.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[NAMES[k]]} meter={m} history={history[k]} /> : null; };
   return (
@@ -67,11 +68,12 @@ function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: () 
         ? <div className="rx-mgrid2">
             <div className="rx-mgrp">{meter('sessions')}{meter('servers')}</div>
             <div className="rx-mgrp">
-              {meter('cpu')}
-              <div className="rx-mcol">
-                {meter('mem')}
-                <Button appearance="transparent" size="small" className="rx-capmore" icon={<DataUsage16Regular />} aria-haspopup="dialog" onClick={onDetails}>{S.monMachineLink}</Button>
-              </div>
+              {(['cpu', 'mem'] as const).map((k) => (
+                <div key={k} className="rx-mcol">
+                  {meter(k)}
+                  <Button appearance="transparent" size="small" className="rx-capmore" aria-label={t('monDetailsFor', { name: S[NAMES[k]] })} aria-haspopup="dialog" onClick={() => onDetails(k)}>{S.monMachineLink}</Button>
+                </div>
+              ))}
             </div>
           </div>
         : <p className="rx-note" role="status">{S.monLoading}</p>}
@@ -109,18 +111,51 @@ function ChecksSection({ driver }: { driver: Driver }) {
 }
 
 /**
- * The details flyout: only the top memory users, then the top CPU users. Read-only.
+ * The details flyout of one meter: the top users of memory, or of CPU, then what Reactor uses. Read-only.
  * @req FR:reactor/sweep-driver/monitor.usage
  * @req FR:reactor/sweep-driver/monitor.flyout
  * @req FR:reactor/sweep-driver/usage.readonly
  */
-function DetailsFlyout({ open, view, usage, onClose }: { open: boolean; view: Driver['view']; usage: Usage | null; onClose: () => void }) {
+function DetailsFlyout({ kind, view, usage, onClose }: { kind: 'cpu' | 'mem' | null; view: Driver['view']; usage: Usage | null; onClose: () => void }) {
+  if (!kind) return null;
   return (
-    <Flyout open={open} onClose={onClose} title={S.monMachineTitle} className="rx-monfly rx-topfly">
-      <TopList kind="mem" view={view} usage={usage} />
-      <TopList kind="cpu" view={view} usage={usage} />
+    <Flyout open onClose={onClose} title={kind === 'mem' ? S.monMemTitle : S.monCpuTitle} className="rx-monfly rx-topfly">
+      <TopList kind={kind} view={view} usage={usage} />
     </Flyout>
   );
+}
+
+/** The PR of a run or a session: the repo, the number, the title, and the links. */
+interface PrFacts { repo: string; number: number; title?: string }
+/** The PR of a run key such as `owner/repo#5`. */
+const prOfKey = (key: string): Pick<PrFacts, 'repo' | 'number'> | undefined => { const m = /^([^#]+)#(\d+)$/.exec(key); return m ? { repo: m[1]!, number: Number(m[2]) } : undefined; };
+
+/**
+ * The Repo, PR, and Title facts: the repo by its friendly name, linked to GitHub; the PR, which opens in Reactor; and the PR title.
+ * @req FR:reactor/sweep-driver/monitor.table.detail
+ * @req FR:reactor/sweep-driver/monitor.procs.detail
+ */
+function PrRows({ pr, onOpen }: { pr: PrFacts; onOpen: (url: string, external?: boolean) => void }) {
+  const repoUrl = `https://github.com/${pr.repo}`;
+  const url = `${repoUrl}/pull/${pr.number}`;
+  const go = (u: string, external?: boolean) => (e: { preventDefault: () => void }) => { e.preventDefault(); onOpen(u, external); };
+  return (
+    <>
+      <Fact name={S.runDetRepo}><Link href={repoUrl} onClick={go(repoUrl, true)}>{repoFriendly(pr.repo)}</Link></Fact>
+      <Fact name={S.runDetPr}><Link href={url} onClick={go(url)}>#{pr.number}</Link></Fact>
+      {pr.title && <Fact name={S.runDetTitle}>{pr.title}</Fact>}
+    </>
+  );
+}
+
+/** The PR of a run: the host fields, else its key and the title of its board row. */
+function prOfRun(r: { key: string; repo?: string; number?: number; title?: string }, rows: QueueRow[]): PrFacts | undefined {
+  const k = prOfKey(r.key);
+  const repo = r.repo ?? k?.repo;
+  const number = r.number ?? k?.number;
+  if (!repo || !number) return undefined;
+  const title = r.title ?? rows.find((x) => x.repo.toLowerCase() === repo.toLowerCase() && x.number === number)?.title;
+  return { repo, number, ...(title ? { title } : {}) };
 }
 
 /** The All, Reactor, and Other toggle of Sessions and Servers. @req FR:reactor/sweep-driver/monitor.procs */
@@ -191,15 +226,20 @@ function StopConfirm({ s: now, onStop, onCancel }: { s: Session | null; onStop: 
  * @req FR:reactor/sweep-driver/monitor.procs.cloud
  * @req FR:reactor/sweep-driver/monitor.flyout
  */
-function SessionFlyout({ s, sessions, servers, now, onStop, onSaveStop, onLink, onClose }: { s: Session | null; sessions: Session[]; servers: Server[]; now: number; onStop: (s: Session) => void; onSaveStop: (s: Session) => void; onLink: (url: string) => void; onClose: () => void }) {
+function SessionFlyout({ s, sessions, servers, runs, rows, now, onStop, onSaveStop, onLink, onOpen, onClose }: { s: Session | null; sessions: Session[]; servers: Server[]; runs: Run[]; rows: QueueRow[]; now: number; onStop: (s: Session) => void; onSaveStop: (s: Session) => void; onLink: (url: string) => void; onOpen: (url: string, external?: boolean) => void; onClose: () => void }) {
   if (!s) return null;
+  // The PR of the session: its own fields, else the run it is. @req FR:reactor/sweep-driver/monitor.procs.detail
+  const run = runs.find((r) => r.id === s.id);
+  const pr = s.repo && s.number ? prOfRun({ key: '', repo: s.repo, number: s.number, ...(s.title ? { title: s.title } : {}) }, rows) : run ? prOfRun(run, rows) : undefined;
   const cloud = s.kind === 'cloud';
   const parent = s.parentId ? sessions.find((x) => x.id === s.parentId) : undefined;
   const mine = servers.filter((x) => originOf(x, sessions)?.id === s.id);
   return (
-    <Flyout open onClose={onClose} title={s.name} className="rx-monfly rx-sesfly">
+    <Flyout open pin onClose={onClose} title={s.name} className="rx-monfly rx-sesfly">
       <p className="rx-sesst" data-status={s.status}><span className="rx-dot" aria-hidden />{s.status === 'active' ? S.sesActive : S.sesIdle} · {s.kindLabel}</p>
       <dl className="rx-facts">
+        {pr && <PrRows pr={pr} onOpen={onOpen} />}
+        <Fact name={S.sesCommand}>{s.command ? <code className="rx-mono">{s.command}</code> : '–'}</Fact>
         <Fact name={S.sesFolder}>{s.folder || '–'}</Fact>
         <Fact name={S.sesParent}>{parent?.name ?? (s.parentId || '–')}</Fact>
         {!cloud && <Fact name={S.procColCpu}>{cpuText(s.cpu)}</Fact>}
@@ -265,7 +305,7 @@ function SessionTable({ list, cloud, now, empty, onOpen, onStop }: { list: Sessi
  * @req FR:reactor/sweep-driver/governor.census.list
  * @req FR:reactor/sweep-driver/usage.block.count
  */
-function SessionsSection({ driver, meter }: { driver: Driver; meter?: Meter }) {
+function SessionsSection({ driver, meter, rows }: { driver: Driver; meter?: Meter; rows: QueueRow[] }) {
   const now = driver.now();
   const [owner, setOwner] = useOwner('rx.mon.sessions');
   const [open, setOpen] = useState<string | null>(null);
@@ -293,7 +333,7 @@ function SessionsSection({ driver, meter }: { driver: Driver; meter?: Meter }) {
       </Lab>
       <SessionTable list={ownedBy(local, owner)} now={now} empty={empty} onOpen={(s) => setOpen(s.id)} onStop={confirm} />
       {cloud.length > 0 && <SessionTable list={cloud} cloud now={now} empty="" onOpen={(s) => setOpen(s.id)} onStop={confirm} />}
-      <SessionFlyout s={every.find((x) => x.id === open) ?? null} sessions={every} servers={servers} now={now} onStop={confirm} onSaveStop={(s) => end(s, 'save')} onLink={(url) => driver.host.open(url, { external: true })} onClose={() => setOpen(null)} />
+      <SessionFlyout s={every.find((x) => x.id === open) ?? null} sessions={every} servers={servers} runs={driver.runs} rows={rows} now={now} onOpen={(url, external) => (external ? driver.host.open(url, { external: true }) : driver.host.open(url))} onStop={confirm} onSaveStop={(s) => end(s, 'save')} onLink={(url) => driver.host.open(url, { external: true })} onClose={() => setOpen(null)} />
       <StopConfirm s={ask} onStop={end} onCancel={() => setAsk(null)} />
     </section>
   );
@@ -308,7 +348,7 @@ function ServerFlyout({ s, sessions, now, onClose }: { s: Server | null; session
   if (!s) return null;
   const origin = originOf(s, sessions);
   return (
-    <Flyout open onClose={onClose} title={s.command} className="rx-monfly">
+    <Flyout open pin onClose={onClose} title={s.command} className="rx-monfly">
       <dl className="rx-facts">
         <Fact name={S.srvOrigin}>{origin ? `${origin.name} · ${origin.kindLabel}` : S.srvOutside}</Fact>
         {s.cwd && <Fact name={S.srvFolder}>{s.cwd}</Fact>}
@@ -397,7 +437,7 @@ function QueuedFlyout({ q, row, runs, now, onCancel, onClose }: { q: Queued | nu
   const kind = queuedKind(q);
   const needed = stillNeeded(q, row, runs, now);
   return (
-    <Flyout open onClose={onClose} title={t('queuedFlyTitle', { kind, key: q.key })} className="rx-monfly">
+    <Flyout open pin onClose={onClose} title={t('queuedFlyTitle', { kind, key: q.key })} className="rx-monfly">
       <div className="rx-fsec">
         <div className="rx-qfly-h">{S.queuedPr}</div>
         <PrSummary row={row} now={now} />
@@ -476,10 +516,11 @@ function RunIcon({ r }: { r: Run }) {
 const runCommand = (r: Run): string => (['review', 'sweep', 'assist', 'autopilot'].includes(r.kind) ? queuedCommand({ key: r.key, kind: r.kind as Queued['kind'], at: r.startedAt }) : '');
 
 /** The details of a run as plain text, for Copy. */
-function runText(r: Run): string {
+function runText(r: Run, pr?: PrFacts): string {
   const lines: [string, string | undefined][] = [
-    [S.runDetStatus, statusText(r)], [S.runDetError, r.error], [S.runDetCommand, runCommand(r) || undefined], [S.runDetExit, r.exitCode === undefined ? undefined : String(r.exitCode)],
-    [S.runDetDuration, durText(runMs(r))], [S.runDetBackend, r.backend], [S.runDetId, r.id], [t('runDetStarted', { n: r.attempt }), r.startedAt], [statusText(r), r.endedAt],
+    [S.runDetStatus, statusText(r)], [S.runDetError, r.error], [S.runDetRepo, pr?.repo], [S.runDetPr, pr ? `https://github.com/${pr.repo}/pull/${pr.number}` : undefined], [S.runDetTitle, pr?.title],
+    [S.runDetCommand, (r.command ?? runCommand(r)) || undefined], [S.runDetExit, r.exitCode === undefined ? undefined : String(r.exitCode)],
+    [S.runDetDuration, durText(runMs(r))], [S.runDetBackend, r.ranWith ?? r.backend], [S.runDetId, r.id], [t('runDetStarted', { n: r.attempt }), r.startedAt], [statusText(r), r.endedAt],
   ];
   return [t('histRun', { kind: kindWord(r.kind), key: r.key }), ...lines.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)].join('\n');
 }
@@ -490,31 +531,34 @@ function runText(r: Run): string {
  * @req FR:reactor/sweep-driver/monitor.table.detail
  * @req FR:reactor/sweep-driver/cloud.track.repoll
  */
-function RunFlyout({ run, onOpen, onRecheck, onClose }: { run: Run | null; onOpen: (url: string) => void; /** Reads the PR once for a cloud run with no result; undefined when the host cannot. */ onRecheck?: (id: string) => Promise<{ found: boolean; message?: string }>; onClose: () => void }) {
+function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: Run | null; rows: QueueRow[]; onOpen: (url: string) => void; /** Opens a link: the PR in Reactor, or the repo outside. */ onOpenPr: (url: string, external?: boolean) => void; /** Reads the PR once for a cloud run with no result; undefined when the host cannot. */ onRecheck?: (id: string) => Promise<{ found: boolean; message?: string }>; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const [check, setCheck] = useState<{ busy?: boolean; text?: string }>({});
   useEffect(() => { setCopied(false); setCheck({}); }, [run?.id]);
   useEffect(() => { if (!copied) return; const id = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(id); }, [copied]);
   if (!run) return null;
-  const cmd = runCommand(run);
+  // The literal command and what it ran with from the host, else what the kind runs and the backend. @req FR:reactor/sweep-driver/monitor.table.detail
+  const cmd = run.command ?? runCommand(run);
+  const pr = prOfRun(run, rows);
   const url = prUrl(run.key);
   const n = queuedNumber(run.key);
   const ended = run.endedAt ? Date.parse(run.endedAt) : NaN;
-  const copy = () => { void navigator.clipboard?.writeText(runText(run)).then(() => setCopied(true), () => undefined); };
+  const copy = () => { void navigator.clipboard?.writeText(runText(run, pr)).then(() => setCopied(true), () => undefined); };
   const noResult = !!onRecheck && run.backend === 'cloud' && isFailed(run) && /^No result\b/.test(run.error ?? '');
   const recheck = async () => {
     setCheck({ busy: true });
     try { const r = await onRecheck!(run.id); setCheck({ text: r.found ? S.runRecheckFound : r.message || S.runRecheckNone }); } catch (e) { setCheck({ text: e instanceof Error ? e.message : String(e) }); }
   };
   return (
-    <Flyout open onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: run.key })} className="rx-monfly">
+    <Flyout open pin onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: run.key })} className="rx-monfly">
       <p className="rx-hstat" data-status={run.status}><span className="rx-hico"><RunIcon r={run} /></span>{statusText(run)}</p>
       {isFailed(run) && <div className="rx-fsec"><div className="rx-qfly-h">{S.runDetError}</div><pre className="rx-det">{run.error || S.runDetNoError}</pre></div>}
       <dl className="rx-facts">
-        {cmd && <Fact name={S.runDetCommand}>{cmd}</Fact>}
+        {pr && <PrRows pr={pr} onOpen={onOpenPr} />}
+        {cmd && <Fact name={S.runDetCommand}>{run.command ? <code className="rx-mono">{cmd}</code> : cmd}</Fact>}
         {run.exitCode !== undefined && <Fact name={S.runDetExit}><code className="rx-mono">{run.exitCode}</code></Fact>}
         <Fact name={S.runDetDuration}>{durText(runMs(run))}</Fact>
-        <Fact name={S.runDetBackend}>{run.backend}</Fact>
+        <Fact name={S.runDetBackend}>{run.ranWith ?? run.backend}</Fact>
         <Fact name={S.runDetId}><code className="rx-mono">{run.id}</code></Fact>
       </dl>
       <div className="rx-fsec">
@@ -567,7 +611,7 @@ function ConfigLine({ note, at }: { note: Note; at: number }) {
  * @req FR:reactor/sweep-driver/monitor.log
  * @req FR:reactor/sweep-driver/monitor.procs.empty
  */
-function HistorySection({ driver }: { driver: Driver }) {
+function HistorySection({ driver, rows }: { driver: Driver; rows: QueueRow[] }) {
   const [chips, setChips] = useState<Set<Chip>>(new Set());
   const [cleared, setCleared] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -614,7 +658,7 @@ function HistorySection({ driver }: { driver: Driver }) {
                   : <li key={`${e.at}-${i}`} className="rx-srow" data-kind={e.kind}><span className="rx-hico" /><time className="rx-m rx-mono">{clock(e.at)}</time><span className="rx-grow">{e.line.text}</span></li>)}
             </ul>}
       </div>
-      <RunFlyout run={driver.runs.find((r) => r.id === open) ?? null} onOpen={(url) => driver.host.open(url, { external: true })} onRecheck={driver.host.recheckCloudRun ? async (id) => { const r = await driver.host.recheckCloudRun!(id); driver.refresh(); return r; } : undefined} onClose={() => setOpen(null)} />
+      <RunFlyout run={driver.runs.find((r) => r.id === open) ?? null} rows={rows} onOpen={(url) => driver.host.open(url, { external: true })} onOpenPr={(url, external) => (external ? driver.host.open(url, { external: true }) : driver.host.open(url))} onRecheck={driver.host.recheckCloudRun ? async (id) => { const r = await driver.host.recheckCloudRun!(id); driver.refresh(); return r; } : undefined} onClose={() => setOpen(null)} />
     </section>
   );
 }
@@ -654,8 +698,8 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
     return () => document.removeEventListener('keydown', down);
   }, []);
   const { view } = driver;
-  const [details, setDetails] = useState(false);
-  const live = useLive(driver, details);
+  const [details, setDetails] = useState<'cpu' | 'mem' | null>(null);
+  const live = useLive(driver, !!details);
   const cancel = async (q: Queued) => { await driver.cancelQueued(q); live.read(); };
   return (
     <main className="rx-set rx-mon" aria-label={S.monTitle}>
@@ -663,13 +707,13 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         <h2 className="rx-st">{S.monTitle}</h2>
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
         {view && view.enabled && view.state !== 'running' && view.state !== 'off' && <div className="rx-stopped"><StopCard driver={driver} onSettings={onSettings} /></div>}
-        <CapacitySection driver={driver} onDetails={() => setDetails(true)} />
+        <CapacitySection driver={driver} onDetails={setDetails} />
         <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={driver.now()} waiting={view?.autoWaiting ?? 0} onCancel={(q) => void cancel(q)} />
-        <SessionsSection driver={driver} meter={view ? meterOf(view, 'sessions') : undefined} />
+        <SessionsSection driver={driver} rows={rows} meter={view ? meterOf(view, 'sessions') : undefined} />
         <ServersSection driver={driver} meter={view ? meterOf(view, 'servers') : undefined} />
-        <HistorySection driver={driver} />
+        <HistorySection driver={driver} rows={rows} />
         <ChecksSection driver={driver} />
-        <DetailsFlyout open={details} view={view} usage={live.usage} onClose={() => setDetails(false)} />
+        <DetailsFlyout kind={details} view={view} usage={live.usage} onClose={() => setDetails(null)} />
       </div>
     </main>
   );

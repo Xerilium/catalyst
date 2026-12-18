@@ -8,7 +8,7 @@ import type { Server, Session } from './driver';
 
 /** The rows of a top list: the top groups, or the first ones, a `⋯` row, and the Reactor row. */
 export type TopRow = { kind: 'item'; c: Consumer; reactor: boolean } | { kind: 'more' };
-export const TOP_N = 7;
+export const TOP_N = 5;
 
 const isReactor = (c: Pick<Consumer, 'label'>): boolean => c.label.toLowerCase() === 'reactor';
 /** The friendlier of two names: a name with capitals wins over one without. */
@@ -34,7 +34,7 @@ export function mergeCase(list: Consumer[], kind: 'cpu' | 'mem'): Consumer[] {
 }
 
 /**
- * The rows of one top list: the top 7; when Reactor is not among them, the first 5, a `⋯` row, and the Reactor row, so the row count stays.
+ * The rows of one top list: the top 5; when Reactor is not among them, the first 3, a `⋯` row, and the Reactor row, so the row count stays.
  * @req FR:reactor/sweep-driver/monitor.usage.top
  */
 export function topRows(list: Consumer[], kind: 'cpu' | 'mem', n = TOP_N): TopRow[] {

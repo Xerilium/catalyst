@@ -269,7 +269,7 @@ Project Maintainer needs a list of every session and server Reactor started so t
 Project Maintainer needs a capacity ring in the left nav so that the load and the state show without a click.
 
 - **FR:gauge.ring** (P1): Page MUST show a ring in the rail footer, filled by used over limit of the binding metric
-  - **FR:gauge.ring.tone** (P2): Page MUST color the ring by pressure: ok under 70%, warn from 70%, limit at 100%
+  - **FR:gauge.ring.tone** (P2): Page MUST color the ring by pressure: for CPU and memory, ok under 70% and warn from 70%; for sessions and servers, ok under the limit and `full` at the limit in the brand color, because a full count is normal; Page MUST NOT use the error color for any pressure
   - **FR:gauge.ring.state** (P1): Page MUST show a dashed ring when off and a pause glyph when paused or waiting for capacity
   - **FR:gauge.ring.glyph** (P2): Page MUST NOT use color alone to show a state
 - **FR:gauge.label** (P1): The rail item MUST read `Auto-sweep`, never `Capacity`, with a dot on the ring in the tone of its state (running, waiting, paused, or off)
@@ -296,22 +296,24 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   > - @req FR:reactor/board-page/settings.@view
 - **FR:monitor.meters** (P2): Page MUST show a meter per metric with its value, its limit, and a short history line
   - **FR:monitor.checks** (P2): Monitoring MUST show a `GitHub checks` section, last on the page, with two label and value rows: `Next check`, such as `In 3 min`, or the reset time while the quota holds the reads, and `Requests left`, such as `2,100 of 5,000`; it MUST show no section when the host gives no checks
-  - **FR:monitor.meters.tone** (P2): Page MUST color each meter value by pressure with the thresholds of the ring
+  - **FR:monitor.meters.tone** (P2): Page MUST color each meter value by pressure with the tones of the ring (`FR:gauge.ring.tone`)
 - **FR:monitor.order** (P1): Page MUST show, in order: the stop card, Capacity (the meters with no card around them), Queued for AI, Sessions, Servers, History, and GitHub checks
 - **FR:monitor.flyout** (P1): Page MUST show each detail in a full-height flyout from the right of the board region that never covers the browser pane, opened by a click or Enter anywhere on its row, with no underlined text on the row
+  - **FR:monitor.flyout.pin** (P2): While the board region is at least the `xlarge` breakpoint of the design system wide, the details flyout of a row MUST sit beside the content, with no scrim, so the rows stay clickable and the flyout shows each row clicked; Close MUST still close it; a narrower region MUST show the overlay flyout
 - **FR:monitor.table** (P1): Page MUST show History: the finished runs, the pause, resume, and hold events, and the cleanups of `FR:clean.log` in one list, newest first
   - **FR:monitor.table.order** (P1): Page MUST list the runs newest first, here and in the popover
   - **FR:monitor.table.chips** (P2): History MUST offer the filter chips Runs, Pauses, and Failures; no chip on shows all
   - **FR:monitor.table.gaveup** (P1): Page MUST show a run that ran out of retries as `Gave up after {n} tries`, in a warning tone that is not red
   - **FR:monitor.table.row** (P1): Each run row MUST show a small status icon, the status in plain words, the PR and kind, the duration, and the run id in a muted tone, with no status pill and no red row text
-  - **FR:monitor.table.detail** (P1): A run row MUST open its details flyout: the status, the error text, the command, the exit code when the host knows it, the duration, the timeline of start, tries, and end, a Copy details button, and a link to the PR
+  - **FR:monitor.table.detail** (P1): A run row MUST open its details flyout: the status, the error text, the repo by its friendly name linked to the repo on GitHub, the PR linked so it opens in Reactor, the PR title, the literal command the host ran, what it ran with, the exit code when the host knows it, the duration, the timeline of start, tries, and end, a Copy details button, and Open PR
   - **FR:monitor.table.config** (P2): History MUST show each `config` note (`FR:config.history`) apart from the runs: a settings icon, the setting in plain words, the old and the new value as `old → new`, and the key in a muted tone
   - **FR:monitor.clear** (P1): Page MUST offer Clear failed runs, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
     - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
-- **FR:monitor.usage** (P1): Page MUST offer a `See details` link directly under the Memory meter that opens a flyout with only the top memory users, then the top CPU users, one list after the other
-  - **FR:monitor.usage.top** (P1): Each list MUST show the top 7 groups; when Reactor is not among them, it MUST show the first 5, a `⋯` row, and the Reactor row (7 rows), with every row the same height so the layout never moves, and the Reactor row marked in the accent color
+- **FR:monitor.usage** (P1): Page MUST offer a `See details` link with no icon an XS gap under the Memory meter, which opens the memory flyout, and the same under the CPU meter, which opens the CPU flyout
+  - **FR:monitor.usage.top** (P1): Each flyout MUST show the top 5 groups; when Reactor is not among them, it MUST show the first 3, a `⋯` row, and the Reactor row (5 rows), with every row the same height so the layout never moves, and the Reactor row marked in the accent color
   - **FR:monitor.usage.case** (P2): Each list MUST show one row for names that differ only in case, such as `claude` and `Claude`
-  - **FR:monitor.usage.reactor** (P1): The Reactor row of the memory list MUST expand into its parts in plain words: `App host`, `Board window`, `PR browser`, `Graphics`, `Network`, and `Helpers` for the rest, each with its memory; the `App host` part MUST show its heap, external, and array buffer memory and each in-memory cache with its entry count and approximate size
+  - **FR:monitor.usage.reactor** (P1): The memory flyout MUST show under its list what Reactor uses, in plain words: `App host`, `Board window`, `PR browser`, `Graphics`, `Network`, and `Helpers` for the rest, each with its memory; the `App host` part MUST show its heap, external, and array buffer memory and each in-memory cache with its entry count and approximate size
+    - **FR:monitor.usage.reactor.cpu** (P2): The CPU flyout MUST show the same parts with their CPU under its list when the host gives the CPU of each part, and nothing when it does not
   - **FR:monitor.usage.trend** (P1): The Reactor row MUST show a small trend line of the total Reactor memory of the last 24 hours, and say in one plain sentence when that memory rose more than 20% in the last hour while the caches gained no entries
 - **FR:memory** (P1): Host MUST answer the memory of Reactor in `reactor` of the usage on request (`FR:$reactor-memory`): its parts by process type from Electron, the numbers of the app host from Node.js, and the entries of each in-memory cache, with no heap snapshot and no profiler
   - **FR:memory.series** (P1): Host MUST keep the total Reactor memory once a minute for the last 24 hours (1,440 points at most), with the cache entries of each point, in memory only
@@ -320,7 +322,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.procs.active** (P1): Each session row MUST show its name, kind, age, memory, and status, and MUST show Stop only on a session that Reactor can stop, as a borderless control at the row end with no outlined icon, with no empty Stop column
   - **FR:monitor.procs.once** (P1): Page MUST show a run once: in Sessions while it runs, and in History once it ends
   - **FR:monitor.procs.empty** (P2): A Monitoring list with no row MUST say only `None`, and History with no entry only `Nothing to display`
-  - **FR:monitor.procs.detail** (P1): A session row MUST open its details flyout: the folder (`FR:governor.census.folder`), the parent session, CPU, memory, process id, start time, who started it, Stop for a session that Reactor can stop, and an `Open session` link only when the host gives a link to the session
+  - **FR:monitor.procs.detail** (P1): A session row MUST open its details flyout: the repo, PR, and title as a run has them (`FR:monitor.table.detail`) when the host knows its PR, the literal command, the folder (`FR:governor.census.folder`), the parent session, CPU, memory, process id, start time, who started it, Stop for a session that Reactor can stop, and an `Open session` link only when the host gives a link to the session
   - **FR:monitor.procs.stop** (P1): Stop MUST ask to confirm with `Stopping loses the tokens this session spent.`, and MUST offer `Save and stop` beside Stop only while the host reports it for the session (`canSaveStop`)
   - **FR:monitor.procs.cloud** (P1): Sessions MUST show the cloud sessions apart from the local ones, with the kind `Cloud`, a count of their own, and no CPU or memory, because they use no capacity of this machine
   - **FR:monitor.procs.command** (P2): Each server row MUST show the command, the port, and the origin: the session that started it, else `Outside Reactor`; the command MUST take all the width that the other columns leave, cut with an ellipsis only when it does not fit, with the full command on hover

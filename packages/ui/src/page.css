@@ -416,7 +416,8 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ring[data-tone=off] { color: var(--gen-color-text-secondary); opacity: .7; }
 .rx-ring[data-tone=ok] { color: var(--gen-color-status-success-fg); }
 .rx-ring[data-tone=warn], .rx-ring[data-tone=held] { color: var(--gen-color-status-warning-fg); }
-.rx-ring[data-tone=limit] { color: var(--gen-color-status-error-fg); }
+/* A full count is normal: the brand color, never the error color. @req FR:reactor/sweep-driver/gauge.ring.tone */
+.rx-ring[data-tone=full] { color: var(--gen-color-brand-50); }
 .rx-ring[data-tone=paused] { color: var(--gen-color-text-secondary); }
 .rx-ring[data-tone=held] .rx-ring-t, .rx-ring[data-tone=paused] .rx-ring-t { opacity: .5; }
 .rx-capb[data-on] { background: var(--rx-sel); }
@@ -424,7 +425,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-capg { position: relative; }
 .rx-capdot { position: absolute; inset-inline-end: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px var(--gen-color-surface-1, var(--gen-color-surface-2)); background: var(--gen-color-status-success-fg); }
 .rx-capdot[data-tone=warn], .rx-capdot[data-tone=held], .rx-capdot[data-tone=paused] { background: var(--gen-color-status-warning-fg); }
-.rx-capdot[data-tone=limit] { background: var(--gen-color-status-error-fg); }
+.rx-capdot[data-tone=full] { background: var(--gen-color-brand-50); }
 .rx-capdot[data-tone=off] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gen-color-text-secondary), 0 0 0 2px var(--gen-color-surface-1, var(--gen-color-surface-2)); }
 .rx-fly.rx-cap { top: auto; bottom: 8px; width: 340px; }
 .rx-caph { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); padding: 2px 8px; }
@@ -454,8 +455,6 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ubar-f { display: block; height: 100%; border-radius: 2px; background: var(--gen-color-text-secondary); }
 .rx-urow-c { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 /* The Reactor row of the memory list: its name opens its parts, and a small trend line sits by its figure. @req FR:reactor/sweep-driver/monitor.usage.reactor @req FR:reactor/sweep-driver/monitor.usage.trend */
-.rx-urow-t { all: unset; cursor: pointer; font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rx-urow-t:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
 .rx-utrend { flex: none; margin-left: auto; color: var(--gen-color-text-secondary); }
 .rx-urx { margin: var(--gen-space-s) 0 0; padding: var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: 4px; }
 .rx-urx-l, .rx-urx-c { list-style: none; margin: 0; padding: 0; }
@@ -464,7 +463,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 /* The popover cause lines sit under the meters with no list. @req FR:reactor/sweep-driver/gauge.popover.usage */
 .rx-use-p { margin: 0 8px 6px; }
 /* Capacity of Monitoring: the meters with no card, the cause lines, and the link to the machine flyout. @req FR:reactor/sweep-driver/monitor.usage */
-.rx-capmore.fui-Button { min-width: 0; height: auto; min-height: 0; margin: var(--gen-space-s) 0 0; padding: 2px var(--gen-space-xs); font-weight: var(--gen-type-weight-regular); color: var(--gen-color-brand-50); }
+.rx-capmore.fui-Button { min-width: 0; height: auto; min-height: 0; margin: var(--gen-space-xs) 0 0; padding: 2px var(--gen-space-xs); font-weight: var(--gen-type-weight-regular); color: var(--gen-color-brand-50); }
 .rx-capmore.fui-Button:hover { color: var(--gen-color-brand-50); background: var(--rx-hov); }
 .rx-capmore .fui-Button__icon { color: inherit; }
 /* The machine flyout: the top users with their toggle, then every session and server. */

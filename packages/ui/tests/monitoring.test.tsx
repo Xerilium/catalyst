@@ -75,12 +75,12 @@ describe('the top users', () => {
   });
 
   /** @req FR:reactor/sweep-driver/monitor.usage.top */
-  it('shows the top 7, or the first 5, a more row, and Reactor when Reactor is not in the top 7', () => {
+  it('shows the top 5, or the first 3, a more row, and Reactor when Reactor is not in the top 5', () => {
     const many = Array.from({ length: 12 }, (_, i) => c(`App ${i + 1}`, 1000 - i * 10));
     const label = (r: ReturnType<typeof topRows>[number]) => (r.kind === 'more' ? '⋯' : r.reactor ? `*${r.c.label}` : r.c.label);
-    expect(topRows([...many, c('Reactor', 5)], 'mem').map(label)).toEqual(['App 1', 'App 2', 'App 3', 'App 4', 'App 5', '⋯', '*Reactor']);
-    expect(topRows([...many, c('Reactor', 995)], 'mem').map(label)).toEqual(['App 1', '*Reactor', 'App 2', 'App 3', 'App 4', 'App 5', 'App 6']);
-    expect(topRows(many, 'mem')).toHaveLength(7);
+    expect(topRows([...many, c('Reactor', 5)], 'mem').map(label)).toEqual(['App 1', 'App 2', 'App 3', '⋯', '*Reactor']);
+    expect(topRows([...many, c('Reactor', 995)], 'mem').map(label)).toEqual(['App 1', '*Reactor', 'App 2', 'App 3', 'App 4']);
+    expect(topRows(many, 'mem')).toHaveLength(5);
   });
 });
 
@@ -90,17 +90,21 @@ describe('monitoring capacity', () => {
    * @req FR:reactor/sweep-driver/monitor.usage
    * @req FR:reactor/sweep-driver/monitor.order
    */
-  it('shows the meters with no card and no cause line, and See details directly under the Memory meter', async () => {
+  it('shows the meters with no card and no cause line, and See details with no icon directly under the Memory meter and under the CPU meter', async () => {
     const cause = { kind: 'mem' as const, used: 70, limit: 85, level: 'near' as const, text: 'Memory 70%: Google Chrome 3.1 GB.' };
     const { main } = await open(drive(view({ cause, causes: [cause] })));
     const cap = await section(main, 'Capacity');
     expect(within(cap).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'CPU', 'Memory']);
     expect(cap.querySelector('.rx-card')).toBeNull();
     expect(cap.textContent).not.toMatch(/limit 85%|Near/);
-    const link = within(cap).getByRole('button', { name: 'See details' });
-    // The link is the next item after the Memory meter, in its column, and not under CPU.
+    const link = within(cap).getByRole('button', { name: 'See details for Memory' });
+    // The link is the next item after the Memory meter, in its column, with no icon.
     expect(link.previousElementSibling).toBe(within(cap).getByRole('meter', { name: 'Memory' }));
-    expect(within(link.parentElement!).queryByRole('meter', { name: 'CPU' })).toBeNull();
+    expect(link).toHaveTextContent('See details');
+    expect(link.querySelector('svg')).toBeNull();
+    const cpu = within(cap).getByRole('button', { name: 'See details for CPU' });
+    expect(cpu.previousElementSibling).toBe(within(cap).getByRole('meter', { name: 'CPU' }));
+    expect(cpu.querySelector('svg')).toBeNull();
   });
 
   /**
@@ -112,28 +116,33 @@ describe('monitoring capacity', () => {
    * @req FR:reactor/sweep-driver/usage.readonly
    * @req FR:reactor/sweep-driver/governor.top.@http
    */
-  it('opens a flyout with only the memory list, then the CPU list, with the Reactor row marked and every row the same height', async () => {
+  it('opens a memory flyout with only the memory list, with the Reactor row marked and every row the same height, and a CPU flyout with the CPU list', async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 11 }, (_, i) => c(`App ${i + 1}`, 1000 - i * 10));
     const d = drive(view(), [run('run-1')], usage([...many, c('reactor', 50, { procs: 3, reactor: 3 })]));
     const { main } = await open(d);
     expect(d.host.driverUsage).not.toHaveBeenCalled();
-    await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details' }));
-    const fly = await screen.findByRole('dialog', { name: 'Memory and CPU' }, SLOW);
+    await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details for Memory' }));
+    const fly = await screen.findByRole('dialog', { name: 'Memory' }, SLOW);
     expect(d.host.driverUsage).toHaveBeenCalled();
     const lists = within(fly).getAllByRole('region');
-    expect(lists.map((r) => r.getAttribute('aria-labelledby') && within(r).getByRole('heading').textContent)).toEqual(['Top memory users', 'Top CPU users']);
+    expect(lists.map((r) => r.getAttribute('aria-labelledby') && within(r).getByRole('heading').textContent)).toEqual(['Top memory users']);
     expect(within(fly).queryByRole('table')).toBeNull();
     expect(fly.querySelector('[aria-pressed]')).toBeNull();
     expect(within(fly).queryAllByRole('button', { name: /stop|end|kill/i })).toHaveLength(0);
     const mem = await within(lists[0]!).findAllByRole('listitem');
-    expect(mem).toHaveLength(7);
+    expect(mem).toHaveLength(5);
     expect(mem.every((li) => li.classList.contains('rx-urow'))).toBe(true);
-    expect(mem[5]!.getAttribute('aria-label')).toBe('More apps');
-    expect(mem[6]!.textContent).toContain('reactor');
-    expect(mem[6]).toHaveAttribute('data-reactor', 'true');
-    expect(mem.slice(0, 6).some((li) => li.hasAttribute('data-reactor'))).toBe(false);
+    expect(mem[3]!.getAttribute('aria-label')).toBe('More apps');
+    expect(mem[4]!.textContent).toContain('reactor');
+    expect(mem[4]).toHaveAttribute('data-reactor', 'true');
+    expect(mem.slice(0, 4).some((li) => li.hasAttribute('data-reactor'))).toBe(false);
     for (const bar of lists[0]!.querySelectorAll('.rx-ubar')) expect(bar.getAttribute('aria-hidden')).toBe('true');
+    await user.click(within(fly).getByRole('button', { name: 'Close' }));
+    await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details for CPU' }));
+    const cpu = await screen.findByRole('dialog', { name: 'CPU' }, SLOW);
+    expect(within(cpu).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Top CPU users']);
+    expect(await within(cpu).findAllByRole('listitem')).toHaveLength(5);
   });
 
   /**
@@ -142,15 +151,15 @@ describe('monitoring capacity', () => {
    */
   it('says when the list cannot be read, and that Windows shows memory only', async () => {
     const user = userEvent.setup();
-    const details = async (u: Usage) => {
+    const details = async (u: Usage, name: 'Memory' | 'CPU') => {
       const { main } = await open(drive(view(), [], u));
-      await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details' }));
-      return screen.findByRole('dialog', { name: 'Memory and CPU' }, SLOW);
+      await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: `See details for ${name}` }));
+      return screen.findByRole('dialog', { name }, SLOW);
     };
-    const f = await details({ ...usage([]), ok: false });
-    expect((await within(f).findAllByText("Can't read the process list.")).length).toBe(2);
+    const f = await details({ ...usage([]), ok: false }, 'Memory');
+    expect((await within(f).findAllByText("Can't read the process list.")).length).toBe(1);
     cleanup();
-    const w = await details({ ...usage([c('Docker', 900)]), memOnly: true, cpu: [] });
+    const w = await details({ ...usage([c('Docker', 900)]), memOnly: true, cpu: [] }, 'CPU');
     expect(await within(w).findByText('Windows shows memory only per process.')).toBeTruthy();
   });
 });
@@ -208,7 +217,7 @@ describe('monitoring sessions', () => {
     await user.click(within(ses).getByText('Reactor run'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Folder: 'run-1', 'Started from': 'catalyst', CPU: '13%', Memory: '410 MB', 'Process ID': '4101', 'Started by': 'Reactor' });
+    expect(facts).toMatchObject({ Folder: 'run-1', 'Started from': 'catalyst', CPU: '13%', Memory: '410 MB', 'Process ID': '4101', 'Started by': 'Reactor', Command: '–' });
     expect(fly.textContent).toContain('node vite …');
     expect(within(fly).queryByRole('button', { name: /Claude Desktop/ })).toBeNull();
     await user.click(within(fly).getByRole('button', { name: 'Stop' }));
@@ -474,23 +483,129 @@ describe('memory of Reactor in the details flyout', () => {
    * @req FR:reactor/sweep-driver/monitor.usage.reactor
    * @req FR:reactor/sweep-driver/monitor.usage.trend
    */
-  it('expands the Reactor row into its parts in plain words, the app host numbers, and each cache, with a trend line and the growth sentence', async () => {
+  it('shows the parts of Reactor in plain words under the memory list, the app host numbers, and each cache, with a trend line and the growth sentence', async () => {
     const user = userEvent.setup();
     const u = { ...usage([c('Google Chrome', 3000), c('Reactor', 1370, { procs: 5, reactor: 5 })]), reactor };
     const d = drive(view(), [run('run-1')], u);
     const { main } = await open(d);
-    await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details' }));
-    const fly = await screen.findByRole('dialog', { name: 'Memory and CPU' }, SLOW);
-    const toggle = await within(fly).findByRole('button', { name: 'Reactor' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(within(fly).getAllByTestId('reactor-trend')).toHaveLength(1);
+    await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details for Memory' }));
+    const fly = await screen.findByRole('dialog', { name: 'Memory' }, SLOW);
+    expect(await within(fly).findAllByTestId('reactor-trend')).toHaveLength(1);
     expect(fly).toHaveTextContent('Reactor memory rose 25% in the last hour with no new data.');
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    // The parts show under the list, with no toggle.
+    expect(within(fly).queryByRole('button', { name: 'Reactor' })).toBeNull();
     const inside = within(fly).getByRole('group', { name: 'Inside Reactor' });
+    expect(fly.querySelector('.rx-ulist')!.compareDocumentPosition(inside) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...inside.querySelectorAll('.rx-urx-l li span:first-child')].map((x) => x.textContent)).toEqual(['App host', 'Board window', 'PR browser', 'Graphics', 'Network']);
     expect(inside).toHaveTextContent('App host: heap 180 MB, external 12 MB, array buffers 4 MB');
     expect(inside).toHaveTextContent('GitHub answers: 900 entries, about 40 MB');
     expect(inside).toHaveTextContent('History notes: 120 entries');
+  });
+});
+
+describe('CPU of Reactor in the CPU flyout', () => {
+  const parts = (cpu: boolean) => ({
+    totalMB: 900, parts: [{ id: 'host', label: 'App host', memMB: 400, ...(cpu ? { cpu: 3.5 } : {}) }, { id: 'board', label: 'Board window', memMB: 500, ...(cpu ? { cpu: 1.2 } : {}) }],
+    host: { rssMB: 400, heapMB: 100, externalMB: 1, arrayBuffersMB: 1, caches: [] }, trend: [],
+  });
+  /**
+   * @req FR:reactor/sweep-driver/monitor.usage.reactor.cpu
+   * @req FR:reactor/sweep-driver/monitor.usage.case
+   */
+  it('shows the CPU of each part of Reactor only when the host gives it, and one row for claude and Claude', async () => {
+    const user = userEvent.setup();
+    const list = [c('claude', 300), c('Claude', 200), c('Reactor', 100, { reactor: 2 })];
+    const show = async (cpu: boolean) => {
+      const { main } = await open(drive(view(), [], { ...usage(list), reactor: parts(cpu) }));
+      await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details for CPU' }));
+      return screen.findByRole('dialog', { name: 'CPU' }, SLOW);
+    };
+    const yes = await show(true);
+    const rows = await within(yes).findAllByRole('listitem');
+    expect(rows.filter((li) => /claude/i.test(li.querySelector('.rx-urow-n')?.textContent ?? ''))).toHaveLength(1);
+    const inside = within(yes).getByRole('group', { name: 'Inside Reactor' });
+    expect(inside).toHaveTextContent('App host');
+    expect(inside).toHaveTextContent('3.5%');
+    cleanup();
+    const no = await show(false);
+    await within(no).findAllByRole('listitem');
+    expect(within(no).queryByRole('group', { name: 'Inside Reactor' })).toBeNull();
+  });
+});
+
+describe('the PR of a run and a session', () => {
+  /**
+   * @req FR:reactor/sweep-driver/monitor.table.detail
+   */
+  it('shows the repo by its friendly name linked to GitHub, the PR that opens in Reactor, the title, the literal command, and what it ran with', async () => {
+    const user = userEvent.setup();
+    const done = run('done-1', { status: 'done', endedAt: at(60_000), repo: 'acme/api', number: 54, title: 'Fix the login redirect', command: 'catalyst run sweep acme/api#54 --yes', ranWith: 'Claude Code 2.1 (sdk)' } as Partial<Run>);
+    const d = await open(drive(view(), [done]));
+    const hist = await screen.findByRole('list', { name: 'History' }, SLOW);
+    await user.click(within(hist).getByText('Sweep on api#54'));
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/api#54' }, SLOW);
+    const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
+    expect(facts).toMatchObject({ Repo: 'acme/api', PR: '#54', Title: 'Fix the login redirect', Command: 'catalyst run sweep acme/api#54 --yes', 'Ran with': 'Claude Code 2.1 (sdk)' });
+    await user.click(within(fly).getByRole('link', { name: 'acme/api' }));
+    expect(d.r.h.open).toHaveBeenLastCalledWith('https://github.com/acme/api', { external: true });
+    expect(within(fly).getByRole('button', { name: 'Copy details' })).toBeTruthy();
+    expect(within(fly).getByRole('button', { name: 'Open PR #54 on GitHub' })).toBeTruthy();
+    await user.click(within(fly).getByRole('link', { name: '#54' }));
+    expect(d.r.h.open).toHaveBeenLastCalledWith('https://github.com/acme/api/pull/54');
+  });
+
+  /** @req FR:reactor/sweep-driver/monitor.table.detail */
+  it('falls back to the PR of the run key and the board title when the host does not give them', async () => {
+    const user = userEvent.setup();
+    const done = run('done-2', { status: 'done', endedAt: at(60_000), key: 'acme/app#1' });
+    await open(drive(view(), [done]));
+    await user.click(within(await screen.findByRole('list', { name: 'History' }, SLOW)).getByText('Sweep on app#1'));
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/app#1' }, SLOW);
+    const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
+    expect(facts).toMatchObject({ Repo: 'acme/app', PR: '#1', Title: 'Title 1', 'Ran with': 'sdk' });
+    expect(facts.Command).toContain('/catalyst:pr-sweep 1');
+  });
+
+  /** @req FR:reactor/sweep-driver/monitor.procs.detail */
+  it('shows the repo, PR, title, and command of a session', async () => {
+    const user = userEvent.setup();
+    const ses = SESSIONS.map((x) => (x.id === 'run-1' ? { ...x, repo: 'acme/api', number: 54, title: 'Fix the login redirect', command: 'claude -p "sweep acme/api#54"' } : x));
+    await open(drive(view({ sessions: ses })));
+    await user.click(within(await section((await screen.findByRole('main', { name: 'Monitoring' })), 'Sessions')).getByText('Reactor run'));
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
+    const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
+    expect(facts).toMatchObject({ Repo: 'acme/api', PR: '#54', Title: 'Fix the login redirect', Command: 'claude -p "sweep acme/api#54"' });
+  });
+});
+
+describe('a pinned details flyout', () => {
+  /** @req FR:reactor/sweep-driver/monitor.flyout.pin */
+  it('sits beside the content on a wide region, keeps the rows clickable, shows each row clicked, and closes with Close', async () => {
+    const user = userEvent.setup();
+    const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList?.contains('rx-flyroot') ? 1400 : 0; });
+    try {
+      const done = [run('a-1', { status: 'done', endedAt: at(60_000), key: 'acme/api#60' }), run('a-2', { status: 'done', endedAt: at(30_000), key: 'acme/api#61' })];
+      await open(drive(view(), done));
+      const hist = await screen.findByRole('list', { name: 'History' }, SLOW);
+      await user.click(within(hist).getByText('Sweep on api#60'));
+      const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/api#60' }, SLOW);
+      expect(fly).not.toHaveAttribute('aria-modal', 'true');
+      expect(fly.closest('.rx-flyl')).toHaveAttribute('data-pinned', 'true');
+      expect(screen.queryByTestId('flyout-scrim')).toBeNull();
+      await user.click(within(hist).getByText('Sweep on api#61'));
+      expect(await screen.findByRole('dialog', { name: 'Sweep on acme/api#61' }, SLOW)).toBeTruthy();
+      await user.click(within(screen.getByRole('dialog', { name: 'Sweep on acme/api#61' })).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    } finally { wide.mockRestore(); }
+  });
+
+  /** @req FR:reactor/sweep-driver/monitor.flyout.pin */
+  it('shows the overlay flyout with its scrim on a narrow region', async () => {
+    const user = userEvent.setup();
+    await open(drive(view(), [run('a-1', { status: 'done', endedAt: at(60_000) })]));
+    await user.click(within(await screen.findByRole('list', { name: 'History' }, SLOW)).getByText('Sweep on api#54'));
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/api#54' }, SLOW);
+    expect(fly).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByTestId('flyout-scrim')).toBeTruthy();
   });
 });

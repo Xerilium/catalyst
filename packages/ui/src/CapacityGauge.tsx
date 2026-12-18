@@ -27,9 +27,9 @@ export function Ring({ view }: { view: DriverView }) {
   return (
     <svg className="rx-ring" data-tone={tone} width="20" height="20" viewBox="0 0 20 20" aria-hidden focusable="false">
       <circle className="rx-ring-t" cx="10" cy="10" r={R} fill="none" strokeWidth="2" strokeDasharray={tone === 'off' ? '2.5 2.5' : undefined} />
-      {(tone === 'ok' || tone === 'warn' || tone === 'limit') && <circle className="rx-ring-f" cx="10" cy="10" r={R} fill="none" strokeWidth="2" strokeLinecap="round" strokeDasharray={`${f * C} ${C}`} transform="rotate(-90 10 10)" />}
+      {(tone === 'ok' || tone === 'warn' || tone === 'full') && <circle className="rx-ring-f" cx="10" cy="10" r={R} fill="none" strokeWidth="2" strokeLinecap="round" strokeDasharray={`${f * C} ${C}`} transform="rotate(-90 10 10)" />}
       {(tone === 'paused' || tone === 'held') && <g className="rx-ring-p"><rect x="7.25" y="6.5" width="1.9" height="7" rx=".5" /><rect x="10.85" y="6.5" width="1.9" height="7" rx=".5" /></g>}
-      {tone === 'limit' && <circle className="rx-ring-d" cx="10" cy="10" r="1.6" />}
+      {tone === 'full' && <circle className="rx-ring-d" cx="10" cy="10" r="1.6" />}
     </svg>
   );
 }

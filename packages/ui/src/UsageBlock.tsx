@@ -1,7 +1,7 @@
 /**
  * What uses the machine: the cause line of the popover, and the top users of memory and of CPU in the details flyout of Monitoring. Read-only.
  */
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { ErrorCircle16Regular } from './genesis';
 import { byReactor, causeBrief, consumerFigure, consumerName, consumerShare, memText, type Cause, type Consumer, type DriverView, type ReactorMemory, type Usage } from './capacity';
 import { topRows } from './monitor';
@@ -32,31 +32,36 @@ export function Trend({ points }: { points: number[] }) {
   return <svg className="rx-utrend" viewBox="0 0 60 12" width="60" height="12" aria-hidden="true" data-testid="reactor-trend"><polyline points={d} fill="none" stroke="currentColor" strokeWidth="1" /></svg>;
 }
 
+/** The CPU of a part: one decimal, since a part often uses under 1%. */
+const partCpu = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
+/** True when the host gives the CPU of each part of Reactor. */
+const hasPartCpu = (r: ReactorMemory | undefined): boolean => !!r?.parts.some((p) => p.cpu !== undefined);
+
 /**
- * The parts of Reactor in plain words, then the numbers of the app host and each of its caches.
+ * The parts of Reactor in plain words with the figure of the kind; for memory, then the numbers of the app host and each of its caches.
  * @req FR:reactor/sweep-driver/monitor.usage.reactor
+ * @req FR:reactor/sweep-driver/monitor.usage.reactor.cpu
  */
-function Inside({ r, id }: { r: ReactorMemory; id: string }) {
+function Inside({ r, kind }: { r: ReactorMemory; kind: 'cpu' | 'mem' }) {
+  const parts = kind === 'mem' ? r.parts : r.parts.filter((p) => p.cpu !== undefined);
   return (
-    <div id={id} className="rx-urx" role="group" aria-label={S.useRxParts}>
-      <ul className="rx-urx-l">{r.parts.map((p) => <li key={p.id}><span>{p.label}</span><span className="rx-urow-v">{memText(p.memMB)}</span></li>)}</ul>
-      <p className="rx-use-c">{t('useRxHost', { heap: memText(r.host.heapMB), external: memText(r.host.externalMB), buffers: memText(r.host.arrayBuffersMB) })}</p>
-      <ul className="rx-urx-c">{r.host.caches.map((c) => <li key={c.name} className="rx-use-c">{c.approxMB !== undefined ? t('useRxCacheSize', { name: c.name, n: c.entries, size: memText(c.approxMB) }) : t('useRxCache', { name: c.name, n: c.entries })}</li>)}</ul>
+    <div className="rx-urx" role="group" aria-label={S.useRxParts}>
+      <ul className="rx-urx-l">{parts.map((p) => <li key={p.id}><span>{p.label}</span><span className="rx-urow-v">{kind === 'mem' ? memText(p.memMB) : partCpu(p.cpu ?? 0)}</span></li>)}</ul>
+      {kind === 'mem' && <p className="rx-use-c">{t('useRxHost', { heap: memText(r.host.heapMB), external: memText(r.host.externalMB), buffers: memText(r.host.arrayBuffersMB) })}</p>}
+      {kind === 'mem' && <ul className="rx-urx-c">{r.host.caches.map((c) => <li key={c.name} className="rx-use-c">{c.approxMB !== undefined ? t('useRxCacheSize', { name: c.name, n: c.entries, size: memText(c.approxMB) }) : t('useRxCache', { name: c.name, n: c.entries })}</li>)}</ul>}
     </div>
   );
 }
 
-/** One ranked group: name and figure, a bar of its share of the machine, then its processes and who started it. The Reactor row has the accent, and in the memory list its trend and the toggle of its parts. */
-function Row({ c, kind, reactor, mine, open, onToggle, panel }: { c: Consumer; kind: 'cpu' | 'mem'; reactor: boolean; /** What Reactor uses, on the Reactor row of the memory list. */ mine?: ReactorMemory; open?: boolean; onToggle?: () => void; panel?: string }) {
+/** One ranked group: name and figure, a bar of its share of the machine, then its processes and who started it. The Reactor row has the accent, and in the memory list its trend. */
+function Row({ c, kind, reactor, mine }: { c: Consumer; kind: 'cpu' | 'mem'; reactor: boolean; /** What Reactor uses, on the Reactor row of the memory list. */ mine?: ReactorMemory }) {
   const by = byReactor(c);
   const pct = consumerShare(c, kind);
   const name = consumerName(c);
   return (
     <li className="rx-urow" data-reactor={reactor || undefined}>
       <span className="rx-urow-h">
-        {mine && onToggle
-          ? <button type="button" className="rx-urow-n rx-urow-t" aria-expanded={!!open} aria-controls={panel} title={open ? S.useRxHide : S.useRxShow} onClick={onToggle}>{name}</button>
-          : <span className="rx-urow-n" title={name}>{name}</span>}
+        <span className="rx-urow-n" title={name}>{name}</span>
         {mine && <Trend points={mine.trend} />}
         <span className="rx-urow-v">{consumerFigure(c, kind)}</span>
       </span>
@@ -68,7 +73,7 @@ function Row({ c, kind, reactor, mine, open, onToggle, panel }: { c: Consumer; k
 }
 
 /**
- * One top list of the details flyout: a heading, then the top 10, or the first 8, a `⋯` row, and the Reactor row, each row the same height.
+ * One top list of the details flyout: a heading, then the top 5, or the first 3, a `⋯` row, and the Reactor row, each row the same height, then what Reactor uses.
  * @req FR:reactor/sweep-driver/monitor.usage
  * @req FR:reactor/sweep-driver/monitor.usage.top
  * @req FR:reactor/sweep-driver/monitor.usage.case
@@ -79,11 +84,10 @@ function Row({ c, kind, reactor, mine, open, onToggle, panel }: { c: Consumer; k
  * @req FR:reactor/sweep-driver/usage.a11y
  * @req FR:reactor/sweep-driver/monitor.usage.reactor
  * @req FR:reactor/sweep-driver/monitor.usage.trend
+ * @req FR:reactor/sweep-driver/monitor.usage.reactor.cpu
  */
 export function TopList({ kind, view, usage }: { kind: 'cpu' | 'mem'; view?: DriverView | null; /** The usage read on request; the cause's usage stands in until it comes. */ usage: Usage | null }) {
   const id = useId();
-  const panel = useId();
-  const [open, setOpen] = useState(false);
   const u = usage ?? causesOf(view).find((c) => c.usage)?.usage ?? null;
   const rows = u?.ok ? topRows(u[kind], kind) : [];
   return (
@@ -97,11 +101,11 @@ export function TopList({ kind, view, usage }: { kind: 'cpu' | 'mem'; view?: Dri
           <ol className="rx-ulist">
             {rows.map((r) => (r.kind === 'more'
               ? <li key="more" className="rx-urow rx-umore" aria-label={S.useMoreRow}><span aria-hidden>⋯</span></li>
-              : <Row key={r.c.label.toLowerCase()} c={r.c} kind={kind} reactor={r.reactor} {...(kind === 'mem' && r.c.label.toLowerCase() === 'reactor' && u?.reactor ? { mine: u.reactor, open, onToggle: () => setOpen((o) => !o), panel } : {})} />))}
+              : <Row key={r.c.label.toLowerCase()} c={r.c} kind={kind} reactor={r.reactor} {...(kind === 'mem' && r.c.label.toLowerCase() === 'reactor' && u?.reactor ? { mine: u.reactor } : {})} />))}
           </ol>
         )}
-        {/* The parts show under the list, so each row keeps its height. @req FR:reactor/sweep-driver/monitor.usage.reactor */}
-        {kind === 'mem' && open && u?.reactor && <Inside r={u.reactor} id={panel} />}
+        {/* The parts show under the list, so each row keeps its height; CPU shows them only when the host reads the CPU of each part. @req FR:reactor/sweep-driver/monitor.usage.reactor */}
+        {u?.ok && u.reactor && (kind === 'mem' || hasPartCpu(u.reactor)) && <Inside r={u.reactor} kind={kind} />}
         {/* @req FR:reactor/sweep-driver/monitor.usage.trend */}
         {kind === 'mem' && u?.reactor?.growth && <p className="rx-use-l" data-level="near" role="status">{u.reactor.growth}</p>}
       </div>

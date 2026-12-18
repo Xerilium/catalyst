@@ -13,7 +13,7 @@ export interface Proc { pid: number; label: string; stem?: string; command: stri
 /** What uses the machine. @req FR:reactor/sweep-driver/$usage */
 export interface Usage { ok: boolean; memOnly?: boolean; mem: Consumer[]; cpu: Consumer[]; servers: { reactor: number; other: number }; sessions: { reactor: number; other: number }; serverList?: Proc[]; sessionList?: Proc[]; /** On request, what Reactor itself uses. @req FR:reactor/sweep-driver/memory */ reactor?: ReactorMemory }
 /** What Reactor itself uses: its parts, the app host and its caches, and the total once a minute. @req FR:reactor/sweep-driver/$reactor-memory */
-export interface ReactorMemory { totalMB: number; parts: { id: string; label: string; memMB: number }[]; host: { rssMB: number; heapMB: number; externalMB: number; arrayBuffersMB: number; caches: { name: string; entries: number; approxMB?: number }[] }; trend: number[]; trendFrom?: string; growth?: string }
+export interface ReactorMemory { totalMB: number; parts: { id: string; label: string; memMB: number; /** Percent of the machine, when the sampler reads it. @req FR:reactor/sweep-driver/monitor.usage.reactor.cpu */ cpu?: number }[]; host: { rssMB: number; heapMB: number; externalMB: number; arrayBuffersMB: number; caches: { name: string; entries: number; approxMB?: number }[] }; trend: number[]; trendFrom?: string; growth?: string }
 /** Whether the board may offer AI actions, and the fix when not. @req FR:reactor/sweep-driver/ai.view */
 export interface AiActions { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify' }
 /** The result of one AI test. @req FR:reactor/sweep-driver/$verification */
@@ -23,12 +23,12 @@ export interface Cause { kind: MeterKind; used: number; limit: number; level: 'n
 /** @req FR:reactor/sweep-driver/$driver-view */
 export interface DriverView { enabled: boolean; state: 'off' | 'running' | 'paused' | 'waiting'; /** Why it waits for capacity, or paused by the driver itself. */ reason?: string; /** While paused: who paused. @req FR:reactor/sweep-driver/switch.state.who */ pausedBy?: 'owner' | 'driver' | 'unknown'; /** While held: what holds. */ hold?: 'load' | 'check' | 'lock' | 'cause' | 'stop'; /** The parked worklist PRs, each with its error and next try. @req FR:reactor/sweep-driver/park */ parked?: { key: string; at: string; retryAt: string; error?: string }[]; /** While the driver stopped itself. @req FR:reactor/sweep-driver/breaker.status */ trip?: { failures: number; error?: string; at: string }; capacity: { meters: Meter[]; binding: MeterKind; /** The near mark, percent of each limit. */ near?: number }; /** Whether the board may offer AI actions; an older host leaves it out. */ aiActions?: AiActions; /** The last AI test, and `running` while one runs. @req FR:reactor/sweep-driver/verify.persist */ verify?: Partial<Verification> & { running?: boolean }; /** The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log */ cleaned?: { at: string; key: string; kind: string; reason: string }[]; /** While a metric is near or over. @req FR:reactor/sweep-driver/governor.cause */ cause?: Cause; /** Each metric near or over, the most pressing first. */ causes?: Cause[]; /** @req FR:reactor/sweep-driver/view.sessions */ sessions?: Session[]; /** @req FR:reactor/sweep-driver/view.servers */ servers?: Server[]; /** @req FR:reactor/sweep-driver/view.workspace */ workspace?: Workspace; /** The Auto-sweep worklist items that wait to start. @req FR:reactor/sweep-driver/auto.count */ autoWaiting?: number; /** @req FR:reactor/sweep-driver/context.history */ notes?: Note[]; /** @req FR:reactor/sweep-driver/verify.notice */ notices?: DriverNotice[]; /** The notices whose cause cleared, each with `resolved`. @req FR:reactor/board-page/notify.resolved */ resolved?: DriverNotice[]; /** Who the AI platform is signed in as, and through what, when the host can tell. @req FR:reactor/sweep-driver/settings.card.platform */ agent?: { email?: string; via?: string }; /** While a cause blocks runs, with its reason and the `id` of its notice. @req FR:reactor/board-page/notify.blocked */ blocked?: { reason: string; notice?: string }; /** The open setup prompts, oldest first. @req FR:reactor/board-page/prompt.dialog */ prompts?: DriverPrompt[] }
 /** @req FR:reactor/sweep-driver/$run */
-export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string; /** The exit code of the agent process, when the host knows it. */ exitCode?: number }
+export interface Run { id: string; key: string; kind: string; backend: string; pid?: number; startedAt: string; status: 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout'; cpu?: number; memMB?: number; servers: number; attempt: number; request?: string; endedAt?: string; error?: string; /** The exit code of the agent process, when the host knows it. */ exitCode?: number; /** The repo, the PR number, and the PR title; an older host leaves them out. @req FR:reactor/sweep-driver/monitor.table.detail */ repo?: string; number?: number; title?: string; /** The literal command the host ran. */ command?: string; /** What the run ran with, in words. */ ranWith?: string }
 /** One check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
 export interface PreflightCheck { id: 'claude' | 'auth' | 'limits' | 'manager' | 'cloud'; ok: boolean; optional?: boolean; reason: string }
 export interface Preflight { ok: boolean; checks: PreflightCheck[] }
-/** The look of the ring: `ok`, `warn`, and `limit` follow the pressure. */
-export type Tone = 'off' | 'ok' | 'warn' | 'limit' | 'paused' | 'held';
+/** The look of the ring: `ok`, `warn`, and `full` follow the pressure; no pressure is an error. */
+export type Tone = 'off' | 'ok' | 'warn' | 'full' | 'paused' | 'held';
 
 /** Used over limit, from 0 to 1. A limit of 0 is full once anything uses it. */
 export const ratio = (m: Meter): number => (m.limit > 0 ? Math.min(1, Math.max(0, m.used / m.limit)) : m.used > 0 ? 1 : 0);
@@ -47,7 +47,7 @@ export function binding(v: DriverView): Meter | undefined {
 }
 
 /**
- * The tone: off, paused, held, or the pressure of the binding metric (ok under 70%, warn from 70%, limit at 100%).
+ * The tone: off, paused, held, or the pressure of the binding metric (`meterTone`).
  * @req FR:reactor/sweep-driver/gauge.ring.tone
  * @req FR:reactor/sweep-driver/gauge.ring.state
  */
@@ -60,12 +60,14 @@ export function toneOf(v: DriverView): Tone {
 }
 
 /**
- * The pressure of one meter: ok under 70%, warn from 70%, limit at 100%.
+ * The pressure of one meter: CPU and memory are ok under 70% and warn from 70%; sessions and servers are ok under the limit and full at it, which is normal, so no tone is an error.
  * @req FR:reactor/sweep-driver/monitor.meters.tone
+ * @req FR:reactor/sweep-driver/gauge.ring.tone
  */
-export function meterTone(m: Meter): 'ok' | 'warn' | 'limit' {
+export function meterTone(m: Meter): 'ok' | 'warn' | 'full' {
   const r = ratio(m);
-  return r >= 1 ? 'limit' : r >= 0.7 ? 'warn' : 'ok';
+  if (m.kind === 'sessions' || m.kind === 'servers') return r >= 1 ? 'full' : 'ok';
+  return r >= 0.7 ? 'warn' : 'ok';
 }
 
 /** The fill of the ring, from 0 to 1. */

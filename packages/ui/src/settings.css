@@ -242,7 +242,7 @@
 .rx-meter-n { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-meter-v { font-size: var(--gen-type-title3-size, 20px); font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; color: var(--gen-color-text-primary); }
 .rx-meter[data-tone=warn] .rx-meter-v { color: var(--gen-color-status-warning-fg); }
-.rx-meter[data-tone=limit] .rx-meter-v { color: var(--gen-color-status-error-fg); }
+.rx-meter[data-tone=full] .rx-meter-v { color: var(--gen-color-brand-50); }
 .rx-spark { display: block; width: 100%; height: 32px; margin-top: var(--gen-space-xs); overflow: visible; }
 .rx-spark-p { stroke: var(--gen-color-brand-50); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .rx-spark-l { stroke: var(--gen-color-status-error-fg); stroke-width: 1; stroke-dasharray: 3 3; opacity: .6; vector-effect: non-scaling-stroke; }
