@@ -61,6 +61,7 @@ describe('loadTrackedRollouts', () => {
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
   // @req FR:cli-check/rollout.input
+  // @req FR:cli-check/rollout.blueprint
   it('loads only git-tracked rollouts, never the blueprint rollout', () => {
     expect(loadTrackedRollouts(root).map((d) => d.path)).toEqual(['.xe/rollouts/rollout-tracked.md']);
   });
@@ -100,7 +101,7 @@ describe('loadTrackedRollouts', () => {
   // @req FR:cli-check/rollout.input
   it('passes a rollout kept through today, using the injected date', async () => {
     const { runChecks } = await import('../../../src/check/runner');
-    fs.writeFileSync(path.join(root, '.xe/rollouts/rollout-tracked.md'), '---\nkeep_until: 2026-12-17\n---\n# t\n');
+    fs.writeFileSync(path.join(root, '.xe/rollouts/rollout-tracked.md'), '---\nkeep_until: 2026-12-17\n---\n# t\n- [ ] open\n');
     const run = (today: string) => runChecks({ root, patterns: ['rollout.*'], loadPullRequest: () => ready, today });
     expect((await run('2026-12-17')).findings).toEqual([]);
     expect((await run('2026-12-18')).findings.map((f) => f.rule)).toEqual(['rollout.merge']);

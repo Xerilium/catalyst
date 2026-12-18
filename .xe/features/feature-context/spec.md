@@ -277,7 +277,7 @@ Playbook executor needs a rollout tracking template so that multi-feature work s
     - Rationale: A successor agent reads it first.
   - Section MUST contain these fields: Model (current mental model not yet in spec), Decisions (load-bearing decisions made this session not yet recorded elsewhere), Open (questions pending user answer or flagged unresolved), Next (literal imperative for next step), Pins (file:line-range references with short anchor text), Assumptions (things treated as true without verifying this session)
   - Each field MUST use terse one-line examples in the template to signal brevity expectation
-- **FR:rollout.active-state.contract** (P2): Template MUST name Active State as the standard per-PR state that other tools may read
+- **FR:rollout.active-state.contract** (P2): Template MUST name Active State as the section that other tools may read
   - **FR:rollout.active-state.contract.tolerant** (P2): Template MUST tell readers to tolerate missing fields, `None` values, unknown fields, and free-form text
 - **FR:rollout.active-state.overwrite** (P2): Active State MUST use overwrite semantics — each update replaces the section in full; no append history retained
   - Distinct from Notes (append-only) so the distinction is unambiguous
@@ -287,9 +287,10 @@ Playbook executor needs a rollout tracking template so that multi-feature work s
   - **FR:rollout.final-review.validate** (P2): AI Agent MUST confirm no unchecked tasks or unresolved blockers remain before cleanup and closure
 - **FR:rollout.ephemeral** (P2): Rollout file MUST be deleted when the rollout is complete
   - **FR:rollout.ephemeral.persist** (P2): Rollout file MAY persist only while completion is pending
-  - **FR:rollout.ephemeral.commit** (P2): Rollout file MAY be committed on a pull request branch
+  - **FR:rollout.ephemeral.commit** (P2): Check MUST NOT fail a rollout file committed on a pull request branch while the pull request is a draft
   - **FR:rollout.ephemeral.merge** (P1): Rollout file MUST be removed before its pull request merges
-    - **FR:rollout.ephemeral.merge.keep** (P2): Rollout file MAY stay on the default branch through its `keep_until` date
+    - **FR:rollout.ephemeral.merge.keep** (P2): Check MUST NOT require removal of a rollout file through its `keep_until` date while the file has an unchecked task outside Final Review
+      - **FR:rollout.ephemeral.merge.keep.when** (P3): Template MUST say to use `keep_until` only when work outlives the pull request
   - **FR:rollout.ephemeral.deletion** (P2): Interim deletion MUST be a hard `rm`
     - Recoverable cleanup via a session-scoped recycle-bin is a planned feature.
 

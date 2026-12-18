@@ -149,12 +149,17 @@ describe('rollout.md template validation', () => {
       expect(content).toMatch(/`keep_until: YYYY-MM-DD`/);
       expect(content).toMatch(/keep_until[^\n]*through that date/);
     });
+
+    // @req FR:feature-context/rollout.ephemeral.merge.keep.when
+    it('should say when to use keep_until', () => {
+      expect(content).toMatch(/Use only when work outlives the pull request/);
+    });
   });
 
   describe('FR:rollout.active-state.contract: Reader contract', () => {
     // @req FR:feature-context/rollout.active-state.contract
-    it('should name Active State as the standard per-PR state other tools may read', () => {
-      expect(content).toMatch(/standard per-PR state[^\n]*other tools may read/);
+    it('should name Active State as the section other tools may read', () => {
+      expect(content).toMatch(/Other tools may read this\./);
     });
 
     // @req FR:feature-context/rollout.active-state.contract.tolerant

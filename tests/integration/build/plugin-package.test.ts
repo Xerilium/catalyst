@@ -116,7 +116,8 @@ describeBuilt("built package as a Claude Code plugin", () => {
       execFileSync("tar", ["-xzf", TARBALL, "-C", proj]);
       // Runtime deps come from the repo install; only the package contents are under test.
       fs.symlinkSync(path.join(ROOT, "node_modules"), path.join(proj, "package/node_modules"), "dir");
-      const r = spawnSync("node", [path.join(proj, "package/launchers/catalyst.js"), "check"], { cwd: proj, encoding: "utf8" });
+      // The CI event payload names the real PR, not this fixture project.
+      const r = spawnSync("node", [path.join(proj, "package/launchers/catalyst.js"), "check"], { cwd: proj, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_PATH: "" } });
       const output = (r.stdout ?? "") + (r.stderr ?? "");
       expect(r.error).toBeUndefined();
       expect(output).not.toMatch(/Cannot find module|ERR_MODULE_NOT_FOUND|SyntaxError/);

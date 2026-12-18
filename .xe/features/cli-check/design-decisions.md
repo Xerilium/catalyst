@@ -36,7 +36,7 @@
 
 ## Committed rollouts fail only when the pull request is ready
 
-**Decision**: Rule `rollout.merge` flags every tracked rollout once the pull request is open and not a draft. A `keep_until` date in rollout frontmatter exempts the file through that date (UTC). The rule declares `error` as its default severity, so it fails without any project config.
+**Decision**: Rule `rollout.merge` flags every tracked rollout once the pull request is open and not a draft. A `keep_until` date in rollout frontmatter exempts a file through that date (UTC), but only while it still has an unchecked task outside Final Review. A finished rollout never survives. The rule declares `error` as its default severity, so it fails without any project config.
 
 **Date**: 2026-12-17
 
@@ -46,5 +46,6 @@
 
 - **Fail on any pull request**: checks stay red for the whole life of a draft.
 - **Keep `warning` as the only default**: every project would ship the merge gate as a warning. A declared default keeps config as the override.
+- **One rule for the date and the gate**: a typo in `keep_until` would fail a draft. `rollout.keep-until` is its own rule, so a repo sets its severity apart.
 - **Keep `rollout.committed`**: a finished rollout on a draft is now normal, so the rule adds noise. `rollout.merge` covers it.
 - **Gate loading on readiness**: hides an invalid `keep_until` until merge time, and makes the rule hard to test.

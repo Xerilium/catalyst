@@ -117,20 +117,25 @@ Developer or AI Agent needs spec template mistakes caught mechanically so that r
 Developer or AI Agent needs committed rollout plans caught before merge so that working files never land on the default branch.
 
 - **FR:rollout.input** (P2):
-  - Rollouts — every git-tracked `.xe/rollouts/rollout-*.md` except `rollout-blueprint.md`, as repo-relative path and content; untracked rollouts are not in scope
+  - Rollouts — every git-tracked `.xe/rollouts/rollout-*.md`, as repo-relative path and content; untracked rollouts are not in scope
   - Pull request ready (boolean) — true when the pull request for the current branch is open and not a draft; read from the GitHub Actions event payload when present, else `gh pr view`; false when neither finds one
   - Today (string) — current UTC date, `YYYY-MM-DD`
+- **FR:rollout.blueprint** (P2): Command MUST leave `rollout-blueprint.md` out of the rollouts it checks
+  - Rationale: The blueprint rollout is tracked on the default branch by design.
 - ~~**FR:rollout.committed**~~: [deprecated: FR:rollout.merge] Rule `rollout.committed` MUST flag a document with no unchecked task outside the Final Review section
 - **FR:rollout.merge** (P1): Rule `rollout.merge` MUST flag each rollout when the pull request is ready
   > - @req FR:feature-context/rollout.ephemeral.merge
   - **FR:rollout.merge.draft** (P2): Rule `rollout.merge` MUST NOT flag a rollout when the pull request is not ready
     > - @req FR:feature-context/rollout.ephemeral.commit
-  - **FR:rollout.merge.keep** (P2): Rule `rollout.merge` MUST NOT flag a rollout whose `keep_until` date is today or later
+  - **FR:rollout.merge.keep** (P2): Rule `rollout.merge` MUST NOT flag a rollout whose `keep_until` date is today or later and that has an unchecked task outside the Final Review section
     > - @req FR:feature-context/rollout.ephemeral.merge.keep
-  - **FR:rollout.merge.invalid** (P3): Rule `rollout.merge` MUST flag a `keep_until` value that is not a real `YYYY-MM-DD` date
-    > - @req FR:feature-context/rollout.frontmatter.keep-until
+    - **FR:rollout.merge.keep.complete** (P2): Rule `rollout.merge` MUST flag a rollout with no unchecked task outside the Final Review section, whatever its `keep_until` date
+      - Rationale: A finished rollout must not survive on the default branch.
   - **FR:rollout.merge.message** (P2): Rule `rollout.merge` MUST tell the developer to remove the rollout file before merging
   - **FR:rollout.merge.severity** (P1): Rule `rollout.merge` MUST declare `error` as its default severity
+- **FR:rollout.keep-until** (P3): Rule `rollout.keep-until` MUST flag a `keep_until` value that is not a real `YYYY-MM-DD` date, whether or not the pull request is ready
+  > - @req FR:feature-context/rollout.frontmatter.keep-until
+  - Rule `rollout.keep-until` has no declared default severity, so it reports as `warning`; an invalid date never exempts a rollout from `rollout.merge`.
 
 ### FR:code: Code Rules
 

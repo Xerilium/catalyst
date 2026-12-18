@@ -7,6 +7,12 @@ import type { RawFinding, Rule } from '../types';
 
 const MESSAGE = 'Remove the rollout file before merging';
 
+const UNCHECKED_TASK = /^\s*[-*]\s+\[ \]/m;
+
+/** True when a task outside the `## Final Review` section is unchecked; its sign-off tasks are often left unchecked. */
+const hasOpenTask = (content: string): boolean =>
+  UNCHECKED_TASK.test(content.replace(/^## Final Review\s*$[\s\S]*?(?=^## |(?![\s\S]))/m, ''));
+
 /** The `keep_until` value and its 1-based line, when the frontmatter has one. */
 function readKeepUntil(content: string): { value: string; line: number } | undefined {
   const lines = content.split(/\r?\n/);
@@ -29,22 +35,21 @@ function isDate(value: string): boolean {
  * @req FR:cli-check/rollout.merge
  * @req FR:cli-check/rollout.merge.draft
  * @req FR:cli-check/rollout.merge.keep
- * @req FR:cli-check/rollout.merge.invalid
+ * @req FR:cli-check/rollout.merge.keep.complete
  * @req FR:cli-check/rollout.merge.message
  */
 function checkMerge({ content, pullRequestReady, today }: { content: string; pullRequestReady?: boolean; today?: string }): RawFinding[] {
-  const findings: RawFinding[] = [];
+  if (pullRequestReady !== true) {return [];}
   const keep = readKeepUntil(content);
-  const valid = keep !== undefined && isDate(keep.value);
-  if (keep && !valid) {
-    findings.push({ line: keep.line, text: `keep_until "${keep.value}" is not a real YYYY-MM-DD date` });
-  }
   // ISO dates compare correctly as strings.
-  const kept = valid && today !== undefined && keep.value >= today;
-  if (pullRequestReady === true && !kept) {
-    findings.unshift({ line: 1, text: MESSAGE });
-  }
-  return findings;
+  const kept = keep !== undefined && isDate(keep.value) && today !== undefined && keep.value >= today && hasOpenTask(content);
+  return kept ? [] : [{ line: 1, text: MESSAGE }];
+}
+
+/** @req FR:cli-check/rollout.keep-until */
+function checkKeepUntil({ content }: { content: string }): RawFinding[] {
+  const keep = readKeepUntil(content);
+  return keep && !isDate(keep.value) ? [{ line: keep.line, text: `keep_until "${keep.value}" is not a real YYYY-MM-DD date` }] : [];
 }
 
 export const ROLLOUT_RULES: Rule[] = [
@@ -55,5 +60,11 @@ export const ROLLOUT_RULES: Rule[] = [
     // @req FR:cli-check/rollout.merge.severity
     defaultSeverity: 'error',
     check: checkMerge,
+  },
+  {
+    id: 'rollout.keep-until',
+    description: 'A rollout keep_until value is a real YYYY-MM-DD date',
+    documents: 'rollout',
+    check: checkKeepUntil,
   },
 ];

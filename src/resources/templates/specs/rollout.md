@@ -10,16 +10,16 @@ last_updated: { date }
 # Rollout: {rollout-id}
 
 > [INSTRUCTIONS]
-> Tracks work for one or more features so it resumes after a context reset. Deleted when complete. You may commit it on the pull request branch; remove it before the pull request merges. Optional frontmatter `keep_until: YYYY-MM-DD` keeps it on the default branch through that date.
+> Tracks work on features so it resumes after a context reset. Deleted when complete. You may commit it on the pull request branch; remove it before the pull request merges. Optional `keep_until: YYYY-MM-DD` keeps it on the default branch through that date. Use only when work outlives the pull request; a finished rollout never stays.
 >
-> **Multi-run model**: A rollout tracks state across runs; it does not execute them. Each `## Run N` is one playbook invocation (`/catalyst:create`, `/catalyst:change`, etc.). The next run starts fresh via `/catalyst:rollout` or its command.
+> **Multi-run model**: A rollout tracks state across runs; it does not execute them. Each `## Run N` is one playbook invocation (`/catalyst:create`, etc.). The next run starts fresh via `/catalyst:rollout` or its command.
 
 ## Active State
 
 > [INSTRUCTIONS]
-> Current-state snapshot for resume. OVERWRITE in full at every STOP gate; NEVER append history (use Notes). A successor reads ONLY this block plus tasks to act. Keep each field terse.
+> Current-state snapshot for resume. OVERWRITE in full at every STOP gate; NEVER append history (use Notes). A successor reads ONLY this block plus tasks. Keep fields terse.
 >
-> The standard per-PR state, which other tools may read. Readers tolerate missing fields, `None` values, unknown fields, and free-form text.
+> Other tools may read this. Readers tolerate missing fields, `None` values, unknown fields, and free-form text.
 
 **Model**: {mental model landed this session, not yet in spec — e.g. "Phase 0 owns resume routing; phases walk forward"}
 
