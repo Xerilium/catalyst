@@ -97,7 +97,7 @@ describe('ui executor', () => {
     const merge = () => ({ facts: async () => ({ labels: ['Autopilot'], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async (cmd: string, args: string[]) => { calls.push([cmd, ...args].join(' ')); return { code: 0, out: '' }; }, log: () => undefined });
     const c = fakeRunner('cli', { result: { ok: true } });
     await exec([c.r], { merge }).run(work(), ctx().c);
-    expect(calls).toEqual(['npx catalyst pr 5']);
+    expect(calls).toEqual(['npx --no catalyst pr 5']);
     await exec([c.r], { merge }).run(work({ kind: 'review' }), ctx().c);
     expect(calls).toHaveLength(1);
     const f = fakeRunner('cli', { result: { ok: false } });
@@ -462,22 +462,24 @@ describe('context and status in the ui executor', () => {
     const merged: string[] = [];
     const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async (cmd: string) => { merged.push(cmd); return { code: 0, out: '' }; }, log: () => undefined });
     const c = fakeRunner('cli', { result: { ok: true } });
-    const run = (code: number) => exec([c.r], { merge, exec: async (cmd, args, o) => { calls.push({ cmd, args, cwd: o.cwd }); return { code, out: 'line 1\nLabels updated.' }; } }).run(work({ kind: 'update-status' }), ctx().c);
+    const run = (code: number) => exec([c.r], { merge, exec: async (cmd, args, o) => { calls.push({ cmd, args, cwd: o.cwd }); return cmd === 'npm' ? { code: 0, out: '' } : { code, out: 'line 1\nLabels updated.' }; } }).run(work({ kind: 'update-status' }), ctx().c);
     expect(await run(0)).toEqual({ status: 'done', exitCode: 0, report: 'line 1 Labels updated.' });
-    expect(calls).toEqual([{ cmd: 'npx', args: ['catalyst', 'pr', '5'], cwd: '/w/1' }]);
+    // The install of the repo runs first, in the same folder, and npx runs only the copy it installed. @req FR:reactor/sweep-driver/status.deps
+    expect(calls).toEqual([{ cmd: 'npm', args: ['install'], cwd: '/w/1' }, { cmd: 'npx', args: ['--no', 'catalyst', 'pr', '5'], cwd: '/w/1' }]);
     expect(c.specs).toHaveLength(0);
     expect(merged).toEqual([]);
     expect(cleaned).toBe(1);
-    expect(await run(2)).toMatchObject({ status: 'failed', retryable: false, error: 'catalyst pr 5 failed: Labels updated.' });
+    expect(await run(2)).toMatchObject({ status: 'failed', retryable: false, error: 'catalyst pr 5 did not finish.' });
   });
   /** @req FR:reactor/sweep-driver/status.history.plain */
   it.each([
-    ['an uncaught exception', 'Reading PR 5...\n/x/node_modules/@xerilium/catalyst/dist/cli.js:812\n      throw new Error(`gh api failed`);\n            ^\n\nError: gh api failed: HTTP 502 Bad Gateway\n    at run (/x/cli.js:812:13)\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5) {\n  code: 1\n}\n\nNode.js v22.17.0', 'catalyst pr 5 failed: Error: gh api failed: HTTP 502 Bad Gateway.', true],
-    ['only the tail of the crash', '}\nNode.js v22.17.0', 'catalyst pr 5 stopped with code 1.', true],
-  ])('says the first error line of %s, and writes the whole output to the log', async (_, out, error, crash) => {
+    ['an uncaught exception, with no clear cause', 'Reading PR 5...\n/x/node_modules/@xerilium/catalyst/dist/cli.js:812\n      throw new Error(`gh api failed`);\n            ^\n\nError: gh api failed: HTTP 502 Bad Gateway\n    at run (/x/cli.js:812:13)\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5) {\n  code: 1\n}\n\nNode.js v22.17.0', 'catalyst pr 5 did not finish.', true],
+    ['only the tail of the crash', '}\nNode.js v22.17.0', 'catalyst pr 5 did not finish.', true],
+    ['a registry it cannot reach', 'npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org failed', 'The package registry could not be reached.', false],
+  ])('says the cause of %s only when the output shows it, and writes the whole output to the log', async (_, out, error, crash) => {
     const logs: { e: string; f: Record<string, unknown> }[] = [];
     const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
-    const res = await exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, log: (e, f) => logs.push({ e, f }), exec: async () => ({ code: 1, out }) }).run(work({ kind: 'update-status' }), ctx().c);
+    const res = await exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, log: (e, f) => logs.push({ e, f }), exec: async (cmd) => (cmd === 'npm' ? { code: 0, out: '' } : { code: 1, out }) }).run(work({ kind: 'update-status' }), ctx().c);
     expect(res).toEqual({ status: 'failed', exitCode: 1, error, retryable: false, output: out });
     expect((res as { error: string }).error).not.toMatch(/Node\.js v|\bat run\b|}/);
     expect(logs).toContainEqual({ e: 'status.failed', f: { key: expect.any(String), code: 1, crashed: crash, output: out } });

@@ -29,7 +29,7 @@ describe('safety lists', () => {
     expect(DEFAULT_DENY.every((s) => /^(Bash\(|Edit|Write)/.test(s))).toBe(true);
     const { go, calls } = merger(facts());
     await go();
-    expect(calls[0]).toMatchObject({ cmd: 'npx', args: ['catalyst', 'pr', '7'], env: { PATH: '/bin' } });
+    expect(calls[0]).toMatchObject({ cmd: 'npx', args: ['--no', 'catalyst', 'pr', '7'], env: { PATH: '/bin' } });
   });
   // @req FR:reactor/sweep-driver/merge.allow
   it('allows the catalyst pr step by default and reads the owner lists', () => {
@@ -91,13 +91,27 @@ describe('hold check', () => {
 });
 
 describe('merge step', () => {
+  // @req FR:reactor/sweep-driver/status.deps
+  // @req FR:reactor/sweep-driver/cause
+  it('runs catalyst pr in the folder of the repo after its install, and stops with the cause when the install fails', async () => {
+    const f = facts();
+    const inside: string[] = [];
+    let cleaned = 0;
+    const base = { facts: async () => f, holders: () => [], autopilotLabel: 'Autopilot', log: () => undefined, env: { PATH: '/bin' }, run: async () => ({ code: 0, out: '' }) };
+    const ok = await mergeStep({ key: 'o/r#7' }, { ...base, inRepo: async () => ({ run: async (cmd, args) => { inside.push([cmd, ...args].join(' ')); return { code: 1, out: 'npm error code ECONNRESET' }; }, cleanup: async () => { cleaned++; } }) });
+    expect(inside).toEqual(['npx --no catalyst pr 7']);
+    expect(ok).toEqual({ merged: false, reason: 'The package registry could not be reached.' });
+    expect(cleaned).toBe(1);
+    expect(await mergeStep({ key: 'o/r#7' }, { ...base, inRepo: async () => ({ error: 'The disk is full.' }) })).toEqual({ merged: false, reason: 'The disk is full.' });
+    expect(await mergeStep({ key: 'o/r#7' }, { ...base, run: async () => ({ code: 1, out: 'odd' }) })).toEqual({ merged: false, reason: 'The merge step did not finish.' });
+  });
   // @req FR:reactor/sweep-driver/merge
   // @req FR:reactor/sweep-driver/merge.audit
   it('runs npx catalyst pr for a green Autopilot PR and logs it with the request id', async () => {
     const m = merger(facts());
     expect(await m.go()).toEqual({ merged: true });
     expect(m.calls).toHaveLength(1);
-    expect(m.calls[0]).toMatchObject({ cmd: 'npx', args: ['catalyst', 'pr', '7'] });
+    expect(m.calls[0]).toMatchObject({ cmd: 'npx', args: ['--no', 'catalyst', 'pr', '7'] });
     expect(m.calls[0]!.env.NODE_AUTH_TOKEN).toBeUndefined();
     expect(m.log.map(([e]) => e)).toEqual(['merge.start', 'merge.done']);
     expect(m.log[0]![1]).toMatchObject({ key: 'o/r#7', request: 'q1' });

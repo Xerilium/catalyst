@@ -82,7 +82,7 @@ function CommandField({ repo, step, saved, place, tip, groups, onSave }: { repo:
 export const OpenPr = createContext<((url: string, o?: OpenOptions) => void) | undefined>(undefined);
 
 /** The state of one install or upgrade run. */
-type Run = { state: 'busy' } | { state: 'current' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string; listed?: boolean }; /** Found on load or refresh, not by a run. */ found?: boolean } | { state: 'branch'; branch: string; found?: boolean } | { state: 'error'; message: string; details?: string };
+type Run = { state: 'busy' } | { state: 'current' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string; listed?: boolean }; /** Found on load or refresh, not by a run. */ found?: boolean } | { state: 'branch'; branch: string; found?: boolean } | { state: 'error'; message: string; details?: string; generic?: boolean };
 
 /**
  * A failure as a run state: the open PR of a leftover branch is the result, and a branch with no PR offers its two ways on.
@@ -94,7 +94,7 @@ const failed = (e: unknown): Run => {
   if (x.code === 'branch-exists' && x.branch) return { state: 'branch', branch: x.branch };
   // A repo at the version is no failure. @req FR:reactor/board-page/settings.pr.done
   if (x.code === 'up-to-date') return { state: 'current' };
-  return { state: 'error', message: fail(e), ...(typeof x.details === 'string' && x.details ? { details: x.details } : {}) };
+  return { state: 'error', message: fail(e), ...(typeof x.details === 'string' && x.details ? { details: x.details } : {}), ...(x.generic === true ? { generic: true } : {}) };
 };
 
 /**
@@ -130,7 +130,8 @@ function PrRun({ run, host, busy, done, current = '', failure, onRetry, onBranch
   return (
     <div className={`rx-prerr ${className}`}>
       <MessageBar intent="error" role="alert">
-        <MessageBarBody>{failure(run.message)}</MessageBarBody>
+        {/* With no clear cause, the sentence names the repo by its friendly name and nothing more. @req FR:reactor/board-page/settings.pr.error */}
+        <MessageBarBody>{run.generic ? failure('').trim() : failure(run.message)}</MessageBarBody>
         <MessageBarActions>
           {run.details && <Button size="small" appearance="transparent" aria-expanded={more} aria-controls={id} onClick={() => setMore(!more)}>{S.sPrDetails}</Button>}
           <Button size="small" onClick={onRetry}>{S.sUpgradeRetry}</Button>

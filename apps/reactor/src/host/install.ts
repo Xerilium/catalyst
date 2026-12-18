@@ -9,6 +9,7 @@ import { installedVersion, isBehind } from '@xerilium/catalyst-queue/versions';
 import { ActionError } from './actions';
 import { execTool } from './proc';
 import { withTrailer } from './trailer';
+import { causeOf, detailLine } from './driver/errors';
 
 /** What the label sync did: applied, each label that failed with the reason, and a note when it did not run. */
 export interface LabelsResult { applied: boolean; failed: { label: string; reason: string }[]; note?: string }
@@ -76,12 +77,24 @@ const tail = (s: string) => s.trim().split(/\r?\n/).slice(-3).join(' ').slice(0,
 /** The raw output for the Details toggle: the last lines, never the whole log. */
 const details = (s: string) => s.trim().split(/\r?\n/).slice(-40).join('\n').slice(-4000);
 const REPO = /^[\w.-]+\/[\w.-]+$/;
+/**
+ * The cause of a failed clone or push, only when the output of git shows it.
+ * @req FR:reactor/sweep-driver/cause
+ */
+export function gitCause(out: string): string | undefined {
+  if (/Could not resolve host|ENOTFOUND|ETIMEDOUT|Connection timed out|Connection reset/i.test(out)) return 'GitHub could not be reached.';
+  if (/Repository not found|HTTP 404|Could not resolve to a Repository/i.test(out)) return 'GitHub did not find the repo.';
+  if (/Permission to .* denied|permission denied|HTTP 403|returned error: 403/i.test(out)) return 'GitHub refused your sign-in for the repo.';
+  return causeOf(out);
+}
+
 /** The answer of npm, pnpm, and yarn when the registry has no such version. */
 const NO_VERSION = /No matching version|ETARGET|NO_MATCHING_VERSION|notarget|Couldn't find any versions/i;
 
 /** How each package manager adds a dev package and runs a package tool. @req FR:reactor/app/host.install.pm */
 const TOOLS: Record<Pm, { add: (spec: string) => [string, string[]]; exec: (args: string[]) => [string, string[]]; name: string }> = {
-  npm: { name: 'npm', add: (s) => ['npm', ['install', '--save-dev', s]], exec: (a) => ['npx', a] },
+  // `npx --no` runs only the copy the add step put in the clone. @req FR:reactor/sweep-driver/status.deps
+  npm: { name: 'npm', add: (s) => ['npm', ['install', '--save-dev', s]], exec: (a) => ['npx', ['--no', ...a]] },
   pnpm: { name: 'pnpm', add: (s) => ['pnpm', ['add', '-D', s]], exec: (a) => ['pnpm', ['exec', ...a]] },
   yarn: { name: 'Yarn', add: (s) => ['yarn', ['add', '-D', s]], exec: (a) => ['yarn', a] },
   bun: { name: 'Bun', add: (s) => ['bun', ['add', '--dev', s]], exec: (a) => ['bunx', a] },
@@ -169,7 +182,7 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
    * @req FR:reactor/app/host.install.branch
    * @req FR:reactor/app/host.install.error
    */
-  const script = async (o: { repo: string; branch: string; mode?: BranchMode; pm?: Pm; title: string; spec: string; init: string[]; body: (from?: string) => string; reuseBody: string; check: (dir: string) => string | undefined; mid?: (exec: (args: string[]) => Promise<{ code: number; out: string }>) => Promise<void> }): Promise<InstallResult> => {
+  const script = async (o: { repo: string; /** What the run does, for its generic failure. */ verb: 'install' | 'upgrade'; branch: string; mode?: BranchMode; pm?: Pm; title: string; spec: string; init: string[]; body: (from?: string) => string; reuseBody: string; check: (dir: string) => string | undefined; mid?: (exec: (args: string[]) => Promise<{ code: number; out: string }>) => Promise<void> }): Promise<InstallResult> => {
     if (o.pm !== undefined && !(PMS as readonly string[]).includes(o.pm)) throw new ActionError(400, `Package managers are ${PMS.join(', ')}.`);
     // A picked tool other than npm must run before anything changes. @req FR:reactor/app/host.install.pm
     if (o.pm && o.pm !== 'npm' && (await proc(o.pm, ['--version'], { env }).catch(() => ({ code: 1, out: '' }))).code !== 0) throw new ActionError(412, `${TOOLS[o.pm].name} is not installed, so Reactor cannot add the package with it. Install it, or pick npm, then try again.`, { code: 'pm-missing' });
@@ -191,10 +204,12 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
     // gh reads this empty folder during init, so init has no GitHub sign-in and changes no label. @req FR:reactor/app/host.install.labels
     const ghOff = `${dir}.gh`;
     const run = async (cmd: string, args: string[], extra: NodeJS.ProcessEnv = {}) => proc(cmd, args, { cwd: dir, env: { ...env, ...extra } });
+    /** A failed package or `catalyst` step: its cause, else the generic sentence, with the first error line as details. */
+    const step = (cause: string | undefined, out: string) => { const line = detailLine(out); return new ActionError(502, cause ?? `Could not ${o.verb} Catalyst in ${o.repo}.`, { ...(line ? { details: line } : {}), ...(cause ? {} : { generic: true }) }); };
     const must = async (cmd: string, args: string[], what: string, status = 502, extra: NodeJS.ProcessEnv = {}) => { const r = await run(cmd, args, extra); if (r.code !== 0) throw failure(status, what, r.out); return r.out; };
     try {
       const cloned = await proc('gh', ['repo', 'clone', o.repo, dir, '--', '--depth', '1'], { env });
-      if (cloned.code !== 0) throw failure(502, 'Your GitHub sign-in cannot clone it.', cloned.out);
+      if (cloned.code !== 0) throw failure(502, gitCause(cloned.out) ?? `Could not clone ${o.repo}.`, cloned.out);
       const from = o.check(dir);
       const base = (await must('git', ['rev-parse', '--abbrev-ref', 'HEAD'], 'Reactor cannot read its default branch.')).trim() || 'main';
       await must('git', ['checkout', '-b', branch], `Reactor cannot make the branch ${branch}.`);
@@ -213,10 +228,12 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       if (pkg.code !== 0) pkg = await run(add[0], add[1], { NODE_AUTH_TOKEN: token });
       if (pkg.code !== 0) {
         const version = /@(\d+\.\d+\.\d+)$/.exec(o.spec)?.[1];
-        throw failure(502, version && NO_VERSION.test(pkg.out) ? `Catalyst ${version} is not published yet.` : 'Catalyst did not download. Check your network.', pkg.out);
+        // The cause only when the output shows it, else a plain sentence; never a guess. @req FR:reactor/sweep-driver/cause
+        throw step(version && NO_VERSION.test(pkg.out) ? `Catalyst ${version} is not published yet.` : causeOf(pkg.out), pkg.out);
       }
       const init = tool.exec(['catalyst', 'init', ...o.init]);
-      await must(init[0], init[1], '`catalyst init` failed.', 502, { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
+      const inited = await run(init[0], init[1], { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
+      if (inited.code !== 0) throw step(causeOf(inited.out), inited.out);
       if (o.mid) await o.mid((args) => { const [cmd, a] = tool.exec(args); return run(cmd, a); });
       await must('git', ['add', '-A'], 'Reactor cannot stage the changes.');
       const staged = (await must('git', ['diff', '--cached', '--name-only'], 'Reactor cannot read the changes.')).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
@@ -229,7 +246,7 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       if (pushed.code !== 0) {
         // Another run pushed the branch since the check.
         if (/already exists|rejected/i.test(pushed.out)) throw failure(409, `The branch ${branch} is already in ${o.repo}, with no pull request.`, pushed.out, { code: 'branch-exists', branch });
-        throw failure(502, 'Your GitHub sign-in cannot push to it.', pushed.out);
+        throw failure(502, gitCause(pushed.out) ?? `Could not push ${branch} to ${o.repo}.`, pushed.out);
       }
       // The body has line breaks, so it goes in a file beside the clone, never as an argument.
       writeText(bodyFile, o.body(from));
@@ -259,7 +276,7 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       if (!(SETUPS as readonly string[]).includes(setup)) throw new ActionError(400, `Setup is ${SETUPS.join(' or ')}.`);
       let synced: LabelsResult | undefined;
       const r = await script({
-        repo, branch: BRANCH, ...(branch ? { mode: branch } : {}), ...(pm ? { pm } : {}), title: TITLE, spec: PACKAGE, init: ['--platform', platform.join(','), '--setup', setup], body: () => bodyFor(platform, setup, labels), reuseBody: bodyFor(platform, setup),
+        repo, verb: 'install', branch: BRANCH, ...(branch ? { mode: branch } : {}), ...(pm ? { pm } : {}), title: TITLE, spec: PACKAGE, init: ['--platform', platform.join(','), '--setup', setup], body: () => bodyFor(platform, setup, labels), reuseBody: bodyFor(platform, setup),
         check: (dir) => { if (exists(join(dir, '.xe', 'config', 'catalyst.json'))) throw new ActionError(409, `${repo} is a Catalyst repo already.`); return undefined; },
         // Catalyst's own label sync, with the owner's GitHub sign-in; a failure is reported and never stops the pull request. @req FR:reactor/app/host.install.labels
         mid: labels ? async (exec) => {
@@ -273,7 +290,7 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
       if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
       if (!/^\d+\.\d+\.\d+$/.test(version)) throw new ActionError(400, 'The version must be X.Y.Z.');
       return script({
-        repo, branch: upgradeBranch(version), ...(branch ? { mode: branch } : {}), ...(pm ? { pm } : {}), title: upgradeTitle(version), spec: `${PACKAGE}@${version}`, init: ['--setup', 'manual'], body: (from) => upgradeBodyFor(version, from), reuseBody: upgradeBodyFor(version),
+        repo, verb: 'upgrade', branch: upgradeBranch(version), ...(branch ? { mode: branch } : {}), ...(pm ? { pm } : {}), title: upgradeTitle(version), spec: `${PACKAGE}@${version}`, init: ['--setup', 'manual'], body: (from) => upgradeBodyFor(version, from), reuseBody: upgradeBodyFor(version),
         // @req FR:reactor/app/host.upgrade.safe
         check: (dir) => {
           if (!exists(join(dir, '.xe', 'config', 'catalyst.json'))) throw new ActionError(409, `${repo} does not use Catalyst yet. Install it first.`);

@@ -15,7 +15,7 @@ function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string }
     if (bad) return bad;
     if (cmd === 'git' && args[0] === 'rev-parse') return { code: 0, out: 'main\n' };
     if (cmd === 'git' && args[0] === 'diff') return { code: 0, out: o.status ?? '.gitignore\npackage.json\n' };
-    if (cmd === 'npx' && args[1] === 'run') return { code: 0, out: o.labels ?? '✅ Applied 3 label changes' };
+    if (cmd === 'npx' && args.includes('run')) return { code: 0, out: o.labels ?? '✅ Applied 3 label changes' };
     if (cmd === 'gh' && args[0] === 'api') { const prefix = args[1]!.replace(/^repos\/[^/]+\/[^/]+\/git\/matching-refs\//, 'refs/'); return { code: 0, out: JSON.stringify((o.refs ?? []).map((b) => ({ ref: `refs/heads/${b}` })).filter((r) => r.ref.startsWith(prefix))) }; }
     if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') { const head = args[args.indexOf('--head') + 1]!; const n = o.open?.[head]; return { code: 0, out: JSON.stringify(n ? [{ number: n, url: `https://github.test/acme/web/pull/${n}` }] : []) }; }
     if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'view') return { code: 0, out: 'main\n' };
@@ -36,8 +36,8 @@ describe('install Catalyst', () => {
   it('clones, installs the package, runs catalyst init with the inputs, commits, pushes, and opens one pull request', async () => {
     const { api, calls, removed, written } = shell();
     expect(await api.install({ repo: 'acme/web', platform: ['claude', 'cursor'], setup: 'manual' })).toEqual({ number: 7, url: 'https://github.test/acme/web/pull/7', branch: BRANCH, labels: { applied: true, failed: [] } });
-    expect(names(calls)).toEqual(['gh repo clone', 'git rev-parse --abbrev-ref', 'git checkout -b', 'npm install --save-dev', 'npx catalyst init', 'npx catalyst run', 'git add -A', 'git diff --cached', 'git commit -m', 'git push -u', 'gh pr create']);
-    expect(calls.find((c) => c.args[0] === 'init' || c.args[1] === 'init')!.args).toEqual(['catalyst', 'init', '--platform', 'claude,cursor', '--setup', 'manual']);
+    expect(names(calls)).toEqual(['gh repo clone', 'git rev-parse --abbrev-ref', 'git checkout -b', 'npm install --save-dev', 'npx --no catalyst', 'npx --no catalyst', 'git add -A', 'git diff --cached', 'git commit -m', 'git push -u', 'gh pr create']);
+    expect(calls.find((c) => c.args.includes('init'))!.args).toEqual(['--no', 'catalyst', 'init', '--platform', 'claude,cursor', '--setup', 'manual']);
     // @req FR:reactor/app/host.trailer
     expect(calls.find((c) => c.args[0] === 'commit')!.args).toEqual(['commit', '-m', 'feat(init): Install Catalyst\n\nCo-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>']);
     const pr = calls.find((c) => c.cmd === 'gh' && c.args[0] === 'pr')!.args;
@@ -51,7 +51,7 @@ describe('install Catalyst', () => {
   it('defaults to Claude Code with Reactor setting it up, and refuses other values', async () => {
     const { api, calls } = shell();
     await api.install({ repo: 'acme/web' });
-    expect(calls.find((c) => c.args[1] === 'init')!.args).toEqual(['catalyst', 'init', '--platform', 'claude', '--setup', 'auto']);
+    expect(calls.find((c) => c.args.includes('init'))!.args).toEqual(['--no', 'catalyst', 'init', '--platform', 'claude', '--setup', 'auto']);
     await expect(shell().api.install({ repo: 'acme/web', platform: ['vim'] })).rejects.toMatchObject({ status: 400 });
     await expect(shell().api.install({ repo: 'acme/web', platform: [] })).rejects.toMatchObject({ status: 400 });
     await expect(shell().api.install({ repo: 'acme/web', setup: 'sure' })).rejects.toMatchObject({ status: 400 });
@@ -73,7 +73,7 @@ describe('install Catalyst', () => {
     expect(npm[0]!.env.NODE_AUTH_TOKEN).toBeUndefined();
     expect(npm[1]!.env.NODE_AUTH_TOKEN).toBe('tok');
     const bad = shell({ fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'E401' } : undefined) });
-    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'Catalyst did not download. Check your network.', detail: { details: expect.stringContaining('E401') } });
+    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'The package registry denied access to a package.', detail: { details: expect.stringContaining('E401') } });
     expect(bad.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
   });
   it('uses the package manager of the repo', async () => {
@@ -88,7 +88,7 @@ describe('install Catalyst', () => {
     expect(await run('pnpm')).toEqual(['pnpm --version', 'pnpm add -D', 'pnpm exec catalyst', 'pnpm exec catalyst']);
     expect(await run('yarn')).toEqual(['yarn --version', 'yarn add -D', 'yarn catalyst init', 'yarn catalyst run']);
     expect(await run('bun')).toEqual(['bun --version', 'bun add --dev', 'bunx catalyst init', 'bunx catalyst run']);
-    expect(await run('npm')).toEqual(['npm install --save-dev', 'npx catalyst init', 'npx catalyst run']);
+    expect(await run('npm')).toEqual(['npm install --save-dev', 'npx --no catalyst', 'npx --no catalyst']);
     await expect(shell().api.install({ repo: 'acme/web', pm: 'deno' as never })).rejects.toMatchObject({ status: 400 });
     const none = shell({ fail: (c) => (c.cmd === 'pnpm' && c.args[0] === '--version' ? { code: 127, out: 'not found' } : undefined) });
     await expect(none.api.install({ repo: 'acme/web', pm: 'pnpm' })).rejects.toMatchObject({ message: expect.stringContaining('pnpm is not installed') });
@@ -110,7 +110,7 @@ describe('install Catalyst', () => {
   });
   // @req FR:reactor/app/host.install.safe
   it('says when init fails, changes nothing, or the branch is there, and always cleans up', async () => {
-    const init = shell({ fail: (c) => (c.args[1] === 'init' ? { code: 1, out: 'boom' } : undefined) });
+    const init = shell({ fail: (c) => (c.args.includes('init') ? { code: 1, out: 'boom' } : undefined) });
     await expect(init.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, detail: { details: expect.stringContaining('boom') } });
     expect(init.calls.some((c) => c.args[0] === 'commit' || c.args[0] === 'push')).toBe(false);
     const none = shell({ status: '' });
@@ -139,19 +139,19 @@ describe('install Catalyst', () => {
   it('runs init with no GitHub access, then syncs the labels only when asked, and reports each failed label without stopping the pull request', async () => {
     const on = shell({ labels: "⚠️  Labels: couldn't set up Status: ✅ Ready (HTTP 403). Steps that need it are skipped until it exists.\n⚠️  Labels: couldn't merge wontfix into Resolution: Won't fix (not found). It stays; rerun to finish.\n⚠️  Labels: 2 of 9 changes failed." });
     const r = await on.api.install({ repo: 'acme/web' });
-    const init = on.calls.find((c) => c.args[1] === 'init')!;
+    const init = on.calls.find((c) => c.args.includes('init'))!;
     expect(init.env.GH_TOKEN).toBe('');
     expect(init.env.GITHUB_TOKEN).toBe('');
     expect(init.env.GH_CONFIG_DIR).toBe('/tmp/clone.gh');
-    const sync = on.calls.find((c) => c.args[1] === 'run')!;
-    expect(sync.args).toEqual(['catalyst', 'run', 'sync-repo-labels']);
+    const sync = on.calls.find((c) => c.args.includes('run'))!;
+    expect(sync.args).toEqual(['--no', 'catalyst', 'run', 'sync-repo-labels']);
     expect(sync.env.GH_TOKEN).toBe('real');
     expect(r.labels).toEqual({ applied: true, failed: [{ label: 'Status: ✅ Ready', reason: 'HTTP 403' }, { label: 'wontfix', reason: 'not found' }] });
     expect(r.number).toBe(7);
     const off = shell();
     expect((await off.api.install({ repo: 'acme/web', labels: false })).labels).toBeUndefined();
-    expect(off.calls.some((c) => c.args[1] === 'run')).toBe(false);
-    const broke = shell({ fail: (c) => (c.args[1] === 'run' ? { code: 1, out: 'npm ERR! boom' } : undefined) });
+    expect(off.calls.some((c) => c.args.includes('run'))).toBe(false);
+    const broke = shell({ fail: (c) => (c.args.includes('run') ? { code: 1, out: 'npm ERR! boom' } : undefined) });
     const b = await broke.api.install({ repo: 'acme/web' });
     expect(b.labels).toEqual({ applied: false, failed: [], note: expect.stringContaining('boom') });
     expect(b.number).toBe(7);
@@ -210,11 +210,22 @@ describe('a failure the owner can act on', () => {
     expect((e as ActionError).message).not.toMatch(/pnpm|npm |yarn|package/i);
   });
   // @req FR:reactor/app/host.install.error
+  // @req FR:reactor/sweep-driver/cause
+  it('names the cause of a failed package or init step only when the output shows it, else says the plain sentence, with the error line apart', async () => {
+    const odd = shell({ files: ['.xe/config/catalyst.json', 'package-lock.json'], texts: { 'package-lock.json': JSON.stringify({ packages: { 'node_modules/@xerilium/catalyst': { version: '0.4.1' } } }) }, fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'added 1 package\nnpm error something we do not know\nnpm error A complete log of this run can be found in /Users/me/.npm/x.log' } : undefined) });
+    const e = await odd.api.upgrade({ repo: 'acme/web', version: '0.4.2' }).catch((x: unknown) => x as ActionError);
+    expect(e).toMatchObject({ status: 502, message: 'Could not upgrade Catalyst in acme/web.', detail: { generic: true, details: 'npm error something we do not know' } });
+    const full = shell({ fail: (c) => (c.args.includes('init') ? { code: 1, out: 'Error: ENOSPC: no space left on device, write' } : undefined) });
+    await expect(full.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'The disk is full.' });
+    const init = shell({ fail: (c) => (c.args.includes('init') ? { code: 1, out: 'boom' } : undefined) });
+    await expect(init.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Could not install Catalyst in acme/web.', detail: { generic: true } });
+  });
+  // @req FR:reactor/app/host.install.error
   it('says the cause of a failed clone, push, and pull request in one short sentence, with the output apart', async () => {
     const clone = shell({ fail: (c) => (c.args[1] === 'clone' ? { code: 1, out: 'HTTP 404' } : undefined) });
-    await expect(clone.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Your GitHub sign-in cannot clone it.', detail: { details: 'HTTP 404' } });
+    await expect(clone.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'GitHub did not find the repo.', detail: { details: 'HTTP 404' } });
     const push = shell({ fail: (c) => (c.args[0] === 'push' ? { code: 1, out: 'permission denied' } : undefined) });
-    await expect(push.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Your GitHub sign-in cannot push to it.', detail: { details: 'permission denied' } });
+    await expect(push.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'GitHub refused your sign-in for the repo.', detail: { details: 'permission denied' } });
     const pr = shell({ fail: (c) => (c.args[0] === 'pr' && c.args[1] === 'create' ? { code: 1, out: 'GraphQL error' } : undefined) });
     await expect(pr.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: `GitHub did not open the PR from ${BRANCH}.`, detail: { details: 'GraphQL error' } });
   });
@@ -227,10 +238,10 @@ describe('upgrade Catalyst', () => {
   it('clones, sets the package to the version, runs init with manual setup and no GitHub access, commits, pushes, and opens one pull request', async () => {
     const { api, calls, removed, written } = shell({ files: ['.xe/config/catalyst.json', 'package-lock.json'], texts: { 'package-lock.json': lock('0.4.1'), 'package.json': '{"devDependencies":{"@xerilium/catalyst":"^0.4.1"}}' } });
     expect(await api.upgrade({ repo: 'acme/web', version: '1.2.3' })).toEqual({ number: 7, url: 'https://github.test/acme/web/pull/7', branch: 'chore/upgrade-catalyst-1.2.3' });
-    expect(names(calls)).toEqual(['gh repo clone', 'git rev-parse --abbrev-ref', 'git checkout -b', 'npm install --save-dev', 'npx catalyst init', 'git add -A', 'git diff --cached', 'git commit -m', 'git push -u', 'gh pr create']);
+    expect(names(calls)).toEqual(['gh repo clone', 'git rev-parse --abbrev-ref', 'git checkout -b', 'npm install --save-dev', 'npx --no catalyst', 'git add -A', 'git diff --cached', 'git commit -m', 'git push -u', 'gh pr create']);
     expect(calls.find((c) => c.cmd === 'npm')!.args).toEqual(['install', '--save-dev', '@xerilium/catalyst@1.2.3']);
-    const init = calls.find((c) => c.args[1] === 'init')!;
-    expect(init.args).toEqual(['catalyst', 'init', '--setup', 'manual']);
+    const init = calls.find((c) => c.args.includes('init'))!;
+    expect(init.args).toEqual(['--no', 'catalyst', 'init', '--setup', 'manual']);
     expect(init.env.GH_TOKEN).toBe('');
     expect(calls.find((c) => c.args[0] === 'commit')!.args).toEqual(['commit', '-m', 'chore(catalyst): Upgrade Catalyst to v1.2.3\n\nCo-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>']);
     expect(upgradeTitle('1.2.3')).toMatch(/^[a-z]+\([a-z-]+\): [A-Z]/);

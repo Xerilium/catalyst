@@ -575,6 +575,19 @@ describe('Catalyst repos', () => {
     expect(await screen.findByText('acme / app is up to date.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+  /** @req FR:reactor/board-page/settings.pr.error */
+  it('says the plain sentence with the friendly name when the host saw no clear cause, and the error line behind Details', async () => {
+    const user = userEvent.setup();
+    await show(rig(START, { catalyst: async () => dev(), upgradeCatalyst: async () => { throw Object.assign(new Error('Could not upgrade Catalyst in acme/app.'), { generic: true, details: 'npm error something odd' }); } }));
+    await openHealth();
+    await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
+    await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: 'Upgrade' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.querySelector('.fui-MessageBarBody, [class*=MessageBarBody]')?.textContent ?? alert.textContent).toContain('Could not upgrade acme / app.');
+    expect(alert).not.toHaveTextContent('acme/app');
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByText('npm error something odd')).toBeInTheDocument();
+  });
   /** @req FR:reactor/board-page/settings.catalyst.upgrade.off */
   it('keeps Upgrade focusable but off, with the reason in its tooltip and once at the top of the block, when the tools do not run', async () => {
     const user = userEvent.setup();

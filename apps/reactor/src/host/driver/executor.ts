@@ -8,7 +8,8 @@ import { reactorPath } from '../userdir';
 import { mergeStep, buildPrompt, runEnv, type MergeDeps } from './safety';
 import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
 import type { Worktree, Worktrees } from './worktree';
-import { crashed, errorLine, redact } from './errors';
+import { causeOf, crashed, redact } from './errors';
+import { catalystCmd, createDeps } from './deps';
 
 /** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */
 export interface Work {
@@ -145,6 +146,8 @@ export interface UiExecutorDeps {
   scratch?: () => Promise<Worktree>;
   /** Runs a command with no agent, such as `npx catalyst pr`. @req FR:reactor/sweep-driver/status.run */
   exec?: (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal }) => Promise<{ code: number; out: string }>;
+  /** The install of the repo before `catalyst` runs in a folder. @req FR:reactor/sweep-driver/status.deps */
+  deps?: ReturnType<typeof createDeps>;
 }
 
 /**
@@ -156,7 +159,7 @@ export interface UiExecutorDeps {
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, scratch = emptyFolder, exec }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, scratch = emptyFolder, exec, deps = createDeps() }: UiExecutorDeps): SweepExecutor {
   /**
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
    * @req FR:reactor/sweep-driver/verify.same
@@ -235,9 +238,11 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
   };
 
   /**
-   * Updates a stale status: `npx catalyst pr {n}` in a worktree of the PR, with no agent and no merge step of its own.
+   * Updates a stale status: `catalyst pr {n}` in a worktree of the PR, after the install of the repo, with no agent and no merge step of its own.
    * @req FR:reactor/sweep-driver/status.run
    * @req FR:reactor/sweep-driver/status.merge
+   * @req FR:reactor/sweep-driver/status.deps
+   * @req FR:reactor/sweep-driver/cause
    */
   async function status(w: Work, ctx: RunContext): Promise<Outcome> {
     if (!exec) return { status: 'failed', error: 'This host cannot run commands.', retryable: false };
@@ -245,15 +250,23 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     const wt = await worktrees.prepare(w, folderId(w));
     try {
       ctx.spawned({ backend: 'command' });
-      const r = await exec('npx', ['catalyst', 'pr', n], { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
+      const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
+      if (ctx.signal.aborted) return { status: 'cancelled' };
+      if (!ready.ok) {
+        const output = redact(ready.output);
+        log('status.failed', { key: w.key, step: 'install', output });
+        return { status: 'failed', error: ready.error, retryable: false, ...(output ? { output } : {}) };
+      }
+      const [cmd, args] = catalystCmd(['pr', n]);
+      const r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
       if (ctx.signal.aborted) return { status: 'cancelled' };
       const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
       if (r.code === 0) return { status: 'done', exitCode: 0, ...(tail ? { report: tail } : {}) };
       // The whole output goes to the log; the notice says the first line that names the error. @req FR:reactor/sweep-driver/status.history.plain
       const output = redact(r.out);
       log('status.failed', { key: w.key, code: r.code, crashed: crashed(r.out), output });
-      const line = errorLine(r.out);
-      return { status: 'failed', exitCode: r.code, error: line ? `catalyst pr ${n} failed: ${line}` : `catalyst pr ${n} stopped with code ${r.code}.`, retryable: false, ...(output ? { output } : {}) };
+      // The cause only when the output shows it; the raw lines stay in the details. @req FR:reactor/sweep-driver/cause
+      return { status: 'failed', exitCode: r.code, error: causeOf(r.out) ?? `catalyst pr ${n} did not finish.`, retryable: false, ...(output ? { output } : {}) };
     } finally { await wt.cleanup().catch(() => undefined); }
   }
 
@@ -262,6 +275,14 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     if (w.kind !== 'sweep') return;
     const m = merge?.();
     if (!m) return;
-    try { await mergeStep({ key: w.key, request: w.id }, { ...m, env }); } catch (e) { log('merge.failed', { key: w.key, request: w.id, error: e instanceof Error ? e.message : String(e) }); }
+    // The step runs `catalyst` in a worktree of the PR after the install of the repo. @req FR:reactor/sweep-driver/status.deps
+    const inRepo = exec ? async () => {
+      const wt = await worktrees.prepare(w, folderId(w));
+      const run = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
+      const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env));
+      if (!ready.ok) { await wt.cleanup().catch(() => undefined); return { error: ready.error }; }
+      return { run, cleanup: () => wt.cleanup() };
+    } : undefined;
+    try { await mergeStep({ key: w.key, request: w.id }, { ...m, env, ...(inRepo ? { inRepo } : {}) }); } catch (e) { log('merge.failed', { key: w.key, request: w.id, error: e instanceof Error ? e.message : String(e) }); }
   }
 }

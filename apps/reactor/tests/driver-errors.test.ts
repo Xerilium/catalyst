@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crashed, DETAIL_MAX, errorLine, redact } from '../src/host/driver/errors';
+import { causeOf, crashed, DETAIL_MAX, detailLine, errorLine, redact } from '../src/host/driver/errors';
 
 /** The output of `catalyst pr` that ended on an uncaught exception, as Node.js prints it. */
 const CRASH = [
@@ -59,5 +59,35 @@ describe('redact', () => {
     expect(r).toContain('Authorization: Bearer [redacted]');
     expect(redact('x'.repeat(DETAIL_MAX + 10))!.length).toBe(DETAIL_MAX);
     expect(redact('')).toBeUndefined();
+  });
+});
+
+describe('the cause of a failed package or catalyst command', () => {
+  // @req FR:reactor/sweep-driver/cause
+  it.each([
+    ['npm error code ENOTFOUND\nnpm error network request to https://registry.npmjs.org/x failed', 'The package registry could not be reached.'],
+    ['npm ERR! code ETIMEDOUT', 'The package registry could not be reached.'],
+    ['npm error code ECONNRESET', 'The package registry could not be reached.'],
+    ['npm error code E401\nnpm error Unable to authenticate', 'The package registry denied access to a package.'],
+    ['npm error code E403\nnpm error 403 Forbidden - GET https://npm.pkg.github.com/x', 'The package registry denied access to a package.'],
+    ['npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@x%2fy', 'A package version was not found in the registry.'],
+    ['npm error code ETARGET\nnpm error notarget No matching version found for @xerilium/catalyst@9.9.9', 'A package version was not found in the registry.'],
+    ['npm error code ERESOLVE\nnpm error ERESOLVE unable to resolve dependency tree', 'The dependencies of the repo conflict.'],
+    ['npm error code ENOTEMPTY\nnpm error syscall rename', 'A folder was in the way of the install.'],
+    ['npm error code ENOSPC\nnpm error nospc no space left on device', 'The disk is full.'],
+    ['npm error code EACCES\nnpm error syscall mkdir', 'Reactor cannot write to a folder of the repo.'],
+    ['zsh: pnpm: command not found', 'pnpm is not installed.'],
+    ['Error: spawn yarn ENOENT', 'yarn is not installed.'],
+    ['npm error could not determine executable to run', 'Catalyst is not installed in the repo.'],
+  ])('names the cause of %s', (out, cause) => {
+    expect(causeOf(out)).toBe(cause);
+  });
+  // @req FR:reactor/sweep-driver/cause
+  it('names no cause when the output does not show one, and keeps the first error line, redacted and short, for the details', () => {
+    expect(causeOf('Error: gh api failed: HTTP 502 Bad Gateway')).toBeUndefined();
+    expect(causeOf('')).toBeUndefined();
+    expect(detailLine('added 3 packages\nnpm error code E401\nnpm error token ghp_abcdefghijklmnopqrstuvwxyz0123')).toBe('npm error code E401');
+    expect(detailLine(`npm error ${'x'.repeat(400)}`)!.length).toBe(300);
+    expect(detailLine('npm error auth token=ghp_abcdefghijklmnopqrstuvwxyz0123')).not.toContain('ghp_');
   });
 });

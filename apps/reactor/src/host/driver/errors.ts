@@ -54,3 +54,36 @@ export function redact(output: string | undefined, home: string = homedir()): st
   s = s.replace(/(^|[\s"'(=:])(\/Users\/|\/home\/|[A-Z]:\\Users\\)[^/\\\s"')]+/g, '$1~');
   return s.replace(TOKENS, '[redacted]').replace(SECRETS, (_m, k: string, sep: string, scheme = '') => `${k}${sep}${scheme}[redacted]`);
 }
+
+/** The causes a package or `catalyst` command shows in its output, in plain words, first match wins. @req FR:reactor/sweep-driver/cause */
+const CAUSES: [RegExp, string][] = [
+  [/\bENOSPC\b|no space left on device/i, 'The disk is full.'],
+  [/\bENOTEMPTY\b|directory not empty/i, 'A folder was in the way of the install.'],
+  [/\bEACCES\b|\bEPERM\b|permission denied/i, 'Reactor cannot write to a folder of the repo.'],
+  [/\bE401\b|\bE403\b|\bENEEDAUTH\b|\b401 Unauthorized\b|\b403 Forbidden\b|ERR_PNPM_FETCH_40[13]/i, 'The package registry denied access to a package.'],
+  [/\bE404\b|\bETARGET\b|No matching version|NO_MATCHING_VERSION|\bnotarget\b|Couldn't find any versions|ERR_PNPM_FETCH_404|404 Not Found/i, 'A package version was not found in the registry.'],
+  [/\bERESOLVE\b|ERR_PNPM_PEER_DEP|conflicting peer dependency|unable to resolve dependency tree/i, 'The dependencies of the repo conflict.'],
+  [/\bENOTFOUND\b|\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|ERR_SOCKET_TIMEOUT|network request.*failed/i, 'The package registry could not be reached.'],
+];
+
+/**
+ * The cause of a failed package or `catalyst` command, in plain words, only when its output clearly shows it; undefined otherwise, so the caller says a generic sentence.
+ * @req FR:reactor/sweep-driver/cause
+ */
+export function causeOf(output: string | undefined): string | undefined {
+  const out = output ?? '';
+  for (const [re, words] of CAUSES) if (re.test(out)) return words;
+  // A tool the shell or the launcher cannot find.
+  const tool = /(?:^|\s)([\w.@/-]+): (?:command )?not found\b/m.exec(out)?.[1] ?? /'([\w.-]+)' is not recognized as an internal or external command/.exec(out)?.[1] ?? /spawn ([\w.-]+) ENOENT/.exec(out)?.[1];
+  if (tool) return `${tool.split('/').pop()} is not installed.`;
+  if (/could not determine executable to run|npx canceled due to missing packages/i.test(out)) return 'Catalyst is not installed in the repo.';
+  return undefined;
+}
+
+/** The first error line of the output, redacted and short, for the details. @req FR:reactor/sweep-driver/cause */
+export const detailLine = (output: string | undefined): string | undefined => {
+  const out = redact(output) ?? '';
+  const line = out.split(/\r?\n/).find((l) => /npm (error|ERR!)|\bERR_PNPM_|\berror\b|\bERR!/i.test(l)) ?? errorLine(out);
+  const text = line?.replace(/\s+/g, ' ').trim();
+  return text ? text.slice(0, 300) : undefined;
+};

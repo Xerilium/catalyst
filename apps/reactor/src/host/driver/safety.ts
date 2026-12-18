@@ -3,6 +3,8 @@
  */
 import { REACTOR_TRAILER } from '../trailer';
 import type { Work } from './executor';
+import { catalystCmd } from './deps';
+import { causeOf } from './errors';
 
 /** The steps a run never takes. The owner's own deny list adds to these. @req FR:reactor/sweep-driver/switch.never.tools */
 export const DEFAULT_DENY: string[] = [
@@ -114,6 +116,8 @@ export interface MergeDeps {
   run: Proc;
   log(event: string, fields: Record<string, unknown>): void;
   env: NodeJS.ProcessEnv;
+  /** A folder of the PR with the install of the repo done, and a run in it; the step runs `catalyst` there. @req FR:reactor/sweep-driver/status.deps */
+  inRepo?: () => Promise<{ run: Proc; cleanup(): Promise<void> } | { error: string }>;
 }
 
 /**
@@ -125,6 +129,7 @@ export interface MergeDeps {
  * @req FR:reactor/sweep-driver/merge.install
  * @req FR:reactor/sweep-driver/merge.noshim
  * @req FR:reactor/sweep-driver/merge.audit
+ * @req FR:reactor/sweep-driver/status.deps
  */
 export async function mergeStep(o: { key: string; request?: string }, d: MergeDeps): Promise<{ merged: boolean; reason?: string }> {
   const base = { key: o.key, ...(o.request ? { request: o.request } : {}) };
@@ -137,13 +142,21 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
   if (hold) return refuse(`Hold: ${hold}`);
   const n = o.key.slice(o.key.indexOf('#') + 1);
   d.log('merge.start', base);
-  let r = await d.run('npx', ['catalyst', 'pr', n], d.env);
-  if (r.code !== 0 && !d.env.NODE_AUTH_TOKEN && /E401|ENEEDAUTH|Unable to authenticate|need auth|NODE_AUTH_TOKEN/i.test(r.out)) {
-    const t = await d.run('gh', ['auth', 'token'], d.env);
-    const token = t.code === 0 ? t.out.trim() : '';
-    if (token) r = await d.run('npx', ['catalyst', 'pr', n], { ...d.env, NODE_AUTH_TOKEN: token });
-  }
-  if (r.code !== 0) { d.log('merge.failed', { ...base, code: r.code }); return { merged: false, reason: 'The merge step failed.' }; }
+  // The step runs in a folder of the repo after its install, so npx never fetches another package. @req FR:reactor/sweep-driver/status.deps
+  const place = d.inRepo ? await d.inRepo() : undefined;
+  if (place && 'error' in place) { d.log('merge.failed', { ...base, step: 'install', error: place.error }); return { merged: false, reason: place.error }; }
+  const run = place?.run ?? d.run;
+  const [cmd, args] = catalystCmd(['pr', n]);
+  try {
+    let r = await run(cmd, args, d.env);
+    if (r.code !== 0 && !d.env.NODE_AUTH_TOKEN && /E401|ENEEDAUTH|Unable to authenticate|need auth|NODE_AUTH_TOKEN/i.test(r.out)) {
+      const t = await d.run('gh', ['auth', 'token'], d.env);
+      const token = t.code === 0 ? t.out.trim() : '';
+      if (token) r = await run(cmd, args, { ...d.env, NODE_AUTH_TOKEN: token });
+    }
+    // @req FR:reactor/sweep-driver/cause
+    if (r.code !== 0) { d.log('merge.failed', { ...base, code: r.code }); return { merged: false, reason: causeOf(r.out) ?? 'The merge step did not finish.' }; }
+  } finally { await place?.cleanup().catch(() => undefined); }
   d.log('merge.done', base);
   return { merged: true };
 }
