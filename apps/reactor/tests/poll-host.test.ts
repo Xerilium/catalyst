@@ -16,6 +16,17 @@ describe('poll timing from the policy file', () => {
     writeFileSync(file, JSON.stringify({ 'queue.poll.fast-floor': '20s', 'queue.poll.idle': '1m', 'queue.poll.max': 'soon', 'queue.poll.discover': '5m' }));
     expect(pollOptions(d, { REACTOR_QUEUE_CONFIG: file } as NodeJS.ProcessEnv)).toEqual({ fastFloorMs: 20_000, idleMs: 60_000, discoverMs: 300_000 });
   });
+
+  // @req FR:reactor/github-connection/poll.runtime
+  it('reads the percent a learned run time must change to notify, and keeps the default for a bad one', () => {
+    const d = dir();
+    const file = join(d, 'reactor.json');
+    const env = { REACTOR_QUEUE_CONFIG: file } as NodeJS.ProcessEnv;
+    writeFileSync(file, JSON.stringify({ 'queue.poll.runtimeChangePct': '50' }));
+    expect(pollOptions(d, env)).toEqual({ runtimeChangePct: 50 });
+    writeFileSync(file, JSON.stringify({ 'queue.poll.runtimeChangePct': 'lots' }));
+    expect(pollOptions(d, env)).toEqual({});
+  });
 });
 
 describe('poll file', () => {

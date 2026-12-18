@@ -112,6 +112,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:stop.all.cloud** (P1): A cloud session MUST be listed as `not-stopped`, because Host cannot message or stop it
   - **FR:stop.all.force** (P1): Force stop MUST kill the process tree of each run that Reactor started and recorded, only while its pid still runs the same process (`FR:run.survive`), and nothing else; the page MUST ask first
 - **FR:flyout.data** (P2): The driver view MUST carry `flyout` for the Auto-sweep flyout: the sessions and servers that Reactor started against those outside it, each with its limit; CPU and memory for Reactor and for the rest as a percent of the machine, the threshold, and each as a percent of that threshold; and the active sessions grouped by repo, each with the friendly name of the repo, its PR numbers, its action kind, and whether it runs in the cloud
+- **FR:runtime.learned** (P2): Host MUST write one `info` History entry when a repo's learned CI run time changes, and MUST raise a notice (`FR:$notice`) only when the change passes `queue.poll.runtimeChangePct`
 - **FR:run.lock** (P1): Host MUST run the driver in one process per user, with a lock in `~/.xe/reactor/host.lock` that holds the pid
   - **FR:run.lock.stale** (P2): Host MUST take a lock whose pid no longer runs
   - **FR:run.lock.held** (P1): Host MUST show the state `held` with the reason while another host holds the lock, and start no run

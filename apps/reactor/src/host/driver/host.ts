@@ -8,6 +8,7 @@ import { execTool } from '../proc';
 import { actionsFile, type Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
+import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { auditFile, auditTo, autopilotLabelOf, policyFile } from '../queue';
 import type { Store } from '../store';
 import { reactorPath } from '../userdir';
@@ -235,6 +236,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     workspace: () => trees.stats!(),
     memory,
   });
+  // A repo's learned CI run time goes to History, and to a notice past the owner's percent. @req FR:reactor/sweep-driver/runtime.learned
+  (store as { onRuntime?: (fn: (c: RuntimeChange) => void) => void }).onRuntime?.((c) => driver.runtimeChange(c));
   driverRef = driver;
   let auto: (() => void) | undefined;
   // Each board change checks the queue again. @req FR:reactor/sweep-driver/clean.tick

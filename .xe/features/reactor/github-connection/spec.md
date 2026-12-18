@@ -129,6 +129,7 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
     - `queue.poll.max`: 60 minutes
     - `queue.poll.discover`: 10 minutes
 - **FR:poll.learn** (P2): Reader MUST learn how long each check takes in each repo from completed check runs
+  - **FR:poll.runtime** (P2): Reader MUST learn per repo the average and the 80th percentile of its CI run time from the learned check times, at most once a day, keep them in the cache folder, use the 80th percentile for a pending check with no learned time of its own, and report each change; a change passes the owner's `queue.poll.runtimeChangePct` (default 30) to notify
   - **FR:poll.learn.keep** (P2): Host MUST keep the learned durations in the cache folder across restarts
 - **FR:poll.budget** (P1): Reader MUST track the remaining quota of each GitHub rate-limit resource from each answer
   - **FR:poll.budget.guard** (P1): Reader MUST defer a scheduled repo read to the quota reset when less than 10% of its quota remains

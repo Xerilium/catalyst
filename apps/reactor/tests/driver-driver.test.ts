@@ -450,13 +450,13 @@ describe('capacity', () => {
 
 describe('timeout, retry, cancel', () => {
   // @req FR:reactor/sweep-driver/run.timeout.flag
-  it('never stops a run on this Mac after the wall clock: it adds a notice until the run ends', async () => {
+  it('never stops a run on this Mac after the wall clock, and adds no notice for it', async () => {
     const r = rig({ values: { 'queue.agent.timeoutMin': '2', 'queue.agent.maxRetries': '0' } });
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     r.clock.fire(121_000);
     expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
-    expect(r.driver.view().notices?.[0]).toMatchObject({ kind: 'warning', text: 'The run of o / r PR 1 goes past 2 min.' });
+    expect(r.driver.view().notices).toBeUndefined();
     r.fx.started[0]!.finish({ status: 'done' });
     await r.driver.idle();
     await flush();
@@ -1282,6 +1282,22 @@ describe('global stop actions', () => {
     expect(t.killed).toHaveLength(1);
     expect(report.results.map((x) => x.result).sort()).toEqual(['not-stopped', 'stopped']);
     expect(t.driver.view().notes!.find((n) => n.key === 'force-stop')).toMatchObject({ text: 'You chose Force stop: 1 stopped, 1 not stopped.' });
+  });
+});
+
+describe('learned run time', () => {
+  // @req FR:reactor/sweep-driver/runtime.learned
+  it('writes an info History entry for each change, and a notice only past the set percent', () => {
+    const r = rig({ values: { 'queue.names': 'o/r=App' } });
+    const to = (p80: number) => ({ avg: p80, p80, n: 5, at: 0 });
+    r.driver.runtimeChange({ repo: 'o/r', to: to(5 * 60_000), notify: false });
+    expect(r.driver.view().notes?.at(-1)).toMatchObject({ kind: 'status', level: 'info', text: 'CI in App takes about 5 min.' });
+    expect(r.driver.view().notices).toBeUndefined();
+    r.driver.runtimeChange({ repo: 'o/r', from: to(5 * 60_000), to: to(10 * 60_000), pct: 100, notify: true });
+    expect(r.driver.view().notes?.at(-1)).toMatchObject({ level: 'info', text: 'CI in App now takes about 10 min, from 5 min.' });
+    expect(r.driver.view().notices).toMatchObject([{ id: 'runtime:o/r', kind: 'warning' }]);
+    r.driver.runtimeChange({ repo: 'o/r', from: to(10 * 60_000), to: to(11 * 60_000), pct: 10, notify: false });
+    expect(r.driver.view().notices).toBeUndefined();
   });
 });
 

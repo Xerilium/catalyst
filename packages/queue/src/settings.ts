@@ -31,7 +31,7 @@ export const SETTING_KEYS = [
   // Where runs go.
   'queue.agent.runIn', 'queue.agent.runIn.prs', 'queue.agent.runIn.repos', 'queue.agent.runIn.collections', 'queue.agent.cloudMax', 'queue.agent.cloudTimeoutMin',
   // How often the board polls GitHub.
-  'queue.poll.fast-floor', 'queue.poll.idle', 'queue.poll.max', 'queue.poll.discover',
+  'queue.poll.fast-floor', 'queue.poll.idle', 'queue.poll.max', 'queue.poll.discover', 'queue.poll.runtimeChangePct',
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 

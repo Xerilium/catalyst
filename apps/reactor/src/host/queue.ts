@@ -10,7 +10,7 @@ import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
 import { buildQueue } from '@xerilium/catalyst-queue/queue';
 import { AutopilotCache, GitHub, LabelCache, etagStats, getToken } from '@xerilium/catalyst-queue/github';
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
-import { Poller, type PollOptions, type PollSaved } from '@xerilium/catalyst-queue/poll';
+import { Poller, type PollOptions, type PollSaved, type RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import type { Action, PollView, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
@@ -100,6 +100,8 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
     force(): void { forceNext = true; },
     /** @req FR:reactor/github-connection/poll.view */
     polling(): PollView { return poll.view(); },
+    /** Told of each change of a learned CI run time. @req FR:reactor/github-connection/poll.runtime */
+    onRuntime(fn: (c: RuntimeChange) => void): void { poll.onRuntime = fn; },
     /** The GitHub answers it keeps and the facts of the last read. @req FR:reactor/sweep-driver/memory */
     memory(sized: boolean): CacheStat[] {
       const e = etagStats(io.etags);
@@ -156,7 +158,10 @@ const POLL_KEYS: Record<string, keyof PollOptions> = { 'queue.poll.fast-floor': 
  */
 export function pollOptions(appDir: string, env: NodeJS.ProcessEnv = process.env): Partial<PollOptions> {
   const v = policyValues(appDir, env, Object.keys(POLL_KEYS));
-  return Object.fromEntries(Object.entries(POLL_KEYS).flatMap(([k, o]) => { const ms = durationMs(v[k]); return ms ? [[o, ms]] : []; }));
+  const pct = Number((policyValues(appDir, env, ['queue.poll.runtimeChangePct']))['queue.poll.runtimeChangePct']);
+  // A whole percent from 1 to 1000 changes the notice threshold of a learned run time. @req FR:reactor/github-connection/poll.runtime
+  const runtime = Number.isInteger(pct) && pct >= 1 && pct <= 1000 ? { runtimeChangePct: pct } : {};
+  return { ...Object.fromEntries(Object.entries(POLL_KEYS).flatMap(([k, o]) => { const ms = durationMs(v[k]); return ms ? [[o, ms]] : []; })), ...runtime };
 }
 
 /** The poll file: `REACTOR_POLL_FILE`, else `poll.json` beside the saved list. */
@@ -385,6 +390,8 @@ export interface HostStore extends Store {
   refreshPr(key: string): Promise<boolean>;
   /** Each repo's last and next check and the rate-limit budget, for Monitoring. */
   polling(): PollView;
+  /** Tells `fn` of each change of a repo's learned CI run time. */
+  onRuntime(fn: (c: RuntimeChange) => void): void;
   /**
    * Checks at once each repo not checked for the start interval: call on a wake from sleep or when the app gets focus.
    * @req FR:reactor/github-connection/poll.catchup
@@ -436,6 +443,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     memory: (sized) => reader.memory(sized),
     autopilot,
     polling: () => reader.polling(),
+    onRuntime: (fn) => reader.onRuntime(fn),
     catchUp,
     // A manual refresh reads every repo, still batched. @req FR:reactor/github-connection/poll.manual
     refresh: () => { reader.force(); return store.refresh(); },

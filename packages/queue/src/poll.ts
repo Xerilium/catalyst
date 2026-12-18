@@ -19,6 +19,8 @@ export interface PollOptions {
   lateCapMs: number;
   /** The time a check takes when none is learned. */
   ciDefaultMs: number;
+  /** The percent a learned CI run time must change before the owner is told. @req FR:reactor/github-connection/poll.runtime */
+  runtimeChangePct: number;
   /** Repos in one GraphQL summary request. */
   groupSize: number;
   /** The part of a quota under which scheduled reads wait for the reset. */
@@ -28,13 +30,20 @@ export interface PollOptions {
 }
 
 /** @req FR:reactor/github-connection/poll.due.config */
-export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 300_000, maxMs: 3_600_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, groupSize: 4, reserve: 0.1, ladder: [[300_000, 1], [900_000, 2], [1_800_000, 3], [2_700_000, 4]] };
+export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 300_000, maxMs: 3_600_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, runtimeChangePct: 30, groupSize: 4, reserve: 0.1, ladder: [[300_000, 1], [900_000, 2], [1_800_000, 3], [2_700_000, 4]] };
 
 /** What a host keeps across restarts: learned check times by `repo\nname`, and learned times between changes by repo. */
-export interface PollSaved { durations?: Record<string, number[]>; gaps?: Record<string, number[]>; changedAt?: Record<string, number> }
+/** The learned CI run time of one repo: the average and the 80th percentile, in ms, and when it was computed. @req FR:reactor/github-connection/poll.runtime */
+export interface RepoRuntime { avg: number; p80: number; n: number; at: number }
+/** A change of a learned run time. `notify` is true when it passes `runtimeChangePct`; the first value has no `from`. */
+export interface RuntimeChange { repo: string; from?: RepoRuntime; to: RepoRuntime; pct?: number; notify: boolean }
+export interface PollSaved { runtimes?: Record<string, RepoRuntime>; durations?: Record<string, number[]>; gaps?: Record<string, number[]>; changedAt?: Record<string, number> }
 
 interface RepoState { name: string; checkedAt?: number; graphAt?: number; nextAt: number; idle: number }
 
+/** The samples a repo needs before its run time counts, and the time between two computes. */
+const RUNTIME_MIN = 3;
+const DAY_MS = 86_400_000;
 /** Gaps kept for one repo. */
 const GAPS = 20;
 /** Gaps needed before a repo counts as quiet. */
@@ -73,6 +82,9 @@ export class Poller {
   private readonly durations = new Map<string, number[]>();
   private readonly gaps = new Map<string, number[]>();
   private readonly changedAt = new Map<string, number>();
+  private readonly runtimes = new Map<string, RepoRuntime>();
+  /** Told of each change of a learned run time. */
+  onRuntime?: (c: RuntimeChange) => void;
   /** Repos with an agent working on a PR. */
   private active = new Set<string>();
 
@@ -80,6 +92,7 @@ export class Poller {
     this.opts = { ...POLL_DEFAULTS, ...opts };
     for (const [k, v] of Object.entries(saved.durations ?? {})) this.durations.set(lc(k), nums(v).slice(-SAMPLES));
     for (const [k, v] of Object.entries(saved.gaps ?? {})) this.gaps.set(lc(k), nums(v).slice(-GAPS));
+    for (const [k, v] of Object.entries(saved.runtimes ?? {})) if (v && Number.isFinite(v.p80) && Number.isFinite(v.at)) this.runtimes.set(lc(k), v);
     for (const [k, v] of Object.entries(saved.changedAt ?? {})) if (typeof v === 'number') this.changedAt.set(lc(k), v);
   }
 
@@ -150,12 +163,37 @@ export class Poller {
     return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * 0.75))] : undefined;
   }
 
+  /** The learned CI run time of a repo, once it has samples. @req FR:reactor/github-connection/poll.runtime */
+  repoRuntime(repo: string): RepoRuntime | undefined { return this.runtimes.get(lc(repo)); }
+
+  /**
+   * Learns the CI run time of each repo from the check run times the repo reads already return: the average and the 80th percentile.
+   * A repo is computed at most once a day. A change tells `onRuntime`, and passes `notify` only past `runtimeChangePct`.
+   * @req FR:reactor/github-connection/poll.runtime
+   */
+  refreshRuntimes(now: number): void {
+    const pool = new Map<string, number[]>();
+    for (const [k, v] of this.durations) { const repo = k.split('\n')[0]!; pool.set(repo, [...(pool.get(repo) ?? []), ...v]); }
+    for (const [repo, xs] of pool) {
+      const had = this.runtimes.get(repo);
+      if (xs.length < RUNTIME_MIN || (had && now - had.at < DAY_MS)) continue;
+      const s = [...xs].sort((a, b) => a - b);
+      const to: RepoRuntime = { avg: Math.round(s.reduce((a, b) => a + b, 0) / s.length), p80: s[Math.min(s.length - 1, Math.floor(s.length * 0.8))]!, n: s.length, at: now };
+      this.runtimes.set(repo, to);
+      // Only a change of whole seconds counts as a change.
+      if (had && Math.round(had.p80 / 1000) === Math.round(to.p80 / 1000)) continue;
+      const pct = had && had.p80 > 0 ? Math.round((Math.abs(to.p80 - had.p80) / had.p80) * 100) : undefined;
+      this.onRuntime?.({ repo, ...(had ? { from: had } : {}), to, ...(pct !== undefined ? { pct } : {}), notify: pct !== undefined && pct > this.opts.runtimeChangePct });
+    }
+  }
+
   /** @req FR:reactor/github-connection/poll.learn.keep */
-  saved(): PollSaved { return { durations: Object.fromEntries(this.durations), gaps: Object.fromEntries(this.gaps), changedAt: Object.fromEntries(this.changedAt) }; }
+  saved(): PollSaved { return { runtimes: Object.fromEntries(this.runtimes), durations: Object.fromEntries(this.durations), gaps: Object.fromEntries(this.gaps), changedAt: Object.fromEntries(this.changedAt) }; }
 
   /** The repos to read; a new repo is due at once, and a repo that left takes its PRs with it. */
   setRepos(names: string[], now: number): void {
     const keep = new Set(names.map(lc));
+    this.refreshRuntimes(now);
     for (const k of [...this.repos.keys()]) if (!keep.has(k)) this.repos.delete(k);
     for (const [url, e] of [...this.prs]) if (!keep.has(e.repo)) this.prs.delete(url);
     for (const n of names) if (!this.repos.has(lc(n))) this.repos.set(lc(n), { name: n, nextAt: now, idle: 0 });
@@ -269,8 +307,10 @@ export class Poller {
     s.idle = changed ? 0 : s.idle + 1;
     const finishes = this.entriesOf(lc(repo)).filter((e) => this.running(e)).flatMap((e) => {
       const pending = e.facts.checks.filter((c) => c.state === 'pending');
-      if (!pending.length) return [e.seenAt + o.ciDefaultMs];
-      return pending.map((c) => { const at = Date.parse(c.startedAt ?? ''); return (Number.isFinite(at) ? at : e.seenAt) + (this.duration(e.facts.repo, c.name) ?? o.ciDefaultMs); });
+      // The learned run time of the repo replaces the fixed guess. @req FR:reactor/github-connection/poll.runtime
+      const guess = this.repoRuntime(e.facts.repo)?.p80 ?? o.ciDefaultMs;
+      if (!pending.length) return [e.seenAt + guess];
+      return pending.map((c) => { const at = Date.parse(c.startedAt ?? ''); return (Number.isFinite(at) ? at : e.seenAt) + (this.duration(e.facts.repo, c.name) ?? guess); });
     });
     // The first check after a change is on the start rung; a quiet repo then skips to its learned rung.
     let delay = s.idle === 0 ? this.rung(0) : this.rung(Math.max(this.quietRung(s.name), this.rungOf(s.idle)));

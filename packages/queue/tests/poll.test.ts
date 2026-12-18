@@ -228,6 +228,70 @@ describe('readFactsPolled', () => {
   });
 });
 
+describe('Poller learned run time', () => {
+  const DAY = 86_400_000;
+  const samples = (...m: number[]) => ({ 'o/a\nbuild': m.map((x) => x * MIN), 'o/a\ne2e': [] });
+  const learned = (m: number[], opts = {}) => {
+    const poll = new Poller(opts, () => T0, { durations: samples(...m) });
+    const seen: unknown[] = [];
+    poll.onRuntime = (c) => seen.push(c);
+    return { poll, seen };
+  };
+
+  // @req FR:reactor/github-connection/poll.runtime
+  it('learns the average and the 80th percentile of a repo, with the first value as a change with no percent', () => {
+    const { poll, seen } = learned([2, 4, 6, 8, 10]);
+    poll.refreshRuntimes(T0);
+    expect(poll.repoRuntime('O/A')).toMatchObject({ avg: 6 * MIN, p80: 10 * MIN, n: 5 });
+    expect(seen).toMatchObject([{ repo: 'o/a', to: { p80: 10 * MIN }, notify: false }]);
+    expect((seen[0] as { pct?: number }).pct).toBeUndefined();
+  });
+
+  // @req FR:reactor/github-connection/poll.runtime
+  it('learns nothing from fewer than 3 samples', () => {
+    const { poll, seen } = learned([2, 4]);
+    poll.refreshRuntimes(T0);
+    expect(poll.repoRuntime('o/a')).toBeUndefined();
+    expect(seen).toEqual([]);
+  });
+
+  // @req FR:reactor/github-connection/poll.runtime
+  it('computes a repo at most once a day, keeps it across restarts, and notifies only past the set percent', () => {
+    const { poll, seen } = learned([5, 5, 5, 5, 5]);
+    poll.refreshRuntimes(T0);
+    const again = new Poller({}, () => T0, poll.saved());
+    expect(again.repoRuntime('o/a')?.p80).toBe(5 * MIN);
+    // Slower runs inside the day change nothing.
+    poll.learn('o/a', 'build', 20 * MIN); poll.learn('o/a', 'build', 20 * MIN); poll.learn('o/a', 'build', 20 * MIN);
+    poll.refreshRuntimes(T0 + DAY - 1);
+    expect(poll.repoRuntime('o/a')?.p80).toBe(5 * MIN);
+    poll.refreshRuntimes(T0 + DAY);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toMatchObject({ from: { p80: 5 * MIN }, to: { p80: 20 * MIN }, pct: 300, notify: true });
+  });
+
+  // @req FR:reactor/github-connection/poll.runtime
+  it('does not notify for a change at or under the set percent, and records no change for the same value', () => {
+    const { poll, seen } = learned([10, 10, 10, 10, 10], { runtimeChangePct: 30 });
+    poll.refreshRuntimes(T0);
+    poll.learn('o/a', 'build', 12 * MIN); poll.learn('o/a', 'build', 12 * MIN); poll.learn('o/a', 'build', 12 * MIN); poll.learn('o/a', 'build', 12 * MIN); poll.learn('o/a', 'build', 12 * MIN);
+    poll.refreshRuntimes(T0 + DAY);
+    expect(seen[1]).toMatchObject({ pct: 20, notify: false });
+    poll.refreshRuntimes(T0 + 2 * DAY);
+    expect(seen).toHaveLength(2);
+  });
+
+  // @req FR:reactor/github-connection/poll.runtime
+  it('rechecks pending CI with no learned check time after the repo p80 rather than the fixed 10 minutes', () => {
+    const c = { now: T0 };
+    const poll = new Poller({}, () => c.now, { durations: samples(3, 3, 3) }, () => 0.5);
+    poll.setRepos(['o/a'], c.now);
+    poll.track('o/a', { url: 'u', repo: 'o/a', number: 1, title: '', author: '', draft: false, createdAt: '', updatedAt: '', headOid: 'h', body: '', labels: [], assignees: [], requested: [], reviews: [], checks: [{ name: 'other', state: 'pending', startedAt: new Date(T0).toISOString() }] } as never);
+    poll.schedule('o/a', c.now, false);
+    expect(poll.nextAt('o/a')! - c.now).toBe(3 * MIN);
+  });
+});
+
 describe('Poller timing', () => {
   /** A poller with one repo of one PR whose CI state is set by the test. */
   const one = (checks: { name: string; state: 'pending' | 'pass'; startedAt?: string }[], saved: PollSaved = {}) => {

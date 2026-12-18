@@ -20,6 +20,7 @@ import { NoticeLog, OUTCOME } from './resolved';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
+import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
 import type { RunHandle } from './runner';
 
@@ -131,6 +132,8 @@ export interface Driver {
   idle(): Promise<void>;
   /** Adds a History note. @req FR:reactor/sweep-driver/context.history */
   note(n: Omit<Note, 'at'>): void;
+  /** A repo's learned CI run time changed: one History entry, and a notice only past the owner's percent. @req FR:reactor/sweep-driver/runtime.learned */
+  runtimeChange(c: RuntimeChange): void;
   /** One open setup prompt, by id. @req FR:reactor/sweep-driver/cloud.hold */
   prompt(id: string): Prompt | undefined;
   /** Marks that the owner chose to set up now; the prompt stays until the repo is ready. @req FR:reactor/sweep-driver/cloud.hold.choices */
@@ -214,7 +217,7 @@ export function outcomeOf(n: Pick<Notice, 'id'>, checks: string[], prompts: Read
   if (n.id === 'check') return checks.length !== 1 ? OUTCOME.checks : checks[0] === 'auth' ? OUTCOME.signedIn : checks[0] === 'claude' ? OUTCOME.installed : checks[0] === 'limits' ? OUTCOME.limits : checks[0] === 'cloud' ? OUTCOME.cloud : OUTCOME.checks;
   if (n.id.startsWith('verify:')) return OUTCOME.verified;
   if (prompts.has(n.id)) return prompts.get(n.id)!.started ? OUTCOME.cloud : OUTCOME.gone;
-  if (n.id.startsWith('local:') || n.id.startsWith('overdue:')) return OUTCOME.runEnded;
+  if (n.id.startsWith('local:')) return OUTCOME.runEnded;
   if (n.id.startsWith('status:')) return OUTCOME.status;
   return OUTCOME.other;
 }
@@ -389,6 +392,17 @@ export function createDriver(d: DriverDeps): Driver {
   // Only the owner pauses: a pause the driver saved is cleared, and a pause by the owner stays. @req FR:reactor/sweep-driver/breaker.migrate
   if (paused && by === 'driver') { log('driver.unpause', { reason: why }); paused = false; why = ''; trip = undefined; by = 'unknown'; save(); }
   const addNote = (n: Omit<Note, 'at'>) => { notes = [...notes, { at: new Date(clock.now()).toISOString(), ...n }].slice(-KEEP_NOTES); save(); emit(); };
+  /** @req FR:reactor/sweep-driver/runtime.learned */
+  const runtimeChange = (c: RuntimeChange) => {
+    const name = repoLabel(c.repo, d.values()['queue.names']);
+    const min = (ms: number) => Math.max(1, Math.round(ms / 60_000));
+    const text = c.from ? `CI in ${name} now takes about ${min(c.to.p80)} min, from ${min(c.from.p80)} min.` : `CI in ${name} takes about ${min(c.to.p80)} min.`;
+    addNote({ key: c.repo, kind: 'status', level: 'info', text, ...(c.from ? { from: String(c.from.p80), to: String(c.to.p80) } : {}) });
+    const id = `runtime:${c.repo.toLowerCase()}`;
+    if (c.notify) runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'warning', text });
+    else runNotices.delete(id);
+    emit();
+  };
   const limit = () => maxRetries(d.values()) + 1;
   let stops: (() => void)[] = [];
   let looking: Promise<void> | undefined;
@@ -615,13 +629,10 @@ export function createDriver(d: DriverDeps): Driver {
 
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
     // @req FR:reactor/sweep-driver/cloud.track.timeout
-    // A cloud run past its wall clock ends only its tracking. A run on this Mac is never stopped by Reactor: it gets a notice, and the owner may stop it. @req FR:reactor/sweep-driver/run.timeout.flag
+    // A cloud run past its wall clock ends only its tracking. A run on this Mac is never stopped by Reactor and gets no notice: a slow run is normal, and the owner may stop it. @req FR:reactor/sweep-driver/run.timeout.flag
     const wall = ex.timeoutMs?.() ?? timeoutMs(d.values());
     const stopTimer = clock.after(() => {
       if (ex.place === 'cloud') { e.why = 'timeout'; e.ac.abort(); return; }
-      runNotices.set(`overdue:${e.runId}`, { id: `overdue:${e.runId}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `The run of ${prLabel(w.key, d.values()['queue.names'])} goes past ${Math.round(wall / 60_000)} min.`, fix: 'Open Monitoring and stop it if it is stuck.' });
-      log('driver.overdue', { key: w.key, request: w.id, run: e.runId });
-      emit();
     }, wall);
     let status: Exclude<RunStatus, 'starting' | 'running'> = 'failed';
     let error: string | undefined;
@@ -655,7 +666,7 @@ export function createDriver(d: DriverDeps): Driver {
       // The run went on despite the problem. @req FR:reactor/sweep-driver/severity @req FR:reactor/sweep-driver/context.resume.lost
       if (out.warning) addNote({ key: w.key, kind: 'context', level: 'warning', text: out.warning });
       if (status === 'done') after(w, out);
-    } finally { stopTimer(); if (runNotices.delete(`overdue:${e.runId}`)) emit(); }
+    } finally { stopTimer(); }
     // A run let go at quit keeps working: the registry keeps it active, and the next host adopts it. @req FR:reactor/sweep-driver/run.survive
     if (detached && e.why === 'shutdown') { log('driver.detached', { key: w.key, request: w.id, run: e.runId }); return; }
     if (w.kind === 'update-status' && status !== 'done' && status !== 'cancelled') statusFailed(w, error, output);
@@ -911,6 +922,7 @@ export function createDriver(d: DriverDeps): Driver {
       return { flyout: flyoutData(), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
+    runtimeChange,
     prompt: (id) => prompts.get(id.toLowerCase()),
     setupStarted(id) { const p = prompts.get(id.toLowerCase()); if (p && !p.started) { prompts.set(p.id, { ...p, started: true }); log('driver.setup.start', { repo: p.repo }); emit(); } },
     runLocal(runId) {
