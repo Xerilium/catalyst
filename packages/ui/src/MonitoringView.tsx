@@ -1,19 +1,20 @@
 /**
- * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued, Sessions, Servers, and History. Each detail opens in the full-height flyout.
+ * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued for AI, Sessions, Servers, and History. Each detail opens in the full-height flyout.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { Broom16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, Open16Regular, PauseCircle16Regular, ToggleButton } from './genesis';
-import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, newestFirst, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Proc, type Run, type Usage } from './capacity';
-import { POLL_MS, type Driver, type LogLine, type Queued } from './driver';
+import { Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Stop16Regular, ToggleButton } from './genesis';
+import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
+import { POLL_MS, type Driver, type LogLine, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
+import { originOf, ownedBy, reactorFirst, sessionsOf, type Owner } from './monitor';
 import { queuedCommand, queuedKind, queuedNumber, stillNeeded } from './queued';
 import { StopCard } from './StopCard';
-import { CauseList, UsageBlock } from './UsageBlock';
+import { TopList } from './UsageBlock';
 import { S, actionName, ageText, flatTitle, t } from './strings';
 import './settings.css';
+import './monitor.css';
 
-const KINDS: [MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMeterCpu' | 'monMeterMem'][] = [['sessions', 'monMeterSessions'], ['servers', 'monMeterServers'], ['cpu', 'monMeterCpu'], ['mem', 'monMeterMem']];
 const W = 100;
 const H = 24;
 const clock = (ms: number) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -39,99 +40,294 @@ function MeterCard({ name, meter, history }: { name: string; meter: Meter; histo
   );
 }
 
-/** The heading of a section, with its count or its actions at the end. */
+/** The heading of a section, with its summary or its actions at the end. */
 function Lab({ id, title, children }: { id: string; title: string; children?: ReactNode }) {
-  return <div className="rx-lab"><h3 id={id}>{title}</h3>{children && <span className="rx-labact rx-labsep rx-m">{children}</span>}</div>;
+  return <div className="rx-lab"><h3 id={id}>{title}</h3>{children && <span className="rx-labact rx-m">{children}</span>}</div>;
 }
-
-/** The split of sessions or servers, by Reactor and outside. */
-function splitText(kind: 'sessions' | 'servers', usage: Usage | null): string {
-  const split = usage?.ok ? usage[kind] : undefined;
-  if (!split) return '';
-  const n = split.reactor + split.other;
-  return t(kind === 'sessions' ? (n === 1 ? 'procSessionOne' : 'procSessionsCount') : (n === 1 ? 'procServerOne' : 'procServersCount'), { n, r: split.reactor, o: split.other });
-}
-
-/** The badge of who started a process or a run. */
-const By = ({ p }: { p: Pick<Proc, 'reactor' | 'run'> }) => (p.reactor ? <><span className="rx-ubadge">{S.procReactor}</span>{p.run && <> <span title={p.run}>{shortKey(p.run)}</span></>}</> : <span className="rx-m">{S.procOutside}</span>);
-
-/** The status of a run, with an icon for a failure or a give-up. */
-const RunStatus = ({ r }: { r: Run }) => <>{r.status === 'gaveup' && <PauseCircle16Regular className="rx-gave" aria-hidden />}{(r.status === 'failed' || r.status === 'timeout') && <ErrorCircle16Regular className="rx-gave" aria-hidden />}{statusText(r)}</>;
 
 /** The words of a kind: `Review`, or the kind itself for a kind with no action name. */
 const kindWord = (kind: string): string => (['review', 'sweep', 'assist', 'autopilot'].includes(kind) ? actionName(kind as 'review') : kind.charAt(0).toUpperCase() + kind.slice(1));
 
+const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMeterCpu' | 'monMeterMem'> = { sessions: 'monMeterSessions', servers: 'monMeterServers', cpu: 'monMeterCpu', mem: 'monMeterMem' };
+
 /**
- * Capacity: the four meters with no card around them, the cause of each pressing metric, and the link to the machine flyout.
+ * Capacity: the four meters with no card around them, and `See details` directly under the CPU and Memory meters.
  * @req FR:reactor/sweep-driver/monitor.meters
  * @req FR:reactor/sweep-driver/monitor.order
  * @req FR:reactor/sweep-driver/monitor.usage
- * @req FR:reactor/sweep-driver/monitor.usage.open
  */
-function CapacitySection({ driver, onMachine }: { driver: Driver; onMachine: () => void }) {
+function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: () => void }) {
   const { view, history } = driver;
+  const meter = (k: MeterKind) => { const m = view?.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[NAMES[k]]} meter={m} history={history[k]} /> : null; };
   return (
     <section aria-labelledby="rx-mon-cap" className="rx-capw">
       <Lab id="rx-mon-cap" title={S.monMeters} />
-      <div className="rx-mgrid">
-        {view ? KINDS.map(([k, w]) => { const m = view.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[w]} meter={m} history={history[k]} /> : null; }) : <p className="rx-note" role="status">{S.monLoading}</p>}
-      </div>
-      <CauseList view={view} />
-      <Button appearance="transparent" size="small" className="rx-capmore" icon={<DataUsage16Regular />} aria-haspopup="dialog" onClick={onMachine}>{S.monMachineLink}</Button>
-    </section>
-  );
-}
-
-/** One table of processes in the machine flyout, with the process id. @req FR:reactor/sweep-driver/monitor.procs.command */
-function ProcTable({ id, title, list, usage, none }: { id: string; title: string; list: Proc[]; usage: Usage | null; none: string }) {
-  const cols = [S.procColPid, S.procColApp, S.procColCommand, S.procColMem, S.procColCpu, S.procColBy];
-  return (
-    <section className="rx-mach" aria-labelledby={id}>
-      <h3 id={id} className="rx-useh">{title}</h3>
-      <div className="rx-tbl rx-mtbl">
-        <table aria-labelledby={id}>
-          <thead><tr>{cols.map((h, i) => <th key={h} scope="col" className={i === 0 || i === 3 || i === 4 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
-          <tbody>
-            {!usage && <tr><td colSpan={6} className="rx-note">{S.useLoading}</td></tr>}
-            {usage && !usage.ok && <tr><td colSpan={6} className="rx-note">{t('useUnreadable')}</td></tr>}
-            {usage?.ok && list.length === 0 && <tr><td colSpan={6} className="rx-note">{none}</td></tr>}
-            {list.map((p) => (
-              <tr key={p.pid}>
-                <td className="rx-num rx-m">{p.pid}</td>
-                <th scope="row">{p.label}</th>
-                <td className="rx-cmd"><code className="rx-mono" title={p.command}>{p.command}</code></td>
-                <td className="rx-num">{memText(p.memMB)}</td>
-                <td className="rx-num">{cpuText(p.cpu)}</td>
-                <td><By p={p} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {view
+        ? <div className="rx-mgrid2">
+            <div className="rx-mgrp">{meter('sessions')}{meter('servers')}</div>
+            <div className="rx-mgrp">
+              {meter('cpu')}{meter('mem')}
+              <Button appearance="transparent" size="small" className="rx-capmore" icon={<DataUsage16Regular />} aria-haspopup="dialog" onClick={onDetails}>{S.monMachineLink}</Button>
+            </div>
+          </div>
+        : <p className="rx-note" role="status">{S.monLoading}</p>}
     </section>
   );
 }
 
 /**
- * The machine flyout: the top users, then every Claude Code session and every server on the machine, Reactor or not. Read-only.
+ * The details flyout: only the top memory users, then the top CPU users. Read-only.
  * @req FR:reactor/sweep-driver/monitor.usage
- * @req FR:reactor/sweep-driver/monitor.usage.kind
  * @req FR:reactor/sweep-driver/monitor.flyout
- * @req FR:reactor/sweep-driver/usage.block.count
  * @req FR:reactor/sweep-driver/usage.readonly
  */
-function MachineFlyout({ open, view, usage, onClose }: { open: boolean; view: Driver['view']; usage: Usage | null; onClose: () => void }) {
+function DetailsFlyout({ open, view, usage, onClose }: { open: boolean; view: Driver['view']; usage: Usage | null; onClose: () => void }) {
   return (
-    <Flyout open={open} onClose={onClose} title={S.monMachineTitle} width="lg" className="rx-monfly">
-      <UsageBlock view={view} usage={usage} />
-      <ProcTable id="rx-mach-ses" title={S.monMachineSessions} list={(usage?.ok ? usage.sessionList : undefined) ?? []} usage={usage} none={S.procNoSessionsFound} />
-      <ProcTable id="rx-mach-srv" title={S.monMachineServers} list={(usage?.ok ? usage.serverList : undefined) ?? []} usage={usage} none={S.procNoServers} />
+    <Flyout open={open} onClose={onClose} title={S.monMachineTitle} className="rx-monfly rx-topfly">
+      <TopList kind="mem" view={view} usage={usage} />
+      <TopList kind="cpu" view={view} usage={usage} />
     </Flyout>
   );
 }
 
+/** The All, Reactor, and Other toggle of Sessions and Servers. @req FR:reactor/sweep-driver/monitor.procs */
+function OwnerToggle({ label, value, reactor, limit, other, onChange }: { label: string; value: Owner; reactor: number; limit?: number; other: number; onChange: (o: Owner) => void }) {
+  const opts: [Owner, string][] = [['all', S.procAll], ['reactor', limit === undefined ? S.procReactor : t('procReactorN', { n: reactor, limit })], ['outside', t('procOtherN', { n: other })]];
+  return (
+    <span role="group" aria-label={label} className="rx-seg">
+      {opts.map(([o, w]) => <ToggleButton key={o} size="small" appearance="subtle" checked={value === o} aria-pressed={value === o} onClick={() => onChange(o)}>{w}</ToggleButton>)}
+    </span>
+  );
+}
+
+/** The filter of one section, Reactor by default, kept across reloads. */
+function useOwner(key: string): [Owner, (o: Owner) => void] {
+  const [o, setO] = useState<Owner>(() => { try { const v = localStorage.getItem(key); return v === 'all' || v === 'outside' ? v : 'reactor'; } catch { return 'reactor'; } });
+  return [o, (next) => { setO(next); try { localStorage.setItem(key, next); } catch { /* no storage */ } }];
+}
+
+/** A row that opens its details from a click anywhere on it; the button in its first cell takes the keys. */
+const rowProps = (open: () => void) => ({ className: 'rx-qrow', onClick: (e: { currentTarget: HTMLElement }) => { e.currentTarget.querySelector<HTMLElement>('.rx-qopen')?.focus(); open(); } });
+/** The button of a row, with no look of its own. */
+const Opener = ({ label, children }: { label: string; children: ReactNode }) => <button type="button" className="rx-qopen rx-cut" aria-label={label} aria-haspopup="dialog">{children}</button>;
+
+/** The words of the workspace: `2 worktrees · 3 branches · 640 MB on disk`. */
+function workspaceText(w: Workspace): string {
+  return [t(w.worktrees === 1 ? 'wsTreeOne' : 'wsTrees', { n: w.worktrees }), t(w.branches === 1 ? 'wsBranchOne' : 'wsBranches', { n: w.branches }), t('wsDisk', { size: memText(w.diskMB) })].join(' · ');
+}
+
 /** One labelled fact of a flyout. */
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => <><dt>{name}</dt><dd>{children}</dd></>;
+
+/** How the owner stops a session: Stop, or Save and stop. */
+type StopMode = 'stop' | 'save';
+
+/**
+ * The check before Stop: Stop loses the tokens the session spent, so the dialog says so, and offers Save and stop when the host can save.
+ * @req FR:reactor/sweep-driver/monitor.procs.stop
+ */
+function StopConfirm({ s, onStop, onCancel }: { s: Session | null; onStop: (s: Session, mode: StopMode) => void; onCancel: () => void }) {
+  if (!s) return null;
+  const title = t('sesStopTitle', { name: s.name });
+  return (
+    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
+      <DialogSurface aria-label={title}>
+        <DialogBody>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogContent><p className="rx-m">{S.sesStopLoss}</p></DialogContent>
+          <DialogActions>
+            {s.canSaveStop && <Button appearance="primary" icon={<Save16Regular />} onClick={() => onStop(s, 'save')}>{S.sesSaveStop}</Button>}
+            <Button appearance={s.canSaveStop ? 'secondary' : 'primary'} icon={<Stop16Regular />} onClick={() => onStop(s, 'stop')}>{S.monStop}</Button>
+            <Button icon={<Dismiss16Regular />} data-autofocus onClick={onCancel}>{S.sesStopCancel}</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
+/**
+ * The details of one session, built so a live view of the session can grow into it: the facts, Stop and Save and stop for a Reactor session, and its servers.
+ * A cloud session has no CPU, memory, or process id on this machine, and offers `Open session` when the host gives its link.
+ * @req FR:reactor/sweep-driver/monitor.procs.detail
+ * @req FR:reactor/sweep-driver/monitor.procs.stop
+ * @req FR:reactor/sweep-driver/monitor.procs.cloud
+ * @req FR:reactor/sweep-driver/monitor.flyout
+ */
+function SessionFlyout({ s, sessions, servers, now, onStop, onSaveStop, onLink, onClose }: { s: Session | null; sessions: Session[]; servers: Server[]; now: number; onStop: (s: Session) => void; onSaveStop: (s: Session) => void; onLink: (url: string) => void; onClose: () => void }) {
+  if (!s) return null;
+  const cloud = s.kind === 'cloud';
+  const parent = s.parentId ? sessions.find((x) => x.id === s.parentId) : undefined;
+  const mine = servers.filter((x) => originOf(x, sessions)?.id === s.id);
+  return (
+    <Flyout open onClose={onClose} title={s.name} className="rx-monfly rx-sesfly">
+      <p className="rx-sesst" data-status={s.status}><span className="rx-dot" aria-hidden />{s.status === 'active' ? S.sesActive : S.sesIdle} · {s.kindLabel}</p>
+      <dl className="rx-facts">
+        <Fact name={S.sesFolder}>{s.folder || '–'}</Fact>
+        <Fact name={S.sesParent}>{parent?.name ?? (s.parentId || '–')}</Fact>
+        {!cloud && <Fact name={S.procColCpu}>{cpuText(s.cpu)}</Fact>}
+        {!cloud && <Fact name={S.procColMem}>{memText(s.memMB)}</Fact>}
+        {!cloud && <Fact name={S.sesPid}><code className="rx-mono">{s.pid}</code></Fact>}
+        <Fact name={S.sesStarted}>{Number.isNaN(Date.parse(s.startedAt)) ? '–' : `${clock(Date.parse(s.startedAt))} · ${age(now, s.startedAt)}`}</Fact>
+        <Fact name={S.sesBy}>{s.owner === 'reactor' ? S.sesByReactor : S.sesByOutside}</Fact>
+      </dl>
+      {!cloud && (
+        <div className="rx-fsec">
+          <div className="rx-qfly-h">{S.sesServers}</div>
+          {mine.length === 0 ? <p className="rx-m">{S.sesNoServers}</p> : <ul className="rx-seslist">{mine.map((x) => <li key={x.pid}><code className="rx-mono rx-cutc" title={x.command}>{x.command}</code>{x.port !== undefined && <span className="rx-m">:{x.port}</span>}</li>)}</ul>}
+        </div>
+      )}
+      {(s.stoppable || s.url) && (
+        <div className="rx-qfly-a">
+          {s.url && <Button size="small" appearance="secondary" icon={<Open16Regular />} onClick={() => onLink(s.url!)}>{S.sesOpenLink}</Button>}
+          {s.stoppable && s.canSaveStop && <Button size="small" icon={<Save16Regular />} onClick={() => onSaveStop(s)}>{S.sesSaveStop}</Button>}
+          {s.stoppable && <Button size="small" icon={<Stop16Regular />} onClick={() => onStop(s)}>{S.monStop}</Button>}
+        </div>
+      )}
+    </Flyout>
+  );
+}
+
+/** One table of sessions; a cloud table has no memory column. */
+function SessionTable({ list, cloud, now, empty, onOpen, onStop }: { list: Session[]; cloud?: boolean; now: number; empty: string; onOpen: (s: Session) => void; onStop: (s: Session) => void }) {
+  const stops = list.some((s) => s.stoppable);
+  const cols = cloud ? [S.sesColName, S.sessColKind, S.sessColAge, S.sessColStatus] : [S.sesColName, S.sessColKind, S.sessColAge, S.procColMem, S.sessColStatus];
+  return (
+    <div className="rx-card rx-tbl rx-mtbl" data-cloud={cloud || undefined}>
+      <table aria-label={cloud ? S.sesCloudTable : S.sesLocalTable}>
+        <thead><tr>{cols.map((h, i) => <th key={h} scope="col" className={h === S.procColMem ? 'rx-num' : i === 0 ? 'rx-cmd' : undefined}>{h}</th>)}{stops && <th scope="col"><span className="rx-vh">{S.sessColStop}</span></th>}</tr></thead>
+        <tbody>
+          {list.length === 0 && <tr><td colSpan={cols.length + (stops ? 1 : 0)} className="rx-note">{empty}</td></tr>}
+          {list.map((s) => (
+            <tr key={s.id} {...rowProps(() => onOpen(s))}>
+              <th scope="row" className="rx-cmd"><Opener label={t('sesOpen', { name: s.name })}><span title={s.name}>{s.name}</span></Opener></th>
+              <td>{s.kindLabel}</td>
+              <td>{age(now, s.startedAt)}</td>
+              {!cloud && <td className="rx-num">{memText(s.memMB)}</td>}
+              <td data-status={s.status}><span className="rx-dot" aria-hidden />{s.status === 'active' ? S.sesActive : S.sesIdle}</td>
+              {stops && <td>{s.stoppable && <Button size="small" appearance="subtle" icon={<Stop16Regular />} aria-label={t('sesStop', { name: s.name })} onClick={(e) => { e.stopPropagation(); onStop(s); }}>{S.monStop}</Button>}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * The agent sessions: the count, the cloud count, and the workspace beside them, the All, Reactor, and Other toggle, and a row per local session with its name, kind, age, memory, and status,
+ * then the cloud sessions apart, with no memory. Stop shows only on a session Reactor can stop, and asks first. A row opens its details.
+ * @req FR:reactor/sweep-driver/monitor.procs
+ * @req FR:reactor/sweep-driver/monitor.procs.active
+ * @req FR:reactor/sweep-driver/monitor.procs.once
+ * @req FR:reactor/sweep-driver/monitor.procs.empty
+ * @req FR:reactor/sweep-driver/monitor.procs.workspace
+ * @req FR:reactor/sweep-driver/monitor.procs.stop
+ * @req FR:reactor/sweep-driver/monitor.procs.cloud
+ * @req FR:reactor/sweep-driver/monitor.flyout
+ * @req FR:reactor/sweep-driver/governor.census.list
+ * @req FR:reactor/sweep-driver/usage.block.count
+ */
+function SessionsSection({ driver, meter }: { driver: Driver; meter?: Meter }) {
+  const now = driver.now();
+  const [owner, setOwner] = useOwner('rx.mon.sessions');
+  const [open, setOpen] = useState<string | null>(null);
+  const [ask, setAsk] = useState<Session | null>(null);
+  const every = reactorFirst(sessionsOf(driver.view?.sessions, driver.runs, (r) => t('histRun', { kind: kindWord(r.kind), key: shortKey(r.key) })));
+  // A cloud session uses no capacity of this machine, so it counts apart.
+  const local = every.filter((s) => s.kind !== 'cloud');
+  const cloud = ownedBy(every.filter((s) => s.kind === 'cloud'), owner);
+  const servers = driver.view?.servers ?? [];
+  const ws = driver.view?.workspace;
+  const reactor = local.filter((s) => s.owner === 'reactor').length;
+  const clouds = every.length - local.length;
+  const empty = !driver.view ? S.useLoading : owner === 'reactor' ? S.sesNoReactor : owner === 'outside' ? S.sesNoOther : S.procNoSessionsFound;
+  const end = (s: Session, mode: StopMode) => { setAsk(null); setOpen(null); void driver.stop(s.id, mode === 'save' ? { save: true } : undefined); };
+  const confirm = (s: Session) => { setOpen(null); setAsk(s); };
+  return (
+    <section aria-labelledby="rx-proc-sessions">
+      <Lab id="rx-proc-sessions" title={S.procSessions}>
+        <span className="rx-ssum">
+          {t(local.length === 1 ? 'sesOne' : 'sesCount', { n: local.length })}
+          {clouds > 0 && <> · {t('sesCloudCount', { n: clouds })}</>}
+          {ws && <> · <InfoLabel info={S.wsInfo}>{workspaceText(ws)}</InfoLabel></>}
+        </span>
+        <OwnerToggle label={S.procFilter} value={owner} reactor={reactor} limit={meter?.limit} other={local.length - reactor} onChange={setOwner} />
+      </Lab>
+      <SessionTable list={ownedBy(local, owner)} now={now} empty={empty} onOpen={(s) => setOpen(s.id)} onStop={confirm} />
+      {cloud.length > 0 && <SessionTable list={cloud} cloud now={now} empty="" onOpen={(s) => setOpen(s.id)} onStop={confirm} />}
+      <SessionFlyout s={every.find((x) => x.id === open) ?? null} sessions={every} servers={servers} now={now} onStop={confirm} onSaveStop={(s) => end(s, 'save')} onLink={(url) => driver.host.open(url, { external: true })} onClose={() => setOpen(null)} />
+      <StopConfirm s={ask} onStop={end} onCancel={() => setAsk(null)} />
+    </section>
+  );
+}
+
+/**
+ * The details of one server: its origin session, its folder, and its own facts; a server with no session shows only its own facts.
+ * @req FR:reactor/sweep-driver/monitor.procs.server
+ * @req FR:reactor/sweep-driver/monitor.flyout
+ */
+function ServerFlyout({ s, sessions, now, onClose }: { s: Server | null; sessions: Session[]; now: number; onClose: () => void }) {
+  if (!s) return null;
+  const origin = originOf(s, sessions);
+  return (
+    <Flyout open onClose={onClose} title={s.command} className="rx-monfly">
+      <dl className="rx-facts">
+        <Fact name={S.srvOrigin}>{origin ? `${origin.name} · ${origin.kindLabel}` : S.srvOutside}</Fact>
+        {s.cwd && <Fact name={S.srvFolder}>{s.cwd}</Fact>}
+        {s.port !== undefined && <Fact name={S.srvColPort}><code className="rx-mono">{s.port}</code></Fact>}
+        <Fact name={S.procColCpu}>{cpuText(s.cpu)}</Fact>
+        <Fact name={S.procColMem}>{memText(s.memMB)}</Fact>
+        <Fact name={S.sesPid}><code className="rx-mono">{s.pid}</code></Fact>
+        <Fact name={S.sesStarted}>{age(now, s.startedAt)}</Fact>
+      </dl>
+      {!origin && <p className="rx-m">{S.srvNoSession}</p>}
+    </Flyout>
+  );
+}
+
+/**
+ * The dev servers: the All, Reactor, and Other toggle, and a row per server with its command, port, and origin, Reactor first. A row opens its details.
+ * @req FR:reactor/sweep-driver/monitor.procs
+ * @req FR:reactor/sweep-driver/monitor.procs.command
+ * @req FR:reactor/sweep-driver/monitor.flyout
+ * @req FR:reactor/sweep-driver/governor.census.list
+ */
+function ServersSection({ driver, meter }: { driver: Driver; meter?: Meter }) {
+  const [owner, setOwner] = useOwner('rx.mon.servers');
+  const [open, setOpen] = useState<number | null>(null);
+  const all = reactorFirst(driver.view?.servers ?? []);
+  const sessions = driver.view?.sessions ?? [];
+  const list = ownedBy(all, owner);
+  const reactor = all.filter((s) => s.owner === 'reactor').length;
+  const empty = !driver.view ? S.useLoading : owner === 'reactor' ? S.srvNoReactor : owner === 'outside' ? S.srvNoOther : S.procNoServers;
+  return (
+    <section aria-labelledby="rx-proc-servers">
+      <Lab id="rx-proc-servers" title={S.procServers}>
+        <OwnerToggle label={S.procFilter} value={owner} reactor={reactor} limit={meter?.limit} other={all.length - reactor} onChange={setOwner} />
+      </Lab>
+      <div className="rx-card rx-tbl rx-mtbl">
+        <table>
+          <thead><tr>{[S.procColCommand, S.srvColPort, S.srvColOrigin].map((h, i) => <th key={h} scope="col" className={i === 1 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
+          <tbody>
+            {list.length === 0 && <tr><td colSpan={3} className="rx-note">{empty}</td></tr>}
+            {list.map((s) => {
+              const origin = originOf(s, sessions);
+              return (
+                <tr key={s.pid} {...rowProps(() => setOpen(s.pid))}>
+                  <td className="rx-cmd"><Opener label={t('srvOpen', { command: s.command })}><code className="rx-mono" title={s.command}>{s.command}</code></Opener></td>
+                  <td className="rx-num">{s.port ?? '–'}</td>
+                  <td>{origin ? <span className="rx-orig" title={origin.name}>{origin.name}</span> : <span className="rx-m">{S.srvOutside}</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <ServerFlyout s={all.find((x) => x.pid === open) ?? null} sessions={sessions} now={driver.now()} onClose={() => setOpen(null)} />
+    </section>
+  );
+}
 
 /**
  * The summary of a PR in the queued flyout, from the board row only.
@@ -210,7 +406,7 @@ function QueuedSection({ items, rows, runs, now, onCancel }: { items: Queued[]; 
               return (
                 <tr key={`${q.key}|${q.kind}`} className="rx-qrow" onClick={(e) => { (e.currentTarget as HTMLElement).querySelector('button')?.focus(); setOpen(q); }}>
                   <th scope="row"><span className="rx-m">{q.key.replace(/#.*$/, '')}</span><span className="rx-qnum">#{queuedNumber(q.key)}</span></th>
-                  <td><button type="button" className="rx-qopen" aria-label={t('queuedOpen', { kind: kind.toLowerCase(), key: q.key })} aria-haspopup="dialog">{row ? row.title : S.queuedCardGone}</button></td>
+                  <td className="rx-cmd"><button type="button" className="rx-qopen rx-cut" title={row?.title} aria-label={t('queuedOpen', { kind: kind.toLowerCase(), key: q.key })} aria-haspopup="dialog">{row ? row.title : S.queuedCardGone}</button></td>
                   <td>{kind}</td>
                   <td>{age(now, q.at)}</td>
                 </tr>
@@ -220,101 +416,6 @@ function QueuedSection({ items, rows, runs, now, onCancel }: { items: Queued[]; 
         </table>
       </div>
       <QueuedFlyout q={open} row={open ? rowOf(open.key) : undefined} runs={runs} now={now} onClose={() => setOpen(null)} onCancel={() => { if (open) onCancel(open); setOpen(null); }} />
-    </section>
-  );
-}
-
-/**
- * The active agent sessions: each active run of Reactor once, with its figures and Stop, then each other session, Reactor first.
- * @req FR:reactor/sweep-driver/monitor.procs
- * @req FR:reactor/sweep-driver/monitor.procs.active
- * @req FR:reactor/sweep-driver/monitor.procs.once
- * @req FR:reactor/sweep-driver/monitor.procs.empty
- * @req FR:reactor/sweep-driver/monitor.procs.folder
- * @req FR:reactor/sweep-driver/monitor.procs.command
- * @req FR:reactor/sweep-driver/governor.census.list
- * @req FR:reactor/sweep-driver/usage.block.count
- */
-function SessionsSection({ driver, usage, meter }: { driver: Driver; usage: Usage | null; meter?: Meter }) {
-  const now = driver.now();
-  const live = newestFirst(driver.runs.filter(isActive));
-  const keys = new Set(live.map((r) => r.key));
-  const others = (usage?.ok ? usage.sessionList : undefined)?.filter((p) => !(p.reactor && p.run && keys.has(p.run))) ?? [];
-  const cols = [S.sessColSession, S.sessColFolder, S.sessColKind, S.sessColBy, S.sessColAge, S.procColCpu, S.procColMem, S.sessColStatus, S.sessColStop];
-  // The folder of a run comes from its process in the census. @req FR:reactor/sweep-driver/monitor.procs.folder
-  const folderOf = (key: string) => (usage?.ok ? usage.sessionList : undefined)?.find((p) => p.reactor && p.run === key && p.folder)?.folder;
-  const empty = !usage ? S.useLoading : !usage.ok ? t('useUnreadable') : S.procNoSessionsFound;
-  return (
-    <section aria-labelledby="rx-proc-sessions">
-      <Lab id="rx-proc-sessions" title={S.procSessions}>{splitText('sessions', usage) && <span>{splitText('sessions', usage)}</span>}{meter && <span>{t('procLimit', { used: meter.used, limit: meter.limit })}</span>}</Lab>
-      <div className="rx-card rx-tbl rx-mtbl">
-        <table>
-          <thead><tr>{cols.map((h, i) => <th key={h} scope="col" className={i === 5 || i === 6 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
-          <tbody>
-            {live.length === 0 && others.length === 0 && <tr><td colSpan={9} className="rx-note">{empty}</td></tr>}
-            {live.map((r) => (
-              <tr key={r.id}>
-                <th scope="row" title={r.key}>{shortKey(r.key)}</th>
-                <td>{folderOf(r.key) ?? '–'}</td>
-                <td className="rx-cmd">{r.kind}</td>
-                <td><span className="rx-ubadge">{S.procReactor}</span></td>
-                <td>{age(now, r.startedAt)}</td>
-                <td className="rx-num">{cpuText(r.cpu)}</td>
-                <td className="rx-num">{memText(r.memMB)}</td>
-                <td data-status={r.status}><RunStatus r={r} /></td>
-                <td><Button size="small" appearance="subtle" aria-label={t('capStop', { id: shortId(r.id) })} onClick={() => void driver.stop(r.id)}>{S.monStop}</Button></td>
-              </tr>
-            ))}
-            {others.map((p) => (
-              <tr key={p.pid}>
-                <th scope="row">{p.label}</th>
-                <td>{p.folder ?? '–'}</td>
-                <td className="rx-cmd"><code className="rx-mono" title={p.command}>{p.command}</code></td>
-                <td><By p={p} /></td>
-                <td>–</td>
-                <td className="rx-num">{cpuText(p.cpu)}</td>
-                <td className="rx-num">{memText(p.memMB)}</td>
-                <td>{S.capRunning}</td>
-                <td />
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-/**
- * The dev servers: the split, the Reactor count against its limit, and a row per server, Reactor first.
- * @req FR:reactor/sweep-driver/monitor.procs
- * @req FR:reactor/sweep-driver/monitor.procs.command
- * @req FR:reactor/sweep-driver/governor.census.list
- */
-function ServersSection({ usage, meter }: { usage: Usage | null; meter?: Meter }) {
-  const list: Proc[] = (usage?.ok ? usage.serverList : undefined) ?? [];
-  return (
-    <section aria-labelledby="rx-proc-servers">
-      <Lab id="rx-proc-servers" title={S.procServers}>{splitText('servers', usage) && <span>{splitText('servers', usage)}</span>}{meter && <span>{t('procLimit', { used: meter.used, limit: meter.limit })}</span>}</Lab>
-      <div className="rx-card rx-tbl rx-mtbl">
-        <table>
-          <thead><tr>{[S.procColApp, S.procColCommand, S.procColMem, S.procColCpu, S.procColBy].map((h, i) => <th key={h} scope="col" className={i === 2 || i === 3 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
-          <tbody>
-            {!usage && <tr><td colSpan={5} className="rx-note">{S.useLoading}</td></tr>}
-            {usage && !usage.ok && <tr><td colSpan={5} className="rx-note">{t('useUnreadable')}</td></tr>}
-            {usage?.ok && list.length === 0 && <tr><td colSpan={5} className="rx-note">{S.procNoServers}</td></tr>}
-            {list.map((p) => (
-              <tr key={p.pid}>
-                <th scope="row">{p.label}</th>
-                <td className="rx-cmd"><code className="rx-mono" title={p.command}>{p.command}</code></td>
-                <td className="rx-num">{memText(p.memMB)}</td>
-                <td className="rx-num">{cpuText(p.cpu)}</td>
-                <td><By p={p} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </section>
   );
 }
@@ -449,17 +550,21 @@ function HistorySection({ driver }: { driver: Driver }) {
   );
 }
 
-/** Reads the usage and the queue while Monitoring shows, at the rate of the driver poll. */
-function useLive(driver: Driver) {
+/** Reads the queue while Monitoring shows, and the usage only while the details flyout shows, at the rate of the driver poll. */
+function useLive(driver: Driver, details: boolean) {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [queued, setQueued] = useState<Queued[]>([]);
   const ref = useRef(driver);
   ref.current = driver;
-  const read = useCallback(() => {
-    void ref.current.readUsage().then((u) => { if (u) setUsage(u); });
-    void ref.current.readQueued().then(setQueued);
-  }, []);
+  const read = useCallback(() => { void ref.current.readQueued().then(setQueued); }, []);
   useEffect(() => { read(); const id = setInterval(read, POLL_MS); return () => clearInterval(id); }, [read]);
+  useEffect(() => {
+    if (!details) return;
+    const get = () => { void ref.current.readUsage().then((u) => { if (u) setUsage(u); }); };
+    get();
+    const id = setInterval(get, POLL_MS);
+    return () => clearInterval(id);
+  }, [details]);
   return { usage, queued, read };
 }
 
@@ -480,21 +585,21 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
     return () => document.removeEventListener('keydown', down);
   }, []);
   const { view } = driver;
-  const live = useLive(driver);
+  const [details, setDetails] = useState(false);
+  const live = useLive(driver, details);
   const cancel = async (q: Queued) => { await driver.cancelQueued(q); live.read(); };
-  const [machine, setMachine] = useState(false);
   return (
     <main className="rx-set rx-mon" aria-label={S.monTitle}>
       <div className="rx-sc rx-monc">
         <h2 className="rx-st">{S.monTitle}</h2>
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
-        {view && (view.state !== 'running' || !view.enabled) && <div className="rx-stopped"><StopCard driver={driver} offToo onSettings={onSettings} /></div>}
-        <CapacitySection driver={driver} onMachine={() => { setMachine(true); live.read(); }} />
+        {view && view.enabled && view.state !== 'running' && view.state !== 'off' && <div className="rx-stopped"><StopCard driver={driver} onSettings={onSettings} /></div>}
+        <CapacitySection driver={driver} onDetails={() => setDetails(true)} />
         <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={driver.now()} onCancel={(q) => void cancel(q)} />
-        <SessionsSection driver={driver} usage={live.usage} meter={view ? meterOf(view, 'sessions') : undefined} />
-        <ServersSection usage={live.usage} meter={view ? meterOf(view, 'servers') : undefined} />
+        <SessionsSection driver={driver} meter={view ? meterOf(view, 'sessions') : undefined} />
+        <ServersSection driver={driver} meter={view ? meterOf(view, 'servers') : undefined} />
         <HistorySection driver={driver} />
-        <MachineFlyout open={machine} view={view} usage={live.usage} onClose={() => setMachine(false)} />
+        <DetailsFlyout open={details} view={view} usage={live.usage} onClose={() => setDetails(false)} />
       </div>
     </main>
   );

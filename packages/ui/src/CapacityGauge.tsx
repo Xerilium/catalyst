@@ -34,8 +34,8 @@ export function Ring({ view }: { view: DriverView }) {
   );
 }
 
-/** `repo#12` and its kind, id, age, load, and status. */
-function RunRow({ run, now, onStop }: { run: Run; now: number; onStop: () => void }) {
+/** `repo#12` and its kind, id, age, load, and status. Only Monitoring stops a session. @req FR:reactor/sweep-driver/gauge.popover.stop */
+function RunRow({ run, now }: { run: Run; now: number }) {
   const age = Math.max(0, now - Date.parse(run.startedAt));
   return (
     <li className="rx-capr">
@@ -46,7 +46,6 @@ function RunRow({ run, now, onStop }: { run: Run; now: number; onStop: () => voi
       <span className="rx-m">{cpuText(run.cpu)}</span>
       <span className="rx-m">{memText(run.memMB)}</span>
       <span className="rx-m">{statusText(run)}</span>
-      <Button size="small" appearance="subtle" aria-label={t('capStop', { id: shortId(run.id) })} onClick={onStop}>{S.monStop}</Button>
     </li>
   );
 }
@@ -113,7 +112,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
                   {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
                   {active.length === 0
                     ? <p className="rx-fe">{S.capNone}</p>
-                    : <ul className="rx-capl" aria-label={S.monActive}>{active.map((r) => <RunRow key={r.id} run={r} now={driver.now()} onStop={() => void driver.stop(r.id)} />)}</ul>}
+                    : <ul className="rx-capl" aria-label={S.monActive}>{active.map((r) => <RunRow key={r.id} run={r} now={driver.now()} />)}</ul>}
                 </>}
             <div className="rx-capf">
               {/* The card holds Resume, so the footer offers only Pause. @req FR:reactor/sweep-driver/why.card.one */}

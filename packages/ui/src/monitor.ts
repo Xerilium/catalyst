@@ -1,0 +1,73 @@
+/**
+ * The view model of the Monitoring lists: the top users of the details flyout, and the filters of Sessions and Servers. Pure.
+ */
+import { isActive, type Consumer, type Run } from './capacity';
+import { t } from './strings';
+import type { Server, Session } from './driver';
+
+/** The rows of a top list: the top groups, or the first ones, a `⋯` row, and the Reactor row. */
+export type TopRow = { kind: 'item'; c: Consumer; reactor: boolean } | { kind: 'more' };
+export const TOP_N = 10;
+
+const isReactor = (c: Pick<Consumer, 'label'>): boolean => c.label.toLowerCase() === 'reactor';
+/** The friendlier of two names: a name with capitals wins over one without. */
+const friendlier = (a: string, b: string): string => (a === a.toLowerCase() && b !== b.toLowerCase() ? b : a);
+
+/**
+ * One group for names that differ only in case, with the figures added up, ranked by the kind.
+ * @req FR:reactor/sweep-driver/monitor.usage.case
+ */
+export function mergeCase(list: Consumer[], kind: 'cpu' | 'mem'): Consumer[] {
+  const by = new Map<string, Consumer>();
+  for (const c of list) {
+    const id = c.label.toLowerCase();
+    const g = by.get(id);
+    if (!g) { by.set(id, { ...c }); continue; }
+    const cpu = g.cpu === undefined && c.cpu === undefined ? undefined : (g.cpu ?? 0) + (c.cpu ?? 0);
+    const stem = g.stem === c.stem ? g.stem : undefined;
+    const next: Consumer = { label: friendlier(g.label, c.label), procs: g.procs + c.procs, reactor: g.reactor + c.reactor, memMB: g.memMB + c.memMB, memPct: g.memPct + c.memPct };
+    by.set(id, { ...next, ...(stem ? { stem } : {}), ...(cpu !== undefined ? { cpu } : {}) });
+  }
+  const fig = (c: Consumer) => (kind === 'mem' ? c.memMB : (c.cpu ?? 0));
+  return [...by.values()].sort((a, b) => fig(b) - fig(a));
+}
+
+/**
+ * The rows of one top list: the top 10; when Reactor is not among them, the first 8, a `⋯` row, and the Reactor row, so the row count stays.
+ * @req FR:reactor/sweep-driver/monitor.usage.top
+ */
+export function topRows(list: Consumer[], kind: 'cpu' | 'mem', n = TOP_N): TopRow[] {
+  const all = mergeCase(list, kind);
+  const item = (c: Consumer): TopRow => ({ kind: 'item', c, reactor: isReactor(c) });
+  const at = all.findIndex(isReactor);
+  if (at < n) return all.slice(0, n).map(item);
+  return [...all.slice(0, n - 2).map(item), { kind: 'more' }, item(all[at]!)];
+}
+
+/** The filter of Sessions and Servers. @req FR:reactor/sweep-driver/monitor.procs */
+export type Owner = 'all' | 'reactor' | 'outside';
+export const ownedBy = <T extends { owner: 'reactor' | 'outside' }>(list: T[], f: Owner): T[] => (f === 'all' ? list : list.filter((x) => x.owner === f));
+/** Reactor first, then the newest first. */
+export const reactorFirst = <T extends { owner: 'reactor' | 'outside'; startedAt: string }>(list: T[]): T[] =>
+  [...list].sort((a, b) => (a.owner === b.owner ? Date.parse(b.startedAt) - Date.parse(a.startedAt) || 0 : a.owner === 'reactor' ? -1 : 1));
+
+/**
+ * The session that started a server: by its session id, else by its folder; undefined for a server outside every session.
+ * @req FR:reactor/sweep-driver/monitor.procs.command
+ */
+export function originOf(s: Server, sessions: Session[]): Session | undefined {
+  return (s.sessionId ? sessions.find((x) => x.id === s.sessionId) : undefined) ?? (s.cwd ? sessions.find((x) => x.folder && x.folder === s.cwd) : undefined);
+}
+
+/**
+ * The sessions of the view, and each active run the host did not list yet as a Reactor session, so a run shows while it runs.
+ * @req FR:reactor/sweep-driver/monitor.procs.once
+ */
+export function sessionsOf(listed: Session[] | undefined, runs: Run[], name: (r: Run) => string): Session[] {
+  const have = new Set((listed ?? []).map((s) => s.id));
+  const extra = runs.filter((r) => isActive(r) && !have.has(r.id)).map((r): Session => ({
+    id: r.id, name: name(r), kind: 'reactor', kindLabel: t('sesReactorRun'), folder: '', startedAt: r.startedAt, cpu: r.cpu ?? 0, memMB: r.memMB ?? 0,
+    status: 'active', owner: 'reactor', pid: r.pid ?? 0, stoppable: true,
+  }));
+  return [...(listed ?? []), ...extra];
+}

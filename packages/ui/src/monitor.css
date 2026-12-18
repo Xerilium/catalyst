@@ -1,0 +1,38 @@
+/* Monitoring: the meters with See details under CPU and Memory, the details flyout, and the Sessions and Servers tables. */
+
+/* Two groups of two meters; See details sits directly under the CPU and Memory group. */
+.rx-mgrid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--gen-space-m); }
+.rx-mgrp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gen-space-m); align-content: start; }
+.rx-mgrp .rx-capmore.fui-Button { grid-column: 1 / -1; justify-self: start; margin: calc(var(--gen-space-s) - var(--gen-space-m)) 0 0; }
+
+/* The details flyout: generous space between the header and each list; every row has the same height, so the list never moves. */
+.rx-topfly .rx-usew { margin-top: var(--gen-space-l); }
+.rx-topfly .rx-usew + .rx-usew { margin-top: var(--gen-space-xxl, 32px); }
+.rx-topfly .rx-useh { margin-bottom: var(--gen-space-m); }
+.rx-topfly .rx-ulist { gap: var(--gen-space-xs); margin: 0; }
+.rx-topfly .rx-urow { box-sizing: border-box; height: 56px; justify-content: center; padding: 0 var(--gen-space-s); border-inline-start: 3px solid transparent; border-radius: var(--gen-radius-s); }
+.rx-topfly .rx-urow[data-reactor] { border-inline-start-color: var(--gen-color-brand-50); background: var(--rx-sel); }
+.rx-topfly .rx-urow[data-reactor] .rx-urow-n { color: var(--gen-color-brand-50); }
+.rx-topfly .rx-urow[data-reactor] .rx-ubar-f { background: var(--gen-color-brand-50); }
+.rx-umore { align-items: center; color: var(--gen-color-text-secondary); font-size: var(--gen-type-body1-size); letter-spacing: 2px; }
+
+/* The section header: the summary, then the All, Reactor, and Other toggle at the end. */
+.rx-ssum { display: inline-flex; align-items: center; gap: 0 var(--gen-space-xs); }
+
+/* A row cell that cuts its text at the end. */
+.rx-qopen.rx-cut { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-qopen.rx-cut:focus-visible { outline: none; }
+.rx-mtbl th.rx-cmd { font-weight: var(--gen-type-weight-regular); }
+
+.rx-cutc { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.rx-orig { display: inline-block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.rx-mtbl[data-cloud] { margin-top: var(--gen-space-s); }
+
+/* The status of a session: a dot and a word. */
+.rx-dot { display: inline-block; width: 8px; height: 8px; margin-inline-end: var(--gen-space-xs); border-radius: 50%; background: var(--gen-color-text-secondary); vertical-align: middle; }
+[data-status=active] > .rx-dot { background: var(--gen-color-status-success-fg); }
+.rx-sesst { display: flex; align-items: center; color: var(--gen-color-text-secondary); }
+.rx-seslist { list-style: none; margin: var(--gen-space-xs) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-xs); }
+
+/* Words for assistive technology only. */
+.rx-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

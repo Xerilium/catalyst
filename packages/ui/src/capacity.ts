@@ -131,7 +131,7 @@ export function tipOf(v: DriverView): string {
   }
 }
 
-/** The word of the state, for the popover and the label. */
+/** The word of the state, for the popover and the label. @req FR:reactor/sweep-driver/why.waiting */
 export const stateWord = (v: DriverView): string => (toneOf(v) === 'off' ? t('capOffWord') : v.state === 'running' ? t('capRunning') : v.state === 'waiting' ? t('capHeldWord') : t('capPausedWord'));
 
 /** The label of the ring button: the tip, then the state when the tip does not say it. @req FR:reactor/sweep-driver/gauge.ring.glyph */
@@ -211,14 +211,6 @@ export const consumerFigure = (c: Consumer, kind: 'cpu' | 'mem'): string => (kin
 export const consumerShare = (c: Consumer, kind: 'cpu' | 'mem'): number => Math.min(100, Math.max(0, kind === 'mem' ? c.memPct : (c.cpu ?? 0)));
 /** `By Reactor` when Reactor started all of it, `Partly by Reactor` when some, else empty. @req FR:reactor/sweep-driver/usage.block */
 export const byReactor = (c: Consumer): string => (c.reactor <= 0 ? '' : c.reactor >= c.procs ? t('useByReactor') : t('usePartly'));
-/** The cause line: `Memory 70% · limit 85% · Near`, or `Sessions 3 of 3 · Over`. */
-export function causeLine(c: Cause): string {
-  const level = t(c.level === 'over' ? 'useOver' : 'useNear');
-  if (c.kind === 'cpu' || c.kind === 'mem') return t('useLinePct', { name: t(c.kind === 'cpu' ? 'capCpuName' : 'capMemName'), used: pct(c.used), limit: pct(c.limit), level });
-  // A count that meets its limit blocks a run, so it says At limit rather than Over.
-  return t('useLineCount', { name: t(c.kind === 'sessions' ? 'useSessionsName' : 'useServersName'), used: c.used, limit: c.limit, level: c.level === 'over' && c.used === c.limit ? t('useAtLimit') : level });
-}
-
 /** A consumer as one name: `Dev servers (vite)`. */
 export const consumerName = (c: Pick<Consumer, 'label' | 'stem'>): string => (c.stem ? `${c.label} (${c.stem})` : c.label);
 

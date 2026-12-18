@@ -14,9 +14,9 @@ const LOG_MAX = 50;
 /** One queued AI request or saved comment, which Monitoring lists with Cancel. @req FR:reactor/sweep-driver/monitor.queued */
 export interface Queued { key: string; kind: 'review' | 'sweep' | 'assist' | 'autopilot' | 'comment'; at: string; /** The text of a saved comment. */ text?: string }
 /** How a session started. @req FR:reactor/sweep-driver/view.sessions */
-export type SessionKind = 'desktop' | 'cli' | 'reactor' | 'other';
+export type SessionKind = 'desktop' | 'cli' | 'reactor' | 'cloud' | 'other';
 /** One agent session on the machine. `id` is the run id for a Reactor run, else `pid:{pid}`. @req FR:reactor/sweep-driver/view.sessions */
-export interface Session { id: string; /** The title or first prompt when known, else the folder name. */ name: string; kind: SessionKind; /** `Claude Desktop`, `CLI`, `Reactor run`, or `Other`. */ kindLabel: string; /** The last folder name; empty when not known. */ folder: string; /** ISO 8601, from the process start. */ startedAt: string; cpu: number; memMB: number; status: 'active' | 'idle'; owner: 'reactor' | 'outside'; pid: number; /** True only for a session Reactor started. */ stoppable: boolean; /** The session that started it, when known. */ parentId?: string }
+export interface Session { id: string; /** The title or first prompt when known, else the folder name. */ name: string; kind: SessionKind; /** `Claude Desktop`, `CLI`, `Reactor run`, or `Other`. */ kindLabel: string; /** The last folder name; empty when not known. */ folder: string; /** ISO 8601, from the process start. */ startedAt: string; cpu: number; memMB: number; status: 'active' | 'idle'; owner: 'reactor' | 'outside'; pid: number; /** True only for a session Reactor started. */ stoppable: boolean; /** The session that started it, when known. */ parentId?: string; /** The link of a cloud session. */ url?: string; /** True while the host can save the work of the session before it stops it. @req FR:reactor/sweep-driver/monitor.procs.stop */ canSaveStop?: boolean }
 /** One dev server on the machine. @req FR:reactor/sweep-driver/view.servers */
 export interface Server { pid: number; /** The program and stem, with `…` for the arguments. */ command: string; port?: number; /** The last folder name. */ cwd?: string; owner: 'reactor' | 'outside'; /** The `Session.id` that started it, when found. */ sessionId?: string; cpu: number; memMB: number; startedAt: string }
 /** The folders Reactor works in. `root` is read-only, with `~` for the home folder. @req FR:reactor/sweep-driver/view.workspace */
@@ -80,7 +80,8 @@ export interface Driver {
   resumeBlock: string;
   /** Runs the check again. */
   recheck: () => Promise<void>;
-  stop: (id: string) => Promise<void>;
+  /** Stops one run; `save` saves its work first. @req FR:reactor/sweep-driver/monitor.procs.stop */
+  stop: (id: string, opts?: { save?: boolean }) => Promise<void>;
   /** What uses the machine now, or null when the host cannot say. @req FR:reactor/sweep-driver/governor.top.@http */
   readUsage: () => Promise<Usage | null>;
   /** The queued AI requests and saved comments, oldest first. @req FR:reactor/sweep-driver/monitor.queued */
@@ -146,7 +147,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
     verify: async () => { if (!host.verifyAi) return undefined; refresh(); try { return await host.verifyAi(); } catch (e) { fail(e); return undefined; } finally { refresh(); } },
     clearFailed: async () => { try { const n = (await host.clearFailedRuns?.()) ?? 0; refresh(); return n; } catch (e) { fail(e); return 0; } },
     setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); if (paused === false) void recheck(); } },
-    stop: async (id) => { try { await host.stopRun?.(id); refresh(); } catch (e) { fail(e); } },
+    stop: async (id, opts) => { try { await (opts?.save ? host.stopRun?.(id, { save: true }) : host.stopRun?.(id)); refresh(); } catch (e) { fail(e); } },
     readUsage: async () => { if (!host.driverUsage) return null; try { return await host.driverUsage(); } catch { return null; } },
     readQueued: async () => {
       if (!host.actions) return [];

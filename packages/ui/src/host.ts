@@ -150,8 +150,8 @@ export interface QueueHost {
   verifyAi?(): Promise<Verification>;
   /** Removes the failed runs; answers how many. @req FR:reactor/sweep-driver/monitor.clear.@http */
   clearFailedRuns?(): Promise<number>;
-  /** Stops one run. @req FR:reactor/sweep-driver/registry.@http.stop */
-  stopRun?(id: string): Promise<void>;
+  /** Stops one run; with `save`, it saves the work of the session first, when the session reports `canSaveStop`. @req FR:reactor/sweep-driver/registry.@http.stop @req FR:reactor/sweep-driver/monitor.procs.stop */
+  stopRun?(id: string, opts?: { save?: boolean }): Promise<void>;
   /** Calls `fn` when a run or the capacity changed. Returns the unsubscribe. @req FR:reactor/sweep-driver/registry.@http.events */
   onRuns?(fn: () => void): () => void;
 }

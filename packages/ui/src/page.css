@@ -450,18 +450,12 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 /* The popover cause lines sit under the meters with no list. @req FR:reactor/sweep-driver/gauge.popover.usage */
 .rx-use-p { margin: 0 8px 6px; }
 /* Capacity of Monitoring: the meters with no card, the cause lines, and the link to the machine flyout. @req FR:reactor/sweep-driver/monitor.usage */
-.rx-use-u { margin: var(--gen-space-s) var(--gen-space-xs) 0; }
 .rx-capmore.fui-Button { min-width: 0; height: auto; min-height: 0; margin: var(--gen-space-s) 0 0; padding: 2px var(--gen-space-xs); font-weight: var(--gen-type-weight-regular); color: var(--gen-color-brand-50); }
 .rx-capmore.fui-Button:hover { color: var(--gen-color-brand-50); background: var(--rx-hov); }
 .rx-capmore .fui-Button__icon { color: inherit; }
 /* The machine flyout: the top users with their toggle, then every session and server. */
-.rx-usebar { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); margin-bottom: var(--gen-space-xs); }
 .rx-usew .rx-use { margin: 0; }
 .rx-useh { margin: 0; font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
-.rx-mach { margin-top: var(--gen-space-xl); }
-.rx-mach .rx-useh { margin-bottom: var(--gen-space-xs); }
-.rx-mach .rx-tbl th, .rx-mach .rx-tbl td { padding-inline: var(--gen-space-s); white-space: nowrap; }
-.rx-mach .rx-tbl th:first-child, .rx-mach .rx-tbl td:first-child { padding-inline-start: 0; }
 /* The popover has no switch: a title and the state in words. @req FR:reactor/sweep-driver/gauge.popover.switch */
 .rx-capbody:focus { outline: none; }
 .rx-capt { font-weight: var(--gen-type-weight-semibold); }

@@ -1,6 +1,6 @@
 /**
  * The stop card: why Auto-run does not run, with one primary action beside the reason.
- * A pause offers Resume; a hold says it ends by itself and offers Check again; off offers Turn on where no switch is near.
+ * A pause offers Resume; a hold says it ends by itself and offers Check again. While Auto-sweep is off, no card shows: AI actions run without it.
  */
 import { Button } from './genesis';
 import { whyText } from './capacity';
@@ -19,23 +19,19 @@ export const stoppedByDriver = (driver: Driver): boolean => driver.view?.state =
  * @req FR:reactor/sweep-driver/breaker.page.blocked
  * @req FR:reactor/sweep-driver/switch.state.check
  */
-export function StopCard({ driver, offToo = false, onSettings }: {
+export function StopCard({ driver, onSettings }: {
   driver: Driver;
-  /** Shows the card while off too, where no switch is near. */
-  offToo?: boolean;
   /** Opens Settings, for a hold by load. */
   onSettings?: () => void;
 }) {
   const { view, resumeBlock } = driver;
   if (!view) return null;
   const off = !view.enabled || view.state === 'off';
-  if (view.state === 'running' && !off) return null;
-  if (off && !offToo) return null;
+  if (off || view.state === 'running') return null;
   const trip = view.state === 'paused' ? view.trip : undefined;
   const when = trip ? new Date(trip.at) : undefined;
-  const offBlock = off ? driver.autoRun.blocked : '';
   return (
-    <section className="rx-trip" aria-label={S.whyTitle} data-state={off ? 'off' : view.state}>
+    <section className="rx-trip" aria-label={S.whyTitle} data-state={view.state}>
       <span className="rx-trip-r" role="status">{whyText(view)}</span>
       {trip && (
         <ul className="rx-trip-d rx-m">
@@ -44,12 +40,9 @@ export function StopCard({ driver, offToo = false, onSettings }: {
           {when && !Number.isNaN(when.getTime()) && <li>{t('tripAt', { time: when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</li>}
         </ul>
       )}
-      {view.state === 'paused' && !off && resumeBlock && <span className="rx-err" role="status">{t('tripBlocked', { reason: resumeBlock })}</span>}
-      {offBlock && <span className="rx-err" role="status">{offBlock}</span>}
+      {view.state === 'paused' && resumeBlock && <span className="rx-err" role="status">{t('tripBlocked', { reason: resumeBlock })}</span>}
       <span className="rx-trip-a">
-        {off
-          ? <Button size="small" appearance="primary" disabled={!!offBlock} onClick={() => void driver.autoRun.request(true)}>{S.whyTurnOn}</Button>
-          : view.state === 'paused'
+        {view.state === 'paused'
             ? <>
                 <Button size="small" appearance="primary" disabled={!!resumeBlock} onClick={() => void driver.setPaused(false)}>{S.capResume}</Button>
                 {resumeBlock && <Button size="small" appearance="subtle" onClick={() => void driver.recheck()}>{S.tripRecheck}</Button>}
@@ -61,7 +54,6 @@ export function StopCard({ driver, offToo = false, onSettings }: {
                 <Button size="small" onClick={() => driver.refresh()}>{S.whyCheck}</Button>
                 {view.hold !== 'lock' && view.hold !== 'stop' && onSettings && <Button size="small" appearance="subtle" onClick={onSettings}>{S.whyLimits}</Button>}
               </>}
-        {offBlock && <Button size="small" appearance="subtle" onClick={() => driver.autoRun.view()}>{S.pfView}</Button>}
       </span>
     </section>
   );
