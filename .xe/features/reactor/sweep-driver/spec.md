@@ -236,6 +236,7 @@ Project Maintainer needs a Catalyst PR whose label is out of date to update itse
   - **FR:status.cooldown** (P1): Host MUST run it at most once per PR in 60 minutes, and not while another run of the PR goes; a failed update waits for the cooldown and is not retried before it
   - **FR:status.merge** (P1): Host MUST NOT add a merge step of its own; the command merges only when the PR is ready
 - **FR:status.history** (P2): Host MUST add a History note (`FR:$note`) for each run, and a notice (`FR:$notice`) for each failure
+- **FR:config.history** (P2): Host MUST add a History note (`FR:$note`) of kind `config` for each setting that a save changes, with the key, the old and the new value, the time, and `by` set to `owner`
 
 ### FR:registry: Know what runs and where
 
@@ -533,8 +534,10 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `owner` (string), `sessionId` (string, optional), `startedAt` (string)
 - **FR:$note** (P2): **`Note`** — One History entry that is not a run or a hold.
   - `at` (string), `key` (string)
-  - `kind` (string) — `followups`, `context`, or `status`
+  - `kind` (string) — `followups`, `context`, `status`, or `config`
   - `text` (string), `items` (string[], optional)
+  - `from`, `to` (string, optional) — The old and the new value of a `config` note; an empty value is not set
+  - `by` (string, optional) — Who made the change: `owner`
 - **FR:$notice** (P1): **`Notice`** — One thing the owner must fix, for the Notifications tray.
   - `id` (string) — Stable, so the page shows each notice once
   - `at` (string), `kind` (`warning` or `error`), `text` (string), `fix` (string, optional)

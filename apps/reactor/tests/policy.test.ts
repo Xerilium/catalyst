@@ -16,7 +16,7 @@ const tmp = () => mkdtempSync(join(tmpdir(), 'rx-pol-'));
 const gh = (items: unknown[], seen: string[] = []) => (async (u: string, init: { headers: Record<string, string> }) => { seen.push(`${u} ${init.headers.Authorization}`); return { ok: true, status: 200, json: async () => ({ items }) }; }) as never;
 
 /** A host over a temp dir with the given policy file content (none when undefined). */
-async function boot(content?: Record<string, unknown>, opts: { reads?: () => void; fetch?: never } = {}) {
+async function boot(content?: Record<string, unknown>, opts: { reads?: () => void; fetch?: never; changed?: (c: { key: string; from: string; to: string }[]) => void } = {}) {
   const dir = tmp();
   const file = join(dir, 'reactor.json');
   if (content) writeFileSync(file, JSON.stringify(content));
@@ -25,7 +25,7 @@ async function boot(content?: Record<string, unknown>, opts: { reads?: () => voi
   await store.get();
   read.mockClear();
   const env = { REACTOR_QUEUE_CONFIG: file, GITHUB_TOKEN: 'sekrit' };
-  host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: dir, env, home: dir, store, ...(opts.fetch ? { fetch: opts.fetch } : {}) }) } });
+  host = await startHost({ store, port: 0, extras: { policy: createPolicy({ appDir: dir, env, home: dir, store, ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.changed ? { changed: opts.changed } : {}) }) } });
   return { dir, file, store, read, base: `http://127.0.0.1:${host.port}` };
 }
 const put = (base: string, body: unknown) => fetch(`${base}/api/policy`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -76,6 +76,17 @@ describe('PUT /api/policy', () => {
     const res = await put(base, Object.fromEntries(SETTING_KEYS.map((k) => [k, 'v'])));
     expect(res.status).toBe(200);
     expect(Object.keys((await res.json()).values).sort()).toEqual([...SETTING_KEYS].sort());
+  });
+  // @req FR:reactor/sweep-driver/config.history
+  it('tells each setting a save changed, with the old and the new value, and no setting it left as it was', async () => {
+    const seen: { key: string; from: string; to: string }[][] = [];
+    const { base } = await boot({ 'queue.agent.autoMin': '10', 'queue.names': 'a/b=B' }, { changed: (c) => seen.push(c) });
+    expect((await put(base, { 'queue.agent.autoMin': '20', 'queue.names': 'a/b=B', 'queue.agent.cpu': '70' })).status).toBe(200);
+    expect(seen).toEqual([[{ key: 'queue.agent.autoMin', from: '10', to: '20' }, { key: 'queue.agent.cpu', from: '', to: '70' }]]);
+    await put(base, { 'queue.names': 'a/b=B' });
+    expect(seen).toHaveLength(1);
+    expect((await put(base, { 'queue.focus': 'x' })).status).toBe(400);
+    expect(seen).toHaveLength(1);
   });
   // @req FR:reactor/queue-feed/edit.keys.one
   it('accepts every key that the Settings window or Host names, except the keys only the file sets', async () => {

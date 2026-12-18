@@ -9,7 +9,7 @@ import { noLog, type Log } from '../log';
 import { auditFile, auditTo, autopilotLabelOf, policyFile } from '../queue';
 import type { Store } from '../store';
 import { reactorPath } from '../userdir';
-import { createDriver, realClock, type Driver } from './driver';
+import { configNote, createDriver, realClock, type ConfigChange, type Driver } from './driver';
 import { createUiExecutor } from './executor';
 import { cloudSessions, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
 import { createCloudRoutes } from './executor-cloud-routes';
@@ -50,7 +50,7 @@ const proc: Proc = (cmd, args, env) => execTool(cmd, args, { env, maxBuffer: 8 *
 /** A probe: it answers in 20 seconds at most, and never throws. */
 const probe: Proc = (cmd, args, env) => execTool(cmd, args, { env, timeout: 20_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
-export interface HostDriver { driver: Driver; routes: DriverRoutes; /** The check before the switch turns on. */ preflight: () => Promise<Preflight>; /** Takes the host lock and starts the driver, or holds it while another host runs. */ start(): void; /** Stops the driver, waits for its runs, and frees the lock. */ stop(): Promise<void> }
+export interface HostDriver { driver: Driver; routes: DriverRoutes; /** Adds a History note for each setting a save changed. @req FR:reactor/sweep-driver/config.history */ settingsChanged(c: ConfigChange[]): void; /** The check before the switch turns on. */ preflight: () => Promise<Preflight>; /** Takes the host lock and starts the driver, or holds it while another host runs. */ start(): void; /** Stops the driver, waits for its runs, and frees the lock. */ stop(): Promise<void> }
 
 /** The cloud routes first, then the driver routes. */
 const both = (a: DriverRoutes, b: DriverRoutes): DriverRoutes => ({ handle: async (req, res, path) => (await a.handle(req, res, path)) || b.handle(req, res, path) });
@@ -229,7 +229,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   });
   const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
-    driver, routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify)), preflight,
+    driver,
+    settingsChanged: (c) => { for (const x of c) driver.note(configNote(x)); },
+    routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify)), preflight,
     start() {
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto

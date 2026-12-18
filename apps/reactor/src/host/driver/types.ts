@@ -252,7 +252,7 @@ export interface Workspace {
 }
 
 /** One History entry that is not a run or a hold: follow-up items of a run, or a PR context removed. @req FR:reactor/sweep-driver/context.history @req FR:reactor/sweep-driver/$note */
-export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status'; text: string; items?: string[] }
+export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status' | 'config'; text: string; items?: string[]; /** The old and the new value of a `config` note. @req FR:reactor/sweep-driver/config.history */ from?: string; to?: string; by?: 'owner' }
 
 /** One thing the owner must fix, for the Notifications tray. `id` is stable, so the page shows it once. @req FR:reactor/sweep-driver/verify.notice @req FR:reactor/sweep-driver/$notice */
 export interface Notice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string }

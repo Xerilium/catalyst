@@ -194,6 +194,18 @@ export function serverPattern(values: Record<string, string>): RegExp {
 }
 
 /** The most of an error the registry keeps. @req FR:reactor/sweep-driver/run.retry.reason */
+/** One setting a save changed; an empty value is not set. */
+export interface ConfigChange { key: string; from: string; to: string }
+/**
+ * The History note of one changed setting, by the owner.
+ * @req FR:reactor/sweep-driver/config.history
+ */
+export function configNote(c: ConfigChange): Omit<Note, 'at'> {
+  const short = (v: string) => (v.length > 60 ? `${v.slice(0, 59)}…` : v);
+  const text = !c.to ? `You cleared ${c.key}.` : !c.from ? `You set ${c.key} to ${short(c.to)}.` : `You changed ${c.key} from ${short(c.from)} to ${short(c.to)}.`;
+  return { key: c.key, kind: 'config', text, from: c.from, to: c.to, by: 'owner' };
+}
+
 const clip = (s: string | undefined): string | undefined => { const t = s?.replace(/\s+/g, ' ').trim(); return t ? (t.length > 200 ? `${t.slice(0, 199)}…` : t) : undefined; };
 
 /** Why and when the breaker stopped the driver. @req FR:reactor/sweep-driver/breaker.status */

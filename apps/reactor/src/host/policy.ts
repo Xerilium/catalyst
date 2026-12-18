@@ -45,7 +45,7 @@ type Fetch = Parameters<typeof searchRepos>[0]['fetch'];
  * @req FR:reactor/queue-feed/edit.live.event
  * @req FR:reactor/queue-feed/fresh.exclude.save
  */
-export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetchFn }: { appDir: string; env: NodeJS.ProcessEnv; store: Store; home?: string; fetch?: Fetch }): PolicyApi {
+export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetchFn, changed }: { appDir: string; env: NodeJS.ProcessEnv; store: Store; home?: string; fetch?: Fetch; /** Called after a save with each setting it changed. @req FR:reactor/sweep-driver/config.history */ changed?: (c: { key: string; from: string; to: string }[]) => void }): PolicyApi {
   // The file of FR:fresh.config; a new one goes to the Catalyst folder of the user.
   const file = () => policyFile(env, appDir, home) ?? userPolicyFile(home);
   const readJson = (f: string): Record<string, unknown> => {
@@ -84,6 +84,10 @@ export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetc
       // Write beside the file, then rename: a crash leaves the old file or the new one, never a part.
       const tmp = `${f}.${process.pid}.tmp`;
       try { writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`); renameRetry(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+      // Each setting the save changed goes to History. @req FR:reactor/sweep-driver/config.history
+      const was = (k: string) => { const v = json[k] ?? json[LEGACY[k] ?? '']; return typeof v === 'string' ? v : ''; };
+      const diff = entries.flatMap(([k, v]) => (was(k) === v ? [] : [{ key: k, from: was(k), to: v as string }]));
+      if (diff.length) { try { changed?.(diff); } catch { /* History never fails a save */ } }
       // Every read loads the file again, so no policy is cached. Read now; rebuild sends the change event. The reply does not wait.
       store.changed();
       void store.rebuild();

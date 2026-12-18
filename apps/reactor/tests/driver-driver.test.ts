@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
 import { createDispatcher } from '../src/host/dispatch';
-import { BACKOFF_MS, createDriver, fatalReason, isOn, maxRetries, parkLimit, timeoutMs, type Clock } from '../src/host/driver/driver';
+import { BACKOFF_MS, configNote, createDriver, fatalReason, isOn, maxRetries, parkLimit, timeoutMs, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
@@ -1086,5 +1086,23 @@ describe('Auto-sweep worklist', () => {
     expect(w.calls.at(-1)).toBe('ended o/r#1 gaveup');
     expect(w.items).toEqual([]);
     expect(r.dispatcher.list()).toEqual([]);
+  });
+});
+
+describe('config history', () => {
+  // @req FR:reactor/sweep-driver/config.history
+  it('words each changed setting as a note by the owner, with the old and the new value', () => {
+    expect(configNote({ key: 'queue.agent.autoMin', from: '10', to: '20' })).toEqual({ key: 'queue.agent.autoMin', kind: 'config', text: 'You changed queue.agent.autoMin from 10 to 20.', from: '10', to: '20', by: 'owner' });
+    expect(configNote({ key: 'queue.agent.cpu', from: '', to: '70' }).text).toBe('You set queue.agent.cpu to 70.');
+    expect(configNote({ key: 'queue.agent.cpu', from: '70', to: '' }).text).toBe('You cleared queue.agent.cpu.');
+    expect(configNote({ key: 'queue.names', from: 'x'.repeat(100), to: 'y' }).text).toBe(`You changed queue.names from ${'x'.repeat(59)}… to y.`);
+  });
+  // @req FR:reactor/sweep-driver/config.history
+  it('keeps a config note in History across restarts', () => {
+    const r = rig();
+    r.driver.note(configNote({ key: 'queue.agent.autoMin', from: '10', to: '20' }));
+    expect(r.driver.view().notes).toEqual([{ at: expect.any(String), key: 'queue.agent.autoMin', kind: 'config', text: 'You changed queue.agent.autoMin from 10 to 20.', from: '10', to: '20', by: 'owner' }]);
+    const d2 = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json') });
+    expect(d2.view().notes?.[0]).toMatchObject({ kind: 'config', by: 'owner', from: '10', to: '20' });
   });
 });
