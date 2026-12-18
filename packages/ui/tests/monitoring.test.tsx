@@ -54,9 +54,14 @@ const section = (main: HTMLElement, name: string) => within(main).findByRole('re
 const SLOW = { timeout: 5000 };
 /**
  * The Stop check. Tabster, the focus manager of Fluent, hides the dialog from assistive technology a moment after it opens in jsdom:
- * jsdom has no layout, so Tabster finds no visible focus in the modal and drops it as the active one. The query takes hidden elements, so it does not race that timer.
+ * jsdom has no layout, so Tabster finds no visible focus in the modal and drops it as the active one. The query reads the label of the dialog and not its
+ * accessible name, because a hidden dialog can answer no name, so it does not race that timer.
  */
-const stopCheck = (name?: string) => screen.findByRole('alertdialog', { ...(name ? { name } : {}), hidden: true }, SLOW);
+const stopCheck = (name?: string) => waitFor(() => {
+  const d = [...document.querySelectorAll<HTMLElement>('[role=alertdialog]')].find((x) => !name || x.getAttribute('aria-label') === name);
+  if (!d) throw new Error(`No dialog: ${name ?? 'any'}`);
+  return d;
+}, SLOW);
 const rowsOf = (el: HTMLElement) => within(el).getAllByRole('row').slice(1);
 
 beforeEach(() => { localStorage.clear(); history.replaceState(null, '', '/'); });

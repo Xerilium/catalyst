@@ -42,9 +42,12 @@ const other = async (repo: string) => {
   if (b.getAttribute('aria-expanded') !== 'true') await userEvent.click(b);
   return screen.findByRole('group', { name: repo });
 };
-/** Selects Enable Autopilot… in the `⋯` menu of a repo in Other repos. */
+/**
+ * Selects Enable Autopilot… in the `⋯` menu of a repo in Other repos. The menu shows once the host answers which repos lack the label,
+ * which can come after the block shows when the machine is busy, so the helper waits for it.
+ */
 const enable = async (repo: string) => {
-  await userEvent.click(within(await other(repo)).getByRole('button', { name: `More for ${repo}` }));
+  await userEvent.click(await within(await other(repo)).findByRole('button', { name: `More for ${repo}` }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Enable Autopilot…' }));
 };
 
