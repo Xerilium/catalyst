@@ -211,6 +211,7 @@ export function blockedOf(driver: Driver | undefined, run: (hostId: string) => v
  * @req FR:reactor/board-page/notify.keys
  * @req FR:reactor/board-page/act.mark.live
  * @req FR:reactor/app/pane.layer.region
+ * @req FR:reactor/board-page/notify.active
  */
 export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set while the host reports that Auto-sweep is blocked. */ blocked?: Blocked }) {
   const api = useContext(Ctx);
@@ -253,7 +254,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
 
   const button = place === 'rail' ? (
     <Tooltip relationship="description" positioning="after" withArrow content={tip}>
-      <button type="button" ref={bell} className="rx-tile rx-bell" data-tile data-blocked={blocked ? true : undefined} tabIndex={-1} aria-label={name} aria-haspopup="dialog" aria-expanded={open} aria-pressed={open}
+      <button type="button" ref={bell} className="rx-tile rx-bell" data-tile data-gear data-blocked={blocked ? true : undefined} tabIndex={-1} aria-label={name} aria-haspopup="dialog" aria-expanded={open} aria-pressed={open}
         onClick={() => (open ? close() : show())}>
         <span className="rx-tg"><Alert20Regular /></span><span className="rx-tl">{S.notifyTitle}</span>
         {unread > 0 && <span className="rx-tc" data-needs aria-hidden>{countText(unread)}</span>}

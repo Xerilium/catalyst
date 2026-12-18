@@ -366,6 +366,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-toast2 .fui-Button { color: inherit; font-weight: var(--gen-type-weight-semibold); text-decoration: underline; min-width: 0; height: 20px; }
 @keyframes rx-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .rx-foot { margin: var(--gen-space-xl) var(--gen-space-s) 0; }
+/* The app controls (Notifications, Auto-sweep, Settings) carry data-gear and stay active off the board. @req FR:reactor/board-page/notify.active */
 .rx-rail[data-disabled] .rx-tile:not([data-gear]) { opacity: .4; }
 /* Off the board, the rail shows no selection and no counts, so no tile reads as the current page. */
 .rx-rail[data-disabled] .rx-tile:not([data-gear])[aria-pressed=true] { background: none; color: var(--gen-color-text-primary); font-weight: inherit; }

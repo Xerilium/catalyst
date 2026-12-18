@@ -646,6 +646,7 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
 Project Maintainer needs every notice in one place so that a notice they missed stays there until they read it.
 
 - **FR:notify** (P2): Page MUST keep the notices of the session in a Notifications tray: a bell with the unread count, in the rail above the capacity gauge
+  - **FR:notify.active** (P2): The bell MUST look like an active control in every view, as Settings and Auto-sweep do: the normal text color, hover, focus, and pressed states, the count, and the error color while blocked; it MUST NOT be dimmed or carry a disabled state, also with an empty tray and off the board
   - **FR:notify.place** (P2): The tray MUST work in each rail state: a tile in the expanded and the collapsed rail, and a top bar button when the rail is hidden or absent
   - **FR:notify.list** (P2): The tray MUST open a list of the notices, newest first, each with an icon for its kind, its text, its time, and a Dismiss button, with `Mark all read` and `Clear all`
     - **FR:notify.list.place** (P2): The list MUST open above a rail bell and below a top bar bell, aligned to the edge of the bell, and stay inside the window

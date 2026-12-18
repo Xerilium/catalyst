@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
@@ -315,5 +317,22 @@ describe('tray place', () => {
     await ready();
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(within(screen.getByRole('banner')).getByRole('button', { name: /^Notifications/ })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/board-page/notify.active */
+  it('keeps the bell an active control with an empty tray and in a rail off the board, as Settings is', () => {
+    render(<FluentProvider theme={webLightTheme}><NotifyProvider><nav className="rx-rail" data-disabled><NotifyTray place="rail" /></nav></NotifyProvider></FluentProvider>);
+    const b = bell();
+    expect(b).not.toBeDisabled();
+    expect(b).not.toHaveAttribute('disabled');
+    expect(b).not.toHaveAttribute('aria-disabled');
+    expect(b.className).not.toMatch(/disabled/i);
+    // The rail dims only the tiles that are not app controls; the bell is one, as Settings is.
+    expect(b).toHaveAttribute('data-gear');
+    const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8') + readFileSync(join(__dirname, '..', 'src', 'notify.css'), 'utf8');
+    for (const rule of css.match(/[^{}]*\{[^}]*opacity:\s*\.?\d[^}]*\}/g) ?? []) {
+      const sel = rule.slice(0, rule.indexOf('{'));
+      expect(sel).not.toMatch(/rx-bell/);
+      if (/rx-rail\[data-disabled\][^,]*rx-tile/.test(sel)) expect(sel).toContain(':not([data-gear])');
+    }
   });
 });
