@@ -24,6 +24,8 @@ export const SETTING_KEYS = [
   'queue.agent.maxWorkers', 'queue.agent.auto', 'queue.agent.autoMin', 'queue.agent.maxSessions', 'queue.agent.maxServers', 'queue.agent.cpu', 'queue.agent.mem',
   'queue.agent.timeoutMin', 'queue.agent.maxRetries', 'queue.agent.serverPattern', 'queue.agent.allow', 'queue.agent.deny', 'queue.agent.chief', 'queue.agent.input',
   'queue.driver.nearPercent',
+  // The model and the effort of a local run: the global default, then one for each action. @req FR:reactor/sweep-driver/settings.card.model
+  'queue.agent.model', 'queue.agent.effort', 'queue.agent.model.sweep', 'queue.agent.model.review', 'queue.agent.model.update', 'queue.agent.effort.sweep', 'queue.agent.effort.review', 'queue.agent.effort.update',
   // Accepted so an older save does not fail; Host no longer reads it (`FR:reactor/sweep-driver/breaker.parked`).
   'queue.agent.stopAfter',
   // Where runs go.
@@ -32,6 +34,40 @@ export const SETTING_KEYS = [
   'queue.poll.fast-floor', 'queue.poll.idle', 'queue.poll.max', 'queue.poll.discover',
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
+
+/** The effort levels of `claude --effort`. @req FR:reactor/sweep-driver/settings.card.model */
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+/** A model alias such as `sonnet`, or a model id such as `claude-sonnet-4-5` or `claude-opus-4-1[1m]`. */
+const MODEL = /^(?:[a-z][a-z0-9]{1,23}|claude-[a-z0-9][a-z0-9.\-]{1,60}(?:\[[a-z0-9]+\])?)$/i;
+/**
+ * The plain message for a model or effort value that Reactor will not pass on, or undefined when the value is fine. An empty value means the Claude Code default.
+ * @req FR:reactor/sweep-driver/settings.card.model
+ */
+export function agentValueProblem(key: string, value: string): string | undefined {
+  const v = value.trim();
+  if (!v) return undefined;
+  if (/^queue\.agent\.model(\.|$)/.test(key)) return MODEL.test(v) ? undefined : `${v} is not a model alias or a model id. Use an alias such as sonnet, or an id such as claude-sonnet-4-5.`;
+  if (/^queue\.agent\.effort(\.|$)/.test(key)) return (EFFORTS as readonly string[]).includes(v.toLowerCase()) ? undefined : `${v} is not an effort level. Use ${EFFORTS.join(', ')}.`;
+  return undefined;
+}
+/** The action of a kind of work: an update is any other agent run. */
+export const actionOf = (kind: string): 'sweep' | 'review' | 'update' => (kind === 'sweep' ? 'sweep' : kind === 'review' ? 'review' : 'update');
+/**
+ * The model and the effort of a run: the one for its action, else the global one, else none. A saved value that is not valid is left out, so a bad file never starts a run with a bad flag.
+ * @req FR:reactor/sweep-driver/settings.card.model
+ */
+export function agentChoice(values: Record<string, string | undefined>, kind: string): { model?: string; effort?: string } {
+  const pick = (base: 'model' | 'effort'): string | undefined => {
+    for (const k of [`queue.agent.${base}.${actionOf(kind)}`, `queue.agent.${base}`]) {
+      const v = (values[k] ?? '').trim();
+      if (v && !agentValueProblem(k, v)) return base === 'effort' ? v.toLowerCase() : v;
+    }
+    return undefined;
+  };
+  const model = pick('model');
+  const effort = pick('effort');
+  return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+}
 
 /** Whether a save accepts the key. */
 export const isSettingKey = (k: string): k is SettingKey => (SETTING_KEYS as readonly string[]).includes(k);

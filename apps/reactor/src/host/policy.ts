@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { loadPolicy, repoList, searchRepos } from '@xerilium/catalyst-queue/read';
-import { isSettingKey, SETTING_KEYS } from '@xerilium/catalyst-queue/settings';
+import { agentValueProblem, isSettingKey, SETTING_KEYS } from '@xerilium/catalyst-queue/settings';
 import { ActionError, renameRetry } from './actions';
 import { plainError } from './plain';
 import { policyFile } from './queue';
@@ -74,6 +74,8 @@ export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetc
       const entries = Object.entries(body as Record<string, unknown>);
       const bad = entries.find(([k, v]) => !isSettingKey(k) || typeof v !== 'string');
       if (bad) throw new ActionError(400, isSettingKey(bad[0]) ? `Cannot save ${bad[0]}. The value must be text.` : `Cannot save ${bad[0]}. Reactor has no setting with this name.`);
+      const wrong = entries.map(([k, v]) => agentValueProblem(k, v as string)).find(Boolean);
+      if (wrong) throw new ActionError(400, wrong);
       const f = file();
       let json: Record<string, unknown>;
       try { json = readJson(f); } catch (e) { throw plainError(e, f); }

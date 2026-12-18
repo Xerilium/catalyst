@@ -10,7 +10,7 @@ import type { Work } from './executor';
 import { causeOf, errorLine, redact } from './errors';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
-export interface LaunchSpec { /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string }
+export interface LaunchSpec { /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; /** The model and the effort for `claude --model` and `--effort`; none for the Claude Code default. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string }
 export interface RunResult { ok: boolean; cancelled?: boolean; /** The run was let go and keeps working. @req FR:reactor/sweep-driver/run.survive */ detached?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string; /** The exit code of the agent process, when it exited. @req FR:reactor/sweep-driver/registry.record */ exitCode?: number; /** The final report of the agent. @req FR:reactor/sweep-driver/context.write */ report?: string; /** The session id from the output. @req FR:reactor/sweep-driver/context.resume */ sessionId?: string; /** True when the resume failed before the session started, so a new session may run. @req FR:reactor/sweep-driver/context.resume.fallback */ resumeFailed?: boolean }
 export interface RunHandle {
   pid?: number;
@@ -106,6 +106,8 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
     launch: (spec) => new Promise<RunHandle>((ok, no) => {
       const stream = input() === 'stream';
       const args = stream ? ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['-p', '--output-format', 'stream-json', '--verbose'];
+      if (spec.model) args.push('--model', spec.model);
+      if (spec.effort) args.push('--effort', spec.effort);
       if (spec.allow.length) args.push('--allowedTools', spec.allow.join(','));
       if (spec.deny.length) args.push('--disallowedTools', spec.deny.join(','));
       if (spec.settings) args.push('--settings', spec.settings);

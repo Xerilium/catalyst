@@ -215,6 +215,9 @@ export interface Run {
   procStart?: number;
   /** The working folder of the run. */
   cwd?: string;
+  /** The model and the effort the run used; left out for the Claude Code default. @req FR:reactor/sweep-driver/settings.card.model */
+  model?: string;
+  effort?: string;
   /** `owner/repo`. @req FR:reactor/sweep-driver/registry.record.pr */
   repo?: string;
   number?: number;

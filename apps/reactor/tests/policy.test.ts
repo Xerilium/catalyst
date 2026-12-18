@@ -73,9 +73,20 @@ describe('PUT /api/policy', () => {
   // @req FR:reactor/queue-feed/edit.keys
   it('accepts and answers each key of the settings list', async () => {
     const { base } = await boot({});
-    const res = await put(base, Object.fromEntries(SETTING_KEYS.map((k) => [k, 'v'])));
+    const res = await put(base, Object.fromEntries(SETTING_KEYS.map((k) => [k, k.includes('.model') ? 'sonnet' : k.includes('.effort') ? 'high' : 'v'])));
     expect(res.status).toBe(200);
     expect(Object.keys((await res.json()).values).sort()).toEqual([...SETTING_KEYS].sort());
+  });
+  // @req FR:reactor/sweep-driver/settings.card.model
+  it('saves a model alias or id and an effort level, empty for the default, and refuses any other value with a plain message', async () => {
+    const { base } = await boot({});
+    expect((await put(base, { 'queue.agent.model': 'opus', 'queue.agent.model.review': 'claude-sonnet-4-5', 'queue.agent.effort': '', 'queue.agent.effort.sweep': 'xhigh' })).status).toBe(200);
+    const bad = await put(base, { 'queue.agent.model.sweep': 'not a model; rm' });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ message: 'not a model; rm is not a model alias or a model id. Use an alias such as sonnet, or an id such as claude-sonnet-4-5.' });
+    const eff = await put(base, { 'queue.agent.effort': 'extreme' });
+    expect(eff.status).toBe(400);
+    expect((await eff.json()).message).toBe('extreme is not an effort level. Use low, medium, high, xhigh, max.');
   });
   // @req FR:reactor/sweep-driver/config.history
   it('tells each setting a save changed, with the old and the new value, and no setting it left as it was', async () => {

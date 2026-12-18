@@ -4,6 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
+import { agentChoice } from '@xerilium/catalyst-queue/settings';
 import { createDeps } from '../src/host/driver/deps';
 import { createUiExecutor, launchLine, projectName, savedSession, stableFolder, type Work } from '../src/host/driver/executor';
 import { LaunchError, cliRunner, killTree, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
@@ -617,5 +618,33 @@ describe('Catalyst of the repo before any command or session', () => {
     expect(await exec([c.r], { deps: t.deps, exec: t.run }).run(work({ kind: 'review' }), ctx().c)).toMatchObject({ status: 'done' });
     expect(t.calls).toEqual(['pnpm install', 'pnpm exec catalyst --version']);
     expect(c.specs).toHaveLength(1);
+  });
+});
+
+describe('model and effort of a local run', () => {
+  /** @req FR:reactor/sweep-driver/settings.card.model */
+  it('picks the one of the action, else the global one, else none, and ignores a saved value that is not valid', () => {
+    const v = { 'queue.agent.model': 'sonnet', 'queue.agent.effort': 'high', 'queue.agent.model.review': 'opus', 'queue.agent.effort.sweep': 'bad value' };
+    expect(agentChoice(v, 'review')).toEqual({ model: 'opus', effort: 'high' });
+    expect(agentChoice(v, 'sweep')).toEqual({ model: 'sonnet', effort: 'high' });
+    expect(agentChoice(v, 'assist')).toEqual({ model: 'sonnet', effort: 'high' });
+    expect(agentChoice({}, 'review')).toEqual({});
+  });
+  /** @req FR:reactor/sweep-driver/settings.card.model */
+  it('passes --model and --effort to claude only when set, logs them, and records them on the run', async () => {
+    const child = fakeChild();
+    let seen: string[] = [];
+    const r = cliRunner({ spawn: ((_c: string, args: string[]) => { seen = args; setTimeout(() => child.emit('spawn'), 0); return child; }) as never, platform: 'darwin' });
+    await r.launch({ ...spec(), model: 'opus', effort: 'max' });
+    expect(seen).toEqual(expect.arrayContaining(['--model', 'opus', '--effort', 'max']));
+    await r.launch(spec());
+    expect(seen).not.toContain('--model');
+    const logs: string[] = [];
+    const c = fakeRunner('cli', { result: { ok: true } });
+    const cx = ctx();
+    await exec([c.r], { agent: () => ({ model: 'haiku', effort: 'low' }), log: (e, f) => logs.push(`${e} ${JSON.stringify(f)}`) }).run(work(), cx.c);
+    expect(c.specs[0]).toMatchObject({ model: 'haiku', effort: 'low' });
+    expect(logs).toContainEqual(expect.stringContaining('driver.agent'));
+    expect(cx.spawned[0]).toMatchObject({ model: 'haiku', effort: 'low' });
   });
 });
