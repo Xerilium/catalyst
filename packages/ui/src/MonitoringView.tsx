@@ -3,11 +3,11 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Stop16Regular, ToggleButton } from './genesis';
+import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Regular, ToggleButton } from './genesis';
 import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
-import { POLL_MS, type Driver, type LogLine, type Queued, type Server, type Session, type Workspace } from './driver';
+import { POLL_MS, type Driver, type LogLine, type Note, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
-import { checksText, originOf, ownedBy, reactorFirst, sessionsOf, type Owner } from './monitor';
+import { checksText, originOf, ownedBy, reactorFirst, sessionsOf, settingName, type Owner } from './monitor';
 import type { PollView } from '@xerilium/catalyst-queue/schema';
 import { queuedCommand, queuedKind, queuedNumber, stillNeeded } from './queued';
 import { StopCard } from './StopCard';
@@ -415,12 +415,13 @@ function QueuedFlyout({ q, row, runs, now, onCancel, onClose }: { q: Queued | nu
  * @req FR:reactor/sweep-driver/monitor.flyout
  * @req FR:reactor/sweep-driver/ai.queued
  */
-function QueuedSection({ items, rows, runs, now, onCancel }: { items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; onCancel: (q: Queued) => void }) {
+function QueuedSection({ items, rows, runs, now, waiting = 0, onCancel }: { items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; /** The Auto-sweep worklist items that wait to start. */ waiting?: number; onCancel: (q: Queued) => void }) {
   const [open, setOpen] = useState<Queued | null>(null);
   const rowOf = (key: string) => rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase());
   return (
     <section aria-labelledby="rx-queued">
-      <Lab id="rx-queued" title={S.queuedTitle} />
+      {/* The worklist of Auto-sweep is a count, not rows: it starts by itself. @req FR:reactor/sweep-driver/monitor.queued.auto */}
+      <Lab id="rx-queued" title={S.queuedTitle}>{waiting > 0 && <span className="rx-qauto">{t(waiting === 1 ? 'queuedAutoOne' : 'queuedAuto', { n: waiting })}</span>}</Lab>
       <div className="rx-card rx-tbl rx-mtbl">
         <table>
           <thead><tr>{[S.queuedColItem, S.queuedColTitle, S.queuedColKind, S.queuedColAge].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
@@ -521,7 +522,24 @@ function RunFlyout({ run, onOpen, onRecheck, onClose }: { run: Run | null; onOpe
 }
 
 type Chip = 'runs' | 'pauses' | 'failures';
-type Entry = { at: number; kind: 'run'; run: Run } | { at: number; kind: 'pause'; line: LogLine } | { at: number; kind: 'clean'; line: LogLine };
+type Entry = { at: number; kind: 'run'; run: Run } | { at: number; kind: 'pause'; line: LogLine } | { at: number; kind: 'clean'; line: LogLine } | { at: number; kind: 'config'; note: Note };
+
+/**
+ * One setting the owner changed: a settings icon, the setting in plain words, its key, and the old and the new value. It is no run, so it opens nothing.
+ * @req FR:reactor/sweep-driver/monitor.table.config
+ * @req FR:reactor/sweep-driver/config.history
+ */
+function ConfigLine({ note, at }: { note: Note; at: number }) {
+  const value = (v?: string) => (v ? v : S.cfgNotSet);
+  return (
+    <li className="rx-srow rx-cfgl" data-kind="config">
+      <span className="rx-hico"><Settings16Regular aria-hidden /></span>
+      <time className="rx-m rx-mono">{clock(at)}</time>
+      <span className="rx-grow">{t('histConfig', { name: settingName(note.key), from: value(note.from), to: value(note.to) })}</span>
+      <code className="rx-m rx-mono rx-hid" title={note.key}>{note.key}</code>
+    </li>
+  );
+}
 
 /**
  * History: the finished runs and the pause, resume, and hold events in one list, newest first, with filter chips and Clear failed runs.
@@ -546,8 +564,9 @@ function HistorySection({ driver }: { driver: Driver }) {
     ...driver.log.map((line) => ({ at: line.at, kind: 'pause' as const, line })),
     // Each request the host removed because it no longer applies. @req FR:reactor/sweep-driver/clean.log
     ...(driver.view?.cleaned ?? []).map((c) => ({ at: Date.parse(c.at) || 0, kind: 'clean' as const, line: { at: Date.parse(c.at) || 0, text: t('histCleaned', { reason: c.reason, kind: kindWord(c.kind), key: shortKey(c.key) }) } })),
+    ...(driver.view?.notes ?? []).filter((n) => n.kind === 'config').map((note) => ({ at: Date.parse(note.at) || 0, kind: 'config' as const, note })),
   ].sort((a, b) => b.at - a.at);
-  const shown = chips.size === 0 ? all : all.filter((e) => (e.kind === 'run' ? chips.has('runs') || (chips.has('failures') && isFailed(e.run)) : e.kind === 'clean' ? chips.has('runs') : chips.has('pauses')));
+  const shown = chips.size === 0 ? all : all.filter((e) => (e.kind === 'run' ? chips.has('runs') || (chips.has('failures') && isFailed(e.run)) : e.kind === 'clean' ? chips.has('runs') : e.kind === 'config' ? false : chips.has('pauses')));
   const flip = (c: Chip) => setChips((s) => { const n = new Set(s); if (n.has(c)) n.delete(c); else n.add(c); return n; });
   return (
     <section aria-labelledby="rx-mon-hist">
@@ -576,7 +595,9 @@ function HistorySection({ driver }: { driver: Driver }) {
                       <code className="rx-m rx-mono rx-hid">{shortId(e.run.id)}</code>
                     </button>
                   </li>
-                : <li key={`${e.at}-${i}`} className="rx-srow" data-kind={e.kind}><span className="rx-hico" /><time className="rx-m rx-mono">{clock(e.at)}</time><span className="rx-grow">{e.line.text}</span></li>)}
+                : e.kind === 'config'
+                  ? <ConfigLine key={`${e.at}-${i}`} note={e.note} at={e.at} />
+                  : <li key={`${e.at}-${i}`} className="rx-srow" data-kind={e.kind}><span className="rx-hico" /><time className="rx-m rx-mono">{clock(e.at)}</time><span className="rx-grow">{e.line.text}</span></li>)}
             </ul>}
       </div>
       <RunFlyout run={driver.runs.find((r) => r.id === open) ?? null} onOpen={(url) => driver.host.open(url, { external: true })} onRecheck={driver.host.recheckCloudRun ? async (id) => { const r = await driver.host.recheckCloudRun!(id); driver.refresh(); return r; } : undefined} onClose={() => setOpen(null)} />
@@ -629,7 +650,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
         {view && view.enabled && view.state !== 'running' && view.state !== 'off' && <div className="rx-stopped"><StopCard driver={driver} onSettings={onSettings} /></div>}
         <CapacitySection driver={driver} onDetails={() => setDetails(true)} />
-        <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={driver.now()} onCancel={(q) => void cancel(q)} />
+        <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={driver.now()} waiting={view?.autoWaiting ?? 0} onCancel={(q) => void cancel(q)} />
         <SessionsSection driver={driver} meter={view ? meterOf(view, 'sessions') : undefined} />
         <ServersSection driver={driver} meter={view ? meterOf(view, 'servers') : undefined} />
         <HistorySection driver={driver} />

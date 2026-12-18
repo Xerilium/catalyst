@@ -52,6 +52,11 @@ const open = async (d = drive()) => {
 const section = (main: HTMLElement, name: string) => within(main).findByRole('region', { name });
 /** The dialog of Fluent mounts after its motion, which takes longer on a busy machine. */
 const SLOW = { timeout: 5000 };
+/**
+ * The Stop check. Tabster, the focus manager of Fluent, hides the dialog from assistive technology a moment after it opens in jsdom:
+ * jsdom has no layout, so Tabster finds no visible focus in the modal and drops it as the active one. The query takes hidden elements, so it does not race that timer.
+ */
+const stopCheck = (name?: string) => screen.findByRole('alertdialog', { ...(name ? { name } : {}), hidden: true }, SLOW);
 const rowsOf = (el: HTMLElement) => within(el).getAllByRole('row').slice(1);
 
 beforeEach(() => { localStorage.clear(); history.replaceState(null, '', '/'); });
@@ -174,17 +179,17 @@ describe('monitoring sessions', () => {
     await user.click(pick('Reactor (1 of 3)'));
     // Stop asks first, and says what it loses; Keep running stops nothing.
     await user.click(within(ses).getByRole('button', { name: 'Stop Sweep on api#54' }));
-    const ask = await screen.findByRole('alertdialog', { name: 'Stop Sweep on api#54?' }, SLOW);
+    const ask = await stopCheck('Stop Sweep on api#54?');
     expect(ask.textContent).toContain('Stopping loses the tokens this session spent.');
-    expect(within(ask).queryByRole('button', { name: 'Save and stop' })).toBeNull();
-    await user.click(within(ask).getByRole('button', { name: 'Keep running' }));
+    expect(within(ask).queryByRole('button', { name: 'Save and stop', hidden: true })).toBeNull();
+    await user.click(within(ask).getByRole('button', { name: 'Keep running', hidden: true }));
     // The dialog leaves after its motion; a click before then lands on its backdrop.
     await waitFor(() => expect(document.querySelector('.fui-DialogSurface, .fui-DialogSurface__backdrop')).toBeNull(), SLOW);
     expect(d.host.stopRun).not.toHaveBeenCalled();
     await user.click(within(ses).getByRole('button', { name: 'Stop Sweep on api#54' }));
-    await user.click(within(await screen.findByRole('alertdialog', {}, SLOW)).getByRole('button', { name: 'Stop' }));
+    await user.click(within(await stopCheck()).getByRole('button', { name: 'Stop', hidden: true }));
     expect(d.host.stopRun).toHaveBeenCalledWith('run-1');
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { hidden: true })).toBeNull());
   });
 
   /**
@@ -202,7 +207,7 @@ describe('monitoring sessions', () => {
     expect(fly.textContent).toContain('node vite …');
     expect(within(fly).queryByRole('button', { name: /Claude Desktop/ })).toBeNull();
     await user.click(within(fly).getByRole('button', { name: 'Stop' }));
-    await user.click(within(await screen.findByRole('alertdialog', {}, SLOW)).getByRole('button', { name: 'Stop' }));
+    await user.click(within(await stopCheck()).getByRole('button', { name: 'Stop', hidden: true }));
     expect(d.host.stopRun).toHaveBeenCalledWith('run-1');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await user.click(within(within(ses).getByRole('group', { name: 'Show' })).getByRole('button', { name: 'All' }));
@@ -220,8 +225,8 @@ describe('monitoring sessions', () => {
     const d = await open(drive(view({ sessions: saving })));
     const ses = await section(d.main, 'Sessions');
     await user.click(within(ses).getByRole('button', { name: 'Stop Sweep on api#54' }));
-    const ask = await screen.findByRole('alertdialog', { name: 'Stop Sweep on api#54?' }, SLOW);
-    await user.click(within(ask).getByRole('button', { name: 'Save and stop' }));
+    const ask = await stopCheck('Stop Sweep on api#54?');
+    await user.click(within(ask).getByRole('button', { name: 'Save and stop', hidden: true }));
     expect(d.host.stopRun).toHaveBeenCalledWith('run-1', { save: true });
     await waitFor(() => expect(document.querySelector('.fui-DialogSurface, .fui-DialogSurface__backdrop')).toBeNull(), SLOW);
     await user.click(within(ses).getByText('Reactor run'));
@@ -365,6 +370,38 @@ describe('a cloud run with no result', () => {
     await user.click(within(fly).getByRole('button', { name: 'Check for a result' }));
     expect(host.recheckCloudRun).toHaveBeenCalledWith('cloud-1');
     expect(await within(fly).findByText('Found the result. The run is done.', {}, SLOW)).toBeTruthy();
+  });
+});
+
+describe('the Auto-sweep worklist and setting changes', () => {
+  /** @req FR:reactor/sweep-driver/monitor.queued.auto */
+  it('shows the PRs Auto-sweep waits to start as one line in the Queued for AI header, with no rows', async () => {
+    const { main } = await open(drive(view({ autoWaiting: 4 })));
+    const q = await section(main, 'Queued for AI');
+    expect(q.querySelector('.rx-lab')?.textContent).toContain('Auto-sweep: 4 PRs waiting');
+    expect(within(q).getByText('Nothing queued')).toBeTruthy();
+    cleanup();
+    const none = await open(drive(view({ autoWaiting: 0 })));
+    expect((await section(none.main, 'Queued for AI')).textContent).not.toContain('Auto-sweep:');
+  });
+
+  /**
+   * @req FR:reactor/sweep-driver/monitor.table.config
+   * @req FR:reactor/sweep-driver/config.history
+   */
+  it('shows each setting change in History in plain words, old to new, with its key and a settings icon, apart from the runs', async () => {
+    const notes = [
+      { at: at(60_000), key: 'queue.agent.maxSessions', kind: 'config' as const, text: 'You changed queue.agent.maxSessions from 3 to 5.', from: '3', to: '5', by: 'owner' as const },
+      { at: at(30_000), key: 'queue.agent.custom', kind: 'config' as const, text: 'You set queue.agent.custom to x.', from: '', to: 'x', by: 'owner' as const },
+    ];
+    const { main } = await open(drive(view({ notes }), [run('done-1', { status: 'done', endedAt: at(90_000) })]));
+    const hist = await within(main).findByRole('list', { name: 'History' }, SLOW);
+    const cfg = [...hist.querySelectorAll('li[data-kind=config]')];
+    expect(cfg.map((li) => li.querySelector('.rx-grow')?.textContent)).toEqual(['queue.agent.custom: not set → x', 'Max sessions: 3 → 5']);
+    expect(cfg[1]!.querySelector('code')?.textContent).toBe('queue.agent.maxSessions');
+    expect(cfg.every((li) => li.querySelector('.rx-hico svg'))).toBe(true);
+    expect(cfg.some((li) => li.querySelector('button'))).toBe(false);
+    expect(hist.querySelectorAll('li[data-kind=run] button')).toHaveLength(1);
   });
 });
 

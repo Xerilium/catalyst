@@ -38,3 +38,7 @@
 .rx-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* The Checks line sits under the meters, quiet like a note. @req FR:reactor/sweep-driver/monitor.checks */
 .rx-checks { margin: var(--gen-space-s) 0 0; }
+
+/* A setting the owner changed: muted, with its key, so it does not read as a run. */
+.rx-cfgl { color: var(--gen-color-text-secondary); }
+.rx-cfgl .rx-hico { color: var(--gen-color-text-secondary); }

@@ -298,6 +298,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.table.gaveup** (P1): Page MUST show a run that ran out of retries as `Gave up after {n} tries`, in a warning tone that is not red
   - **FR:monitor.table.row** (P1): Each run row MUST show a small status icon, the status in plain words, the PR and kind, the duration, and the run id in a muted tone, with no status pill and no red row text
   - **FR:monitor.table.detail** (P1): A run row MUST open its details flyout: the status, the error text, the command, the exit code when the host knows it, the duration, the timeline of start, tries, and end, a Copy details button, and a link to the PR
+  - **FR:monitor.table.config** (P2): History MUST show each `config` note (`FR:config.history`) apart from the runs: a settings icon, the setting in plain words, the old and the new value as `old → new`, and the key in a muted tone
   - **FR:monitor.clear** (P1): Page MUST offer Clear failed runs, which removes the failed, timed-out, and gave-up runs from the registry and leaves the retry counts
     - **FR:monitor.clear.@http** (P1): `POST /api/runs/clear-failed` answers the count removed
 - **FR:monitor.usage** (P1): Page MUST offer a `See details` link directly under the CPU and Memory meters that opens a flyout with only the top memory users, then the top CPU users, one list after the other
@@ -314,6 +315,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.procs.server** (P2): A server row MUST open its details flyout: the origin session, the working folder, and the child processes; a server with no session shows only its own facts
   - **FR:monitor.procs.workspace** (P2): Sessions MUST show the worktrees, the branches, and the disk use of the workspace beside the session count
 - **FR:monitor.queued** (P1): Page MUST list each queued AI request and saved comment under `Queued for AI` with its PR (repo, number, and title), its kind, and its age, so no request waits unseen
+  - **FR:monitor.queued.auto** (P2): Queued for AI MUST show `Auto-sweep: {n} PRs waiting` as one line in its header while `autoWaiting` (`FR:auto.count`) is above 0, and MUST NOT list those PRs as rows
   - **FR:monitor.queued.card** (P2): Flyout MUST show a summary of the PR from the board row with no network read: title, author, state, reason, group, and last update
   - **FR:monitor.queued.detail** (P1): A request row MUST open its details flyout: the full text of a comment, or the command a request runs and why
   - **FR:monitor.queued.needed** (P1): Flyout MUST say in plain words whether the request is still needed, from the board: the PR left the board, moved out of the groups the kind serves, changed since it was queued, or an agent session already works on it

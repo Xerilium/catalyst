@@ -92,3 +92,15 @@ export function checksText(v: PollView | null | undefined, now: number): string 
   if (b) parts.push(t('chkLeft', { left: b.remaining.toLocaleString('en-US'), limit: b.limit.toLocaleString('en-US') }));
   return parts.join(' · ');
 }
+
+/** The plain name of each setting the Sweep card saves. */
+const SETTINGS: Record<string, string> = {
+  'queue.agent.auto': 'cfgAuto', 'queue.agent.autoMin': 'cfgAutoMin', 'queue.agent.maxSessions': 'cfgSessions', 'queue.agent.maxWorkers': 'cfgSessions', 'queue.agent.maxServers': 'cfgServers',
+  'queue.agent.cpu': 'cfgCpu', 'queue.agent.mem': 'cfgMem', 'queue.driver.nearPercent': 'cfgNear', 'queue.agent.maxRetries': 'cfgRetries', 'queue.agent.stopAfter': 'cfgStopAfter',
+  'queue.agent.runIn': 'cfgRunIn', 'queue.agent.cloudMax': 'cfgCloudMax', 'queue.agent.cloudTimeoutMin': 'cfgCloudTimeout', 'queue.agent.timeoutMin': 'cfgTimeout', 'queue.agent.serverPattern': 'cfgServerPattern',
+};
+/**
+ * A setting in plain words, such as `Max sessions`; the key itself for a setting with no name.
+ * @req FR:reactor/sweep-driver/monitor.table.config
+ */
+export const settingName = (key: string): string => (SETTINGS[key] ? t(SETTINGS[key] as 'cfgAuto') : key);
