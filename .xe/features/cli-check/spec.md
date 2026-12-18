@@ -76,11 +76,14 @@ Developer or AI Agent needs spec template mistakes caught mechanically so that r
 - **FR:spec.actor** (P2): Rule `spec.actor` MUST flag a requirement whose actor is the generic "System"
   > - @req FR:feature-context/spec.scenarios.structure.behaviors.normative.actor
 - **FR:spec.opener** (P2): Rule `spec.opener` MUST flag a scenario whose first line is not an actor-need-value story
-  - Form: "<actor> needs to <action> so that <value>"
   > - @req FR:feature-context/spec.scenarios.format
+  - Form: "<actor> needs to <action> so that <value>"
 - **FR:spec.refs** (P2): Rule `spec.refs` MUST flag a requirement ID or `@req` in requirement or scenario prose, outside code spans
   > - @req FR:feature-context/spec.scenarios.deps.format.blockquote
   - **FR:spec.refs.entity-type** (P3): Rule `spec.refs` MUST allow the entity type note `(@req FR:$entity)` in slot content
+- **FR:spec.req-position** (P2): Rule `spec.req-position` MUST flag an `@req` blockquote that is not directly under its requirement at the requirement's content indent
+  > - @req FR:feature-context/spec.scenarios.deps.format.blockquote
+  - **FR:spec.req-position.fix** (P3): Rule `spec.req-position` MUST fix by moving each `@req` blockquote directly under its requirement at the content indent
 - **FR:spec.slots** (P2): Rule `spec.slots` MUST flag `MUST`, `SHOULD`, or `MAY` on an interface, input, output, or schema requirement
   > - @req FR:feature-context/spec.scenarios.structure.data-model
 - **FR:spec.output-nested** (P2): Rule `spec.output-nested` MUST flag a requirement with `MUST`, `SHOULD`, or `MAY` nested under an `output` requirement

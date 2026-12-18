@@ -169,6 +169,65 @@ const normativeCount = (body: string): number => stripCode(body).match(NORMATIVE
 
 const indentOf = (raw: string): number => raw.length - raw.trimStart().length;
 
+const REQ_QUOTE = /^\s*>\s*-\s*@req\b/;
+const BULLET = /^\s*[-*]\s/;
+const DEPRECATED = /^\s*[-*]\s+~~\*\*N?FR:/;
+
+interface ReqQuotes {
+  /** 0-based line of the requirement that owns the blockquotes */
+  owner: number;
+  /** 0-based lines of its `@req` blockquotes, in order */
+  quotes: number[];
+  /** 0-based lines of the blockquotes that sit in the wrong place */
+  misplaced: number[];
+}
+
+/**
+ * The `@req` blockquotes under each requirement. One is misplaced when a detail bullet or nested requirement comes first, or when its indent is not the requirement's content indent.
+ * Deprecated requirements and fenced lines are skipped.
+ */
+function reqQuotes(lines: string[]): ReqQuotes[] {
+  const groups: ReqQuotes[] = [];
+  let owner: (ReqQuotes & { indent: number; detail: boolean }) | undefined;
+  let inFence = false;
+  lines.forEach((raw, i) => {
+    const line = raw.replace(/\r$/, '');
+    if (FENCE.test(line)) {
+      inFence = !inFence;
+    } else if (inFence) {
+      return;
+    } else if (/^#/.test(line)) {
+      owner = undefined;
+    } else if (REQUIREMENT.test(line)) {
+      owner = { owner: i, quotes: [], misplaced: [], indent: indentOf(line), detail: false };
+      groups.push(owner);
+    } else if (DEPRECATED.test(line)) {
+      owner = undefined;
+    } else if (REQ_QUOTE.test(line)) {
+      if (!owner) {return;}
+      owner.quotes.push(i);
+      if (owner.detail || indentOf(line) !== owner.indent + 2) {owner.misplaced.push(i);}
+    } else if (BULLET.test(line) && owner) {
+      owner.detail = true;
+    }
+  });
+  return groups.filter((g) => g.quotes.length > 0);
+}
+
+/** Moves each requirement's `@req` blockquotes directly under it at its content indent, past any wrapped text. */
+function moveReqQuotes(content: string): string {
+  const lines = content.split('\n');
+  for (const g of reqQuotes(lines).filter((q) => q.misplaced.length > 0).reverse()) {
+    const indent = indentOf(lines[g.owner].replace(/\r$/, ''));
+    const moved = g.quotes.map((q) => ' '.repeat(indent + 2) + lines[q].trimStart());
+    for (const q of [...g.quotes].reverse()) {lines.splice(q, 1);}
+    let at = g.owner + 1;
+    while (at < lines.length && lines[at].trim() !== '' && !BULLET.test(lines[at]) && !lines[at].trimStart().startsWith('>') && indentOf(lines[at]) > indent) {at++;}
+    lines.splice(at, 0, ...moved);
+  }
+  return lines.join('\n');
+}
+
 /** A scenario-level output FR (`x.output`), with the requirements that follow it in the same scenario. */
 function outputScopes(content: string): { output: Requirement; later: Requirement[] }[] {
   const scopes: { output: Requirement; later: Requirement[] }[] = [];
@@ -191,6 +250,18 @@ function outputScopes(content: string): { output: Requirement; later: Requiremen
 }
 
 export const SPEC_RULES: Rule[] = [
+  {
+    id: 'spec.req-position',
+    description: 'An @req blockquote sits directly under its requirement at the requirement content indent',
+    documents: 'spec',
+    // @req FR:cli-check/spec.req-position
+    check: ({ content }: Document) => {
+      const lines = content.split('\n');
+      return reqQuotes(lines).flatMap((g) => g.misplaced.map((q) => finding(q + 1, lines[q])));
+    },
+    // @req FR:cli-check/spec.req-position.fix
+    fix: ({ content }: Document) => moveReqQuotes(content),
+  },
   {
     id: 'spec.output-nested',
     description: 'An output requirement has no nested behavioral requirement',
