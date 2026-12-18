@@ -1,5 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView, type CatalystView, type PolicyView, type QueueHost } from '../src';
 import type { Driver } from '../src/driver';
@@ -75,6 +77,9 @@ describe('the AI platform row of the Sweep card', () => {
     let card = await show(r.h, driver(r.h as never, { ...VIEW, agent: { email: 'me@example.org', via: 'Claude CLI' } }));
     expect(av(card)).toHaveAttribute('data-tool', 'claude');
     expect(av(card)).toHaveAttribute('data-linked');
+    // The official mark: the one path of the supplied Claude SVG, in its 100-unit box.
+    expect(av(card).querySelector('svg')).toHaveAttribute('viewBox', '0 0 100 100');
+    expect(av(card).querySelector('path')?.getAttribute('d')).toBe(readFileSync(join(__dirname, '../assets/icons/claude.svg'), 'utf8').match(/ d="([^"]+)"/)?.[1]);
     cleanup();
     card = await show(r.h, driver(r.h as never, VIEW));
     expect(av(card)).toHaveAttribute('data-tool', 'claude');

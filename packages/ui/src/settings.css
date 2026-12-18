@@ -299,8 +299,9 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-airow { flex-wrap: nowrap; }
 /* The AI tool icon: grey until a tool is connected, then the tool's own color; the badge and the line carry the state. @req FR:reactor/sweep-driver/settings.card.platform.icon */
 .rx-aiav { --rx-tool: var(--gen-color-brand-60, var(--gen-color-brand-50)); color: var(--gen-color-text-secondary); background: var(--gen-color-surface-2); transition: color .2s, background-color .2s; }
-.rx-aiav[data-tool=claude] { --rx-tool: #d97757; }
 .rx-aiav[data-linked] { color: var(--rx-tool); background: color-mix(in srgb, var(--rx-tool) 14%, var(--gen-color-surface-2)); }
+/* Claude: the white mark on the Claude orange of its own SVG, in both themes. White on it is 3.1:1, above the 3:1 of a graphic. */
+.rx-aiav[data-tool=claude][data-linked] { color: #fff; background: hsl(14.8 63.1% 59.6%); }
 .rx-aiav svg { width: 24px; height: 24px; }
 .rx-aibadge { flex: none; }
 /* The reason takes the place of the sign-in line; Details stays on its line. @req FR:reactor/sweep-driver/settings.card.error */
