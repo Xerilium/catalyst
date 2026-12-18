@@ -9,7 +9,7 @@ import { mergeStep, buildPrompt, runEnv, type MergeDeps } from './safety';
 import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
 import type { Worktree, Worktrees } from './worktree';
 import { causeOf, crashed, redact } from './errors';
-import { catalystCmd, createDeps } from './deps';
+import { createDeps } from './deps';
 
 /** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */
 export interface Work {
@@ -257,8 +257,8 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         log('status.failed', { key: w.key, step: 'install', output });
         return { status: 'failed', error: ready.error, retryable: false, ...(output ? { output } : {}) };
       }
-      const [cmd, args] = catalystCmd(['pr', n]);
-      const r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
+      // The bin of the repo, never npx. @req FR:reactor/sweep-driver/status.deps
+      const r = await exec(ready.bin, ['pr', n], { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
       if (ctx.signal.aborted) return { status: 'cancelled' };
       const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
       if (r.code === 0) return { status: 'done', exitCode: 0, ...(tail ? { report: tail } : {}) };
@@ -266,7 +266,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
       const output = redact(r.out);
       log('status.failed', { key: w.key, code: r.code, crashed: crashed(r.out), output });
       // The cause only when the output shows it; the raw lines stay in the details. @req FR:reactor/sweep-driver/cause
-      return { status: 'failed', exitCode: r.code, error: causeOf(r.out) ?? `catalyst pr ${n} did not finish.`, retryable: false, ...(output ? { output } : {}) };
+      return { status: 'failed', exitCode: r.code, error: causeOf(r.out, w.key.slice(0, w.key.indexOf('#'))) ?? `catalyst pr ${n} did not finish.`, retryable: false, ...(output ? { output } : {}) };
     } finally { await wt.cleanup().catch(() => undefined); }
   }
 
@@ -281,7 +281,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
       const run = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
       const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env));
       if (!ready.ok) { await wt.cleanup().catch(() => undefined); return { error: ready.error }; }
-      return { run, cleanup: () => wt.cleanup() };
+      return { run, bin: ready.bin, cleanup: () => wt.cleanup() };
     } : undefined;
     try { await mergeStep({ key: w.key, request: w.id }, { ...m, env, ...(inRepo ? { inRepo } : {}) }); } catch (e) { log('merge.failed', { key: w.key, request: w.id, error: e instanceof Error ? e.message : String(e) }); }
   }

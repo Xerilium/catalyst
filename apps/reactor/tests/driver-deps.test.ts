@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalystCmd, createDeps, installOf, type DepsExec } from '../src/host/driver/deps';
+import { createDeps, installOf, localBin, type DepsExec } from '../src/host/driver/deps';
 
 const fake = (out: { code: number; out: string } = { code: 0, out: '' }) => {
   const calls: { cmd: string; args: string[]; cwd: string }[] = [];
@@ -16,17 +16,18 @@ describe('install of the repo before catalyst runs', () => {
     expect(installOf('/r', has('bun.lock'))).toEqual(['bun', ['install']]);
     expect(installOf('/r', has('package-lock.json'))).toEqual(['npm', ['install']]);
     expect(installOf('/r', has())).toEqual(['npm', ['install']]);
-    expect(catalystCmd(['pr', '7'])).toEqual(['npx', ['--no', 'catalyst', 'pr', '7']]);
+    expect(localBin('/r', 'darwin')).toBe('/r/node_modules/.bin/catalyst');
+    expect(localBin('/r', 'win32')).toMatch(/catalyst\.cmd$/);
   });
   // @req FR:reactor/sweep-driver/status.deps
   it('installs once per folder, and not at all when Catalyst is in node_modules', async () => {
     const f = fake();
-    const deps = createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') });
-    expect(await deps.ensure('/a', 'o/a', f.exec, {})).toEqual({ ok: true });
-    expect(await deps.ensure('/a', 'o/a', f.exec, {})).toEqual({ ok: true });
+    const deps = createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('.bin/catalyst'), platform: 'darwin' });
+    expect(await deps.ensure('/a', 'o/a', f.exec, {})).toEqual({ ok: true, bin: '/a/node_modules/.bin/catalyst' });
+    expect(await deps.ensure('/a', 'o/a', f.exec, {})).toEqual({ ok: true, bin: '/a/node_modules/.bin/catalyst' });
     expect(f.calls).toEqual([{ cmd: 'pnpm', args: ['install'], cwd: '/a' }]);
     const there = fake();
-    expect(await createDeps({ exists: (p) => p.endsWith('node_modules/@xerilium/catalyst/package.json') }).ensure('/b', 'o/b', there.exec, {})).toEqual({ ok: true });
+    expect(await createDeps({ exists: (p) => p.endsWith('node_modules/@xerilium/catalyst/package.json') || p.endsWith('.bin/catalyst'), platform: 'darwin' }).ensure('/b', 'o/b', there.exec, {})).toEqual({ ok: true, bin: '/b/node_modules/.bin/catalyst' });
     expect(there.calls).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/status.deps
@@ -38,5 +39,9 @@ describe('install of the repo before catalyst runs', () => {
     const odd = fake({ code: 1, out: 'something odd' });
     expect(await deps.ensure('/a', 'o/a', odd.exec, {})).toMatchObject({ ok: false, error: 'Could not install the dependencies of o/a.' });
     expect(odd.calls).toHaveLength(1);
+    // An install that leaves no bin names the plain cause, and runs no npx.
+    const none = fake();
+    expect(await createDeps({ exists: () => false }).ensure('/c', 'o/c', none.exec, {})).toMatchObject({ ok: false, error: 'Catalyst is not installed in o/c.' });
+    expect(none.calls.map((c) => c.cmd)).toEqual(['npm']);
   });
 });

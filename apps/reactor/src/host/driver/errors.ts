@@ -70,13 +70,14 @@ const CAUSES: [RegExp, string][] = [
  * The cause of a failed package or `catalyst` command, in plain words, only when its output clearly shows it; undefined otherwise, so the caller says a generic sentence.
  * @req FR:reactor/sweep-driver/cause
  */
-export function causeOf(output: string | undefined): string | undefined {
+export function causeOf(output: string | undefined, repo?: string): string | undefined {
   const out = output ?? '';
+  // A module that does not load, or a run from the npx cache, means the repo has no working Catalyst of its own.
+  if (/Cannot find module|ERR_MODULE_NOT_FOUND|[\\/]_npx[\\/]|could not determine executable to run|npx canceled due to missing packages/i.test(out)) return `Catalyst is not installed in ${repo ?? 'the repo'}.`;
   for (const [re, words] of CAUSES) if (re.test(out)) return words;
   // A tool the shell or the launcher cannot find.
   const tool = /(?:^|\s)([\w.@/-]+): (?:command )?not found\b/m.exec(out)?.[1] ?? /'([\w.-]+)' is not recognized as an internal or external command/.exec(out)?.[1] ?? /spawn ([\w.-]+) ENOENT/.exec(out)?.[1];
   if (tool) return `${tool.split('/').pop()} is not installed.`;
-  if (/could not determine executable to run|npx canceled due to missing packages/i.test(out)) return 'Catalyst is not installed in the repo.';
   return undefined;
 }
 

@@ -10,6 +10,7 @@ import { ActionError } from './actions';
 import { execTool } from './proc';
 import { withTrailer } from './trailer';
 import { causeOf, detailLine } from './driver/errors';
+import { localBin, notInstalled } from './driver/deps';
 
 /** What the label sync did: applied, each label that failed with the reason, and a note when it did not run. */
 export interface LabelsResult { applied: boolean; failed: { label: string; reason: string }[]; note?: string }
@@ -92,12 +93,11 @@ export function gitCause(out: string): string | undefined {
 const NO_VERSION = /No matching version|ETARGET|NO_MATCHING_VERSION|notarget|Couldn't find any versions/i;
 
 /** How each package manager adds a dev package and runs a package tool. @req FR:reactor/app/host.install.pm */
-const TOOLS: Record<Pm, { add: (spec: string) => [string, string[]]; exec: (args: string[]) => [string, string[]]; name: string }> = {
-  // `npx --no` runs only the copy the add step put in the clone. @req FR:reactor/sweep-driver/status.deps
-  npm: { name: 'npm', add: (s) => ['npm', ['install', '--save-dev', s]], exec: (a) => ['npx', ['--no', ...a]] },
-  pnpm: { name: 'pnpm', add: (s) => ['pnpm', ['add', '-D', s]], exec: (a) => ['pnpm', ['exec', ...a]] },
-  yarn: { name: 'Yarn', add: (s) => ['yarn', ['add', '-D', s]], exec: (a) => ['yarn', a] },
-  bun: { name: 'Bun', add: (s) => ['bun', ['add', '--dev', s]], exec: (a) => ['bunx', a] },
+const TOOLS: Record<Pm, { add: (spec: string) => [string, string[]]; name: string }> = {
+  npm: { name: 'npm', add: (s) => ['npm', ['install', '--save-dev', s]] },
+  pnpm: { name: 'pnpm', add: (s) => ['pnpm', ['add', '-D', s]] },
+  yarn: { name: 'Yarn', add: (s) => ['yarn', ['add', '-D', s]] },
+  bun: { name: 'Bun', add: (s) => ['bun', ['add', '--dev', s]] },
 };
 /** The package manager of a lock file in the clone, or npm. */
 const lockPm = (has: (file: string) => boolean): Pm => (has('pnpm-lock.yaml') ? 'pnpm' : has('yarn.lock') ? 'yarn' : has('bun.lockb') || has('bun.lock') ? 'bun' : 'npm');
@@ -231,10 +231,12 @@ export function createInstall({ env, proc = real, token: tokenFn = () => getToke
         // The cause only when the output shows it, else a plain sentence; never a guess. @req FR:reactor/sweep-driver/cause
         throw step(version && NO_VERSION.test(pkg.out) ? `Catalyst ${version} is not published yet.` : causeOf(pkg.out), pkg.out);
       }
-      const init = tool.exec(['catalyst', 'init', ...o.init]);
-      const inited = await run(init[0], init[1], { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
-      if (inited.code !== 0) throw step(causeOf(inited.out), inited.out);
-      if (o.mid) await o.mid((args) => { const [cmd, a] = tool.exec(args); return run(cmd, a); });
+      // The bin the add step put in the clone, never npx, which can run a cached or unrelated package. @req FR:reactor/sweep-driver/status.deps
+      const bin = localBin(dir);
+      if (!exists(bin)) throw step(notInstalled(o.repo), pkg.out);
+      const inited = await run(bin, ['init', ...o.init], { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
+      if (inited.code !== 0) throw step(causeOf(inited.out, o.repo), inited.out);
+      if (o.mid) await o.mid((args) => run(bin, args[0] === 'catalyst' ? args.slice(1) : args));
       await must('git', ['add', '-A'], 'Reactor cannot stage the changes.');
       const staged = (await must('git', ['diff', '--cached', '--name-only'], 'Reactor cannot read the changes.')).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
       if (staged.length === 0) throw new ActionError(409, '`catalyst init` changed nothing.');

@@ -3,7 +3,6 @@
  */
 import { REACTOR_TRAILER } from '../trailer';
 import type { Work } from './executor';
-import { catalystCmd } from './deps';
 import { causeOf } from './errors';
 
 /** The steps a run never takes. The owner's own deny list adds to these. @req FR:reactor/sweep-driver/switch.never.tools */
@@ -117,7 +116,7 @@ export interface MergeDeps {
   log(event: string, fields: Record<string, unknown>): void;
   env: NodeJS.ProcessEnv;
   /** A folder of the PR with the install of the repo done, and a run in it; the step runs `catalyst` there. @req FR:reactor/sweep-driver/status.deps */
-  inRepo?: () => Promise<{ run: Proc; cleanup(): Promise<void> } | { error: string }>;
+  inRepo?: () => Promise<{ run: Proc; bin: string; cleanup(): Promise<void> } | { error: string }>;
 }
 
 /**
@@ -143,10 +142,12 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
   const n = o.key.slice(o.key.indexOf('#') + 1);
   d.log('merge.start', base);
   // The step runs in a folder of the repo after its install, so npx never fetches another package. @req FR:reactor/sweep-driver/status.deps
-  const place = d.inRepo ? await d.inRepo() : undefined;
-  if (place && 'error' in place) { d.log('merge.failed', { ...base, step: 'install', error: place.error }); return { merged: false, reason: place.error }; }
-  const run = place?.run ?? d.run;
-  const [cmd, args] = catalystCmd(['pr', n]);
+  // The bin of the repo, never npx, which can run a cached or unrelated package.
+  if (!d.inRepo) { d.log('merge.failed', { ...base, step: 'install' }); return { merged: false, reason: 'Reactor has no folder of the repo to run Catalyst in.' }; }
+  const place = await d.inRepo();
+  if ('error' in place) { d.log('merge.failed', { ...base, step: 'install', error: place.error }); return { merged: false, reason: place.error }; }
+  const { run, bin: cmd } = place;
+  const args = ['pr', n];
   try {
     let r = await run(cmd, args, d.env);
     if (r.code !== 0 && !d.env.NODE_AUTH_TOKEN && /E401|ENEEDAUTH|Unable to authenticate|need auth|NODE_AUTH_TOKEN/i.test(r.out)) {
@@ -155,8 +156,8 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
       if (token) r = await run(cmd, args, { ...d.env, NODE_AUTH_TOKEN: token });
     }
     // @req FR:reactor/sweep-driver/cause
-    if (r.code !== 0) { d.log('merge.failed', { ...base, code: r.code }); return { merged: false, reason: causeOf(r.out) ?? 'The merge step did not finish.' }; }
-  } finally { await place?.cleanup().catch(() => undefined); }
+    if (r.code !== 0) { d.log('merge.failed', { ...base, code: r.code }); return { merged: false, reason: causeOf(r.out, o.key.slice(0, o.key.indexOf('#'))) ?? 'The merge step did not finish.' }; }
+  } finally { await place.cleanup().catch(() => undefined); }
   d.log('merge.done', base);
   return { merged: true };
 }

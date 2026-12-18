@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { causeOf, detailLine } from './errors';
 
 export type DepsExec = (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal?: AbortSignal }) => Promise<{ code: number; out: string }>;
-export type DepsResult = { ok: true } | { ok: false; error: string; details?: string; output: string };
+/** A folder ready for `catalyst`: the path of its own bin. */
+export type DepsResult = { ok: true; bin: string } | { ok: false; error: string; details?: string; output: string };
 
 /** The install command of each package manager, by the lock file that names it. @req FR:reactor/sweep-driver/status.deps */
 const LOCKS: [string, string, string[]][] = [
@@ -23,8 +24,13 @@ export function installOf(dir: string, exists: (p: string) => boolean = existsSy
   return hit ? [hit[1], hit[2]] : ['npm', ['install']];
 }
 
-/** The `catalyst` command that runs only the copy in the repo: `npx --no` never fetches a package. @req FR:reactor/sweep-driver/status.deps */
-export const catalystCmd = (args: string[]): [string, string[]] => ['npx', ['--no', 'catalyst', ...args]];
+/**
+ * The `catalyst` bin of the repo in `dir`. Reactor runs it directly, never through npx, which can fall back to its own cache or to another package of that name.
+ * @req FR:reactor/sweep-driver/status.deps
+ */
+export const localBin = (dir: string, platform: NodeJS.Platform = process.platform): string => join(dir, 'node_modules', '.bin', platform === 'win32' ? 'catalyst.cmd' : 'catalyst');
+/** The plain cause when the repo has no Catalyst of its own. @req FR:reactor/sweep-driver/cause */
+export const notInstalled = (repo: string): string => `Catalyst is not installed in ${repo}.`;
 
 /**
  * Installs the dependencies of a folder once, unless Catalyst is in its `node_modules` already.
@@ -32,20 +38,23 @@ export const catalystCmd = (args: string[]): [string, string[]] => ['npx', ['--n
  * @req FR:reactor/sweep-driver/status.deps
  * @req FR:reactor/sweep-driver/cause
  */
-export function createDeps({ exists = existsSync }: { exists?: (p: string) => boolean } = {}) {
+export function createDeps({ exists = existsSync, platform = process.platform }: { exists?: (p: string) => boolean; platform?: NodeJS.Platform } = {}) {
   const done = new Map<string, Promise<DepsResult>>();
   return {
     ensure(dir: string, repo: string, exec: DepsExec, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<DepsResult> {
-      if (exists(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json'))) return Promise.resolve({ ok: true });
+      const bin = localBin(dir, platform);
+      // After the install, a missing bin is a plain cause, not a retry. @req FR:reactor/sweep-driver/cause
+      const ready = (): DepsResult => (exists(bin) ? { ok: true, bin } : { ok: false, error: notInstalled(repo), output: '' });
+      if (exists(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json'))) return Promise.resolve(ready());
       const hit = done.get(dir);
       if (hit) return hit;
       const [cmd, args] = installOf(dir, exists);
       const p = exec(cmd, args, { cwd: dir, env, ...(signal ? { signal } : {}) })
         .catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }))
         .then((r): DepsResult => {
-          if (r.code === 0) return { ok: true };
+          if (r.code === 0) return ready();
           const details = detailLine(r.out);
-          return { ok: false, error: causeOf(r.out) ?? `Could not install the dependencies of ${repo}.`, output: r.out, ...(details ? { details } : {}) };
+          return { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out, ...(details ? { details } : {}) };
         });
       done.set(dir, p);
       // A failed install may work on the next run, so only a good one is kept.
