@@ -3,7 +3,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Stop16Regular, ToggleButton } from './genesis';
+import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, DataUsage16Regular, Dismiss16Regular, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Open16Regular, PauseCircle16Regular, Stop16Regular, ToggleButton } from './genesis';
 import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
@@ -474,10 +474,12 @@ function runText(r: Run): string {
  * The details of one finished run, in the full-height flyout: the status, the error, the command, the exit code, the duration, the timeline, Copy, and the PR link.
  * @req FR:reactor/sweep-driver/monitor.flyout
  * @req FR:reactor/sweep-driver/monitor.table.detail
+ * @req FR:reactor/sweep-driver/cloud.track.repoll
  */
-function RunFlyout({ run, onOpen, onClose }: { run: Run | null; onOpen: (url: string) => void; onClose: () => void }) {
+function RunFlyout({ run, onOpen, onRecheck, onClose }: { run: Run | null; onOpen: (url: string) => void; /** Reads the PR once for a cloud run with no result; undefined when the host cannot. */ onRecheck?: (id: string) => Promise<{ found: boolean; message?: string }>; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  useEffect(() => { setCopied(false); }, [run?.id]);
+  const [check, setCheck] = useState<{ busy?: boolean; text?: string }>({});
+  useEffect(() => { setCopied(false); setCheck({}); }, [run?.id]);
   useEffect(() => { if (!copied) return; const id = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(id); }, [copied]);
   if (!run) return null;
   const cmd = runCommand(run);
@@ -485,6 +487,11 @@ function RunFlyout({ run, onOpen, onClose }: { run: Run | null; onOpen: (url: st
   const n = queuedNumber(run.key);
   const ended = run.endedAt ? Date.parse(run.endedAt) : NaN;
   const copy = () => { void navigator.clipboard?.writeText(runText(run)).then(() => setCopied(true), () => undefined); };
+  const noResult = !!onRecheck && run.backend === 'cloud' && isFailed(run) && /^No result\b/.test(run.error ?? '');
+  const recheck = async () => {
+    setCheck({ busy: true });
+    try { const r = await onRecheck!(run.id); setCheck({ text: r.found ? S.runRecheckFound : r.message || S.runRecheckNone }); } catch (e) { setCheck({ text: e instanceof Error ? e.message : String(e) }); }
+  };
   return (
     <Flyout open onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: run.key })} className="rx-monfly">
       <p className="rx-hstat" data-status={run.status}><span className="rx-hico"><RunIcon r={run} /></span>{statusText(run)}</p>
@@ -504,7 +511,8 @@ function RunFlyout({ run, onOpen, onClose }: { run: Run | null; onOpen: (url: st
         </ol>
       </div>
       <div className="rx-qfly-a">
-        <span className="rx-m" role="status">{copied ? S.runCopied : ''}</span>
+        <span className="rx-m" role="status">{check.text ?? (copied ? S.runCopied : '')}</span>
+        {noResult && <Button size="small" appearance="primary" icon={<ArrowSync16Regular />} disabled={check.busy} onClick={() => void recheck()}>{check.busy ? S.runRechecking : S.runRecheck}</Button>}
         <Button size="small" appearance="secondary" icon={<Copy16Regular />} onClick={copy}>{S.runCopy}</Button>
         {url && <Button size="small" appearance="secondary" icon={<Open16Regular />} onClick={() => onOpen(url)}>{t('runOpenPr', { n })}</Button>}
       </div>
@@ -571,7 +579,7 @@ function HistorySection({ driver }: { driver: Driver }) {
                 : <li key={`${e.at}-${i}`} className="rx-srow" data-kind={e.kind}><span className="rx-hico" /><time className="rx-m rx-mono">{clock(e.at)}</time><span className="rx-grow">{e.line.text}</span></li>)}
             </ul>}
       </div>
-      <RunFlyout run={driver.runs.find((r) => r.id === open) ?? null} onOpen={(url) => driver.host.open(url, { external: true })} onClose={() => setOpen(null)} />
+      <RunFlyout run={driver.runs.find((r) => r.id === open) ?? null} onOpen={(url) => driver.host.open(url, { external: true })} onRecheck={driver.host.recheckCloudRun ? async (id) => { const r = await driver.host.recheckCloudRun!(id); driver.refresh(); return r; } : undefined} onClose={() => setOpen(null)} />
     </section>
   );
 }

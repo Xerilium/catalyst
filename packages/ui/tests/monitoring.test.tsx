@@ -109,7 +109,7 @@ describe('monitoring capacity', () => {
     const { main } = await open(d);
     expect(d.host.driverUsage).not.toHaveBeenCalled();
     await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details' }));
-    const fly = await screen.findByRole('dialog', { name: 'Memory and CPU' });
+    const fly = await screen.findByRole('dialog', { name: 'Memory and CPU' }, SLOW);
     expect(d.host.driverUsage).toHaveBeenCalled();
     const lists = within(fly).getAllByRole('region');
     expect(lists.map((r) => r.getAttribute('aria-labelledby') && within(r).getByRole('heading').textContent)).toEqual(['Top memory users', 'Top CPU users']);
@@ -135,7 +135,7 @@ describe('monitoring capacity', () => {
     const details = async (u: Usage) => {
       const { main } = await open(drive(view(), [], u));
       await user.click(within(await section(main, 'Capacity')).getByRole('button', { name: 'See details' }));
-      return screen.findByRole('dialog', { name: 'Memory and CPU' });
+      return screen.findByRole('dialog', { name: 'Memory and CPU' }, SLOW);
     };
     const f = await details({ ...usage([]), ok: false });
     expect((await within(f).findAllByText("Can't read the process list.")).length).toBe(2);
@@ -178,7 +178,8 @@ describe('monitoring sessions', () => {
     expect(ask.textContent).toContain('Stopping loses the tokens this session spent.');
     expect(within(ask).queryByRole('button', { name: 'Save and stop' })).toBeNull();
     await user.click(within(ask).getByRole('button', { name: 'Keep running' }));
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    // The dialog leaves after its motion; a click before then lands on its backdrop.
+    await waitFor(() => expect(document.querySelector('.fui-DialogSurface, .fui-DialogSurface__backdrop')).toBeNull(), SLOW);
     expect(d.host.stopRun).not.toHaveBeenCalled();
     await user.click(within(ses).getByRole('button', { name: 'Stop Sweep on api#54' }));
     await user.click(within(await screen.findByRole('alertdialog', {}, SLOW)).getByRole('button', { name: 'Stop' }));
@@ -195,7 +196,7 @@ describe('monitoring sessions', () => {
     const d = await open();
     const ses = await section(d.main, 'Sessions');
     await user.click(within(ses).getByText('Reactor run'));
-    const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' });
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
     expect(facts).toMatchObject({ Folder: 'run-1', 'Started from': 'catalyst', CPU: '13%', Memory: '410 MB', 'Process ID': '4101', 'Started by': 'Reactor' });
     expect(fly.textContent).toContain('node vite …');
@@ -207,7 +208,7 @@ describe('monitoring sessions', () => {
     await user.click(within(within(ses).getByRole('group', { name: 'Show' })).getByRole('button', { name: 'All' }));
     within(ses).getByRole('button', { name: 'Details of Fix the login redirect' }).focus();
     await user.keyboard('{Enter}');
-    const out = await screen.findByRole('dialog', { name: 'Fix the login redirect' });
+    const out = await screen.findByRole('dialog', { name: 'Fix the login redirect' }, SLOW);
     expect(within(out).queryByRole('button', { name: 'Stop' })).toBeNull();
     expect(out.textContent).toContain('Outside Reactor');
   });
@@ -222,9 +223,9 @@ describe('monitoring sessions', () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Stop Sweep on api#54?' }, SLOW);
     await user.click(within(ask).getByRole('button', { name: 'Save and stop' }));
     expect(d.host.stopRun).toHaveBeenCalledWith('run-1', { save: true });
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(document.querySelector('.fui-DialogSurface, .fui-DialogSurface__backdrop')).toBeNull(), SLOW);
     await user.click(within(ses).getByText('Reactor run'));
-    const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' });
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     expect(within(fly).getAllByRole('button').map((b) => b.textContent).filter((x) => /stop/i.test(x ?? ''))).toEqual(['Save and stop', 'Stop']);
   });
 
@@ -243,7 +244,7 @@ describe('monitoring sessions', () => {
     expect(within(tbl).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Kind', 'Age', 'Status']);
     expect(rowsOf(tbl).map((r) => r.textContent)).toEqual(['Review on web#7Cloud5 min agoActive']);
     await user.click(within(tbl).getByText('Cloud'));
-    const fly = await screen.findByRole('dialog', { name: 'Review on web#7' });
+    const fly = await screen.findByRole('dialog', { name: 'Review on web#7' }, SLOW);
     expect([...fly.querySelectorAll('dt')].map((x) => x.textContent)).not.toContain('Memory');
     await user.click(within(fly).getByRole('button', { name: 'Open session' }));
     expect(d.r.h.open).toHaveBeenCalledWith('https://claude.ai/code/session_9', { external: true });
@@ -264,7 +265,7 @@ describe('monitoring sessions', () => {
     const row = within(await section(main, 'Servers')).getByTitle(srv.command);
     expect(row.closest('td')).toHaveClass('rx-cmd');
     await user.click(name);
-    const fly = await screen.findByRole('dialog', { name: win.name });
+    const fly = await screen.findByRole('dialog', { name: win.name }, SLOW);
     expect(within(fly).getByTitle(srv.command)).toHaveClass('rx-cutc');
   });
 
@@ -319,13 +320,13 @@ describe('monitoring servers', () => {
     await user.click(pick('Other (2)'));
     expect(rowsOf(srv).map((r) => r.textContent)).toEqual(['python -m http.server …–Outside Reactor', 'node next dev …3000Fix the login redirect']);
     await user.click(within(srv).getByText('3000'));
-    const fly = await screen.findByRole('dialog', { name: 'node next dev …' });
+    const fly = await screen.findByRole('dialog', { name: 'node next dev …' }, SLOW);
     expect(fly.textContent).toContain('Fix the login redirect · Claude Desktop');
     expect(fly.textContent).toContain('web');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await user.click(within(srv).getByText('python -m http.server …'));
-    const none = await screen.findByRole('dialog', { name: 'python -m http.server …' });
+    const none = await screen.findByRole('dialog', { name: 'python -m http.server …' }, SLOW);
     expect(none.textContent).toContain('No session started this server.');
     expect(none.textContent).not.toContain('Folder');
   });
@@ -341,6 +342,29 @@ describe('waiting for capacity', () => {
     await waitFor(() => expect(main.textContent).toContain('Waiting for capacity: Memory 90% is over 85%.'));
     expect(main.textContent).not.toMatch(/\bHeld\b/);
     expect(screen.getByRole('button', { name: /^Waiting for capacity: Memory 90%/ })).toBeTruthy();
+  });
+});
+
+describe('a cloud run with no result', () => {
+  /** @req FR:reactor/sweep-driver/cloud.track.repoll */
+  it('offers Check for a result in its details, reads the PR once, and says what it found', async () => {
+    const user = userEvent.setup();
+    const none = run('cloud-1', { backend: 'cloud', status: 'failed', key: 'acme/api#60', endedAt: at(60_000), error: 'No result in 60 min. Open the session: https://claude.ai/code/s1' });
+    const local = run('local-1', { status: 'failed', key: 'acme/api#61', endedAt: at(30_000), error: 'Exit 1' });
+    const d = drive(view(), [none, local]);
+    const host = { ...d.host, recheckCloudRun: vi.fn(async () => ({ found: true })) };
+    await open({ ...d, host });
+    const hist = await screen.findByRole('list', { name: 'History' }, SLOW);
+    await user.click(within(hist).getByText('Sweep on api#61'));
+    const plain = await screen.findByRole('dialog', { name: 'Sweep on acme/api#61' }, SLOW);
+    expect(within(plain).queryByRole('button', { name: 'Check for a result' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(within(hist).getByText('Sweep on api#60'));
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/api#60' }, SLOW);
+    await user.click(within(fly).getByRole('button', { name: 'Check for a result' }));
+    expect(host.recheckCloudRun).toHaveBeenCalledWith('cloud-1');
+    expect(await within(fly).findByText('Found the result. The run is done.', {}, SLOW)).toBeTruthy();
   });
 });
 
