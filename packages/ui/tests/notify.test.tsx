@@ -295,6 +295,83 @@ describe('host notices', () => {
   });
 });
 
+describe('grouped notices', () => {
+  const fail = (repo: string, n: number, why = 'catalyst pr N failed: Error: gh api failed.'): HostNotice => ({ id: `status:${repo}#${n}`, text: `Could not update ${repo} PR ${n}. ${why.replace('N', String(n))}`, kind: 'error', at: new Date(Date.UTC(2026, 11, 17, 10, n)).toISOString(), action: 'Details' });
+  const sync = (list: HostNotice[]) => act(() => tray!.sync(list));
+  const rows = () => within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByRole('listitem').filter((li) => !li.closest('.rx-nsub'));
+  /** @req FR:reactor/board-page/notify.group */
+  it('keeps 3 notices of the same error one by one', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([1, 2, 3].map((n) => fail('FinOps hubs', n)));
+    expect(bell()).toHaveAccessibleName('Notifications, 3 unread');
+    await user.click(bell());
+    expect(rows()).toHaveLength(3);
+  });
+  /** @req FR:reactor/board-page/notify.group @req FR:reactor/board-page/notify.group.toast */
+  it('groups 4 notices of the same error in one repo into one row with the count, which opens to each PR and dismisses them all', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([1, 2, 3].map((n) => fail('FinOps hubs', n)));
+    sync([1, 2, 3, 4].map((n) => fail('FinOps hubs', n)));
+    // One toast for the group, as it forms.
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not update FinOps hubs PRs · 4 times');
+    sync([1, 2, 3, 4, 5].map((n) => fail('FinOps hubs', n)));
+    // No toast for a later notice of the group: the toast still names the group.
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not update FinOps hubs PRs · 4 times');
+    expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
+    await user.click(bell());
+    const [row] = rows();
+    expect(rows()).toHaveLength(1);
+    expect(row).toHaveTextContent('Could not update FinOps hubs PRs · 5 times');
+    await user.click(within(row!).getByRole('button', { name: 'Show 5' }));
+    expect(row!.querySelectorAll('.rx-nsub > li')).toHaveLength(5);
+    expect(within(row!).getAllByRole('button', { name: 'Details' })).toHaveLength(5);
+    await user.click(within(row!).getByRole('button', { name: 'Dismiss all: Could not update FinOps hubs PRs' }));
+    expect(tray!.items).toHaveLength(0);
+  });
+  /** @req FR:reactor/board-page/notify.group */
+  it('keeps different repos and different errors apart', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([...[1, 2, 3, 4].map((n) => fail('FinOps hubs', n)), ...[5, 6, 7, 8].map((n) => fail('Toolkit', n)), ...[9, 10, 11, 12].map((n) => fail('FinOps hubs', n, 'catalyst pr N failed: SyntaxError: Unexpected end of JSON input.'))]);
+    await user.click(bell());
+    expect(rows().map((r) => r.querySelector('.rx-ntext')!.textContent)).toEqual(['Could not update FinOps hubs PRs · 4 times', 'Could not update Toolkit PRs · 4 times', 'Could not update FinOps hubs PRs · 4 times']);
+  });
+  /** @req FR:reactor/board-page/notify.group @req FR:reactor/sweep-driver/block.resolve */
+  it('shows a group as resolved only when each notice of it is resolved', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([1, 2, 3, 4].map((n) => fail('FinOps hubs', n)));
+    sync([...[1, 2, 3].map((n) => ({ ...fail('FinOps hubs', n), resolved: 'Status updated' })), fail('FinOps hubs', 4)]);
+    await user.click(bell());
+    expect(rows()[0]).not.toHaveAttribute('data-resolved');
+    sync([1, 2, 3, 4].map((n) => ({ ...fail('FinOps hubs', n), resolved: 'Status updated' })));
+    expect(rows()[0]).toHaveAttribute('data-resolved', 'true');
+    expect(rows()[0]).toHaveTextContent('Resolved: Status updated');
+  });
+});
+
+describe('bell icon', () => {
+  /** @req FR:reactor/board-page/notify.icon */
+  it('shows the outline bell, then the filled bell while an error is unread or Auto-sweep is blocked', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Rig />);
+    expect(bell().querySelector('[data-icon]')).toHaveAttribute('data-icon', 'outline');
+    say({ text: 'Asked for a review.' });
+    expect(bell().querySelector('[data-icon]')).toHaveAttribute('data-icon', 'outline');
+    say({ text: 'GitHub refused the label.', kind: 'error' });
+    expect(bell().querySelector('[data-icon]')).toHaveAttribute('data-icon', 'filled');
+    expect(bell()).toHaveAttribute('data-alert', 'true');
+    // Reading the list makes the error read.
+    act(() => tray!.readAll());
+    expect(bell().querySelector('[data-icon]')).toHaveAttribute('data-icon', 'outline');
+    unmount();
+    render(<Rig place="top" blocked={{ reason: 'Blocked.', actions: [] }} />);
+    expect(bell().querySelector('[data-icon]')).toHaveAttribute('data-icon', 'filled');
+  });
+});
+
 describe('a blocked Auto-sweep', () => {
   /** @req FR:reactor/board-page/notify.blocked */
   it('shows the bell in the error color, and the reason and its actions first in the list', async () => {

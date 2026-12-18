@@ -4,7 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Alert16Regular, Alert20Regular, ArrowSync16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, CloudSync16Regular, Delete16Regular, Desktop16Regular, Dismiss12Regular, ErrorCircle16Regular, Info16Regular, Play16Regular, Settings16Regular, Tooltip, Warning16Regular } from './genesis';
+import { Alert16Filled, Alert16Regular, Alert20Filled, Alert20Regular, ArrowSync16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, CloudSync16Regular, Delete16Regular, Desktop16Regular, Dismiss12Regular, ErrorCircle16Regular, Info16Regular, Play16Regular, Settings16Regular, Tooltip, Warning16Regular } from './genesis';
 import type { Driver, NoticeAction } from './driver';
 import { useFlyoutRoot } from './flyout';
 import { Pop } from './pop';
@@ -29,6 +29,10 @@ interface Api {
   toast: Notice | null;
   push: (n: NoticeInput) => void;
   dismiss: (id: string) => void;
+  /** Dismisses each notice of a group. @req FR:reactor/board-page/notify.group */
+  dismissMany: (ids: string[]) => void;
+  /** The words of the toast when it stands for a group. */
+  toastText: string | null;
   clear: () => void;
   readAll: () => void;
   hideToast: () => void;
@@ -41,6 +45,38 @@ interface Api {
   act: (id: string) => void;
 }
 const Ctx = createContext<Api | undefined>(undefined);
+
+/** A group starts at this many notices of the same error in one repo; fewer stay one by one. @req FR:reactor/board-page/notify.group */
+export const GROUP_MIN = 4;
+/** The words of a notice with the PR number left out, so the same error on two PRs reads the same. */
+const noPr = (s: string) => s.replace(/\bPRs?\s+#?\d+/gi, 'PR #').replace(/#\d+/g, '#');
+/** What groups a notice: its kind and its words without the PR number; only a warning or an error groups. The words name the repo, so two repos stay apart. */
+export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text'>): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${noPr(n.text).toLowerCase()}` : undefined);
+/** The title of a group: the first sentence of a notice, with `PR {n}` as `PRs`, such as `Could not update FinOps hubs PRs`. */
+export const groupTitleOf = (n: Pick<Notice, 'text'>): string => (n.text.split(/(?<=[.!?])\s/)[0] ?? n.text).replace(/\bPR\s+#?\d+/i, 'PRs').replace(/[.!?]$/, '');
+/** One row of the list: a notice, or a group of the same error. */
+export type Entry = { type: 'one'; n: Notice } | { type: 'group'; key: string; title: string; items: Notice[] };
+/**
+ * The rows of the list, newest first: more than 3 notices of the same error in one repo make one group at the place of the newest; 3 or fewer stay one by one.
+ * @req FR:reactor/board-page/notify.group
+ */
+export function groupNotices(items: Notice[]): Entry[] {
+  const all = new Map<string, Notice[]>();
+  for (const n of items) { const k = groupKeyOf(n); if (k) all.set(k, [...(all.get(k) ?? []), n]); }
+  const out: Entry[] = [];
+  const done = new Set<string>();
+  for (const n of items) {
+    const k = groupKeyOf(n);
+    const same = k ? all.get(k)! : [];
+    if (!k || same.length < GROUP_MIN) { out.push({ type: 'one', n }); continue; }
+    if (done.has(k)) continue;
+    done.add(k);
+    out.push({ type: 'group', key: k, title: groupTitleOf(n), items: same });
+  }
+  return out;
+}
+/** The notices of a row. */
+export const entryItems = (e: Entry): Notice[] => (e.type === 'one' ? [e.n] : e.items);
 
 /** Adds a notice to the tray; undefined outside a tray provider. */
 export const useNotify = () => useContext(Ctx)?.push;
@@ -70,6 +106,7 @@ const saveGone = (gone: Set<string>) => { try { sessionStorage.setItem(GONE_KEY,
 export function NotifyProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Notice[]>(load);
   const [toastId, setToastId] = useState<string | null>(null);
+  const [toastText, setToastText] = useState<string | null>(null);
   const toastIdRef = useRef(toastId);
   toastIdRef.current = toastId;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -80,12 +117,13 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
   const hostRun = useRef<((hostId: string) => void) | undefined>(undefined);
   useEffect(() => { save(items); }, [items]);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const hideToast = useCallback(() => { clearTimeout(timer.current); setToastId(null); }, []);
+  const hideToast = useCallback(() => { clearTimeout(timer.current); setToastId(null); setToastText(null); }, []);
   const push = useCallback((n: NoticeInput) => {
     const id = `${Date.now().toString(36)}-${(seq.current += 1)}`;
     const kind = n.kind ?? 'done';
     setItems((all) => [{ id, text: n.text, kind, at: Date.now(), read: false, ...(n.undo ? { undo: n.undo } : {}) }, ...all].slice(0, MAX));
     clearTimeout(timer.current);
+    setToastText(null);
     setToastId(id);
     if (kind !== 'error') timer.current = setTimeout(() => setToastId(null), TOAST_MS);
   }, []);
@@ -118,11 +156,21 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     // The toast of a notice that is resolved now goes.
     if (next.some((n) => n.id === toastIdRef.current && n.resolved)) { clearTimeout(timer.current); setToastId(null); }
     const top = fresh[0];
-    if (top) { clearTimeout(timer.current); setToastId(top.id); if (top.kind !== 'error') timer.current = setTimeout(() => setToastId(null), TOAST_MS); }
+    // One toast for a group: when the group forms, and none for each later notice of it. @req FR:reactor/board-page/notify.group.toast
+    const key = top && groupKeyOf(top);
+    const size = key ? next.filter((n) => groupKeyOf(n) === key).length : 0;
+    if (top && size <= GROUP_MIN) {
+      clearTimeout(timer.current);
+      setToastId(top.id);
+      setToastText(size === GROUP_MIN ? t('notifyGroup', { title: groupTitleOf(top), n: size }) : null);
+      if (top.kind !== 'error') timer.current = setTimeout(() => { setToastId(null); setToastText(null); }, TOAST_MS);
+    }
   }, []);
   const api = useMemo<Api>(() => ({
     items,
     toast: items.find((n) => n.id === toastId) ?? null,
+    toastText,
+    dismissMany: (ids) => { const set = new Set(ids); forget(items.filter((n) => set.has(n.id))); setItems((all) => all.filter((n) => !set.has(n.id))); if (toastId && set.has(toastId)) hideToast(); },
     push,
     hideToast,
     dismiss: (id) => { forget(items.filter((n) => n.id === id)); setItems((all) => all.filter((n) => n.id !== id)); if (id === toastId) hideToast(); },
@@ -138,7 +186,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
       setItems((all) => all.map((x) => (x.id === id ? { ...x, read: true, undo: undefined } : x)));
       if (id === toastId) hideToast();
     },
-  }), [items, toastId, push, hideToast, sync, forget]);
+  }), [items, toastId, toastText, push, hideToast, sync, forget]);
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
@@ -264,7 +312,15 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
   useEffect(() => { if (!open) return; setNow(Date.now()); const id = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(id); }, [open]);
 
   if (!api) return null;
-  const unread = api.items.filter((n) => !n.read).length;
+  // The notice of the block shows once, at the top. @req FR:reactor/board-page/notify.blocked
+  const shown = blocked?.notice ? api.items.filter((n) => n.hostId !== blocked.notice) : api.items;
+  // A group counts once. @req FR:reactor/board-page/notify.group
+  const entries = groupNotices(shown);
+  const unread = groupNotices(api.items).filter((e) => entryItems(e).some((n) => !n.read)).length;
+  // The bell is red and filled while Auto-sweep is blocked or an error is unread; else it is an outline. @req FR:reactor/board-page/notify.icon
+  const alert = !!blocked || api.items.some((n) => !n.read && n.kind === 'error' && !n.resolved);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggle = (k: string) => setExpanded((s) => { const x = new Set(s); if (x.has(k)) x.delete(k); else x.add(k); return x; });
   const show = () => { api.hideToast(); setOpen(true); };
   // What the list showed counts as read once it closes. @req FR:reactor/board-page/notify.toast
   // An action can open a dialog, such as the setup prompt; the focus stays in it, because a focus outside a modal dialog hides the dialog.
@@ -272,22 +328,35 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
   const tip = blocked ? t('notifyBlocked', { reason: blocked.reason }) : unread ? t('notifyTip', { n: unread }) : S.notifyTitle;
   const name = blocked ? t('notifyBlocked', { reason: blocked.reason }) : unread ? t('notifyLabel', { n: unread }) : S.notifyTitle;
   const inRoot = (node: ReactNode) => (root ? createPortal(node, root) : node);
-  // The notice of the block shows once, at the top. @req FR:reactor/board-page/notify.blocked
-  const shown = blocked?.notice ? api.items.filter((n) => n.hostId !== blocked.notice) : api.items;
-
   const button = place === 'rail' ? (
     <Tooltip relationship="description" positioning="after" withArrow content={tip}>
-      <button type="button" ref={bell} className="rx-tile rx-bell" data-tile data-gear data-blocked={blocked ? true : undefined} tabIndex={-1} aria-label={name} aria-haspopup="dialog" aria-expanded={open} aria-pressed={open}
+      <button type="button" ref={bell} className="rx-tile rx-bell" data-tile data-gear data-blocked={blocked ? true : undefined} data-alert={alert || undefined} tabIndex={-1} aria-label={name} aria-haspopup="dialog" aria-expanded={open} aria-pressed={open}
         onClick={() => (open ? close() : show())}>
-        <span className="rx-tg"><Alert20Regular /></span><span className="rx-tl">{S.notifyTitle}</span>
+        <span className="rx-tg" data-icon={alert ? 'filled' : 'outline'}>{alert ? <Alert20Filled /> : <Alert20Regular />}</span><span className="rx-tl">{S.notifyTitle}</span>
         {unread > 0 && <span className="rx-tc" data-needs aria-hidden>{countText(unread)}</span>}
       </button>
     </Tooltip>
   ) : (
-    <Button ref={bell} appearance="subtle" className="rx-hb rx-hi rx-bell" data-place="top" data-blocked={blocked ? true : undefined} icon={<Alert16Regular />} aria-label={name} title={tip} aria-haspopup="dialog" aria-expanded={open}
+    <Button ref={bell} appearance="subtle" className="rx-hb rx-hi rx-bell" data-place="top" data-blocked={blocked ? true : undefined} data-alert={alert || undefined} icon={<span className="rx-bi" data-icon={alert ? 'filled' : 'outline'}>{alert ? <Alert16Filled /> : <Alert16Regular />}</span>} aria-label={name} title={tip} aria-haspopup="dialog" aria-expanded={open}
       onClick={() => (open ? close() : show())}>
       {unread > 0 && <span className="rx-nbadge" aria-hidden>{countText(unread)}</span>}
     </Button>
+  );
+
+  /** One notice of the list. */
+  const item = (n: Notice, first: boolean) => (
+    <li key={n.id} className="rx-nitem" data-kind={n.kind} data-unread={!n.read || undefined} data-resolved={n.resolved ? true : undefined}>
+      <span className="rx-nico" role="img" aria-label={n.resolved ? S.notifyKind_resolved : t(`notifyKind_${n.kind}`)}>{n.resolved ? <CheckmarkCircle16Regular /> : ICON[n.kind]}</span>
+      <span className="rx-nbody">
+        <span className="rx-ntext">{n.text}</span>
+        {n.resolved && <span className="rx-nout">{t('notifyResolved', { outcome: n.resolved })}</span>}
+        <span className="rx-nmeta"><time dateTime={new Date(n.at).toISOString()} title={new Date(n.at).toLocaleString()}>{when(n.at, now)}</time>
+          {n.undo && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => api.undo(n.id)}>{S.undo}</Button>}
+          {n.action && !n.resolved && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.act(n.id); }}>{n.action}</Button>}</span>
+      </span>
+      <Button size="small" appearance="subtle" className="rx-ndis" data-autofocus={first || undefined} icon={<Dismiss12Regular />} aria-label={`${S.notifyDismiss}: ${n.text}`}
+        onClick={(e) => { const next = (e.currentTarget.closest('li')?.nextElementSibling ?? e.currentTarget.closest('li')?.previousElementSibling)?.querySelector<HTMLElement>('.rx-ndis'); api.dismiss(n.id); requestAnimationFrame(() => (next ?? bell.current)?.focus()); }} />
+    </li>
   );
 
   return (
@@ -300,9 +369,9 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
             <span className="rx-markin" data-kind={toast.kind} data-error={toast.kind === 'error' || undefined}>
               <i className="rx-narrow" data-to={place === 'rail' ? 'down' : 'up'} aria-hidden style={{ insetInlineStart: (pos.arrow ?? 20) - 5 }} />
               <span className="rx-nico" aria-hidden>{ICON[toast.kind]}</span>
-              <span className="rx-ntext">{toast.text}</span>
-              {toast.undo && <Button size="small" appearance="transparent" onClick={() => api.undo(toast.id)}>{S.undo}</Button>}
-              {toast.action && <Button size="small" appearance="transparent" onClick={() => api.act(toast.id)}>{toast.action}</Button>}
+              <span className="rx-ntext">{api.toastText ?? toast.text}</span>
+              {!api.toastText && toast.undo && <Button size="small" appearance="transparent" onClick={() => api.undo(toast.id)}>{S.undo}</Button>}
+              {!api.toastText && toast.action && <Button size="small" appearance="transparent" onClick={() => api.act(toast.id)}>{toast.action}</Button>}
               <button type="button" className="rx-nx" aria-label={S.notifyDismiss} onClick={api.hideToast}><Dismiss12Regular aria-hidden /></button>
             </span>
           )}
@@ -325,24 +394,32 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
                 </span>
               </div>
             )}
-            {shown.length === 0
+            {entries.length === 0
               ? <p className="rx-nempty" data-autofocus={blocked ? undefined : true} tabIndex={-1}>{S.listEmpty}</p>
               : (
                 <ul className="rx-nlist">
-                  {shown.map((n, i) => (
-                    <li key={n.id} className="rx-nitem" data-kind={n.kind} data-unread={!n.read || undefined} data-resolved={n.resolved ? true : undefined}>
-                      <span className="rx-nico" role="img" aria-label={n.resolved ? S.notifyKind_resolved : t(`notifyKind_${n.kind}`)}>{n.resolved ? <CheckmarkCircle16Regular /> : ICON[n.kind]}</span>
-                      <span className="rx-nbody">
-                        <span className="rx-ntext">{n.text}</span>
-                        {n.resolved && <span className="rx-nout">{t('notifyResolved', { outcome: n.resolved })}</span>}
-                        <span className="rx-nmeta"><time dateTime={new Date(n.at).toISOString()} title={new Date(n.at).toLocaleString()}>{when(n.at, now)}</time>
-                          {n.undo && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => api.undo(n.id)}>{S.undo}</Button>}
-                          {n.action && !n.resolved && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.act(n.id); }}>{n.action}</Button>}</span>
-                      </span>
-                      <Button size="small" appearance="subtle" className="rx-ndis" data-autofocus={(i === 0 && !blocked) || undefined} icon={<Dismiss12Regular />} aria-label={`${S.notifyDismiss}: ${n.text}`}
-                        onClick={(e) => { const next = (e.currentTarget.closest('li')?.nextElementSibling ?? e.currentTarget.closest('li')?.previousElementSibling)?.querySelector<HTMLElement>('.rx-ndis'); api.dismiss(n.id); requestAnimationFrame(() => (next ?? bell.current)?.focus()); }} />
-                    </li>
-                  ))}
+                  {entries.map((e, i) => {
+                    if (e.type === 'one') return item(e.n, i === 0 && !blocked);
+                    // A group: one row with the count and the latest time; it opens to its PRs, and Dismiss dismisses them all. @req FR:reactor/board-page/notify.group
+                    const latest = e.items[0]!;
+                    const done = e.items.every((n) => n.resolved);
+                    const open1 = expanded.has(e.key);
+                    const sub = `rx-ng-${i}`;
+                    return (
+                      <li key={e.key} className="rx-nitem rx-ngroup" data-kind={latest.kind} data-unread={e.items.some((n) => !n.read) || undefined} data-resolved={done || undefined}>
+                        <span className="rx-nico" role="img" aria-label={done ? S.notifyKind_resolved : t(`notifyKind_${latest.kind}`)}>{done ? <CheckmarkCircle16Regular /> : ICON[latest.kind]}</span>
+                        <span className="rx-nbody">
+                          <span className="rx-ntext">{t('notifyGroup', { title: e.title, n: e.items.length })}</span>
+                          {done && latest.resolved && <span className="rx-nout">{t('notifyResolved', { outcome: latest.resolved })}</span>}
+                          <span className="rx-nmeta"><time dateTime={new Date(latest.at).toISOString()} title={new Date(latest.at).toLocaleString()}>{when(latest.at, now)}</time>
+                            <Button size="small" appearance="transparent" className="rx-nundo" aria-expanded={open1} aria-controls={sub} onClick={() => toggle(e.key)}>{open1 ? S.notifyGroupHide : t('notifyGroupShow', { n: e.items.length })}</Button></span>
+                          {open1 && <ul className="rx-nlist rx-nsub" id={sub}>{e.items.map((n) => item(n, false))}</ul>}
+                        </span>
+                        <Button size="small" appearance="subtle" className="rx-ndis" data-autofocus={(i === 0 && !blocked) || undefined} icon={<Dismiss12Regular />} aria-label={`${S.notifyDismissAll}: ${e.title}`}
+                          onClick={() => { api.dismissMany(e.items.map((n) => n.id)); requestAnimationFrame(() => bell.current?.focus()); }} />
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
           </div>

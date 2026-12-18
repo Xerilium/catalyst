@@ -51,7 +51,10 @@
 @keyframes rx-ndown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rx-toast2.rx-ntoast .rx-markin, .rx-npop { animation: none; } }
 /* A blocked Auto-sweep: the bell in the error color, and the reason with its actions first in the list. @req FR:reactor/board-page/notify.blocked */
-.rx-bell[data-blocked] .rx-tg, .rx-bell[data-blocked] .fui-Button__icon { color: var(--gen-color-status-error-fg); }
+.rx-bell[data-blocked] .rx-tg, .rx-bell[data-blocked] .fui-Button__icon, .rx-bell[data-alert] .rx-tg, .rx-bell[data-alert] .fui-Button__icon { color: var(--gen-color-status-error-fg); }
+/* A group of the same error: its PRs open under it, indented. @req FR:reactor/board-page/notify.group */
+.rx-nsub { padding: 4px 0 0; margin-inline-start: -8px; }
+.rx-nsub .rx-nitem { padding-inline-start: 8px; }
 .rx-nblock { flex: none; display: grid; grid-template-columns: 20px 1fr; align-items: start; gap: var(--gen-space-s); padding: 10px 12px 10px 16px; border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); font-size: var(--gen-type-body1-size); line-height: 20px; }
 .rx-nblock .rx-nico { color: var(--gen-color-status-error-fg); }
 .rx-nact { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); margin-top: var(--gen-space-xs); }
@@ -68,3 +71,4 @@
 .rx-prompt .fui-DialogContent ul { padding-inline-start: 20px; color: var(--colorNeutralForeground2); }
 .rx-prompt .fui-DialogActions { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: nowrap; gap: 8px; margin-top: 8px; }
 .rx-prompt .fui-DialogActions .fui-Button, .rx-prompt .fui-DialogActions .fui-MenuButton { white-space: nowrap; min-width: 0; flex: none; }
+.rx-bi { display: inline-flex; }
