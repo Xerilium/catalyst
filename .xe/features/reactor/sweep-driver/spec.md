@@ -100,6 +100,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.cancel.comment** (P1): Host MUST NOT start a saved comment again after the owner stops its run, until the owner edits the comment, across restarts too
 - **FR:run.stop** (P1): Host MUST start no new run after the driver stops
   - **FR:run.stop.quit** (P1): App MUST stop the driver and wait for its runs to end, up to 8 seconds, before it quits
+    - **FR:run.stop.quit.ask** (P1): App MUST ask with a native check before it quits while runs on this machine are active: `{n} runs are active. Quit and stop them?` with `Cancel` and `Quit and stop`; Cancel keeps the app and its runs
   - **FR:run.stop.orphan** (P2): Host MUST stop a live run that an earlier host left, found by the pid in the registry and a `claude` command, before it returns its request to queued
 - **FR:run.lock** (P1): Host MUST run the driver in one process per user, with a lock in `~/.xe/reactor/host.lock` that holds the pid
   - **FR:run.lock.stale** (P2): Host MUST take a lock whose pid no longer runs

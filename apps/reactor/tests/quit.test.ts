@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quitGuard, QUIT_WAIT_MS } from '../electron/quit';
+import { quitAsk, quitGuard, QUIT_WAIT_MS } from '../electron/quit';
 
 const flush = async () => { for (let i = 0; i < 5; i++) await new Promise<void>((r) => setTimeout(r, 0)); };
 
@@ -34,5 +34,43 @@ describe('quit guard', () => {
     fire();
     await flush();
     expect(order).toEqual(['close', 'quit']);
+  });
+});
+
+describe('quit with active runs', () => {
+  // @req FR:reactor/sweep-driver/run.stop.quit.ask
+  it('asks first when runs are active, keeps the app open on Cancel, and stops them on Quit and stop', async () => {
+    const order: string[] = [];
+    const asked: number[] = [];
+    let answer = false;
+    const on = quitGuard({ stop: async () => { order.push('stop'); }, close: async () => { order.push('close'); }, quit: () => order.push('quit'), active: () => 2, ask: async (n) => { asked.push(n); return answer; }, timer: () => undefined });
+    let held = 0;
+    const e = { preventDefault: () => { held++; } };
+    on(e);
+    on(e);
+    await flush();
+    expect(asked).toEqual([2]);
+    expect(held).toBe(2);
+    expect(order).toEqual([]);
+    answer = true;
+    on(e);
+    await flush();
+    expect(asked).toEqual([2, 2]);
+    expect(order).toEqual(['stop', 'close', 'quit']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.ask
+  it('quits with no question when no run is active', async () => {
+    const asked: number[] = [];
+    const order: string[] = [];
+    const on = quitGuard({ stop: async () => undefined, close: async () => undefined, quit: () => order.push('quit'), active: () => 0, ask: async (n) => { asked.push(n); return true; }, timer: () => undefined });
+    on({ preventDefault: () => undefined });
+    await flush();
+    expect(asked).toEqual([]);
+    expect(order).toEqual(['quit']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.ask
+  it('says how many runs are active in the native check', () => {
+    expect(quitAsk(2)).toEqual({ message: '2 runs are active. Quit and stop them?', confirm: 'Quit and stop', cancel: 'Cancel' });
+    expect(quitAsk(1).message).toBe('1 run is active. Quit and stop it?');
   });
 });

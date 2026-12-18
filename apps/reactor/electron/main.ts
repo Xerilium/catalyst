@@ -25,7 +25,8 @@ import { createInstall } from '../src/host/install';
 import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
 import { createHostDriver } from '../src/host/driver/host';
-import { quitGuard } from './quit';
+import { quitAsk, quitGuard } from './quit';
+import { isActive } from '../src/host/driver/types';
 import { fixPath } from '../src/host/path';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
@@ -167,7 +168,15 @@ async function open() {
   offerUpdates(win, (e, f) => log.write(e, f));
   sweep.start();
   // The runs end before the app goes. @req FR:reactor/sweep-driver/run.stop.quit
-  app.on('before-quit', quitGuard({ stop: () => sweep.stop(), close: () => host.close(), quit: () => app.quit() }));
+  // A quit with local runs asks first; a cloud run goes on without the app. @req FR:reactor/sweep-driver/run.stop.quit.ask
+  const active = () => sweep.driver.runs().filter((r) => isActive(r) && r.backend !== 'cloud').length;
+  const ask = async (n: number) => {
+    const q = quitAsk(n);
+    const opts = { type: 'warning' as const, message: q.message, buttons: [q.cancel, q.confirm], defaultId: 0, cancelId: 0 };
+    const { response } = board && !board.isDestroyed() ? await dialog.showMessageBox(board, opts) : await dialog.showMessageBox(opts);
+    return response === 1;
+  };
+  app.on('before-quit', quitGuard({ stop: () => sweep.stop(), close: () => host.close(), quit: () => app.quit(), active, ask }));
 }
 
 /**
