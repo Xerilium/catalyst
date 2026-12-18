@@ -107,7 +107,7 @@ const failed = (e: unknown): Run => {
  * @req FR:reactor/board-page/settings.pr.compact
  * @req FR:reactor/board-page/settings.pr.done
  */
-function PrRun({ run, host, busy, done, current = '', failure, onRetry, onBranch, className = '', children }: { run?: Run; host: QueueHost; busy: string; done: string; /** The words for a repo already up to date. */ current?: string; failure: (reason: string) => string; onRetry: () => void; onBranch: (mode: BranchMode) => void; className?: string; /** Shown under the link when done. */ children?: ReactNode }) {
+function PrRun({ run, host, busy, done, current = '', failure, onRetry, onBranch, className = '', children, foundPr = S.sInstallPrOpen, foundBranch = S.sInstallBranchNoPr }: { run?: Run; host: QueueHost; busy: string; done: string; /** The words for a PR or a branch that a load found. */ foundPr?: string; foundBranch?: string; /** The words for a repo already up to date. */ current?: string; failure: (reason: string) => string; onRetry: () => void; onBranch: (mode: BranchMode) => void; className?: string; /** Shown under the link when done. */ children?: ReactNode }) {
   const [more, setMore] = useState(false);
   const id = useId();
   const openPr = useContext(OpenPr);
@@ -118,11 +118,11 @@ function PrRun({ run, host, busy, done, current = '', failure, onRetry, onBranch
   if (run.state === 'busy') return <div className={`rx-prun ${className}`} role="status" aria-live="polite"><p className="rx-m rx-progt">{busy}</p><ProgressBar /></div>;
   if (run.state === 'current') return <p className={`rx-m ${className}`} role="status">{current}</p>;
   if (run.state === 'done') return <div className={`rx-prdone ${className}`}><p className="rx-m" role="status">{done} {link(run.pr, S.sInstalledLink)}</p>{children}</div>;
-  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{run.found ? S.sInstallPrOpen : S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { n: run.pr.number }))}</p>;
+  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{run.found ? foundPr : S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { n: run.pr.number }))}</p>;
   if (run.state === 'branch') {
     return (
       <div className={`rx-brn ${className}`}>
-        <p className="rx-m" role="status">{run.found ? S.sInstallBranchNoPr : t('sBranchNoPr', { branch: run.branch })}</p>
+        <p className="rx-m" role="status">{run.found ? foundBranch : t('sBranchNoPr', { branch: run.branch })}</p>
         <span className="rx-pfa"><Button size="small" appearance="primary" onClick={() => onBranch('reuse')}>{S.sBranchOpenPr}</Button><Button size="small" onClick={() => onBranch('new')}>{S.sBranchRestart}</Button></span>
       </div>
     );
@@ -202,6 +202,13 @@ export const commandsSummary = (cat: CatalystView | null, count: number, noAp = 
  */
 export const installRun = (i?: RepoCatalyst): Run | undefined =>
   i?.installPr?.state === 'open' ? { state: 'open', pr: i.installPr, found: true } : i?.installBranch ? { state: 'branch', branch: i.installBranch, found: true } : undefined;
+
+/**
+ * The upgrade state a load or a refresh found, as for an install.
+ * @req FR:reactor/board-page/settings.catalyst.upgrade.state
+ */
+export const upgradeRun = (i?: RepoCatalyst): Run | undefined =>
+  i?.upgradePr?.state === 'open' ? { state: 'open', pr: i.upgradePr, found: true } : i?.upgradeBranch ? { state: 'branch', branch: i.upgradeBranch, found: true } : undefined;
 
 /** The inputs of an install. */
 type InstallInput = { platform: string[]; labels: boolean; pm: Pm };
@@ -533,11 +540,26 @@ function HealthSkeleton() {
  * @req FR:reactor/board-page/settings.nest.group
  * @req FR:reactor/app/host.catalyst.latest
  */
-export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, groups = [], ap }: { host?: QueueHost; cat: CatalystView | null; loading: boolean; /** Friendly repo names by lower-case `owner/repo`. */ names?: Record<string, string>; /** The icon the owner chose for each repo, by lower-case `owner/repo`. */ icons?: Record<string, string>; /** The collections in the order of the Settings list. */ groups?: CatalystGroup[]; /** Autopilot per repo. */ ap?: AutopilotHandle }) {
+export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons = {}, groups = [], ap }: { host?: QueueHost; cat: CatalystView | null; loading: boolean; /** Friendly repo names by lower-case `owner/repo`. */ names?: Record<string, string>; /** The icon the owner chose for each repo, by lower-case `owner/repo`. */ icons?: Record<string, string>; /** The collections in the order of the Settings list. */ groups?: CatalystGroup[]; /** Autopilot per repo. */ ap?: AutopilotHandle }) {
   const [open, setOpen] = useState({ needs: true, ok: false, ap: true });
-  const [runs, setRuns] = useState<Record<string, Run>>({});
+  // A refresh of one repo puts its new answer over the loaded one. @req FR:reactor/board-page/settings.catalyst.upgrade.refresh
+  const [over, setOver] = useState<Record<string, RepoCatalyst>>({});
+  const cat = loaded && Object.keys(over).length ? { ...loaded, repos: { ...loaded.repos, ...over } } : loaded;
+  const [own, setRuns] = useState<Record<string, Run>>({});
+  // A run of this page wins; else the state the load found. @req FR:reactor/board-page/settings.catalyst.upgrade.state
+  const runs: Record<string, Run> = { ...Object.fromEntries(Object.entries(cat?.repos ?? {}).flatMap(([r, v]) => { const u = upgradeRun(v); return u ? [[r, u]] : []; })), ...own };
+  const live = useRef(runs);
+  live.current = runs;
+  const [refreshing, setRefreshing] = useState<string | null>(null);
+  const refresh = async (repo: string) => {
+    if (!host?.refreshCatalyst) return;
+    setRefreshing(repo);
+    try { const v = await host.refreshCatalyst(repo); setOver((o) => ({ ...o, [repo]: v })); setRuns((m) => { const { [repo]: _, ...rest } = m; return rest; }); }
+    catch (e) { setRuns((m) => ({ ...m, [repo]: { state: 'error', message: t('sRepoRefreshFailed', { repo: nameOf(repo), reason: fail(e) }) } })); }
+    finally { setRefreshing(null); }
+  };
   const [asking, setAsking] = useState<string | null>(null);
-  const [all, setAll] = useState<'ask' | 'busy' | { ok: number; n: number; failed: string[] } | null>(null);
+  const [all, setAll] = useState<'ask' | 'busy' | { ok: number; n: number; failed: string[]; retrying?: boolean } | null>(null);
   const body = useRef<HTMLDivElement>(null);
   // Upgrade needs Git, Node.js, and the GitHub CLI. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can
   const [can, setCan] = useState<{ ok: boolean; reason?: string }>({ ok: true });
@@ -562,7 +584,7 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
     setAsking(null);
     setRuns((m) => ({ ...m, [repo]: { state: 'busy' } }));
     try { const pr = await host.upgradeCatalyst({ repo, version: base, ...(o.branch ? { branch: o.branch } : {}) }); setRuns((m) => ({ ...m, [repo]: { state: 'done', pr } })); return true; }
-    catch (e) { const run = failed(e); setRuns((m) => ({ ...m, [repo]: run })); return run.state === 'open'; }
+    catch (e) { const run = failed(e); setRuns((m) => ({ ...m, [repo]: run })); return run.state === 'open' || run.state === 'current'; }
   };
   /**
    * Upgrade all: the picked repos one at a time, past any failure, then a count and the repos that failed.
@@ -575,8 +597,23 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
     for (const repo of repos) if (!(await upgrade(repo))) bad.push(repo);
     setAll({ ok: repos.length - bad.length, n: repos.length, failed: bad });
   };
+  /**
+   * Retry failed: the failed repos again, one at a time in their order; one that upgraded or has an open PR since counts as done.
+   * @req FR:reactor/board-page/settings.catalyst.all.retry
+   */
+  const retryFailed = async (repos: string[]) => {
+    setAll((a) => (a && typeof a === 'object' ? { ...a, retrying: true } : a));
+    for (const repo of repos) {
+      const ok = settled(repo, live.current) || (await upgrade(repo));
+      if (ok) setAll((a) => (a && typeof a === 'object' ? { ...a, ok: a.ok + 1, failed: a.failed.filter((r) => r !== repo) } : a));
+    }
+    setAll((a) => (a && typeof a === 'object' ? { ...a, retrying: false } : a));
+  };
   const canUpgrade = !!host?.upgradeCatalyst && /^\d+\.\d+\.\d+$/.test(base);
-  const settled = (repo: string) => { const st = runs[repo]; return st?.state === 'done' || st?.state === 'open'; };
+  // An open PR or a branch of the upgrade takes the place of Upgrade. @req FR:reactor/board-page/settings.catalyst.upgrade.state
+  const settled = (repo: string, m: Record<string, Run> = runs) => { const st = m[repo]; return st?.state === 'done' || st?.state === 'open' || st?.state === 'current' || st?.state === 'branch'; };
+  // Upgrade all leaves out a repo with an open PR or a branch. @req FR:reactor/board-page/settings.catalyst.upgrade.state
+  const pickable = () => behind.filter((r) => !settled(r.repo));
   const head = (g: number, i: number, list: { group: number }[]) => (i === 0 || list[i - 1]!.group !== g) && (
     <div className="rx-srow rx-catg" role="heading" aria-level={4}><span className="rx-cati" aria-hidden><RepoIcon value={groups[g] ? (groups[g]!.icon ?? DEFAULT_COLLECTION_ICON) : DEFAULT_COLLECTION_ICON} /></span><span className="rx-grow">{groups[g]?.name ?? S.sCatalystGroupOther}</span></div>
   );
@@ -594,8 +631,15 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
             {r.behind ? t('sCatalystRepoLatest', { current: base }) : r.version ? S.sCatalystUpToDate : S.sCatalystNoVersion}
           </span>
           {r.behind && canUpgrade && !settled(r.repo) && <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>}
+          {/* @req FR:reactor/board-page/settings.catalyst.upgrade.refresh */}
+          {r.behind && host?.refreshCatalyst && (
+            <Menu>
+              <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: r.repo })} /></MenuTrigger>
+              <MenuPopover><MenuList><MenuItem icon={<ArrowClockwise16Regular />} disabled={refreshing === r.repo || st?.state === 'busy'} onClick={() => void refresh(r.repo)}>{S.sRepoRefresh}</MenuItem></MenuList></MenuPopover>
+            </Menu>
+          )}
         </div>
-        {host && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} current={t('sUpToDate', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
+        {host && <PrRun foundPr={S.sUpgradePrOpen} foundBranch={S.sUpgradeBranchNoPr} run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} current={t('sUpToDate', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
       </Fragment>
     );
   });
@@ -623,8 +667,14 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
         <span className="rx-m rx-cnt">{n}</span>
         {extra}
       </div>
-      {key === 'needs' && all && typeof all === 'object' && <p className="rx-srow rx-m rx-allend" role="status">{[t(all.n === 1 ? 'sUpgradeAllEndOne' : 'sUpgradeAllEnd', { ok: all.ok, n: all.n }), all.failed.length ? t('sUpgradeAllFailed', { repos: all.failed.map((r) => all_.find((x) => x.repo === r)?.name ?? r).join(', ') }) : ''].filter(Boolean).join(' ')}</p>}
-      {key === 'needs' && all === 'ask' && <UpgradeAllDialog repos={behind.map((r) => ({ repo: r.repo, name: spaced(r.repo) }))} version={base} onGo={(repos) => void upgradeAll(repos)} onCancel={() => setAll(null)} />}
+      {key === 'needs' && all && typeof all === 'object' && (
+        <div className="rx-srow rx-allend">
+          <p className="rx-m rx-grow" role="status">{[t(all.n === 1 ? 'sUpgradeAllEndOne' : 'sUpgradeAllEnd', { ok: all.ok, n: all.n }), all.failed.length ? t('sUpgradeAllFailed', { repos: all.failed.map((r) => all_.find((x) => x.repo === r)?.name ?? r).join(', ') }) : ''].filter(Boolean).join(' ')}</p>
+          {/* @req FR:reactor/board-page/settings.catalyst.all.retry */}
+          {all.failed.length > 0 && <Button size="small" appearance="outline" disabled={!!all.retrying} onClick={() => void retryFailed(all.failed)}>{t('sUpgradeRetryFailed', { n: all.failed.length })}</Button>}
+        </div>
+      )}
+      {key === 'needs' && all === 'ask' && <UpgradeAllDialog repos={pickable().map((r) => ({ repo: r.repo, name: spaced(r.repo) }))} version={base} onGo={(repos) => void upgradeAll(repos)} onCancel={() => setAll(null)} />}
       {open[key] && <div className="rx-hsub" role="group" aria-label={label}>{rows}</div>}
     </section>
   );
@@ -637,7 +687,7 @@ export function CatalystHealth({ host, cat, loading, names = {}, icons = {}, gro
           {/* One line for the tools Upgrade needs. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can */}
           {!can.ok && canUpgrade && (behind.length > 0 || noAp.length > 0) && <p className="rx-m rx-srow rx-vbehind" role="status" data-testid="upgrade-off">{t('sUpgradeOff', { reason: can.reason ?? '' })}</p>}
           {all_.length === 0 && <p className="rx-note rx-srow" role="status">{S.sCatalystNone}</p>}
-          {section('needs', S.sCatalystNeeds, behind.length, versions(behind), canUpgrade && can.ok && behind.length > 1 && <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button>)}
+          {section('needs', S.sCatalystNeeds, behind.length, versions(behind), canUpgrade && can.ok && pickable().length > 1 && <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button>)}
           {section('ok', S.sCatalystUpToDate, current.length, versions(current))}
           {section('ap', S.sHealthAutopilot, noAp.length, autopilots, undefined, <InfoLabel info={S.sHealthAutopilotTip}>{S.sHealthAutopilot}</InfoLabel>)}
           {asking && <UpgradeDialog host={host} repo={asking} name={spaced(asking)} version={base} onGo={() => void upgrade(asking)} onCancel={() => setAsking(null)} />}

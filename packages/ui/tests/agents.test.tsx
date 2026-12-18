@@ -653,6 +653,74 @@ describe('Catalyst repos', () => {
     expect(screen.getByRole('link', { name: 'PR #9' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Details' })).toBeInTheDocument();
   });
+  /** @req FR:reactor/board-page/settings.catalyst.all.retry */
+  it('retries only the failed repos in order, one at a time, updates the summary, and keeps the error of a repo that fails again', async () => {
+    const user = userEvent.setup();
+    const repos = { 'acme/app': { catalyst: true, version: '0.4.1' }, 'acme/lib': { catalyst: true, version: '0.4.0' }, 'acme/web': { catalyst: true, version: '0.3.0' } };
+    let round = 0;
+    let busy = 0;
+    let most = 0;
+    const upgradeCatalyst = vi.fn(async ({ repo }: { repo: string }) => {
+      most = Math.max(most, ++busy);
+      await new Promise((r) => setTimeout(r, 5));
+      busy--;
+      if (repo === 'acme/web') throw Object.assign(new Error('The disk is full.'), { details: 'npm error code ENOSPC' });
+      if (repo === 'acme/lib' && round === 0) throw new Error('GitHub could not be reached.');
+      return { number: 3, url: `https://github.test/${repo}/pull/3` };
+    });
+    await show(rig(START, { catalyst: async () => cat({ current: '0.4.2', repos }), upgradeCatalyst }));
+    await openHealth();
+    await user.click(await screen.findByRole('button', { name: 'Upgrade all…' }));
+    await user.click(await within(await screen.findByRole('alertdialog')).findByRole('button', { name: 'Upgrade' }));
+    expect(await screen.findByText('Upgraded 1 of 3 repos. Failed: acme / lib, acme / web.', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(2);
+    round = 1;
+    upgradeCatalyst.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Retry failed (2)' }));
+    expect(await screen.findByText('Upgraded 2 of 3 repos. Failed: acme / web.', {}, { timeout: 5000 })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry failed (1)' })).toBeEnabled());
+    expect(upgradeCatalyst.mock.calls.map(([i]) => i.repo)).toEqual(['acme/lib', 'acme/web']);
+    expect(most).toBe(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('The disk is full.');
+    // A repo with an open PR since then is not upgraded again.
+    upgradeCatalyst.mockClear();
+    upgradeCatalyst.mockImplementationOnce(async () => { throw Object.assign(new Error('open'), { code: 'pr-open', pr: { number: 9, url: 'https://github.test/acme/web/pull/9' } }); });
+    await user.click(screen.getByRole('button', { name: 'Retry failed (1)' }));
+    expect(await screen.findByText('Upgraded 3 of 3 repos.', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Retry failed/ })).toBeNull();
+  });
+  /**
+   * @req FR:reactor/board-page/settings.catalyst.upgrade.state
+   * @req FR:reactor/board-page/settings.catalyst.upgrade.refresh
+   */
+  it('shows an upgrade PR or branch it found in place of Upgrade, leaves those out of Upgrade all, and reads a repo again from Refresh', async () => {
+    const user = userEvent.setup();
+    const repos = {
+      'acme/app': { catalyst: true, version: '0.4.1', upgradePr: { number: 6, url: 'https://github.test/acme/app/pull/6', state: 'open' as const } },
+      'acme/lib': { catalyst: true, version: '0.4.0', upgradeBranch: 'chore/upgrade-catalyst-0.4.2' },
+      'acme/web': { catalyst: true, version: '0.3.0' },
+      'acme/cli': { catalyst: true, version: '0.3.1' },
+    };
+    const refreshCatalyst = vi.fn(async () => ({ catalyst: true, version: '0.3.0', upgradePr: { number: 8, url: 'https://github.test/acme/web/pull/8', state: 'open' as const } }));
+    const upgradeCatalyst = vi.fn(async () => ({ number: 3, url: 'u' }));
+    await show(rig(START, { catalyst: async () => cat({ current: '0.4.2', repos }), upgradeCatalyst, refreshCatalyst }));
+    const box = await openHealth();
+    const app = within(box).getByText('Upgrade PR open:');
+    expect(within(app).getByRole('link', { name: 'PR #6' })).toBeInTheDocument();
+    expect(within(box).getByText('Upgrade branch exists, no PR.')).toBeInTheDocument();
+    expect(within(box).getByRole('button', { name: 'Open PR from branch' })).toBeInTheDocument();
+    expect(within(box).getAllByRole('button', { name: 'Upgrade via PR' })).toHaveLength(2);
+    await user.click(within(box).getByRole('button', { name: 'Upgrade all…' }));
+    const dlg = await screen.findByRole('alertdialog');
+    expect(within(dlg).getAllByRole('checkbox').map((b) => b.closest('label')!.textContent!.trim()).sort()).toEqual(['acme / cli', 'acme / web']);
+    await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(box).getByRole('button', { name: 'More for acme/web' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Refresh' }));
+    expect(refreshCatalyst).toHaveBeenCalledWith('acme/web');
+    expect(await within(box).findByRole('link', { name: 'PR #8' })).toBeInTheDocument();
+    expect(within(box).getAllByRole('button', { name: 'Upgrade via PR' })).toHaveLength(1);
+    expect(upgradeCatalyst).not.toHaveBeenCalled();
+  });
   /** @req FR:reactor/board-page/settings.catalyst.all.pick */
   it('upgrades only the repos left checked', async () => {
     const user = userEvent.setup();

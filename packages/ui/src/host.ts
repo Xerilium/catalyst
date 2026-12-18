@@ -43,7 +43,7 @@ export type Pm = 'npm' | 'pnpm' | 'yarn' | 'bun';
 /** The package manager of a repo, and where it came from: its lock file, its owner's repos, or the default. */
 export interface PmView { pm: Pm; from: 'repo' | 'owner' | 'default' }
 /** What the host knows of Catalyst in one repo; another repo has its install state too. @req FR:reactor/app/host.catalyst.install */
-export interface RepoCatalyst { catalyst: boolean; version?: string; installBranch?: string; installPr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean }; installUnknown?: boolean }
+export interface RepoCatalyst { catalyst: boolean; version?: string; installBranch?: string; installPr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean }; installUnknown?: boolean; /** The upgrade branch to the current version, while it is on GitHub. @req FR:reactor/app/host.catalyst.upgrade */ upgradeBranch?: string; /** The newest upgrade PR to the current version. */ upgradePr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean }; upgradeUnknown?: boolean }
 export interface CatalystView { current: string; repos: Record<string, RepoCatalyst>; reactor?: { latest: string; url: string } }
 
 /** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */

@@ -4,7 +4,7 @@
 import { getToken, type Fetch } from '@xerilium/catalyst-queue/github';
 import { cleanVersion, compareVersions, installedVersion, type VersionFiles } from '@xerilium/catalyst-queue/versions';
 import { ActionError } from './actions';
-import { BRANCH, TITLE } from './install';
+import { BRANCH, TITLE, upgradeBranch, upgradeTitle } from './install';
 
 export interface CatalystView {
   /** The version repos are compared to: the npm `latest`, which an upgrade can install. Empty when none is found, so no repo is flagged. @req FR:reactor/app/host.catalyst.latest */
@@ -27,6 +27,12 @@ export interface RepoCatalyst {
   installPr?: InstallPr;
   /** The install state was not read, because the GraphQL quota is low. @req FR:reactor/app/host.catalyst.install.budget */
   installUnknown?: boolean;
+  /** The upgrade branch to `current`, while it is on GitHub. @req FR:reactor/app/host.catalyst.upgrade */
+  upgradeBranch?: string;
+  /** The newest upgrade PR to `current`, an open one first. @req FR:reactor/app/host.catalyst.upgrade */
+  upgradePr?: InstallPr;
+  /** The upgrade state was not read, because the GraphQL quota is low. @req FR:reactor/app/host.catalyst.upgrade */
+  upgradeUnknown?: boolean;
 }
 export interface PmView { pm: 'npm' | 'pnpm' | 'yarn' | 'bun'; from: 'repo' | 'owner' | 'default' }
 export interface CatalystApi {
@@ -47,10 +53,12 @@ const SAMPLE = 10;
 /** Lock file names, in the order a repo with two of them is read. */
 const LOCKS: [string, PmView['pm']][] = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn'], ['bun.lockb', 'bun'], ['bun.lock', 'bun'], ['package-lock.json', 'npm']];
 const REPO = /^[\w.-]+\/[\w.-]+$/;
+/** True when `version` is below `target`; a `-dev` version compares by its base. */
+const behind = (version: string, target: string): boolean => { const v = cleanVersion(version)?.replace(/-.*$/, ''); return !!v && compareVersions(v, target) < 0; };
 /** The part of the quota kept back, as the poll keeps it. @req FR:reactor/app/host.catalyst.install.budget */
 const RESERVE = 0.1;
-/** The install title, with any words after it, as an older Reactor wrote. */
-const isInstallTitle = (t: string | undefined): boolean => (t ?? '').trim().toLowerCase().startsWith(TITLE.toLowerCase());
+/** A PR title that starts with `title`, with any words after it, as an older Reactor wrote. */
+const startsTitle = (t: string | undefined, title: string): boolean => (t ?? '').trim().toLowerCase().startsWith(title.toLowerCase());
 /** The install branch, the PRs from it, and PRs with the install title, in one read. @req FR:reactor/app/host.catalyst.install */
 const INSTALL_QUERY = `query($owner: String!, $name: String!, $ref: String!, $branch: String!, $q: String!) {
   repository(owner: $owner, name: $name) {
@@ -78,12 +86,13 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
   let quota: { remaining: number; limit: number; resetAt: number } | undefined;
   const low = () => held() || (!!quota && quota.resetAt > now() && quota.remaining < quota.limit * RESERVE);
   /**
-   * The install branch and the newest install PR, an open one first, in one GraphQL read. Undefined when the read fails.
+   * A branch and the newest PR from it or with its title, an open one first, in one GraphQL read. Undefined when the read fails.
    * @req FR:reactor/app/host.catalyst.install
+   * @req FR:reactor/app/host.catalyst.upgrade
    */
-  const installOf = async (token: string, repo: string): Promise<Pick<RepoCatalyst, 'installBranch' | 'installPr'> | undefined> => {
+  const stateOf = async (token: string, repo: string, branch: string, title: string): Promise<{ branch?: string; pr?: InstallPr } | undefined> => {
     const [owner, name] = repo.split('/') as [string, string];
-    const r = await f(`${API}/graphql`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'catalyst-reactor' }, body: JSON.stringify({ query: INSTALL_QUERY, variables: { owner, name, ref: `refs/heads/${BRANCH}`, branch: BRANCH, q: `repo:${repo} is:pr in:title "${TITLE}"` } }) });
+    const r = await f(`${API}/graphql`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'catalyst-reactor' }, body: JSON.stringify({ query: INSTALL_QUERY, variables: { owner, name, ref: `refs/heads/${branch}`, branch, q: `repo:${repo} is:pr in:title "${title}"` } }) });
     const h = (k: string) => Number(r.headers?.get(k) ?? NaN);
     if (Number.isFinite(h('x-ratelimit-remaining')) && h('x-ratelimit-limit') > 0) quota = { remaining: h('x-ratelimit-remaining'), limit: h('x-ratelimit-limit'), resetAt: h('x-ratelimit-reset') * 1000 };
     if (!r.ok) return undefined;
@@ -91,13 +100,13 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
     const j = (await r.json()) as { data?: { repository?: { ref?: { name?: string } | null; pullRequests?: { nodes?: Node[] } } | null; search?: { nodes?: Node[] } } };
     const repoData = j.data?.repository;
     if (!repoData) return undefined;
-    const prs = [...(repoData.pullRequests?.nodes ?? []), ...(j.data?.search?.nodes ?? []).filter((n) => isInstallTitle(n.title))]
+    const prs = [...(repoData.pullRequests?.nodes ?? []), ...(j.data?.search?.nodes ?? []).filter((n) => startsTitle(n.title, title))]
       .filter((n): n is Required<Pick<Node, 'number' | 'url' | 'state'>> & Node => typeof n.number === 'number' && typeof n.url === 'string' && typeof n.state === 'string');
     // The list keeps the newest first, so the first open one, else the first one, wins.
     const pr = prs.find((p) => p.state === 'OPEN') ?? prs[0];
     return {
-      ...(repoData.ref?.name ? { installBranch: BRANCH } : {}),
-      ...(pr ? { installPr: { number: pr.number, url: pr.url, state: pr.state.toLowerCase() as InstallPr['state'] } } : {}),
+      ...(repoData.ref?.name ? { branch } : {}),
+      ...(pr ? { pr: { number: pr.number, url: pr.url, state: pr.state.toLowerCase() as InstallPr['state'] } } : {}),
     };
   };
   let latest: { at: number; v: { version: string; url: string } | undefined } | undefined;
@@ -114,15 +123,16 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
     const j = (await get(token, `/repos/${repo}/contents/${path}`)) as { content?: string } | undefined;
     return j?.content ? Buffer.from(j.content, 'base64').toString('utf8') : undefined;
   };
-  const read = async (token: string, repo: string): Promise<RepoCatalyst> => {
+  /** One repo; `target` is the version repos compare to, for the upgrade state. */
+  const read = async (token: string, repo: string, target?: string): Promise<RepoCatalyst> => {
     const hit = cache.get(repo.toLowerCase());
     if (hit && now() - hit.at < TTL_MS) return hit.v;
     const catalyst = (await get(token, `/repos/${repo}/contents/.xe/config/catalyst.json`)) !== undefined;
     let v: RepoCatalyst = { catalyst };
     // Another repo answers its install state, so the page never offers an install that fails. @req FR:reactor/app/host.catalyst.install @req FR:reactor/app/host.catalyst.install.budget
     if (!catalyst) {
-      const install = low() ? undefined : await installOf(token, repo).catch(() => undefined);
-      v = install ? { catalyst, ...install } : { catalyst, installUnknown: true };
+      const install = low() ? undefined : await stateOf(token, repo, BRANCH, TITLE).catch(() => undefined);
+      v = install ? { catalyst, ...(install.branch ? { installBranch: install.branch } : {}), ...(install.pr ? { installPr: install.pr } : {}) } : { catalyst, installUnknown: true };
     }
     if (catalyst) {
       const files: VersionFiles = {};
@@ -134,9 +144,14 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
       }
       const version = installedVersion(files)?.version;
       v = { catalyst, ...(version ? { version } : {}) };
+      // An out-of-date repo answers its upgrade state, so the page never offers an upgrade that fails; a repo at the version needs no read. @req FR:reactor/app/host.catalyst.upgrade
+      if (version && target && behind(version, target)) {
+        const up = low() ? undefined : await stateOf(token, repo, upgradeBranch(target), upgradeTitle(target)).catch(() => undefined);
+        v = up ? { ...v, ...(up.branch ? { upgradeBranch: up.branch } : {}), ...(up.pr ? { upgradePr: up.pr } : {}) } : { ...v, upgradeUnknown: true };
+      }
     }
-    // An unknown install state is read again on the next ask.
-    if (!v.installUnknown) cache.set(repo.toLowerCase(), { at: now(), v });
+    // An unknown state is read again on the next ask.
+    if (!v.installUnknown && !v.upgradeUnknown) cache.set(repo.toLowerCase(), { at: now(), v });
     return v;
   };
   /** The latest GitHub release, for the update offer of Reactor itself. @req FR:reactor/app/install.update.check */
@@ -210,19 +225,20 @@ export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, t
       if (!REPO.test(repo)) throw new ActionError(400, 'That is not an owner/repo name.');
       const token = await signIn();
       cache.delete(repo.toLowerCase());
-      return read(token, repo);
+      return read(token, repo, await npmLatest());
     },
     async get(repos) {
       const token = await signIn();
       const names = [...new Set(repos.filter((r) => /^[\w.-]+\/[\w.-]+$/.test(r)))].slice(0, MAX_REPOS);
       const out: CatalystView['repos'] = {};
-      let next = 0;
-      // A failed repo is left out; the rest still answer.
-      const worker = async () => { while (next < names.length) { const r = names[next++]!; try { out[r] = await read(token, r); } catch { /* left out */ } } };
-      await Promise.all(Array.from({ length: Math.min(AT_ONCE, names.length) }, worker));
       const [reactor, pkg] = await Promise.all([release(token), npmLatest()]);
       // Reactor's own version is ignored when it is a -dev build: nothing is flagged toward a release it is still building.
       const own = /-dev\b/.test(current) ? undefined : current;
+      const target = pkg ?? own;
+      let next = 0;
+      // A failed repo is left out; the rest still answer.
+      const worker = async () => { while (next < names.length) { const r = names[next++]!; try { out[r] = await read(token, r, target); } catch { /* left out */ } } };
+      await Promise.all(Array.from({ length: Math.min(AT_ONCE, names.length) }, worker));
       const newer = reactor && own && compareVersions(reactor.version, own) > 0 ? { latest: reactor.version, url: reactor.url } : undefined;
       return { current: pkg ?? own ?? '', repos: out, ...(newer ? { reactor: newer } : {}) };
     },

@@ -18,18 +18,45 @@ function fake(routes: Record<string, unknown>) {
 
 type Pr = { number: number; url: string; state: 'OPEN' | 'MERGED' | 'CLOSED'; title: string };
 /** A GitHub that answers the Catalyst config of o/x by `catalyst`, and the one GraphQL read of its install state. */
-function github(o: { catalyst?: boolean; branch?: boolean; fromBranch?: Pr[]; byTitle?: Pr[]; remaining?: number }) {
+function github(o: { catalyst?: boolean; /** The installed version of a Catalyst repo. */ version?: string; branch?: boolean; fromBranch?: Pr[]; byTitle?: Pr[]; remaining?: number }) {
   const calls: { method: string; url: string; body?: string }[] = [];
   const f: Fetch = async (url, init) => {
     calls.push({ method: init.method, url, ...(init.body ? { body: init.body } : {}) });
     const headers = { get: (k: string) => ({ 'x-ratelimit-remaining': String(o.remaining ?? 4000), 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': String(9e9) } as Record<string, string>)[k] ?? null };
-    if (url.endsWith('/graphql')) return { ok: true, status: 200, headers, json: async () => ({ data: { repository: { ref: o.branch ? { name: 'feat/install-catalyst' } : null, pullRequests: { nodes: o.fromBranch ?? [] } }, search: { nodes: o.byTitle ?? [] } } }) };
+    if (url.endsWith('/contents/package.json') && o.version) return { ok: true, status: 200, json: async () => b64(pkg(`^${o.version}`)) };
+    if (url.endsWith('/contents/package-lock.json') && o.version) return { ok: true, status: 200, json: async () => b64(lock(o.version!)) };
+    if (url.endsWith('/graphql')) return { ok: true, status: 200, headers, json: async () => ({ data: { repository: { ref: o.branch ? { name: (JSON.parse(init.body!) as { variables: { branch: string } }).variables.branch } : null, pullRequests: { nodes: o.fromBranch ?? [] } }, search: { nodes: o.byTitle ?? [] } } }) };
     if (url.endsWith('/contents/.xe/config/catalyst.json') && o.catalyst) return { ok: true, status: 200, json: async () => b64('{}') };
     return { ok: false, status: 404, json: async () => undefined };
   };
   return { f, calls, gql: () => calls.filter((c) => c.url.endsWith('/graphql')) };
 }
 const pr = (number: number, state: Pr['state'], title = 'feat(init): Install Catalyst'): Pr => ({ number, url: `https://github.com/o/x/pull/${number}`, state, title });
+
+describe('upgrade state of an out-of-date Catalyst repo', () => {
+  const up = (n: number, state: Pr['state'], title = 'chore(catalyst): Upgrade Catalyst to v0.4.2'): Pr => pr(n, state, title);
+  // @req FR:reactor/app/host.catalyst.upgrade
+  it('answers the upgrade branch and an open upgrade PR to the current version, in one read', async () => {
+    const g = github({ catalyst: true, version: '0.4.1', branch: true, fromBranch: [up(4, 'CLOSED'), up(6, 'OPEN')] });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: g.f }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: true, version: '0.4.1', upgradeBranch: 'chore/upgrade-catalyst-0.4.2', upgradePr: { number: 6, url: 'https://github.com/o/x/pull/6', state: 'open' } });
+    expect(g.gql()).toHaveLength(1);
+    expect((JSON.parse(g.gql()[0]!.body!) as { variables: Record<string, string> }).variables).toMatchObject({ ref: 'refs/heads/chore/upgrade-catalyst-0.4.2', q: expect.stringContaining('Upgrade Catalyst to v0.4.2') });
+    // A PR with the upgrade title to another version does not count.
+    const t = github({ catalyst: true, version: '0.4.1', byTitle: [up(7, 'OPEN', 'chore(catalyst): Upgrade Catalyst to v0.4.0')] });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: t.f }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: true, version: '0.4.1' });
+  });
+  // @req FR:reactor/app/host.catalyst.upgrade
+  it('reads no upgrade state for a repo at the version, and says it is unknown while the quota is low', async () => {
+    const at = github({ catalyst: true, version: '0.4.2', branch: true });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: at.f }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: true, version: '0.4.2' });
+    const dev = github({ catalyst: true, version: '0.4.2-dev.3', branch: true });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: dev.f }).get(['o/x'])).repos['o/x']).not.toHaveProperty('upgradeBranch');
+    expect(at.gql().length + dev.gql().length).toBe(0);
+    const held = github({ catalyst: true, version: '0.4.1', branch: true });
+    expect((await createCatalyst({ env: { GITHUB_TOKEN: 't' }, current: '0.4.2', fetch: held.f, held: () => true }).get(['o/x'])).repos['o/x']).toEqual({ catalyst: true, version: '0.4.1', upgradeUnknown: true });
+    expect(held.gql()).toHaveLength(0);
+  });
+});
 
 describe('install state of another repo', () => {
   // @req FR:reactor/app/host.catalyst.install
