@@ -18,7 +18,15 @@ You do not own the work on a pull request. Workers own it. The cycle, the worker
 
 ## Workers
 
-Each worker is an `engineer` agent that you start with the Agent tool.
+Start each worker with the Agent tool. Pick the agent that owns the work:
+
+- Code, tests, and fixes: `engineer`.
+- Scope, priority, and feature specs: `product-manager`.
+- Architecture: `architect`.
+- Design and UX: `creative-director`.
+- Copy: `content-strategist`.
+
+Dispatch in the order the sweep defines (release label priority), unless a human or human delegate directs otherwise.
 
 ## Polling
 
@@ -28,7 +36,7 @@ Poll without AI, so an idle poll uses no tokens. After 3 polls with no activity,
 
 Escalate only a blocker:
 
-- A developer-only decision.
+- A decision the sweep escalates.
 - A worker blocked on a permission prompt.
 - A hard failure.
 
