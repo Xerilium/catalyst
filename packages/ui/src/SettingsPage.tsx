@@ -381,7 +381,8 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
         <IconPicker repo={block.name} value={icon} auto={DEFAULT_COLLECTION_ICON} openKey={iconKey} onPick={(e) => save(setCollectionIcon(v, block.name, e), t('sToastIcon', { repo: block.name }))} />
         <Editable className="rx-pn" value={block.name} label={t('sCollectionName', { name: block.name })} buttonLabel={t('sCollectionRename', { name: block.name })} startKey={nameKey + editing}
           onCommit={(to) => { onEdited(); void save(renameCollection(v, block.name, to), t('sToastRenameCollection', { name: block.name, to })); }} />
-        <span className="rx-m">{block.repos.length === 1 ? S.sRepoOne : t('sRepoCount', { n: block.repos.length })}</span>
+        {/* @req FR:reactor/board-page/settings.structure.count */}
+        <span className="rx-m">{(() => { const n = block.repos.filter((l) => l.included).length; return block.repos.length === 1 ? t('sRepoCountOfOne', { n }) : t('sRepoCountOf', { n, total: block.repos.length }); })()}</span>
         {host.preflight && <RunInState host={host} values={v} scope="collection" name={block.name} repos={block.repos.map((l) => l.repo)} />}
         <span className="rx-grow rx-strip" aria-hidden>{strip.map((x) => <span key={x.repo} className="rx-sc1" data-off={x.off || undefined}><RepoIcon value={x.icon} /></span>)}</span>
         <Tri state={state} label={t('sShowOnBoard', { name: block.name })} onClick={() => void save(setIncludedMany(v, block.repos.map((l) => l.repo), state !== 'on'), t(state === 'on' ? 'sToastHidden' : 'sToastShown', { name: block.name }))} />

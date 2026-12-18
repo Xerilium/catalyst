@@ -6,8 +6,8 @@ import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect,
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { ArrowClockwise16Regular, ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
-import { cleanVersion, isBehind } from '@xerilium/catalyst-queue/versions';
-import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost, RepoCatalyst } from './host';
+import { cleanVersion, compareVersions, isBehind } from '@xerilium/catalyst-queue/versions';
+import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost, RepoCatalyst, UpgradeCheck, UpgradeMode } from './host';
 import type { Values } from './policy';
 import type { OpenOptions } from './pane';
 import { S, t } from './strings';
@@ -82,7 +82,19 @@ function CommandField({ repo, step, saved, place, tip, groups, onSave }: { repo:
 export const OpenPr = createContext<((url: string, o?: OpenOptions) => void) | undefined>(undefined);
 
 /** The state of one install or upgrade run. */
-type Run = { state: 'busy' } | { state: 'current' } | { state: 'done'; pr: CatalystPr } | { state: 'open'; pr: { number: number; url: string; listed?: boolean }; /** Found on load or refresh, not by a run. */ found?: boolean } | { state: 'branch'; branch: string; found?: boolean } | { state: 'error'; message: string; details?: string; generic?: boolean };
+type Run = { state: 'busy' } | { state: 'current' } | { state: 'done'; pr: CatalystPr; /** Autopilot was asked for. */ ap?: boolean } | { state: 'open'; pr: { number: number; url: string; listed?: boolean; autopilot?: boolean }; /** Found on load or refresh, not by a run. */ found?: boolean } | { state: 'branch'; branch: string; found?: boolean } | { state: 'error'; message: string; details?: string; generic?: boolean };
+
+/**
+ * A link to a pull request. A plain click opens it inside Reactor, in the pane beside the board; with no board page, the host loads it in its pane or a new tab.
+ * A PR the host could not put on the board opens as a plain page.
+ * @req FR:reactor/board-page/settings.pr.open
+ * @req FR:reactor/board-page/settings.pr.open.plain
+ */
+function PrAnchor({ host, pr, children }: { host: QueueHost; pr: { url: string; listed?: boolean }; children: ReactNode }) {
+  const openPr = useContext(OpenPr);
+  const o = pr.listed === false ? { plain: true } : undefined;
+  return <Link href={pr.url} onClick={(e) => { e.preventDefault(); if (openPr) { if (o) openPr(pr.url, o); else openPr(pr.url); } else if (o) host.open(pr.url, o); else host.open(pr.url); }}>{children}</Link>;
+}
 
 /**
  * A failure as a run state: the open PR of a leftover branch is the result, and a branch with no PR offers its two ways on.
@@ -110,11 +122,8 @@ const failed = (e: unknown): Run => {
 function PrRun({ run, host, busy, done, current = '', failure, onRetry, onBranch, className = '', children, foundPr = S.sInstallPrOpen, foundBranch = S.sInstallBranchNoPr }: { run?: Run; host: QueueHost; busy: string; done: string; /** The words for a PR or a branch that a load found. */ foundPr?: string; foundBranch?: string; /** The words for a repo already up to date. */ current?: string; failure: (reason: string) => string; onRetry: () => void; onBranch: (mode: BranchMode) => void; className?: string; /** Shown under the link when done. */ children?: ReactNode }) {
   const [more, setMore] = useState(false);
   const id = useId();
-  const openPr = useContext(OpenPr);
   if (!run) return null;
-  // A plain click opens the PR in Reactor; with no board page, the host loads it in its pane or a new tab.
-  // A PR the host could not put on the board opens as a plain page. @req FR:reactor/board-page/settings.pr.open.plain
-  const link = (pr: { url: string; listed?: boolean }, text: string) => { const o = pr.listed === false ? { plain: true } : undefined; return <Link href={pr.url} onClick={(e) => { e.preventDefault(); if (openPr) { if (o) openPr(pr.url, o); else openPr(pr.url); } else if (o) host.open(pr.url, o); else host.open(pr.url); }}>{text}</Link>; };
+  const link = (pr: { url: string; listed?: boolean }, text: string) => <PrAnchor host={host} pr={pr}>{text}</PrAnchor>;
   if (run.state === 'busy') return <div className={`rx-prun ${className}`} role="status" aria-live="polite"><p className="rx-m rx-progt">{busy}</p><ProgressBar /></div>;
   if (run.state === 'current') return <p className={`rx-m ${className}`} role="status">{current}</p>;
   if (run.state === 'done') return <div className={`rx-prdone ${className}`}><p className="rx-m" role="status">{done} {link(run.pr, S.sInstalledLink)}</p>{children}</div>;
@@ -253,11 +262,11 @@ function OtherRepoHead({ host, repo, name = repo, can, ap, info, onRefresh }: { 
   return (
     <>
       <div className="rx-cmdhead">
-        <div className="rx-cmdname" title={repo}>{repo}</div>
+        <div className="rx-cmdname" title={repo}>{name}</div>
         {noAp && <span className="rx-m rx-noap" title={S.sEnableAutopilotTip}>{S.sOtherNoAutopilot}</span>}
         {(canInstall || canAp || onRefresh) && (
           <Menu>
-            <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: repo })} /></MenuTrigger>
+            <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name })} /></MenuTrigger>
             <MenuPopover>
               <MenuList>
                 {canInstall && <MenuItem icon={<ArrowDownload16Regular />} disabled={!can.ok || run?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(true)}>{S.sInstallItem}</MenuItem>}
@@ -269,7 +278,7 @@ function OtherRepoHead({ host, repo, name = repo, can, ap, info, onRefresh }: { 
         )}
       </div>
       {host.installCatalyst && !can.ok && !settled && <p className="rx-m rx-inst rx-vbehind" role="status">{t('sInstallOff', { reason: can.reason ?? '' })}</p>}
-      {asking && <InstallDialog host={host} repo={repo} onGo={(platform, labels, pm) => void install({ platform, labels, pm })} onCancel={() => setAsking(false)} />}
+      {asking && <InstallDialog host={host} repo={repo} name={name} onGo={(platform, labels, pm) => void install({ platform, labels, pm })} onCancel={() => setAsking(false)} />}
       <PrRun run={run} host={host} className="rx-inst" busy={t('sInstalling', { repo: name })} done={t('sInstalled', { repo: name })} failure={(reason) => t('sInstallFailed', { repo: name, reason })}
         onRetry={() => setAsking(true)} onBranch={(mode) => void install(last.current, mode)}>
         {run?.state === 'done' && <LabelsNote labels={run.pr.labels} />}
@@ -310,7 +319,7 @@ export function CommandsBlock({ host, values, save, cat: loaded, loading, repos,
     const k = repo.toLowerCase();
     const next = { ...now, [k]: { ...now[k], [step]: text.trim() } };
     const out = stringifyRepoCommands(next);
-    if (out !== (values[REPO_COMMANDS_KEY] ?? '')) void save({ [REPO_COMMANDS_KEY]: out }, t('sToastCommand', { name: `${repo} ${S[STEP_LABEL[step]]}` }));
+    if (out !== (values[REPO_COMMANDS_KEY] ?? '')) void save({ [REPO_COMMANDS_KEY]: out }, t('sToastCommand', { name: `${repoLabel(repo, names)} ${S[STEP_LABEL[step]]}` }));
   };
   const cannot = Object.fromEntries((found?.platforms ?? []).filter((p) => !p.runs).map((p) => [p.id, p.name]));
   const platforms = new Intl.ListFormat('en', { type: 'conjunction' }).format((found?.platforms ?? []).map((p) => p.name));
@@ -325,15 +334,13 @@ export function CommandsBlock({ host, values, save, cat: loaded, loading, repos,
         const mine = found?.repos[repo];
         const groups = groupCommands(found?.commands ?? [], mine?.commands, cannot);
         return (
-          <div className="rx-cmdrepo" key={repo} role="group" aria-label={repo}>
+          <div className="rx-cmdrepo" key={repo} role="group" aria-label={repoLabel(repo, names)}>
             <OtherRepoHead host={host} repo={repo} name={repoLabel(repo, names)} can={can} ap={ap} info={cat?.repos[repo]} {...(refreshOf ? { onRefresh: refreshOf(repo) } : {})} />
-            {mine && (mine.path
-              ? <p className="rx-m rx-inst" data-testid="commands-clone">{t('sCmdClone', { path: mine.path })}</p>
-              : <p className="rx-vbehind rx-inst" data-testid="commands-clone">{mine.clone ? t('sCmdNoClone', { repo, path: mine.clone }) : t('sCmdNoCloneSet', { repo, file: file || '~/.xe/config/reactor.json' })}</p>)}
+            {mine && !mine.path && <p className="rx-vbehind rx-inst" data-testid="commands-clone">{mine.clone ? t('sCmdNoClone', { repo: repoLabel(repo, names), path: mine.clone }) : t('sCmdNoCloneSet', { repo: repoLabel(repo, names), file: file || '~/.xe/config/reactor.json' })}</p>}
             {COMMAND_STEPS.map((step) => {
               const own = saved[repo.toLowerCase()]?.[step] ?? '';
               const tip = step === 'sweep' ? S.sCmdSweepFallback : fallbackCommand(step).replaceAll('{repo}', repo);
-              return <CommandField key={step} repo={repo} step={step} saved={own} place={S.sCmdPlaceholder} tip={tip} groups={groups} onSave={(text) => edit(repo, step, text)} />;
+              return <CommandField key={step} repo={repoLabel(repo, names)} step={step} saved={own} place={S.sCmdPlaceholder} tip={tip} groups={groups} onSave={(text) => edit(repo, step, text)} />;
             })}
           </div>
         );
@@ -389,16 +396,16 @@ function PmField({ host, repo, pm, onPm }: { host?: QueueHost; repo: string; pm:
  * @req FR:reactor/board-page/settings.commands.repos.install.pm
  * @req FR:reactor/app/host.install.inputs
  */
-function InstallDialog({ host, repo, onGo, onCancel }: { host?: QueueHost; repo: string; onGo: (platform: string[], labels: boolean, pm: Pm) => void; onCancel: () => void }) {
+function InstallDialog({ host, repo, name = repo, onGo, onCancel }: { host?: QueueHost; repo: string; /** The friendly name of the repo. */ name?: string; onGo: (platform: string[], labels: boolean, pm: Pm) => void; onCancel: () => void }) {
   const [picked, setPicked] = useState<string[]>(['claude']);
   const [labels, setLabels] = useState(true);
   const [pm, setPm] = useState<Pm>('npm');
   const go = useFirstFocus();
   return (
     <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={t('sInstallTitle', { repo })}>
+      <DialogSurface aria-label={t('sInstallTitle', { repo: name })}>
         <DialogBody>
-          <DialogTitle>{t('sInstallTitle', { repo })}</DialogTitle>
+          <DialogTitle>{t('sInstallTitle', { repo: name })}</DialogTitle>
           <DialogContent>
             <p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sInstallDetail}</p>
             <fieldset className="rx-instp">
@@ -424,32 +431,49 @@ function InstallDialog({ host, repo, onGo, onCancel }: { host?: QueueHost; repo:
   );
 }
 
+/** The Autopilot option of an upgrade dialog, on by default. @req FR:reactor/board-page/settings.catalyst.upgrade */
+function AutopilotOption({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return <div className="rx-instp"><label className="rx-instl"><input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /> {S.sUpgradeAutopilot}</label></div>;
+}
+
+/** What an upgrade dialog asks the host to do. */
+type UpgradeAsk = { autopilot: boolean; mode?: UpgradeMode };
+
 /**
- * The confirm dialog of an upgrade: what Reactor does and the pull request title. The host upgrades with the package manager of the repo's
- * lock file, so the dialog offers no pick; it names that package manager when the repo has a lock file.
- * Nothing runs until the owner confirms.
+ * The confirm dialog of an upgrade: a sentence on what Reactor does, and Enable Autopilot on the PR, on by default. Nothing runs until the owner confirms.
+ * For a repo with an upgrade branch and no PR, the dialog first asks the host whether the branch targets the latest release: if it does, Open PR uses the branch;
+ * if not, Update branch resets it and upgrades. Both offer New branch. A host that cannot check is taken to say the branch is current.
  * @req FR:reactor/board-page/settings.catalyst.upgrade
- * @req FR:reactor/board-page/settings.catalyst.upgrade.pm
+ * @req FR:reactor/board-page/settings.catalyst.upgrade.branch
  */
-function UpgradeDialog({ host, repo, name, version, onGo, onCancel }: { host?: QueueHost; repo: string; name: string; version: string; onGo: () => void; onCancel: () => void }) {
-  const [pm, setPm] = useState<Pm | null>(null);
+function UpgradeDialog({ host, repo, name, version, branch, onGo, onFound, onCancel }: { host?: QueueHost; repo: string; name: string; version: string; /** The repo has an upgrade branch and no PR. */ branch?: boolean; onGo: (o: UpgradeAsk) => void; /** The check found a PR that was opened since. */ onFound: (pr: NonNullable<UpgradeCheck['pr']>) => void; onCancel: () => void }) {
+  const [ap, setAp] = useState(true);
+  const [check, setCheck] = useState<UpgradeCheck | 'busy' | 'none'>(branch ? 'busy' : 'none');
   useEffect(() => {
+    if (!branch) return;
+    if (!host?.upgradeCheck) { setCheck('none'); return; }
     let live = true;
-    host?.catalystPm?.(repo).then((v) => { if (live && v.from === 'repo') setPm(v.pm); }).catch(() => undefined);
+    host.upgradeCheck(repo).then((c) => { if (!live) return; if (c.pr) onFound(c.pr); else setCheck(c); }).catch(() => { if (live) setCheck('none'); });
     return () => { live = false; };
-  }, [host, repo]);
+  }, [host, repo, branch]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = useFirstFocus();
+  const title = t('sUpgradeTitle', { scope: name, version });
+  const checking = check === 'busy';
+  const latest = check === 'none' || (typeof check === 'object' && check.targetsLatest);
   return (
     <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={t('sUpgradeTitle', { repo: name, version })}>
+      <DialogSurface aria-label={title}>
         <DialogBody>
-          <DialogTitle>{t('sUpgradeTitle', { repo: name, version })}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogContent>
-            <p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{t('sUpgradeDetail', { version })}</p>
-            {pm && <p className="rx-instp rx-m">{S.sPm}: <span className="rx-pmv">{S[PM_LABEL[pm]]}</span></p>}
+            <p className="rx-m" role={checking ? 'status' : undefined}>{!branch ? S.sUpgradeDetail : checking ? S.sUpgradeChecking : latest ? S.sUpgradeBranchLatest : S.sUpgradeBranchOld}</p>
+            <AutopilotOption on={ap} onChange={setAp} />
           </DialogContent>
           <DialogActions>
-            <Button ref={go} appearance="primary" onClick={onGo}>{S.sUpgradeGo}</Button>
+            {!branch
+              ? <Button ref={go} appearance="primary" onClick={() => onGo({ autopilot: ap })}>{S.sUpgrade}</Button>
+              : <Button ref={go} appearance="primary" disabledFocusable={checking} onClick={() => { if (!checking) onGo({ autopilot: ap, mode: latest ? 'reuse' : 'reset' }); }}>{checking ? S.sUpgrade : latest ? S.sUpgradeOpenPr : S.sUpgradeUpdateBranch}</Button>}
+            {branch && !checking && <Button onClick={() => onGo({ autopilot: ap, mode: 'new' })}>{S.sUpgradeNewBranch}</Button>}
             <Button onClick={onCancel}>{S.sInstallCancel}</Button>
           </DialogActions>
         </DialogBody>
@@ -462,13 +486,14 @@ function UpgradeDialog({ host, repo, name, version, onGo, onCancel }: { host?: Q
 export interface CatalystGroup { name: string; icon?: string; repos: string[] }
 
 /**
- * The confirm dialog of Upgrade all: each out-of-date repo with a check box, all checked. Nothing runs until the owner confirms. Each repo upgrades with the package manager of its lock file.
+ * The confirm dialog of Upgrade all: each out-of-date repo with a check box, all checked, and Enable Autopilot on the PR, on by default. Nothing runs until the owner confirms.
  * @req FR:reactor/board-page/settings.catalyst.all.pick
  */
-function UpgradeAllDialog({ repos, version, onGo, onCancel }: { repos: { repo: string; name: string }[]; version: string; onGo: (repos: string[]) => void; onCancel: () => void }) {
+function UpgradeAllDialog({ repos, version, onGo, onCancel }: { repos: { repo: string; name: string }[]; version: string; onGo: (repos: string[], autopilot: boolean) => void; onCancel: () => void }) {
   const [picked, setPicked] = useState<string[]>(repos.map((r) => r.repo));
+  const [ap, setAp] = useState(true);
   const go = useFirstFocus();
-  const title = t('sUpgradeAllTitle', { version, n: repos.length });
+  const title = t('sUpgradeTitle', { scope: t('sUpgradeScopeRepos', { n: repos.length }), version });
   return (
     <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
       <DialogSurface aria-label={title}>
@@ -481,9 +506,10 @@ function UpgradeAllDialog({ repos, version, onGo, onCancel }: { repos: { repo: s
               {repos.map((r) => <label key={r.repo} className="rx-instl"><input type="checkbox" checked={picked.includes(r.repo)} onChange={(e) => setPicked((c) => (e.target.checked ? [...c, r.repo] : c.filter((x) => x !== r.repo)))} /> {r.name}</label>)}
             </fieldset>
             {picked.length === 0 && <p className="rx-err" role="alert">{S.sUpgradeAllNone}</p>}
+            <AutopilotOption on={ap} onChange={setAp} />
           </DialogContent>
           <DialogActions>
-            <Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(repos.map((r) => r.repo).filter((r) => picked.includes(r)))}>{S.sUpgradeGo}</Button>
+            <Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(repos.map((r) => r.repo).filter((r) => picked.includes(r)), ap)}>{S.sUpgrade}</Button>
             <Button onClick={onCancel}>{S.sInstallCancel}</Button>
           </DialogActions>
         </DialogBody>
@@ -550,15 +576,20 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   const runs: Record<string, Run> = { ...Object.fromEntries(Object.entries(cat?.repos ?? {}).flatMap(([r, v]) => { const u = upgradeRun(v); return u ? [[r, u]] : []; })), ...own };
   const live = useRef(runs);
   live.current = runs;
+  // The Autopilot choice of the last Upgrade all, for Retry failed.
+  const ap0 = useRef(true);
   const [refreshing, setRefreshing] = useState<string | null>(null);
   const refresh = async (repo: string) => {
     if (!host?.refreshCatalyst) return;
     setRefreshing(repo);
-    try { const v = await host.refreshCatalyst(repo); setOver((o) => ({ ...o, [repo]: v })); setRuns((m) => { const { [repo]: _, ...rest } = m; return rest; }); }
+    try { const v = await host.refreshCatalyst(repo); setOver((o) => ({ ...o, [repo]: v })); setApOn((m) => { const { [repo]: _, ...rest } = m; return rest; }); setRuns((m) => { const { [repo]: _, ...rest } = m; return rest; }); }
     catch (e) { setRuns((m) => ({ ...m, [repo]: { state: 'error', message: t('sRepoRefreshFailed', { repo: nameOf(repo), reason: fail(e) }) } })); }
     finally { setRefreshing(null); }
   };
   const [asking, setAsking] = useState<string | null>(null);
+  // Autopilot on an upgrade PR, once the page learned or set it, and why it could not be set. @req FR:reactor/board-page/settings.catalyst.upgrade.autopilot
+  const [apOn, setApOn] = useState<Record<string, boolean>>({});
+  const [apErr, setApErr] = useState<Record<string, string>>({});
   const [all, setAll] = useState<'ask' | 'busy' | { ok: number; n: number; failed: string[]; retrying?: boolean } | null>(null);
   const body = useRef<HTMLDivElement>(null);
   // Upgrade needs Git, Node.js, and the GitHub CLI. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can
@@ -579,22 +610,35 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   const noAp = ap ? all_.filter((r) => ap.off(r.repo)) : [];
 
   /** One upgrade; true when it opened a PR or found one open. */
-  const upgrade = async (repo: string, o: { branch?: BranchMode } = {}): Promise<boolean> => {
+  const upgrade = async (repo: string, o: UpgradeAsk = { autopilot: true }): Promise<boolean> => {
     if (!host?.upgradeCatalyst) return false;
     setAsking(null);
     setRuns((m) => ({ ...m, [repo]: { state: 'busy' } }));
-    try { const pr = await host.upgradeCatalyst({ repo, version: base, ...(o.branch ? { branch: o.branch } : {}) }); setRuns((m) => ({ ...m, [repo]: { state: 'done', pr } })); return true; }
+    try { const pr = await host.upgradeCatalyst({ repo, version: base, autopilot: o.autopilot, ...(o.mode ? { mode: o.mode } : {}) }); setApOn((m) => { const { [repo]: _, ...rest } = m; return rest; }); setRuns((m) => ({ ...m, [repo]: { state: 'done', pr, ap: o.autopilot } })); return true; }
     catch (e) { const run = failed(e); setRuns((m) => ({ ...m, [repo]: run })); return run.state === 'open' || run.state === 'current'; }
+  };
+  /** Adds the Autopilot label to the upgrade PR of a row. */
+  const enableAp = async (repo: string, number: number) => {
+    if (!host?.enableUpgradeAutopilot) return;
+    setApErr((m) => { const { [repo]: _, ...rest } = m; return rest; });
+    try { await host.enableUpgradeAutopilot({ repo, number }); setApOn((m) => ({ ...m, [repo]: true })); }
+    catch (e) { setApErr((m) => ({ ...m, [repo]: t('sUpgradeAutopilotFailed', { repo: nameOf(repo), reason: fail(e) }) })); }
+  };
+  /** Asks the host about the PR of a row whose Autopilot state the load did not give. */
+  const learnAp = (repo: string) => {
+    if (!host?.upgradeCheck || apOn[repo] !== undefined) return;
+    host.upgradeCheck(repo).then((c) => { if (c.pr) setApOn((m) => ({ ...m, [repo]: c.pr!.autopilot })); }).catch(() => undefined);
   };
   /**
    * Upgrade all: the picked repos one at a time, past any failure, then a count and the repos that failed.
    * @req FR:reactor/board-page/settings.catalyst.all.run
    * @req FR:reactor/board-page/settings.catalyst.all.end
    */
-  const upgradeAll = async (repos: string[]) => {
+  const upgradeAll = async (repos: string[], autopilot: boolean) => {
+    ap0.current = autopilot;
     setAll('busy');
     const bad: string[] = [];
-    for (const repo of repos) if (!(await upgrade(repo))) bad.push(repo);
+    for (const repo of repos) if (!(await upgrade(repo, { autopilot }))) bad.push(repo);
     setAll({ ok: repos.length - bad.length, n: repos.length, failed: bad });
   };
   /**
@@ -604,67 +648,101 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   const retryFailed = async (repos: string[]) => {
     setAll((a) => (a && typeof a === 'object' ? { ...a, retrying: true } : a));
     for (const repo of repos) {
-      const ok = settled(repo, live.current) || (await upgrade(repo));
+      const ok = settled(repo, live.current) || (await upgrade(repo, { autopilot: ap0.current }));
       if (ok) setAll((a) => (a && typeof a === 'object' ? { ...a, ok: a.ok + 1, failed: a.failed.filter((r) => r !== repo) } : a));
     }
     setAll((a) => (a && typeof a === 'object' ? { ...a, retrying: false } : a));
   };
   const canUpgrade = !!host?.upgradeCatalyst && /^\d+\.\d+\.\d+$/.test(base);
-  // An open PR or a branch of the upgrade takes the place of Upgrade. @req FR:reactor/board-page/settings.catalyst.upgrade.state
-  const settled = (repo: string, m: Record<string, Run> = runs) => { const st = m[repo]; return st?.state === 'done' || st?.state === 'open' || st?.state === 'current' || st?.state === 'branch'; };
+  // An open PR takes the place of Upgrade. @req FR:reactor/board-page/settings.catalyst.upgrade.state
+  const hasPr = (repo: string) => { const st = runs[repo]?.state; return st === 'done' || st === 'open' || st === 'current'; };
   // Upgrade all leaves out a repo with an open PR or a branch. @req FR:reactor/board-page/settings.catalyst.upgrade.state
+  const settled = (repo: string, m: Record<string, Run> = runs) => { const st = m[repo]?.state; return st === 'done' || st === 'open' || st === 'current' || st === 'branch'; };
   const pickable = () => behind.filter((r) => !settled(r.repo));
   const head = (g: number, i: number, list: { group: number }[]) => (i === 0 || list[i - 1]!.group !== g) && (
     <div className="rx-srow rx-catg" role="heading" aria-level={4}><span className="rx-cati" aria-hidden><RepoIcon value={groups[g] ? (groups[g]!.icon ?? DEFAULT_COLLECTION_ICON) : DEFAULT_COLLECTION_ICON} /></span><span className="rx-grow">{groups[g]?.name ?? S.sCatalystGroupOther}</span></div>
   );
+  const prOf = (st?: Run) => (st?.state === 'done' || st?.state === 'open' ? st.pr : undefined);
+  const apOf = (repo: string, st?: Run) => apOn[repo] ?? (st?.state === 'done' ? st.ap : st?.state === 'open' ? st.pr.autopilot : undefined);
+  /**
+   * The action of a row: the PR link, with a robot before the number when the PR has Autopilot, else Upgrade.
+   * @req FR:reactor/board-page/settings.catalyst.upgrade.state
+   */
+  const action = (r: CatRow, st: Run | undefined, tip?: string) => {
+    const pr = prOf(st);
+    if (pr && host) return <PrAnchor host={host} pr={pr}>{apOf(r.repo, st) === true && <span className="rx-apon" role="img" aria-label={S.sUpgradeAutopilotOn} title={S.sUpgradeAutopilotOn}><Bot16Regular aria-hidden /></span>}{t('sBranchPrLink', { n: pr.number })}</PrAnchor>;
+    if (canUpgrade && !hasPr(r.repo)) return <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? tip : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>;
+    return null;
+  };
+  /** The row of a Catalyst repo: icon, name, installed version, action, and menu, in fixed columns. @req FR:reactor/board-page/settings.catalyst.cols */
+  const row = (r: CatRow, menu: ReactNode, act: ReactNode, o: { role?: boolean } = {}) => (
+    <div className="rx-srow rx-catr" {...(o.role ? { role: 'group', 'aria-label': r.name } : {})}>
+      <span className="rx-cati" aria-hidden><RepoIcon value={icons[r.repo.toLowerCase()] ?? repoIcon(r.repo)} /></span>
+      <span className="rx-grow" title={r.repo}>{r.name}</span>
+      <span className="rx-m rx-catv" data-tone={r.behind ? 'warn' : undefined} {...(r.version ? {} : { title: S.sCatalystNoVersion })}>{r.version ? <span className="rx-mono">{r.version}</span> : S.sCatalystNoVersion}</span>
+      <span className="rx-cata">{act}</span>
+      <span className="rx-catm">{menu}</span>
+    </div>
+  );
+  /** What sits under a row: progress, a failure, or an up to date line, and a failed Autopilot. */
+  const under = (r: CatRow, st?: Run) => (
+    <>
+      {host && st && (st.state === 'busy' || st.state === 'current' || st.state === 'error') && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done="" current={t('sUpToDate', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={() => undefined} />}
+      {apErr[r.repo] && <p className="rx-m rx-catn rx-err" role="alert">{apErr[r.repo]}</p>}
+    </>
+  );
   const versions = (list: CatRow[]) => list.map((r, i) => {
     const st = runs[r.repo];
+    const pr = prOf(st);
+    const canAp = !!host?.enableUpgradeAutopilot && !!pr && apOf(r.repo, st) !== true;
+    // @req FR:reactor/board-page/settings.catalyst.upgrade.refresh @req FR:reactor/board-page/settings.catalyst.upgrade.autopilot
+    const menu = r.behind && (host?.refreshCatalyst || canAp || (!!host?.enableUpgradeAutopilot && !!pr)) ? (
+      <Menu onOpenChange={(_, d) => { if (d.open && pr && apOf(r.repo, st) === undefined) learnAp(r.repo); }}>
+        <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: r.name })} /></MenuTrigger>
+        <MenuPopover>
+          <MenuList>
+            {host?.refreshCatalyst && <MenuItem icon={<ArrowClockwise16Regular />} disabled={refreshing === r.repo || st?.state === 'busy'} onClick={() => void refresh(r.repo)}>{S.sRepoRefresh}</MenuItem>}
+            {canAp && <MenuItem icon={<Bot16Regular />} onClick={() => void enableAp(r.repo, pr!.number)}>{S.sUpgradeAutopilotItem}</MenuItem>}
+          </MenuList>
+        </MenuPopover>
+      </Menu>
+    ) : null;
     return (
       <Fragment key={r.repo}>
         {head(r.group, i, list)}
-        <div className="rx-srow rx-catr">
-          <span className="rx-cati" aria-hidden><RepoIcon value={icons[r.repo.toLowerCase()] ?? repoIcon(r.repo)} /></span>
-          <span className="rx-grow" title={r.repo}>{r.name}</span>
-          {r.version && <span className="rx-m rx-mono">{r.version}</span>}
-          <span className="rx-vst" data-tone={r.behind ? 'warn' : r.version ? 'ok' : undefined}>
-            {r.behind ? <Warning16Regular aria-hidden /> : r.version ? <CheckmarkCircle16Regular aria-hidden /> : <Circle16Regular aria-hidden />}
-            {r.behind ? t('sCatalystRepoLatest', { current: base }) : r.version ? S.sCatalystUpToDate : S.sCatalystNoVersion}
-          </span>
-          {r.behind && canUpgrade && !settled(r.repo) && <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? undefined : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>}
-          {/* @req FR:reactor/board-page/settings.catalyst.upgrade.refresh */}
-          {r.behind && host?.refreshCatalyst && (
-            <Menu>
-              <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={t('sMoreFor', { name: r.repo })} /></MenuTrigger>
-              <MenuPopover><MenuList><MenuItem icon={<ArrowClockwise16Regular />} disabled={refreshing === r.repo || st?.state === 'busy'} onClick={() => void refresh(r.repo)}>{S.sRepoRefresh}</MenuItem></MenuList></MenuPopover>
-            </Menu>
-          )}
-        </div>
-        {host && <PrRun foundPr={S.sUpgradePrOpen} foundBranch={S.sUpgradeBranchNoPr} run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} current={t('sUpToDate', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
+        {row(r, menu, r.behind ? action(r, st) : null)}
+        {under(r, st)}
       </Fragment>
     );
   });
-  /** The Catalyst repos without Autopilot: Upgrade via PR runs `catalyst init` again, which adds the label. @req FR:reactor/board-page/settings.health.autopilot */
+  /** The Catalyst repos without Autopilot: Upgrade runs `catalyst init` again, which adds the label. @req FR:reactor/board-page/settings.health.autopilot */
   const autopilots = noAp.map((r, i) => {
     const st = runs[r.repo];
     return (
       <Fragment key={r.repo}>
         {head(r.group, i, noAp)}
-        <div className="rx-srow rx-catr" role="group" aria-label={r.repo}>
-          <span className="rx-cati" aria-hidden><RepoIcon value={icons[r.repo.toLowerCase()] ?? repoIcon(r.repo)} /></span>
-          <span className="rx-grow" title={r.repo}>{r.name}</span>
-          {r.version && <span className="rx-m rx-mono">{r.version}</span>}
-          {canUpgrade && !settled(r.repo) && <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? S.sHealthAutopilotTip : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>}
-        </div>
-        {host && !r.behind && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done={t('sUpgraded', { repo: r.name })} current={t('sUpToDate', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={(mode) => void upgrade(r.repo, { branch: mode })} />}
+        {row(r, null, action(r, st, S.sHealthAutopilotTip), { role: true })}
+        {!r.behind && under(r, st)}
       </Fragment>
     );
   });
-  const section = (key: keyof typeof open, label: string, n: number, rows: ReactNode, extra?: ReactNode, title?: ReactNode) => n > 0 && (
+  /** The versions of a list as the header says them: up to two as they are, else a range. @req FR:reactor/board-page/settings.catalyst.summary */
+  const onVersions = (list: CatRow[]): string => {
+    const tally = new Map<string, number>();
+    for (const r of list) if (r.version) tally.set(r.version, (tally.get(r.version) ?? 0) + 1);
+    const v = [...tally].sort(([a], [b]) => compareVersions(b, a));
+    if (v.length <= 2) return v.map(([ver, n]) => t('sCatalystOnVersion', { n, version: ver })).join(' · ');
+    return t('sCatalystOnRange', { n: v.reduce((sum, [, n]) => sum + n, 0), min: v[v.length - 1]![0], max: v[0]![0] });
+  };
+  const needsHelp = [onVersions(behind), t('sCatalystLatest', { version: base })].filter(Boolean).join(' · ');
+  const okVersioned = current.filter((r) => r.version).length;
+  const okHelp = okVersioned ? t('sCatalystOnVersion', { n: okVersioned, version: base }) : '';
+  const section = (key: keyof typeof open, label: string, n: number, rows: ReactNode, extra?: ReactNode, title?: ReactNode, help?: string) => n > 0 && (
     <section className="rx-catset" aria-label={label}>
       <div className="rx-srow rx-fold rx-catf" onClick={(e) => { if (!(e.target as HTMLElement).closest('button:not(.rx-chev2), .rx-infol')) setOpen((o) => ({ ...o, [key]: !o[key] })); }}>
         <button type="button" className="rx-chev2" aria-expanded={open[key]} aria-label={t(open[key] ? 'sCatalystGroupHide' : 'sCatalystGroupShow', { group: label })} onClick={(e) => { e.stopPropagation(); setOpen((o) => ({ ...o, [key]: !o[key] })); }}><ChevronRight16Regular aria-hidden /></button>
         <span className="rx-grow" data-behind={(key === 'needs') || undefined}>{title ?? label}</span>
-        <span className="rx-m rx-cnt">{n}</span>
+        {help ? <span className="rx-m rx-cnt rx-cathelp">{help}</span> : <span className="rx-m rx-cnt">{n}</span>}
         {extra}
       </div>
       {key === 'needs' && all && typeof all === 'object' && (
@@ -674,7 +752,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
           {all.failed.length > 0 && <Button size="small" appearance="outline" disabled={!!all.retrying} onClick={() => void retryFailed(all.failed)}>{t('sUpgradeRetryFailed', { n: all.failed.length })}</Button>}
         </div>
       )}
-      {key === 'needs' && all === 'ask' && <UpgradeAllDialog repos={pickable().map((r) => ({ repo: r.repo, name: spaced(r.repo) }))} version={base} onGo={(repos) => void upgradeAll(repos)} onCancel={() => setAll(null)} />}
+      {key === 'needs' && all === 'ask' && <UpgradeAllDialog repos={pickable().map((r) => ({ repo: r.repo, name: r.name }))} version={base} onGo={(repos, autopilot) => void upgradeAll(repos, autopilot)} onCancel={() => setAll(null)} />}
       {open[key] && <div className="rx-hsub" role="group" aria-label={label}>{rows}</div>}
     </section>
   );
@@ -687,10 +765,10 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
           {/* One line for the tools Upgrade needs. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can */}
           {!can.ok && canUpgrade && (behind.length > 0 || noAp.length > 0) && <p className="rx-m rx-srow rx-vbehind" role="status" data-testid="upgrade-off">{t('sUpgradeOff', { reason: can.reason ?? '' })}</p>}
           {all_.length === 0 && <p className="rx-note rx-srow" role="status">{S.sCatalystNone}</p>}
-          {section('needs', S.sCatalystNeeds, behind.length, versions(behind), canUpgrade && can.ok && pickable().length > 1 && <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button>)}
-          {section('ok', S.sCatalystUpToDate, current.length, versions(current))}
+          {section('needs', S.sCatalystNeeds, behind.length, versions(behind), canUpgrade && can.ok && pickable().length > 1 && <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button>, undefined, needsHelp)}
+          {section('ok', S.sCatalystUpToDate, current.length, versions(current), undefined, undefined, okHelp)}
           {section('ap', S.sHealthAutopilot, noAp.length, autopilots, undefined, <InfoLabel info={S.sHealthAutopilotTip}>{S.sHealthAutopilot}</InfoLabel>)}
-          {asking && <UpgradeDialog host={host} repo={asking} name={spaced(asking)} version={base} onGo={() => void upgrade(asking)} onCancel={() => setAsking(null)} />}
+          {asking && <UpgradeDialog host={host} repo={asking} name={nameOf(asking)} version={base} branch={runs[asking]?.state === 'branch'} onGo={(o) => void upgrade(asking, o)} onFound={(pr) => { setRuns((m) => ({ ...m, [asking]: { state: 'open', pr, found: true } })); setAsking(null); }} onCancel={() => setAsking(null)} />}
           {cat?.reactor && <p className="rx-srow rx-vbehind" role="status">{t('sCatalystReactor', { version: cat.reactor.latest })}</p>}
         </div>
       )}

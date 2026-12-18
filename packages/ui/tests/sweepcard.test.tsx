@@ -213,7 +213,7 @@ describe('the AI platform row of the Sweep card', () => {
     expect(screen.getByTestId('details-summary')).toHaveTextContent('Every 20 min');
     await details(user);
     const body = screen.getByRole('group', { name: 'Details' });
-    expect(within(body).getByTestId('auto-min')).toHaveTextContent('Looks every 20 min');
+    expect(within(body).getByTestId('auto-min')).toHaveTextContent('Auto-sweep runs every 20 min');
     await user.click(within(body).getByRole('button', { name: 'Edit Minutes between looks' }));
     const f = within(body).getByRole('spinbutton', { name: 'Minutes between looks' });
     await user.clear(f); await user.type(f, '0{Enter}');
@@ -280,9 +280,9 @@ describe('the package manager of an install or an upgrade', () => {
     const catalystPm = vi.fn(async () => ({ pm: 'pnpm', from: 'owner' }));
     await show(rig({ catalyst: async () => cat(), installCatalyst, catalystPm }).h);
     await user.click(await screen.findByRole('button', { name: 'Show other repos' }));
-    await user.click(within(await screen.findByRole('group', { name: 'acme/web' })).getByRole('button', { name: 'More for acme/web' }));
+    await user.click(within(await screen.findByRole('group', { name: 'acme / web' })).getByRole('button', { name: 'More for acme / web' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Install Catalyst…' }));
-    const dlg = await screen.findByRole('alertdialog', { name: 'Install Catalyst in acme/web?' });
+    const dlg = await screen.findByRole('alertdialog', { name: 'Install Catalyst in acme / web?' });
     const pm = within(dlg).getByRole('group', { name: 'Package manager' });
     expect(within(pm).getAllByRole('radio').map((x) => x.closest('label')!.textContent!.trim())).toEqual(['npm', 'pnpm', 'Yarn', 'Bun']);
     await waitFor(() => expect(within(pm).getByRole('radio', { name: 'pnpm' })).toBeChecked());
@@ -291,35 +291,6 @@ describe('the package manager of an install or an upgrade', () => {
     await user.click(within(pm).getByRole('radio', { name: 'Bun' }));
     await user.click(within(dlg).getByRole('button', { name: 'Install' }));
     expect(installCatalyst).toHaveBeenCalledWith(expect.objectContaining({ repo: 'acme/web', pm: 'bun' }));
-  });
-  /** @req FR:reactor/board-page/settings.catalyst.upgrade.pm */
-  it('offers no pick in the upgrade dialog, names the package manager of the lock file, and leaves it to the host', async () => {
-    const user = userEvent.setup();
-    const upgradeCatalyst = vi.fn(async () => ({ number: 1, url: 'u' }));
-    const catalystPm = vi.fn(async () => ({ pm: 'pnpm', from: 'repo' }));
-    await show(rig({ catalyst: async () => cat(), upgradeCatalyst, catalystPm }).h);
-    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repos' }));
-    await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
-    const dlg = await screen.findByRole('alertdialog');
-    expect(within(dlg).queryAllByRole('radio')).toHaveLength(0);
-    expect(within(dlg).queryByRole('group', { name: 'Package manager' })).toBeNull();
-    expect(await within(dlg).findByText('pnpm')).toBeTruthy();
-    expect(dlg).toHaveTextContent('Package manager');
-    expect(dlg).not.toHaveTextContent('you pick');
-    await user.click(within(dlg).getByRole('button', { name: 'Upgrade' }));
-    expect(upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '1.0.0' });
-  });
-  /** @req FR:reactor/board-page/settings.catalyst.upgrade.pm */
-  it('names no package manager in the upgrade dialog when the repo has no lock file', async () => {
-    const user = userEvent.setup();
-    const catalystPm = vi.fn(async () => ({ pm: 'yarn', from: 'owner' }));
-    await show(rig({ catalyst: async () => cat(), upgradeCatalyst: vi.fn(async () => ({ number: 1, url: 'u' })), catalystPm }).h);
-    await user.click(await screen.findByRole('button', { name: 'Show Catalyst repos' }));
-    await user.click(await screen.findByRole('button', { name: 'Upgrade via PR' }));
-    const dlg = await screen.findByRole('alertdialog');
-    await waitFor(() => expect(catalystPm).toHaveBeenCalled());
-    expect(dlg).not.toHaveTextContent('Yarn');
-    expect(dlg).not.toHaveTextContent('Package manager');
   });
 });
 

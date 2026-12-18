@@ -863,3 +863,13 @@ describe('nested blocks', () => {
     expect(css).toMatch(/\.rx-kids > \.rx-warn[^{]*\{[^}]*var\(--rx-indent\)/);
   });
 });
+
+describe('the repo count of a collection', () => {
+  /** @req FR:reactor/board-page/settings.structure.count */
+  it('says how many of its repos are on the board', async () => {
+    await show(rig({ ...START, 'queue.exclude-repos': 'acme/web' }));
+    const acme = screen.getByRole('region', { name: 'acme' });
+    expect(acme.querySelector('.rx-ph')).toHaveTextContent('1 of 2 repos');
+    expect(screen.getByRole('region', { name: 'beta' }).querySelector('.rx-ph')).toHaveTextContent('1 of 1 repo');
+  });
+});

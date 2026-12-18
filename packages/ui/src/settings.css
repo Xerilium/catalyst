@@ -213,6 +213,13 @@
 .rx-vbehind { color: var(--gen-color-status-warning-fg); font-size: var(--gen-type-caption1-size); }
 /* A repo row: its icon, name, version in mono, and the status in body text with a tone icon. */
 .rx-cati { display: inline-grid; place-items: center; width: 24px; flex: none; font-size: 16px; color: var(--gen-color-text-secondary); }
+.rx-catv { flex: none; width: 7.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rx-catv[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
+.rx-cata { flex: none; width: 6.5rem; display: flex; align-items: center; justify-content: flex-start; white-space: nowrap; }
+.rx-cata a { display: inline-flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-apon { display: inline-flex; color: var(--gen-color-text-secondary); }
+.rx-catm { flex: none; width: 32px; display: flex; justify-content: center; }
+.rx-cathelp { margin-inline-start: auto; text-align: end; white-space: nowrap; }
 .rx-vst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); min-width: 8.5rem; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-vst[data-tone=ok] svg { color: var(--gen-color-status-success-fg); }
 .rx-vst[data-tone=warn] { color: var(--gen-color-status-warning-fg); }

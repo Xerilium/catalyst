@@ -40,14 +40,14 @@ const health = async () => {
 const other = async (repo: string) => {
   const b = await screen.findByRole('button', { name: /^(Show|Hide) other repos$/ });
   if (b.getAttribute('aria-expanded') !== 'true') await userEvent.click(b);
-  return screen.findByRole('group', { name: repo });
+  return screen.findByRole('group', { name: repo.replace('/', ' / ') });
 };
 /**
  * Selects Enable Autopilot… in the `⋯` menu of a repo in Other repos. The menu shows once the host answers which repos lack the label,
  * which can come after the block shows when the machine is busy, so the helper waits for it.
  */
 const enable = async (repo: string) => {
-  await userEvent.click(await within(await other(repo)).findByRole('button', { name: `More for ${repo}` }));
+  await userEvent.click(await within(await other(repo)).findByRole('button', { name: `More for ${repo.replace('/', ' / ')}` }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Enable Autopilot…' }));
 };
 
@@ -58,7 +58,7 @@ describe('Autopilot in Settings', () => {
    * @req FR:reactor/board-page/settings.health.autopilot
    * @req FR:reactor/board-page/settings.health
    */
-  it('lists the Catalyst repos without the Autopilot label in Catalyst repos, with Upgrade via PR and the tip, and counts no repo without Catalyst', async () => {
+  it('lists the Catalyst repos without the Autopilot label in Catalyst repos, with Upgrade and the tip, and counts no repo without Catalyst', async () => {
     const user = userEvent.setup();
     const upgradeCatalyst = vi.fn(async () => ({ number: 1, url: 'u' }));
     await show(rig({ catalyst: async () => cat(), upgradeCatalyst }, ['acme/app']));
@@ -69,7 +69,7 @@ describe('Autopilot in Settings', () => {
     expect(within(ap).queryByText('acme / web')).toBeNull();
     await user.hover(within(ap.querySelector('.rx-catf') as HTMLElement).getByRole('button', { name: /information/i }));
     expect(await screen.findByText(TIP)).toBeInTheDocument();
-    await user.click(within(within(ap).getByRole('group', { name: 'acme/app' })).getByRole('button', { name: 'Upgrade via PR' }));
+    await user.click(within(within(ap).getByRole('group', { name: 'acme / app' })).getByRole('button', { name: 'Upgrade' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Upgrade/ }));
     expect(upgradeCatalyst).toHaveBeenCalledWith(expect.objectContaining({ repo: 'acme/app', version: '1.0.0' }));
   });
@@ -112,7 +112,7 @@ describe('Autopilot in Settings', () => {
     await user.click(within(dlg).getByRole('button', { name: 'Add label' }));
     expect(r.enableAutopilot).toHaveBeenCalledWith('acme/web');
     expect(await screen.findByText('Added the Autopilot label to acme/web.')).toBeInTheDocument();
-    await waitFor(() => expect(within(screen.getByRole('group', { name: 'acme/web' })).queryByText('No Autopilot')).toBeNull());
+    await waitFor(() => expect(within(screen.getByRole('group', { name: 'acme / web' })).queryByText('No Autopilot')).toBeNull());
   });
   // @req FR:reactor/board-page/settings.autopilot.enable.done
   it('shows the reason when the label cannot be created, and keeps the repo in the list', async () => {
@@ -121,7 +121,7 @@ describe('Autopilot in Settings', () => {
     await enable('acme/web');
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Add label' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not add the Autopilot label to acme/web: GitHub says this sign-in cannot do that here.');
-    expect(within(screen.getByRole('group', { name: 'acme/web' })).getByText('No Autopilot')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'acme / web' })).getByText('No Autopilot')).toBeInTheDocument();
   });
   it('asks the host once for the repos it shows', async () => {
     const r = rig({ catalyst: async () => cat() });

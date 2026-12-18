@@ -36,6 +36,10 @@ export interface CatalystPr { number: number; url: string; /** False when the ho
 export interface CatalystPrFailure { message: string; details?: string; /** The host saw no clear cause, so the page says its own sentence. @req FR:reactor/app/host.install.error */ generic?: boolean; code?: 'pr-open' | 'branch-exists' | 'up-to-date'; branch?: string; pr?: { number: number; url: string; listed?: boolean } }
 /** What to do with a branch an earlier run left with no pull request. */
 export type BranchMode = 'reuse' | 'new';
+/** What an upgrade does with the branch there: `reset` puts it back on the default branch first. @req FR:reactor/app/host.upgrade.options */
+export type UpgradeMode = BranchMode | 'reset';
+/** What the host knows of the upgrade branch of a repo. @req FR:reactor/app/host.upgrade.check */
+export interface UpgradeCheck { branch: string; pr?: { number: number; url: string; autopilot: boolean; listed?: boolean }; targetsLatest: boolean; version: string }
 /** The Autopilot label of the policy, and the named repos that do not have it. @req FR:reactor/app/host.autopilot */
 export interface AutopilotView { missing: string[]; label: { name: string; color: string; description: string } }
 /** A package manager an install or an upgrade can use. @req FR:reactor/app/host.install.pm */
@@ -43,7 +47,7 @@ export type Pm = 'npm' | 'pnpm' | 'yarn' | 'bun';
 /** The package manager of a repo, and where it came from: its lock file, its owner's repos, or the default. */
 export interface PmView { pm: Pm; from: 'repo' | 'owner' | 'default' }
 /** What the host knows of Catalyst in one repo; another repo has its install state too. @req FR:reactor/app/host.catalyst.install */
-export interface RepoCatalyst { catalyst: boolean; version?: string; installBranch?: string; installPr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean }; installUnknown?: boolean; /** The upgrade branch to the current version, while it is on GitHub. @req FR:reactor/app/host.catalyst.upgrade */ upgradeBranch?: string; /** The newest upgrade PR to the current version. */ upgradePr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean }; upgradeUnknown?: boolean }
+export interface RepoCatalyst { catalyst: boolean; version?: string; installBranch?: string; installPr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean }; installUnknown?: boolean; /** The upgrade branch to the current version, while it is on GitHub. @req FR:reactor/app/host.catalyst.upgrade */ upgradeBranch?: string; /** The newest upgrade PR to the current version. */ upgradePr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean; /** True when the PR has the Autopilot label; unknown when missing. */ autopilot?: boolean }; upgradeUnknown?: boolean }
 export interface CatalystView { current: string; repos: Record<string, RepoCatalyst>; reactor?: { latest: string; url: string } }
 
 /** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */
@@ -133,7 +137,11 @@ export interface QueueHost {
   /** Whether an install or upgrade can run here, and why not. @req FR:reactor/app/host.install.can */
   canInstallCatalyst?(): Promise<{ ok: boolean; reason?: string }>;
   /** Upgrades Catalyst in a repo to a version by a pull request, with no AI; the page asks the owner first. @req FR:reactor/app/host.upgrade */
-  upgradeCatalyst?(input: { repo: string; version: string; branch?: BranchMode; pm?: Pm }): Promise<CatalystPr>;
+  upgradeCatalyst?(input: { repo: string; version: string; autopilot?: boolean; mode?: UpgradeMode }): Promise<CatalystPr>;
+  /** Whether the upgrade branch of a repo targets the latest release, and its PR. @req FR:reactor/app/host.upgrade.check */
+  upgradeCheck?(repo: string): Promise<UpgradeCheck>;
+  /** Adds the Autopilot label to the upgrade PR of a repo. @req FR:reactor/app/host.upgrade.autopilot */
+  enableUpgradeAutopilot?(input: { repo: string; number: number }): Promise<void>;
   /** Opens the working folder of the manager in the file manager, and makes it first when it is missing. */
   revealManager?(): Promise<void>;
   /** Asks the shell for a folder with a native picker; null when the owner cancels. The shell has none in a browser. */
