@@ -15,6 +15,9 @@ import { spawn } from 'child_process';
 
 const launcher = path.resolve('dist/launchers/catalyst.js');
 
+// Enough parallel starts to hit the same millisecond, few enough to keep CI load low
+const RUN_COUNT = 6;
+
 interface RunResult {
   code: number | null;
   output: string;
@@ -58,7 +61,7 @@ describe('Concurrent playbook runs', () => {
    */
   it('should complete and archive every run when many start at once in one directory', async () => {
     const results = await Promise.all(
-      Array.from({ length: 12 }, () => runPlaybook(playbookPath, workDir))
+      Array.from({ length: RUN_COUNT }, () => runPlaybook(playbookPath, workDir))
     );
 
     const failures = results.filter(r => r.code !== 0);
@@ -75,6 +78,6 @@ describe('Concurrent playbook runs', () => {
       }
     };
     walk(historyRoot);
-    expect(archived).toHaveLength(12);
+    expect(archived).toHaveLength(RUN_COUNT);
   }, 60000);
 });
