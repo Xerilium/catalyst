@@ -66,3 +66,62 @@ describe('the Run in row', () => {
     expect(firstFix(cloudFails('Update Claude Code to 2.1.215 or later to run in the cloud.'))).toBe('Update Claude Code to 2.1.215 or later to run in the cloud.');
   });
 });
+
+describe('Run in for a collection and a repo', () => {
+  /** A host with one repo in the collection `acme`, and the cloud calls. */
+  function repoRig(values: Record<string, string>, cloud: { repos: Record<string, { state: 'checking' | 'pass' | 'fail'; at: string; reason?: string }> } = { repos: {} }) {
+    const r = rig(values, async () => OK);
+    const validate = vi.fn(async () => ({ state: 'checking' as const, at: '2026-12-17T12:00:00Z' }));
+    const h = {
+      ...r.h,
+      policy: vi.fn(async (next?: Record<string, string>): Promise<PolicyView> => { if (next) { r.puts.push(next); Object.assign(values, next); } return { file: '/x', values: { 'queue.owners': 'acme', ...values }, repos: [{ repo: 'acme/app', collection: 'acme', excluded: false }] }; }),
+      cloud: vi.fn(async () => ({ repos: cloud.repos, waiting: [] })),
+      validateCloud: validate,
+    };
+    return { h, puts: r.puts, validate };
+  }
+  const openRepos = async (user: ReturnType<typeof userEvent.setup>) => {
+    render(<SettingsView host={repoRigHost!} onDone={vi.fn()} />);
+    const exp = await screen.findByRole('button', { name: /Expand acme/ });
+    await user.click(exp);
+  };
+  let repoRigHost: QueueHost | undefined;
+
+  /** @req FR:reactor/sweep-driver/cloud.settings.scope */
+  it('sets Cloud on a collection from its menu, with Inherit, This Mac, and Cloud, each with an icon', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({});
+    repoRigHost = r.h;
+    render(<SettingsView host={r.h} onDone={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'More for acme' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Run in' }));
+    const items = await screen.findAllByRole('menuitemradio');
+    expect(items.map((i) => i.textContent)).toEqual(['Inherit', 'This Mac', 'Cloud']);
+    for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
+    await user.click(screen.getByRole('menuitemradio', { name: 'Cloud' }));
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.runIn.collections': 'acme=cloud' }));
+  });
+  /** @req FR:reactor/sweep-driver/cloud.settings.scope @req FR:reactor/sweep-driver/cloud.settings.check @req FR:reactor/sweep-driver/cloud.validate */
+  it('shows the cloud mark of a repo that runs in the cloud, and starts a check only from its menu', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({ 'queue.agent.runIn.repos': 'acme/app=cloud' });
+    repoRigHost = r.h;
+    await openRepos(user);
+    expect(await screen.findByText('Cloud: Not checked yet')).toBeInTheDocument();
+    expect(r.validate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
+    const item = screen.getByRole('menuitem', { name: 'Check cloud for this repo' });
+    expect(item.querySelector('svg')).not.toBeNull();
+    await user.click(item);
+    expect(r.validate).toHaveBeenCalledWith('acme/app');
+    expect(await screen.findByText('Cloud: Checking…')).toBeInTheDocument();
+  });
+  /** @req FR:reactor/sweep-driver/cloud.settings.check */
+  it('shows the reason of a failed check', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({ 'queue.agent.runIn.collections': 'acme=cloud' }, { repos: { 'acme/app': { state: 'fail', at: 'x', reason: 'Folder not trusted yet.' } } });
+    repoRigHost = r.h;
+    await openRepos(user);
+    expect(await screen.findByText('Cloud: Folder not trusted yet.')).toBeInTheDocument();
+  });
+});

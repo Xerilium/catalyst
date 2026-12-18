@@ -327,3 +327,9 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-pmr { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs) var(--gen-space-l); }
 .rx-lblh0 { margin: 0; min-height: var(--gen-type-caption1-line-height); }
 @container set (max-width: 560px) { .rx-sc { --rx-step: var(--gen-space-m); } }
+
+/* The cloud mark of a repo row: the icon, then the last check in one short line. @req FR:reactor/sweep-driver/cloud.settings.check */
+.rx-cloudmark { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; max-width: 220px; vertical-align: middle; color: var(--colorNeutralForeground3); }
+.rx-cloudmark[data-state='pass'] { color: var(--colorPaletteGreenForeground1); }
+.rx-cloudmark[data-state='fail'] { color: var(--colorPaletteRedForeground1); }
+.rx-cloudtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

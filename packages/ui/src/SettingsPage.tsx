@@ -13,7 +13,7 @@ import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
 import { SweepCard } from './SweepCard';
-import { RunInRow } from './RunInRow';
+import { CloudCheckItem, CloudMark, RunInItem, RunInRow, runInFor } from './RunInRow';
 import { ReactorMark, Ribbons } from './mark';
 import { addCollection, addOwner, addRepo, addSource, boardState, buildCollections, collectionIcons, commandRepos, dropSource, editSource, isRead, moveCollection, moveSource, moveToNewCollection, newCollectionName, parseEmoji, parseNames, removeCollection, removeRepo, removeSource, renameCollection, restore, setCollectionIcon, setEmoji, setIncluded, setIncludedMany, setName, snapshot, type CollectionBlock, type RepoLine, type Values } from './policy';
 import { detectPlatform } from './platform';
@@ -388,6 +388,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
               {explicit && <MenuItem icon={<ArrowUp16Regular />} disabled={at <= 0} onClick={() => void save(moveCollection(v, block.name, -1), t('sToastMove', { name: block.name }))}>{S.sMoveUpItem}</MenuItem>}
               {explicit && <MenuItem icon={<ArrowDown16Regular />} disabled={at < 0 || at >= named.length - 1} onClick={() => void save(moveCollection(v, block.name, 1), t('sToastMove', { name: block.name }))}>{S.sMoveDownItem}</MenuItem>}
               <MenuItem icon={<TextBulletListLtr16Regular />} onClick={edit}>{S.sIncludesEdit}</MenuItem>
+              {host.preflight && <RunInItem values={v} save={save} scope="collection" name={block.name} />}
               <MenuDivider />
               {explicit
                 ? <MenuItem icon={<Delete16Regular />} onClick={() => void save(removeCollection(v, block.name), t('sToastRemoveCollection', { name: block.name }))}>{S.sDeleteCollection}</MenuItem>
@@ -470,7 +471,7 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
           onCommit={(to) => void save(setName(values, l.repo, to || null), to ? t('sToastName', { repo: baseName(l.repo), name: to }) : t('sToastNameAuto', { repo: baseName(l.repo) }))} />
       </div>
       <span className="rx-m rx-c2" title={l.repo}>{l.repo}</span>
-      <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}</span>
+      <span className="rx-m rx-c3">{l.open > 0 ? t('sOpenCount', { n: l.open }) : ''}{host.preflight && <CloudMark host={host} repo={l.repo} on={runInFor(values, l.repo, from) === 'cloud'} />}</span>
       <Switch checked={l.included} aria-label={`${S.sInclude} ${l.repo}`} className="rx-sw"
         onChange={(_, d) => void save(setIncluded(values, l.repo, d.checked), d.checked ? t('sToastIncluded', { repo: name }) : t('sToastExcluded', { repo: name, prs: prs(l.open) }))} />
       <Menu>
@@ -489,6 +490,8 @@ function RepoRow({ line: l, values, names, save, host, from, others }: { line: R
                 </MenuList>
               </MenuPopover>
             </Menu>
+            {host.preflight && <RunInItem values={values} save={save} scope="repo" name={l.repo} />}
+            {host.preflight && <CloudCheckItem host={host} repo={l.repo} />}
             <MenuItem icon={<Open16Regular />} onClick={() => host.open(`https://github.com/${l.repo}`, { external: true })}>{S.sOpenOnGitHub}</MenuItem>
             <MenuDivider />
             <MenuItem icon={<Delete16Regular />} disabled={!l.byHand} onClick={() => { const patch = removeRepo(values, l.repo); if (patch) void save(patch, t('sToastRemoveRepo', { repo: name })); }}>{l.byHand ? S.sRemove : S.sRemoveAccount}</MenuItem>
