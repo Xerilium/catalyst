@@ -75,10 +75,10 @@ export function InfoBalloon({ text, more, label }: { text: string; more: InfoMor
     const all = [...doc.querySelectorAll<HTMLElement>(TABBABLE)].filter((x) => !x.closest('.rx-infop'));
     all[all.indexOf(icon.current) + 1]?.focus();
   };
-  // A click on the icon opens the balloon and never closes it, since focus may have opened it a moment before.
+  // Fluent moves the focus into a popover when it opens; off here, so the focus stays on the icon until Tab. A click on the icon opens the balloon and never closes it, since focus may have opened it a moment before.
   return (
     <span className="rx-infow">
-      <Popover open={open} onOpenChange={(e, d) => { if (!d.open && e?.type === 'click' && (e.target as Element | null)?.closest?.('.rx-infob')) return; setOpen(d.open); }} openOnHover mouseLeaveDelay={300} withArrow positioning="above">
+      <Popover open={open} onOpenChange={(e, d) => { if (!d.open && e?.type === 'click' && (e.target as Element | null)?.closest?.('.rx-infob')) return; setOpen(d.open); }} openOnHover mouseLeaveDelay={300} withArrow positioning="above" unstable_disableAutoFocus>
         <PopoverTrigger disableButtonEnhancement>
           <button ref={icon} type="button" className="rx-infob" aria-label={label} aria-expanded={open} onFocus={() => setOpen(true)}
             onKeyDown={(e) => { if (e.key === 'Tab' && !e.shiftKey && open && link.current) { e.preventDefault(); link.current.focus(); } }}><Info16Regular aria-hidden /></button>
