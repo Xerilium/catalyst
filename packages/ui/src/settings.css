@@ -352,6 +352,11 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-steps li { display: flex; align-items: center; gap: 8px; color: var(--colorNeutralForeground3); }
 .rx-steps li[data-state='now'], .rx-steps li[data-state='done'] { color: var(--colorNeutralForeground1); }
 .rx-steps li[data-state='done'] .rx-vic { color: var(--colorPaletteGreenForeground1); }
+/* The state of a step by icon: a spinner while it runs, muted while it waits, red when it failed. @req FR:reactor/sweep-driver/cloud.setup.icons */
+.rx-vic[data-icon='todo'] { color: var(--colorNeutralForeground3); }
+.rx-vic[data-icon='fail'] { color: var(--colorPaletteRedForeground1); }
+.rx-vic[data-icon='now'] { width: 16px; height: 16px; align-items: center; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .rx-vspin, .rx-vspin * { animation: none !important; } }
 .rx-steps li[data-state='fail'] { color: var(--colorPaletteRedForeground1); }
 .rx-setup-how { margin: 0 0 8px; }
 .rx-setup-fail { color: var(--colorPaletteRedForeground1); }

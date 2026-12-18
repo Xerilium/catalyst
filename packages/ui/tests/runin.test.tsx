@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView, type CloudSetupEvent, type CloudSetupState, type PolicyView, type QueueHost } from '../src';
 import type { Preflight } from '../src/capacity';
 import { firstFix } from '../src/autoRun';
+import { StepIcon } from '../src/CloudSetup';
 
 const OK: Preflight = { ok: true, checks: [{ id: 'claude', ok: true, reason: '' }, { id: 'auth', ok: true, reason: '' }, { id: 'limits', ok: true, reason: '' }] };
 const cloudFails = (reason: string): Preflight => ({ ok: false, checks: [...OK.checks, { id: 'cloud', ok: false, reason }] });
@@ -168,6 +169,29 @@ describe('Run in for a collection and a repo', () => {
     r.emit({ type: 'state', state: { repo: 'acme/app', step: 'done', dir: '/d', check: { state: 'pass', at: 'x' } } });
     expect(await within(dlg).findByText('Cloud is ready for acme/app.')).toBeInTheDocument();
     await user.click(within(dlg).getByRole('button', { name: 'Close' }));
+  });
+  /** @req FR:reactor/sweep-driver/cloud.setup.icons */
+  it.each(['now', 'done', 'todo', 'fail'] as const)('shows the %s state of a step by its own icon, and only a running step spins', (state) => {
+    const { container } = render(<StepIcon state={state} />);
+    const box = container.querySelector('.rx-vic') as HTMLElement;
+    expect(box).toHaveAttribute('data-icon', state);
+    expect(box.querySelector('svg, .fui-Spinner')).not.toBeNull();
+    expect(!!box.querySelector('.fui-Spinner')).toBe(state === 'now');
+  });
+  /** @req FR:reactor/sweep-driver/cloud.setup.icons */
+  it('shows a spinner on the running step, a check on the done step, and an empty circle on the step to come', async () => {
+    const user = userEvent.setup();
+    const r = repoRig({ 'queue.agent.runIn.repos': 'acme/app=cloud' });
+    await openRepos(r.h, user);
+    await user.click(await screen.findByRole('button', { name: 'More for acme/app' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Set up cloud for this repo' }));
+    const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud' });
+    const icon = (name: string) => within(dlg).getByText(name).closest('li')!.querySelector('.rx-vic')!.getAttribute('data-icon');
+    await waitFor(() => expect(icon('Trust the folder')).toBe('now'));
+    expect(icon('Copy the repo')).toBe('done');
+    expect(icon('Check cloud')).toBe('todo');
+    expect(within(dlg).getByText('Trust the folder').closest('li')!.querySelector('.fui-Spinner')).not.toBeNull();
+    await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
   });
   /** @req FR:reactor/sweep-driver/cloud.setup.terminal.focus */
   it('gives the terminal the keyboard focus when it opens and on a click, and the focus trap of the dialog does not take it back', async () => {

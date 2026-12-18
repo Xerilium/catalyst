@@ -3,7 +3,7 @@
  * Reactor shows the trust question of Claude Code and never answers it.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowSync16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle16Regular, InfoLabel, useUncontrolledFocus } from './genesis';
+import { ArrowSync16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle16Regular, InfoLabel, Spinner, useUncontrolledFocus } from './genesis';
 import type { CloudSetupState, QueueHost } from './host';
 import { S, t } from './strings';
 
@@ -68,12 +68,22 @@ const stepText = { copy: 'sSetupCopy', trust: 'sSetupTrust', check: 'sSetupCheck
 
 type Step = (typeof STEPS)[number];
 /** The state of one step: done, now, failed, or still to come. `reached` is the last step that started. */
-function mark(s: CloudSetupState | undefined, reached: Step, step: Step): 'done' | 'now' | 'fail' | 'todo' {
+export type StepMark = 'done' | 'now' | 'fail' | 'todo';
+function mark(s: CloudSetupState | undefined, reached: Step, step: Step): StepMark {
   if (s?.step === 'done') return 'done';
   const at = !s || s.step === 'fail' ? reached : s.step;
   const i = STEPS.indexOf(step);
   const j = STEPS.indexOf(at);
   return i < j ? 'done' : i > j ? 'todo' : s?.step === 'fail' ? 'fail' : 'now';
+}
+
+/** The state of a step as its icon: a spinner while it runs, a check, an empty circle, or an x. @req FR:reactor/sweep-driver/cloud.setup.icons */
+export function StepIcon({ state }: { state: StepMark }) {
+  return (
+    <span className="rx-vic" data-icon={state} aria-hidden>
+      {state === 'done' ? <CheckmarkCircle16Regular /> : state === 'fail' ? <DismissCircle16Regular /> : state === 'now' ? <Spinner size="extra-tiny" className="rx-vspin" /> : <Circle16Regular />}
+    </span>
+  );
 }
 
 /**
@@ -115,7 +125,7 @@ export function CloudSetupDialog({ host, onDone }: { host: QueueHost; /** Called
                 const m = mark(state, reached, step);
                 return (
                   <li key={step} data-state={m}>
-                    <span className="rx-vic" aria-hidden>{m === 'done' ? <CheckmarkCircle16Regular /> : m === 'fail' ? <DismissCircle16Regular /> : m === 'now' ? <Circle16Regular className="rx-spin" /> : <Circle16Regular />}</span>
+                    <StepIcon state={m} />
                     {step === 'check' ? <InfoLabel info={S.sSetupCheckInfo}>{S.sSetupCheck}</InfoLabel> : <span>{S[stepText[step]]}</span>}
                   </li>
                 );
