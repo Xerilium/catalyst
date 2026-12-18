@@ -1,0 +1,37 @@
+id: clean-workspace
+description: Inventory clones and worktrees under a root folder and report safe removals. Dry-run default; apply removes safe worktrees.
+owner: Engineer
+reviewers:
+  required: []
+  optional:
+    - Architect
+
+inputs:
+  # @req FR:cli-clean/inventory.@playbook
+  - boolean: apply
+    required: false
+    default: false
+    description: Remove the candidate worktrees (non-force; dirty, unpushed, locked, and open-PR worktrees stay)
+  # @req FR:cli-clean/apply.confirm
+  - boolean: yes
+    required: false
+    default: false
+    description: Skip the confirmation prompt; required with apply in non-interactive runs
+  # @req FR:cli-clean/inventory.input
+  - string: root
+    required: true
+    description: Folder containing git clones and worktrees
+  - string: repos
+    required: false
+    default: ""
+    description: Only repos whose slug contains this text
+  - string: inventory-path
+    required: false
+    default: ".xe/runs/clean-inventory.csv"
+    description: Inventory CSV output path
+
+steps:
+  # @req FR:cli-clean/report.input
+  - name: report
+    bash: |
+      npx catalyst clean --root "{{root}}" --repos "{{repos}}" --out "{{inventory-path}}" $([ "{{apply}}" = "true" ] && echo --apply) $([ "{{yes}}" = "true" ] && echo --yes)
