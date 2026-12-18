@@ -150,7 +150,7 @@ Developer or AI Agent needs `@req` links in code and tests checked so that each 
 Developer or AI Agent needs the pull request title checked so that titles stay machine-readable and name a real feature.
 
 - **FR:pr-title.input** (P2):
-  - Pull request title (string) — title of the pull request attached to the current branch, read with `gh pr view`
+  - Pull request title (string) — title of the pull request for the current branch, read from the GitHub Actions event payload when present, else `gh pr view`
   - Feature IDs (string[]) — every feature ID under `.xe/features`
   - Allowed scopes (string[]) — optional `check.prTitleScopes` from `.xe/config/catalyst.json`; default `[]`
 - **FR:pr-title.skip** (P2): Command MUST skip the pull request rules silently when the PR lookup fails or finds nothing

@@ -75,30 +75,44 @@ describe('loadTrackedRollouts', () => {
     }
   });
 
-  // @req FR:cli-check/rollout.committed
-  it('flags a tracked rollout with no unchecked tasks via runChecks', async () => {
+  const ready = { path: 'pull-request', content: 'feat(a): Add', pullRequestReady: true };
+  const draft = { ...ready, pullRequestReady: false };
+
+  // @req FR:cli-check/rollout.merge
+  // @req FR:cli-check/rollout.merge.severity
+  // @req FR:cli-check/severity.default.declared
+  it('fails each tracked rollout with error severity when the pull request is ready', async () => {
     const { runChecks } = await import('../../../src/check/runner');
-    const result = await runChecks({ root, patterns: ['rollout.*'] });
-    expect(result.findings.map((f) => [f.file, f.rule])).toEqual([
-      ['.xe/rollouts/rollout-tracked.md', 'rollout.committed'],
+    const result = await runChecks({ root, patterns: ['rollout.*'], loadPullRequest: () => ready, today: '2026-12-17' });
+    expect(result.findings).toEqual([
+      { file: '.xe/rollouts/rollout-tracked.md', line: 1, rule: 'rollout.merge', severity: 'error', text: 'Remove the rollout file before merging' },
     ]);
   });
 
-  // @req FR:cli-check/rollout.committed
-  it('allows a tracked rollout with unchecked tasks, except under Final Review', async () => {
+  // @req FR:cli-check/rollout.merge.draft
+  it('passes tracked rollouts on a draft pull request or with no pull request', async () => {
     const { runChecks } = await import('../../../src/check/runner');
-    const rollout = (name: string, body: string) => {
-      fs.writeFileSync(path.join(root, `.xe/rollouts/rollout-${name}.md`), body);
-      git('add', `.xe/rollouts/rollout-${name}.md`);
-    };
-    rollout('partial', '# p\n\n## Run 1\n\n- [x] a\n- [ ] b\n\n## Final Review\n\n- [ ] sign off\n');
-    rollout('signoff', '# s\n\n## Run 1\n\n- [x] a\n\n## Final Review\n\n- [ ] sign off\n\n## Notes\n\nn\n');
-    rollout('tail', '# t\n\n## Final Review\n\n- [ ] sign off\n\n## Notes\n\n- [ ] open note\n');
-    const result = await runChecks({ root, patterns: ['rollout.*'] });
-    expect(result.findings.map((f) => f.file)).toEqual([
-      '.xe/rollouts/rollout-signoff.md',
-      '.xe/rollouts/rollout-tracked.md',
-    ]);
+    expect((await runChecks({ root, patterns: ['rollout.*'], loadPullRequest: () => draft })).findings).toEqual([]);
+    expect((await runChecks({ root, patterns: ['rollout.*'], loadPullRequest: () => undefined })).findings).toEqual([]);
+  });
+
+  // @req FR:cli-check/rollout.merge.keep
+  // @req FR:cli-check/rollout.input
+  it('passes a rollout kept through today, using the injected date', async () => {
+    const { runChecks } = await import('../../../src/check/runner');
+    fs.writeFileSync(path.join(root, '.xe/rollouts/rollout-tracked.md'), '---\nkeep_until: 2026-12-17\n---\n# t\n');
+    const run = (today: string) => runChecks({ root, patterns: ['rollout.*'], loadPullRequest: () => ready, today });
+    expect((await run('2026-12-17')).findings).toEqual([]);
+    expect((await run('2026-12-18')).findings.map((f) => f.rule)).toEqual(['rollout.merge']);
+  });
+
+  // @req FR:cli-check/rollout.input
+  it('does not look up the pull request when no rollout is tracked', async () => {
+    const { runChecks } = await import('../../../src/check/runner');
+    git('rm', '-q', '--cached', '.xe/rollouts/rollout-tracked.md');
+    const load = jest.fn(() => ready);
+    expect((await runChecks({ root, patterns: ['rollout.*'], loadPullRequest: load })).findings).toEqual([]);
+    expect(load).not.toHaveBeenCalled();
   });
 });
 

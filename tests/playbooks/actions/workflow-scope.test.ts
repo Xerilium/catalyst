@@ -155,14 +155,13 @@ describe("workflow-scope action", () => {
   });
 });
 
-describe("rollout plan gitignore", () => {
+describe("rollout plan tracking", () => {
   const root = path.join(__dirname, "../../..");
 
-  // @req FR:feature-context/rollout.ephemeral
-  it("should ignore rollout plans except the blueprint rollout", () => {
+  // @req FR:feature-context/rollout.ephemeral.commit
+  it("should not ignore rollout plans, so they can be committed on a pull request branch", () => {
     const gitignore = fs.readFileSync(path.join(root, ".gitignore"), "utf-8");
-    expect(gitignore).toMatch(/^\.xe\/rollouts\/rollout-\*\.md$/m);
-    expect(gitignore).toMatch(/^!\.xe\/rollouts\/rollout-blueprint\.md$/m);
+    expect(gitignore).not.toMatch(/^\.xe\/rollouts\//m);
   });
 
   // @req FR:feature-context/rollout.ephemeral

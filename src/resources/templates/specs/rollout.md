@@ -10,14 +10,16 @@ last_updated: { date }
 # Rollout: {rollout-id}
 
 > [INSTRUCTIONS]
-> Tracks the work required for one or more features. Keep updated so work can resume if context window resets. Deleted when complete.
+> Tracks work for one or more features so it resumes after a context reset. Deleted when complete. You may commit it on the pull request branch; remove it before the pull request merges. Optional frontmatter `keep_until: YYYY-MM-DD` keeps it on the default branch through that date.
 >
-> **Multi-run model**: A rollout tracks state across runs — it does not execute them. Each `## Run N` is one playbook invocation (`/catalyst:create`, `/catalyst:change`, etc.) from Phase 0 through Phase n. Phases may vary between playbooks. The final phase of the playbook ends that invocation; the next run starts as a fresh `/catalyst:rollout` (or the appropriate command directly).
+> **Multi-run model**: A rollout tracks state across runs; it does not execute them. Each `## Run N` is one playbook invocation (`/catalyst:create`, `/catalyst:change`, etc.). The next run starts fresh via `/catalyst:rollout` or its command.
 
 ## Active State
 
 > [INSTRUCTIONS]
-> Current-state snapshot for post-compaction resume. OVERWRITE in full at every STOP gate — NEVER append history here (use Notes). A successor agent should read ONLY this block plus rollout tasks to understand state and execute the next step. Keep each field terse; one line is usually enough.
+> Current-state snapshot for resume. OVERWRITE in full at every STOP gate; NEVER append history (use Notes). A successor reads ONLY this block plus tasks to act. Keep each field terse.
+>
+> The standard per-PR state, which other tools may read. Readers tolerate missing fields, `None` values, unknown fields, and free-form text.
 
 **Model**: {mental model landed this session, not yet in spec — e.g. "Phase 0 owns resume routing; phases walk forward"}
 
@@ -60,7 +62,7 @@ last_updated: { date }
 ### Features
 
 > [INSTRUCTIONS]
-> Tasks grouped by feature under `#### {feature-id}` sub-headings in dependency order. Mark completed tasks `[x]`. Concurrent tasks nest under a `- 🔀 Execute in parallel:` label; ordered chains nest under `- 🔗 Execute in sequence:` (use inside `🔀` to run independent chains in parallel). Multiple `🔀` groups MAY share a level.
+> Tasks grouped by feature under `#### {feature-id}` sub-headings in dependency order. Mark completed tasks `[x]`. Concurrent tasks nest under a `- 🔀 Execute in parallel:` label; ordered chains nest under `- 🔗 Execute in sequence:` inside a `🔀` group. Multiple `🔀` groups MAY share a level.
 
 #### {feature-id}
 
