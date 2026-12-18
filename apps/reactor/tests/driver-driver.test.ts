@@ -1306,7 +1306,7 @@ describe('flyout data', () => {
     expect(f.mem).toMatchObject({ reactor: 20, outside: 25, limit: 85, reactorOfLimit: 23.5, outsideOfLimit: 29.4 });
     expect(f.active).toEqual([
       { repo: 'o/r', name: 'FinOps hubs', runs: [{ id: a.id, number: 1, kind: 'sweep', cloud: false }, { id: b.id, number: 2, kind: 'review', cloud: false }] },
-      { repo: 'o/x', name: 'o/x', runs: [{ id: c.id, number: 3, kind: 'review', cloud: true }] },
+      { repo: 'o/x', name: 'o / x', runs: [{ id: c.id, number: 3, kind: 'review', cloud: true }] },
     ]);
   });
 });
