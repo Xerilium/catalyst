@@ -217,7 +217,7 @@ describe('monitoring sessions', () => {
     await user.click(within(ses).getByText('Reactor run'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Folder: 'run-1', 'Started from': 'catalyst', CPU: '13%', Memory: '410 MB', 'Process ID': '4101', 'Started by': 'Reactor', Command: '–' });
+    expect(facts).toMatchObject({ Folder: 'run-1', 'Started from': 'catalyst', CPU: '13%', Memory: '410 MB', 'Process ID': '4101', 'Started by': 'Reactor' });
     expect(fly.textContent).toContain('node vite …');
     expect(within(fly).queryByRole('button', { name: /Claude Desktop/ })).toBeNull();
     await user.click(within(fly).getByRole('button', { name: 'Stop' }));
@@ -563,18 +563,18 @@ describe('the PR of a run and a session', () => {
     const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/app#1' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
     expect(facts).toMatchObject({ Repo: 'acme/app', PR: '#1', Title: 'Title 1', 'Ran with': 'sdk' });
-    expect(facts.Command).toContain('/catalyst:pr-sweep 1');
+    expect(facts.Command).toBe('/catalyst:pr-sweep 1');
   });
 
   /** @req FR:reactor/sweep-driver/monitor.procs.detail */
-  it('shows the repo, PR, title, and command of a session', async () => {
+  it('shows the repo, PR, and title of a session, and its literal command as Started from', async () => {
     const user = userEvent.setup();
     const ses = SESSIONS.map((x) => (x.id === 'run-1' ? { ...x, repo: 'acme/api', number: 54, title: 'Fix the login redirect', command: 'claude -p "sweep acme/api#54"' } : x));
     await open(drive(view({ sessions: ses })));
     await user.click(within(await section((await screen.findByRole('main', { name: 'Monitoring' })), 'Sessions')).getByText('Reactor run'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'acme/api', PR: '#54', Title: 'Fix the login redirect', Command: 'claude -p "sweep acme/api#54"' });
+    expect(facts).toMatchObject({ Repo: 'acme/api', PR: '#54', Title: 'Fix the login redirect', 'Started from': 'claude -p "sweep acme/api#54"' });
   });
 });
 

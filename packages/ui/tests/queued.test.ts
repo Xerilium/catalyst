@@ -37,8 +37,8 @@ describe('still needed', () => {
 describe('the command of a request', () => {
   /** @req FR:reactor/sweep-driver/monitor.queued.detail */
   it('names the command each kind runs, and the comment text', () => {
-    expect(queuedCommand(q())).toBe('In a Catalyst repo: /catalyst:pr-review 3. In any other repo: its own review command.');
-    expect(queuedCommand(q({ kind: 'sweep' }))).toBe('In a Catalyst repo: /catalyst:pr-sweep 3. In any other repo: its own sweep command.');
+    expect(queuedCommand(q())).toBe('/catalyst:pr-review 3');
+    expect(queuedCommand(q({ kind: 'sweep' }))).toBe('/catalyst:pr-sweep 3');
     expect(queuedCommand(q({ kind: 'assist' }))).toBe('No fixed command: the agent reads the PR and does what it needs next.');
     expect(queuedCommand(q({ kind: 'autopilot' }))).toBe('Adds the Autopilot label, then a sweep: /catalyst:pr-sweep 3.');
     expect(queuedCommand(q({ kind: 'comment', text: 'fix the test' }))).toBe('The agent gets this comment as its task.');

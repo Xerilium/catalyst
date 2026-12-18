@@ -36,12 +36,12 @@ export function stillNeeded(q: Queued, row: QueueRow | undefined, runs: { key: s
 }
 
 /**
- * The command a queued request runs. A Catalyst repo runs a fixed command; any other repo runs its own.
+ * The command a queued request runs: the Catalyst command of a review or a sweep, else what the kind does.
  * @req FR:reactor/sweep-driver/monitor.queued.detail
  */
 export function queuedCommand(q: Queued): string {
   const n = queuedNumber(q.key);
-  if (q.kind === 'review' || q.kind === 'sweep') return t('queuedCmdCatalyst', { cmd: `/catalyst:pr-${q.kind} ${n}`, step: q.kind });
+  if (q.kind === 'review' || q.kind === 'sweep') return `/catalyst:pr-${q.kind} ${n}`;
   if (q.kind === 'autopilot') return t('queuedCmdAutopilot', { cmd: `/catalyst:pr-sweep ${n}` });
   if (q.kind === 'assist') return S.queuedCmdAssist;
   return S.queuedCmdComment;

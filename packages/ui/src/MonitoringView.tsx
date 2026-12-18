@@ -239,9 +239,9 @@ function SessionFlyout({ s, sessions, servers, runs, rows, now, onStop, onSaveSt
       <p className="rx-sesst" data-status={s.status}><span className="rx-dot" aria-hidden />{s.status === 'active' ? S.sesActive : S.sesIdle} · {s.kindLabel}</p>
       <dl className="rx-facts">
         {pr && <PrRows pr={pr} onOpen={onOpen} />}
-        <Fact name={S.sesCommand}>{s.command ? <code className="rx-mono">{s.command}</code> : '–'}</Fact>
         <Fact name={S.sesFolder}>{s.folder || '–'}</Fact>
-        <Fact name={S.sesParent}>{parent?.name ?? (s.parentId || '–')}</Fact>
+        {/* What started the session: the literal command, else the session that started it. @req FR:reactor/sweep-driver/monitor.procs.detail */}
+        <Fact name={S.sesParent}>{s.command ? <code className="rx-mono">{s.command}</code> : parent?.name ?? (s.parentId || '–')}</Fact>
         {!cloud && <Fact name={S.procColCpu}>{cpuText(s.cpu)}</Fact>}
         {!cloud && <Fact name={S.procColMem}>{memText(s.memMB)}</Fact>}
         {!cloud && <Fact name={S.sesPid}><code className="rx-mono">{s.pid}</code></Fact>}
