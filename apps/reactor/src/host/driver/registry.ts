@@ -8,8 +8,9 @@ import { reactorPath } from '../userdir';
 import { isActive, isFailed, type Run, type RunKind, type RunStatus } from './types';
 
 export interface Registry {
-  start(o: { key: string; kind: RunKind; backend: string; request?: string; pid?: number; attempt?: number }): Run;
-  update(id: string, patch: Partial<Pick<Run, 'pid' | 'status' | 'cpu' | 'memMB' | 'servers' | 'attempt' | 'backend' | 'url' | 'error'>>): Run | undefined;
+  /** @req FR:reactor/sweep-driver/registry.record.pr */
+  start(o: { key: string; kind: RunKind; backend: string; request?: string; pid?: number; attempt?: number; title?: string }): Run;
+  update(id: string, patch: Partial<Pick<Run, 'pid' | 'status' | 'cpu' | 'memMB' | 'servers' | 'attempt' | 'backend' | 'url' | 'error' | 'command' | 'ranWith'>>): Run | undefined;
   finish(id: string, status: Exclude<RunStatus, 'starting' | 'running'>, extra?: { error?: string; attempt?: number; exitCode?: number }): Run | undefined;
   /** Removes each failed, timed-out, and gave-up run. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed(): number;
@@ -76,14 +77,17 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
   };
   return {
     start(o) {
-      const run: Run = { id: id(), key: o.key, kind: o.kind, backend: o.backend, startedAt: now().toISOString(), status: 'starting', servers: 0, attempt: o.attempt ?? 1, ...(o.pid !== undefined ? { pid: o.pid } : {}), ...(o.request ? { request: o.request } : {}) };
+      const hash = o.key.lastIndexOf('#');
+      const n = Number(o.key.slice(hash + 1));
+      const pr = hash > 0 && Number.isInteger(n) && n > 0 ? { repo: o.key.slice(0, hash), number: n } : {};
+      const run: Run = { id: id(), key: o.key, kind: o.kind, backend: o.backend, startedAt: now().toISOString(), status: 'starting', servers: 0, attempt: o.attempt ?? 1, ...pr, ...(o.title ? { title: o.title } : {}), ...(o.pid !== undefined ? { pid: o.pid } : {}), ...(o.request ? { request: o.request } : {}) };
       runs.push(run);
       save();
       notify();
       return run;
     },
     // A change of status is saved; a new figure only reaches the page.
-    update: (rid, p) => patch(rid, p, p.status !== undefined || p.pid !== undefined || p.attempt !== undefined || p.backend !== undefined || p.url !== undefined || 'error' in p),
+    update: (rid, p) => patch(rid, p, p.status !== undefined || p.pid !== undefined || p.attempt !== undefined || p.backend !== undefined || p.url !== undefined || p.command !== undefined || 'error' in p),
     finish: (rid, status, extra) => patch(rid, { status, endedAt: now().toISOString(), ...(extra?.error ? { error: extra.error } : {}), ...(extra?.attempt !== undefined ? { attempt: extra.attempt } : {}), ...(extra?.exitCode !== undefined ? { exitCode: extra.exitCode } : {}) }, true),
     clearFailed() {
       const n = runs.filter(isFailed).length;

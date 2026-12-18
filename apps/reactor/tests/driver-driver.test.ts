@@ -51,7 +51,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto'] } = {}) {
+function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; titleOf?: (key: string) => string | undefined } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -66,10 +66,50 @@ function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
+
+describe('sessions of runs', () => {
+  /**
+   * @req FR:reactor/sweep-driver/registry.record.pr
+   * @req FR:reactor/sweep-driver/view.sessions.run
+   * @req FR:reactor/sweep-driver/view.sessions.figures.run
+   */
+  it('gives each session of a run the PR and the command of its run, and lists a run the census does not show yet with its tree figures', async () => {
+    const pending: Pending[] = [];
+    const ex: SweepExecutor = { name: 'ui', canRun: () => true, run: (work, ctx) => new Promise<Outcome>((ok) => { pending.push({ work, ctx, finish: ok }); ctx.spawned({ backend: 'cli', pid: 100 + pending.length, command: `claude -p "${work.command}"`, ranWith: 'claude (local CLI)' }); }) };
+    const r = rig({ executors: [ex], titleOf: (k) => (k === 'o/r#1' ? 'Fix the login' : undefined) });
+    queue(r, 'o/r#1', 'sweep');
+    queue(r, 'o/r#2', 'review');
+    await r.driver.tick();
+    expect(pending).toHaveLength(2);
+    const [a, b] = r.registry.active();
+    // The census shows only the first run, with its own figures.
+    r.sampler.inventory = async () => ({ sessions: [{ id: a!.id, name: a!.key, kind: 'reactor', kindLabel: 'Reactor run', folder: 'w', startedAt: a!.startedAt, cpu: 12, memMB: 640, status: 'active', owner: 'reactor', pid: a!.pid!, stoppable: true }], servers: [] });
+    await r.driver.sample();
+    const ses = r.driver.view().sessions!;
+    expect(ses.find((s) => s.id === a!.id)).toMatchObject({ cpu: 12, memMB: 640, repo: 'o/r', number: 1, title: 'Fix the login', command: 'claude -p "/c sweep"', ranWith: 'claude (local CLI)' });
+    // The second comes from the registry, with the tree figures of the sample.
+    expect(ses.find((s) => s.id === b!.id)).toMatchObject({ kind: 'reactor', cpu: 5, memMB: 100, pid: b!.pid, repo: 'o/r', number: 2, command: 'claude -p "/c review"' });
+    expect(r.registry.get(b!.id)!.title).toBeUndefined();
+  });
+  /**
+   * @req FR:reactor/sweep-driver/severity
+   * @req FR:reactor/sweep-driver/context.resume.lost
+   */
+  it('adds a warning History note for a run that went on despite a problem, with no failure', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'done', warning: 'The saved session of o/r#1 was not found, so a new session started.' });
+    await flush();
+    expect(r.driver.view().notes?.at(-1)).toMatchObject({ key: 'o/r#1', kind: 'context', level: 'warning', text: 'The saved session of o/r#1 was not found, so a new session started.' });
+    expect(r.registry.list()[0]!.status).toBe('done');
+    expect(r.driver.view().notices ?? []).toEqual([]);
+  });
+});
 
 describe('switch', () => {
   // @req FR:reactor/sweep-driver/switch.config
@@ -977,8 +1017,8 @@ describe('PR context and status in the driver', () => {
     await driver.idle();
     await flush();
     // The friendly name of the PR, one plain sentence, and Details for the log. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
-    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'error', text: 'Could not update FinOps hubs PR 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', open: 'details' } }]);
-    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', text: 'Could not update FinOps hubs PR 2.' });
+    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'warning', text: 'Could not update FinOps hubs PR 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', open: 'details' } }]);
+    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', level: 'warning', text: 'Could not update FinOps hubs PR 2.' });
     // The details of the notice: the PR, its link, and the output. @req FR:reactor/sweep-driver/status.details
     expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs PR 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
     expect(driver.noticeDetail('nope')).toBeUndefined();

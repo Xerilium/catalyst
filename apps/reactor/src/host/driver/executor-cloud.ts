@@ -12,8 +12,9 @@ import { createCloudStore, type CloudStore, type RepoCheck } from './executor-cl
 import type { Outcome, PrContext, RunContext, RunIn, SetupNeed, SweepExecutor, Work } from './executor';
 import type { Pty, SpawnPty } from './executor-cloud-setup';
 import type { Check } from './preflight';
-import { buildPrompt, runEnv } from './safety';
-import type { Run, Session } from './types';
+import { buildPrompt, runEnv, taskOf } from './safety';
+import { redact } from './errors';
+import { runFacts, type Run, type Session } from './types';
 
 /** Runs one command in a folder. A test replaces it, so no real `claude`, `git`, or `gh` starts. */
 export type CloudExec = (cmd: string, args: string[], opts: { cwd?: string; env: NodeJS.ProcessEnv; timeoutMs?: number }) => Promise<{ code: number; out: string }>;
@@ -325,7 +326,7 @@ export function reportOf(body: string, runId: string): string {
 export function cloudSessions(runs: Run[]): Session[] {
   return runs.filter((r) => r.backend === CLOUD && (r.status === 'starting' || r.status === 'running')).map((r) => ({
     id: r.id, name: r.key, kind: 'cloud', kindLabel: 'Cloud', folder: '', startedAt: r.startedAt, cpu: 0, memMB: 0,
-    status: 'active', owner: 'reactor', pid: 0, stoppable: false, ...(r.url ? { url: r.url } : {}),
+    status: 'active', owner: 'reactor', pid: 0, stoppable: false, ...(r.url ? { url: r.url } : {}), ...runFacts(r),
   }));
 }
 
@@ -559,7 +560,8 @@ export function createCloudExecutor({
         } else log('cloud.resume', { key: w.key, run: s.line, url: s.url });
         s = { ...s, run: ctx.runId ?? s.run, waiting: false };
         store.put(s);
-        ctx.spawned({ backend: CLOUD, url: s.url });
+        // @req FR:reactor/sweep-driver/registry.record.command @req FR:reactor/sweep-driver/registry.record.with
+        ctx.spawned({ backend: CLOUD, url: s.url, command: redact(`claude --cloud ${JSON.stringify(taskOf(w).split('\n')[0]!.trim())}`) ?? 'claude --cloud', ranWith: 'claude --cloud' });
         const min = cloudTimeoutMin(values());
         const t = await track(repo, n, CONTEXT_MARKER, runLine(s.line), min, ctx.signal);
         if (t.body) {

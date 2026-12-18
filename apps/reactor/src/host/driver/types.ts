@@ -210,10 +210,25 @@ export interface Run {
   exitCode?: number;
   /** The link of a cloud session. @req FR:reactor/sweep-driver/cloud.track.link */
   url?: string;
+  /** `owner/repo`. @req FR:reactor/sweep-driver/registry.record.pr */
+  repo?: string;
+  number?: number;
+  /** The PR title of the board row, when the board has it. */
+  title?: string;
+  /** The literal command line, redacted, with only the task line of the prompt. @req FR:reactor/sweep-driver/registry.record.command */
+  command?: string;
+  /** What ran the run, such as `claude (local CLI)`. @req FR:reactor/sweep-driver/registry.record.with */
+  ranWith?: string;
 }
 
 /** A run that ended without success. */
 export const isFailed = (r: Pick<Run, 'status'>): boolean => r.status === 'failed' || r.status === 'gaveup' || r.status === 'timeout';
+
+/** The PR and the command of a run, as its session carries them. @req FR:reactor/sweep-driver/view.sessions.run */
+export const runFacts = (r: Run): Pick<Session, 'repo' | 'number' | 'title' | 'command' | 'ranWith'> => ({
+  ...(r.repo ? { repo: r.repo } : {}), ...(r.number !== undefined ? { number: r.number } : {}), ...(r.title ? { title: r.title } : {}),
+  ...(r.command ? { command: r.command } : {}), ...(r.ranWith ? { ranWith: r.ranWith } : {}),
+});
 
 /** True while a run holds a session. */
 export const isActive = (r: Pick<Run, 'status'>): boolean => r.status === 'starting' || r.status === 'running';
@@ -234,8 +249,9 @@ export interface Session {
   folder: string;
   /** ISO 8601, from the process start time. */
   startedAt: string;
-  /** Percent of the machine. */
+  /** Percent of one core, summed over its process tree. @req FR:reactor/sweep-driver/view.sessions.figures */
   cpu: number;
+  /** Resident memory of its process tree. */
   memMB: number;
   /** `active` while its tree uses CPU, else `idle`. */
   status: 'active' | 'idle';
@@ -249,6 +265,12 @@ export interface Session {
   url?: string;
   /** True while Save and stop can reach the run of the session. @req FR:reactor/sweep-driver/live.savestop.report */
   canSaveStop?: boolean;
+  /** The PR and the command of its run, or the command line of the process. @req FR:reactor/sweep-driver/view.sessions.run */
+  repo?: string;
+  number?: number;
+  title?: string;
+  command?: string;
+  ranWith?: string;
 }
 
 /** One dev server on the machine. @req FR:reactor/sweep-driver/view.servers @req FR:reactor/sweep-driver/$server */
@@ -281,7 +303,7 @@ export interface Workspace {
 }
 
 /** One History entry that is not a run or a hold: follow-up items of a run, or a PR context removed. @req FR:reactor/sweep-driver/context.history @req FR:reactor/sweep-driver/$note */
-export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status' | 'config'; text: string; items?: string[]; /** The old and the new value of a `config` note. @req FR:reactor/sweep-driver/config.history */ from?: string; to?: string; by?: 'owner' }
+export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status' | 'config'; text: string; items?: string[]; /** The old and the new value of a `config` note. @req FR:reactor/sweep-driver/config.history */ from?: string; to?: string; by?: 'owner'; /** None means `info`. @req FR:reactor/sweep-driver/severity */ level?: 'error' | 'warning' | 'info' }
 
 /**
  * One thing the owner must fix, for the Notifications tray. `id` is stable, so the page shows it once.

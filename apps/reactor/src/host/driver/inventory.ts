@@ -2,13 +2,16 @@
  * The sessions and the dev servers on the machine, from one process list read, for Monitoring.
  */
 import { basename, win32 } from 'node:path';
+import { redact } from './errors';
 import type { ProcRow } from './sampler';
 import type { Server, Session, SessionKind } from './types';
 import { familyOf } from './usage';
 
 const KIND_LABEL: Record<SessionKind, string> = { desktop: 'Claude Desktop', cli: 'CLI', reactor: 'Reactor run', cloud: 'Cloud', other: 'Other' };
-/** A tree that uses at least this much CPU is active. @req FR:reactor/sweep-driver/view.sessions.status */
+/** A tree that uses at least this much of the machine, in percent, is active. @req FR:reactor/sweep-driver/view.sessions.status */
 const ACTIVE_CPU = 1;
+/** The longest command line a session carries. @req FR:reactor/sweep-driver/view.sessions.run */
+const COMMAND_MAX = 300;
 /** The Claude desktop app, on macOS or Windows. */
 const DESKTOP = /[/\\]Claude\.app[/\\]|[/\\]Claude[/\\]Claude\.exe|\bclaude-desktop\b|--entrypoint[= ]desktop/i;
 
@@ -45,11 +48,14 @@ export interface InventoryQuery {
  * @req FR:reactor/sweep-driver/view.sessions.status
  * @req FR:reactor/sweep-driver/view.sessions.stop
  * @req FR:reactor/sweep-driver/view.servers
+ * @req FR:reactor/sweep-driver/view.sessions.run
+ * @req FR:reactor/sweep-driver/view.sessions.figures
+ * @req FR:reactor/sweep-driver/view.sessions.figures.cost
  */
 export function inventoryOf(rows: ProcRow[], q: InventoryQuery): { sessions: Session[]; servers: Server[] } {
   const byPid = new Map(rows.map((r) => [r.pid, r]));
   const kids = new Map<number, ProcRow[]>();
-  for (const r of rows) kids.set(r.ppid, [...(kids.get(r.ppid) ?? []), r]);
+  for (const r of rows) { const k = kids.get(r.ppid); if (k) k.push(r); else kids.set(r.ppid, [r]); }
   const fam = new Map(rows.map((r) => [r.pid, familyOf(r.cmd, q.pattern)]));
   /** The parent chain of a pid, nearest first, with no loop. */
   const up = (pid: number): ProcRow[] => {
@@ -63,8 +69,8 @@ export function inventoryOf(rows: ProcRow[], q: InventoryQuery): { sessions: Ses
     const out: ProcRow[] = [];
     const seen = new Set<number>();
     const queue = [pid];
-    while (queue.length) {
-      const p = queue.shift()!;
+    for (let i = 0; i < queue.length; i++) {
+      const p = queue[i]!;
       if (seen.has(p)) continue;
       seen.add(p);
       const r = byPid.get(p);
@@ -73,7 +79,9 @@ export function inventoryOf(rows: ProcRow[], q: InventoryQuery): { sessions: Ses
     }
     return out;
   };
-  const cpuOf = (t: ProcRow[]) => Math.round((t.reduce((a, r) => a + (r.cpu ?? 0), 0) / Math.max(1, q.cores)) * 10) / 10;
+  // Percent of one core over the whole tree, as Activity Monitor shows it.
+  const cpuOf = (t: ProcRow[]) => Math.round(t.reduce((a, r) => a + (r.cpu ?? 0), 0) * 10) / 10;
+  const busy = (cpu: number) => cpu / Math.max(1, q.cores) >= ACTIVE_CPU;
   const memOf = (t: ProcRow[]) => t.reduce((a, r) => a + (r.memMB ?? 0), 0);
   const startOf = (r: ProcRow) => new Date(q.now - (r.etimeS ?? 0) * 1000).toISOString();
   const runOf = new Map(q.runs.map((r) => [r.pid, r]));
@@ -92,8 +100,10 @@ export function inventoryOf(rows: ProcRow[], q: InventoryQuery): { sessions: Ses
       id: run ? run.id : `pid:${r.pid}`,
       name: run ? run.key : dir ? folderName(dir) : 'Claude Code',
       kind, kindLabel: KIND_LABEL[kind], folder: dir ? folderName(dir) : '',
-      startedAt: startOf(r), cpu, memMB: memOf(t), status: cpu >= ACTIVE_CPU ? 'active' : 'idle',
+      startedAt: startOf(r), cpu, memMB: memOf(t), status: busy(cpu) ? 'active' : 'idle',
       owner: reactor ? 'reactor' : 'outside', pid: r.pid, stoppable: reactor && !!run,
+      // A run gets its command from the registry; any other session shows its own command line.
+      ...(!run && r.cmd ? { command: (redact(r.cmd) ?? r.cmd).slice(0, COMMAND_MAX) } : {}),
     };
   });
   const sessionOf = new Map(sessions.map((s) => [s.pid, s]));

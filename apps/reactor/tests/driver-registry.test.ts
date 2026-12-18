@@ -85,7 +85,18 @@ describe('registry', () => {
   it('lists no prompt or token field', () => {
     const r = make().make();
     r.start({ key: 'o/r#5', kind: 'review', backend: 'cli' });
-    expect(Object.keys(r.list()[0]!).sort()).toEqual(['attempt', 'backend', 'id', 'key', 'kind', 'servers', 'startedAt', 'status']);
+    expect(Object.keys(r.list()[0]!).sort()).toEqual(['attempt', 'backend', 'id', 'key', 'kind', 'number', 'repo', 'servers', 'startedAt', 'status']);
+  });
+  /**
+   * @req FR:reactor/sweep-driver/registry.record.pr
+   * @req FR:reactor/sweep-driver/registry.record.command
+   * @req FR:reactor/sweep-driver/registry.record.with
+   */
+  it('records the repo, number, and title of the PR, and keeps the command and what ran it', () => {
+    const r = make().make();
+    const run = r.start({ key: 'o/r#5', kind: 'review', backend: 'cli', title: 'Fix the login' });
+    r.update(run.id, { command: 'claude -p "/catalyst:pr-review 5"', ranWith: 'claude (local CLI)' });
+    expect(r.get(run.id)).toMatchObject({ repo: 'o/r', number: 5, title: 'Fix the login', command: 'claude -p "/catalyst:pr-review 5"', ranWith: 'claude (local CLI)' });
   });
   // @req FR:reactor/sweep-driver/monitor.clear
   it('clears failed, timed-out, and gave-up runs and keeps the others', () => {

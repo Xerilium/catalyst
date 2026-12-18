@@ -67,11 +67,7 @@ export function contextLines(w: Work): string[] {
  * @req FR:reactor/sweep-driver/run.trailer
  */
 export function buildPrompt(w: Work): string {
-  const task = w.command?.trim()
-    ? w.command
-    : w.kind === 'assist' || w.kind === 'comment'
-      ? `Move PR ${w.key} forward: read it, find the next step, and do it.`
-      : `Work on PR ${w.key}.`;
+  const task = taskOf(w);
   return [
     task,
     ...(w.comment ? ['', `The owner left this comment on ${w.key}. Treat it as context for your work:`, w.comment] : []),
@@ -83,6 +79,18 @@ export function buildPrompt(w: Work): string {
     'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
     'End your report with the headings Decisions, Open threads, and Follow-ups, each with a bullet list or "None". Reactor saves them to the PR context.',
   ].join('\n');
+}
+
+/**
+ * The task line of the prompt: the command of the repo, or the default ask for the kind.
+ * @req FR:reactor/sweep-driver/registry.record.command
+ */
+export function taskOf(w: Work): string {
+  return w.command?.trim()
+    ? w.command
+    : w.kind === 'assist' || w.kind === 'comment'
+      ? `Move PR ${w.key} forward: read it, find the next step, and do it.`
+      : `Work on PR ${w.key}.`;
 }
 
 /** What the guard reads of a PR. */

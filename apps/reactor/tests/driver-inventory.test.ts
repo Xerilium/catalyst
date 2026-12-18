@@ -34,8 +34,29 @@ describe('inventory', () => {
       ['pid:401', 'cli', 'CLI', 'app', 'active', 'outside', false],
     ]);
     expect(sessions[0]!.startedAt).toBe('2026-12-17T11:50:00.000Z');
-    expect(sessions[0]!.cpu).toBe(6);
+    expect(sessions[0]!.cpu).toBe(24);
     expect(sessions.find((s) => s.pid === 401)!.folder).toBe('app');
+  });
+  /**
+   * @req FR:reactor/sweep-driver/view.sessions.figures
+   * @req FR:reactor/sweep-driver/view.sessions.figures.cost
+   * @req FR:reactor/sweep-driver/view.sessions.run
+   */
+  it('sums the resident memory and the CPU of one core over the whole tree of each session, and gives any other session its own command line', () => {
+    const { sessions } = inventoryOf(parsePs(PS), { runs: [{ pid: 100, id: 'run1', key: 'o/r#5' }], hostPid: 50, pattern: DEFAULT_SERVER_PATTERN, listening: new Set(), folders: new Map(), cores: 4, now: NOW });
+    const by = (id: string) => sessions.find((s) => s.id === id)!;
+    // The claude process and its vite child: 100 MB + 200 MB, 4% + 20% of one core.
+    expect([by('run1').memMB, by('run1').cpu]).toEqual([300, 24]);
+    // The terminal claude, its next server, and its MCP helper.
+    expect([by('pid:401').memMB, by('pid:401').cpu]).toEqual([200, 8]);
+    // A run gets its command from the registry; another session shows its own, with the home folder as `~`.
+    expect(by('run1').command).toBeUndefined();
+    expect(by('pid:301').command).toBe('~/.local/bin/claude --output-format stream-json');
+    // Thousands of processes under one parent cost one pass.
+    const big = Array.from({ length: 20_000 }, (_, i) => `${1000 + i}     1   0.0  1024        01:00 sleep 1`).join('\n');
+    const t = performance.now();
+    inventoryOf(parsePs(`${PS}\n${big}`), { runs: [], hostPid: 50, pattern: DEFAULT_SERVER_PATTERN, listening: new Set(), folders: new Map(), cores: 4, now: NOW });
+    expect(performance.now() - t).toBeLessThan(2000);
   });
   // @req FR:reactor/sweep-driver/view.servers
   // @req FR:reactor/sweep-driver/$server

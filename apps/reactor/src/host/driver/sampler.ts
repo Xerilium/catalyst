@@ -69,17 +69,19 @@ export function parseWin(text: string, now = Date.now()): ProcRow[] {
 /**
  * The sum over a process and its descendants, or undefined when the process is not in the list.
  * @req FR:reactor/sweep-driver/governor.tree
+ * @req FR:reactor/sweep-driver/view.sessions.figures.cost
  */
 export function treeStats(rows: ProcRow[], root: number, pattern: RegExp): TreeStat | undefined {
-  if (!rows.some((r) => r.pid === root)) return undefined;
+  const byPid = new Map(rows.map((r) => [r.pid, r]));
+  if (!byPid.has(root)) return undefined;
   const kids = new Map<number, ProcRow[]>();
-  for (const r of rows) kids.set(r.ppid, [...(kids.get(r.ppid) ?? []), r]);
+  for (const r of rows) { const k = kids.get(r.ppid); if (k) k.push(r); else kids.set(r.ppid, [r]); }
   const seen = new Set<number>([root]);
   const queue = [root];
   const tree: ProcRow[] = [];
-  while (queue.length) {
-    const pid = queue.shift()!;
-    const row = rows.find((r) => r.pid === pid);
+  for (let i = 0; i < queue.length; i++) {
+    const pid = queue[i]!;
+    const row = byPid.get(pid);
     if (row) tree.push(row);
     for (const k of kids.get(pid) ?? []) if (!seen.has(k.pid)) { seen.add(k.pid); queue.push(k.pid); }
   }

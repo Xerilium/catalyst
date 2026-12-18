@@ -182,14 +182,17 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         const sid = session ? { sessionId: session } : {};
         if (cancelled) settle({ ok: false, cancelled: true });
         else if (code === 0 && isError !== true) settle({ ok: true, ...exit, ...sid, ...(spec.maxTurns && answer ? { text: answer.slice(0, 200) } : {}), ...(!spec.maxTurns && answer.trim() ? { report: answer.trim() } : {}) });
-        // A resume of a lost session ends with no session and no result. @req FR:reactor/sweep-driver/context.resume.fallback
-        else if (spec.resume && !session && isError === undefined) settle({ ok: false, resumeFailed: true, error: 'The session could not resume.', retryable: true, ...exit });
+        // A resume of a lost session ends with no session and no result, or with `No conversation found`. @req FR:reactor/sweep-driver/context.resume.fallback @req FR:reactor/sweep-driver/context.resume.lost
+        else if (spec.resume && ((!session && isError === undefined) || LOST_SESSION.test(`${why}\n${listed}\n${err}`))) settle({ ok: false, resumeFailed: true, error: 'The session could not resume.', retryable: true, ...exit });
         // The agent's own words say why a run failed, such as a missing sign-in. @req FR:reactor/sweep-driver/run.retry.reason
         else settle({ ok: false, error: isError ? (why.trim() ? `The agent reported an error: ${why.trim()}` : agentError(listed || err)) : (err.trim() ? `The agent stopped with code ${code ?? 'none'}: ${errorLine(redact(err)) ?? ''}`.replace(/: $/, '.') : `The agent stopped with code ${code ?? 'none'}.`), retryable: isError !== true, ...exit });
       });
     }),
   };
 }
+
+/** What Claude Code says when the session to resume is gone. @req FR:reactor/sweep-driver/context.resume.lost */
+const LOST_SESSION = /No conversation found with session ID/i;
 
 /**
  * The words of a failed agent result with no text: the cause when its output shows one, else its own error line, hidden and short, else a plain sentence.

@@ -1,7 +1,8 @@
 /**
  * The executor seam, and the UI executor behind it: it launches an agent through the first backend that starts.
  */
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { reactorPath } from '../userdir';
@@ -55,7 +56,7 @@ export interface PrContext {
 export interface RunContext {
   signal: AbortSignal;
   /** Reports the backend and the pid, or the link of a cloud session, once the run started. @req FR:reactor/sweep-driver/cloud.track.link */
-  spawned(info: { backend: string; pid?: number; url?: string }): void;
+  spawned(info: { backend: string; pid?: number; url?: string; /** The literal command line, redacted. @req FR:reactor/sweep-driver/registry.record.command */ command?: string; /** @req FR:reactor/sweep-driver/registry.record.with */ ranWith?: string }): void;
   /** The id of the run in the registry. @req FR:reactor/sweep-driver/cloud.prompt */
   runId?: string;
   /** Hands the driver a channel to the running agent, when the backend takes messages while it works. @req FR:reactor/sweep-driver/live.send */
@@ -90,6 +91,8 @@ export interface Outcome {
   setup?: SetupNeed;
   /** True when the owner may run the action on this Mac in place of the cloud: a blocked run, or one with no result. @req FR:reactor/sweep-driver/cloud.local */
   offerLocal?: boolean;
+  /** A problem the run went on despite, for a `warning` History note. @req FR:reactor/sweep-driver/severity */
+  warning?: string;
 }
 /** What the place of a run lacks before a run can start there. @req FR:reactor/sweep-driver/cloud.hold */
 export interface SetupNeed { repo: string; missing: string[] }
@@ -148,6 +151,32 @@ export interface UiExecutorDeps {
   exec?: (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal }) => Promise<{ code: number; out: string }>;
   /** The install of the repo before `catalyst` runs in a folder. @req FR:reactor/sweep-driver/status.deps */
   deps?: ReturnType<typeof createDeps>;
+  /** True when Claude Code still keeps the saved file of a session. @req FR:reactor/sweep-driver/context.resume.check */
+  sessionKnown?: (id: string) => boolean;
+}
+
+/** The literal words of what ran a run. @req FR:reactor/sweep-driver/registry.record.with */
+const RAN_WITH: Record<string, string> = { cli: 'claude (local CLI)', sdk: 'Claude Agent SDK', command: 'catalyst (local CLI)' };
+
+/**
+ * The literal command line of a launch, redacted, with only the task line of the prompt.
+ * @req FR:reactor/sweep-driver/registry.record.command
+ * @req FR:reactor/sweep-driver/registry.private.body
+ */
+export function launchLine(backend: string, spec: Pick<LaunchSpec, 'resume' | 'maxTurns'>, task: string): { command: string; ranWith: string } {
+  const quoted = JSON.stringify(task.split('\n')[0]!.trim());
+  const flags = `${spec.maxTurns ? ` --max-turns ${spec.maxTurns}` : ''}${spec.resume ? ` --resume ${spec.resume}` : ''}`;
+  const command = backend === 'sdk' ? `Agent SDK query ${quoted}${flags}` : `claude -p${flags} ${quoted}`;
+  return { command: redact(command) ?? command, ranWith: RAN_WITH[backend] ?? backend };
+}
+
+/** The session file of an id under the Claude Code projects folder, in any project. @req FR:reactor/sweep-driver/context.resume.check */
+export function savedSession(env: NodeJS.ProcessEnv = process.env): (id: string) => boolean {
+  const root = join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
+  return (id) => {
+    if (!/^[\w-]{8,}$/.test(id)) return false;
+    try { return readdirSync(root).some((p) => existsSync(join(root, p, `${id}.jsonl`))); } catch { return false; }
+  };
 }
 
 /**
@@ -159,12 +188,12 @@ export interface UiExecutorDeps {
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, scratch = emptyFolder, exec, deps = createDeps() }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = (w) => `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env) }: UiExecutorDeps): SweepExecutor {
   /**
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
    * @req FR:reactor/sweep-driver/verify.same
    */
-  const go = async (w: Work, prompt: string, ctx: RunContext, folder: () => Promise<Worktree>, maxTurns?: number): Promise<TestOutcome> => {
+  const go = async (w: Work, prompt: string, ctx: RunContext, folder: () => Promise<Worktree>, maxTurns?: number): Promise<TestOutcome & { warning?: string }> => {
     let wt: Worktree | undefined;
     let handle: RunHandle | undefined;
     // The driver talks to whichever handle runs now: a resume that failed starts a second one. @req FR:reactor/sweep-driver/live.send
@@ -175,6 +204,14 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     };
     let shared = false;
     const share = (h: RunHandle) => { if (h.send && !shared) { shared = true; ctx.live?.(channel); } };
+    // A session that Claude Code no longer keeps is not resumed: a new one starts, and that is normal. @req FR:reactor/sweep-driver/context.resume.check
+    let resume = w.resume && !maxTurns ? w.resume : undefined;
+    if (resume && !sessionKnown(resume)) {
+      log('driver.resume-missing', { key: w.key, message: 'Saved session not found, starting a new one' });
+      resume = undefined;
+    }
+    let warning: string | undefined;
+    const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>) => launchLine(backend, s, prompt);
     try {
       const { allow, deny } = lists();
       let last = 'No backend could start the run.';
@@ -185,7 +222,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         try {
           if (!r.ownFolder) wt ??= await folder();
           const hook = settings();
-          spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(w.resume && !maxTurns ? { resume: w.resume } : {}) };
+          spec = { prompt, cwd: wt?.dir ?? '', allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           handle = await r.launch(spec);
         } catch (e) {
           // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
@@ -193,7 +230,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
           log('driver.launch-failed', { key: w.key, backend: r.name, error: last });
           continue;
         }
-        ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}) });
+        ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}), ...said(r.name, spec) });
         share(handle);
         const h = handle;
         const stop = () => h.cancel();
@@ -202,21 +239,24 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
         ctx.signal.removeEventListener('abort', stop);
         // A lost session starts again as a new session, with the context in the prompt. @req FR:reactor/sweep-driver/context.resume.fallback
         if (res.resumeFailed && spec.resume && !ctx.signal.aborted) {
-          log('driver.resume-failed', { key: w.key, backend: r.name });
+          // The file was there at launch, so this is a warning, not a failure. @req FR:reactor/sweep-driver/context.resume.lost
+          log('driver.resume-failed', { key: w.key, backend: r.name, message: 'Saved session not found, starting a new one' });
+          warning = `The saved session of ${w.key} was not found, so a new session started.`;
           const { resume: _lost, ...fresh } = spec;
           const h2 = await r.launch(fresh);
           handle = h2;
-          ctx.spawned({ backend: r.name, ...(h2.pid !== undefined ? { pid: h2.pid } : {}) });
+          ctx.spawned({ backend: r.name, ...(h2.pid !== undefined ? { pid: h2.pid } : {}), ...said(r.name, fresh) });
           share(h2);
           const stop2 = () => h2.cancel();
           if (ctx.signal.aborted) stop2(); else ctx.signal.addEventListener('abort', stop2, { once: true });
           res = await h2.done;
           ctx.signal.removeEventListener('abort', stop2);
         }
-        if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled', backend: r.name };
+        const warned = warning ? { warning } : {};
+        if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled', backend: r.name, ...warned };
         const exit = res.exitCode !== undefined ? { exitCode: res.exitCode } : {};
-        if (!res.ok) return { status: 'failed', backend: r.name, ...exit, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
-        return { status: 'done', backend: r.name, ...exit, ...(res.text ? { text: res.text } : {}), ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) };
+        if (!res.ok) return { status: 'failed', backend: r.name, ...exit, ...warned, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
+        return { status: 'done', backend: r.name, ...exit, ...warned, ...(res.text ? { text: res.text } : {}), ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) };
       }
       return { status: 'failed', error: last, retryable: false };
     } finally {
@@ -229,9 +269,9 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     canRun: () => true,
     async run(w, ctx) {
       if (w.kind === 'update-status') return status(w, ctx);
-      const { status: st, error, retryable, exitCode, report, sessionId } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
+      const { status: st, error, retryable, exitCode, report, sessionId, warning } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
       if (st === 'done') await finish(w);
-      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}) };
+      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
@@ -249,7 +289,7 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
     const n = w.key.slice(w.key.indexOf('#') + 1);
     const wt = await worktrees.prepare(w, folderId(w));
     try {
-      ctx.spawned({ backend: 'command' });
+      ctx.spawned({ backend: 'command', ranWith: RAN_WITH.command! });
       const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
       if (ctx.signal.aborted) return { status: 'cancelled' };
       if (!ready.ok) {
@@ -259,6 +299,8 @@ export function createUiExecutor({ runners, lists, settings = () => undefined, w
       }
       // The copy of the repo, with no download. @req FR:reactor/sweep-driver/status.deps
       const [cmd, args] = ready.cmd(['pr', n]);
+      // @req FR:reactor/sweep-driver/registry.record.command
+      ctx.spawned({ backend: 'command', command: redact([cmd, ...args].join(' '))!, ranWith: RAN_WITH.command! });
       const r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
       if (ctx.signal.aborted) return { status: 'cancelled' };
       const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);

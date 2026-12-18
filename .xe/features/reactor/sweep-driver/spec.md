@@ -215,6 +215,10 @@ Project Maintainer needs Monitoring to name each session and server in plain wor
   - **FR:view.sessions.age** (P1): Host MUST read the start time from the process start, such as the `etime` of `ps`
   - **FR:view.sessions.status** (P2): Host MUST call a session `active` while its tree uses at least 1% CPU, and `idle` otherwise
   - **FR:view.sessions.stop** (P1): Host MUST mark only the sessions Reactor started as stoppable
+  - **FR:view.sessions.run** (P1): A session of a Reactor run MUST carry the `repo`, `number`, `title`, `command`, and `ranWith` of its run (`FR:registry.record.pr`); any other session MUST carry its own command line, redacted and cut to 300 characters, as `command`
+  - **FR:view.sessions.figures** (P1): Host MUST give each session and server the CPU and the resident memory summed over its process tree, the root and every descendant, with CPU in percent of one core as Activity Monitor shows it
+    - **FR:view.sessions.figures.run** (P1): Host MUST list each active run that has a pid as a session at each sample, with the figures of its tree from that sample, when the last census does not show it yet
+    - **FR:view.sessions.figures.cost** (P2): Host MUST build the process tree in one pass over the process list, so a list of thousands of processes costs no more than linear time per sample
 - **FR:view.servers** (P1): Host MUST answer `servers` in the view at each sample (`FR:$server`), each with the session that started it when its parent chain leads to one
 - **FR:view.workspace** (P1): Host MUST answer `workspace` in the view: the worktrees root as a read-only path, the worktrees under it, the run-local branches, and the disk the root and the cache clones use, read again at most every 60 seconds
 - **FR:view.agent** (P2): Host MUST answer `agent` in the view: the email that `claude auth status` names, read only from the last check (`FR:preflight.check`), and `via` as `Claude CLI`; Host MUST NOT write the email to the log
@@ -229,6 +233,8 @@ Project Maintainer needs each run of a PR to start from what the last run learne
 - **FR:context.prompt** (P1): Host MUST load the context into the prompt of every run, local or cloud
 - **FR:context.resume** (P2): Host MAY start a local run with `claude --resume {session id}`, from the id in the `stream-json` output of the last run
   - **FR:context.resume.fallback** (P1): Host MUST start a new session with the context in the prompt when there is no id or the resume fails
+  - **FR:context.resume.check** (P1): Host MUST resume only a session whose saved file Claude Code still keeps; for any other id it MUST log `Saved session not found, starting a new one` and start a new session for the same PR and action, with no failure, no retry count, no park, and no notice
+  - **FR:context.resume.lost** (P1): Host MUST treat a resume that Claude Code answers with `No conversation found` as a lost session, never as a failure: it MUST start a new session as `FR:context.resume.fallback` does, with no retry count, no park, and no notice, and add a `warning` History note (`FR:severity`) because the session file was there at launch
 - **FR:context.clean** (P1): Host MUST delete the cache and mark the comment closed in its header once the PR is merged or closed (`FR:clean.merged`)
 - **FR:context.history** (P2): Host MUST answer the last 50 notes as `notes` in the view and keep them in `~/.xe/reactor/driver.json`
 - **FR:context.seam** (P2): Host MUST pass the context through the executor interface, so a backend other than Claude Code can carry it
@@ -242,7 +248,8 @@ Project Maintainer needs a Catalyst PR whose label is out of date to update itse
   - **FR:status.merge** (P1): Host MUST NOT add a merge step of its own; the command merges only when the PR is ready
   - **FR:status.deps** (P1): Before Host runs `catalyst` in a folder, it MUST run the install of the repo once for that folder, with the package manager its lock file names (npm with none), unless the copy of Catalyst of the repo is in its `node_modules`; it MUST then run `catalyst` the way a customer does with that package manager (`npx`, `pnpm exec`, `yarn`, `bunx`), set so it never downloads, and so never runs the npx cache or another package of that name; a folder with no copy of its own after the install MUST end the run with `Catalyst is not installed in {repo}.` and no retry; a failed install MUST end the run with its cause (`FR:cause`) or `Could not install the dependencies of {repo}.`, the output in its details, and no `catalyst` command
 - **FR:cause** (P1): Host MUST name the cause of a failed package or `catalyst` command in plain words only when its output shows it: the registry not reachable (`ENOTFOUND`, `ETIMEDOUT`, `ECONNRESET`), no access to a package (`E401`, `E403`), a version not found (`E404`, `ETARGET`), a dependency conflict (`ERESOLVE`), a full disk (`ENOSPC`), a folder it cannot write (`EACCES`, `EPERM`) or that is in the way (`ENOTEMPTY`), a tool not installed, and a module that does not load or a run from the npx cache (`Catalyst is not installed in {repo}.`, a cause of that repo, not a retry); else it MUST use a generic sentence, and keep the raw error line in the details
-- **FR:status.history** (P2): Host MUST add a History note (`FR:$note`) for each run, and a notice (`FR:$notice`) for each failure
+- **FR:severity** (P1): Host MUST level every notice (`kind`) and History note (`level`) by one rule: `error` when Reactor cannot proceed, `warning` when it proceeded despite a problem, and `info` for normal work
+- **FR:status.history** (P2): Host MUST add a History note (`FR:$note`) for each run, and a `warning` notice (`FR:$notice`, `FR:severity`) for each failure, because the sweep goes on
   - **FR:status.details** (P2): Host MUST give the details of an open or resolved notice by its id: the notice, its PR and link, and the output of the command that failed; the Details action of a failed status update MUST open them, not the log file
     - **FR:status.details.keep** (P2): Host MUST keep only the last 8 KB of that output, with each token and secret value hidden and each home folder written as `~`
   - **FR:status.history.plain** (P1): A notice of a failed status update MUST name the PR (`FR:block.notice.names.pr`), say the cause (`FR:cause`) or, with no clear cause, `catalyst pr {number} did not finish.`, and offer `Details`, which opens its details (`FR:status.details`); Host MUST write the whole output of the command to the log
@@ -258,10 +265,13 @@ Project Maintainer needs a list of every session and server Reactor started so t
   - **FR:registry.@http.events** (P2): `GET /api/runs/events` streams a change signal when a run or the capacity changes
     > - @req FR:reactor/queue-feed/fresh.@http
 - **FR:registry.record** (P1): Host MUST record each run with its PR, kind, backend, pid, start time, status, CPU, memory, and server count
+  - **FR:registry.record.pr** (P1): Host MUST record the repo (`owner/repo`), the PR number, and the PR title of the board row with each run
+  - **FR:registry.record.command** (P1): Host MUST record the literal command line it ran, redacted (`FR:status.details.keep`), with only the task line of the prompt, such as `claude -p "/catalyst:pr-review 2435"`, `npx --no catalyst pr 2435` for a status run, or the exact command of the repo
+  - **FR:registry.record.with** (P1): Host MUST record what ran the run, in literal words: `claude (local CLI)`, `claude --cloud`, `Claude Agent SDK`, or `catalyst (local CLI)` for a status run
 - **FR:registry.persist** (P2): Host MUST save the registry atomically to `~/.xe/reactor/runs.json`
   - **FR:registry.persist.prune** (P3): Host MUST keep at most 200 finished runs
 - **FR:registry.private** (P1): Host MUST refuse a request from another origin
-  - **FR:registry.private.body** (P1): Host MUST NOT put a token or a prompt in an answer
+  - **FR:registry.private.body** (P1): Host MUST NOT put a token or a prompt in an answer; the `command` of a run carries only the task line of the prompt (`FR:registry.record.command`)
   > - @req FR:reactor/queue-feed/private.write
 
 ### FR:gauge: See capacity at a glance
@@ -588,6 +598,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `status` (string) — `active` or `idle`
   - `owner` (string) — `reactor` or `outside`
   - `stoppable` (boolean), `parentId` (string, optional)
+  - `repo`, `title`, `command`, `ranWith` (string, optional), `number` (number, optional) — The PR and the command of its run, or the command line of the process (@req FR:view.sessions.run)
 - **FR:$server** (P1): **`Server`** — One dev server on the machine.
   - `pid`, `cpu`, `memMB` (number), `port` (number, optional)
   - `command` (string) — The program and stem, with `…` for the arguments
@@ -599,6 +610,7 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `text` (string), `items` (string[], optional)
   - `from`, `to` (string, optional) — The old and the new value of a `config` note; an empty value is not set
   - `by` (string, optional) — Who made the change: `owner`
+  - `level` (string, optional) — `error`, `warning`, or `info`; none means `info` (@req FR:severity)
 - **FR:$notice** (P1): **`Notice`** — One thing the owner must fix, for the Notifications tray.
   - `id` (string) — Stable, so the page shows each notice once
   - `at` (string), `kind` (`warning` or `error`), `text` (string), `fix` (string, optional)
@@ -654,6 +666,8 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `error` (string, optional) — Why a failed run failed
   - `exitCode` (number, optional) — The exit code of the agent process, when it exited (@req FR:registry.record)
   - `url` (string, optional) — The link of a cloud session (@req FR:cloud.track.link)
+  - `repo`, `title` (string, optional), `number` (number, optional) — The PR of the run (@req FR:registry.record.pr)
+  - `command`, `ranWith` (string, optional) — The literal command line and what ran it (@req FR:registry.record.command, @req FR:registry.record.with)
 
 ## Architecture Constraints
 

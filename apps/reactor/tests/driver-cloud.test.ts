@@ -188,7 +188,8 @@ describe('cloud executor', () => {
     expect(start.args[1]).toContain('reactor-run:run9');
     expect(start.cwd).toBe(r.base);
     expect(start.env.GH_TOKEN).toBeUndefined();
-    expect(r.spawned).toEqual([{ backend: 'cloud', url: 'https://claude.ai/code/session_01ABC' }]);
+    // @req FR:reactor/sweep-driver/registry.record.command @req FR:reactor/sweep-driver/registry.record.with
+    expect(r.spawned).toEqual([{ backend: 'cloud', url: 'https://claude.ai/code/session_01ABC', command: 'claude --cloud "/catalyst:pr-review 7"', ranWith: 'claude --cloud' }]);
     // Each read of the PR is read-only, after 30 s, then 60 s, then 120 s.
     expect(r.calls.filter((c) => c.args[0] === 'api').every((c) => !c.args.includes('-X') && !c.args.includes('--method'))).toBe(true);
     expect(r.calls.filter((c) => c.args[0] === 'api')).toHaveLength(3);
@@ -296,7 +297,7 @@ describe('cloud executor', () => {
     const r = cloudRig({ storeFile: file, polls: [comment('run1')] });
     expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'done', report: 'Reviewed the PR. Two nits.' });
     expect(r.calls.some((c) => c.cmd === 'claude' || c.args[0] === 'pr')).toBe(false);
-    expect(r.spawned).toEqual([{ backend: 'cloud', url: 'https://claude.ai/code/s0' }]);
+    expect(r.spawned).toMatchObject([{ backend: 'cloud', url: 'https://claude.ai/code/s0', ranWith: 'claude --cloud' }]);
   });
   // @req FR:reactor/sweep-driver/cloud.track.timeout
   // @req FR:reactor/sweep-driver/cloud.track.repoll

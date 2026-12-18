@@ -97,10 +97,12 @@ export function parseNetstat(text: string): Set<number> {
 /** Every pid under the roots, the roots included. */
 function under(rows: ProcRow[], roots: number[]): Set<number> {
   const kids = new Map<number, number[]>();
-  for (const r of rows) kids.set(r.ppid, [...(kids.get(r.ppid) ?? []), r.pid]);
+  for (const r of rows) { const k = kids.get(r.ppid); if (k) k.push(r.pid); else kids.set(r.ppid, [r.pid]); }
   const seen = new Set<number>();
-  const queue = roots.filter((p) => rows.some((r) => r.pid === p));
-  while (queue.length) { const p = queue.shift()!; if (seen.has(p)) continue; seen.add(p); queue.push(...(kids.get(p) ?? [])); }
+  const pids = new Set(rows.map((r) => r.pid));
+  // One pass: the list grows as it is read. @req FR:reactor/sweep-driver/view.sessions.figures.cost
+  const queue = roots.filter((p) => pids.has(p));
+  for (let i = 0; i < queue.length; i++) { const p = queue[i]!; if (seen.has(p)) continue; seen.add(p); for (const k of kids.get(p) ?? []) queue.push(k); }
   return seen;
 }
 

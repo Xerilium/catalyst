@@ -1,11 +1,11 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
 import { createDeps } from '../src/host/driver/deps';
-import { createUiExecutor, type Work } from '../src/host/driver/executor';
+import { createUiExecutor, launchLine, savedSession, type Work } from '../src/host/driver/executor';
 import { LaunchError, cliRunner, killTree, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
 import { createWorktrees, sourceOf, tilde } from '../src/host/driver/worktree';
 
@@ -24,8 +24,9 @@ function fakeRunner(name: string, o: { can?: boolean; launch?: 'ok' | 'fail'; re
   const r: Runner = { name, ownFolder: o.ownFolder ?? false, canLaunch: () => o.can ?? true, launch: async (spec) => { specs.push(spec); if (o.launch === 'fail') throw new LaunchError(`${name} down`); return handle(); } };
   return { r, specs, finish: (x: RunResult) => finish(x) };
 }
-const exec = (runners: Runner[], extra: Partial<Parameters<typeof createUiExecutor>[0]> = {}) => createUiExecutor({ runners, lists: () => ({ allow: ['Read'], deny: ['Bash(gh pr merge:*)'] }), worktrees: wts, env: { PATH: '/bin', GH_TOKEN: 'secret' }, ...extra });
-const ctx = () => { const ac = new AbortController(); const spawned: { backend: string; pid?: number }[] = []; return { ac, spawned, c: { signal: ac.signal, spawned: (i: { backend: string; pid?: number }) => spawned.push(i) } }; };
+const exec = (runners: Runner[], extra: Partial<Parameters<typeof createUiExecutor>[0]> = {}) => createUiExecutor({ runners, lists: () => ({ allow: ['Read'], deny: ['Bash(gh pr merge:*)'] }), worktrees: wts, env: { PATH: '/bin', GH_TOKEN: 'secret' }, sessionKnown: () => true, ...extra });
+type Spawned = { backend: string; pid?: number; command?: string; ranWith?: string };
+const ctx = () => { const ac = new AbortController(); const spawned: Spawned[] = []; return { ac, spawned, c: { signal: ac.signal, spawned: (i: Spawned) => spawned.push(i) } }; };
 
 describe('ui executor', () => {
   // @req FR:reactor/sweep-driver/run.backend
@@ -37,7 +38,17 @@ describe('ui executor', () => {
     expect(await exec([m.r, s.r, c.r]).run(work(), x.c)).toEqual({ status: 'done' });
     expect(m.specs).toHaveLength(0);
     expect(c.specs).toHaveLength(1);
-    expect(x.spawned).toEqual([{ backend: 'cli', pid: 77 }]);
+    // The literal command, with only the task line of the prompt. @req FR:reactor/sweep-driver/registry.record.command @req FR:reactor/sweep-driver/registry.record.with
+    expect(x.spawned).toEqual([{ backend: 'cli', pid: 77, command: 'claude -p "/catalyst:pr-sweep 5"', ranWith: 'claude (local CLI)' }]);
+  });
+  /**
+   * @req FR:reactor/sweep-driver/registry.record.command
+   * @req FR:reactor/sweep-driver/registry.private.body
+   */
+  it('says the literal command line with its flags, the task line only, and hides a token and the home folder', () => {
+    expect(launchLine('cli', { resume: 'sess-1234567' }, '/catalyst:pr-review 2435\nThe rest of the prompt')).toEqual({ command: 'claude -p --resume sess-1234567 "/catalyst:pr-review 2435"', ranWith: 'claude (local CLI)' });
+    expect(launchLine('cli', {}, `Use ghp_${'a'.repeat(30)} in ${homedir()}/x`).command).toBe('claude -p "Use [redacted] in ~/x"');
+    expect(launchLine('sdk', { maxTurns: 1 }, 'Say ok').ranWith).toBe('Claude Agent SDK');
   });
   // @req FR:reactor/sweep-driver/run.backend.fallback
   it('tries the next backend only when a launch fails', async () => {
@@ -185,6 +196,15 @@ describe('cli runner', () => {
     const h2 = await r2.launch({ ...spec(), resume: 'gone-1234567' });
     lost.emit('close', 1);
     expect(await h2.done).toMatchObject({ ok: false, resumeFailed: true });
+  });
+  // @req FR:reactor/sweep-driver/context.resume.lost
+  it('tells a lost session apart when Claude Code answers No conversation found in an error result', async () => {
+    const lost = fakeChild();
+    const r = cliRunner({ spawn: (() => { setTimeout(() => lost.emit('spawn'), 0); return lost; }) as never, platform: 'darwin' });
+    const h = await r.launch({ ...spec(), resume: 'gone-1234567' });
+    lost.stdout.emit('data', Buffer.from('{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"new-7654321","errors":["No conversation found with session ID: gone-1234567"]}\n'));
+    lost.emit('close', 1);
+    expect(await h.done).toMatchObject({ ok: false, resumeFailed: true });
   });
   // @req FR:reactor/sweep-driver/run.backend.runfail
   it('reports a failed run as a result, retryable on a crash and not on an agent error', async () => {
@@ -468,11 +488,33 @@ describe('context and status in the ui executor', () => {
     expect(c.specs[0]!.prompt).toMatch(/Decisions, Open threads, and Follow-ups/);
   });
   // @req FR:reactor/sweep-driver/context.resume.fallback
-  it('starts a new session when the resume fails', async () => {
+  // @req FR:reactor/sweep-driver/context.resume.lost
+  it('starts a new session when the resume fails, as a warning and not a failure', async () => {
     const specs: LaunchSpec[] = [];
     const r: Runner = { name: 'cli', ownFolder: false, canLaunch: () => true, launch: async (s) => { specs.push(s); return { done: Promise.resolve(s.resume ? { ok: false, resumeFailed: true } : { ok: true }) as Promise<RunResult>, cancel: () => undefined }; } };
-    expect(await exec([r]).run(work({ resume: 'gone-1234567' }), ctx().c)).toEqual({ status: 'done' });
+    const x = ctx();
+    expect(await exec([r]).run(work({ resume: 'gone-1234567' }), x.c)).toEqual({ status: 'done', warning: 'The saved session of o/r#5 was not found, so a new session started.' });
     expect(specs.map((s) => s.resume)).toEqual(['gone-1234567', undefined]);
+    // Each launch says its own command line.
+    expect(x.spawned.map((s) => s.command)).toEqual(['claude -p --resume gone-1234567 "/catalyst:pr-sweep 5"', 'claude -p "/catalyst:pr-sweep 5"']);
+  });
+  // @req FR:reactor/sweep-driver/context.resume.check
+  it('starts a new session at once, with no warning, when Claude Code no longer keeps the saved session', async () => {
+    const c = fakeRunner('cli', { result: { ok: true } });
+    const logs: [string, Record<string, unknown>][] = [];
+    expect(await exec([c.r], { sessionKnown: () => false, log: (e, f) => logs.push([e, f]) }).run(work({ resume: 'gone-1234567' }), ctx().c)).toEqual({ status: 'done' });
+    expect(c.specs.map((s) => s.resume)).toEqual([undefined]);
+    expect(logs).toContainEqual(['driver.resume-missing', { key: 'o/r#5', message: 'Saved session not found, starting a new one' }]);
+  });
+  // @req FR:reactor/sweep-driver/context.resume.check
+  it('finds a saved session in any project folder of Claude Code', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rx-cc-'));
+    mkdirSync(join(dir, 'projects', '-w-1'), { recursive: true });
+    writeFileSync(join(dir, 'projects', '-w-1', 'sess-1234567.jsonl'), '{}\n');
+    const known = savedSession({ CLAUDE_CONFIG_DIR: dir });
+    expect(known('sess-1234567')).toBe(true);
+    expect(known('sess-7654321')).toBe(false);
+    expect(known('../x')).toBe(false);
   });
   /**
    * @req FR:reactor/sweep-driver/status.run

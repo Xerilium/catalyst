@@ -19,7 +19,7 @@ import { NoticeLog, OUTCOME } from './resolved';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage, type CacheStat } from './types';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type Usage, type CacheStat, runFacts } from './types';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -71,6 +71,8 @@ export interface DriverDeps {
   status?: { pending(): Work[]; started(key: string): void };
   /** The sessions no process list shows, such as cloud runs. @req FR:reactor/sweep-driver/cloud.track.link */
   otherSessions?: () => Session[];
+  /** The PR title of a board row, by `owner/repo#n`. @req FR:reactor/sweep-driver/registry.record.pr */
+  titleOf?: (key: string) => string | undefined;
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
@@ -138,6 +140,8 @@ const KEEP_CLEANED = 50;
 const SAMPLE_MS = 5_000;
 /** The notes the view and the file keep. @req FR:reactor/sweep-driver/context.history */
 const KEEP_NOTES = 50;
+/** The backend name of a cloud run, which lists its own sessions. */
+const CLOUD_BACKEND = 'cloud';
 /** The groups a usage read on request ranks. @req FR:reactor/sweep-driver/governor.top.reactor */
 const TOP_ON_ASK = 10;
 /** How often the sessions and servers are read. */
@@ -337,6 +341,7 @@ export function createDriver(d: DriverDeps): Driver {
   let notes: Note[] = [];
   // The sessions, the servers, and the workspace of the last sample. @req FR:reactor/sweep-driver/view.sessions @req FR:reactor/sweep-driver/view.servers @req FR:reactor/sweep-driver/view.workspace
   let inv: { sessions: Session[]; servers: Server[] } | undefined;
+  let wsReading = false;
   let ws: Workspace | undefined;
   let invAt = 0;
   // The notices of runs: a status update that failed, by PR, and a run past its wall clock, by run. @req FR:reactor/sweep-driver/status.history @req FR:reactor/sweep-driver/run.timeout.flag
@@ -493,7 +498,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A run that ended well proves AI actions work. @req FR:reactor/sweep-driver/verify.proof.drop
     if (status === 'done') d.verifier?.ran();
     // A cloud run the owner may run on this Mac asks in a notice in its place. @req FR:reactor/sweep-driver/cloud.local.breaker
-    if (gaveUp && !more.offerLocal && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', text: `Parked ${prLabel(w.key, d.values()['queue.names'])} after every retry.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
+    if (gaveUp && !more.offerLocal && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'warning', text: `Parked ${prLabel(w.key, d.values()['queue.names'])} after every retry.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
     if (gaveUp && more.offerLocal && e.why !== 'shutdown') offer(w, e.runId, error);
     if (status === 'done') for (const [id, o] of offers) if (o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
     if (failed && !gaveUp) log('driver.retry', { key: w.key, request: w.id, run: e.runId, attempt: n, ...(clip(error) ? { error: clip(error) } : {}) });
@@ -540,8 +545,8 @@ export function createDriver(d: DriverDeps): Driver {
     const n = w.key.slice(w.key.indexOf('#') + 1);
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
     const text = `Could not update ${prLabel(w.key, d.values()['queue.names'])}.`;
-    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: error ? clip(error)! : `Run catalyst pr ${n} in the repo to see why.`, action: { label: 'Details', open: 'details' } });
-    addNote({ key: w.key, kind: 'status', text, ...(error ? { items: [clip(error)!] } : {}) });
+    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, fix: error ? clip(error)! : `Run catalyst pr ${n} in the repo to see why.`, action: { label: 'Details', open: 'details' } });
+    addNote({ key: w.key, kind: 'status', level: 'warning', text, ...(error ? { items: [clip(error)!] } : {}) });
   };
 
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
@@ -569,7 +574,7 @@ export function createDriver(d: DriverDeps): Driver {
         if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
       }
       try {
-        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, live: (l) => { e.live = l; emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}) }); } });
+        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, live: (l) => { e.live = l; emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}), ...(i.command ? { command: i.command } : {}), ...(i.ranWith ? { ranWith: i.ranWith } : {}) }); } });
       } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
       error = out.error;
       exitCode = out.exitCode;
@@ -577,6 +582,8 @@ export function createDriver(d: DriverDeps): Driver {
       output = out.output;
       more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}) };
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
+      // The run went on despite the problem. @req FR:reactor/sweep-driver/severity @req FR:reactor/sweep-driver/context.resume.lost
+      if (out.warning) addNote({ key: w.key, kind: 'context', level: 'warning', text: out.warning });
       if (status === 'done') after(w, out);
     } finally { stopTimer(); if (runNotices.delete(`overdue:${e.runId}`)) emit(); }
     if (w.kind === 'update-status' && status !== 'done' && status !== 'cancelled') statusFailed(w, error, output);
@@ -588,7 +595,8 @@ export function createDriver(d: DriverDeps): Driver {
     if (w.id.startsWith('status:')) d.status?.started(w.key);
     else if (isAuto(w.id)) d.auto?.started(w.key);
     else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
-    const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1 });
+    const title = d.titleOf?.(w.key);
+    const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1, ...(title ? { title } : {}) });
     log('driver.claim', { key: w.key, request: w.id, run: run.id, kind: w.kind });
     log('driver.start', { key: w.key, request: w.id, run: run.id, executor: ex.name });
     const e: Entry = { runId: run.id, key: w.key, runKind: rk, ac: new AbortController(), request: w.id, done: Promise.resolve() };
@@ -704,8 +712,17 @@ export function createDriver(d: DriverDeps): Driver {
   const sessionsView = () => {
     const other = d.otherSessions?.() ?? [];
     // A session reports Save and stop only while its run takes a message. @req FR:reactor/sweep-driver/live.savestop.report
-    const mine = (inv?.sessions ?? []).map((s) => (entries.get(s.id)?.live?.open() ? { ...s, canSaveStop: true } : s));
-    return { ...(inv || other.length ? { sessions: [...other, ...mine], servers: inv?.servers ?? [] } : {}), ...(ws ? { workspace: ws } : {}) };
+    // A session of a run carries the PR and the command of the run. @req FR:reactor/sweep-driver/view.sessions.run
+    const runs = new Map(d.registry.active().map((r) => [r.id, r]));
+    const listed = (inv?.sessions ?? []).map((s) => { const r = runs.get(s.id); return r ? { ...s, ...runFacts(r) } : s; });
+    // A run the last census does not show yet is listed with the figures of its tree from the last sample. @req FR:reactor/sweep-driver/view.sessions.figures.run
+    const have = new Set([...listed, ...other].map((s) => s.id));
+    const unseen = [...runs.values()].filter((r) => r.pid !== undefined && !have.has(r.id) && r.backend !== CLOUD_BACKEND).map((r): Session => ({
+      id: r.id, name: r.key, kind: 'reactor', kindLabel: 'Reactor run', folder: '', startedAt: r.startedAt, cpu: r.cpu ?? 0, memMB: r.memMB ?? 0,
+      status: 'active', owner: 'reactor', pid: r.pid!, stoppable: true, ...runFacts(r),
+    }));
+    const mine = [...unseen, ...listed].map((s) => (entries.get(s.id)?.live?.open() ? { ...s, canSaveStop: true } : s));
+    return { ...(inv || other.length || mine.length ? { sessions: [...other, ...mine], servers: inv?.servers ?? [] } : {}), ...(ws ? { workspace: ws } : {}) };
   };
 
   const api: Driver = {
@@ -752,7 +769,8 @@ export function createDriver(d: DriverDeps): Driver {
             : undefined;
           // The census costs a process list and a folder read, so it runs at most every 15 seconds. @req NFR:reactor/sweep-driver/cost
           if (d.sampler.inventory && (!invAt || clock.now() - invAt >= INVENTORY_MS)) { invAt = clock.now(); inv = await d.sampler.inventory({ runs: live.map((r) => ({ pid: r.pid!, id: r.id, key: r.key })), hostPid: d.hostPid ?? process.pid, pattern: serverPattern(d.values()) }).catch(() => inv); }
-          if (d.workspace) ws = await d.workspace().catch(() => ws);
+          // The disk read can take seconds, so it never holds the sample. @req NFR:reactor/sweep-driver/cost
+          if (d.workspace && !wsReading) { wsReading = true; void d.workspace().then((x) => { ws = x; }, () => undefined).finally(() => { wsReading = false; }); }
           // A resume lets the next item start.
           if (!d.governor.held() && !stopped) void api.tick();
         } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } finally { sampling = undefined; emit(); }
