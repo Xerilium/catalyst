@@ -53,6 +53,7 @@ catalyst/
 │   │   ├── engine/          # Engine runtime
 │   │   ├── registry/        # Action/playbook catalogs
 │   │   └── types/           # Type definitions
+│   ├── pr-state/            # PR state comment format (pure; no I/O)
 │   ├── resources/           # Static resources (deployed)
 │   │   ├── ai-plugin/       # Skill templates (all platforms) and Claude-only hooks (claude-hooks/)
 │   │   ├── playbooks/       # YAML playbook definitions

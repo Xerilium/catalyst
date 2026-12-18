@@ -120,7 +120,7 @@ Agent needs to record what it decided, found, and left open on a PR so that the 
   - `url` (string?) — Link to the thread, issue, or commit
 - **FR:$report** (P2): **`Report`** — The last report a session gave.
   - `summary` (string) — One-line result
-  - `detail` (string?) — Full report; first part cut when the body is too large
+  - `detail` (string?) — Full report; removed first when the body is too large
   - `at` (string) — ISO 8601 time
 - **FR:$session** (P1): **`Session`** — The session that wrote the state.
   - `id` (string) — Opaque session ID; never a local path, user name, or email

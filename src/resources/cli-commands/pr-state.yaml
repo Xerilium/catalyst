@@ -1,0 +1,43 @@
+# @req FR:pr-state/get.@cli
+# @req FR:pr-state/set.@cli
+name: pr-state
+description: |
+  Read or write a pull request's state comment as JSON. With no --patch or
+  --close it reads; otherwise it merges the patch and writes. Uses only the
+  GitHub API, so it works without a checkout when --repository is set.
+  Format: docs/pr-state.md.
+owner: Engineer
+
+inputs:
+  - number: pr-number
+    description: GitHub PR number
+    required: true
+  - string: patch
+    description: JSON object to merge into the state (see docs/pr-state.md)
+    required: false
+  - boolean: close
+    description: Set the state status to closed
+    required: false
+  - string: repository
+    description: Repository in owner/repo format; Default the current repository
+    required: false
+
+steps:
+  - if: ${{ !!get('patch') || get('close') === true }}
+    then:
+      - name: written
+        github-pr-state-set: ${{ get('pr-number') }}
+        patch: ${{ get('patch') }}
+        close: ${{ get('close') === true }}
+        repository: ${{ get('repository') }}
+      - return:
+          outputs:
+            result: ${{ get('written') }}
+
+  - name: read
+    github-pr-state-get: ${{ get('pr-number') }}
+    repository: ${{ get('repository') }}
+
+  - return:
+      outputs:
+        result: ${{ get('read') }}

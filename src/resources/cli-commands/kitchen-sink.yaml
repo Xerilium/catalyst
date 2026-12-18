@@ -1799,6 +1799,29 @@ steps:
         repository: "{{test-repo-name}}"
 
       # --------------------------------------------------------------------
+      # 9.6a github-pr-state-set / github-pr-state-get - PR State Comment
+      # --------------------------------------------------------------------
+
+      # One state comment per PR, edited in place; items merge by id
+      - name: pr-state-write
+        github-pr-state-set: "{{launch-pr.number}}"
+        patch:
+          decisions:
+            - id: launch-env
+              text: "Launch {{product-name}} to {{environment}}"
+          followUps:
+            - id: close-test-pr
+              text: Close the kitchen-sink test PR
+        repository: "{{test-repo-name}}"
+
+      - name: pr-state-read
+        github-pr-state-get: "{{launch-pr.number}}"
+        repository: "{{test-repo-name}}"
+
+      - log-info: "PR state rev {{pr-state-read.state.rev}}: {{pr-state-read.state.decisions.length}} decision(s)"
+        action: github-ops
+
+      # --------------------------------------------------------------------
       # 9.7 github-label-create - Create a Label
       # --------------------------------------------------------------------
 
