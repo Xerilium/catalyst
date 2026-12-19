@@ -621,7 +621,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     expect(within(li).getByText('2 min')).toBeTruthy();
     expect(within(li).getByText('f1abcd').classList.contains('rx-m')).toBe(true);
     await user.click(within(li).getByRole('button', { name: /Review on app#7/ }));
-    const fly = await screen.findByRole('dialog', { name: 'Review on acme/app#7' });
+    const fly = await screen.findByRole('dialog', { name: 'Review on app#7' });
     expect(fly.textContent).toContain('Not logged in');
     expect(fly.textContent).toContain('/catalyst:pr-review 7');
     expect(within(fly).getByText('Exit code')).toBeTruthy();
@@ -641,7 +641,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     await page(drive(view(), [run('f2abcdef', { status: 'failed', key: 'acme/app#8', startedAt: at(5), endedAt: at(3), error: 'Timed out' })]));
     const hist = await screen.findByRole('list', { name: 'History' });
     await user.click(within(hist).getByRole('button', { name: /Review on app#8/ }));
-    const fly = await screen.findByRole('dialog', { name: 'Review on acme/app#8' });
+    const fly = await screen.findByRole('dialog', { name: 'Review on app#8' });
     expect(fly.textContent).toContain('Timed out');
     expect(within(fly).queryByText('Exit code')).toBeNull();
   });
@@ -1117,7 +1117,7 @@ describe("what's using it", () => {
     // A click on the kind cell opens the review; the summary reads the board row only.
     const before = calls();
     await user.click(within(q).getByText('Review'));
-    const fly = await screen.findByRole('dialog', { name: 'Review on acme/app#1' });
+    const fly = await screen.findByRole('dialog', { name: 'Review on app#1' });
     expect(calls()).toBe(before);
     expect(fly.textContent).toContain('Title 1');
     expect(fly.textContent).toContain('Needs review');
@@ -1125,12 +1125,12 @@ describe("what's using it", () => {
     expect(within(fly).getByRole('region', { name: 'Still needed?' }).textContent).toContain('PR #1 is still in');
     expect(within(fly).queryByRole('button', { name: /Run now/ })).toBeNull();
     await user.click(within(fly).getByRole('button', { name: 'Keep' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Review on acme/app#1' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Review on app#1' })).toBeNull());
     expect(host.setAction).not.toHaveBeenCalled();
     // Enter on a row opens it too. A comment shows its full text, and the PR left the board.
     within(q).getByRole('button', { name: 'Details of comment on acme/app#5' }).focus();
     await user.keyboard('{Enter}');
-    const c = await screen.findByRole('dialog', { name: 'Comment on acme/app#5' });
+    const c = await screen.findByRole('dialog', { name: 'Comment on app#5' });
     expect(c.textContent).toContain('fix the flaky test');
     expect(c.textContent).toContain('then rerun');
     expect(within(c).getByRole('region', { name: 'Still needed?' }).textContent).toContain('Check whether this');

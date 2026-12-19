@@ -387,12 +387,12 @@ describe('a cloud run with no result', () => {
     await open({ ...d, host });
     const hist = await screen.findByRole('list', { name: 'History' }, SLOW);
     await user.click(within(hist).getByText('Sweep on api#61'));
-    const plain = await screen.findByRole('dialog', { name: 'Sweep on acme/api#61' }, SLOW);
+    const plain = await screen.findByRole('dialog', { name: 'Sweep on api#61' }, SLOW);
     expect(within(plain).queryByRole('button', { name: 'Check for a result' })).toBeNull();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await user.click(within(hist).getByText('Sweep on api#60'));
-    const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/api#60' }, SLOW);
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on api#60' }, SLOW);
     await user.click(within(fly).getByRole('button', { name: 'Check for a result' }));
     expect(host.recheckCloudRun).toHaveBeenCalledWith('cloud-1');
     expect(await within(fly).findByText('Found the result. The run is done.', {}, SLOW)).toBeTruthy();
@@ -572,10 +572,10 @@ describe('the PR of a run and a session', () => {
     const d = await open(drive(view(), [done]));
     const hist = await screen.findByRole('list', { name: 'History' }, SLOW);
     await user.click(within(hist).getByText('Sweep on api#54'));
-    const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/api#54' }, SLOW);
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'acme/api', PR: '#54', Title: 'Fix the login redirect', Command: 'catalyst run sweep acme/api#54 --yes', 'Ran with': 'Claude Code 2.1 (sdk)' });
-    await user.click(within(fly).getByRole('link', { name: 'acme/api' }));
+    expect(facts).toMatchObject({ Repo: 'api', PR: '#54', Title: 'Fix the login redirect', Command: 'catalyst run sweep acme/api#54 --yes', 'Ran with': 'Claude Code 2.1 (sdk)' });
+    await user.click(within(fly).getByRole('link', { name: 'api' }));
     expect(d.r.h.open).toHaveBeenLastCalledWith('https://github.com/acme/api', { external: true });
     expect(within(fly).getByRole('button', { name: 'Copy details' })).toBeTruthy();
     expect(within(fly).getByRole('button', { name: 'Open PR #54 on GitHub' })).toBeTruthy();
@@ -589,9 +589,9 @@ describe('the PR of a run and a session', () => {
     const done = run('done-2', { status: 'done', endedAt: at(60_000), key: 'acme/app#1' });
     await open(drive(view(), [done]));
     await user.click(within(await screen.findByRole('list', { name: 'History' }, SLOW)).getByText('Sweep on app#1'));
-    const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/app#1' }, SLOW);
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on app#1' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'acme/app', PR: '#1', Title: 'Title 1', 'Ran with': 'sdk' });
+    expect(facts).toMatchObject({ Repo: 'app', PR: '#1', Title: 'Title 1', 'Ran with': 'sdk' });
     expect(facts.Command).toBe('/catalyst:pr-sweep 1');
   });
 
@@ -603,7 +603,7 @@ describe('the PR of a run and a session', () => {
     await user.click(within(await section((await screen.findByRole('main', { name: 'Monitoring' })), 'Sessions')).getByText('Reactor run'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'acme/api', PR: '#54', Title: 'Fix the login redirect', 'Started from': 'claude -p "sweep acme/api#54"' });
+    expect(facts).toMatchObject({ Repo: 'api', PR: '#54', Title: 'Fix the login redirect', 'Started from': 'claude -p "sweep acme/api#54"' });
   });
 });
 
@@ -617,13 +617,13 @@ describe('a pinned details flyout', () => {
       await open(drive(view(), done));
       const hist = await screen.findByRole('list', { name: 'History' }, SLOW);
       await user.click(within(hist).getByText('Sweep on api#60'));
-      const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/api#60' }, SLOW);
+      const fly = await screen.findByRole('dialog', { name: 'Sweep on api#60' }, SLOW);
       expect(fly).not.toHaveAttribute('aria-modal', 'true');
       expect(fly.closest('.rx-flyl')).toHaveAttribute('data-pinned', 'true');
       expect(screen.queryByTestId('flyout-scrim')).toBeNull();
       await user.click(within(hist).getByText('Sweep on api#61'));
-      expect(await screen.findByRole('dialog', { name: 'Sweep on acme/api#61' }, SLOW)).toBeTruthy();
-      await user.click(within(screen.getByRole('dialog', { name: 'Sweep on acme/api#61' })).getByRole('button', { name: 'Close' }));
+      expect(await screen.findByRole('dialog', { name: 'Sweep on api#61' }, SLOW)).toBeTruthy();
+      await user.click(within(screen.getByRole('dialog', { name: 'Sweep on api#61' })).getByRole('button', { name: 'Close' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     } finally { wide.mockRestore(); }
   });
@@ -633,7 +633,7 @@ describe('a pinned details flyout', () => {
     const user = userEvent.setup();
     await open(drive(view(), [run('a-1', { status: 'done', endedAt: at(60_000) })]));
     await user.click(within(await screen.findByRole('list', { name: 'History' }, SLOW)).getByText('Sweep on api#54'));
-    const fly = await screen.findByRole('dialog', { name: 'Sweep on acme/api#54' }, SLOW);
+    const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     expect(fly).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByTestId('flyout-scrim')).toBeTruthy();
   });

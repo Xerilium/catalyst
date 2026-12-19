@@ -14,13 +14,15 @@ import { KindIcon } from './rows';
 import type { ActionKind } from '@xerilium/catalyst-queue/schema';
 import { StopCard } from './StopCard';
 import { TopList } from './UsageBlock';
-import { repoFriendly, repoName } from './board';
+import { repoName } from './board';
 import { S, actionName, ageText, flatTitle, t } from './strings';
 import './settings.css';
 import './monitor.css';
 
 const W = 100;
 const H = 24;
+/** `owner/repo#n` as the friendly repo name and the number. */
+const friendlyKey = (key: string): string => key.replace(/^([^#]*)/, (r) => repoName(r));
 const clock = (ms: number) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const age = (now: number, iso: string) => { const ms = now - Date.parse(iso); return Number.isNaN(ms) ? '–' : ageText(Math.max(0, ms)); };
 
@@ -184,13 +186,13 @@ const prOfKey = (key: string): Pick<PrFacts, 'repo' | 'number'> | undefined => {
  * @req FR:reactor/sweep-driver/monitor.table.detail
  * @req FR:reactor/sweep-driver/monitor.procs.detail
  */
-function PrRows({ pr, onOpen, short }: { pr: PrFacts; /** The repo without its owner, when it has no friendly name. */ short?: boolean; onOpen: (url: string, external?: boolean) => void }) {
+function PrRows({ pr, onOpen }: { pr: PrFacts; onOpen: (url: string, external?: boolean) => void }) {
   const repoUrl = `https://github.com/${pr.repo}`;
   const url = `${repoUrl}/pull/${pr.number}`;
   const go = (u: string, external?: boolean) => (e: { preventDefault: () => void }) => { e.preventDefault(); onOpen(u, external); };
   return (
     <>
-      <Fact name={S.runDetRepo}><Link href={repoUrl} onClick={go(repoUrl, true)}>{short ? repoName(pr.repo) : repoFriendly(pr.repo)}</Link></Fact>
+      <Fact name={S.runDetRepo}><Link href={repoUrl} title={pr.repo} onClick={go(repoUrl, true)}>{repoName(pr.repo)}</Link></Fact>
       <Fact name={S.runDetPr}><Link href={url} onClick={go(url)}>#{pr.number}</Link></Fact>
       {pr.title && <Fact name={S.runDetTitle}>{pr.title}</Fact>}
     </>
@@ -504,7 +506,7 @@ function QueuedFlyout({ q, row, runs, now, onCancel, onClose }: { q: Queued | nu
   const kind = queuedKind(q);
   const needed = stillNeeded(q, row, runs, now);
   return (
-    <Flyout open pin onClose={onClose} title={t('queuedFlyTitle', { kind, key: q.key })} className="rx-monfly">
+    <Flyout open pin onClose={onClose} title={t('queuedFlyTitle', { kind, key: friendlyKey(q.key) })} className="rx-monfly">
       <div className="rx-fsec">
         <div className="rx-qfly-h">{S.queuedPr}</div>
         <PrSummary row={row} now={now} />
@@ -617,7 +619,7 @@ function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: R
     try { const r = await onRecheck!(run.id); setCheck({ text: r.found ? S.runRecheckFound : r.message || S.runRecheckNone }); } catch (e) { setCheck({ text: e instanceof Error ? e.message : String(e) }); }
   };
   return (
-    <Flyout open pin onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: run.key })} className="rx-monfly">
+    <Flyout open pin onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: friendlyKey(run.key) })} className="rx-monfly">
       <p className="rx-hstat" data-status={run.status}><span className="rx-hico"><RunIcon r={run} /></span>{statusText(run)}</p>
       {isFailed(run) && <div className="rx-fsec"><div className="rx-qfly-h">{S.runDetError}</div><pre className="rx-det">{run.error || S.runDetNoError}</pre></div>}
       <dl className="rx-facts">
@@ -683,7 +685,7 @@ function StepFlyout({ note, rows, onOpenPr, onClose }: { note: Note | null; rows
       {failed && <div className="rx-fsec"><div className="rx-qfly-h">{S.runDetError}</div><pre className="rx-det">{note.cause || S.runDetNoError}</pre></div>}
       {note.items && note.items.length > 0 && <ul className="rx-fsec">{note.items.map((x, i) => <li key={i}>{x}</li>)}</ul>}
       <dl className="rx-facts">
-        {pr && <PrRows pr={pr} onOpen={onOpenPr} short />}
+        {pr && <PrRows pr={pr} onOpen={onOpenPr} />}
         <Fact name={S.stepWhen}><time>{absTime(note)}</time></Fact>
       </dl>
     </Flyout>
