@@ -10,6 +10,30 @@ beforeEach(() => { history.replaceState(null, '', '#'); localStorage.clear(); wi
 const result = (over: Partial<RefreshResult>): RefreshResult => ({ state: 'updated', readAt: new Date(NOW).toISOString(), added: 0, changed: 0, removed: 0, ...over });
 const clickRefresh = async () => { await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh' })); };
 
+describe('refresh place and scope', () => {
+  // @req FR:reactor/board-page/state.refresh.place
+  it('sits after the title in the left group, once, and not in the right group', async () => {
+    await show(rig([mk(1, 'approval')], {}, {}, { act: vi.fn(async () => result({})) }));
+    const btns = screen.getAllByRole('button', { name: 'Refresh' });
+    expect(btns).toHaveLength(1);
+    expect(btns[0]!.closest('.rx-hl')).not.toBeNull();
+    expect(btns[0]!.closest('.rx-hr')).toBeNull();
+    expect(btns[0]!.closest('.rx-hl')!.querySelector('.rx-ttl')!.compareDocumentPosition(btns[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  // @req FR:reactor/board-page/state.refresh.scope
+  it('refreshes the whole board with no filter, and only the PRs of the view with a filter', async () => {
+    const act = vi.fn(async () => result({}));
+    await show(rig([mk(1, 'approval'), mk(2, 'approval', {}, { repo: 'acme/web', url: 'https://github.com/acme/web/pull/2' })], {}, {}, { act }));
+    await clickRefresh();
+    expect(act).toHaveBeenLastCalledWith({ type: 'refresh' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('searchbox'));
+    await user.keyboard('Title 2');
+    await clickRefresh();
+    expect(act).toHaveBeenLastCalledWith({ type: 'refresh', view: ['acme/web#2'] });
+  });
+});
+
 describe('refresh result', () => {
   // @req FR:reactor/board-page/state.refresh.result
   it('says what changed: new, updated, and gone rows', async () => {

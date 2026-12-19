@@ -459,7 +459,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setRefreshing(true); setNote(undefined);
     const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     try {
-      const r = await host.act({ type: 'refresh' });
+      const r = await host.act(filtered || search.trim() ? { type: 'refresh', view: shown.map((x) => `${x.repo}#${x.number}`) } : { type: 'refresh' });
       if (!r) return;
       if (r.state === 'limited') { setNote({ text: t('refreshLimited', { time: clock(r.limitedUntil ?? r.readAt) }), error: true }); return; }
       setReadAt(Date.parse(r.readAt));

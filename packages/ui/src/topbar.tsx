@@ -1,5 +1,5 @@
 /**
- * The top bar: one band across the window, with the rail toggle and title, the search box, and Refresh and the pane toggle.
+ * The top bar: one band across the window, with the rail toggle, the title and Refresh, the search box, and the pane toggle.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowClockwise16Regular, ArrowLeft16Regular, Button, Dismiss16Regular, Filter16Regular, Navigation16Regular, PanelLeft16Regular, PanelRight16Regular, Search16Regular } from './genesis';
@@ -100,22 +100,24 @@ export function TopBar(p: Props) {
           {!p.back && p.subtitle && <span role="status">{p.subtitle}</span>}
         </div>
         {p.filtered && !p.back && <Button appearance="subtle" size="small" className="rx-hi rx-xs" icon={<Dismiss16Regular />} aria-label={S.clearFilters} title={S.clearFilters} onClick={p.onClear} />}
+        <span className="rx-hrf" ref={hr} onKeyDown={(e) => { if (e.key === 'Escape' && fly) { e.stopPropagation(); setFly(false); } }}>
+          {p.refresh && <Button appearance="subtle" className="rx-hb rx-hi rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise16Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined} />}
+          {p.refresh?.note
+            ? <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>
+            : p.refresh?.stale && <span className="rx-stale">{p.refresh.stale}</span>}
+          {fly && p.refresh?.panel && (
+            <div className="rx-rfpop" role="group" aria-label={S.refreshPanel}>
+              {p.refresh.panel.lines.map((l, i) => <p key={i} className={i === 1 && p.refresh!.panel!.error ? 'rx-rferr2' : undefined}>{l}</p>)}
+              <div className="rx-fa">
+                {p.refresh.panel.onOpenLog && <Button size="small" onClick={() => { p.refresh!.panel!.onOpenLog!(); setFly(false); }}>{S.sLogOpen}</Button>}
+                {p.refresh.panel.onRevealLog && <Button size="small" onClick={() => { p.refresh!.panel!.onRevealLog!(); setFly(false); }}>{S.logReveal}</Button>}
+              </div>
+            </div>
+          )}
+        </span>
       </div>
       <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />
-      <div className="rx-hr" ref={hr} onKeyDown={(e) => { if (e.key === 'Escape' && fly) { e.stopPropagation(); setFly(false); } }}>
-        {p.refresh?.note
-          ? <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>
-          : p.refresh?.stale && <span className="rx-stale">{p.refresh.stale}</span>}
-        {p.refresh && <Button appearance="subtle" className="rx-hb rx-hi rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise16Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined} />}
-        {fly && p.refresh?.panel && (
-          <div className="rx-rfpop" role="group" aria-label={S.refreshPanel}>
-            {p.refresh.panel.lines.map((l, i) => <p key={i} className={i === 1 && p.refresh!.panel!.error ? 'rx-rferr2' : undefined}>{l}</p>)}
-            <div className="rx-fa">
-              {p.refresh.panel.onOpenLog && <Button size="small" onClick={() => { p.refresh!.panel!.onOpenLog!(); setFly(false); }}>{S.sLogOpen}</Button>}
-              {p.refresh.panel.onRevealLog && <Button size="small" onClick={() => { p.refresh!.panel!.onRevealLog!(); setFly(false); }}>{S.logReveal}</Button>}
-            </div>
-          </div>
-        )}
+      <div className="rx-hr">
         {p.pane && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight16Regular />} disabled={!!p.back} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
       </div>
     </header>

@@ -602,3 +602,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* A button never wraps its text; the layout makes room. @req FR:reactor/board-page/look.nowrap */
 .fui-Button, .fui-ToggleButton, .fui-MenuItem, .fui-Link, button { white-space: nowrap; }
 .fui-DialogActions { flex-wrap: wrap; }
+
+/* Refresh sits after the title and the clear button, and acts on the current view. @req FR:reactor/board-page/state.refresh.place */
+.rx-hrf { position: relative; display: flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-hrf .rx-rfpop { right: auto; left: 0; }

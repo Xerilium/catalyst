@@ -422,7 +422,9 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
 - **FR:state.error** (P2): Page MUST show the host's error message when the read fails
   - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
-- **FR:state.refresh** (P2): Page MUST offer a Refresh icon button in the top bar that asks the host to read GitHub again; its label never says Run
+- **FR:state.refresh** (P2): Page MUST offer one Refresh icon button in the top bar that asks the host to read GitHub again, and no other refresh button anywhere; it is read-only, uses no AI, and works while Auto-sweep is disabled; its label never says Run
+  - **FR:state.refresh.place** (P1): Refresh MUST sit directly after the title, the subtitle, and the clear-filters button, with its note, and not in the right group
+  - **FR:state.refresh.scope** (P1): Refresh MUST act on the current view: with a filter on, it MUST send the PRs of the view (`owner/repo#n`) so the host reads the repos once and then the changed PRs of the view first; with no filter it MUST refresh the whole board
   - **FR:state.refresh.tip** (P3): Button MUST show `Refresh from GitHub · updated {age} ago` on hover, and turn while the host reads; its tooltip MUST name the modifier-click
   - **FR:state.refresh.result** (P1): Page MUST say what a refresh did, beside the button: `Updated {time}` with `+{n} new, {n} updated, {n} gone` when the queue changed, and `Already up to date (read {age} ago)` when the host read nothing or found no change
   - **FR:state.refresh.panel** (P2): Page MUST open a flyout under the Refresh button on a Shift-, Ctrl-, or Cmd-click or the Down arrow, with the time and result or error of the last refresh and Open log and Reveal log buttons, and a plain click MUST still refresh
