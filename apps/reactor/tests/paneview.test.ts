@@ -6,10 +6,12 @@ class FakeView {
   visible = true;
   bounds: unknown;
   loads: string[] = [];
+  handlers: Record<string, unknown[]> = {};
+  open?: (d: { url: string }) => { action: string; overrideBrowserWindowOptions?: { webPreferences: { partition: string } } };
   url = '';
   webContents = {
-    on: () => undefined,
-    setWindowOpenHandler: () => undefined,
+    on: (ev: string, fn: unknown) => { (this.handlers[ev] ??= []).push(fn); },
+    setWindowOpenHandler: (fn: unknown) => { this.open = fn as typeof this.open; },
     loadURL: (u: string) => { this.loads.push(u); this.url = u; return Promise.resolve(); },
     getURL: () => this.url,
     getTitle: () => '',
@@ -82,6 +84,21 @@ describe('pane view layer', () => {
     p.run({ type: 'close' });
     expect(removed).toEqual([server]);
     expect(states.at(-1)!.tabs).toBeUndefined();
+  });
+  // @req FR:reactor/app/pane.server.auth
+  it('opens an Entra sign-in popup of the server app as a child window in the session of the Server tab, and denies other popups', () => {
+    const p = createPane(win(), () => undefined);
+    p.openServer('http://localhost:5173/', URL1);
+    const server = views[1]!;
+    const a = server.open!({ url: 'https://login.microsoftonline.com/t/oauth2/v2.0/authorize' });
+    expect(a.action).toBe('allow');
+    expect(a.overrideBrowserWindowOptions!.webPreferences.partition).toBe('reactor-server');
+    expect(server.open!({ url: 'about:blank' }).action).toBe('allow');
+    expect(server.open!({ url: 'https://evil.example/' }).action).toBe('deny');
+    // A frame, a popup, and a redirect to the sign-in host are not stopped.
+    const stopped: boolean[] = [];
+    for (const fn of server.handlers['will-frame-navigate'] as ((d: { url: string; preventDefault(): void }) => void)[]) { fn({ url: 'https://login.microsoftonline.com/x', preventDefault: () => stopped.push(true) }); fn({ url: 'https://evil.example/', preventDefault: () => stopped.push(true) }); }
+    expect(stopped).toEqual([true]);
   });
   it('refuses a server address that is not on this machine, and loading another PR closes the server tab', () => {
     removed.length = 0;

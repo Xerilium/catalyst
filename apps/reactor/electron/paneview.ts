@@ -6,9 +6,11 @@ import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/ca
 import { menuIconPng } from './menuicons';
 import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
 import { allowedExternal } from './policy';
-import { MAX_HOSTS, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, serverAddress, serverNavAllowed, signinUrl } from './pane';
+import { MAX_HOSTS, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, serverAddress, serverNavAllowed, serverWindowOpen, signinUrl } from './pane';
 
 const ZOOM_STEP = 0.5;
+/** The Server tab's own session, apart from the GitHub pane and the board, kept for the run. */
+const SERVER_PARTITION = 'reactor-server';
 /** Keys the page keeps for the pane: it gets them back, so one key map serves both. */
 const FORWARDED = (i: { key: string; meta: boolean; control: boolean }) => i.key === 'Escape' || i.key === 'F6' || ((i.meta || i.control) && ['\\', '[', ']'].includes(i.key));
 
@@ -84,7 +86,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     const origin = new URL(url).origin;
     if (serverView && serverOrigin !== origin) closeServer();
     if (!serverView) {
-      serverView = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'reactor-server' } });
+      serverView = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: SERVER_PARTITION } });
       serverOrigin = origin;
       serverView.setVisible(false);
       win.contentView.addChildView(serverView);
@@ -92,7 +94,15 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       const guard = (e: { preventDefault(): void }, to: string) => { if (!serverNavAllowed(to, origin)) e.preventDefault(); };
       wc.on('will-navigate', (d) => guard(d, d.url));
       wc.on('will-redirect', (d) => guard(d, d.url));
-      wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+      wc.on('will-frame-navigate', (d) => guard(d, d.url));
+      // A sign-in popup is a child window in the same session, so the app that opened it gets the answer. @req FR:reactor/app/pane.server.auth
+      wc.setWindowOpenHandler(({ url: to }) => (serverWindowOpen(to, origin) === 'child' ? { action: 'allow', overrideBrowserWindowOptions: { parent: win, width: 520, height: 720, autoHideMenuBar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: SERVER_PARTITION } } } : { action: 'deny' }));
+      wc.on('did-create-window', (child) => {
+        const g = (e: { preventDefault(): void }, to: string) => { if (!serverNavAllowed(to, origin) && to !== 'about:blank') e.preventDefault(); };
+        child.webContents.on('will-navigate', (d) => g(d, d.url));
+        child.webContents.on('will-redirect', (d) => g(d, d.url));
+        child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      });
       for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated'] as const) wc.on(ev as 'did-stop-loading', emit);
       place();
     }

@@ -183,3 +183,22 @@ describe('server tab policy', () => {
     expect(parsePaneCommand({ type: 'tab', tab: 'x' })).toBeNull();
   });
 });
+
+describe('server tab sign-in', () => {
+  // @req FR:reactor/app/pane.server.auth
+  it('lets a server app reach the Microsoft sign-in hosts by popup, frame, and redirect, and nothing else', async () => {
+    const { authHost, serverNavAllowed, serverWindowOpen } = await import('../electron/pane');
+    const o = 'http://localhost:5173';
+    expect(authHost('https://login.microsoftonline.com/tenant/oauth2/v2.0/authorize')).toBe(true);
+    expect(authHost('https://contoso.b2clogin.com/x')).toBe(true);
+    expect(authHost('http://login.microsoftonline.com/')).toBe(false);
+    expect(authHost('https://login.microsoftonline.com.evil.test/')).toBe(false);
+    expect(authHost('https://evil.test/login.microsoftonline.com')).toBe(false);
+    expect(serverNavAllowed('https://login.microsoftonline.com/x', o)).toBe(true);
+    expect(serverNavAllowed('https://evil.test/', o)).toBe(false);
+    expect(serverWindowOpen('about:blank', o)).toBe('child');
+    expect(serverWindowOpen('https://login.microsoftonline.com/x', o)).toBe('child');
+    expect(serverWindowOpen(`${o}/redirect`, o)).toBe('child');
+    expect(serverWindowOpen('https://evil.test/', o)).toBe('deny');
+  });
+});

@@ -123,8 +123,21 @@ export function serverAddress(url: unknown): url is string {
   if (typeof url !== 'string') return false;
   try { const u = new URL(url); return (u.protocol === 'http:' || u.protocol === 'https:') && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && !u.username && !u.password; } catch { return false; }
 }
-/** The Server tab stays on the origin of its server. @req FR:reactor/app/pane.server */
-export const serverNavAllowed = (url: unknown, origin: string): boolean => { try { return typeof url === 'string' && new URL(url).origin === origin; } catch { return false; } };
+/**
+ * The Microsoft sign-in hosts a server app may reach for its Entra (MSAL) sign-in, by popup, frame, or redirect; no other site.
+ * @req FR:reactor/app/pane.server.auth
+ */
+const AUTH_HOSTS: ReadonlySet<string> = new Set(['login.microsoftonline.com', 'login.microsoft.com', 'login.windows.net', 'login.live.com', 'sts.windows.net']);
+export const authHost = (url: unknown): boolean => {
+  try { const u = new URL(String(url)); return u.protocol === 'https:' && !u.username && u.port === '' && (AUTH_HOSTS.has(u.hostname) || u.hostname.endsWith('.b2clogin.com') || u.hostname.endsWith('.ciamlogin.com')); } catch { return false; }
+};
+/** The Server tab stays on the origin of its server, and may go to a Microsoft sign-in host and back. @req FR:reactor/app/pane.server @req FR:reactor/app/pane.server.auth */
+export const serverNavAllowed = (url: unknown, origin: string): boolean => { try { return typeof url === 'string' && (new URL(url).origin === origin || authHost(url)); } catch { return false; } };
+/**
+ * A window the server app opens: a sign-in popup, which MSAL opens blank first, opens as a child window of the same session so the app gets the answer; any other is denied.
+ * @req FR:reactor/app/pane.server.auth
+ */
+export const serverWindowOpen = (url: string, origin: string): 'child' | 'deny' => (url === 'about:blank' || authHost(url) || serverNavAllowed(url, origin) ? 'child' : 'deny');
 
 /**
  * The commands the page may send; anything else is refused.
