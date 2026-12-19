@@ -417,13 +417,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-ring[data-tone=paused] { color: var(--gen-color-text-secondary); }
 .rx-ring[data-tone=held] .rx-ring-t, .rx-ring[data-tone=paused] .rx-ring-t { opacity: .5; }
 .rx-capb[data-on] { background: var(--rx-sel); }
-/* The state dot on the ring of the Auto-sweep rail item. @req FR:reactor/sweep-driver/gauge.label */
+/* The ring of the Sweep rail item. @req FR:reactor/sweep-driver/gauge.tip.count */
 .rx-capg { position: relative; }
-.rx-capdot { position: absolute; inset-inline-end: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px var(--rx-chrome); background: var(--gen-color-status-success-fg); }
-.rx-capdot[data-tone=warn] { background: var(--gen-color-status-warning-fg); }
-.rx-capdot[data-tone=held], .rx-capdot[data-tone=paused] { background: var(--gen-color-text-secondary); }
-.rx-capdot[data-tone=over] { background: var(--gen-color-status-error-fg); }
-.rx-capdot[data-tone=off] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gen-color-text-secondary), 0 0 0 2px var(--rx-chrome); }
 @media (prefers-reduced-motion: reduce) { .rx-ring-f { transition: none; } }
 
 /* What's using it: the cause line takes the tone; the bars stay neutral, because the machine is over, not the group. @req FR:reactor/sweep-driver/usage.block */
@@ -536,7 +531,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 
 /* The Auto-sweep flyout: header, a band of four meters, one notice, and the active sessions. @req FR:reactor/sweep-driver/gauge.popover.running */
 .rx-fly.rx-cap { top: auto; bottom: 8px; width: min(400px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 32px)); padding: 0; overflow: auto; }
-.rx-caph { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); padding: var(--gen-space-m) var(--gen-space-l); }
+.rx-caph { display: flex; align-items: stretch; justify-content: space-between; gap: var(--gen-space-s); min-height: 40px; padding: 0 0 0 var(--gen-space-l); }
+.rx-caph .rx-capt { align-self: center; }
 .rx-capst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-pill); background: var(--gen-color-surface-1, var(--gen-color-surface-2)); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-caption1-size); cursor: default; }
 .rx-capst:hover { background: var(--rx-hov); }
 .rx-capsd { width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
@@ -578,3 +574,22 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-fbc { display: grid; gap: var(--gen-space-m); }
 .rx-fbrow { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-m); }
 .rx-fbl { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
+
+/* The Auto-sweep control: two segments flush with the top and the end of the header. @req FR:reactor/sweep-driver/gauge.popover.auto */
+.rx-aseg { display: flex; align-items: stretch; border-inline-start: 1px solid var(--gen-color-surface-stroke); border-block-end: 1px solid var(--gen-color-surface-stroke); border-end-start-radius: var(--gen-radius-m); font-size: var(--gen-type-caption1-size); }
+.rx-asa, .rx-ass, .rx-aseg .rx-capst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: auto; padding: 0 var(--gen-space-m); border: 0; border-radius: 0; background: transparent; color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; cursor: default; }
+.rx-asa { color: var(--gen-color-text-secondary); }
+.rx-asa + .rx-capst, .rx-asa + .rx-ass { border-inline-start: 1px solid var(--gen-color-surface-stroke); }
+.rx-aseg .rx-capst:hover { background: var(--rx-hov); }
+.rx-ass { color: var(--gen-color-text-secondary); }
+.rx-pie { display: block; flex: none; }
+.rx-pie-t { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.rx-pie-f { fill: currentColor; stroke: none; transition: d var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-pie[data-state=running] { color: var(--gen-color-status-success-fg); }
+.rx-pie[data-state=off] { color: var(--gen-color-text-secondary); }
+.rx-pie[data-state=paused] { color: var(--gen-color-brand-50); }
+.rx-srv { display: grid; grid-template-columns: minmax(0, 30%) minmax(0, 1fr) auto auto; column-gap: var(--gen-space-m); align-items: center; }
+.rx-srvm { display: flex; align-items: baseline; gap: var(--gen-space-s); min-width: 0; }
+.rx-srvt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gen-color-text-secondary); }
+.rx-srvn { white-space: nowrap; font-size: var(--gen-type-caption1-size); }
+.rx-kpib { border-block-start: 1px solid var(--gen-color-surface-stroke); margin-top: var(--gen-space-m); }

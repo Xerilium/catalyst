@@ -39,6 +39,69 @@ const ring = () => screen.findByRole('button', { name: /^Sweep: / });
 beforeEach(() => { localStorage.clear(); history.replaceState(null, '', '/'); });
 afterEach(() => { vi.useRealTimers(); });
 
+describe('the Sweep flyout layout', () => {
+  /** @req FR:reactor/sweep-driver/gauge.tip.count */
+  it('counts active and queued on the Sweep button, with no badge', async () => {
+    await page(drive(view({ idle: { queued: 4 } }), [run('a1'), run('a2', { key: 'acme/web#2' }), run('c1', { key: 'acme/web#3', backend: 'check', kind: 'status' })]));
+    const b = await ring();
+    expect(b.textContent).toBe('3 / 4');
+    expect(b.querySelector('.rx-capdot')).toBeNull();
+  });
+
+  /** @req FR:reactor/sweep-driver/gauge.popover.auto @req FR:reactor/sweep-driver/gauge.popover.pie */
+  it('ends the header with an Auto segment with a pie and a state segment that opens Pause, Stop and Run now', async () => {
+    const user = userEvent.setup();
+    const next = new Date(NOW + 5 * 60_000).toISOString();
+    const d = await page(drive(view({ idle: { nextCheckAt: next, intervalMs: 20 * 60_000 } })));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
+    expect(seg.querySelector('.rx-pie')?.getAttribute('data-state')).toBe('running');
+    expect(seg.querySelector('.rx-pie')?.getAttribute('data-left')).toBe('0.25');
+    expect(seg.querySelector('.rx-pie')?.textContent).toBe('');
+    expect(seg.textContent).toContain('Auto');
+    await user.click(within(seg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual(['Pause', 'Stop and save', 'Run now']);
+    await user.click(items[2]!);
+    expect(d.host.driver).toHaveBeenCalled();
+  });
+
+  /** @req FR:reactor/sweep-driver/gauge.popover.pie */
+  it('shows Disabled in grey, with no menu, while off', async () => {
+    const user = userEvent.setup();
+    await page(drive(view({ enabled: false, state: 'off' })));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
+    expect(seg.textContent).toContain('Disabled');
+    expect(seg.querySelector('.rx-pie')?.getAttribute('data-state')).toBe('off');
+    expect(within(seg).queryByRole('button')).toBeNull();
+  });
+
+  /** @req FR:reactor/sweep-driver/gauge.popover.order @req FR:reactor/sweep-driver/gauge.popover.servers @req FR:reactor/sweep-driver/gauge.popover.checks */
+  it('orders Servers, Quick actions, Local sessions, Cloud sessions, then the meters, and lists a server with its repo, PR, title, tests and link', async () => {
+    const user = userEvent.setup();
+    const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a', 'b', 'c'] }, { repo: 'acme/web', title: 'Add search' });
+    const d = drive(view({ checksQueued: 3 }), [run('l1'), run('k1', { key: 'acme/web#8', kind: 'status', backend: 'check' }), run('c1', { key: 'acme/api#5', backend: 'cloud' })]);
+    const r = rig([live, mk(1, 'review')], {}, {}, d.host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    const names = [...dlg.querySelectorAll('section[aria-label], .rx-kpib')].map((e) => e.getAttribute('aria-label') ?? 'meters');
+    expect(names).toEqual(['Servers', 'Quick actions', 'Local sessions', 'Cloud sessions', 'meters']);
+    const srv = within(dlg).getByRole('region', { name: 'Servers' });
+    expect(srv.textContent).toContain('web');
+    expect(srv.textContent).not.toContain('acme/');
+    expect(srv.textContent).toContain('Add search');
+    expect(srv.textContent).toContain('3 tests');
+    await user.click(within(srv).getByRole('link', { name: '9' }));
+    expect(r.h.open).toHaveBeenCalledWith(live.url);
+    expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('1 of 3');
+  });
+});
+
 describe('the capacity gauge', () => {
   /**
    * @req FR:reactor/sweep-driver/gauge.ring
@@ -53,10 +116,10 @@ describe('the capacity gauge', () => {
     expect(b.getAttribute('aria-haspopup')).toBe('dialog');
     expect(b.getAttribute('aria-expanded')).toBe('false');
     expect(b.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-    expect(b.textContent).toBe('Sweep');
+    expect(b.textContent).toBe('1 / 0');
     expect(b.textContent).not.toContain('Capacity');
     expect(b.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('ok');
-    expect(b.querySelector('.rx-capdot')?.getAttribute('data-tone')).toBe('ok');
+    expect(b.querySelector('.rx-capdot')).toBeNull();
   });
 
   /**
@@ -68,7 +131,7 @@ describe('the capacity gauge', () => {
     const off = await page(drive(view({ enabled: false, state: 'off' })));
     const b = await ring();
     expect(b.getAttribute('aria-label')).toBe('Sweep: Off. Open to turn it on.');
-    expect(b.querySelector('.rx-capdot')?.getAttribute('data-tone')).toBe('off');
+    expect(b.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('off');
     expect(b.querySelector('.rx-ring-t')?.getAttribute('stroke-dasharray')).toBeTruthy();
     expect(b.querySelector('.rx-ring-p')).toBeNull();
     off.s.view = view({ state: 'waiting', reason: 'CPU 92% over 85%' });
@@ -115,7 +178,7 @@ describe('the capacity gauge', () => {
     expect(meters.map((m) => m.getAttribute('aria-valuetext'))).toEqual(['1 of 2', '41% of 80%', '58% of 85%']);
     expect(within(dlg).queryByRole('button', { name: /^About/ })).toBeNull();
     expect(within(dlg).getByRole('region', { name: 'Local sessions' }).textContent).toContain('of 3');
-    expect(within(dlg).getByRole('region', { name: 'Cloud sessions' })).toBeTruthy();
+    expect(within(dlg).queryByRole('region', { name: 'Cloud sessions' })).toBeNull();
     expect(within(dlg).getByRole('button', { name: 'Open monitoring' })).toBeTruthy();
     const list = within(dlg).getByRole('region', { name: 'Local sessions' });
     for (const w of ['app', '12']) expect(list.textContent).toContain(w);
@@ -134,7 +197,7 @@ describe('the capacity gauge', () => {
     const d = await page(drive(view({ enabled: false, state: 'off' })));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog', { name: 'Sweep' });
-    expect(dlg.querySelector('.rx-capr [role=status]')?.textContent).toBe('Off');
+    expect(dlg.querySelector('.rx-aseg')?.textContent).toContain('Disabled');
     expect(within(dlg).queryByRole('switch')).toBeNull();
     expect(within(dlg).queryByRole('region', { name: 'Why Auto-sweep does not run' })).toBeNull();
     const setup = within(dlg).getByRole('group', { name: 'Set up Auto-sweep' });
@@ -156,8 +219,9 @@ describe('the capacity gauge', () => {
     expect(within(dlg).queryByRole('button', { name: /Force stop/ })).toBeNull();
     await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual([
-      'PauseStart no new sessions. Running ones finish.',
-      'Stop and saveEvery running session saves its progress and stops. Auto-sweep stays paused.',
+      'Pause',
+      'Stop and save',
+      'Run now',
     ]);
     expect(screen.queryByRole('menuitem', { name: /Force stop/ })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: /^Pause/ }));
@@ -199,7 +263,7 @@ describe('the capacity gauge', () => {
     const dlg = await screen.findByRole('dialog');
     await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Held. Open menu' }));
     expect(await screen.findAllByRole('menuitem')).toHaveLength(3);
-    expect(screen.getByRole('menuitem', { name: /^Check again/ })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /^Run now/ })).toBeTruthy();
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.kpi */
@@ -252,46 +316,7 @@ describe('the capacity gauge', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.checks */
-  it('lists running non-AI work as Checks below the sessions, apart from the session count, and hides the group when empty', async () => {
-    const user = userEvent.setup();
-    await page(drive(view(), [
-      run('r1', { key: 'acme/app#12', kind: 'review' }),
-      run('c1', { key: 'acme/web#8', kind: 'rebase', backend: 'check' }),
-      run('c2', { key: 'acme/web#9', kind: 'status', backend: 'check' }),
-    ]));
-    await user.click(await ring());
-    const dlg = await screen.findByRole('dialog');
-    const checks = within(dlg).getByRole('region', { name: 'Checks' });
-    expect(within(checks).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['web89']);
-    const local = within(dlg).getByRole('region', { name: 'Local sessions' });
-    expect(within(local).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['app12']);
-    expect(within(dlg).queryByRole('region', { name: 'Cloud sessions' })).toBeTruthy();
-    const names = within(dlg).getAllByRole('region').map((r) => r.getAttribute('aria-label') ?? '');
-    expect(names.indexOf('Checks')).toBeGreaterThan(names.indexOf('Local sessions'));
-    await user.hover(within(checks).getByRole('link', { name: '8' }));
-    expect((await screen.findByRole('tooltip')).textContent).toBe('Rebase');
-  });
-
-  /** @req FR:reactor/sweep-driver/gauge.popover.checks */
-  it('hides Checks when no check runs', async () => {
-    const user = userEvent.setup();
-    await page(drive(view(), [run('r1', { key: 'acme/app#12', kind: 'review' })]));
-    await user.click(await ring());
-    const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).queryByRole('region', { name: 'Checks' })).toBeNull();
-  });
-
-  /** @req FR:reactor/sweep-driver/gauge.popover.list */
-  it('says why nothing runs, when the next check is, and how many are queued', async () => {
-    const user = userEvent.setup();
-    await page(drive(view({ idle: { reason: 'Every PR is up to date.', nextCheckAt: new Date(NOW + 120_000).toISOString(), queued: 2 } }), []));
-    await user.click(await ring());
-    const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).getByText('Every PR is up to date.')).toBeTruthy();
-    expect(within(dlg).getByText('Next check in 2 min.')).toBeTruthy();
-    expect(within(dlg).getByText('2 queued.')).toBeTruthy();
-  });
-
+  
   /** @req FR:reactor/sweep-driver/gauge.dblclick */
   it('opens Monitoring on a double click of the rail button, and on Shift+Enter', async () => {
     const user = userEvent.setup();
@@ -306,12 +331,15 @@ describe('the capacity gauge', () => {
     expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();
   });
 
-  /** @req FR:reactor/sweep-driver/gauge.popover.list */
-  it('says nothing runs when no run is active', async () => {
+  /** @req FR:reactor/sweep-driver/gauge.popover.order */
+  it('hides every section with nothing running and never says that nothing runs', async () => {
     const user = userEvent.setup();
     await page(drive(view(), [run('x1', { status: 'done' })]));
     await user.click(await ring());
-    expect(await screen.findByText('Nothing to sweep.')).toBeTruthy();
+    const dlg = await screen.findByRole('dialog');
+    for (const n of ['Servers', 'Quick actions', 'Local sessions', 'Cloud sessions']) expect(within(dlg).queryByRole('region', { name: n })).toBeNull();
+    expect(within(dlg).queryByText('Nothing to sweep.')).toBeNull();
+    expect(within(dlg).getByRole('meter', { name: 'CPU' })).toBeTruthy();
   });
 
   /**
@@ -949,7 +977,7 @@ describe('why auto-sweep does not run', () => {
     const calls = d.host.driver.mock.calls.length;
     await user.click(within(p).getByRole('button', { name: 'Auto-sweep: Held. Open menu' }));
     expect(screen.queryByRole('menuitem', { name: /^Resume/ })).toBeNull();
-    await user.click(await screen.findByRole('menuitem', { name: /^Check again/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Run now/ }));
     await waitFor(() => expect(d.host.driver.mock.calls.length).toBeGreaterThan(calls));
     await user.click(within(p).getByRole('button', { name: 'Change limits' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();

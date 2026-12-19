@@ -234,7 +234,7 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
       </Tooltip>
       <div className="rx-rsp" />
       {tray}
-      {capacity?.driver && <CapacityGauge driver={capacity.driver} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={onSettings} />}
+      {capacity?.driver && <CapacityGauge driver={capacity.driver} rows={rows} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={onSettings} />}
       {onFeedback && (
         <Tooltip relationship="description" positioning="after" withArrow content={S.fbTitle}>
           <button type="button" className="rx-tile" data-tile tabIndex={-1} aria-label={S.fbButton} aria-pressed={false} onClick={onFeedback}><span className="rx-tg"><PersonFeedback20Regular /></span><span className="rx-tl">{S.fbButton}</span></button>

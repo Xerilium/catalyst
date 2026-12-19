@@ -154,8 +154,8 @@ describe('rail polish', () => {
     expect(rule('.rx-tg {')).toContain('width: 20px');
     expect(css).not.toMatch(/\.rx-rail\[data-wide\] \.rx-tg \{/);
   });
-  it('draws the state dot halo in the rail color, and no edge bar on Mac', () => {
-    expect(rule('.rx-capdot {')).toContain('0 0 0 2px var(--rx-chrome)');
+  it('draws no state dot on the Sweep item, and no edge bar on Mac', () => {
+    expect(css).not.toContain('.rx-capdot');
     expect(css).toContain('html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; }');
   });
   it('uses radius tokens, not raw pixels, for the pills and boxes', () => {
