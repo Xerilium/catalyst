@@ -142,6 +142,8 @@ export interface QueueHost {
   upgradeCheck?(repo: string): Promise<UpgradeCheck>;
   /** Adds the Autopilot label to the upgrade PR of a repo. @req FR:reactor/app/host.upgrade.autopilot */
   enableUpgradeAutopilot?(input: { repo: string; number: number }): Promise<void>;
+  /** The step of the upgrade of a repo, or of adding Autopilot to its PR: for a spinner. @req FR:reactor/app/host.upgrade.progress */
+  catalystProgress?(repo: string): Promise<{ repo: string; step: 'idle' | 'upgrading' | 'autopilot' | 'done' | 'failed'; number?: number; note?: string; at?: string }>;
   /** Opens the working folder of the manager in the file manager, and makes it first when it is missing. */
   revealManager?(): Promise<void>;
   /** Asks the shell for a folder with a native picker; null when the owner cancels. The shell has none in a browser. */

@@ -116,6 +116,8 @@ export function httpHost(): ReactorHost {
     // @req FR:reactor/app/host.upgrade.check
     async upgradeCheck(repo) { const res = await fetch(`/api/catalyst/upgrade-check?repo=${encodeURIComponent(repo)}`); if (!res.ok) await fail(res); return (await res.json()) as UpgradeCheck; },
     // @req FR:reactor/app/host.upgrade.autopilot
+    /** @req FR:reactor/app/host.upgrade.progress */
+    async catalystProgress(repo) { const res = await fetch(`/api/catalyst/progress?repo=${encodeURIComponent(repo)}`); if (!res.ok) await fail(res); return (await res.json()) as Awaited<ReturnType<NonNullable<ReactorHost['catalystProgress']>>>; },
     async enableUpgradeAutopilot(input) { const res = await fetch('/api/catalyst/autopilot', { method: 'POST', body: JSON.stringify(input) }); if (!res.ok) await fail(res); },
     // Whether the model and the effort reach cloud runs. @req FR:reactor/sweep-driver/settings.card.model.cloud
     async aiSettings() { const res = await fetch('/api/ai-settings'); if (!res.ok) await fail(res); return (await res.json()) as { cloud: boolean }; },
