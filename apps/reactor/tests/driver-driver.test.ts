@@ -968,7 +968,7 @@ describe('AI actions offered only when they run', () => {
    * @req FR:reactor/sweep-driver/governor.top.@http
    * @req FR:reactor/sweep-driver/governor.top.idle
    */
-  it('reads the usage on request, with the top 8 and the runs of Reactor', async () => {
+  it('reads the usage on request, with the top 3 and the runs of Reactor', async () => {
     const r = rig();
     const asks: UsageQuery[] = [];
     r.sampler.usage = async (q) => { asks.push(q); return { ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 1, other: 0 } }; };
@@ -977,7 +977,7 @@ describe('AI actions offered only when they run', () => {
     await r.driver.sample();
     expect(asks).toHaveLength(0);
     expect((await r.driver.usage()).sessions).toEqual({ reactor: 1, other: 0 });
-    expect(asks[0]).toMatchObject({ runPids: [101], top: 10, withReactor: true, runs: [{ pid: 101, key: 'o/r#1' }] });
+    expect(asks[0]).toMatchObject({ runPids: [101], top: 3, withReactor: true, runs: [{ pid: 101, key: 'o/r#1' }] });
     const none = rig();
     expect(await none.driver.usage()).toMatchObject({ ok: false });
   });
@@ -1281,7 +1281,7 @@ describe('memory of Reactor in the usage', () => {
   it('adds the memory of Reactor to the usage on request, samples it at start, and names the lists of the driver', async () => {
     const r = rig();
     let sampled = 0;
-    const reactor = { totalMB: 1, parts: [{ id: 'host' as const, label: 'App host', memMB: 1 }], host: { rssMB: 1, heapMB: 1, externalMB: 0, arrayBuffersMB: 0, caches: [] }, trend: [1] };
+    const reactor = { totalMB: 1, parts: [{ id: 'host' as const, label: 'App host', memMB: 1 }], host: { rssMB: 1, heapMB: 1, externalMB: 0, arrayBuffersMB: 0, caches: [] }, segments: [], trend: [1] };
     const d = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: { ...r.sampler, usage: async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } }) }, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), memory: { view: () => reactor, sample: () => { sampled++; } } });
     d.start();
     expect(sampled).toBe(1);
@@ -1527,5 +1527,53 @@ describe('when of History entries', () => {
     const notes = r.driver.view().notes!;
     expect(notes).toHaveLength(3);
     for (const n of notes) expect(n.when).toMatch(/\d{4}.*\d{1,2}:\d{2}:\d{2}.*[A-Z]{2,5}|GMT[+-]\d+|UTC/);
+  });
+});
+
+describe('flyout lists and the sweep now', () => {
+  const build = (r: ReturnType<typeof rig>, extra: Record<string, unknown> = {}, values: Record<string, string> = {}) => createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.names': 'o/r=App', ...values }), clock: r.clock, file: join(r.dir, 'd9.json'), ...extra } as never);
+  // @req FR:reactor/sweep-driver/flyout.servers
+  it('lists each live-test server with its PR, test count, address, and state', () => {
+    const r = rig();
+    const driver = build(r, { titleOf: () => 'Fix the thing', liveServers: () => [{ key: 'o/r#4', state: 'running', url: 'http://localhost:5173/', steps: ['a', 'b'] }, { key: 'o/r#5', state: 'queued', note: 'Waiting for a free server. 1 at a time.' }] });
+    expect(driver.view().flyout!.liveServers).toEqual([
+      { key: 'o/r#4', repo: 'o/r', name: 'App', number: 4, title: 'Fix the thing', tests: 2, url: 'http://localhost:5173/', prUrl: 'https://github.com/o/r/pull/4', state: 'running' },
+      { key: 'o/r#5', repo: 'o/r', name: 'App', number: 5, title: 'Fix the thing', tests: 0, prUrl: 'https://github.com/o/r/pull/5', state: 'queued', note: 'Waiting for a free server. 1 at a time.' },
+    ]);
+  });
+  // @req FR:reactor/sweep-driver/flyout.quick
+  // @req FR:reactor/sweep-driver/flyout.nav
+  it('counts the checks and the clicks that run apart from sessions, and all work as active and queued', () => {
+    const r = rig();
+    const driver = build(r, { status: { pending: () => [{ id: 'status:o/r#9', key: 'o/r#9', kind: 'update-status', repoClass: 'catalyst', at: '' }], started: () => undefined } });
+    queue(r, 'o/r#1', 'sweep');
+    expect(driver.view().flyout!.quick).toEqual({ running: 0, queued: 1 });
+    expect(driver.view().flyout!.nav).toEqual({ active: 0, queued: 2 });
+    const end = driver.quick();
+    expect(driver.view().flyout!.quick.running).toBe(1);
+    expect(driver.view().flyout!.nav.active).toBe(1);
+    end(); end();
+    expect(driver.view().flyout!.quick.running).toBe(0);
+  });
+  // @req FR:reactor/sweep-driver/flyout.sweep
+  it('answers the state, the interval, and the next look of the sweep, and the machine totals', () => {
+    const r = rig();
+    const driver = build(r, { auto: { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => 0, nextAt: () => r.clock.now() + 600_000 }, machine: () => ({ cores: 8, memMB: 16384 }) }, { 'queue.agent.autoMin': '10', 'queue.agent.auto': 'true' });
+    const f = driver.view().flyout!;
+    expect(f.sweep).toMatchObject({ state: 'running', intervalMs: 600_000, nextAt: expect.any(String) });
+    expect(driver.view().scoped!.totals).toEqual({ cores: 8, memMB: 16384 });
+    driver.pause();
+    expect(driver.view().flyout!.sweep.state).toBe('paused');
+  });
+  // @req FR:reactor/sweep-driver/sweep.now
+  it('reads every repo and looks now, and does nothing while the sweep is off or paused', async () => {
+    const r = rig();
+    const calls: string[] = [];
+    const on = { 'queue.agent.auto': 'true' };
+    const driver = build(r, { readBoard: async () => { calls.push('read'); }, auto: { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => 0, runNow: async () => { calls.push('look'); return []; } } }, on);
+    expect(await driver.sweepNow()).toBe(true);
+    expect(calls).toEqual(['read', 'look']);
+    driver.pause();
+    expect(await driver.sweepNow()).toBe(false);
   });
 });

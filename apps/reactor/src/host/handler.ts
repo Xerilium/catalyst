@@ -141,7 +141,9 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   }
   if (path === '/api/refresh') {
     if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-    try { const r = await store.refreshed(); extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'done' }); json(res, 200, r); } catch (e) {
+    const end = extras.history?.begin() ?? (() => undefined);
+    try { const r = await store.refreshed(); end(); extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'done' }); json(res, 200, r); } catch (e) {
+      end();
       extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'failed', cause: e instanceof Error ? e.message : 'Read failed.' });
       const reset = (e as { resetAt?: unknown }).resetAt;
       json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.', ...(reset instanceof Date ? { resetAt: reset.toISOString() } : {}) });

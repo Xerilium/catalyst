@@ -93,6 +93,12 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, driver.view());
         return true;
       }
+      if (path === '/api/driver/sweep-now') {
+        if (method !== 'POST') { no(res); return true; }
+        if (!await driver.sweepNow()) { json(res, 409, { message: 'Auto-sweep is off or paused.' }); return true; }
+        json(res, 200, driver.view());
+        return true;
+      }
       // Stop and save, and Force stop: global actions of the Auto-sweep flyout. @req FR:reactor/sweep-driver/stop.all
       if (path === '/api/driver/stop-save' || path === '/api/driver/force-stop') {
         if (method !== 'POST') { no(res); return true; }

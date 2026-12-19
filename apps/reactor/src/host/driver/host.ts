@@ -204,6 +204,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     changed: () => { void store.relist().catch(() => undefined); },
   });
   liveHandle.current = live;
+  // Run now reads every repo, then looks. @req FR:reactor/sweep-driver/sweep.now
+  const refreshBoard = () => store.refreshed();
   // The last board read, kept from the store with no new read. @req FR:reactor/sweep-driver/clean.merged
   let board: QueueList | undefined;
   // Each read sets the baseline of the runs that ended before it. @req FR:reactor/sweep-driver/auto.handled.baseline
@@ -248,15 +250,15 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     log: write,
   });
   // What Reactor itself uses: its parts, the app host, and each cache. @req FR:reactor/sweep-driver/memory
-  let driverRef: { caches(): CacheStat[] } | undefined;
+  let driverRef: { caches(sized?: boolean): CacheStat[] } | undefined;
   const memory = createMemory({
     ...(metrics ? { metrics } : {}), ...(kindOf ? { kindOf } : {}),
     caches: (sized) => [
       { name: 'Board', entries: board?.rows.length ?? 0, ...(sized && board ? { approxMB: approxMB(board) ?? 0 } : {}) },
-      { name: 'PR details', entries: board?.rows.filter((r) => r.detail).length ?? 0 },
+      { name: 'PR details', entries: board?.rows.filter((r) => r.detail).length ?? 0, ...(sized && board ? { approxMB: approxMB(board.rows.map((r) => r.detail)) ?? 0 } : {}) },
       ...(store.memory?.(sized) ?? []),
       { name: 'Catalyst repos', entries: catalystRepos.size },
-      ...(driverRef?.caches() ?? []),
+      ...(driverRef?.caches(sized) ?? []),
     ],
   });
   const driver = createDriver({
@@ -275,6 +277,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     verifier: placed,
     clean: () => cleaner.sweep(),
     ...(mock ? {} : { status: statusPlan, auto: scheduler }),
+    liveServers: () => live.servers(),
+    readBoard: refreshBoard,
     ...(contexts ? { context: contexts } : {}),
     otherSessions: () => cloudSessions(registry.list()),
     titleOf: (key) => { const k = key.toLowerCase(); return board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.title; },

@@ -412,3 +412,19 @@ describe('Poller timing', () => {
     expect(poll.view()).toEqual({ repos: [{ repo: 'o/a', checkedAt: new Date(c.now()).toISOString(), nextAt: new Date(c.now() + 15 * MIN).toISOString(), running: 0 }], budget: { core: { remaining: 4000, limit: 5000, resetAt: 'x' } } });
   });
 });
+
+describe('capFacts', () => {
+  // @req FR:reactor/github-connection/read.facts.cap
+  it('cuts each long text and leaves short facts as they are', async () => {
+    const { capFacts, MAX_FACT_TEXT } = await import('../src/poll');
+    const base = { url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 't', author: 'a', draft: false, createdAt: '', updatedAt: '', headOid: 'x', body: 'short', labels: [], assignees: [], requested: [], reviews: [], mergeable: '', checks: [] };
+    expect(capFacts(base)).toBe(base);
+    const long = 'x'.repeat(MAX_FACT_TEXT + 5000);
+    const out = capFacts({ ...base, body: long, comments: [{ author: 'a', body: long }, { author: 'b', body: 'ok' }], threads: [{ resolved: false, lastAuthor: 'a', lastBody: long, comments: [{ author: 'a', body: long }] }], pendingReview: { url: 'u', body: long, comments: [{ path: 'p', body: long }] } });
+    expect(out.body).toHaveLength(MAX_FACT_TEXT);
+    expect(out.comments!.map((c) => c.body.length)).toEqual([MAX_FACT_TEXT, 2]);
+    expect(out.threads![0]!.lastBody).toHaveLength(MAX_FACT_TEXT);
+    expect(out.threads![0]!.comments![0]!.body).toHaveLength(MAX_FACT_TEXT);
+    expect(out.pendingReview!.comments[0]!.body).toHaveLength(MAX_FACT_TEXT);
+  });
+});

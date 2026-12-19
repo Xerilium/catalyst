@@ -2,7 +2,7 @@
  * What Reactor itself uses: its parts by process type, the numbers of the app host, its caches, and a 24-hour series of the total.
  * No heap snapshot and no profiler: only counts that cost nothing to read.
  */
-import type { CacheStat, ReactorMemory, ReactorPart } from './types';
+import type { CacheStat, MemorySegment, ReactorMemory, ReactorPart } from './types';
 
 /** One process of the app, as Electron's `app.getAppMetrics()` answers it; memory is in KB. */
 export interface AppMetric { pid: number; type: string; serviceName?: string; memory: { workingSetSize: number } }
@@ -94,9 +94,18 @@ export function createMemory({ now = Date.now, metrics, kindOf = () => undefined
       let c: CacheStat[] = [];
       try { c = caches(true); } catch { c = []; }
       const g = growth();
+      const B = 1048576;
+      const segments: MemorySegment[] = [
+        ...p.map((x): MemorySegment => ({ id: x.id, group: 'process', label: x.label, bytes: Math.round(x.memMB * B) })),
+        { id: 'heap', group: 'host', label: 'Heap', bytes: u.heapUsed },
+        { id: 'external', group: 'host', label: 'External', bytes: u.external },
+        { id: 'arrayBuffers', group: 'host', label: 'Array buffers', bytes: u.arrayBuffers },
+        ...c.filter((x) => x.approxMB !== undefined).map((x): MemorySegment => ({ id: `cache:${x.name}`, group: 'cache', label: x.name, bytes: Math.round(x.approxMB! * B) })),
+      ];
       return {
         totalMB: total(p),
         parts: p,
+        segments,
         host: { rssMB: mb(u.rss), heapMB: mb(u.heapUsed), externalMB: mb(u.external), arrayBuffersMB: mb(u.arrayBuffers), caches: c },
         trend: points.map((x) => x.mb),
         ...(points.length ? { trendFrom: new Date(points[0]!.at).toISOString() } : {}),

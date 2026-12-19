@@ -50,6 +50,26 @@ const GAPS = 20;
 const MIN_GAPS = 3;
 const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
 const nums = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number' && x > 0) : []);
+/** The most characters of one text that the kept facts hold. @req FR:reactor/github-connection/read.facts.cap */
+export const MAX_FACT_TEXT = 16_000;
+const cut = (s: string): string => (s.length > MAX_FACT_TEXT ? s.slice(0, MAX_FACT_TEXT) : s);
+const cutAll = <T extends { body: string }>(l: T[] | undefined): T[] | undefined => (l?.some((c) => c.body.length > MAX_FACT_TEXT) ? l.map((c) => ({ ...c, body: cut(c.body) })) : l);
+/**
+ * The facts with each long text cut, so the kept facts stay bounded. A fact with no long text is returned as is.
+ * @req FR:reactor/github-connection/read.facts.cap
+ */
+export function capFacts(f: QueueFacts): QueueFacts {
+  const long = f.body.length > MAX_FACT_TEXT || f.comments?.some((c) => c.body.length > MAX_FACT_TEXT) || f.reviews.some((r) => (r.body?.length ?? 0) > MAX_FACT_TEXT)
+    || f.threads?.some((t) => t.lastBody.length > MAX_FACT_TEXT || t.comments?.some((c) => c.body.length > MAX_FACT_TEXT)) || (f.pendingReview && (f.pendingReview.body.length > MAX_FACT_TEXT || f.pendingReview.comments.some((c) => c.body.length > MAX_FACT_TEXT)));
+  if (!long) return f;
+  const c = cutAll(f.comments);
+  return {
+    ...f, body: cut(f.body), ...(c ? { comments: c } : {}),
+    reviews: f.reviews.map((r) => (r.body && r.body.length > MAX_FACT_TEXT ? { ...r, body: cut(r.body) } : r)),
+    ...(f.threads ? { threads: f.threads.map((t) => ({ ...t, lastBody: cut(t.lastBody), ...(t.comments ? { comments: cutAll(t.comments)! } : {}) })) } : {}),
+    ...(f.pendingReview ? { pendingReview: { ...f.pendingReview, body: cut(f.pendingReview.body), comments: cutAll(f.pendingReview.comments)! } } : {}),
+  };
+}
 interface PrEntry { repo: string; meta: string; ci: string; facts: QueueFacts; seenAt: number; checked: boolean }
 
 /** Samples kept for one check. */
@@ -269,19 +289,19 @@ export class Poller {
     const old = this.prs.get(url);
     // A failed full read keeps the old facts, or basic ones, and is tried again on the next read.
     if (!facts) { this.prs.set(url, old ? { ...old, meta: '' } : { repo, meta: '', ci: ciOf(n), facts: lightOf(this.name(repo), n), seenAt: now, checked: true }); return; }
-    this.prs.set(url, { repo, meta: metaOf(n), ci: ciOf(n), facts, seenAt: now, checked: false });
+    this.prs.set(url, { repo, meta: metaOf(n), ci: ciOf(n), facts: capFacts(facts), seenAt: now, checked: false });
   }
 
   /** Track one PR with known facts and CI rollup state, as a read does. */
   track(repo: string, facts: QueueFacts, rollup: string, now: number): void {
-    this.prs.set(lc(facts.url), { repo: lc(repo), meta: '', ci: rollup, facts, seenAt: now, checked: true });
+    this.prs.set(lc(facts.url), { repo: lc(repo), meta: '', ci: rollup, facts: capFacts(facts), seenAt: now, checked: true });
   }
 
   /** Put new facts of one PR in place, for example after a one-PR read; a PR that is gone leaves. */
   replace(url: string, facts: QueueFacts | undefined): void {
     const e = this.prs.get(lc(url));
     if (!facts) { this.prs.delete(lc(url)); return; }
-    if (e) e.facts = facts;
+    if (e) e.facts = capFacts(facts);
   }
 
   /** PRs whose CI to read: kept, read in full, and with no good CI read for the current rollup. */

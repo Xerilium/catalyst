@@ -15,7 +15,7 @@ import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
-import type { Scheduler } from './scheduler';
+import { autoMs, type Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
 import { errorLine } from './errors';
 import type { Decisions } from '../decisions';
@@ -24,7 +24,7 @@ import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
-import { isFailed, type HistoryEntry, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
+import { isFailed, type HistoryEntry, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type LiveServerRow, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
 import type { RunHandle } from './runner';
 
 /** The edge to time. A test drives it by hand. */
@@ -90,7 +90,11 @@ export interface DriverDeps {
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt'>;
+  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow'>;
+  /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
+  liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[] }[];
+  /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
+  readBoard?: () => Promise<unknown>;
   /** What Reactor itself uses, for the usage on request; sampled once a minute. @req FR:reactor/sweep-driver/memory */
   memory?: Pick<Memory, 'view' | 'sample'>;
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
@@ -105,7 +109,7 @@ export interface Driver {
   /** Reconciles, then starts the tick and the sampling. */
   start(): void;
   /** The in-memory lists of the driver, with their entries and rough size. @req FR:reactor/sweep-driver/memory */
-  caches(): CacheStat[];
+  caches(sized?: boolean): CacheStat[];
   /** Ends the timers and stops each run, and starts no run after it. A run that stops this way goes back to queued at the next start. Settles when the runs ended. @req FR:reactor/sweep-driver/run.stop */
   stop(): Promise<void>;
   /** Looks for work at once: an action was saved. */
@@ -124,6 +128,10 @@ export interface Driver {
   cancel(runId: string, opts?: { save?: boolean }): Run | undefined;
   /** Stops every run Reactor started: `save` asks each local run to save and stop, then stops what is left after a wait; `force` kills their process trees. Pauses the driver first. @req FR:reactor/sweep-driver/stop.all */
   stopAll(mode: 'save' | 'force'): Promise<StopReport>;
+  /** Marks a click that takes time as running until the returned function is called. @req FR:reactor/sweep-driver/flyout.quick */
+  quick(): () => void;
+  /** Reads every repo and runs a look now; false while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
+  sweepNow(): Promise<boolean>;
   /** True while Save and stop can reach the run. @req FR:reactor/sweep-driver/live.savestop */
   canSaveStop(runId: string): boolean;
   /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
@@ -175,7 +183,7 @@ const CLOUD_BACKEND = 'cloud';
 /** How long Stop and save waits for the runs to save. */
 const SAVE_WAIT_MS = 120_000;
 /** The groups a usage read on request ranks. @req FR:reactor/sweep-driver/governor.top.reactor */
-const TOP_ON_ASK = 10;
+const TOP_ON_ASK = 3;
 /** How often the sessions and servers are read. */
 const INVENTORY_MS = 15_000;
 
@@ -502,9 +510,25 @@ export function createDriver(d: DriverDeps): Driver {
       cpu, mem, gauge,
       cloud: { sessions: cloudNow, limit: cloudLimit(d.values()) },
       active: [...by.values()],
+      liveServers: (d.liveServers?.() ?? []).map((s) => {
+        const repo = s.key.slice(0, s.key.indexOf('#'));
+        const number = Number(s.key.slice(s.key.indexOf('#') + 1));
+        const title = d.titleOf?.(s.key);
+        return { key: s.key, repo, name: repoLabel(repo, d.values()['queue.names']), number, ...(title ? { title } : {}), tests: s.steps?.length ?? 0, ...(s.url ? { url: s.url } : {}), prUrl: `https://github.com/${repo}/pull/${number}`, state: s.state, ...(s.note ? { note: s.note } : {}) };
+      }),
+      quick: quickOf(),
+      nav: navOf(),
+      sweep: { state: !enabled() ? 'disabled' : paused ? 'paused' : 'running', intervalMs: autoMs(d.values()), ...(d.auto?.nextAt ? { nextAt: new Date(Math.max(d.auto.nextAt(), clock.now())).toISOString() } : {}) },
       ...idleOf(),
     };
   };
+  // A click that takes time counts as quick work while it runs. @req FR:reactor/sweep-driver/flyout.quick
+  let quickNow = 0;
+  const checksRunning = () => d.registry.active().filter((r) => !isAiRun(r) && r.kind === 'update-status').length;
+  const checksQueued = () => (d.status?.pending() ?? []).filter((w) => !busy(w.key)).length;
+  const quickOf = () => ({ running: checksRunning() + quickNow, queued: checksQueued() });
+  /** @req FR:reactor/sweep-driver/flyout.nav */
+  const navOf = () => ({ active: d.registry.active().filter((r) => r.kind !== 'server').length + quickNow, queued: d.dispatcher.list().filter((r) => r.status === 'queued').length + waitingAuto() + checksQueued() });
   /** Why nothing runs while Auto-sweep is on. @req FR:reactor/sweep-driver/flyout.idle */
   const idleOf = (): { idle: Idle } | Record<string, never> => {
     if (!isOn(d.values()) || paused || d.registry.active().length) return {};
@@ -520,7 +544,8 @@ export function createDriver(d: DriverDeps): Driver {
   /** The four capacity boxes, each with a value for every scope. @req FR:reactor/sweep-driver/monitor.scope */
   const capacityOf = (f: FlyoutData): NonNullable<DriverView['scoped']> => {
     const box = (id: CapacityBox['id'], x: { reactor: number; outside: number; limit: number }): CapacityBox => ({ id, limit: x.limit, reactor: x.reactor, outside: x.outside, system: Math.round((x.reactor + x.outside) * 10) / 10 });
-    return { scopes: CAPACITY_SCOPES, default: 'hybrid', boxes: [box('sessions', f.sessions), box('servers', f.servers), box('cpu', f.cpu), box('mem', f.mem)] };
+    const mm = d.machine?.() ?? { cores: Math.max(1, cpus().length), memMB: totalmem() / 1048576 };
+    return { scopes: CAPACITY_SCOPES, default: 'hybrid', totals: { cores: mm.cores, memMB: Math.round(mm.memMB) }, boxes: [box('sessions', f.sessions), box('servers', f.servers), box('cpu', f.cpu), box('mem', f.mem)] };
   };
   const enabled = () => isOn(d.values());
   const blocked = () => d.blocked?.();
@@ -1122,11 +1147,19 @@ export function createDriver(d: DriverDeps): Driver {
       log(mode === 'save' ? 'driver.stop-save' : 'driver.force-stop', { saved: count('saved'), stopped: count('stopped'), notStopped: count('not-stopped') });
       return { mode, results };
     },
+    quick() { quickNow++; emit(); let done = false; return () => { if (done) return; done = true; quickNow = Math.max(0, quickNow - 1); emit(); }; },
+    async sweepNow() {
+      if (!enabled() || paused) return false;
+      await d.readBoard?.().catch(() => undefined);
+      await d.auto?.runNow?.();
+      api.poke();
+      return true;
+    },
     canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),
     clearFailed: () => d.registry.clearFailed(),
     async usage() {
       if (!d.sampler.usage) return UNREADABLE;
-      // The top 10, with the Reactor group after them when it is not among them. @req FR:reactor/sweep-driver/governor.top.reactor
+      // The top 3, a count of the others, and the Reactor group after them when it is not among them. @req FR:reactor/sweep-driver/governor.top.reactor
       let u: Usage;
       try { u = await d.sampler.usage({ ...query(d.registry.active().filter((r) => r.pid !== undefined), TOP_ON_ASK), withReactor: true }); } catch { u = UNREADABLE; }
       // The parts of Reactor and its caches. @req FR:reactor/sweep-driver/memory
@@ -1135,14 +1168,14 @@ export function createDriver(d: DriverDeps): Driver {
       return reactor ? { ...u, reactor } : u;
     },
     runs: () => d.registry.list(),
-    caches() {
+    caches(sized = false) {
       const out = [...details.values()].reduce((a, x) => a + (x.output?.length ?? 0), 0);
       return [
         { name: 'History notes', entries: notes.length, ...(notes.length ? { approxMB: approxMB(notes)! } : {}) },
         { name: 'Notices', entries: runNotices.size },
         { name: 'Run output', entries: details.size, approxMB: Math.round((out * 2 / 1048576) * 10) / 10 },
-        { name: 'Runs', entries: d.registry.list().length },
-        { name: 'Dispatch records', entries: d.dispatcher.list().length },
+        { name: 'Runs', entries: d.registry.list().length, ...(sized ? { approxMB: approxMB(d.registry.list()) ?? 0 } : {}) },
+        { name: 'Dispatch records', entries: d.dispatcher.list().length, ...(sized ? { approxMB: approxMB(d.dispatcher.list()) ?? 0 } : {}) },
         { name: 'Retry counts', entries: tries.size },
         { name: 'Run-locally offers', entries: offers.size },
         { name: 'Cleanups', entries: cleaned.length },

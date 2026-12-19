@@ -48,6 +48,15 @@ describe('driver routes', () => {
     expect(driver.paused()).toBe(true);
     expect(await (await fetch(url(host, '/api/driver/force-stop'), { method: 'POST' })).json()).toEqual({ mode: 'force', results: [] });
   });
+  // @req FR:reactor/sweep-driver/sweep.now
+  it('runs a sweep now on POST only, and answers 409 while the driver is paused', async () => {
+    const { host, driver } = await start();
+    expect((await fetch(url(host, '/api/driver/sweep-now'))).status).toBe(405);
+    const ok = await fetch(url(host, '/api/driver/sweep-now'), { method: 'POST' });
+    expect(ok.status).toBe(200);
+    driver.pause();
+    expect((await fetch(url(host, '/api/driver/sweep-now'), { method: 'POST' })).status).toBe(409);
+  });
   // @req FR:reactor/sweep-driver/status.details
   it('answers the details of a notice by its id, 404 when it is gone, and no other method', async () => {
     const { host, driver } = await start();

@@ -89,8 +89,8 @@ describe('caps on what grows with use', () => {
   });
   // @req FR:reactor/sweep-driver/memory.caps
   // @req FR:reactor/github-connection/read.cond.store
-  it('keeps the GitHub answers under 64 MB, the oldest going first, and answers their entries and size', async () => {
-    const big = 'x'.repeat(9 * 1024 * 1024);
+  it('keeps the GitHub answers under 16 MB, the oldest going first, and answers their entries and size', async () => {
+    const big = 'x'.repeat(3 * 1024 * 1024);
     let n = 0;
     const f: Fetch = async () => ({ ok: true, status: 200, headers: { get: (k: string) => (k === 'etag' ? `"e${n++}"` : null) }, json: async () => ({ big }) });
     const etags: EtagCache = new Map();
@@ -101,5 +101,21 @@ describe('caps on what grows with use', () => {
     expect(s.approxMB * 1048576).toBeLessThanOrEqual(MAX_ETAG_BYTES);
     expect([...etags.keys()].some((k) => k.endsWith('/pulls/0'))).toBe(false);
     expect([...etags.keys()].some((k) => k.endsWith('/pulls/5'))).toBe(true);
+  });
+});
+
+describe('segments of the memory gauge', () => {
+  // @req FR:reactor/sweep-driver/monitor.usage.segments
+  it('lists each process, the heap, and each sized cache with a size in bytes', () => {
+    const m = createMemory({
+      metrics: () => [metric(1, 'Browser', 100), metric(2, 'Tab', 50)], kindOf: (pid) => (pid === 2 ? 'board' : undefined),
+      usage: () => usage(300, 40), caches: (sized) => [{ name: 'GitHub answers', entries: 3, ...(sized ? { approxMB: 4 } : {}) }, { name: 'Notices', entries: 1 }],
+    });
+    const seg = m.view().segments;
+    expect(seg.find((s) => s.id === 'host')).toEqual({ id: 'host', group: 'process', label: 'App host', bytes: 100 * 1048576 });
+    expect(seg.find((s) => s.id === 'board')).toMatchObject({ group: 'process', bytes: 50 * 1048576 });
+    expect(seg.find((s) => s.id === 'heap')).toEqual({ id: 'heap', group: 'host', label: 'Heap', bytes: 40 * 1048576 });
+    expect(seg.find((s) => s.id === 'cache:GitHub answers')).toEqual({ id: 'cache:GitHub answers', group: 'cache', label: 'GitHub answers', bytes: 4 * 1048576 });
+    expect(seg.some((s) => s.id === 'cache:Notices')).toBe(false);
   });
 });

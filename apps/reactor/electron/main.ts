@@ -145,7 +145,7 @@ async function open() {
   // The parts of Reactor by process: the board window is the main web contents of a window; any other is the PR browser. @req FR:reactor/sweep-driver/memory
   const kindOf = (pid: number): 'board' | 'pane' | undefined => { const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getOSProcessId() === pid); return !wc ? undefined : BrowserWindow.getAllWindows().some((w) => w.webContents === wc) ? 'board' : 'pane'; };
   const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log, metrics: () => app.getAppMetrics(), kindOf });
-  history.bind((e) => sweep.driver.record(e));
+  history.bind((e) => sweep.driver.record(e), () => sweep.driver.quick());
   const policy = createPolicy({ appDir: __dirname, env: process.env, store, changed: (c) => sweep.settingsChanged(c) });
   sweep.bindSettings((p) => { policy.put(p); });
   const host = await startHost({ store, extras: { actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, __dirname) }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });

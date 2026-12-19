@@ -226,3 +226,21 @@ describe('Claude Code sessions', () => {
     expect(JSON.stringify(u)).not.toContain('/Users/me');
   });
 });
+
+describe('others between the top and Reactor', () => {
+  // @req FR:reactor/sweep-driver/monitor.usage.others
+  it('counts the groups ranked after the top ones that are not Reactor', () => {
+    const rows = parsePs(`
+   50     1   1.0   10240 /Applications/Reactor.app/Contents/MacOS/Reactor
+   10     1   9.0  900000 /opt/a/alpha
+   11     1   8.0  800000 /opt/b/beta
+   12     1   7.0  700000 /opt/c/gamma
+   13     1   6.0  600000 /opt/d/delta
+   14     1   5.0  500000 /opt/e/epsilon
+`);
+    const u = summarize(rows, { ...base, runPids: [], top: 3, withReactor: true });
+    expect(u.mem.map((c) => c.label)).toEqual(['alpha', 'beta', 'gamma', 'Reactor']);
+    expect(u.memOthers).toBe(2);
+    expect(u.cpuOthers).toBe(2);
+  });
+});

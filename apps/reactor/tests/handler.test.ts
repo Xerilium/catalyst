@@ -254,7 +254,7 @@ describe('feedback', () => {
     await expect(ok({ title: ' ', body: '' })).rejects.toThrow('Write a title');
     const record = vi.fn();
     const feedback = vi.fn(async () => ({ number: 7, url: 'https://github.com/Xerilium/catalyst/issues/7' }));
-    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { feedback, history: { record, bind: () => undefined } } });
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { feedback, history: { record, bind: () => undefined, begin: () => () => undefined } } });
     const r = await fetch(url(host, '/api/feedback'), { method: 'POST', body: JSON.stringify({ title: 'a', body: 'b' }) });
     expect(await r.json()).toEqual({ number: 7, url: 'https://github.com/Xerilium/catalyst/issues/7' });
     expect(feedback).toHaveBeenCalledWith({ title: 'a', body: 'b' });

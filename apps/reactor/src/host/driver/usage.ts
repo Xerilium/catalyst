@@ -217,6 +217,8 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   // The Reactor group shows after the top ones when it is not among them. @req FR:reactor/sweep-driver/governor.top.reactor
   const reactorTail = (list: Consumer[], rest: Consumer[]) => (!o.withReactor || list.some((c) => c.label === 'Reactor') ? list : [...list, ...rest.filter((c) => c.label === 'Reactor')]);
   const mem = reactorTail([...all].sort((a, b) => b.memMB - a.memMB).slice(0, n), all);
+  // The groups between the top ones and Reactor, as a count. @req FR:reactor/sweep-driver/monitor.usage.others
+  const hidden = (list: Consumer[], pool: Consumer[]) => pool.filter((c) => c.label !== 'Reactor' && !list.includes(c)).length;
   const cpu = o.memOnly ? [] : reactorTail(all.filter((c) => (c.cpu ?? 0) > 0).sort((a, b) => (b.cpu ?? 0) - (a.cpu ?? 0)).slice(0, n), all.filter((c) => (c.cpu ?? 0) > 0));
 
   // A server or a session is counted once: a child of another one is part of it.
@@ -247,7 +249,9 @@ export function summarize(rows: ProcRow[], o: SummaryInput): Usage {
   };
   const servers = listOf(isServer);
   const sessions = listOf(isSession);
-  return { ok: true, ...(o.memOnly ? { memOnly: true } : {}), mem, cpu, servers: servers.split, sessions: sessions.split, serverList: servers.list, sessionList: sessions.list };
+  const memOthers = hidden(mem, all);
+  const cpuOthers = hidden(cpu, all.filter((c) => (c.cpu ?? 0) > 0));
+  return { ok: true, ...(o.memOnly ? { memOnly: true } : {}), mem, cpu, memOthers, cpuOthers, servers: servers.split, sessions: sessions.split, serverList: servers.list, sessionList: sessions.list };
 }
 
 /** The answer when the process list cannot be read. @req FR:reactor/sweep-driver/governor.top.fail */

@@ -61,12 +61,16 @@ export interface Proc {
 export interface CacheStat { name: string; entries: number; approxMB?: number }
 /** One part of Reactor by process type. @req FR:reactor/sweep-driver/$reactor-memory */
 export interface ReactorPart { id: 'host' | 'board' | 'pane' | 'gpu' | 'network' | 'other'; label: string; memMB: number }
+/** One segment of the memory gauge. @req FR:reactor/sweep-driver/monitor.usage.segments */
+export interface MemorySegment { id: string; group: 'process' | 'host' | 'cache'; label: string; bytes: number }
 /** What Reactor itself uses. @req FR:reactor/sweep-driver/$reactor-memory */
 export interface ReactorMemory {
   totalMB: number;
   parts: ReactorPart[];
   host: { rssMB: number; heapMB: number; externalMB: number; arrayBuffersMB: number; caches: CacheStat[] };
   /** The total in MB once a minute, oldest first. */
+  /** Each part of the memory as a size in bytes, for a segmented gauge: the processes, the heap, and each cache that has a size. @req FR:reactor/sweep-driver/monitor.usage.segments */
+  segments: MemorySegment[];
   trend: number[];
   trendFrom?: string;
   growth?: string;
@@ -82,6 +86,8 @@ export interface Usage {
   mem: Consumer[];
   /** The top 3 by CPU. */
   cpu: Consumer[];
+  /** How many groups rank between the top 3 and Reactor, by memory and by CPU. @req FR:reactor/sweep-driver/monitor.usage.others */
+  memOthers?: number; cpuOthers?: number;
   servers: Split;
   sessions: Split;
   /** Each server, Reactor first. */
@@ -146,7 +152,18 @@ export interface FlyoutData {
   gauge: { used: number; max: number; segments: ('reactor' | 'outside' | 'free')[]; tone: 'ok' | 'warn' | 'over' };
   /** Why nothing runs while Auto-sweep is on; never silent. @req FR:reactor/sweep-driver/flyout.idle */
   idle?: Idle;
+  /** The live-test servers. @req FR:reactor/sweep-driver/flyout.servers */
+  liveServers: LiveServerRow[];
+  /** Work with no AI: `{running} of {queued}`. @req FR:reactor/sweep-driver/flyout.quick */
+  quick: { running: number; queued: number };
+  /** All actions and sessions: `{active} / {queued}`. @req FR:reactor/sweep-driver/flyout.nav */
+  nav: { active: number; queued: number };
+  /** The sweep: its state, its interval, and its next look, for a remaining-time pie. @req FR:reactor/sweep-driver/flyout.sweep */
+  sweep: { state: 'disabled' | 'running' | 'paused'; intervalMs: number; nextAt?: string };
 }
+
+/** One live-test server for the flyout. @req FR:reactor/sweep-driver/flyout.servers */
+export interface LiveServerRow { key: string; repo: string; name: string; number: number; title?: string; tests: number; /** The address of the running server. */ url?: string; prUrl: string; state: 'starting' | 'running' | 'queued' | 'blocked'; note?: string }
 
 /** The reason no run is active: nothing to sweep, work queued, or work waiting for a start time. */
 export interface Idle {
@@ -170,7 +187,7 @@ export interface DriverView {
   /** @req FR:reactor/sweep-driver/flyout.data */
   flyout?: FlyoutData;
   /** The four Monitoring capacity boxes and their scopes; `hybrid` is the default. @req FR:reactor/sweep-driver/monitor.scope */
-  scoped?: { scopes: readonly CapacityScope[]; default: CapacityScope; boxes: CapacityBox[] };
+  scoped?: { scopes: readonly CapacityScope[]; default: CapacityScope; boxes: CapacityBox[]; /** The machine: its cores and its memory in MB. @req FR:reactor/sweep-driver/monitor.scope.totals */ totals: { cores: number; memMB: number } };
   /** Set while Stop and save waits: the runs that have not stopped yet. @req FR:reactor/sweep-driver/stop.all.save */
   stopping?: { left: number };
   enabled: boolean;

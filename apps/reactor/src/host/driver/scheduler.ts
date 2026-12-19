@@ -58,6 +58,8 @@ export interface Scheduler {
   tick(): Promise<string[]>;
   /** When the next look is due, in ms since the epoch. @req FR:reactor/sweep-driver/flyout.idle */
   nextAt?(): number;
+  /** A look now, whatever the interval says. @req FR:reactor/sweep-driver/sweep.now */
+  runNow?(): Promise<string[]>;
   /** The worklist, as work with the id `auto:{key}`, oldest first; an item of kind `update-status` is the programmatic check. @req FR:reactor/sweep-driver/auto.worklist */
   pending(): Work[];
   /** An item started: the cooldown of the PR begins. */
@@ -126,6 +128,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   const updatedOf = (key: string) => d.board()?.rows.find((r) => lc(`${r.repo}#${r.number}`) === lc(key))?.detail?.updatedAt;
   return {
     nextAt: () => (last === undefined ? d.now() : last + autoMs(d.values())),
+    /** A look now, whatever the interval says. @req FR:reactor/sweep-driver/sweep.now */
+    async runNow() { last = undefined; return this.tick(); },
     due: () => last === undefined || d.now() - last >= autoMs(d.values()),
     async tick() {
       last = d.now();

@@ -7,18 +7,22 @@ import type { HistoryEntry } from './driver/types';
  */
 export interface History {
   record(e: HistoryEntry): void;
-  /** Sets the sink and sends the entries that waited. */
-  bind(sink: (e: HistoryEntry) => void): void;
+  /** Marks a click that takes time as running until the returned function is called. @req FR:reactor/sweep-driver/flyout.quick */
+  begin(): () => void;
+  /** Sets the sink and sends the entries that waited; `quick` counts the clicks that run. */
+  bind(sink: (e: HistoryEntry) => void, quick?: () => () => void): void;
 }
 
 const WAIT_MAX = 50;
 
 export function createHistory(): History {
   let sink: ((e: HistoryEntry) => void) | undefined;
+  let quick: (() => () => void) | undefined;
   const waiting: HistoryEntry[] = [];
   return {
     record(e) { if (sink) sink(e); else { waiting.push(e); if (waiting.length > WAIT_MAX) waiting.shift(); } },
-    bind(fn) { sink = fn; for (const e of waiting.splice(0)) fn(e); },
+    begin() { return quick ? quick() : () => undefined; },
+    bind(fn, q) { sink = fn; quick = q; for (const e of waiting.splice(0)) fn(e); },
   };
 }
 
@@ -40,6 +44,7 @@ export function withHistory(actions: Actions, h: History): Actions {
     async act(key, body) {
       const kind = String((body as { kind?: unknown } | undefined)?.kind ?? 'action');
       const what = WHAT[kind] ?? 'Action';
+      const end = h.begin();
       try {
         const r = await actions.act(key, body);
         h.record({ key, kind: 'action', action: kind, what, outcome: 'done' });
@@ -47,7 +52,7 @@ export function withHistory(actions: Actions, h: History): Actions {
       } catch (e) {
         h.record({ key, kind: 'action', action: kind, what, outcome: 'failed', cause: why(e) });
         throw e;
-      }
+      } finally { end(); }
     },
     clearAction(key) { actions.clearAction(key); h.record({ key, kind: 'action', action: 'clear', what: 'Cleared the saved action', outcome: 'done' }); },
     setComment(key, body) {
