@@ -1541,3 +1541,15 @@ describe('the flyout Auto control by state', () => {
     expect(within(seg).getByRole('button', { name: /Running/ })).toBeInTheDocument();
   });
 });
+
+describe('the quota detail in the flyout', () => {
+  /** @req FR:reactor/sweep-driver/status.quota */
+  it('offers a Details link on the banner that opens the host detail', async () => {
+    const user = userEvent.setup();
+    await page(drive(view({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z', detail: 'GitHub allows 5,000 reads an hour; 3 are left.' } } as never)));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog', { name: 'Sweep' });
+    await user.click(within(dlg.querySelector('.rx-capn') as HTMLElement).getByRole('button', { name: 'Details' }));
+    expect(await screen.findByRole('dialog', { name: 'GitHub limit' })).toHaveTextContent('3 are left');
+  });
+});

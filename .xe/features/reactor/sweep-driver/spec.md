@@ -401,8 +401,11 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
     - **FR:status.tip** (P1): The tip MUST name the base state and add the cause: the meter over its limit, the GitHub quota with its reset time, or the setup action needed.
     - **FR:status.auto** (P1): The Auto control MUST read Auto, then the state with its menu. It MUST show a Sign in button as the state while it runs and sign-in is needed, or while disabled and never signed in, and the required action as the button while setup blocks every AI action.
     - **FR:status.menu** (P1): Disabled offers Start, Run now, Settings; Running offers Pause, Stop and save, Run now, Settings; Paused offers Resume, Stop and save, Run now, Settings. Start and Resume MUST be off while sign-in is needed or setup is partial; Run now MUST be off only while sign-in is needed, and a limit MUST NOT turn it off.
-    - **FR:status.quota** (P2): The GitHub quota MUST show a banner in the flyout with when it resets.
+    - **FR:status.quota** (P2): The GitHub quota MUST show a banner in the flyout with when it resets. The banner and the Settings summary MUST offer Details with the quota sentence.
     - **FR:status.settings** (P1): In Settings the summary MUST show a simple error and swap the model picker for a Sign in button while sign-in is needed, hiding Options, Auto-sweep, and Limits; a full setup block MUST show the required action as the button; a partial block MUST keep the model picker and say what is needed.
+    - **FR:status.settings.fix** (P2): The setup button MUST open the fix of the failed check: the Limits group, the connection test, or the fix text.
+    - **FR:status.settings.state** (P3): The state button of the Auto-sweep row MUST be a rounded square filled in the state color.
+    - **FR:status.settings.cloud** (P3): Options MUST show the cloud folder with an info balloon when runs go to the cloud.
     - **FR:settings.options** (P2): Settings > Sweep MUST group Run in, the worktrees folder, and Test connection under Options, with the run location as its summary; Auto-sweep MUST be a group holding the sweep frequency; the limit warning MUST step by 5%.
     - **FR:held.signin.wrap** (P2): The line MUST flow in the space it has, with no fixed box that cuts a phrase
     - **FR:gauge.popover.servers.open** (P1): The PR number of a server row MUST open the server in the pane, as the Server tab of its PR, and put that PR in focus in the board list; the row MUST show the test count once

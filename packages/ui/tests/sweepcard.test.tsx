@@ -369,3 +369,57 @@ describe('the Settings summary by status', () => {
     expect(within(row(card)).getByRole('alert')).toHaveTextContent(/^GitHub limit reached\. Resets at /);
   });
 });
+
+describe('the fixes behind the setup button and the quota', () => {
+  /** @req FR:reactor/sweep-driver/status.settings.fix */
+  it.each([
+    ['Install Claude Code', 'claude', 'Install Claude Code, then try again.'],
+    ['Set up cloud runs', 'cloud', 'Sign in to the GitHub CLI to run in the cloud.'],
+  ])('%s opens Details with the fix text, as the %s check', async (label, check, fix) => {
+    const user = userEvent.setup();
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'full', label, check, fix } } as DriverView));
+    await user.click(within(row(card)).getByRole('button', { name: label }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(fix);
+  });
+  /** @req FR:reactor/sweep-driver/status.settings.fix */
+  it('Fix the Auto-sweep limits opens the Limits group', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'full', label: 'Fix the Auto-sweep limits', check: 'limits' } } as DriverView));
+    expect(within(card).getByRole('button', { name: 'Show limits' })).toBeInTheDocument();
+    await user.click(within(row(card)).getByRole('button', { name: 'Fix the Auto-sweep limits' }));
+    expect(await within(card).findByRole('button', { name: 'Hide limits' })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/sweep-driver/status.settings.fix */
+  it('Fix the AI test runs the connection test', async () => {
+    const user = userEvent.setup();
+    const r = rig({ verifyAi: vi.fn() });
+    const verify = vi.fn(async () => undefined);
+    const card = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'full', label: 'Fix the AI test', check: 'ai' } } as DriverView, verify));
+    await user.click(within(row(card)).getByRole('button', { name: 'Fix the AI test' }));
+    expect(verify).toHaveBeenCalledOnce();
+  });
+  /** @req FR:reactor/sweep-driver/status.quota */
+  it('shows the host quota detail behind a Details link in Settings', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z', detail: 'GitHub allows 5,000 reads an hour; 3 are left.' } } as DriverView));
+    await user.click(within(row(card)).getByRole('button', { name: 'Details' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('GitHub allows 5,000 reads an hour; 3 are left.');
+  });
+  /** @req FR:reactor/sweep-driver/status.settings.cloud */
+  it('shows the cloud folder in Options when running in the cloud', async () => {
+    const user = userEvent.setup();
+    const r = rig({ policy: vi.fn(async (): Promise<PolicyView> => ({ file: '/x', values: { 'queue.owners': 'acme', 'queue.agent.runIn': 'cloud' }, repos: [] })) });
+    const card = await show(r.h, driver(r.h as never, { ...VIEW, cloudDir: { path: '/work/cloud', default: '/work/cloud', custom: false } } as DriverView));
+    await user.click(within(card).getByRole('button', { name: 'Show options' }));
+    expect(await within(card).findByTestId('cloud-dir')).toHaveTextContent('/work/cloud');
+  });
+  /** @req FR:reactor/sweep-driver/status.settings.state */
+  it('styles the state button of the Auto-sweep row as a rounded square filled in the state color', () => {
+    const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
+    expect(css).toMatch(/\.rx-capr \.rx-capst \{[^}]*border-radius: var\(--gen-radius-m\)/);
+    expect(css).toMatch(/\.rx-capr \.rx-capst\[data-state=running\] \{[^}]*background: var\(--gen-color-status-success-fg\)/);
+  });
+});

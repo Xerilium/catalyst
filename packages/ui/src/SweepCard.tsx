@@ -3,17 +3,17 @@
  * Details (how often it looks, the worktrees folder, and Run a test), Limits, and the blocks Settings passes in (Catalyst repos and Other repos).
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
-import { useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
 import { ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
 import { AutoSweepRow } from './CapacityGauge';
-import { Fold } from './AgentSettings';
+import { Fold, FoldRequest } from './AgentSettings';
 import type { Driver } from './driver';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { firstFix } from './autoRun';
-import { autoOn, limitsOf, statusOf, wholeIn, withHigh } from './capacity';
+import { type DriverView, autoOn, limitsOf, statusOf, wholeIn, withHigh } from './capacity';
 import type { QueueHost } from './host';
 import type { Values } from './policy';
 import { S, ageText, t } from './strings';
@@ -104,7 +104,7 @@ type Health = 'running' | 'waiting' | 'paused' | 'off' | 'busy' | 'fail';
  * @req FR:reactor/sweep-driver/why.card.paused
  * @req FR:reactor/sweep-driver/breaker.page.blocked
  */
-function Platform({ host, driver, values, save, testing, onTest }: { host: QueueHost; driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
+function Platform({ host, driver, values, save, testing, onTest, onLimits }: { /** Opens the Limits group. */ onLimits?: () => void; host: QueueHost; driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
   const [checking, setChecking] = useState(false);
   const [why, setWhy] = useState('');
   const [open, setOpen] = useState(false);
@@ -123,6 +123,10 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
   const needSignIn = !!st?.signIn;
   const simple = needSignIn ? (st!.signIn === 'expired' ? S.capSignInExpired : S.sSignInFirst) : st?.setup && v?.block ? (v.block.label ?? S.capTipSetup) : v?.quota ? (v.quota.resetAt ? t('capQuotaTip', { time: new Date(v.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : S.capQuotaTipNone) : '';
   const blocked = st?.setup === 'full' && !needSignIn;
+  // The button opens the fix of the failed check: the limits, the connection test, or the fix text. @req FR:reactor/sweep-driver/status.settings.fix
+  const fixOf = (b: NonNullable<DriverView['block']>) => b.check ?? (/limits/i.test(b.label ?? '') ? 'limits' : /AI test/i.test(b.label ?? '') ? 'ai' : /cloud/i.test(b.label ?? '') ? 'cloud' : /claude/i.test(b.label ?? '') ? 'claude' : undefined);
+  const [fixing, setFixing] = useState(false);
+  const fix = () => { const k = v?.block ? fixOf(v.block) : undefined; if (k === 'limits') onLimits?.(); else if (k === 'ai') onTest(); else if (v?.block?.fix || k) setFixing(true); else void turn(true); };
   const via = v?.agent?.via ?? S.sAiVia;
   const line = health === 'busy' ? S.sAiChecking : v?.agent?.email ? t('sAiSignedAs', { email: v.agent.email, via }) : ver?.ok === true ? t('sAiSigned', { via }) : S.sAiNotChecked;
   // A tool counts as connected once the host names its account or a check passed.
@@ -145,7 +149,7 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
         <div className="rx-aid">
           <div className="rx-wn">{S.sAiName}</div>
           {simple
-            ? <div className="rx-m rx-aierr" role="alert" data-testid="ai-simple"><span className="rx-aierrt">{simple}</span>{v?.block?.fix && <>{' '}<button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => setOpen(true)}>{S.sAiDetails}</button></>}</div>
+            ? <div className="rx-m rx-aierr" role="alert" data-testid="ai-simple"><span className="rx-aierrt">{simple}</span>{(v?.block?.fix || v?.quota?.detail) && <>{' '}<button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => (v?.quota?.detail && !st?.setup ? setOpen(true) : setFixing(true))}>{S.sAiDetails}</button></>}</div>
             : health === 'fail'
             ? <div className="rx-m rx-aierr" role="alert"><span className="rx-aierrt">{reason}</span> <button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => setOpen(true)}>{S.sAiDetails}</button></div>
             : <div className="rx-m" data-testid="ai-line">{line}</div>}
@@ -153,7 +157,7 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
         {needSignIn
           ? <Button size="small" appearance="primary" data-appearance="primary" disabled={!!v?.signingIn} onClick={() => void driver?.setPaused(false)}>{S.sSignInAction}</Button>
           : blocked
-            ? <Button size="small" appearance="primary" data-appearance="primary" onClick={() => void turn(true)}>{v?.block?.label ?? S.capSetupLink}</Button>
+            ? <Button size="small" appearance="primary" data-appearance="primary" onClick={fix}>{v?.block?.label ?? S.capSetupLink}</Button>
             : <ModelMenu host={host} values={values} save={save} />}
       </div>
       {driver
@@ -161,6 +165,8 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
         : <div className="rx-capr"><span className="rx-capt">{S.capAutoRow}</span><span className="rx-capoff"><span className="rx-m" role="status">{on ? S.capRunning : S.capOffWord}</span>{!on && <Button size="small" appearance="subtle" onClick={() => void turn(true)}>{S.capSetupLink}</Button>}</span></div>}
       {why && <p className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
       {paused && driver?.resumeBlock && <div className="rx-srow"><span className="rx-grow rx-err" role="status">{t('tripBlocked', { reason: driver.resumeBlock })}</span><Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void driver.recheck()}>{S.tripRecheck}</Button></div>}
+      <ErrorFlyout open={fixing} onClose={() => setFixing(false)} title={v?.block?.label ?? S.sAiErrTitle} error={v?.block?.fix ?? S.sFixClaudeText} what={v?.block?.label ?? S.sAiErrTitle}><p className="rx-err" role="alert">{v?.block?.fix ?? S.sFixClaudeText}</p></ErrorFlyout>
+      <ErrorFlyout open={open && v?.quota?.detail !== undefined} onClose={() => setOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{v?.quota?.detail}</p></ErrorFlyout>
       <ErrorFlyout open={open && health === 'fail'} onClose={() => setOpen(false)} title={S.sAiErrTitle} error={reason} what={S.sAiErrTitle}>
         <div className="rx-aifly">
           <p className="rx-err" role="alert">{reason}</p>
@@ -262,6 +268,7 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
           ))}
         </span>
       </div>}
+      {where === 'cloud' && driver?.view?.cloudDir && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sCloudDirInfo}>{S.sCloudDir}</Labeled></span><code className="rx-path" data-testid="cloud-dir"><bdi>{driver.view.cloudDir.path}</bdi></code></div>}
       {root && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sWorktreesInfo}>{S.sWorktrees}</Labeled></span><code className="rx-path" data-testid="worktrees-root"><bdi>{root}</bdi></code></div>}
       <div className="rx-srow">
         <span className="rx-grow rx-m">{canTest ? S.sVerifyTip : S.sVerifyNone}</span>
@@ -301,12 +308,14 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
   const hidden = !!(driver?.view && statusOf(driver.view).signIn);
   const put = (patch: Values) => void save(patch, S.sToastAuto);
   const [testing, setTesting] = useState(false);
+  const outer = useContext(FoldRequest);
+  const [openLimits, setOpenLimits] = useState(false);
   const test = async () => { if (!driver) return; setTesting(true); try { await driver.verify(); } finally { setTesting(false); } };
   const count = (n: number, one: 'sCountSession' | 'sCountServer' | 'sCountRetry', many: 'sCountSessions' | 'sCountServers' | 'sCountRetries') => (n === 1 ? t(one) : t(many, { n }));
   const summary = t('sLimitsSummary', { sessions: count(lim.sessions, 'sCountSession', 'sCountSessions'), servers: count(lim.servers, 'sCountServer', 'sCountServers'), cpu: lim.cpu[0], mem: lim.mem[0], retries: count(lim.retries, 'sCountRetry', 'sCountRetries') });
   return (
-    <section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep} data-section="sweep">
-      <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />
+    <FoldRequest.Provider value={openLimits ? [...outer, 'limits'] : outer}><section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep} data-section="sweep">
+      <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} onLimits={() => setOpenLimits(true)} />
       {!hidden && <Options host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />}
       {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary"><Details values={values} save={save} /></Fold>}
       {!hidden && <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
@@ -319,6 +328,6 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />
       </Fold>}
       {children}
-    </section>
+    </section></FoldRequest.Provider>
   );
 }

@@ -13,6 +13,7 @@ import { repoName } from './board';
 import { serverOf } from './rows';
 import type { Driver } from './driver';
 import { Pop } from './pop';
+import { ErrorFlyout } from './errorReport';
 import { linkOpen } from './links';
 import { S, actionName, ageText, t } from './strings';
 
@@ -317,6 +318,7 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
   const btn = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const { view } = driver;
+  const [quotaOpen, setQuotaOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
     const id = requestAnimationFrame(() => (body.current?.querySelector<HTMLElement>('[data-autofocus]') ?? body.current?.querySelector<HTMLElement>('button:not([disabled])') ?? body.current)?.focus());
@@ -375,10 +377,12 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
                   {note && (
                     <div className="rx-capn" data-tone={note.tone} role={note.tone === 'error' ? 'alert' : 'status'}>
                       <span>{note.text}</span>
+                      {view.quota?.detail && <Button size="small" appearance="subtle" onClick={() => setQuotaOpen(true)}>{S.sAiDetails}</Button>}
                       {view.state === 'waiting' && view.hold === 'check' && <Button size="small" appearance="subtle" onClick={() => void driver.autoRun.setup()}>{S.capSetupLink}</Button>}
                       {view.state === 'waiting' && view.hold === 'load' && onSettings && <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onSettings(); }}>{S.whyLimits}</Button>}
                     </div>
                   )}
+                  {quotaOpen && <ErrorFlyout open onClose={() => setQuotaOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{view.quota?.detail}</p></ErrorFlyout>}
                   <Servers list={servers} onOpen={openServer} />
                   {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
