@@ -57,7 +57,7 @@ const noPr = (s: string) => s.replace(/\bPRs?\s+#?\d+/gi, 'PR #').replace(/\b(fo
 /** What groups a notice: its kind and its words without the PR number; only a warning or an error groups. The words name the repo, so two repos stay apart. */
 export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text'>): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${noPr(n.text).toLowerCase()}` : undefined);
 /** The title of a group: the first sentence of a notice, with `PR {n}` as `PRs`, such as `Could not update FinOps hubs PRs`. */
-export const groupTitleOf = (n: Pick<Notice, 'text'>): string => (n.text.split(/(?<=[.!?])\s/)[0] ?? n.text).replace(/\bPR\s+#?\d+/i, 'PRs').replace(/(\bfor\s+[^.\d]*?)\s\d+$/i, '$1 PRs').replace(/[.!?]$/, '');
+export const groupTitleOf = (n: Pick<Notice, 'text'>): string => (n.text.split(/(?<=[.!?])\s/)[0] ?? n.text).replace(/\bPR\s+#?\d+/i, 'PRs').replace(/(\bfor\s+[^.\d]*?)\s\d+(?=[.!?]?$)/i, '$1 PRs').replace(/[.!?]$/, '');
 /** One row of the list: a notice, or a group of the same error. */
 export type Entry = { type: 'one'; n: Notice } | { type: 'group'; key: string; title: string; items: Notice[] };
 /**
