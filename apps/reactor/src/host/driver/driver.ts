@@ -467,10 +467,15 @@ export function createDriver(d: DriverDeps): Driver {
   // Only the runs of Reactor count; the servers and sessions it did not start never do. @req FR:reactor/sweep-driver/governor.census.limit
   // A cloud run uses nothing of this Mac. @req FR:reactor/sweep-driver/cloud.capacity
   const remote = new Set(d.executors.filter((x) => x.place === 'cloud').map((x) => x.name));
-  const usage = () => {
+  // The one census of what Reactor runs on this Mac: the governor, the KPIs, and the lists all read it, so they always match. @req FR:reactor/sweep-driver/flyout.census
+  const census = () => {
     const active = d.registry.active().filter((r) => !remote.has(r.backend));
-    return { sessions: active.filter(isAiRun).length, servers: active.reduce((a, r) => a + r.servers, 0) };
+    const sessions = active.filter(isAiRun);
+    const live = (d.liveServers?.() ?? []).filter((s) => s.state === 'starting' || s.state === 'running');
+    const tree = active.filter((r) => r.servers > 0);
+    return { active, sessions, live, tree, servers: live.length + tree.reduce((a, r) => a + r.servers, 0) };
   };
+  const usage = () => { const c = census(); return { sessions: c.sessions.length, servers: c.servers }; };
   /**
    * The data of the flyout. Sessions and servers count what Reactor started against what it did not.
    * @req FR:reactor/sweep-driver/flyout.data
@@ -496,7 +501,7 @@ export function createDriver(d: DriverDeps): Driver {
       g.runs.push({ id: r.id, ...(r.number !== undefined ? { number: r.number } : {}), kind: r.kind, cloud: remote.has(r.backend), ...(r.number !== undefined ? { url: `https://github.com/${repo}/pull/${r.number}` } : {}), ...(remote.has(r.backend) && r.url ? { session: r.url } : {}) });
       by.set(repo.toLowerCase(), g);
     }
-    const sessions = { reactor: mine.filter(isAiRun).length, outside: outside(inv?.sessions), limit: lim('sessions') };
+    const sessions = { reactor: census().sessions.length, outside: outside(inv?.sessions), limit: lim('sessions'), items: census().sessions.map((r) => ({ id: r.id, key: r.key, kind: r.kind })) };
     const cpu = split(mine.reduce((a, r) => a + (r.cpu ?? 0), 0) / m.cores, lim('cpu'), load.cpu);
     const mem = split((mine.reduce((a, r) => a + (r.memMB ?? 0), 0) / m.memMB) * 100, lim('mem'), load.mem);
     // Yellow past 90% of a threshold, red over it. @req FR:reactor/sweep-driver/flyout.gauge
@@ -507,7 +512,7 @@ export function createDriver(d: DriverDeps): Driver {
     const cloudNow = d.registry.active().filter((r) => remote.has(r.backend)).length;
     return {
       sessions,
-      servers: { reactor: mine.reduce((a, r) => a + r.servers, 0), outside: outside(inv?.servers), limit: lim('servers') },
+      servers: { reactor: census().servers, outside: outside(inv?.servers), limit: lim('servers'), items: [...census().live.map((s) => ({ key: s.key, kind: 'live' as const, count: 1, name: prLabel(s.key, d.values()['queue.names']), ...(s.url ? { url: s.url } : {}) })), ...census().tree.map((r) => ({ key: r.key, kind: 'session' as const, count: r.servers, name: prLabel(r.key, d.values()['queue.names']) }))] },
       cpu, mem, gauge,
       cloud: { sessions: cloudNow, limit: cloudLimit(d.values()) },
       active: [...by.values()],

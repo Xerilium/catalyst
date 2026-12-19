@@ -1554,6 +1554,21 @@ describe('flyout lists and the sweep now', () => {
       { key: 'o/r#5', repo: 'o/r', name: 'App', number: 5, title: 'Fix the thing', tests: 0, prUrl: 'https://github.com/o/r/pull/5', state: 'queued', note: 'Waiting for a free server. 1 at a time.' },
     ]);
   });
+  // @req FR:reactor/sweep-driver/flyout.census
+  it('counts sessions and servers from one census: each total is the sum of its list, live-test servers count, and the governor meter agrees', () => {
+    const r = rig();
+    const driver = build(r, { liveServers: () => [{ key: 'o/r#4', state: 'running', url: 'http://localhost:5173/', steps: ['a'] }, { key: 'o/r#5', state: 'starting' }, { key: 'o/r#6', state: 'queued' }, { key: 'o/r#7', state: 'blocked' }] });
+    const a = r.registry.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli', pid: 1 });
+    r.registry.update(a.id, { status: 'running', servers: 2 });
+    const f = driver.view().flyout!;
+    expect(f.sessions.reactor).toBe(f.sessions.items.length);
+    expect(f.sessions.items).toEqual([{ id: a.id, key: 'o/r#1', kind: 'sweep' }]);
+    expect(f.servers.items.map((x) => [x.kind, x.key, x.count])).toEqual([['live', 'o/r#4', 1], ['live', 'o/r#5', 1], ['session', 'o/r#1', 2]]);
+    expect(f.servers.reactor).toBe(4);
+    expect(f.servers.items.reduce((n, x) => n + x.count, 0)).toBe(f.servers.reactor);
+    expect(driver.view().capacity.meters.find((m) => m.kind === 'servers')!.used).toBe(f.servers.reactor);
+    expect(driver.view().capacity.meters.find((m) => m.kind === 'sessions')!.used).toBe(f.sessions.reactor);
+  });
   // @req FR:reactor/sweep-driver/flyout.quick
   // @req FR:reactor/sweep-driver/flyout.nav
   it('counts the checks and the clicks that run apart from sessions, and all work as active and queued', () => {

@@ -139,8 +139,10 @@ export interface HoldEvent { at: string; event: 'hold' | 'resume'; reason: strin
  * @req FR:reactor/sweep-driver/flyout.data
  */
 export interface FlyoutData {
-  sessions: { reactor: number; outside: number; limit: number };
-  servers: { reactor: number; outside: number; limit: number };
+  /** `reactor` is always the length of `items`: the one census of the host. @req FR:reactor/sweep-driver/flyout.census */
+  sessions: { reactor: number; outside: number; limit: number; items: { id: string; key: string; kind: RunKind }[] };
+  /** `reactor` is always the sum of the `count` of `items`, and the live-test servers count with the servers of sessions. */
+  servers: { reactor: number; outside: number; limit: number; items: { key: string; kind: 'live' | 'session'; count: number; name: string; url?: string }[] };
   /** Percent of the machine for Reactor and for the rest, the threshold of the metric, and each as a percent of that threshold. */
   cpu: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
   mem: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
