@@ -2,6 +2,8 @@
  * Web shell: serves the built page from the local host in any browser, no Electron needed.
  */
 import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startHost } from '../src/host/serve';
 import { hostActions, hostStore } from '../src/host/queue';
@@ -17,11 +19,14 @@ import { createLog } from '../src/host/log';
 import { createHostDriver } from '../src/host/driver/host';
 import { quitGuard } from '../electron/quit';
 
+// The mock runner writes its logs and state to a temp folder, never to the real one. @req FR:reactor/queue-feed/fresh.userdir.override
+const mockHome = process.env.REACTOR_MOCK_RUNNER === '1' && !process.env.REACTOR_DIR;
+if (mockHome) process.env.REACTOR_DIR = join(tmpdir(), 'reactor-mock');
 const appDir = fileURLToPath(new URL('..', import.meta.url));
 // Files an earlier build kept in the old folder move to the Reactor folder once. @req FR:reactor/queue-feed/fresh.userdir.migrate
 const moved: [string, Record<string, unknown>][] = [];
-migrateLegacy({ log: (e, fields) => moved.push([e, fields]) });
-importPolicy({ appDir: fileURLToPath(new URL('..', import.meta.url)), log: (e, fields) => moved.push([e, fields]) });
+if (!mockHome) migrateLegacy({ log: (e, fields) => moved.push([e, fields]) });
+if (!mockHome) importPolicy({ appDir: fileURLToPath(new URL('..', import.meta.url)), log: (e, fields) => moved.push([e, fields]) });
 const log = createLog();
 for (const [e, fields] of moved) log.write(e, fields);
 const actions = withLog(hostActions(appDir), log);

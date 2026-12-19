@@ -1,3 +1,4 @@
+import { atDefaultHome } from './home';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,7 +41,7 @@ describe('registry', () => {
   // @req FR:reactor/sweep-driver/registry.persist
   it('uses the env file or the reactor folder', () => {
     expect(runsFile({ REACTOR_RUNS_FILE: '/x/runs.json' })).toBe('/x/runs.json');
-    expect(runsFile({})).toMatch(/\.xe[\\/]reactor[\\/]runs\.json$/);
+    expect(atDefaultHome(() => runsFile({}))).toMatch(/\.xe[\\/]reactor[\\/]runs\.json$/);
   });
   // @req FR:reactor/sweep-driver/registry.persist.prune
   it('keeps at most the newest finished runs and every active one', () => {

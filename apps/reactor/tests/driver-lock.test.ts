@@ -1,3 +1,4 @@
+import { atDefaultHome } from './home';
 import { mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,7 +36,7 @@ describe('host lock', () => {
   });
   // @req FR:reactor/sweep-driver/run.lock
   it('keeps the lock in the Reactor folder, or where REACTOR_LOCK_FILE points', () => {
-    expect(lockFile({})).toMatch(/[/\\]\.xe[/\\]reactor[/\\]host\.lock$/);
+    expect(atDefaultHome(() => lockFile({}))).toMatch(/[/\\]\.xe[/\\]reactor[/\\]host\.lock$/);
     expect(lockFile({ REACTOR_LOCK_FILE: '/x/l' })).toBe('/x/l');
   });
 });

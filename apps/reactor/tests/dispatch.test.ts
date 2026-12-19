@@ -1,3 +1,4 @@
+import { atDefaultHome } from './home';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,6 +50,6 @@ describe('dispatcher', () => {
   });
   it('reads the file name from the environment', () => {
     expect(dispatchFile({ REACTOR_DISPATCH_FILE: '/x/d.json' })).toBe('/x/d.json');
-    expect(dispatchFile({})).toMatch(/\.xe[\\/]reactor[\\/]dispatches\.json$/);
+    expect(atDefaultHome(() => dispatchFile({}))).toMatch(/\.xe[\\/]reactor[\\/]dispatches\.json$/);
   });
 });

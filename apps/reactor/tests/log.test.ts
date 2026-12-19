@@ -1,3 +1,4 @@
+import { atDefaultHome } from './home';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ const dir = () => mkdtempSync(join(tmpdir(), 'reactor-log-'));
 describe('log', () => {
   // @req FR:reactor/queue-feed/fresh.log
   it('defaults to ~/.xe/reactor/logs, never ~/.catalyst', () => {
-    expect(logFile({})).toBe(join(homedir(), '.xe', 'reactor', 'logs', 'reactor.log'));
+    expect(atDefaultHome(() => logFile({}))).toBe(join(homedir(), '.xe', 'reactor', 'logs', 'reactor.log'));
     expect(logFile({ REACTOR_LOG_FILE: '/x/y.log' })).toBe('/x/y.log');
   });
   // @req FR:reactor/queue-feed/fresh.log
