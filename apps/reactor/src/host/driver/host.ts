@@ -116,7 +116,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       worktrees: trees,
       // A rebased branch is pushed only when the owner turned it on for the repo workflow. @req FR:reactor/sweep-driver/prep.push
       prepBranch: true,
-      canPush: () => /^(true|on|yes|1)$/i.test((values()['queue.agent.pushRebase'] ?? '').trim()),
+      canPush: () => !/^(false|off|no|0)$/i.test((values()['queue.agent.pushRebase'] ?? '').trim()),
       env,
       log: write,
       // The output of a run goes to a file, so the run keeps working when Reactor quits. @req FR:reactor/sweep-driver/run.survive
