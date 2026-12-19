@@ -39,23 +39,23 @@ describe('the capacity view model', () => {
    * @req FR:reactor/sweep-driver/gauge.ring.glyph
    */
   it('words the tip as Auto-sweep and its state, then the binding metric and the CPU while it runs', () => {
-    expect(tipOf(view())).toBe('Auto-sweep: Running · Sessions: 2 of 3 · CPU 41%');
-    expect(tipOf(view({}, view().capacity.meters, 'cpu'))).toBe('Auto-sweep: Running · CPU 41%');
-    expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Auto-sweep: Off. Open to turn it on.');
-    expect(tipOf(view({ state: 'paused', pausedBy: 'owner' }))).toBe('Auto-sweep: Paused by you. Open to resume.');
-    expect(tipOf(view({ state: 'paused' }))).toBe('Auto-sweep: Paused. Open to resume.');
-    expect(tipOf(view({ state: 'waiting', reason: 'CPU 92% over 85%' }))).toBe('Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
-    expect(tipOf(view({ state: 'waiting' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
-    expect(labelOf(view())).toBe('Auto-sweep: Running · Sessions: 2 of 3 · CPU 41%');
+    expect(tipOf(view())).toBe('Sweep: Running · Sessions: 2 of 3 · CPU 41%');
+    expect(tipOf(view({}, view().capacity.meters, 'cpu'))).toBe('Sweep: Running · CPU 41%');
+    expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Sweep: Off. Open to turn it on.');
+    expect(tipOf(view({ state: 'paused', pausedBy: 'owner' }))).toBe('Sweep: Paused by you. Open to resume.');
+    expect(tipOf(view({ state: 'paused' }))).toBe('Sweep: Paused. Open to resume.');
+    expect(tipOf(view({ state: 'waiting', reason: 'CPU 92% over 85%' }))).toBe('Sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
+    expect(tipOf(view({ state: 'waiting' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
+    expect(labelOf(view())).toBe('Sweep: Running · Sessions: 2 of 3 · CPU 41%');
     expect(stateWord(view({ state: 'waiting' }))).toBe('Waiting for capacity');
     expect(stateWord(view({ state: 'off', enabled: false }))).toBe('Off');
     // A failed check holds until it is fixed, so the tip names the fix, not a wait. @req FR:reactor/sweep-driver/switch.state.check
-    expect(tipOf(view({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Auto-sweep: Runs are on hold: Can't run: Claude Code is not signed in. Set up Auto-sweep to fix it.");
+    expect(tipOf(view({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Sweep: Runs are on hold: Can't run: Claude Code is not signed in. Set up Auto-sweep to fix it.");
   });
 
   /** @req FR:reactor/sweep-driver/gauge.label */
   it('reads Auto-sweep in the rail in every state, never Capacity', () => {
-    for (const v of [view(), view({}, view().capacity.meters, 'cpu'), view({ state: 'off', enabled: false }), view({ state: 'paused' }), view({ state: 'waiting' })]) expect(railText(v)).toBe('Auto-sweep');
+    for (const v of [view(), view({}, view().capacity.meters, 'cpu'), view({ state: 'off', enabled: false }), view({ state: 'paused' }), view({ state: 'waiting' })]) expect(railText(v)).toBe('Sweep');
   });
 
   /** @req FR:reactor/sweep-driver/monitor.meters */

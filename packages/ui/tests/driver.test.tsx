@@ -34,7 +34,7 @@ const page = async (d = drive()) => {
   await ready();
   return { ...d, r };
 };
-const ring = () => screen.findByRole('button', { name: /^Auto-sweep: / });
+const ring = () => screen.findByRole('button', { name: /^Sweep: / });
 
 beforeEach(() => { localStorage.clear(); history.replaceState(null, '', '/'); });
 afterEach(() => { vi.useRealTimers(); });
@@ -49,11 +49,11 @@ describe('the capacity gauge', () => {
   it('shows a ring in the rail footer with a state dot, labelled Auto-sweep with the state and the tip', async () => {
     await page();
     const b = await ring();
-    expect(b.getAttribute('aria-label')).toBe('Auto-sweep: Running · Sessions: 2 of 3 · CPU 41%');
+    expect(b.getAttribute('aria-label')).toBe('Sweep: Running · Sessions: 2 of 3 · CPU 41%');
     expect(b.getAttribute('aria-haspopup')).toBe('dialog');
     expect(b.getAttribute('aria-expanded')).toBe('false');
     expect(b.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-    expect(b.textContent).toBe('Auto-sweep');
+    expect(b.textContent).toBe('Sweep');
     expect(b.textContent).not.toContain('Capacity');
     expect(b.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('ok');
     expect(b.querySelector('.rx-capdot')?.getAttribute('data-tone')).toBe('ok');
@@ -67,14 +67,14 @@ describe('the capacity gauge', () => {
   it('draws a dashed ring when off, a pause glyph when paused or held, and says so in words', async () => {
     const off = await page(drive(view({ enabled: false, state: 'off' })));
     const b = await ring();
-    expect(b.getAttribute('aria-label')).toBe('Auto-sweep: Off. Open to turn it on.');
+    expect(b.getAttribute('aria-label')).toBe('Sweep: Off. Open to turn it on.');
     expect(b.querySelector('.rx-capdot')?.getAttribute('data-tone')).toBe('off');
     expect(b.querySelector('.rx-ring-t')?.getAttribute('stroke-dasharray')).toBeTruthy();
     expect(b.querySelector('.rx-ring-p')).toBeNull();
     off.s.view = view({ state: 'waiting', reason: 'CPU 92% over 85%' });
     fireEvent.click(await ring());
     act(() => off.s.listeners.forEach((f) => f()));
-    const held = await screen.findByRole('button', { name: 'Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.' });
+    const held = await screen.findByRole('button', { name: 'Sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.' });
     expect(held.querySelector('.rx-ring-p')).not.toBeNull();
     expect(held.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('held');
   });
@@ -106,16 +106,19 @@ describe('the capacity gauge', () => {
     await page();
     const b = await ring();
     await user.click(b);
-    const dlg = await screen.findByRole('dialog', { name: 'Auto-sweep' });
+    const dlg = await screen.findByRole('dialog', { name: 'Sweep' });
     expect(b.getAttribute('aria-expanded')).toBe('true');
     expect(within(dlg).queryByRole('switch')).toBeNull();
     expect(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' })).toBeTruthy();
     const meters = within(dlg).getAllByRole('meter');
-    expect(meters.map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'CPU', 'Memory']);
-    expect(meters.map((m) => m.getAttribute('aria-valuetext'))).toEqual(['2 of 3', '1 of 2', '41% of 80%', '58% of 85%']);
+    expect(meters.map((m) => m.getAttribute('aria-label'))).toEqual(['Servers', 'CPU', 'Memory']);
+    expect(meters.map((m) => m.getAttribute('aria-valuetext'))).toEqual(['1 of 2', '41% of 80%', '58% of 85%']);
+    expect(within(dlg).queryByRole('button', { name: /^About/ })).toBeNull();
+    expect(within(dlg).getByRole('region', { name: 'Local sessions' }).textContent).toContain('of 3');
+    expect(within(dlg).getByRole('region', { name: 'Cloud sessions' })).toBeTruthy();
     expect(within(dlg).getByRole('button', { name: 'Open monitoring' })).toBeTruthy();
-    const list = within(dlg).getByRole('region', { name: 'Active sessions' });
-    for (const w of ['app', 'Review', '#12']) expect(list.textContent).toContain(w);
+    const list = within(dlg).getByRole('region', { name: 'Local sessions' });
+    for (const w of ['app', '12']) expect(list.textContent).toContain(w);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(b).toHaveFocus();
@@ -130,8 +133,8 @@ describe('the capacity gauge', () => {
     const user = userEvent.setup();
     const d = await page(drive(view({ enabled: false, state: 'off' })));
     await user.click(await ring());
-    const dlg = await screen.findByRole('dialog', { name: 'Auto-sweep' });
-    expect(dlg.querySelector('.rx-caph [role=status]')?.textContent).toBe('Off');
+    const dlg = await screen.findByRole('dialog', { name: 'Sweep' });
+    expect(dlg.querySelector('.rx-capr [role=status]')?.textContent).toBe('Off');
     expect(within(dlg).queryByRole('switch')).toBeNull();
     expect(within(dlg).queryByRole('region', { name: 'Why Auto-sweep does not run' })).toBeNull();
     const setup = within(dlg).getByRole('group', { name: 'Set up Auto-sweep' });
@@ -199,56 +202,64 @@ describe('the capacity gauge', () => {
     expect(screen.getByRole('menuitem', { name: /^Check again/ })).toBeTruthy();
   });
 
-  /**
-   * @req FR:reactor/sweep-driver/gauge.popover.kpi
-   * @req FR:reactor/sweep-driver/gauge.popover.usage
-   */
-  it('says what is outside, and warns at 90% of a limit and flags it over', async () => {
+  /** @req FR:reactor/sweep-driver/gauge.popover.kpi */
+  it('colors a number yellow above 90% of its limit and red above the limit, with no extra words, and opens Monitoring from the whole band', async () => {
     const user = userEvent.setup();
-    const sess = (id: string, owner: 'reactor' | 'outside') => ({ id, name: id, kind: 'cli', kindLabel: 'CLI', folder: 'x', startedAt: new Date(NOW).toISOString(), status: 'active', owner, pid: 1, stoppable: false });
-    const base = view({ sessions: [sess('a', 'outside'), sess('b', 'outside'), sess('c', 'reactor')] as never, capacity: { binding: 'cpu', meters: [{ kind: 'sessions', used: 3, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 73, limit: 80 }, { kind: 'mem', used: 90, limit: 85 }] } });
-    await page(drive(base));
+    await page(drive(view({ capacity: { binding: 'cpu', meters: [{ kind: 'sessions', used: 3, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 73, limit: 80 }, { kind: 'mem', used: 90, limit: 85 }] } })));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     const m = within(dlg).getAllByRole('meter');
-    expect(m[0]!.getAttribute('aria-valuetext')).toBe('3 of 3, plus 2 outside');
-    expect(m[0]!.getAttribute('data-tone')).toBe('ok');
-    expect(m[2]!.getAttribute('data-tone')).toBe('warn');
-    expect(m[2]!.getAttribute('aria-valuetext')).toBe('73% of 80%, near its limit');
-    expect(m[3]!.getAttribute('data-tone')).toBe('over');
-    expect(within(dlg).getByRole('alert').textContent).toBe('Memory is over its 85% limit. Reactor holds new sessions.');
+    expect(m.map((x) => x.getAttribute('data-tone'))).toEqual(['ok', 'warn', 'over']);
+    expect(within(dlg).queryByRole('alert')).toBeNull();
+    expect(dlg.textContent).not.toMatch(/limit\.|outside|Top use/);
+    await user.click(m[1]!);
+    expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.usage */
-  it('shows a yellow notice for CPU near its limit, and the pause note while paused', async () => {
+  it('shows the pause note while paused, and no note for CPU near its limit', async () => {
     const user = userEvent.setup();
     const d = await page(drive(view({ capacity: { binding: 'cpu', meters: [{ kind: 'sessions', used: 1, limit: 3 }, { kind: 'cpu', used: 75, limit: 80 }] } })));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).getByRole('status').textContent).toBe('CPU is close to its 80% limit.');
+    expect(dlg.querySelector('.rx-capn')).toBeNull();
     d.s.view = view({ state: 'paused', pausedBy: 'owner' });
     await act(async () => { d.s.listeners.forEach((f) => f()); });
     expect((await within(dlg).findByRole('status')).textContent).toBe('Paused. No new sessions start. Running ones finish.');
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.list */
-  it('groups the active sessions by repo and action, with PR links that open in Reactor', async () => {
+  it('lists local and cloud sessions with one line for each repo, PR numbers with no hash and the action in the tooltip, and a click opens the PR in Reactor', async () => {
     const user = userEvent.setup();
     const d = await page(drive(view(), [
       run('r1', { key: 'acme/app#727', title: 'Fix login', kind: 'sweep', startedAt: new Date(NOW - 60_000).toISOString() }),
-      run('r2', { key: 'acme/app#12', kind: 'sweep', startedAt: new Date(NOW - 90_000).toISOString() }),
-      run('r3', { key: 'acme/app#9', kind: 'review', startedAt: new Date(NOW - 80_000).toISOString() }),
+      run('r2', { key: 'acme/app#12', kind: 'review', startedAt: new Date(NOW - 90_000).toISOString() }),
       run('r4', { key: 'acme/old#3', kind: 'review', startedAt: new Date(NOW - 600_000).toISOString() }),
       run('r5', { key: 'acme/old#4', kind: 'review', status: 'done' }),
+      run('r6', { key: 'acme/web#8', kind: 'review', backend: 'cloud' }),
     ]));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
-    const list = within(dlg).getByRole('region', { name: 'Active sessions' });
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['appSweep#12#727Review#9', 'oldReview#3']);
-    expect(list.textContent).toContain('4');
-    await user.click(within(list).getByRole('link', { name: '#727' }));
+    const local = within(dlg).getByRole('region', { name: 'Local sessions' });
+    expect(within(local).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['app12727', 'old3']);
+    expect(local.textContent).toContain('2 of 3');
+    expect(within(dlg).getByRole('region', { name: 'Cloud sessions' }).textContent).toContain('1');
+    await user.hover(within(local).getByRole('link', { name: '727' }));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Sweep · Fix login');
+    await user.click(within(local).getByRole('link', { name: '727' }));
     expect(d.r.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/727');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  /** @req FR:reactor/sweep-driver/gauge.popover.list */
+  it('says why nothing runs, when the next check is, and how many are queued', async () => {
+    const user = userEvent.setup();
+    await page(drive(view({ idle: { reason: 'Every PR is up to date.', nextCheckAt: new Date(NOW + 120_000).toISOString(), queued: 2 } }), []));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByText('Every PR is up to date.')).toBeTruthy();
+    expect(within(dlg).getByText('Next check in 2 min.')).toBeTruthy();
+    expect(within(dlg).getByText('2 queued.')).toBeTruthy();
   });
 
   /** @req FR:reactor/sweep-driver/gauge.dblclick */
@@ -257,7 +268,7 @@ describe('the capacity gauge', () => {
     await page();
     await user.dblClick(await ring());
     expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Auto-sweep' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Sweep' })).toBeNull();
     cleanup();
     await page();
     (await ring()).focus();
@@ -270,7 +281,7 @@ describe('the capacity gauge', () => {
     const user = userEvent.setup();
     await page(drive(view(), [run('x1', { status: 'done' })]));
     await user.click(await ring());
-    expect(await screen.findByText('No sessions running.')).toBeTruthy();
+    expect(await screen.findByText('Nothing to sweep.')).toBeTruthy();
   });
 
   /**
@@ -295,7 +306,7 @@ describe('the capacity gauge', () => {
     const r = rig([mk(1, 'review')]);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    expect(screen.queryByRole('button', { name: /^Auto-sweep/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Sweep/ })).toBeNull();
   });
 });
 
@@ -388,7 +399,7 @@ describe('the Auto-sweep card', () => {
     const user = userEvent.setup();
     await open();
     expect(screen.getAllByRole('heading', { level: 3 }).filter((h) => /Sweep|manager|Auto-sweep/i.test(h.textContent ?? '')).map((h) => h.textContent)).toEqual(['Sweep']);
-    expect(screen.queryByRole('switch', { name: 'Auto-sweep' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Sweep' })).toBeNull();
     expect(within(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-airow') as HTMLElement).getByRole('status')).toHaveTextContent('Off');
     expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 2 servers · CPU 80% · Memory 85% · 3 retries');
     expect(screen.queryByRole('slider', { name: 'Max sessions' })).toBeNull();
@@ -507,7 +518,7 @@ describe('the check before Auto-sweep turns on', () => {
     const d = await page(drive(view({ enabled: false, state: 'off' })));
     d.s.pf = SIGNED_OUT;
     await user.click(await ring());
-    const setup = within(await screen.findByRole('dialog', { name: 'Auto-sweep' })).getByRole('group', { name: 'Set up Auto-sweep' });
+    const setup = within(await screen.findByRole('dialog', { name: 'Sweep' })).getByRole('group', { name: 'Set up Auto-sweep' });
     expect(await within(setup).findByText('You are not signed in to Claude Code.')).toBeTruthy();
     expect(within(setup).getByText('Claude Code is installed')).toBeTruthy();
     expect(within(setup).getByText('In a terminal, run `claude auth login`. Then select Recheck.')).toBeTruthy();
@@ -688,9 +699,9 @@ describe('a driver that stopped itself', () => {
     const user = userEvent.setup();
     const d = await page(drive(stopped()));
     const b = await ring();
-    expect(b.getAttribute('aria-label')).toBe('Auto-sweep: Paused: 3 runs failed. Fix the cause, then resume.');
+    expect(b.getAttribute('aria-label')).toBe('Sweep: Paused: 3 runs failed. Fix the cause, then resume.');
     await user.click(b);
-    const pop = await screen.findByRole('dialog', { name: 'Auto-sweep' });
+    const pop = await screen.findByRole('dialog', { name: 'Sweep' });
     expect(within(pop).getByText('Paused: 3 runs failed. Fix the cause, then resume.')).toBeTruthy();
     await user.click(within(pop).getByRole('button', { name: 'Auto-sweep: Paused. Open menu' }));
     await user.click(await screen.findByRole('menuitem', { name: /^Resume/ }));
@@ -717,7 +728,7 @@ describe('the stop card', () => {
     const user = userEvent.setup();
     const d = await page(drive(stopped()));
     await user.click(await ring());
-    const pop = await screen.findByRole('dialog', { name: 'Auto-sweep' });
+    const pop = await screen.findByRole('dialog', { name: 'Sweep' });
     expect(within(pop).getByText('Paused: 3 runs failed. Fix the cause, then resume.')).toBeTruthy();
     await user.click(within(pop).getByRole('button', { name: 'Auto-sweep: Paused. Open menu' }));
     expect(await screen.findAllByRole('menuitem', { name: /^Resume/ })).toHaveLength(1);
@@ -770,7 +781,7 @@ describe('page entry points toggle', () => {
     await screen.findByRole('main', { name: 'Monitoring' });
     await user.click(await ring());
     await waitFor(() => expect(screen.queryByRole('main', { name: 'Monitoring' })).toBeNull());
-    expect(screen.queryByRole('dialog', { name: 'Auto-sweep' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Sweep' })).toBeNull();
     expect(location.hash).not.toContain('monitoring');
   });
   /** @req FR:reactor/sweep-driver/gauge.toggle */
@@ -858,7 +869,7 @@ describe('monitoring scope and Force stop', () => {
 });
 
 describe('why auto-sweep does not run', () => {
-  const pop = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await ring()); return screen.findByRole('dialog', { name: 'Auto-sweep' }); };
+  const pop = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await ring()); return screen.findByRole('dialog', { name: 'Sweep' }); };
   const mon = async () => { history.replaceState(null, '', '#/monitoring'); return screen.findByRole('main', { name: 'Monitoring' }); };
   const card = (root: HTMLElement) => within(root).getByRole('region', { name: 'Why Auto-sweep does not run' });
   /**
@@ -870,7 +881,7 @@ describe('why auto-sweep does not run', () => {
   it('offers one clear Resume for a pause by the owner, in the tip, the popover, and Monitoring', async () => {
     const user = userEvent.setup();
     const d = await page(drive(view({ state: 'paused', pausedBy: 'owner' })));
-    expect((await ring()).getAttribute('aria-label')).toBe('Auto-sweep: Paused by you. Open to resume.');
+    expect((await ring()).getAttribute('aria-label')).toBe('Sweep: Paused by you. Open to resume.');
     const p = await pop(user);
     expect(within(p).getByText('Paused. No new sessions start. Running ones finish.')).toBeTruthy();
     await user.click(within(p).getByRole('button', { name: 'Auto-sweep: Paused. Open menu' }));
@@ -907,7 +918,7 @@ describe('why auto-sweep does not run', () => {
   it('says why a hold by load waits, and offers Check again and Change limits, never Resume', async () => {
     const user = userEvent.setup();
     const d = await page(drive(view({ state: 'waiting', hold: 'load', reason: 'CPU 92% over 85%' })));
-    expect((await ring()).getAttribute('aria-label')).toBe('Auto-sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
+    expect((await ring()).getAttribute('aria-label')).toBe('Sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
     const p = await pop(user);
     expect(within(p).getByText('CPU 92% over 85%')).toBeTruthy();
     const calls = d.host.driver.mock.calls.length;
@@ -935,7 +946,7 @@ describe('why auto-sweep does not run', () => {
   it('shows no stop card on Monitoring while off, because AI actions run without Auto-sweep', async () => {
     history.replaceState(null, '', '#/monitoring');
     await page(drive(view({ enabled: false, state: 'off' })));
-    expect((await ring()).getAttribute('aria-label')).toBe('Auto-sweep: Off. Open to turn it on.');
+    expect((await ring()).getAttribute('aria-label')).toBe('Sweep: Off. Open to turn it on.');
     const m = await mon();
     expect(within(m).queryByRole('region', { name: 'Why Auto-sweep does not run' })).toBeNull();
     expect(within(m).queryByRole('button', { name: /Set up Auto-sweep/ })).toBeNull();
@@ -993,7 +1004,7 @@ describe('why auto-sweep does not run', () => {
 });
 
 describe("what's using it", () => {
-  const pop = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await ring()); return screen.findByRole('dialog', { name: 'Auto-sweep' }); };
+  const pop = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await ring()); return screen.findByRole('dialog', { name: 'Sweep' }); };
   const mon = async () => screen.findByRole('main', { name: 'Monitoring' });
   const USAGE: Usage = {
     ok: true,
@@ -1028,9 +1039,9 @@ describe("what's using it", () => {
   it('names the cause in one line in the popover, with no list', async () => {
     const user = userEvent.setup();
     await page(drive(near()));
-    expect((await ring()).getAttribute('aria-label')).toBe('Auto-sweep: Running · Memory 70%: Google Chrome 3.1 GB, Claude 2.4 GB, Dev servers (vite) 300 MB');
+    expect((await ring()).getAttribute('aria-label')).toBe('Sweep: Running · Memory 70%: Google Chrome 3.1 GB, Claude 2.4 GB, Dev servers (vite) 300 MB');
     const p = await pop(user);
-    expect(within(p).getByText('Memory is close to its 85% limit. Top use: Google Chrome, Claude, Dev servers (vite).')).toBeTruthy();
+    expect(p.querySelector('.rx-capn')).toBeNull();
     expect(within(p).queryByText("What's using it")).toBeNull();
     expect(p.querySelector('.rx-ulist')).toBeNull();
     cleanup();

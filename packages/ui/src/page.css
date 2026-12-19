@@ -548,22 +548,27 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-capsg { color: var(--gen-color-text-secondary); }
 .rx-mi { display: flex; flex-direction: column; }
 .rx-mid { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); max-width: 280px; white-space: normal; }
-.rx-kpib { display: flex; align-items: stretch; gap: var(--gen-space-xs); padding: var(--gen-space-m) var(--gen-space-s) var(--gen-space-m) var(--gen-space-l); background: var(--gen-color-surface-2); }
-.rx-kpig { flex: 1 1 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gen-space-s); }
+.rx-kpib { display: flex; align-items: stretch; gap: var(--gen-space-xs); padding: var(--gen-space-m) var(--gen-space-s) var(--gen-space-m) var(--gen-space-l); background: var(--gen-color-surface-2); cursor: default; }
+.rx-kpib:hover { background: var(--rx-hov); }
+.rx-kpig { flex: 1 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gen-space-s); }
 .rx-kpic.fui-Button { flex: none; width: 40px; min-width: 40px; height: auto; align-self: stretch; }
 .rx-kpil { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); white-space: nowrap; }
 .rx-kpiv { display: flex; align-items: center; gap: var(--gen-space-xs); font-family: var(--gen-type-subtitle1-family, var(--gen-type-family)); font-size: var(--gen-type-subtitle1-size, 20px); font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; }
-.rx-kpi[data-tone=warn] .rx-kpiv svg { color: var(--gen-color-status-warning-fg); }
-.rx-kpi[data-tone=over] .rx-kpiv svg { color: var(--gen-color-status-error-fg); }
 .rx-kpis { font-size: var(--gen-type-caption1-size); font-variant-numeric: tabular-nums; }
 .rx-capn { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); margin: 0; padding: var(--gen-space-s) var(--gen-space-l); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-primary); }
-.rx-capn[data-tone=warn] { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 14%, transparent); }
 .rx-capn[data-tone=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
 .rx-sesb { padding: var(--gen-space-m) var(--gen-space-l) var(--gen-space-l); }
 .rx-sesh { display: flex; justify-content: space-between; margin-bottom: var(--gen-space-s); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-sesl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-m); }
-.rx-sesr { font-weight: var(--gen-type-weight-semibold); }
-.rx-sesk { display: flex; gap: var(--gen-space-s); margin-top: var(--gen-space-xxs, 2px); }
-.rx-sesa { flex: none; width: 64px; }
-.rx-sesp { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs) var(--gen-space-s); }
 @media (max-width: 440px) { .rx-kpig { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.rx-kpi[data-tone=warn] .rx-kpiv { color: var(--gen-color-status-warning-fg); }
+.rx-kpi[data-tone=over] .rx-kpiv { color: var(--gen-color-status-error-fg); }
+.rx-capr { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-l) var(--gen-space-m); }
+.rx-capoff { display: inline-flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-ses { display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); column-gap: var(--gen-space-m); align-items: start; }
+.rx-sesr { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gen-type-weight-semibold); }
+.rx-sesp { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs) var(--gen-space-s); }
+.rx-sesb { padding-block: var(--gen-space-s) 0; }
+.rx-sesb:last-child { padding-bottom: var(--gen-space-l); }
+.rx-nothing { padding: var(--gen-space-m) var(--gen-space-l) var(--gen-space-l); }
+.rx-nothing p { margin: 0; }
