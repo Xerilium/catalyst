@@ -578,6 +578,7 @@ export function createDriver(d: DriverDeps): Driver {
     // The worklist starts only while Auto-sweep is on and not paused, and only when no action the owner asked for waits. @req FR:reactor/sweep-driver/auto.drain
     const asked = out.some((w) => !w.id.startsWith('status:') && (tries.get(w.id) ?? 0) < limit());
     if (enabled() && !paused && !asked) ready.push(...autoItems().filter(ok));
+    if (enabled() && !paused) for (const w of reruns.values()) ready.push(w);
     if (enabled() && !paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at });
     return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.at.localeCompare(b.at));
   };
@@ -589,7 +590,10 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/run.retry.giveup.comment
    */
   // A branch that did not rebase has an AI session resolve it; the files wait here until it starts. @req FR:reactor/sweep-driver/prep.resolve
-  const resolves = new Map<string, { key: string; files: string[]; repoClass: Work['repoClass']; at: string }>();
+  const resolves = new Map<string, { key: string; files: string[]; repoClass: Work['repoClass']; at: string; orig?: Work }>();
+  // The original action runs again once its resolve run succeeded. @req FR:reactor/sweep-driver/prep.resolve.rerun
+  const reruns = new Map<string, Work>();
+  const resolveOrigin = new Map<string, Work>();
   const tidy = (open: string[]) => {
     const comments = new Set(d.comments.list().map((c) => `comment:${c.key}:${c.at}`));
     const live = new Set([...open, ...comments]);
@@ -792,11 +796,15 @@ export function createDriver(d: DriverDeps): Driver {
       if (out.conflicts && status === 'failed' && !w.resolve) {
         status = 'cancelled';
         const kept = d.decisions?.list().some((x) => x.key.toLowerCase() === w.key.toLowerCase());
-        if (!kept) resolves.set(w.key.toLowerCase(), { key: w.key, files: out.conflicts, repoClass: w.repoClass, at: new Date(clock.now()).toISOString() });
+        if (!kept) resolves.set(w.key.toLowerCase(), { key: w.key, files: out.conflicts, repoClass: w.repoClass, at: new Date(clock.now()).toISOString(), orig: w });
       }
       if (w.resolve) {
         const label = prLabel(w.key, d.values()['queue.names']);
-        if ((status as string) === 'done') { d.decisions?.clear(w.key); record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done' }); }
+        if ((status as string) === 'done') {
+          const orig = resolveOrigin.get(w.key.toLowerCase());
+          resolveOrigin.delete(w.key.toLowerCase());
+          if (orig) { const { resolve: _r, resolvePush: _p, ...rest } = orig; reruns.set(w.key.toLowerCase(), { ...rest, id: `rerun:${orig.id}`, at: new Date(clock.now()).toISOString() }); }
+          d.decisions?.clear(w.key); record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done' }); }
         else if (status === 'failed' && d.decisions) {
           d.decisions.raise({ key: w.key, kind: 'rebase-conflict', files: w.resolve, tag: 'Rebase conflict', ask: `Resolve the rebase of ${label}`, problem: `The branch of ${label} does not rebase onto the default branch${w.resolve.length ? `: conflicts in ${w.resolve.join(', ')}` : ''}. An AI session tried and could not resolve it${clip(error) ? ` (${clip(error)})` : ''}.`, proposal: 'Run Assist on this PR to try again, or resolve the conflicts by hand.' });
           record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', ...(error ? { cause: error } : {}) });
@@ -838,7 +846,8 @@ export function createDriver(d: DriverDeps): Driver {
     const rk = runKind(w);
     if (w.id.startsWith('status:')) d.status?.started(w.key);
     else if (isAuto(w.id)) d.auto?.started(w.key);
-    else if (w.id.startsWith('resolve:')) resolves.delete(w.key.toLowerCase());
+    else if (w.id.startsWith('resolve:')) { const r = resolves.get(w.key.toLowerCase()); if (r?.orig) resolveOrigin.set(w.key.toLowerCase(), r.orig); resolves.delete(w.key.toLowerCase()); }
+    else if (w.id.startsWith('rerun:')) reruns.delete(w.key.toLowerCase());
     else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
     const title = d.titleOf?.(w.key);
     const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1, ...(title ? { title } : {}) });

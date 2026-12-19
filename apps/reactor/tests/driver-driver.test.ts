@@ -1625,10 +1625,14 @@ describe('escalation by decision', () => {
     await r.driver.tick();
     await flush();
     r.fx.started[1]!.finish({ status: 'done', report: 'Resolved.' });
-    await r.driver.idle();
     await flush();
     expect(decisions.list()).toEqual([]);
     expect(r.driver.view().notes!.some((n) => n.action === 'rebase' && n.outcome === 'done')).toBe(true);
+    // The original action runs again, with no new request. @req FR:reactor/sweep-driver/prep.resolve.rerun
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started[2]!.work).toMatchObject({ id: expect.stringMatching(/^rerun:/), key: 'o/r#1', kind: 'review' });
+    expect(r.fx.started[2]!.work.resolve).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/decision.credential
   it('raises a decision, not a notice, when a registry refuses the sign-in, and clears it at the next good check', async () => {
