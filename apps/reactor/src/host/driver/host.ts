@@ -325,7 +325,15 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       if (placed.needed()) void verify().catch(() => undefined);
       checking = clock.every(recheck, CHECK_MS);
       // A cloud run that waits for a result is read again by itself. @req FR:reactor/sweep-driver/cloud.track.reconcile
-      reading = clock.every(() => { if (!mock) void reconcileCloud(cloud, registry, () => driver.poke()); }, CLOUD_READ_MS);
+      reading = clock.every(() => {
+        if (mock) return;
+        void reconcileCloud(cloud, registry, () => driver.poke());
+        // Reactor's own recent cloud comments: a session that posted a file name is flagged, not edited. @req FR:reactor/sweep-driver/cloud.track.scan
+        const since = new Date(clock.now() - 24 * 3_600_000).toISOString();
+        const recent = registry.list().filter((x) => x.backend === 'cloud' && x.startedAt >= since && x.repo && x.number !== undefined);
+        const seen = new Map<string, (typeof recent)[number]>(recent.map((x) => [`${x.repo}#${x.number}`, x]));
+        void cloud.scanStray([...seen.values()].map((x) => ({ key: `${x.repo}#${x.number}`, since: x.startedAt }))).then((hits) => driver.strays(hits.map((k) => ({ key: k, ...(seen.get(k)?.url ? { url: seen.get(k)!.url! } : {}) }))), () => undefined);
+      }, CLOUD_READ_MS);
       auto = clock.every(() => { if (!mock && scheduler.due()) void scheduler.tick().then((added) => { if (added.length) driver.poke(); }); }, AUTO_CHECK_MS);
       if (begin()) return;
       log.write('driver.locked', { pid: holder });

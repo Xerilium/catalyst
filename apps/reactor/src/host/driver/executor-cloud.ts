@@ -370,6 +370,8 @@ export interface CloudExecutor extends SweepExecutor {
   validate(repo: string): Promise<RepoCheck>;
   /** Reads the PR once for a run that waits for a result. @req FR:reactor/sweep-driver/cloud.track.repoll */
   recheck(runId: string): Promise<{ found: boolean; report?: string; error?: string }>;
+  /** Which of these PRs hold a comment of a session that is only a file name. @req FR:reactor/sweep-driver/cloud.track.scan */
+  scanStray(prs: { key: string; since: string }[]): Promise<string[]>;
   /** The kept state: the tracked sessions and the check of each repo. */
   state(): ReturnType<CloudStore['get']>;
   /** Makes the base clone of a repo when there is none. @req FR:reactor/sweep-driver/cloud.setup */
@@ -637,6 +639,12 @@ export function createCloudExecutor({
         } catch (e) { fail(e instanceof Error ? e.message : String(e)); } finally { active--; }
       })();
       return checking;
+    },
+
+    async scanStray(prs) {
+      const out: string[] = [];
+      for (const p of prs) { const [repo = '', n = ''] = p.key.split('#'); if (repo && n && await stray(repo, n, p.since).catch(() => false)) out.push(p.key); }
+      return out;
     },
 
     async recheck(runId) {

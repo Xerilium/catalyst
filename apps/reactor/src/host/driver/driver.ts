@@ -137,6 +137,8 @@ export interface Driver {
   idle(): Promise<void>;
   /** Adds a History note. @req FR:reactor/sweep-driver/context.history */
   note(n: Omit<Note, 'at'>): void;
+  /** The PRs that hold a comment with only a file name from a cloud session; each gets one notice, and a PR that no longer does loses it. @req FR:reactor/sweep-driver/cloud.track.scan */
+  strays(list: { key: string; url?: string }[]): void;
   /** A repo's learned CI run time changed: one History entry, and a notice only past the owner's percent. @req FR:reactor/sweep-driver/runtime.learned */
   runtimeChange(c: RuntimeChange): void;
   /** One open setup prompt, by id. @req FR:reactor/sweep-driver/cloud.hold */
@@ -991,6 +993,17 @@ export function createDriver(d: DriverDeps): Driver {
       return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
+    strays(list) {
+      const on = new Set(list.map((x) => `stray:${x.key.toLowerCase()}`));
+      for (const id of [...runNotices.keys()]) if (id.startsWith('stray:') && !on.has(id)) runNotices.delete(id);
+      for (const x of list) {
+        const id = `stray:${x.key.toLowerCase()}`;
+        if (runNotices.has(id)) continue;
+        runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `A cloud session left a comment on ${prLabel(x.key, d.values()['queue.names'])} that holds only a file name and no result.`, fix: x.url ? `Open the session to read what it found: ${x.url}` : 'Open the session to read what it found.' });
+        details.set(id, { key: x.key, output: 'The comment text is a path such as @/tmp/report.md. The session posted the path and not the file. Reactor does not edit the comment.' });
+      }
+      emit();
+    },
     runtimeChange,
     prompt: (id) => prompts.get(id.toLowerCase()),
     setupStarted(id) { const p = prompts.get(id.toLowerCase()); if (p && !p.started) { prompts.set(p.id, { ...p, started: true }); log('driver.setup.start', { repo: p.repo }); emit(); } },

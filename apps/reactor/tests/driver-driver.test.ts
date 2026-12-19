@@ -1036,6 +1036,15 @@ describe('PR context and status in the driver', () => {
     expect(driver.view().parked ?? []).toEqual([]);
     expect(r.registry.list()[0]!.status).toBe('cancelled');
   });
+  // @req FR:reactor/sweep-driver/cloud.track.scan
+  it('raises one notice for a PR with a file-name comment, never twice, and drops it when the PR no longer holds one', () => {
+    const r = rig({ values: { 'queue.names': 'o/b=Board' } });
+    r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
+    r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'stray:o/b#28', kind: 'warning', text: 'A cloud session left a comment on Board PR 28 that holds only a file name and no result.', fix: expect.stringContaining('https://claude.ai/code/s1') }]);
+    r.driver.strays([]);
+    expect(r.driver.view().notices ?? []).toEqual([]);
+  });
   // @req FR:reactor/sweep-driver/status.deps.self
   it('raises one precise error notice when Catalyst cannot build itself, with the cause in its details', async () => {
     const r = rig({ values: { 'queue.names': 'o/r=Catalyst' } });
