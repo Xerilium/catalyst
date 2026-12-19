@@ -395,7 +395,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/act.now.error
    * @req FR:reactor/board-page/act.now.approve
    */
-  const SAVED_KINDS: readonly ActionKind[] = [...AI_KINDS, 'approve'];
+  // Approve is a direct GitHub call, not queued for AI: its row stays in place with the working marker until the host answers. @req FR:reactor/board-page/act.optimistic
+  const SAVED_KINDS: readonly ActionKind[] = AI_KINDS;
   const act = async (row: QueueRow, kind: ActionKind) => {
     const key = rowKey(row);
     if (busy[key] || !host.setAction) return;
