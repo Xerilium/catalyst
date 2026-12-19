@@ -1303,6 +1303,40 @@ describe('AI actions offered only when they can run now', () => {
   });
 });
 
+describe('the ring other-actions segment', () => {
+  const fly = (running: number) => ({ sessions: { reactor: 0, outside: 0, limit: 4, items: [] }, servers: { reactor: 0, outside: 0, limit: 3, items: [] }, liveServers: [], quick: { running, queued: 0 }, nav: { active: running, queued: 0 }, sweep: { state: 'running', intervalMs: 600000 } }) as never;
+  const segs = (b: HTMLElement) => b.querySelectorAll('.rx-ring circle');
+  /**
+   * @req FR:reactor/sweep-driver/gauge.ring.other
+   * @req FR:reactor/sweep-driver/gauge.tip.count
+   */
+  it('adds one set-apart segment only while a non-AI action runs, and names the count in the tip', async () => {
+    await page(drive(view({ flyout: fly(8) })));
+    const b = await ring();
+    const other = b.querySelector('.rx-ring-o');
+    expect(other).not.toBeNull();
+    expect(b.querySelectorAll('.rx-ring-o')).toHaveLength(1);
+    // One segment per session slot, plus the one other segment.
+    expect(segs(b)).toHaveLength(Math.round(view().capacity.meters.find((m) => m.kind === 'sessions')!.limit) + 1);
+    expect(b.getAttribute('aria-label')).toMatch(/8 other actions/);
+  });
+  it('shows no other-actions segment, and no empty slot, when no non-AI action runs', async () => {
+    await page(drive(view({ flyout: fly(0) })));
+    const b = await ring();
+    expect(b.querySelector('.rx-ring-o')).toBeNull();
+    expect(b.getAttribute('aria-label')).not.toMatch(/other action/);
+    expect(segs(b)).toHaveLength(Math.round(view().capacity.meters.find((m) => m.kind === 'sessions')!.limit));
+  });
+  /** @req FR:reactor/sweep-driver/gauge.popover.checks */
+  it('counts the checks in the flyout as running of queued', async () => {
+    const user = userEvent.setup();
+    await page(drive(view({ flyout: { sessions: { reactor: 0, outside: 0, limit: 4, items: [] }, servers: { reactor: 0, outside: 0, limit: 3, items: [] }, liveServers: [], quick: { running: 2, queued: 3 }, nav: { active: 2, queued: 3 }, sweep: { state: 'running', intervalMs: 600000 } } as never }), [run('c1', { key: 'acme/web#3', backend: 'check', kind: 'status' }), run('c2', { key: 'acme/web#4', backend: 'check', kind: 'status' })]));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('2 of 3');
+  });
+});
+
 describe('the sweep run state', () => {
   const sw = (sweepRun: Record<string, unknown>) => view({ flyout: { sessions: { reactor: 0, outside: 0, limit: 3, items: [] }, servers: { reactor: 0, outside: 0, limit: 3, items: [] }, liveServers: [], quick: { running: 0, queued: 0 }, nav: { active: 0, queued: 0 }, sweep: { state: 'running', intervalMs: 600000 }, sweepRun } as never });
   /**

@@ -711,6 +711,7 @@ export const EN = {
   capDisabled: 'Disabled',
   capAuto: 'Auto',
   capSweeping: 'Sweeping…',
+  capOther: '{{n}} other actions',
   capChecking: 'Checking {{checked}} of {{total}} PRs',
   capFinished: 'Finished {{age}}: {{changed}} PRs changed, {{queued}} actions queued',
   capServers: 'Servers',

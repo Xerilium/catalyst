@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ArrowSync20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
-import { type LiveServer, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
+import { type LiveServer, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { repoName } from './board';
@@ -31,14 +31,22 @@ export function Ring({ view }: { view: DriverView }) {
   const m = meterOf(view, 'sessions');
   const n = Math.min(MAX_SEG, Math.max(1, Math.round(m?.limit ?? 1)));
   const on = Math.min(n, Math.max(0, Math.round(m ? (m.limit > MAX_SEG ? (m.used / m.limit) * n : m.used) : 0)));
-  const gap = n > 1 ? 2 : 0;
-  const len = C / n - gap;
-  const seg = (i: number) => ({ strokeDasharray: `${len} ${C - len}`, transform: `rotate(${-90 + (i * 360) / n + (gap / C) * 180} 10 10)` });
+  // The other-actions segment exists only while a non-AI action runs, set apart by a wider gap. @req FR:reactor/sweep-driver/gauge.ring.other
+  const other = otherOf(view);
+  const slots = n + (other > 0 ? 1 : 0);
+  const gap = slots > 1 ? 2 : 0;
+  const apart = other > 0 ? 2 : 0;
+  const len = (C - gap * slots - apart) / slots;
+  const seg = (i: number) => ({ strokeDasharray: `${len} ${C - len}`, transform: `rotate(${-90 + ((i * (len + gap) + (i >= n ? apart : 0)) / C) * 360 + (gap / C) * 180} 10 10)` });
+  const oseg = seg(n);
   return (
     <svg className="rx-ring" data-tone={tone} width="20" height="20" viewBox="0 0 20 20" aria-hidden focusable="false">
       {tone === 'off'
         ? <circle className="rx-ring-t" cx="10" cy="10" r={R} fill="none" strokeWidth="2" strokeDasharray="2.5 2.5" />
-        : Array.from({ length: n }, (_, i) => <circle key={i} className={i < on && tone !== 'paused' && tone !== 'held' ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
+        : <>
+            {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on && tone !== 'paused' && tone !== 'held' ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
+            {other > 0 && <circle className="rx-ring-o" cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...oseg} />}
+          </>}
       {(tone === 'paused' || tone === 'held') && <g className="rx-ring-p"><rect x="7.25" y="6.5" width="1.9" height="7" rx=".5" /><rect x="10.85" y="6.5" width="1.9" height="7" rx=".5" /></g>}
     </svg>
   );

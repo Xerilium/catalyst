@@ -622,3 +622,4 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-cbar .rx-cbi .fui-MenuItem__icon { margin: 0; }
 .rx-cbar .rx-cbi .fui-MenuItem__content { padding: 0; font-size: var(--gen-type-caption1-size); }
 .rx-swst { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; }
+.rx-ring-o { stroke: var(--gen-color-brand-50); }

@@ -140,7 +140,8 @@ function tipText(v: DriverView): string {
       if (v.cause) return [t('capRunning'), v.cause.text.trim().replace(/\.$/, '')].join(' · ');
       const b = binding(v);
       const cpu = meterOf(v, 'cpu');
-      return [t('capRunning'), b ? meterTip(b) : '', cpu && b?.kind !== 'cpu' ? meterTip(cpu) : ''].filter(Boolean).join(' · ');
+      const other = otherOf(v);
+      return [t('capRunning'), b ? meterTip(b) : '', cpu && b?.kind !== 'cpu' ? meterTip(cpu) : '', other > 0 ? t('capOther', { n: other }) : ''].filter(Boolean).join(' · ');
     }
   }
 }
@@ -151,10 +152,20 @@ export const stateWord = (v: DriverView): string => (toneOf(v) === 'off' ? t('ca
 /** The label of the ring button: the tip, which says the state. @req FR:reactor/sweep-driver/gauge.ring.glyph */
 export const labelOf = (v: DriverView): string => tipOf(v);
 
-/** The text beside the ring in a wide rail: `{active} / {queued}`; the ring and the tip say the state. @req FR:reactor/sweep-driver/gauge.tip.count */
-export const railText = (v: DriverView, active = 0): string => {
+/**
+ * The work now, from one source for the nav text, the ring, and the flyout: what runs, what waits, and both together.
+ * @req FR:reactor/sweep-driver/gauge.progress
+ */
+export const workOf = (v: DriverView, active = 0): { active: number; queued: number; remaining: number } => {
   const a = v.flyout?.nav?.active ?? active;
   const q = v.flyout?.nav?.queued ?? v.idle?.queued ?? 0;
+  return { active: a, queued: q, remaining: a + q };
+};
+/** The actions that run with no AI now; the ring shows them as one extra segment. @req FR:reactor/sweep-driver/gauge.ring.other */
+export const otherOf = (v: DriverView): number => v.flyout?.quick?.running ?? 0;
+/** The text beside the ring in a wide rail: `{active} / {queued}`; the ring and the tip say the state. @req FR:reactor/sweep-driver/gauge.tip.count */
+export const railText = (v: DriverView, active = 0): string => {
+  const { active: a, queued: q } = workOf(v, active);
   return q > 0 ? `${a} / ${q}` : a > 0 ? String(a) : '';
 };
 
