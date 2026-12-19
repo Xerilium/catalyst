@@ -6,7 +6,7 @@ import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GroupId, QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { blockedOf, listPlace, toastPlace, NotifyProvider, NotifyTray, TOAST_MS, useNotify, useNotifyApi, type Blocked, type HostNotice, type NoticeInput } from '../src/notify';
+import { blockedOf, groupKeyOf, groupTitleOf, listPlace, toastPlace, NotifyProvider, NotifyTray, TOAST_MS, useNotify, useNotifyApi, type Blocked, type HostNotice, type NoticeInput } from '../src/notify';
 import { FlyoutRoot } from '../src/flyout';
 import { QueuePage, type QueueHost } from '../src';
 import { ready } from './rig';
@@ -477,5 +477,14 @@ describe('tray place', () => {
       expect(sel).not.toMatch(/rx-bell/);
       if (/rx-rail\[data-disabled\][^,]*rx-tile/.test(sel)) expect(sel).toContain(':not([data-gear])');
     }
+  });
+});
+
+describe('notice grouping key', () => {
+  it('groups the same error on different PRs named by a friendly ref, and keeps repos apart', () => {
+    const t = (ref: string, repo: string) => ({ kind: 'warning' as const, text: `Status update failed for ${ref}. Could not install the dependencies of ${repo}.` });
+    expect(groupKeyOf(t('FH 1213', 'allytehq/finops-hubs'))).toBe(groupKeyOf(t('FH 404', 'allytehq/finops-hubs')));
+    expect(groupKeyOf(t('FH 1213', 'allytehq/finops-hubs'))).not.toBe(groupKeyOf(t('Web 357', 'allytehq/allyte-web')));
+    expect(groupTitleOf(t('FH 1213', 'x'))).toBe('Status update failed for FH PRs');
   });
 });
