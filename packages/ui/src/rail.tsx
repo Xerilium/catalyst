@@ -176,7 +176,7 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
     };
   });
   const lensItem: Item[] = lens ? [{ key: 'lens', label: S.railNeeds, count: lens.count, needs: lens.count, glyph: <PersonAlert20Regular />, on: lens.on, zero: lens.count === 0, tip: `${S.needsMeTip}\n${t('navTipNeeds', { n: lens.count })}`, onClick: () => lens.onChange(!lens.on) }] : [];
-  const latestItem: Item = { key: 'm:latest', label: S.latest, count: latestCount(rows, sel), glyph: '⭐', on: sel.milestones.includes(LATEST), zero: latestCount(rows, sel) === 0, tip: [S.latestTip, ...latestTip(rows), S.latestNone].join('\n'), onClick: () => onMilestones(toggle(sel.milestones, LATEST)) };
+  const latestItem: Item = { key: 'm:latest', label: S.latest, count: latestCount(rows, sel, !!lens?.on), glyph: '⭐', on: sel.milestones.includes(LATEST), zero: latestCount(rows, sel, !!lens?.on) === 0, tip: [S.latestTip, ...latestTip(rows), S.latestNone].join('\n'), onClick: () => onMilestones(toggle(sel.milestones, LATEST)) };
   const pinItems: Item[] = pinned.map((k) => {
     const chip = chips.find((c) => c.key === k);
     const n = chip?.count ?? 0;
@@ -262,7 +262,7 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
         <Pop label={S.milestones} className="rx-fly rx-msp" anchor={anchors.current.get('ms') ?? null} onClose={() => setMs(false)}>
           <h4><span className="rx-fh"><Flag20Regular aria-hidden />{S.milestones}</span></h4>
           <label className="rx-fs"><Search16Regular aria-hidden /><input type="search" autoFocus value={q} placeholder={S.milestoneSearch} aria-label={S.milestoneSearch} onChange={(e) => setQ(e.target.value)} /></label>
-          {(!q.trim() || S.latest.toLowerCase().includes(q.trim().toLowerCase())) && <MilestoneRow on={sel.milestones.includes(LATEST)} label={`⭐ ${S.latest}`} title={[S.latestTip, ...latestTip(rows), S.latestNone].join('\n')} count={latestCount(rows, sel)} onClick={() => onMilestones(toggle(sel.milestones, LATEST))} />}
+          {(!q.trim() || S.latest.toLowerCase().includes(q.trim().toLowerCase())) && <MilestoneRow on={sel.milestones.includes(LATEST)} label={`⭐ ${S.latest}`} title={[S.latestTip, ...latestTip(rows), S.latestNone].join('\n')} count={latestCount(rows, sel, !!lens?.on)} onClick={() => onMilestones(toggle(sel.milestones, LATEST))} />}
           {menu.map((m) => (
             <MilestoneRow key={m.key} on={sel.milestones.includes(m.key)} zero={m.count === 0 && !sel.milestones.includes(m.key)} count={m.count}
               icons={m.name ? m.repos.map((r) => r.emoji) : undefined}

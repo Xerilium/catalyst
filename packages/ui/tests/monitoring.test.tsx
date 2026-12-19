@@ -223,8 +223,9 @@ describe('monitoring sessions', () => {
     await user.click(within(fly).getByRole('button', { name: 'Stop' }));
     await user.click(within(await stopCheck()).getByRole('button', { name: 'Stop', hidden: true }));
     expect(d.host.stopRun).toHaveBeenCalledWith('run-1');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await user.click(within(within(ses).getByRole('group', { name: 'Show' })).getByRole('button', { name: 'All' }));
+    // The page stays hidden to the tree until both dialogs have left.
+    await waitFor(() => expect(document.querySelector('.fui-DialogSurface')).toBeNull(), SLOW);
+    await user.click(within(await within(ses).findByRole('group', { name: 'Show' })).getByRole('button', { name: 'All' }));
     within(ses).getByRole('button', { name: 'Details of Fix the login redirect' }).focus();
     await user.keyboard('{Enter}');
     const out = await screen.findByRole('dialog', { name: 'Fix the login redirect' }, SLOW);

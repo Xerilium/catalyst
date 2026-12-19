@@ -249,7 +249,7 @@ export function filteredLinks(rows: QueueRow[], s: Sel): { repo: string; name: s
 }
 
 /** Rows marked `latest` under the repo and search filters. @req FR:reactor/board-page/filter.milestone.latest */
-export const latestCount = (rows: QueueRow[], s: Sel): number => visible(rows, s, 'milestones').filter((r) => r.detail?.latest).length;
+export const latestCount = (rows: QueueRow[], s: Sel, needsMe = false): number => visible(rows, s, 'milestones').filter((r) => r.detail?.latest && (!needsMe || isNeedsMe(groupOfRow(r)))).length;
 
 /**
  * The rows as the owner's marks put them, before the host answers: a row with a queued request or a comment sits in Queued for AI,

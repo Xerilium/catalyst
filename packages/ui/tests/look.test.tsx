@@ -143,3 +143,22 @@ describe('updated rows', () => {
     expect(line('.rx-rl')).toContain('minmax(0, 9ch) minmax(0, 1fr)');
   });
 });
+
+// @req FR:reactor/board-page/look.native
+describe('rail polish', () => {
+  const rule = (sel: string) => css.split('\n').filter((l) => l.startsWith(sel)).join('\n');
+  it('keeps the count badges AA, with no opacity on text, and the nav icons at one size', () => {
+    expect(rule('.rx-tc[data-needs]')).toContain('color: var(--gen-color-surface-1)');
+    expect(rule('.rx-rail[data-wide] .rx-tc[data-empty]')).not.toMatch(/opacity/);
+    expect(rule('.rx-tc {')).not.toMatch(/11px|border-radius: \d/);
+    expect(rule('.rx-tg {')).toContain('width: 20px');
+    expect(css).not.toMatch(/\.rx-rail\[data-wide\] \.rx-tg \{/);
+  });
+  it('draws the state dot halo in the rail color, and no edge bar on Mac', () => {
+    expect(rule('.rx-capdot {')).toContain('0 0 0 2px var(--rx-chrome)');
+    expect(css).toContain('html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; }');
+  });
+  it('uses radius tokens, not raw pixels, for the pills and boxes', () => {
+    for (const s of ['.rx-capst {', '.rx-trip {', '.rx-urx {', '.rx-px {']) expect(rule(s)).not.toMatch(/border-radius: \d/);
+  });
+});

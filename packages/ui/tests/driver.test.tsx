@@ -854,7 +854,9 @@ describe('monitoring scope and Force stop', () => {
     expect(within(dlg).getByRole('button', { name: 'Cancel' })).toBeTruthy();
     await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
     expect(forceStop).not.toHaveBeenCalled();
-    await user.click(within(m).getByRole('button', { name: 'More actions' }));
+    // The page stays hidden to the tree until the dialog has left.
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { hidden: true })).toBeNull());
+    await user.click(await within(m).findByRole('button', { name: 'More actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Force stop' }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Force stop' }));
     await waitFor(() => expect(forceStop).toHaveBeenCalled());

@@ -310,7 +310,7 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-vic { display: inline-flex; flex: none; color: var(--gen-color-status-warning-fg); }
 .rx-airow { flex-wrap: nowrap; }
 /* The AI tool icon: grey until a tool is connected, then the tool's own color; the badge and the line carry the state. @req FR:reactor/sweep-driver/settings.card.platform.icon */
-.rx-aiav { --rx-tool: var(--gen-color-brand-60, var(--gen-color-brand-50)); color: var(--gen-color-text-secondary); background: var(--gen-color-surface-2); transition: color .2s, background-color .2s; }
+.rx-aiav { --rx-tool: var(--gen-color-brand-60, var(--gen-color-brand-50)); color: var(--gen-color-text-secondary); background: var(--gen-color-surface-2); transition: color var(--gen-duration-normal), background-color var(--gen-duration-normal); }
 .rx-aiav[data-linked] { color: var(--rx-tool); background: color-mix(in srgb, var(--rx-tool) 14%, var(--gen-color-surface-2)); }
 /* Claude: the white mark on the Claude orange of its own SVG, in both themes. White on it is 3.1:1, above the 3:1 of a graphic. */
 .rx-aiav[data-tool=claude][data-linked] { color: #fff; background: hsl(14.8 63.1% 59.6%); }

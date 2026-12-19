@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { LATEST, NONE, PULLS, filteredLinks, footerColumns, groupRows, isOpen, latestTip, ownOpen, rowsShown, milestoneChips, milestoneMenu, needsMeCount, repoChips, rowKey, visible } from '../src/board';
+import { latestCount, LATEST, NONE, PULLS, filteredLinks, footerColumns, groupRows, isOpen, latestTip, ownOpen, rowsShown, milestoneChips, milestoneMenu, needsMeCount, repoChips, rowKey, visible } from '../src/board';
 
 const row = (n: number, over: Partial<QueueRow> & { ms?: { name: string; dueOn?: string }; latest?: boolean } = {}): QueueRow => {
   const { ms, latest, ...rest } = over;
@@ -78,6 +78,15 @@ describe('board logic', () => {
   // @req FR:reactor/board-page/filter.milestone.latest
   it('selects the rows marked latest', () => {
     expect(visible([row(1, { latest: true }), row(2)], { ...none, milestones: [LATEST] }).map((r) => r.number)).toEqual([1]);
+  });
+
+  // @req FR:reactor/board-page/filter.milestone.latest.count
+  it('counts Latest under the repo, search, and Needs me filters', () => {
+    const rows = [row(1, { latest: true }), row(2, { latest: true, group: 'fit' }), row(3, { latest: true, repo: 'b/x' }), row(4)];
+    expect(latestCount(rows, none)).toBe(3);
+    expect(latestCount(rows, none, true)).toBe(2);
+    expect(latestCount(rows, { ...none, repos: ['b/x'] })).toBe(1);
+    expect(latestCount(rows, { ...none, repos: ['b/x'] }, true)).toBe(1);
   });
 
   /**

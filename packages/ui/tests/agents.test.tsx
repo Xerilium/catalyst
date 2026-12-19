@@ -41,7 +41,7 @@ const openHealth = async () => { const b = await screen.findByRole('button', { n
 /** Opens the `⋯` menu of a repo in Other repos, and answers its Install Catalyst… item. */
 const installItem = async (repo: string) => { const g = await group(repo); await userEvent.click(within(g).getByRole('button', { name: `More for ${fr(repo)}` })); return screen.findByRole('menuitem', { name: 'Install Catalyst…' }); };
 /** Selects Install Catalyst… in the menu of a repo in Other repos; returns the block of the repo. */
-const install = async (repo: string) => { await userEvent.click(await installItem(repo)); return screen.getByRole('group', { name: fr(repo) }); };
+const install = async (repo: string) => { await userEvent.click(await installItem(repo)); return screen.getByRole('group', { name: fr(repo), hidden: true }); };
 
 describe('Other repos', () => {
   /**

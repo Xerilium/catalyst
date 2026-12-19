@@ -301,7 +301,7 @@ Project Maintainer needs a list of every session and server Reactor started so t
 Project Maintainer needs a capacity ring in the left nav so that the load and the state show without a click.
 
 - **FR:gauge.ring** (P1): Page MUST show a ring in the rail footer made of one segment for each session the limit allows, with a segment filled for each session that runs
-  - **FR:gauge.ring.tone** (P2): Page MUST color the ring by the pressure of CPU and memory: ok up to 90% of their limit, warn (yellow) above 90% of it, and over (red) above the limit; the sessions count never changes the color, because a full count is normal
+  - **FR:gauge.ring.tone** (P2): Page MUST color the ring by the pressure of CPU and memory: ok up to 90% of their limit, warn (yellow) above 90% of it, and over (red) above the limit; the sessions count never changes the color, because a full count is normal; a hold for load or schedule is a normal wait and MUST stay neutral, not yellow
   - **FR:gauge.ring.state** (P1): Page MUST show a dashed ring when off and a pause glyph when paused or waiting for capacity
   - **FR:gauge.ring.glyph** (P2): Page MUST NOT use color alone to show a state
 - **FR:gauge.label** (P1): The rail item MUST read `Sweep`, never `Capacity`, with a dot on the ring in the tone of its state (running, waiting, paused, or off)

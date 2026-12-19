@@ -241,6 +241,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.milestone.name** (P2): Page MUST treat milestones of one name in many repos as one chip
     - The chip label MUST start with the emoji of each of those repos
     - The chip MUST show its count and, on hover, the repos and the earliest due date
+  - **FR:filter.milestone.latest.count** (P2): The `Latest` count MUST follow the filters in force: the selected collection and repos, the search, and Needs me
   - **FR:filter.milestone.latest.tip** (P3): The `Latest` chip MUST show the latest milestone of each repo on hover
     - The tip MUST end with `Repos with no milestone show their PRs with no milestone.`
   - **FR:filter.milestone.menu.zero** (P3): The menu MUST dim an item with a zero count
