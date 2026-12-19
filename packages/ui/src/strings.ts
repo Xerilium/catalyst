@@ -934,6 +934,8 @@ export const EN = {
   capSetupIntro: 'Auto-sweep sweeps your PRs in the background. Fix each check below, then start it.',
   aiOff: 'AI actions are off: {{reason}}',
   aiSetup: 'Open setup',
+  aiSignIn: 'Sign in to Claude Code',
+  aiSettings: 'Open settings',
   aiMonitoring: 'Open monitoring',
   aiVerify: 'Run a test',
   aiTesting: 'Testing AI actions…',

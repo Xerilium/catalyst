@@ -3,7 +3,7 @@
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
+import { Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
@@ -271,7 +271,7 @@ export interface SelectProps { kind?: ActionKind; /** The label actions the repo
 export const AI_KINDS: readonly ActionKind[] = ['review', 'sweep', 'assist', 'autopilot'];
 
 /** Whether the menu offers the AI actions, and the fix when it does not. @req FR:reactor/sweep-driver/ai.menu */
-export interface AiGate { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify'; onFix?: (fix: 'monitoring' | 'verify') => void }
+export interface AiGate { ready: boolean; reason?: string; fix?: 'setup' | 'monitoring' | 'verify'; onFix?: (fix: 'monitoring' | 'verify') => void; /** Set while Claude Code is not signed in: the menu offers Sign in. @req FR:reactor/board-page/act.select.signin */ signIn?: 'expired' | 'none'; signingIn?: boolean; onSignIn?: () => void; /** Opens Settings, the fix of a gate with no other. */ onSettings?: () => void }
 /** The fix the menu offers: Open monitoring, else Run a test. A click runs an AI action now, so no fix sets up Auto-sweep. @req FR:reactor/sweep-driver/ai.menu.off */
 export const menuFix = (fix: AiGate['fix']): 'monitoring' | 'verify' | undefined => (fix === 'monitoring' ? 'monitoring' : fix ? 'verify' : undefined);
 export const AiGateContext = createContext<AiGate>({ ready: true });
@@ -311,11 +311,12 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
   const barKinds = (['refresh', own ? 'sweep' : 'review', own ? 'autopilot' : 'approve', 'comment'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
   const bar = useRef<HTMLDivElement>(null);
   const barItems = () => [...(bar.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
-  const barButton = (k: (typeof barKinds)[number]) => {
+  // One command alone is a normal item, with no bar. @req FR:reactor/board-page/act.select.single
+  const barButton = (k: (typeof barKinds)[number], plain = false) => {
     const label = k === 'comment' ? (hasComment ? S.act_editComment : S.act_comment) : actionName(k);
     const tip = k === 'comment' ? `${S.commentHint} (c)` : actionHint(k);
     const icon = k === 'comment' ? (hasComment ? <CommentEdit16Regular /> : <Comment16Regular />) : <KindIcon kind={k} />;
-    return <MenuItem key={k} className="rx-cbi" icon={icon} title={tip} disabled={!!busy} onClick={() => onPick(k)}>{label}</MenuItem>;
+    return <MenuItem key={k} className={plain ? undefined : 'rx-cbi'} icon={icon} title={tip} disabled={!!busy} onClick={() => onPick(k)}>{label}</MenuItem>;
   };
   const listItem = (k: ActionKind) => <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{FLAG_ITEMS.includes(k) ? S[`rel_${k}` as 'rel_blocker'] : actionName(k)}</MenuItem>;
   // Left and Right move along the bar, Down leaves it for the list, and Up from the first list item comes back. @req FR:reactor/board-page/act.select.bar.keys
@@ -339,7 +340,7 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
       </MenuTrigger>
       <MenuPopover className="rx-menu rx-cbar-menu" onKeyDownCapture={onListKey}>
         <MenuList>
-          <div ref={bar} role="group" aria-label={S.actQuick} className="rx-cbar" onKeyDownCapture={onBarKey}>{barKinds.map((k) => barButton(k))}</div>
+          {barKinds.length === 1 ? barButton(barKinds[0]!, true) : barKinds.length > 1 && <div ref={bar} role="group" aria-label={S.actQuick} className="rx-cbar" onKeyDownCapture={onBarKey}>{barKinds.map((k) => barButton(k))}</div>}
           {kind && <MenuItem key="clear" icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { name: actionName(kind) })}</MenuItem>}
           {(list.length > 0 || has('snooze') || kind) && <MenuDivider />}
           {list.map((k) => (k === 'flag'
@@ -359,7 +360,10 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
           {!gate.ready && (
             <>
               <MenuDivider />
-              <MenuItem key="ai-off" icon={<Prohibited16Regular />} disabled className="rx-mi-off">{t('aiOff', { reason: gate.reason ?? '' })}</MenuItem>
+              {gate.signIn && gate.onSignIn
+                ? <MenuItem key="ai-signin" icon={gate.signingIn ? <Spinner size="extra-tiny" /> : <Person16Regular />} disabled={!!gate.signingIn} onClick={gate.onSignIn}>{S.aiSignIn}</MenuItem>
+                : <MenuItem key="ai-off" icon={<Prohibited16Regular />} disabled className="rx-mi-off">{t('aiOff', { reason: gate.reason ?? '' })}</MenuItem>}
+              {!gate.signIn && !fix && gate.onSettings && <MenuItem key="ai-settings" icon={<Settings16Regular />} onClick={gate.onSettings}>{S.aiSettings}</MenuItem>}
               {fix && gate.onFix && <MenuItem key="ai-fix" icon={fix === 'verify' ? <Beaker16Regular /> : <DataUsage16Regular />} onClick={() => gate.onFix!(fix)}>{fix === 'verify' ? S.aiVerify : S.aiMonitoring}</MenuItem>}
             </>
           )}

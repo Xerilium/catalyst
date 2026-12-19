@@ -250,7 +250,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
   // The PRs Auto-sweep parked, for their row chip and details. @req FR:reactor/board-page/open.rows.parked
   const parked = useMemo(() => parkedMap(driver?.view?.parked), [driver?.view?.parked]);
-  const aiGate: AiGate = { ...gateOf(driver), onFix: (fix) => { if (fix === 'monitoring') openMonitoring?.(); else void runTest(); } };
+  const aiGate: AiGate = { ...gateOf(driver), signIn: driver?.view?.signIn, signingIn: !!driver?.view?.signingIn, onSignIn: () => void driver?.setPaused(false), onSettings: driver?.view?.aiActions && openSettings ? openSettings : undefined, onFix: (fix) => { if (fix === 'monitoring') openMonitoring?.(); else void runTest(); } };
   const closeMonitoring = () => { setMonitoringOpen(false); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
   const list = state.phase === 'ready' ? state.list : null;
