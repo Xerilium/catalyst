@@ -45,7 +45,7 @@ describe('the Sweep flyout layout', () => {
   it('counts active and queued on the Sweep button, with no badge', async () => {
     await page(drive(view({ idle: { queued: 4 } }), [run('a1'), run('a2', { key: 'acme/web#2' }), run('c1', { key: 'acme/web#3', backend: 'check', kind: 'status' })]));
     const b = await ring();
-    expect(b.textContent).toBe('3 / 4');
+    expect(b.textContent).toBe('Sweep3 / 4');
     expect(b.querySelector('.rx-capdot')).toBeNull();
   });
 
@@ -63,7 +63,7 @@ describe('the Sweep flyout layout', () => {
     expect(seg.textContent).toContain('Auto');
     await user.click(within(seg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Pause', 'Stop and save', 'Run now']);
+    expect(items.map((i) => i.textContent)).toEqual(['Pause', 'Stop and save', 'Run now', 'Settings']);
     await user.click(items[2]!);
     expect(d.host.driver).toHaveBeenCalled();
   });
@@ -76,7 +76,8 @@ describe('the Sweep flyout layout', () => {
     const dlg = await screen.findByRole('dialog');
     const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
     expect(seg.textContent).toContain('Disabled');
-    expect(seg.querySelector('.rx-pie')?.getAttribute('data-state')).toBe('off');
+    expect(seg.querySelector('.rx-pie')).toBeNull();
+    expect(seg.getAttribute('data-state')).toBe('off');
     expect(within(seg).queryByRole('button')).toBeNull();
   });
 
@@ -97,7 +98,7 @@ describe('the Sweep flyout layout', () => {
     expect(srv.textContent).not.toContain('acme/');
     expect(srv.textContent).toContain('Add search');
     expect(srv.textContent).toContain('3 tests');
-    await user.click(within(srv).getByRole('link', { name: '9' }));
+    await user.click(within(srv).getByRole('link', { name: 'web 9: Add search' }));
     expect(r.h.open).toHaveBeenCalledWith(live.url);
     expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('1 of 3');
   });
@@ -117,7 +118,7 @@ describe('the capacity gauge', () => {
     expect(b.getAttribute('aria-haspopup')).toBe('dialog');
     expect(b.getAttribute('aria-expanded')).toBe('false');
     expect(b.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-    expect(b.textContent).toBe('1 / 0');
+    expect(b.textContent).toBe('Sweep1 / 0');
     expect(b.textContent).not.toContain('Capacity');
     expect(b.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('ok');
     expect(b.querySelector('.rx-capdot')).toBeNull();
@@ -175,10 +176,10 @@ describe('the capacity gauge', () => {
     expect(within(dlg).queryByRole('switch')).toBeNull();
     expect(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' })).toBeTruthy();
     const meters = within(dlg).getAllByRole('meter');
-    expect(meters.map((m) => m.getAttribute('aria-label'))).toEqual(['Servers', 'CPU', 'Memory']);
-    expect(meters.map((m) => m.getAttribute('aria-valuetext'))).toEqual(['1 of 2', '41% of 80%', '58% of 85%']);
+    expect(meters.map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'CPU', 'Memory']);
+    expect(meters.map((m) => m.getAttribute('aria-valuetext'))).toEqual(['1 of 3', '1 of 2', '41% of 80%', '58% of 85%']);
     expect(within(dlg).queryByRole('button', { name: /^About/ })).toBeNull();
-    expect(within(dlg).getByRole('region', { name: 'Local sessions' }).textContent).toContain('of 3');
+    expect(within(dlg).getByRole('region', { name: 'Local sessions' }).textContent).toContain('1');
     expect(within(dlg).queryByRole('region', { name: 'Cloud sessions' })).toBeNull();
     expect(within(dlg).getByRole('button', { name: 'Open monitoring' })).toBeTruthy();
     const list = within(dlg).getByRole('region', { name: 'Local sessions' });
@@ -223,6 +224,7 @@ describe('the capacity gauge', () => {
       'Pause',
       'Stop and save',
       'Run now',
+      'Settings',
     ]);
     expect(screen.queryByRole('menuitem', { name: /Force stop/ })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: /^Pause/ }));
@@ -263,7 +265,7 @@ describe('the capacity gauge', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Held. Open menu' }));
-    expect(await screen.findAllByRole('menuitem')).toHaveLength(3);
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(4);
     expect(screen.getByRole('menuitem', { name: /^Run now/ })).toBeTruthy();
   });
 
@@ -274,7 +276,7 @@ describe('the capacity gauge', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     const m = within(dlg).getAllByRole('meter');
-    expect(m.map((x) => x.getAttribute('data-tone'))).toEqual(['ok', 'warn', 'over']);
+    expect(m.map((x) => x.getAttribute('data-tone'))).toEqual(['ok', 'ok', 'warn', 'over']);
     expect(within(dlg).queryByRole('alert')).toBeNull();
     expect(dlg.textContent).not.toMatch(/limit\.|outside|Top use/);
     await user.click(m[1]!);
@@ -290,7 +292,8 @@ describe('the capacity gauge', () => {
     expect(dlg.querySelector('.rx-capn')).toBeNull();
     d.s.view = view({ state: 'paused', pausedBy: 'owner' });
     await act(async () => { d.s.listeners.forEach((f) => f()); });
-    expect((await within(dlg).findByRole('status')).textContent).toBe('Paused. No new sessions start. Running ones finish.');
+    await waitFor(() => expect(within(dlg).getByRole('button', { name: 'Auto-sweep: Paused. Open menu' })).toBeTruthy());
+    expect(dlg.querySelector('.rx-capn')).toBeNull();
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.list */
@@ -307,7 +310,7 @@ describe('the capacity gauge', () => {
     const dlg = await screen.findByRole('dialog');
     const local = within(dlg).getByRole('region', { name: 'Local sessions' });
     expect(within(local).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['app12727', 'old3']);
-    expect(local.textContent).toContain('2 of 3');
+    expect(local.textContent).toContain('2');
     expect(within(dlg).getByRole('region', { name: 'Cloud sessions' }).textContent).toContain('1');
     await user.hover(within(local).getByRole('link', { name: '727' }));
     expect((await screen.findByRole('tooltip')).textContent).toBe('Sweep · Fix login');
@@ -902,7 +905,6 @@ describe('monitoring scope and Force stop', () => {
     // Every scope draws the same four cards.
     expect(m.querySelectorAll('.rx-meter')).toHaveLength(4);
     expect(m.querySelectorAll('.rx-meter .rx-spark')).toHaveLength(4);
-    expect(m.querySelectorAll('.rx-meter .rx-meter-note')).toHaveLength(4);
   });
   /** @req FR:reactor/sweep-driver/monitor.force */
   it('force stops every session only after a confirm', async () => {
@@ -943,7 +945,7 @@ describe('why auto-sweep does not run', () => {
     const d = await page(drive(view({ state: 'paused', pausedBy: 'owner' })));
     expect((await ring()).getAttribute('aria-label')).toBe('Sweep: Paused by you. Open to resume.');
     const p = await pop(user);
-    expect(within(p).getByText('Paused. No new sessions start. Running ones finish.')).toBeTruthy();
+    expect(p.querySelector('.rx-capn')).toBeNull();
     await user.click(within(p).getByRole('button', { name: 'Auto-sweep: Paused. Open menu' }));
     expect(await screen.findAllByRole('menuitem', { name: /^Resume/ })).toHaveLength(1);
     expect(screen.queryByRole('menuitem', { name: /^Pause/ })).toBeNull();

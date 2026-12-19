@@ -2,7 +2,7 @@
  * The capacity ring in the rail footer, and the popover it opens.
  */
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { ArrowSync20Regular, Button, ChevronDown16Regular, ChevronRight20Regular, Link, Open16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
+import { ArrowSync20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Open16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -84,7 +84,7 @@ function notice(driver: Driver, view: DriverView, state: FState): { tone: 'error
   if (driver.error) return { tone: 'error', text: driver.error };
   if (state === 'stopping') return { tone: 'info', text: t('capNoticeStopping', { n: driver.stopping ?? 0 }) };
   if (state === 'held') { const r = heldReason(view); return r ? { tone: 'info', text: r } : null; }
-  if (state === 'paused') return { tone: 'info', text: [view.reason ? whyText(view) : S.capNoticePaused, driver.resumeBlock ? t('tripBlocked', { reason: driver.resumeBlock }) : ''].filter(Boolean).join(' ') };
+  if (state === 'paused') { const text = [view.reason ? whyText(view) : '', driver.resumeBlock ? t('tripBlocked', { reason: driver.resumeBlock }) : ''].filter(Boolean).join(' '); return text ? { tone: 'info', text } : null; }
   return null;
 }
 
@@ -134,7 +134,7 @@ function Group({ title, figure, runs, onOpen }: { title: string; figure: string;
 }
 
 /** The state button and its menu. @req FR:reactor/sweep-driver/gauge.popover.state */
-function StateMenu({ driver, state, close }: { driver: Driver; state: Exclude<FState, 'off'>; close: () => void }) {
+function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: Driver; state: Exclude<FState, 'off'>; close: () => void; /** False in the flyout, where the color of the control says the state. */ mark?: boolean; /** Opens Settings > Sweep from the menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSettings?: () => void }) {
   const { view } = driver;
   const word = S[WORD[state]];
   const stopping = state === 'stopping';
@@ -148,14 +148,15 @@ function StateMenu({ driver, state, close }: { driver: Driver; state: Exclude<FS
   const pause = item('pause', <Pause20Regular />, S.capPause, S.capPauseDesc, () => void driver.setPaused(true));
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
   const check = item('check', <ArrowSync20Regular />, S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow());
+  const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
   const items = state === 'running' ? [pause, stop, check] : state === 'paused' ? [resume, stop, check] : state === 'held' ? [pause, stop, check] : [resume, stop, check];
-  void view; void close;
+  void view;
   return (
     <Menu>
       <MenuTrigger disableButtonEnhancement>
-        <button type="button" className="rx-capst" data-state={state} aria-label={t('capStateMenu', { state: word })}><StateMark state={state} /><span>{word}</span><ChevronDown16Regular aria-hidden /></button>
+        <button type="button" className="rx-capst" data-state={state} aria-label={t('capStateMenu', { state: word })}>{mark && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
       </MenuTrigger>
-      <MenuPopover><MenuList>{items}</MenuList></MenuPopover>
+      <MenuPopover><MenuList>{[...items, ...settings]}</MenuList></MenuPopover>
     </Menu>
   );
 }
@@ -179,7 +180,7 @@ function Pie({ left, state }: { left: number; state: 'off' | 'running' | 'paused
  * @req FR:reactor/sweep-driver/gauge.popover.auto
  * @req FR:reactor/sweep-driver/gauge.popover.pie
  */
-function AutoSeg({ driver, state }: { driver: Driver; state: FState }) {
+function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState; onSettings?: () => void }) {
   const { view } = driver;
   const idle = view?.idle;
   const sw = view?.flyout?.sweep;
@@ -192,34 +193,29 @@ function AutoSeg({ driver, state }: { driver: Driver; state: FState }) {
   return (
     <div className="rx-aseg" data-state={kind}>
       <Tooltip relationship="description" content={tip} positioning="below" withArrow>
-        <span className="rx-asa" tabIndex={0}><span>{S.capAuto}</span><Pie left={left} state={kind} /></span>
+        <span className="rx-asa" tabIndex={0}><span>{S.capAuto}</span>{kind === 'running' && <Pie left={left} state={kind} />}</span>
       </Tooltip>
-      {state === 'off' ? <span className="rx-ass">{S.capDisabled}</span> : <StateMenu driver={driver} state={state} close={() => undefined} />}
+      {state === 'off' ? <span className="rx-ass">{S.capDisabled}</span> : <StateMenu driver={driver} state={state} close={() => undefined} mark={false} onSettings={onSettings} />}
     </div>
   );
 }
 
 /** One running test server: the friendly repo, the PR, the title, the tests, and the link to it. @req FR:reactor/sweep-driver/gauge.popover.servers */
-function Servers({ rows, host, onOpen, onServer }: { rows: QueueRow[]; host?: LiveServer[]; onOpen: (url: string, external: boolean) => void; onServer: (url: string) => void }) {
-  const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
-  const list = (host ?? fromRows).filter((s) => s.url);
+function Servers({ list, onOpen, onServer }: { list: LiveServer[]; onOpen: (url: string, external: boolean) => void; onServer: (server: string, pr: string) => void }) {
   if (list.length === 0) return null;
   return (
     <section className="rx-sesb" aria-label={S.capServers}>
       <div className="rx-sesh"><span>{S.capServers}</span><span className="rx-m">{list.length}</span></div>
       <ul className="rx-sesl">
         {list.map((r) => {
-          const url = r.url!;
-          const n = r.tests;
+          const text = `${r.name} ${r.number}${r.title ? `: ${r.title}` : ''}`;
           return (
             <li key={r.key} className="rx-srv">
-              <Tooltip relationship="description" content={r.repo} positioning="above" withArrow><span className="rx-sesr">{r.name}</span></Tooltip>
-              <span className="rx-srvm">
-                <Link href={r.prUrl} onClick={(e: React.MouseEvent) => { e.preventDefault(); onOpen(r.prUrl, e.metaKey || e.ctrlKey || e.shiftKey); }}>{r.number}</Link>
-                <span className="rx-srvt" title={r.title}>{r.title}</span>
-              </span>
-              <span className="rx-m rx-srvn">{n ? (n === 1 ? S.capTestsOne : t('capTests', { n })) : ''}</span>
-              <Link href={url} aria-label={S.capServerOpen} title={url} onClick={(e: React.MouseEvent) => { e.preventDefault(); onServer(url); }}><Open16Regular /></Link>
+              <Tooltip relationship="description" content={r.repo} positioning="above" withArrow>
+                <Link className="rx-srvm" href={r.prUrl} onClick={(e: React.MouseEvent) => { e.preventDefault(); onOpen(r.prUrl, e.metaKey || e.ctrlKey || e.shiftKey); }}>{text}</Link>
+              </Tooltip>
+              <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}</span>
+              <Link href={r.url} aria-label={S.capServerOpen} title={r.url} onClick={(e: React.MouseEvent) => { e.preventDefault(); onServer(r.url!, r.prUrl); }}><Open16Regular /></Link>
             </li>
           );
         })}
@@ -285,10 +281,17 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
   const cloud = active.filter((r) => r.backend === 'cloud');
   const checks = active.filter((r) => r.backend === 'check');
   const state = stateOf(view, driver.stopping);
+  const count = railText(view, active.length);
   const close = () => { setOpen(false); btn.current?.focus(); };
   const toMonitoring = () => { setOpen(false); onMonitoring(); };
   const note = state === 'off' ? null : notice(driver, view, state);
-  const sessions = meterOf(view, 'sessions');
+  // One source for each list and its meter, so the two never disagree. @req FR:reactor/sweep-driver/gauge.popover.kpi.source
+  const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
+  const servers = (view.flyout?.liveServers ?? fromRows).filter((x) => x.url);
+  const listed = view.flyout?.liveServers !== undefined || fromRows.length > 0;
+  const withUsed = (m: Meter | undefined, used: number | undefined): Meter | undefined => (m && used !== undefined ? { ...m, used } : m);
+  const sessionsKpi = withUsed(meterOf(view, 'sessions'), local.length + cloud.length);
+  const serversKpi = withUsed(meterOf(view, 'servers'), listed ? servers.length : undefined);
   const openPr = (url: string, external: boolean) => { setOpen(false); if (external) driver.host.open(url, { external: true }); else driver.host.open(url); };
   return (
     <>
@@ -297,13 +300,13 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
           onClick={(e) => { if (e.detail >= 2) { toMonitoring(); return; } if (monitoringOn && onCloseMonitoring) { setOpen(false); onCloseMonitoring(); } else setOpen(!open); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); toMonitoring(); } }}>
           {/* The dot says the state in color; the ring glyph and the tip say it in shape and words. @req FR:reactor/sweep-driver/gauge.label */}
-          <span className="rx-tg rx-capg"><Ring view={view} /></span><span className="rx-tl">{railText(view, active.length)}</span>
+          <span className="rx-tg rx-capg"><Ring view={view} /></span><span className="rx-tl">{S.capLabel}</span>{count !== '0 / 0' && <span className="rx-tc" aria-hidden>{count}</span>}
         </button>
       </Tooltip>
       {open && (
         <Pop role="dialog" label={S.capSwitch} className="rx-fly rx-cap" anchor={btn.current} onClose={() => setOpen(false)}>
           <div ref={body} tabIndex={-1} className="rx-capbody">
-            <div className="rx-caph"><span className="rx-capt">{S.capSwitch}</span><AutoSeg driver={driver} state={state} /></div>
+            <div className="rx-caph"><span className="rx-capt">{S.capSwitch}</span><AutoSeg driver={driver} state={state} onSettings={onSettings ? () => { setOpen(false); onSettings(); } : undefined} /></div>
             {state === 'off'
               ? <>
                   <p className="rx-m rx-capi">{S.capSetupIntro}</p>
@@ -317,13 +320,14 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
                       {view.state === 'waiting' && view.hold === 'load' && onSettings && <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onSettings(); }}>{S.whyLimits}</Button>}
                     </div>
                   )}
-                  <Servers rows={rows} host={view.flyout?.liveServers} onOpen={openPr} onServer={(url) => { setOpen(false); driver.host.open(url, { external: true }); }} />
+                  <Servers list={servers} onOpen={openPr} onServer={(url, pr) => { setOpen(false); driver.host.open(url, { server: pr }); }} />
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
-                  {local.length > 0 && <Group title={S.capLocal} figure={sessions ? t('capNOfMax', { n: sessions.used, max: sessions.limit }) : String(local.length)} runs={local} onOpen={openPr} />}
+                  {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
                   <div className="rx-kpib" onClick={toMonitoring}>
                     <div className="rx-kpig">
-                      <Kpi kind="servers" meter={meterOf(view, 'servers')} />
+                      <Kpi kind="sessions" meter={sessionsKpi} />
+                      <Kpi kind="servers" meter={serversKpi} />
                       <Kpi kind="cpu" meter={meterOf(view, 'cpu')} />
                       <Kpi kind="mem" meter={meterOf(view, 'mem')} />
                     </div>

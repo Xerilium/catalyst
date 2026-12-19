@@ -693,6 +693,8 @@ export const EN = {
   capStopSaveDesc: 'Running sessions save their work and stop. Auto-sweep stays paused.',
   capCheckAgain: 'Check again',
   capCheckAgainDesc: 'Look at CPU and memory now.',
+  capSettings: 'Settings',
+  capSettingsDesc: 'Open the Sweep settings.',
   capRunNow: 'Run now',
   capRunNowDesc: 'Look for work now, without waiting for the next sweep.',
   capDisabled: 'Disabled',

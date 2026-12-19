@@ -3,7 +3,7 @@
 /* Two groups of two meters; See details sits directly under the Memory meter, in its column. */
 .rx-mgrid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: var(--gen-space-m); }
 .rx-mgrp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gen-space-m); align-items: start; }
-.rx-mcol { display: grid; gap: var(--gen-space-xs); min-width: 0; }
+.rx-mcol { display: grid; gap: 0; min-width: 0; }
 .rx-mcol .rx-capmore.fui-Button { justify-self: start; }
 
 /* The details flyout: generous space between the header and each list; every row has the same height, so the list never moves. */
@@ -57,7 +57,6 @@
 /* The cards keep one size in every scope. @req FR:reactor/sweep-driver/monitor.scope */
 .rx-meter-v { display: flex; align-items: baseline; gap: var(--gen-space-xs); }
 .rx-meter-x { margin-inline-start: auto; font-size: var(--gen-type-caption1-size); }
-.rx-meter-note { min-height: var(--gen-type-caption1-line-height); }
 /* The ellipsis row of a top list is smaller than the rows. @req FR:reactor/sweep-driver/monitor.usage.others */
 .rx-topfly .rx-urow.rx-umore { height: 32px; letter-spacing: 0; font-size: var(--gen-type-caption1-size); }
 /* What Reactor uses: its own header, one flat segmented gauge, and one line for each part. @req FR:reactor/sweep-driver/monitor.usage.reactor */
@@ -83,3 +82,5 @@
 .rx-rxs[data-i="5"], .rx-rxd[data-i="5"] { background: var(--gen-color-data-viz-6); }
 .rx-rxs[data-i="6"], .rx-rxd[data-i="6"] { background: var(--gen-color-data-viz-7); }
 .rx-rxs[data-i="7"], .rx-rxd[data-i="7"] { background: var(--gen-color-data-viz-8); }
+/* `See details` sits an extra-small step under its chart. @req FR:reactor/sweep-driver/monitor.meters */
+.rx-mcol .rx-capmore.fui-Button { margin-top: var(--gen-space-xs); }

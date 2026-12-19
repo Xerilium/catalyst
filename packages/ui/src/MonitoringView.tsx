@@ -31,14 +31,13 @@ const age = (now: number, iso: string) => { const ms = now - Date.parse(iso); re
  * @req FR:reactor/sweep-driver/monitor.meters
  * @req FR:reactor/sweep-driver/monitor.meters.tone
  */
-function MeterCard({ name, meter, history, note, aria, value, limit, extra }: { name: string; meter: Meter; history: number[]; /** A line under the value; an empty line keeps the size. */ note?: string; /** The accessible name, when it says more than the name. */ aria?: string; /** The value, in place of the used figure. */ value?: string; /** The limit, in place of the threshold. */ limit?: string; /** A small figure on the row of the numbers, with its tooltip. */ extra?: { text: string; tip: string } }) {
+function MeterCard({ name, meter, history, aria, value, limit, extra }: { name: string; meter: Meter; history: number[]; /** The accessible name, when it says more than the name. */ aria?: string; /** The value, in place of the used figure. */ value?: string; /** The limit, in place of the threshold. */ limit?: string | null; /** A small figure on the row of the numbers, with its tooltip. */ extra?: { text: string; tip: string } }) {
   const pct = meter.kind === 'cpu' || meter.kind === 'mem';
   const text = t(pct ? 'monValuePct' : 'monValue', { used: Math.round(meter.used), limit: Math.round(meter.limit) });
   return (
     <div className="rx-meter" role="meter" data-tone={value ? 'ok' : meterTone(meter)} aria-label={aria ?? name} aria-valuemin={0} aria-valuemax={meter.limit} aria-valuenow={meter.used} aria-valuetext={extra ? `${text}, ${extra.tip}` : text}>
       <div className="rx-meter-n">{name}</div>
-      <div className="rx-meter-v">{value ?? (pct ? `${Math.round(meter.used)}%` : meter.used)}<span className="rx-m"> / {limit ?? (pct ? `${Math.round(meter.limit)}%` : meter.limit)}</span>{extra && <span className="rx-m rx-meter-x" title={extra.tip}>{extra.text}</span>}</div>
-      <div className="rx-m rx-meter-note">{note ?? '\u00a0'}</div>
+      <div className="rx-meter-v">{value ?? (pct ? `${Math.round(meter.used)}%` : meter.used)}{limit !== null && <span className="rx-m"> / {limit ?? (pct ? `${Math.round(meter.limit)}%` : meter.limit)}</span>}{extra && <span className="rx-m rx-meter-x" title={extra.tip}>{extra.text}</span>}</div>
       <svg className="rx-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden focusable="false">
         <line className="rx-spark-l" x1="0" x2={W} y1="1" y2="1" />
         {history.length > 0 && <polyline className="rx-spark-p" points={sparkPoints(history, W, H)} fill="none" />}
@@ -106,9 +105,9 @@ function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: (ki
     }
     const out = k === 'sessions' || k === 'servers' ? outside(k) : 0;
     // Hybrid puts the outside count on the row of the numbers; System counts all of them with the Reactor share under. @req FR:reactor/sweep-driver/monitor.scope
-    const extra = scope === 'hybrid' && out > 0 ? { text: `+${out}`, tip: t('monOutsideTip', { n: out }) } : undefined;
-    const note = scope === 'system' && out > 0 ? t('monReactorCount', { n: m.used }) : undefined;
-    return <MeterCard key={k} name={S[NAMES[k]]} meter={scope === 'system' && out > 0 ? { ...m, used: m.used + out } : m} history={history[k]} note={note} extra={extra} />;
+    const extra = scope === 'hybrid' && out > 0 ? { text: `+${out}`, tip: t('monOutsideTip', { n: out }) } : scope === 'system' && (k === 'sessions' || k === 'servers') ? { text: t('monReactorCount', { n: m.used }), tip: t('monReactorCount', { n: m.used }) } : undefined;
+    const noMax = scope === 'system' && (k === 'sessions' || k === 'servers');
+    return <MeterCard key={k} name={S[NAMES[k]]} meter={scope === 'system' && out > 0 ? { ...m, used: m.used + out } : m} history={history[k]} limit={noMax ? null : undefined} extra={extra} />;
   };
   return (
     <section aria-labelledby="rx-mon-cap" className="rx-capw">
@@ -392,9 +391,8 @@ function SessionsSection({ driver, meter, rows }: { driver: Driver; meter?: Mete
     <section aria-labelledby="rx-proc-sessions">
       <Lab id="rx-proc-sessions" title={S.procSessions}>
         <span className="rx-ssum">
-          {t(local.length === 1 ? 'sesOne' : 'sesCount', { n: local.length })}
-          {clouds > 0 && <> · {t('sesCloudCount', { n: clouds })}</>}
-          {ws && <> · <InfoLabel info={S.wsInfo}>{workspaceText(ws)}</InfoLabel></>}
+          {clouds > 0 && t('sesCloudCount', { n: clouds })}
+          {ws && <>{clouds > 0 && ' · '}<InfoLabel info={S.wsInfo}>{workspaceText(ws)}</InfoLabel></>}
         </span>
         <OwnerToggle label={S.procFilter} value={owner} reactor={reactor} limit={meter?.limit} other={local.length - reactor} onChange={setOwner} />
       </Lab>

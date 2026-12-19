@@ -176,7 +176,7 @@ describe('monitoring sessions', () => {
     const user = userEvent.setup();
     const d = await open();
     const ses = await section(d.main, 'Sessions');
-    expect(ses.querySelector('.rx-ssum')?.textContent?.replace(/\u2060/g, '')).toBe('3 sessions · 2 worktrees · 5 branches · 640 MB on disk');
+    expect(ses.querySelector('.rx-ssum')?.textContent?.replace(/\u2060/g, '')).toBe('2 worktrees · 5 branches · 640 MB on disk');
     expect(within(ses).getByRole('button', { name: 'Information' })).toBeTruthy();
     const pick = (name: string) => within(within(ses).getByRole('group', { name: 'Show' })).getByRole('button', { name });
     expect(pick('Reactor (1 of 3)')).toHaveAttribute('aria-pressed', 'true');
@@ -255,7 +255,7 @@ describe('monitoring sessions', () => {
     const cloud: Session = { id: 'run-9', name: 'Review on web#7', kind: 'cloud', kindLabel: 'Cloud', folder: '', startedAt: at(300_000), cpu: 0, memMB: 0, status: 'active', owner: 'reactor', pid: 0, stoppable: false, url: 'https://claude.ai/code/session_9' };
     const d = await open(drive(view({ sessions: [...SESSIONS, cloud] })));
     const ses = await section(d.main, 'Sessions');
-    expect(ses.querySelector('.rx-ssum')?.textContent).toMatch(/^3 sessions · 1 cloud · /);
+    expect(ses.querySelector('.rx-ssum')?.textContent).toMatch(/^1 cloud · /);
     // Cloud sessions use no capacity here, so the Reactor count leaves them out.
     expect(within(ses).getByRole('button', { name: 'Reactor (1 of 3)' })).toBeTruthy();
     const local = within(ses).getByRole('table', { name: 'Sessions on this machine' });

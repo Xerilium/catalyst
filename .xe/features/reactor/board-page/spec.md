@@ -714,6 +714,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.region** (P1): Page MUST render inside a Genesis theme region
   - **FR:look.region.theme** (P1): Page MUST follow the `ui.theme` setting, with `auto` as the default
 - **FR:look.values** (P1): Page MUST take every color, font, space, radius, and motion value from the Genesis `--gen-` values
+  - **FR:look.nowrap** (P1): A button, menu item, or link MUST NOT wrap its text anywhere; the layout makes room, and a row of dialog buttons wraps by whole buttons
   - **FR:look.values.none** (P1): Page MUST NOT declare a color or font family of its own; the shell sets the families through Genesis values; the About card is the one exception, with its own brand gradients in `about.css`
   - **FR:look.values.known** (P2): Page MUST use only `--gen-` names that Genesis declares
 - **FR:look.controls** (P1): Page MUST build its buttons, links, and banners from Fluent UI components

@@ -41,7 +41,7 @@ export interface PaneHost {
 }
 
 /** The open options: `external` goes to the default browser. */
-export interface OpenOptions { external?: boolean; /** Opens the address as a plain page, not as a board PR, so the pane says nothing of the list. @req FR:reactor/board-page/settings.pr.open.plain */ plain?: boolean }
+export interface OpenOptions { external?: boolean; /** Opens the address as the running server of this PR (its url), so the pane keeps the PR header with a PR tab and a Server tab. @req FR:reactor/sweep-driver/gauge.popover.servers */ server?: string; /** Opens the address as a plain page, not as a board PR, so the pane says nothing of the list. @req FR:reactor/board-page/settings.pr.open.plain */ plain?: boolean }
 
 const BOARD_MIN = 640;
 const PANE_MIN = 420;
