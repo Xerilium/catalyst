@@ -164,7 +164,8 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const keys = new Set(rows.map(rowKey));
   const active = open ? prKeyOf(prAddress) : null;
   // A plain page is not a board PR, so it is never stale. @req FR:reactor/board-page/settings.pr.open.plain
-  const stale = !!active && !keys.has(active) && url !== plain;
+  // Until the first queue is read the list is empty, so no PR is stale yet. @req FR:reactor/board-page/pane.stale.loading
+  const stale = ready && !!active && !keys.has(active) && url !== plain;
   let notice: PaneNotice | 'stale' | undefined = missing ? undefined : state.notice ?? (stale ? 'stale' : undefined);
   const noticeId = notice ? `${typeof notice === 'string' ? notice : notice.kind}|${url}` : '';
   if (noticeId === dismissed) notice = undefined;

@@ -128,6 +128,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
       - **FR:open.rows.title.width** (P1): A row title MUST take all the width its row leaves and be cut with an ellipsis only at that edge; the extras share its cell, so they cost it only their own width.
       - **FR:open.groups.live.elapsed** (P2): A starting server MUST show its elapsed time, ticking each second, only in the nested row; the main line keeps the word Starting.
       - **FR:layout.shell** (P1): The window shell classes (the pane area and its split) MUST each have one rule, and a row class MUST NOT share a name with one; the window and the page MUST NOT scroll.
+      - **FR:nav.loading** (P1): The nav and the top bar MUST show while the first queue loads and when it fails; only a loaded, empty queue hides the nav.
+      - **FR:pane.stale.loading** (P1): The pane MUST NOT say a PR is no longer in the list until the first queue is read.
   - **FR:open.rows.stalled** (P2): Row MUST show a flat, borderless `ClockAlarm` icon chip after the PR number cluster when the row is stalled, in the muted text color with no fill, as `role=img` with the label `Stalled: {reason}`, and the same text as its tooltip, and MUST NOT take a column
   - **FR:open.rows.parked** (P2): Row MUST show a flat, borderless `ArrowSyncDismiss` icon chip, like the stalled chip (`FR:open.rows.stalled`), while Auto-sweep has parked the PR (`FR:reactor/sweep-driver/park`), as `role=img` with the label and tooltip `Auto-sweep stopped on this PR after repeated errors. Retrying later.` then the error the host gives, and MUST NOT take a column or add a filter
     > - @req FR:reactor/queue/rows.stalled

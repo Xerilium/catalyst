@@ -323,7 +323,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [host, psReady, list, patch]);
 
   const needsMe = !!ps.act;
-  const railOn = (rail.shown || rail.over) && !!list && list.rows.length > 0;
+  const railOn = (rail.shown || rail.over) && (!list || list.rows.length > 0);
   const rowsNow = marked;
   const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search };
   const shown = visible(rowsNow, sel);
@@ -618,13 +618,15 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       refresh={list ? { onClick: () => void refresh(), busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={railOn && rail.shown ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />} {...extra} />
   );
-  if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar());
-  if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar());
+  // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
+  const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined, onFocusPr: focusPr } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+    onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onFeedback={host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
+
+  if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
+  if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar(), side);
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
-  const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined, onFocusPr: focusPr } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
-    onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onFeedback={host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
