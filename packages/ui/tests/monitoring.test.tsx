@@ -649,6 +649,8 @@ describe('Report bug in an error flyout', () => {
     const bad = run('bad-1', { status: 'failed', endedAt: at(30_000), error: 'Crashed at /Users/jane/app for jane@example.com' });
     const d = drive(view(), [bad]);
     (d.host as Record<string, unknown>).createIssue = vi.fn(async () => ({ number: 1, url: 'https://x' }));
+    const anonymize = vi.fn(async (text: string) => text.replace('/Users/jane', '~'));
+    (d.host as Record<string, unknown>).anonymize = anonymize;
     const { main } = await open(d);
     const hist = await within(main).findByRole('list', { name: 'History' }, SLOW);
     await user.click(within(hist).getAllByRole('button')[0]!);
@@ -657,6 +659,7 @@ describe('Report bug in an error flyout', () => {
     const form = await screen.findByRole('dialog', { name: 'Send feedback' }, SLOW).catch(() => screen.findByRole('dialog', { hidden: true }));
     expect(form.textContent).toContain('Catalyst');
     const actual = within(form).getAllByRole('textbox').map((x) => (x as HTMLTextAreaElement).value).join('|');
+    expect(anonymize).toHaveBeenCalledWith('Crashed at /Users/jane/app for jane@example.com');
     expect(actual).toContain('Crashed at ~/app for [email]');
     expect(actual).not.toContain('jane');
   });

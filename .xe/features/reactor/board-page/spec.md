@@ -718,7 +718,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.values** (P1): Page MUST take every color, font, space, radius, and motion value from the Genesis `--gen-` values
   - **FR:error.flyout** (P1): Every flyout that shows an error MUST be built from one shared component, so none can leave out `Report bug`: the failed run, the failed History step, the AI check error, and a notice's details
   - **FR:error.report** (P1): `Report bug` MUST open the feedback form for a Catalyst bug with the title and the error filled in; the owner MUST be able to edit every field before sending, and the issue goes through the same confirm step as any other
-  - **FR:error.report.anon** (P1): The error text MUST lose home folders, email addresses, tokens and long keys, GitHub links, and `owner/repo#n` names before the form shows it
+  - **FR:error.report.anon** (P1): The page MUST ask the host to anonymize the error text before the form shows it, and then run its own pass; the text MUST lose home folders, email addresses, tokens and long keys, GitHub links, and `owner/repo#n` names before the form shows it
   - **FR:look.nowrap** (P1): A button, menu item, or link MUST NOT wrap its text anywhere; the layout makes room, and a row of dialog buttons wraps by whole buttons
   - **FR:look.values.none** (P1): Page MUST NOT declare a color or font family of its own; the shell sets the families through Genesis values; the About card is the one exception, with its own brand gradients in `about.css`
   - **FR:look.values.known** (P2): Page MUST use only `--gen-` names that Genesis declares

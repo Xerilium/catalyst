@@ -13,7 +13,7 @@ import { QueueFooter } from './footer';
 import { CheatSheet, keyAction } from './keys';
 import { detectPlatform, type Platform } from './platform';
 import { FeedbackDialog } from './feedback';
-import { ReportContext, type ReportPrefill } from './errorReport';
+import { ReportContext, anonymize, type ReportPrefill } from './errorReport';
 import { Rail, needsCount, scopeName, collectionTiles, useRail } from './rail';
 import { SettingsView } from './SettingsPage';
 import { MonitoringView } from './MonitoringView';
@@ -175,7 +175,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [feedback, setFeedback] = useState(false);
   const [settingsSection, setSettingsSection] = useState<'sweep' | undefined>();
   const [prefill, setPrefill] = useState<ReportPrefill | undefined>();
-  const report = host.createIssue ? (p: ReportPrefill) => { setPrefill(p); setFeedback(true); } : undefined;
+  // The host takes out what is personal; the page's own pass runs after it as a second guard. @req FR:reactor/board-page/error.report.anon
+  const report = host.createIssue ? (p: ReportPrefill) => { void (async () => { let text = p.actual; try { if (host.anonymize) text = await host.anonymize(text); } catch { /* the page's own pass follows */ } setPrefill({ title: p.title, actual: anonymize(text) }); setFeedback(true); })(); } : undefined;
   const [, setTick] = useState(0);
   const [status, setStatus] = useState<LoadStatus>({});
   const [ps, setPs] = useState<PageState>(EMPTY);

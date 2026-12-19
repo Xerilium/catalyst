@@ -295,7 +295,7 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
     : rich.filter((x) => x.url);
   const listed = hostServers !== undefined || view.flyout?.liveServers !== undefined || fromRows.length > 0;
   const withUsed = (m: Meter | undefined, used: number | undefined): Meter | undefined => (m && used !== undefined ? { ...m, used } : m);
-  const sessionsKpi = withUsed(meterOf(view, 'sessions'), local.length + cloud.length);
+  const sessionsKpi = withUsed(meterOf(view, 'sessions'), view.flyout?.sessions ? view.flyout.sessions.items.length : local.length + cloud.length);
   const serversKpi = withUsed(meterOf(view, 'servers'), hostServers ? hostServers.reactor : listed ? servers.length : undefined);
   const openPr = (url: string, external: boolean) => { setOpen(false); if (external) driver.host.open(url, { external: true }); else driver.host.open(url); };
   return (

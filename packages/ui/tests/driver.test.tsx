@@ -1316,3 +1316,21 @@ describe('Settings from the state menu', () => {
     expect((scroll.mock.contexts[0] as HTMLElement).getAttribute('data-section')).toBe('sweep');
   });
 });
+
+describe('KPIs from the host census', () => {
+  /** @req FR:reactor/sweep-driver/gauge.popover.kpi.source */
+  it('reads the Sessions and Servers figures from the host items, cloud included', async () => {
+    const user = userEvent.setup();
+    const flyout = {
+      sessions: { reactor: 3, outside: 0, limit: 3, items: [{ id: 'a', key: 'acme/app#1', kind: 'review' }, { id: 'b', key: 'acme/app#2', kind: 'sweep' }, { id: 'c', key: 'acme/web#3', kind: 'review', cloud: true }] },
+      servers: { reactor: 2, outside: 0, limit: 2, items: [{ key: 'acme/web#9', kind: 'live', count: 1, name: 'web 9', url: 'http://localhost:4100' }, { key: 'sess-1', kind: 'session', count: 1, name: 'Sweep on app' }] },
+    };
+    await page(drive(view({ flyout } as never), [run('a'), run('b', { key: 'acme/app#2' }), run('c', { key: 'acme/web#3', backend: 'cloud' })]));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    const vals = Object.fromEntries(within(dlg).getAllByRole('meter').map((m) => [m.getAttribute('aria-label'), m.getAttribute('aria-valuetext')]));
+    expect(vals.Sessions).toBe('3 of 3');
+    expect(vals.Servers).toBe('2 of 2');
+    expect(within(dlg).getByRole('region', { name: 'Servers' }).querySelectorAll('li')).toHaveLength(2);
+  });
+});

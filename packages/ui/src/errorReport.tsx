@@ -40,7 +40,7 @@ export function anonymize(text: string): string {
 export function ErrorFlyout({ error, what, children, ...flyout }: Omit<FlyoutProps, 'actions'> & { /** The error text; with none, the flyout shows no button. */ error?: string; /** What failed, in a few words, for the title of the report. */ what: string; children?: ReactNode }) {
   const report = useContext(ReportContext);
   const button = error !== undefined && (
-    <Button size="small" appearance="subtle" icon={<Bug16Regular />} disabled={!report} onClick={() => report?.({ title: what, actual: anonymize(error) })}>{S.errReport}</Button>
+    <Button size="small" appearance="subtle" icon={<Bug16Regular />} disabled={!report} onClick={() => report?.({ title: what, actual: error })}>{S.errReport}</Button>
   );
   return <Flyout {...flyout} actions={button || undefined}>{children}</Flyout>;
 }

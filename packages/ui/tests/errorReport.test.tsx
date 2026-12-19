@@ -23,7 +23,7 @@ describe('the shared error flyout', () => {
     const user = userEvent.setup();
     const { rerender } = render(<ReportContext.Provider value={report}><ErrorFlyout open onClose={() => undefined} title="Failed" what="Run failed" error="Failed in /Users/jane/app for jane@example.com">x</ErrorFlyout></ReportContext.Provider>);
     await user.click(screen.getByRole('button', { name: 'Report bug' }));
-    expect(report).toHaveBeenCalledWith({ title: 'Run failed', actual: 'Failed in ~/app for [email]' });
+    expect(report).toHaveBeenCalledWith({ title: 'Run failed', actual: 'Failed in /Users/jane/app for jane@example.com' });
     rerender(<ReportContext.Provider value={report}><ErrorFlyout open onClose={() => undefined} title="Done" what="x">x</ErrorFlyout></ReportContext.Provider>);
     expect(within(document.body).queryByRole('button', { name: 'Report bug' })).toBeNull();
   });
