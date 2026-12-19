@@ -688,6 +688,17 @@ describe('actions', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Host refused.');
     await waitFor(() => expect(screen.queryByRole('region', { name: /Queued for AI/ })).toBeNull());
   });
+  /** @req FR:reactor/board-page/act.optimistic */
+  it('moves the row at once on Approve too, and puts it back when the host fails', async () => {
+    const user = userEvent.setup();
+    let fail!: (e: Error) => void;
+    const setAction = vi.fn(() => new Promise<undefined>((_, no) => { fail = no; })) as never;
+    await show(withActions(saved(), { setAction, confirm: vi.fn(async () => true), state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }) as never }));
+    await choose(user, 1, /^Approve/);
+    await waitFor(() => expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
+    await act(async () => { fail(new Error('Host refused.')); });
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Queued for AI/ })).toBeNull());
+  });
   /** @req FR:reactor/board-page/act.optimistic.journal */
   it('shows a row as working when the host holds a pending intent for it, also after a reload', async () => {
     await show(withActions(saved({ pending: [{ id: 'i1', key: 'acme/app#1', kind: 'review', at: 'x', status: 'running' }] } as never)));

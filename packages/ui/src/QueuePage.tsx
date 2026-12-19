@@ -395,6 +395,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/act.now.error
    * @req FR:reactor/board-page/act.now.approve
    */
+  const SAVED_KINDS: readonly ActionKind[] = [...AI_KINDS, 'approve'];
   const act = async (row: QueueRow, kind: ActionKind) => {
     const key = rowKey(row);
     if (busy[key] || !host.setAction) return;
@@ -409,7 +410,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setErr(key);
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
     const before = saved.actions[key];
-    if (AI_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
+    if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
     // A setup prompt that holds this PR opens once it shows. @req FR:reactor/board-page/prompt.open
     if (AI_KINDS.includes(kind)) hostUi.watch(key);
     if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add' } }));
@@ -423,7 +424,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       setErr(key, message);
       say({ text: message, key, error: true });
       // @req FR:reactor/board-page/act.optimistic.rollback
-      if (AI_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
+      if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
     }
     await settle(key);
     // The pane shows GitHub, so it reloads when the step changed the PR it shows. @req FR:reactor/board-page/read.act
