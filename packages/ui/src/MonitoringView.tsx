@@ -3,16 +3,18 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowSync16Regular, Broom16Regular, Button, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
+import { ArrowSync16Regular, Broom16Regular, Button, ArrowClockwise16Regular, Comment16Regular, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
 import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Note, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
 import { checksFacts, originOf, ownedBy, reactorFirst, sessionsOf, settingName, type Owner } from './monitor';
 import type { PollView } from '@xerilium/catalyst-queue/schema';
 import { queuedCommand, queuedKind, queuedNumber, stillNeeded } from './queued';
+import { KindIcon } from './rows';
+import type { ActionKind } from '@xerilium/catalyst-queue/schema';
 import { StopCard } from './StopCard';
 import { TopList } from './UsageBlock';
-import { repoFriendly } from './board';
+import { repoFriendly, repoName } from './board';
 import { S, actionName, ageText, flatTitle, t } from './strings';
 import './settings.css';
 import './monitor.css';
@@ -182,13 +184,13 @@ const prOfKey = (key: string): Pick<PrFacts, 'repo' | 'number'> | undefined => {
  * @req FR:reactor/sweep-driver/monitor.table.detail
  * @req FR:reactor/sweep-driver/monitor.procs.detail
  */
-function PrRows({ pr, onOpen }: { pr: PrFacts; onOpen: (url: string, external?: boolean) => void }) {
+function PrRows({ pr, onOpen, short }: { pr: PrFacts; /** The repo without its owner, when it has no friendly name. */ short?: boolean; onOpen: (url: string, external?: boolean) => void }) {
   const repoUrl = `https://github.com/${pr.repo}`;
   const url = `${repoUrl}/pull/${pr.number}`;
   const go = (u: string, external?: boolean) => (e: { preventDefault: () => void }) => { e.preventDefault(); onOpen(u, external); };
   return (
     <>
-      <Fact name={S.runDetRepo}><Link href={repoUrl} onClick={go(repoUrl, true)}>{repoFriendly(pr.repo)}</Link></Fact>
+      <Fact name={S.runDetRepo}><Link href={repoUrl} onClick={go(repoUrl, true)}>{short ? repoName(pr.repo) : repoFriendly(pr.repo)}</Link></Fact>
       <Fact name={S.runDetPr}><Link href={url} onClick={go(url)}>#{pr.number}</Link></Fact>
       {pr.title && <Fact name={S.runDetTitle}>{pr.title}</Fact>}
     </>
@@ -644,7 +646,49 @@ function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: R
 }
 
 type Chip = 'runs' | 'pauses' | 'failures';
-type Entry = { at: number; kind: 'run'; run: Run } | { at: number; kind: 'pause'; line: LogLine } | { at: number; kind: 'clean'; line: LogLine } | { at: number; kind: 'config'; note: Note };
+type Entry = { at: number; kind: 'run'; run: Run } | { at: number; kind: 'pause'; line: LogLine } | { at: number; kind: 'clean'; line: LogLine } | { at: number; kind: 'config'; note: Note } | { at: number; kind: 'step'; note: Note };
+
+/** The flat icon of a click or a check. */
+const StepIcon = ({ action }: { action?: string }) => (action === 'update-status' ? <ArrowClockwise16Regular aria-hidden /> : action === 'clear' ? <Dismiss16Regular aria-hidden /> : action === 'comment' ? <Comment16Regular aria-hidden /> : <KindIcon kind={(action ?? '') as ActionKind} />);
+const stepMs = (n: Note) => Date.parse(n.at) || 0;
+const absTime = (n: Note) => n.when ?? new Date(stepMs(n)).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+const stepPr = (n: Note, rows: QueueRow[]) => prOfRun({ key: n.key, repo: n.repo, number: n.number, title: n.title }, rows);
+
+/**
+ * One click or check: a flat icon, the time, what it was, the friendly repo, the PR and its title, and the outcome. It opens the details.
+ * @req FR:reactor/sweep-driver/monitor.table.step
+ */
+function StepRow({ note, rows, onOpen }: { note: Note; rows: QueueRow[]; onOpen: () => void }) {
+  const pr = stepPr(note, rows);
+  return (
+    <li className="rx-hli" data-kind="step" data-status={note.outcome === 'failed' ? 'failed' : 'done'}>
+      <button type="button" className="rx-hrow" aria-haspopup="dialog" onClick={onOpen}>
+        <span className="rx-hico"><StepIcon action={note.action} /></span>
+        <time className="rx-m rx-mono">{clock(stepMs(note))}</time>
+        <span className="rx-grow rx-hname">{note.text}{pr && <span className="rx-m"> · {repoName(pr.repo)} #{pr.number}{pr.title ? ` ${pr.title}` : ''}</span>}</span>
+        <span className="rx-hst">{note.outcome === 'failed' ? S.stepFailed : S.stepDone}</span>
+      </button>
+    </li>
+  );
+}
+
+/** The details of a click or check: the cause in wrapped text, the repo and PR as links, and the time with its zone. @req FR:reactor/sweep-driver/monitor.table.step */
+function StepFlyout({ note, rows, onOpenPr, onClose }: { note: Note | null; rows: QueueRow[]; onOpenPr: (url: string, external?: boolean) => void; onClose: () => void }) {
+  if (!note) return null;
+  const pr = stepPr(note, rows);
+  const failed = note.outcome === 'failed';
+  return (
+    <Flyout open pin onClose={onClose} title={note.text} className="rx-monfly">
+      <p className="rx-hstat" data-status={failed ? 'failed' : 'done'}><span className="rx-hico"><StepIcon action={note.action} /></span>{failed ? S.stepFailed : S.stepDone}</p>
+      {failed && <div className="rx-fsec"><div className="rx-qfly-h">{S.runDetError}</div><pre className="rx-det">{note.cause || S.runDetNoError}</pre></div>}
+      {note.items && note.items.length > 0 && <ul className="rx-fsec">{note.items.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+      <dl className="rx-facts">
+        {pr && <PrRows pr={pr} onOpen={onOpenPr} short />}
+        <Fact name={S.stepWhen}><time>{absTime(note)}</time></Fact>
+      </dl>
+    </Flyout>
+  );
+}
 
 /**
  * One setting the owner changed: a settings icon, the setting in plain words, its key, and the old and the new value. It is no run, so it opens nothing.
@@ -680,6 +724,7 @@ function HistorySection({ driver, rows }: { driver: Driver; rows: QueueRow[] }) 
   const [chips, setChips] = useState<Set<Chip>>(new Set());
   const [cleared, setCleared] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [step, setStep] = useState<Note | null>(null);
   const failed = driver.runs.filter(isFailed).length;
   const clear = async () => { const n = await driver.clearFailed(); setCleared(n === 0 ? S.monClearNone : n === 1 ? S.monClearedOne : t('monCleared', { n })); };
   const all: Entry[] = [
@@ -688,8 +733,9 @@ function HistorySection({ driver, rows }: { driver: Driver; rows: QueueRow[] }) 
     // Each request the host removed because it no longer applies. @req FR:reactor/sweep-driver/clean.log
     ...(driver.view?.cleaned ?? []).map((c) => ({ at: Date.parse(c.at) || 0, kind: 'clean' as const, line: { at: Date.parse(c.at) || 0, text: t('histCleaned', { reason: c.reason, kind: kindWord(c.kind), key: shortKey(c.key) }) } })),
     ...(driver.view?.notes ?? []).filter((n) => n.kind === 'config').map((note) => ({ at: Date.parse(note.at) || 0, kind: 'config' as const, note })),
+    ...(driver.view?.notes ?? []).filter((n) => n.kind === 'action' || n.kind === 'check').map((note) => ({ at: Date.parse(note.at) || 0, kind: 'step' as const, note })),
   ].sort((a, b) => b.at - a.at);
-  const shown = chips.size === 0 ? all : all.filter((e) => (e.kind === 'run' ? chips.has('runs') || (chips.has('failures') && isFailed(e.run)) : e.kind === 'clean' ? chips.has('runs') : e.kind === 'config' ? false : chips.has('pauses')));
+  const shown = chips.size === 0 ? all : all.filter((e) => (e.kind === 'run' ? chips.has('runs') || (chips.has('failures') && isFailed(e.run)) : e.kind === 'clean' ? chips.has('runs') : e.kind === 'step' ? chips.has('runs') || (chips.has('failures') && e.note.outcome === 'failed') : e.kind === 'config' ? false : chips.has('pauses')));
   const flip = (c: Chip) => setChips((s) => { const n = new Set(s); if (n.has(c)) n.delete(c); else n.add(c); return n; });
   return (
     <section aria-labelledby="rx-mon-hist">
@@ -718,11 +764,14 @@ function HistorySection({ driver, rows }: { driver: Driver; rows: QueueRow[] }) 
                       <code className="rx-m rx-mono rx-hid">{shortId(e.run.id)}</code>
                     </button>
                   </li>
+                : e.kind === 'step'
+                  ? <StepRow key={`${e.at}-${i}`} note={e.note} rows={rows} onOpen={() => setStep(e.note)} />
                 : e.kind === 'config'
                   ? <ConfigLine key={`${e.at}-${i}`} note={e.note} at={e.at} />
                   : <li key={`${e.at}-${i}`} className="rx-srow" data-kind={e.kind}><span className="rx-hico" /><time className="rx-m rx-mono">{clock(e.at)}</time><span className="rx-grow">{e.line.text}</span></li>)}
             </ul>}
       </div>
+      <StepFlyout note={step} rows={rows} onOpenPr={(url, external) => (external ? driver.host.open(url, { external: true }) : driver.host.open(url))} onClose={() => setStep(null)} />
       <RunFlyout run={driver.runs.find((r) => r.id === open) ?? null} rows={rows} onOpen={(url) => driver.host.open(url, { external: true })} onOpenPr={(url, external) => (external ? driver.host.open(url, { external: true }) : driver.host.open(url))} onRecheck={driver.host.recheckCloudRun ? async (id) => { const r = await driver.host.recheckCloudRun!(id); driver.refresh(); return r; } : undefined} onClose={() => setOpen(null)} />
     </section>
   );

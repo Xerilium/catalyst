@@ -429,6 +429,34 @@ describe('the Auto-sweep worklist and setting changes', () => {
     expect(cfg.some((li) => li.querySelector('button'))).toBe(false);
     expect(hist.querySelectorAll('li[data-kind=run] button')).toHaveLength(1);
   });
+
+  /** @req FR:reactor/sweep-driver/monitor.table.step */
+  it('shows each click and check in History with an icon, the friendly repo, the PR and its title, and the outcome, and opens a details flyout', async () => {
+    const user = userEvent.setup();
+    const notes = [
+      { at: at(60_000), key: 'acme/web#8', kind: 'action' as const, text: 'Snooze', action: 'snooze', outcome: 'failed' as const, cause: 'GitHub said no. '.repeat(8).trim(), repo: 'acme/web', number: 8, title: 'Fix login', when: '2026-12-18 09:30 PST' },
+      { at: at(30_000), key: 'acme/app#3', kind: 'check' as const, text: 'Status update', action: 'update-status', outcome: 'done' as const, repo: 'acme/app', number: 3, title: 'Add search' },
+    ];
+    const d = await open(drive(view({ notes }), []));
+    const { main } = d;
+    const hist = await within(main).findByRole('list', { name: 'History' }, SLOW);
+    const rows = [...hist.querySelectorAll('li[data-kind=step]')];
+    expect(rows).toHaveLength(2);
+    expect(rows.every((li) => li.querySelector('.rx-hico svg'))).toBe(true);
+    expect(rows[0]!.textContent).toContain('Status update');
+    expect(rows[0]!.textContent).toContain('app');
+    expect(rows[0]!.textContent).not.toContain('acme/');
+    expect(rows[0]!.textContent).toContain('#3');
+    expect(rows[0]!.textContent).toContain('Add search');
+    expect(rows[1]!.textContent).toContain('Failed');
+    await user.click(rows[1]!.querySelector('button')!);
+    const dlg = await screen.findByRole('dialog', { hidden: true });
+    expect(dlg.textContent).toContain('GitHub said no.');
+    expect(dlg.textContent).toContain('2026-12-18 09:30 PST');
+    expect(within(dlg).getByRole('link', { name: 'web' })).toBeTruthy();
+    await user.click(within(dlg).getByRole('link', { name: '#8' }));
+    expect(d.r.h.open).toHaveBeenCalledWith('https://github.com/acme/web/pull/8');
+  });
 });
 
 describe('monitoring order', () => {
