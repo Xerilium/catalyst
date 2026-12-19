@@ -134,6 +134,11 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
 - **FR:poll.budget** (P1): Reader MUST track the remaining quota of each GitHub rate-limit resource from each answer
   - **FR:poll.budget.guard** (P1): Reader MUST defer a scheduled repo read to the quota reset when less than 10% of its quota remains
 - **FR:poll.wake** (P1): Host MUST read again by itself at the earliest next check of any repo, or at the quota reset while the quota holds the reads, and wait at least 5 seconds
+- **FR:poll.start** (P1): Host MUST NOT read every PR again at start: it shows the saved queue at once and asks GitHub only what a saved ETag, a saved summary, or a due time says may have changed
+  - **FR:poll.start.etags** (P1): Host MUST keep the ETag and answer of each REST read in the cache folder across restarts, so a repeat read is a conditional request that costs no quota when GitHub answers 304
+  - **FR:poll.start.state** (P1): Host MUST keep the facts of each open PR, the next check of each repo, and the time of the last search in the cache folder, and at start MUST read only the repos that are due; repos that are overdue at start MUST be spread over 60 seconds, so a relaunch loop reads little
+  - **FR:poll.start.budget** (P1): Host MUST keep the last quota headroom of each resource and its reset time; a quota that is still low at start holds the scheduled reads until its reset, as in a running host
+  - **FR:poll.pace** (P1): Reader MUST read at most 40 PRs in full in one read, in view first, and MUST read the rest on the next pass 15 seconds later; a quota under the reserve MUST stop the pass, and the next pass resumes it
 - **FR:poll.manual** (P1): Reader MUST read every repo on a manual refresh, still batched, whatever its next check
 - **FR:poll.view.scope** (P1): A manual refresh that names the PRs in view MUST poll only the repos of those PRs, in one batched read with no search, then read in full only the changed PRs, those in view first in their own call; the other repos keep their last facts and the regular poll reads them when due
 - **FR:poll.catchup** (P1): Host MUST check at once each repo not checked for the start interval when the machine wakes

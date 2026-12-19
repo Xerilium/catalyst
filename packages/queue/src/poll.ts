@@ -23,6 +23,12 @@ export interface PollOptions {
   runtimeChangePct: number;
   /** Repos in one GraphQL summary request. */
   groupSize: number;
+  /** The most PRs one read reads in full; the rest wait for the next pass. @req FR:reactor/github-connection/poll.pace */
+  fullPerRead: number;
+  /** The time to the next pass of a read that left PRs for it. */
+  paceMs: number;
+  /** The time over which repos that are overdue at start are spread. @req FR:reactor/github-connection/poll.start.state */
+  startSpreadMs: number;
   /** The part of a quota under which scheduled reads wait for the reset. */
   reserve: number;
   /** The ladder after a change: the interval and the quiet checks of each rung; past it, the max interval. The first rung takes the start interval. */
@@ -30,7 +36,7 @@ export interface PollOptions {
 }
 
 /** @req FR:reactor/github-connection/poll.due.config */
-export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 300_000, maxMs: 3_600_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, runtimeChangePct: 30, groupSize: 4, reserve: 0.1, ladder: [[300_000, 1], [900_000, 2], [1_800_000, 3], [2_700_000, 4]] };
+export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 300_000, maxMs: 3_600_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, runtimeChangePct: 30, groupSize: 4, fullPerRead: 40, paceMs: 15_000, startSpreadMs: 60_000, reserve: 0.1, ladder: [[300_000, 1], [900_000, 2], [1_800_000, 3], [2_700_000, 4]] };
 
 /** What a host keeps across restarts: learned check times by `repo\nname`, and learned times between changes by repo. */
 /** The learned CI run time of one repo: the average and the 80th percentile, in ms, and when it was computed. @req FR:reactor/github-connection/poll.runtime */
@@ -50,7 +56,21 @@ const GAPS = 20;
 const MIN_GAPS = 3;
 const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
 const nums = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number' && x > 0) : []);
-interface PrEntry { repo: string; meta: string; ci: string; facts: QueueFacts; seenAt: number; checked: boolean }
+interface PrEntry { repo: string; meta: string; ci: string; facts: QueueFacts; seenAt: number; checked: boolean; /** The full read waits for a later pass. */ deferred?: boolean }
+
+/**
+ * What a host keeps of the poll state across restarts, apart from the learned times: the facts of each open PR, when each repo is next due, the quota, and the last search.
+ * @req FR:reactor/github-connection/poll.start.state
+ * @req FR:reactor/github-connection/poll.start.budget
+ */
+export interface PollState {
+  v: 1;
+  prs: { repo: string; meta: string; ci: string; facts: QueueFacts; seenAt: number; checked: boolean }[];
+  repos: { name: string; checkedAt?: number; graphAt?: number; nextAt: number }[];
+  budget: RateBudget;
+  discoveredAt?: number;
+  lastReadAt?: number;
+}
 
 /** Samples kept for one check. */
 const SAMPLES = 10;
@@ -87,6 +107,8 @@ export class Poller {
   onRuntime?: (c: RuntimeChange) => void;
   /** Repos with an agent working on a PR. */
   private active = new Set<string>();
+  /** When the last read ended. */
+  lastReadAt?: number;
 
   constructor(opts: Partial<PollOptions> = {}, readonly now: () => number = Date.now, saved: PollSaved = {}, private readonly random: () => number = Math.random) {
     this.opts = { ...POLL_DEFAULTS, ...opts };
@@ -187,6 +209,40 @@ export class Poller {
     }
   }
 
+  /** What to keep across a restart, apart from the learned times. @req FR:reactor/github-connection/poll.start.state */
+  state(): PollState {
+    return {
+      v: 1,
+      prs: [...this.prs.values()].filter((e) => !e.deferred).map(({ repo, meta, ci, facts, seenAt, checked }) => ({ repo, meta, ci, facts, seenAt, checked })),
+      repos: [...this.repos.values()].map(({ name, checkedAt, graphAt, nextAt }) => ({ name, nextAt, ...(checkedAt !== undefined ? { checkedAt } : {}), ...(graphAt !== undefined ? { graphAt } : {}) })),
+      budget: { ...this.budget },
+      ...(Number.isFinite(this.discoveredAt) ? { discoveredAt: this.discoveredAt } : {}),
+      ...(this.lastReadAt !== undefined ? { lastReadAt: this.lastReadAt } : {}),
+    };
+  }
+
+  /**
+   * Takes back the state of an earlier run. A repo not due keeps its time; the repos overdue at start are spread over the start spread, the one first due now.
+   * A quota that has not reset keeps holding the reads. The search is skipped when it ran within its interval.
+   * @req FR:reactor/github-connection/poll.start.state
+   * @req FR:reactor/github-connection/poll.start.budget
+   */
+  restore(s: unknown, now: number): void {
+    const o = s as Partial<PollState> | null;
+    if (!o || o.v !== 1) return;
+    for (const e of Array.isArray(o.prs) ? o.prs : []) if (e && typeof e.repo === 'string' && typeof e.meta === 'string' && e.facts && typeof e.facts.url === 'string') this.prs.set(lc(e.facts.url), { repo: lc(e.repo), meta: e.meta, ci: String(e.ci ?? ''), facts: e.facts, seenAt: Number(e.seenAt) || now, checked: e.checked === true });
+    const repos = (Array.isArray(o.repos) ? o.repos : []).filter((r) => r && typeof r.name === 'string' && Number.isFinite(r.nextAt)).sort((a, b) => a.nextAt - b.nextAt);
+    const overdue = repos.filter((r) => r.nextAt <= now).length;
+    let i = 0;
+    for (const r of repos) {
+      const nextAt = r.nextAt > now ? r.nextAt : now + Math.floor((i++ * this.opts.startSpreadMs) / Math.max(1, overdue));
+      this.repos.set(lc(r.name), { name: r.name, nextAt, idle: 0, ...(Number.isFinite(r.checkedAt) ? { checkedAt: r.checkedAt } : {}), ...(Number.isFinite(r.graphAt) ? { graphAt: r.graphAt } : {}) });
+    }
+    for (const [res, b] of Object.entries(o.budget ?? {})) if (b && Date.parse(b.resetAt) > now && Number.isFinite(b.remaining) && Number.isFinite(b.limit)) this.budget[res] = b;
+    if (typeof o.discoveredAt === 'number' && o.discoveredAt <= now && now - o.discoveredAt < this.opts.discoverMs) this.discoveredAt = o.discoveredAt;
+    if (typeof o.lastReadAt === 'number' && o.lastReadAt <= now) this.lastReadAt = o.lastReadAt;
+  }
+
   /** @req FR:reactor/github-connection/poll.learn.keep */
   saved(): PollSaved { return { runtimes: Object.fromEntries(this.runtimes), durations: Object.fromEntries(this.durations), gaps: Object.fromEntries(this.gaps), changedAt: Object.fromEntries(this.changedAt) }; }
 
@@ -235,7 +291,7 @@ export class Poller {
   /** Whether a repo needs its GraphQL read whatever the 304 check says: never read, CI running, or the idle cap passed. */
   needsGraph(repo: string, now: number): boolean {
     const s = this.repos.get(repo);
-    return !s?.graphAt || now - s.graphAt >= this.opts.maxMs || this.entriesOf(repo).some((e) => this.running(e));
+    return !s?.graphAt || now - s.graphAt >= this.opts.maxMs || this.entriesOf(repo).some((e) => this.running(e) || e.deferred);
   }
 
   /**
@@ -261,6 +317,13 @@ export class Poller {
     for (const e of this.entriesOf(repo)) if (!seen.has(lc(e.facts.url))) { this.prs.delete(lc(e.facts.url)); changed = true; }
     if (changed && known) this.noteChange(repo, now);
     return { full, changed };
+  }
+
+  /** Leaves the full read of a PR for a later pass; the PR shows with what is known, and the repo is checked again soon. @req FR:reactor/github-connection/poll.pace */
+  defer(repo: string, n: SummaryNode, now: number): void {
+    this.store(repo, n, undefined, now);
+    const e = this.prs.get(lc(String(n.url)));
+    if (e) e.deferred = true;
   }
 
   /** Keep the full facts of one PR from its summary. */
@@ -320,6 +383,8 @@ export class Poller {
       const first = Math.min(...finishes);
       delay = Math.min(delay, first > now ? Math.max(o.fastFloorMs, first - now) : Math.min(o.lateCapMs, Math.max(o.fastFloorMs, (now - first) / 2)));
     }
+    // A read that left PRs for a later pass goes on soon. @req FR:reactor/github-connection/poll.pace
+    if (this.entriesOf(lc(repo)).some((e) => e.deferred)) delay = Math.min(delay, o.paceMs);
     // The max is a hard limit, so the spread only shortens a check on the top rung.
     s.nextAt = now + Math.min(o.maxMs, Math.round(delay * (1 + (this.random() * 2 - 1) * 0.1)));
   }
@@ -390,14 +455,23 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
   // The PRs in view first, in their own call, so they land before the rest. @req FR:reactor/github-connection/poll.view.scope
   const first = scoped ? full.filter((x) => scoped.urls.has(lc(String(x.n.url)))) : [];
   const rest = scoped ? full.filter((x) => !first.includes(x)) : full;
+  // A pass reads at most `fullPerRead` PRs in full, the PRs in view first; the rest wait, and a low quota stops the pass. @req FR:reactor/github-connection/poll.pace
+  let room = poll.opts.fullPerRead;
+  const later = new Set<SummaryNode>();
   for (const part of [first, rest]) {
-    if (!part.length) continue;
-    try { for (const [k, v] of await gh.hydrate(part.map((x) => String(x.n.id)))) read.set(k, v); } catch (e) { if (e instanceof RateLimitError) throw e; }
+    const take = poll.heldUntil(poll.now()) ? 0 : room;
+    for (const x of part.slice(take)) later.add(x.n);
+    const now1 = part.slice(0, take);
+    room -= now1.length;
+    if (!now1.length) continue;
+    try { for (const [k, v] of await gh.hydrate(now1.map((x) => String(x.n.id)))) read.set(k, v); } catch (e) { if (e instanceof RateLimitError) throw e; }
   }
-  for (const { repo, n } of full) poll.store(repo, n, read.get(lc(String(n.url))), now);
+  for (const { repo, n } of full) { if (later.has(n)) poll.defer(repo, n, now); else poll.store(repo, n, read.get(lc(String(n.url))), now); }
   await pool(poll.unchecked(r.keep), 6, async (e) => {
+    if (poll.heldUntil(poll.now())) return;
     try { e.facts.checks = await gh.checks(e.facts.repo, e.facts.headOid); e.checked = true; } catch (err) { if (err instanceof RateLimitError) throw err; e.facts.checks = UNKNOWN_CI; }
   });
   for (const k of due) poll.schedule(k, now, changed.has(k));
+  poll.lastReadAt = poll.now();
   return poll.facts(exclude);
 }

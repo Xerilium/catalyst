@@ -66,11 +66,14 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   const stats = { requests: 0, notModified: 0 };
   const kept = pollStore(env);
   const poll = new Poller(pollOptions(appDir, env), Date.now, kept.load());
+  // The facts, the repo times and the quota of the last run: a start reads only what is due. @req FR:reactor/github-connection/poll.start
+  poll.restore(kept.loadState(), Date.now());
   /** Set by a manual refresh: the next read reads every repo. */
   let forceNext = false;
   /** The PRs in view of the manual refresh, when it names them. */
   let forceView: string[] | undefined;
-  const io = { extraReports: () => new Map([...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: diskEtags(join(dirname(cacheFile(env)), 'answers')), autopilot, labels: new LabelCache(), poll, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  const answers = diskEtags(join(dirname(cacheFile(env)), 'answers'));
+  const io = { extraReports: () => new Map([...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: answers, autopilot, labels: new LabelCache(), poll, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
@@ -91,12 +94,15 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
         const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.(), { force, ...(view ? { view } : {}) });
         state = r.state;
         kept.save(poll);
+        answers.flush();
         log.write('read', { ms: Date.now() - began, rows: r.list.rows.length, hidden: r.list.hidden, force, ...stats });
         const list = decorate(r.list);
         // A repo with an agent on a PR stays on the start rung. @req FR:reactor/github-connection/poll.due.active
         poll.setActive(list.rows.filter((x) => x.detail?.agent).map((x) => x.repo));
         return list;
       } catch (e) {
+        // What the read learned before it failed, and the quota, stay for the next start. @req FR:reactor/github-connection/poll.start.budget
+        try { kept.save(poll); answers.flush(); } catch { /* the next read saves again */ }
         log.write('read.failed', { ms: Date.now() - began, error: e instanceof Error ? e.message : String(e), ...stats });
         throw plainError(e, file);
       }
@@ -180,10 +186,14 @@ export const pollFile = (env: NodeJS.ProcessEnv = process.env): string => env.RE
  * @req FR:reactor/github-connection/poll.learn.keep
  * @req FR:reactor/github-connection/poll.due.quiet.keep
  */
-export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollSaved; save(p: Pick<Poller, 'saved'>): void } {
+export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollSaved; loadState(): unknown; save(p: Pick<Poller, 'saved' | 'state'>): void } {
   const f = pollFile(env);
   let last = '';
+  const sf = join(dirname(f), 'poll-state.json');
+  let lastState = '';
   return {
+    /** The state of the last run: facts, repo times, quota. @req FR:reactor/github-connection/poll.start.state */
+    loadState(): unknown { try { const t = readFileSync(sf, 'utf8'); lastState = t; return JSON.parse(t); } catch { return undefined; } },
     load() {
       try {
         const x: unknown = JSON.parse(readFileSync(f, 'utf8'));
@@ -193,6 +203,11 @@ export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollS
       } catch { return {}; }
     },
     save(p) {
+      const st = JSON.stringify(p.state());
+      if (st !== lastState) {
+        const t2 = `${sf}.${process.pid}.tmp`;
+        try { mkdirSync(dirname(sf), { recursive: true }); writeFileSync(t2, st, { mode: 0o600 }); renameRetry(t2, sf); lastState = st; } catch { rmSync(t2, { force: true }); }
+      }
       const text = JSON.stringify(p.saved());
       if (text === last) return;
       const tmp = `${f}.${process.pid}.tmp`;
@@ -257,7 +272,14 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
   sweepTemp(f);
   let seed: QueueList | undefined;
   // A file of an older row shape is dropped, so its rows are read again with the current rules. @req FR:reactor/queue-feed/fresh.cache.disk.shape.version
-  try { const x: unknown = JSON.parse(readFileSync(f, 'utf8')); if (isQueueList(x) && (x as { shape?: number }).shape === CACHE_SHAPE) { const { shape: _s, ...rest } = x as QueueList & { shape?: number }; seed = rest; } } catch { /* none yet */ }
+  try {
+    const x: unknown = JSON.parse(readFileSync(f, 'utf8'));
+    if (isQueueList(x)) {
+      const { shape, ...rest } = x as QueueList & { shape?: number };
+      // The rows stay visible, marked stale, without the fields whose shape changed. @req FR:reactor/queue-feed/fresh.cache.disk.shape.version
+      seed = shape === CACHE_SHAPE ? rest : { ...rest, stale: true, rows: rest.rows.map((r) => { if (!r.detail?.steps) return r; const { steps: _s, ...detail } = r.detail; return { ...r, detail }; }) };
+    }
+  } catch { /* none yet */ }
   return {
     ...(seed ? { seed } : {}),
     save(list) {

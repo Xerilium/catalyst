@@ -12,11 +12,19 @@ describe('diskCache', () => {
   const list = { v: 1 as const, at: '2026-12-03T00:00:00Z', user: 'u', rows: [], pendingLive: [], stalled: 0, hidden: 0 };
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   // @req FR:reactor/queue-feed/fresh.cache.disk.shape.version
-  it('drops a saved list of an older row shape, such as one with cut test steps', () => {
-    const old = { ...list, rows: [{ url: 'https://github.com/o/r/pull/1', detail: { steps: ['FTK hub, last month: Coverage is 2.5% with the…'] } }] };
+  it('keeps the rows of an older row shape visible, stale, without the cut test steps', () => {
+    const row = { url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 't', action: 'sweep', reason: 'r', minutes: 3, collection: 'o' };
+    const old = { ...list, rows: [{ ...row, detail: { steps: ['FTK hub, last month: Coverage is 2.5% with the…'], flags: ['live'] } }] };
     mkdirSync(join(dir, 'sub'), { recursive: true });
     writeFileSync(env.REACTOR_CACHE_FILE, JSON.stringify(old));
-    expect(diskCache(env).seed).toBeUndefined();
+    const seed = diskCache(env).seed;
+    expect(seed?.stale).toBe(true);
+    expect(seed?.rows).toHaveLength(1);
+    expect(seed?.rows[0]?.detail).toEqual({ flags: ['live'] });
+    // The list of the current shape is not stale.
+    writeFileSync(env.REACTOR_CACHE_FILE, JSON.stringify({ ...list, shape: CACHE_SHAPE, rows: [row] }));
+    expect(diskCache(env).seed?.stale).toBeUndefined();
+    rmSync(env.REACTOR_CACHE_FILE, { force: true });
   });
   // @req FR:reactor/queue-feed/fresh.cache.disk.start
   it('hands the saved list back on the next start', () => {

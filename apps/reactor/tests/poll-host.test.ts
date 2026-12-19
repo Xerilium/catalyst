@@ -88,3 +88,32 @@ describe('createReader catch-up', () => {
     expect(createReader(d, { HOME: d, REACTOR_POLL_FILE: join(d, 'poll.json') } as NodeJS.ProcessEnv).catchUp()).toBe(0);
   });
 });
+
+describe('poll state across a restart', () => {
+  // @req FR:reactor/github-connection/poll.start.state
+  // @req FR:reactor/github-connection/poll.start.budget
+  it('saves the facts, the repo times and the quota, and the next start takes them back', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { Poller } = await import('@xerilium/catalyst-queue/poll');
+    const { pollStore } = await import('../src/host/queue');
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-pollstate-'));
+    const env = { REACTOR_POLL_FILE: join(dir, 'poll.json') } as NodeJS.ProcessEnv;
+    try {
+      const T = Date.parse('2026-12-19T12:00:00Z');
+      const a = new Poller({}, () => T);
+      a.setRepos(['o/a'], T);
+      a.budget.core = { remaining: 3, limit: 5000, resetAt: new Date(T + 30 * 60_000).toISOString() };
+      a.track('o/a', { url: 'https://github.com/o/a/pull/1', repo: 'o/a', number: 1, title: 't', author: 'me', draft: false, createdAt: '', updatedAt: '', headOid: 'h', body: '', labels: [], assignees: [], requested: [], reviews: [], mergeable: 'MERGEABLE', checks: [] } as never, 'SUCCESS', T);
+      a.schedule('o/a', T, false);
+      pollStore(env).save(a);
+      const b = new Poller({}, () => T + 60_000);
+      const kept = pollStore(env);
+      b.restore(kept.loadState(), T + 60_000);
+      expect(b.facts([])).toHaveLength(1);
+      expect(b.nextAt('o/a')).toBe(a.nextAt('o/a'));
+      expect(b.heldUntil(T + 60_000)).toBe(T + 30 * 60_000);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});

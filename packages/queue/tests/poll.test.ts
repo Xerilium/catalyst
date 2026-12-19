@@ -75,7 +75,7 @@ describe('readFactsPolled', () => {
   const setup = (repos: Record<string, FakePr[]>, opts = {}) => {
     const gh = fakeGitHub(repos);
     const c = clock();
-    const poll = new Poller({ ...opts }, c.now, {}, () => 0.5);
+    const poll = new Poller({ fullPerRead: 10_000, ...opts }, c.now, {}, () => 0.5);
     const stats: ReadStats = { requests: 0, notModified: 0 };
     const client = new GitHub('t', gh.fetch, 0, new Map(), 0, stats, poll.budget);
     const read = (force = false) => readFactsPolled(client, poll, { user: 'me', owners: ['o'], keep: () => true, force });
@@ -432,5 +432,99 @@ describe('Poller timing', () => {
     poll.schedule('o/a', c.now(), false);
     poll.budget.core = { remaining: 4000, limit: 5000, resetAt: 'x' };
     expect(poll.view()).toEqual({ repos: [{ repo: 'o/a', checkedAt: new Date(c.now()).toISOString(), nextAt: new Date(c.now() + 15 * MIN).toISOString(), running: 0 }], budget: { core: { remaining: 4000, limit: 5000, resetAt: 'x' } } });
+  });
+});
+
+describe('a start and a cold read', () => {
+  const rig = (repos: Record<string, FakePr[]>, opts = {}) => {
+    const gh = fakeGitHub(repos);
+    const c = clock();
+    const make = (saved?: unknown) => {
+      const poll = new Poller({ ...opts }, c.now, {}, () => 0.5);
+      if (saved) poll.restore(saved, c.now());
+      const stats: ReadStats = { requests: 0, notModified: 0 };
+      const client = new GitHub('t', gh.fetch, 0, new Map(), 0, stats, poll.budget);
+      return { poll, read: (force = false) => readFactsPolled(client, poll, { user: 'me', owners: ['o'], keep: () => true, force }) };
+    };
+    return { gh, c, make };
+  };
+
+  // @req FR:reactor/github-connection/poll.pace
+  it('reads at most the cap in full a pass, shows the rest light, and finishes on the next passes', async () => {
+    const { gh, c, make } = rig({ 'o/a': prs(100) }, { fullPerRead: 40, paceMs: 15_000 });
+    const a = make();
+    expect(await a.read()).toHaveLength(100);
+    expect(gh.log.filter((l) => l.startsWith('hydrate'))).toEqual(['hydrate 20', 'hydrate 20']);
+    expect(a.poll.nextAt('o/a')! - c.now()).toBeLessThanOrEqual(15_000);
+    c.advance(15_000);
+    await a.read();
+    expect(count(gh.log, 'hydrate')).toBe(4);
+    c.advance(15_000);
+    const done = await a.read();
+    expect(count(gh.log, 'hydrate')).toBe(5);
+    expect(done.some((f) => f.unread)).toBe(false);
+  });
+
+  // @req FR:reactor/github-connection/poll.pace
+  it('reads no PR in full while the quota is under the reserve, and resumes after the reset', async () => {
+    const { gh, c, make } = rig({ 'o/a': prs(30) }, { fullPerRead: 40 });
+    const a = make();
+    a.poll.budget.graphql = { remaining: 10, limit: 5000, resetAt: new Date(c.now() + 10 * MIN).toISOString() };
+    await a.read(true);
+    expect(count(gh.log, 'hydrate')).toBe(0);
+    c.advance(11 * MIN);
+    delete a.poll.budget.graphql;
+    await a.read(true);
+    expect(count(gh.log, 'hydrate')).toBeGreaterThan(0);
+  });
+
+  // @req FR:reactor/github-connection/poll.start.state
+  it('a relaunch with the saved state reads no search, no PR in full, and nothing before a repo is due', async () => {
+    const { gh, c, make } = rig({ 'o/a': prs(30), 'o/b': prs(30) }, { fullPerRead: 1000 });
+    const first = make();
+    await first.read(true);
+    const cold = gh.log.length;
+    expect(cold).toBeGreaterThan(60);
+    let state = JSON.parse(JSON.stringify(first.poll.state()));
+    // Five quick relaunches, half a minute apart: none reads anything.
+    for (let i = 0; i < 5; i++) {
+      c.advance(MIN / 2);
+      const next = make(state);
+      const facts = await next.read();
+      expect(facts).toHaveLength(60);
+      state = JSON.parse(JSON.stringify(next.poll.state()));
+    }
+    expect(gh.log.length).toBe(cold);
+  });
+
+  // @req FR:reactor/github-connection/poll.start.state
+  it('a relaunch after the repos are due checks them with no full read, spread over the start spread', async () => {
+    const repos = Object.fromEntries(['a', 'b', 'c', 'd'].map((r) => [`o/${r}`, prs(5)]));
+    const { gh, c, make } = rig(repos, { startSpreadMs: 60_000, fullPerRead: 1000 });
+    const first = make();
+    await first.read(true);
+    const state = JSON.parse(JSON.stringify(first.poll.state()));
+    c.advance(2 * 60 * MIN);
+    const next = make(state);
+    const at = ['o/a', 'o/b', 'o/c', 'o/d'].map((r) => next.poll.nextAt(r)! - c.now()).sort((x, y) => x - y);
+    expect(at).toEqual([0, 15_000, 30_000, 45_000]);
+    gh.log.length = 0;
+    await next.read();
+    expect(count(gh.log, 'hydrate')).toBe(0);
+  });
+
+  // @req FR:reactor/github-connection/poll.start.budget
+  it('a quota that is still low at start holds the reads, and one that has reset does not', () => {
+    const { c, make } = rig({ 'o/a': prs(1) });
+    const a = make();
+    a.poll.setRepos(['o/a'], c.now());
+    a.poll.budget.core = { remaining: 5, limit: 5000, resetAt: new Date(c.now() + 20 * MIN).toISOString() };
+    const state = JSON.parse(JSON.stringify(a.poll.state()));
+    c.advance(5 * MIN);
+    const held = make(state);
+    expect(held.poll.heldUntil(c.now())).toBeGreaterThan(c.now());
+    expect(held.poll.due(c.now(), false)).toEqual([]);
+    c.advance(30 * MIN);
+    expect(make(state).poll.heldUntil(c.now())).toBeUndefined();
   });
 });

@@ -310,6 +310,8 @@ export interface PollView {
 
 export interface QueueList {
   v: 1; at: string; user: string; rows: QueueRow[];
+  /** The rows come from an older row shape and are read again. @req FR:reactor/queue-feed/fresh.cache.disk.shape.version */
+  stale?: boolean;
   /** Collection names in policy order. @req FR:reactor/queue/policy.projects.order */
   collections?: string[];
   /** Display name by `owner/repo`; omitted when none. @req FR:reactor/queue/policy.names */

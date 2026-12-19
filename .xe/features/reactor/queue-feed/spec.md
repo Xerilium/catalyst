@@ -58,7 +58,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
     - **FR:fresh.cache.disk.start** (P1): Host MUST show the saved queue at once, in under one second, on the next start
     - **FR:fresh.cache.disk.token** (P2): The saved file MUST hold no token
     - **FR:fresh.cache.disk.shape** (P2): Host MUST ignore a saved file that is not a queue
-      - **FR:fresh.cache.disk.shape.version** (P2): Host MUST ignore a saved queue that has an older row shape, so its rows are read again
+      - **FR:fresh.cache.disk.shape.version** (P2): Host MUST keep the rows of a saved queue that has an older row shape visible, marked `stale`, with the fields whose shape changed (the test steps) left out, while its rows are read again from the saved facts
     - **FR:fresh.cache.disk.atomic** (P2): Host MUST write the saved file atomically
       - **FR:fresh.cache.disk.atomic.clean** (P2): Host MUST remove the temp file of a save that fails, and any temp file an earlier run left
 - **FR:fresh.exclude** (P1): Host MUST NOT answer any queue that holds a PR from a repo or PR the policy excludes
