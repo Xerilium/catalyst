@@ -4,7 +4,7 @@
  */
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
-import { ArrowClockwise16Regular, ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
+import { ArrowClockwise16Regular, Spinner, ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, compareVersions, isBehind } from '@xerilium/catalyst-queue/versions';
 import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost, RepoCatalyst, UpgradeCheck, UpgradeMode } from './host';
@@ -590,6 +590,8 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   // Autopilot on an upgrade PR, once the page learned or set it, and why it could not be set. @req FR:reactor/board-page/settings.catalyst.upgrade.autopilot
   const [apOn, setApOn] = useState<Record<string, boolean>>({});
   const [apErr, setApErr] = useState<Record<string, string>>({});
+  // The repos where Enable Autopilot is running.
+  const [apBusy, setApBusy] = useState<Record<string, boolean>>({});
   const [all, setAll] = useState<'ask' | 'busy' | { ok: number; n: number; failed: string[]; retrying?: boolean } | null>(null);
   const body = useRef<HTMLDivElement>(null);
   // Upgrade needs Git, Node.js, and the GitHub CLI. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can
@@ -621,8 +623,10 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   const enableAp = async (repo: string, number: number) => {
     if (!host?.enableUpgradeAutopilot) return;
     setApErr((m) => { const { [repo]: _, ...rest } = m; return rest; });
+    setApBusy((m) => ({ ...m, [repo]: true }));
     try { await host.enableUpgradeAutopilot({ repo, number }); setApOn((m) => ({ ...m, [repo]: true })); }
     catch (e) { setApErr((m) => ({ ...m, [repo]: t('sUpgradeAutopilotFailed', { repo: nameOf(repo), reason: fail(e) }) })); }
+    finally { setApBusy((m) => { const { [repo]: _, ...rest } = m; return rest; }); }
   };
   /** Asks the host about the PR of a row whose Autopilot state the load did not give. */
   const learnAp = (repo: string) => {
@@ -670,7 +674,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
    */
   const action = (r: CatRow, st: Run | undefined, tip?: string) => {
     const pr = prOf(st);
-    if (pr && host) return <PrAnchor host={host} pr={pr}>{apOf(r.repo, st) === true && <span className="rx-apon" role="img" aria-label={S.sUpgradeAutopilotOn} title={S.sUpgradeAutopilotOn}><Bot16Regular aria-hidden /></span>}{t('sBranchPrLink', { n: pr.number })}</PrAnchor>;
+    if (pr && host) return <PrAnchor host={host} pr={pr}>{apBusy[r.repo] ? <span className="rx-apon"><Spinner size="extra-tiny" aria-label={S.sUpgradeAutopilotBusy} /></span> : apOf(r.repo, st) === true && <span className="rx-apon" role="img" aria-label={S.sUpgradeAutopilotOn} title={S.sUpgradeAutopilotOn}><Bot16Regular aria-hidden /></span>}{t('sBranchPrLink', { n: pr.number })}</PrAnchor>;
     if (canUpgrade && !hasPr(r.repo)) return <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? tip : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>;
     return null;
   };
@@ -745,17 +749,15 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
         {help ? <span className="rx-m rx-cnt rx-cathelp">{help}</span> : <span className="rx-m rx-cnt">{n}</span>}
         {extra}
       </div>
-      {key === 'needs' && all && typeof all === 'object' && (
-        <div className="rx-srow rx-allend">
-          <p className="rx-m rx-grow" role="status">{[t(all.n === 1 ? 'sUpgradeAllEndOne' : 'sUpgradeAllEnd', { ok: all.ok, n: all.n }), all.failed.length ? t('sUpgradeAllFailed', { repos: all.failed.map((r) => all_.find((x) => x.repo === r)?.name ?? r).join(', ') }) : ''].filter(Boolean).join(' ')}</p>
-          {/* @req FR:reactor/board-page/settings.catalyst.all.retry */}
-          {all.failed.length > 0 && <Button size="small" appearance="outline" disabled={!!all.retrying} onClick={() => void retryFailed(all.failed)}>{t('sUpgradeRetryFailed', { n: all.failed.length })}</Button>}
-        </div>
-      )}
       {key === 'needs' && all === 'ask' && <UpgradeAllDialog repos={pickable().map((r) => ({ repo: r.repo, name: r.name }))} version={base} onGo={(repos, autopilot) => void upgradeAll(repos, autopilot)} onCancel={() => setAll(null)} />}
       {open[key] && <div className="rx-hsub" role="group" aria-label={label}>{rows}</div>}
     </section>
   );
+  /** The one action of the Needs upgrade header: Retry after a run with failures, else Upgrade all. @req FR:reactor/board-page/settings.catalyst.all.retry */
+  const allAction = () => {
+    if (all && typeof all === 'object' && all.failed.length > 0) return <Button size="small" appearance="outline" disabled={!!all.retrying} onClick={(e) => { e.stopPropagation(); void retryFailed(all.failed); }}>{t('sUpgradeRetryFailed', { n: all.failed.length })}</Button>;
+    return canUpgrade && can.ok && pickable().length > 1 ? <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button> : undefined;
+  };
   const parts = [behind.length === 1 ? S.sHealthUpgradeOne : behind.length ? t('sHealthUpgrade', { n: behind.length }) : '', noAp.length === 1 ? S.sHealthNoAutopilotOne : noAp.length ? t('sHealthNoAutopilot', { n: noAp.length }) : ''].filter(Boolean);
   const summary = reading ? S.sHealthReading : parts.length ? <span className="rx-vbehind">{parts.join(' · ')}</span> : S.sHealthOk;
   return (
@@ -765,7 +767,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
           {/* One line for the tools Upgrade needs. @req FR:reactor/board-page/settings.catalyst.upgrade.off @req FR:reactor/app/host.install.can */}
           {!can.ok && canUpgrade && (behind.length > 0 || noAp.length > 0) && <p className="rx-m rx-srow rx-vbehind" role="status" data-testid="upgrade-off">{t('sUpgradeOff', { reason: can.reason ?? '' })}</p>}
           {all_.length === 0 && <p className="rx-note rx-srow" role="status">{S.sCatalystNone}</p>}
-          {section('needs', S.sCatalystNeeds, behind.length, versions(behind), canUpgrade && can.ok && pickable().length > 1 && <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button>, undefined, needsHelp)}
+          {section('needs', S.sCatalystNeeds, behind.length, versions(behind), allAction(), undefined, needsHelp)}
           {section('ok', S.sCatalystUpToDate, current.length, versions(current), undefined, undefined, okHelp)}
           {section('ap', S.sHealthAutopilot, noAp.length, autopilots, undefined, <InfoLabel info={S.sHealthAutopilotTip}>{S.sHealthAutopilot}</InfoLabel>)}
           {asking && <UpgradeDialog host={host} repo={asking} name={nameOf(asking)} version={base} branch={runs[asking]?.state === 'branch'} onGo={(o) => void upgrade(asking, o)} onFound={(pr) => { setRuns((m) => ({ ...m, [asking]: { state: 'open', pr, found: true } })); setAsking(null); }} onCancel={() => setAsking(null)} />}

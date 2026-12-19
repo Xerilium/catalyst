@@ -72,7 +72,8 @@ describe('the Catalyst repos rows', () => {
   /** @req FR:reactor/board-page/settings.catalyst.upgrade.autopilot */
   it('offers Enable Autopilot in the menu when the upgrade PR has none, and adds it to that PR', async () => {
     const user = userEvent.setup();
-    const enableUpgradeAutopilot = vi.fn(async () => undefined);
+    let done!: () => void;
+    const enableUpgradeAutopilot = vi.fn(() => new Promise<undefined>((ok) => { done = () => ok(undefined); }));
     const h = rig({ catalyst: async () => cat({ 'acme/app': { catalyst: true, version: '0.4.1', upgradePr: { number: 6, url: PR, state: 'open', autopilot: false } }, 'acme/web': { catalyst: true, version: '0.4.1', upgradePr: { number: 7, url: 'u', state: 'open', autopilot: true } } }), upgradeCatalyst: vi.fn(), refreshCatalyst: vi.fn(), enableUpgradeAutopilot });
     await show(h);
     await user.click(within(rowOf('acme / web')).getByRole('button', { name: 'More for acme / web' }));
@@ -84,6 +85,12 @@ describe('the Catalyst repos rows', () => {
     items.forEach((i) => expect(i.querySelector('svg')).not.toBeNull());
     await user.click(items[1]!);
     expect(enableUpgradeAutopilot).toHaveBeenCalledWith({ repo: 'acme/app', number: 6 });
+    // A spinner takes the place of the Autopilot icon while it runs. @req FR:reactor/board-page/settings.catalyst.upgrade.autopilot
+    const act = rowOf('acme / app').querySelector('.rx-cata') as HTMLElement;
+    await waitFor(() => expect(within(act).getByRole('progressbar')).toBeInTheDocument());
+    expect(within(act).queryByRole('img', { name: /Autopilot/ })).toBeNull();
+    done();
+    await waitFor(() => expect(within(act).queryByRole('progressbar')).toBeNull());
     await waitFor(() => expect(within(rowOf('acme / app')).getByRole('link', { name: /PR #6/ }).querySelector('svg')).not.toBeNull());
   });
 });
