@@ -37,7 +37,7 @@ async function board(first: Partial<DriverView>, extra: Record<string, unknown> 
     preflight: vi.fn(async () => ({ ok: false, checks: [{ id: 'auth', ok: false, reason: 'Sign in to Claude Code.' }] })),
     ...extra,
   };
-  const r = rig([mk(1, 'review')], {}, { names: { 'acme/app': 'Acme App' } }, host as never);
+  const r = rig([mk(1, 'review', { author: 'bob' })], {}, { names: { 'acme/app': 'Acme App' } }, host as never);
   render(<QueuePage host={r.h} now={() => NOW} />);
   await ready();
   await waitFor(() => expect(host.driver).toHaveBeenCalled());

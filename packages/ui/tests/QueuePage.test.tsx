@@ -429,10 +429,16 @@ describe('filters', () => {
 });
 
 describe('actions', () => {
-  const rows = list([mk(1, 'approval', { autopilotAvailable: true }), mk(2, 'approval', { repo: 'acme/focus', autopilotAvailable: false, labelActions: ['live', 'blocker', 'priority', 'stretch'] })]);
+  const rows = list([mk(1, 'approval', { autopilotAvailable: true }, { author: 'bob' }), mk(2, 'approval', { repo: 'acme/focus', autopilotAvailable: false, labelActions: ['live', 'blocker', 'priority', 'stretch'] })]);
   const saved = (over: Partial<SavedActions> = {}): SavedActions => ({ actions: [], comments: [], ...over });
   const withActions = (s: SavedActions = saved(), over: Partial<QueueHost> = {}) => host(rows, { actions: vi.fn(async () => s), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }), ...over });
-  const menu = async (user: ReturnType<typeof userEvent.setup>, n: number) => { await user.click(within(rowOf(n)).getByRole('button', { name: 'Action' })); return screen.getAllByRole('menuitem'); };
+  const menu = async (user: ReturnType<typeof userEvent.setup>, n: number) => {
+    await user.click(within(rowOf(n)).getByRole('button', { name: 'Action' }));
+    // Release holds the flags in a submenu; open it so every item is listed.
+    const rel = screen.queryByRole('menuitem', { name: 'Release' });
+    if (rel) await user.click(rel);
+    return screen.getAllByRole('menuitem');
+  };
   const choose = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp | string) => { await menu(user, n); await user.click(screen.getByRole('menuitem', { name })); };
   /**
    * @req FR:reactor/board-page/act.select
@@ -445,19 +451,70 @@ describe('actions', () => {
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      'Done', 'Review', 'Snooze', 'Approve', 'Autopilot', 'Sweep', 'Live test', 'Refresh', 'Release: Blocker', 'Release: Priority', 'Release: Stretch', 'Assist', 'Comment…c',
+      'Review', 'Assist', 'Comment…c', 'Approve', 'Snooze', 'Live test', 'Release', 'Refresh', 'Blocker', 'Priority', 'Stretch',
     ]);
+    // Four groups split by dividers, with Release the only nested item.
     // Flat icons and a tooltip each, with no description line and no emoji.
     for (const o of items) { expect(o.querySelector('svg')).not.toBeNull(); expect(o.querySelector('.rx-md')).toBeNull(); expect(o.textContent).not.toMatch(/\p{Extended_Pictographic}/u); }
-    expect(items.find((o) => o.textContent === 'Refresh')).toHaveAttribute('title', 'Read this PR again from GitHub now');
+    expect(items.find((o) => o.textContent === 'Refresh')).toHaveAttribute('title', 'Reloads this PR after you acted outside Reactor');
     expect(items.find((o) => o.textContent === 'Review')).toHaveAttribute('title', 'Ask an agent to review it');
     await user.keyboard('{Escape}');
     const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
     expect(two.some((x) => x.includes('Autopilot'))).toBe(false);
-    expect(two.some((x) => x.includes('Release: Blocker'))).toBe(true);
+    expect(two.some((x) => x === 'Blocker')).toBe(true);
   });
-  const KEEP = ['Done', 'Review', 'Snooze', 'Approve', 'Sweep', 'Refresh', 'Assist', 'Comment…'];
-  const LABELED = { autopilot: 'Autopilot', live: 'Live test', blocker: 'Release: Blocker', priority: 'Release: Priority', stretch: 'Release: Stretch' } as const;
+  /**
+   * Four groups split by dividers; Release is the one nested item and opens on click and Right arrow. Done is gone on purpose: Refresh does what it did (a deliberate parity change).
+   * @req FR:reactor/board-page/act.select.groups
+   */
+  it('groups the menu with dividers and nests the release flags in one submenu', async () => {
+    const user = userEvent.setup();
+    await show(withActions());
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Action' }));
+    const menuEl = screen.getByRole('menu');
+    const kinds = [...menuEl.children].filter((c) => c.getAttribute('role') !== 'presentation' || c.tagName === 'HR' || c.className.includes('Divider')).map((c) => (c.getAttribute('role') === 'separator' || c.className.includes('Divider') ? '|' : c.textContent));
+    expect(kinds.filter((k) => k !== '').join(',')).toBe('Review,Assist,Comment…c,|,Approve,Snooze,|,Live test,Release,|,Refresh');
+    expect(screen.queryByRole('menuitem', { name: 'Done' })).toBeNull();
+    const rel = screen.getByRole('menuitem', { name: 'Release' });
+    expect(rel).toHaveAttribute('aria-haspopup', 'menu');
+    expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull();
+    rel.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(await screen.findByRole('menuitem', { name: 'Blocker' })).toBeInTheDocument();
+    expect(screen.getAllByRole('menu')).toHaveLength(2);
+    await user.keyboard('{ArrowLeft}');
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull());
+    await user.keyboard('{Escape}');
+  });
+  /**
+   * At most 8 top-level items, for every mix of authorship, labels, and flags; Review and Approve only on another's PR, Sweep and Autopilot only on the owner's.
+   * @req FR:reactor/board-page/act.select.applies
+   */
+  it('never lists more than 8 top-level items, and shows only what applies to the PR', async () => {
+    const user = userEvent.setup();
+    const all = [...LABEL_ACTION_KINDS];
+    const cases = [
+      { author: undefined, labels: all, flags: [] }, { author: 'bob', labels: all, flags: [] }, { author: undefined, labels: [], flags: [] }, { author: 'bob', labels: ['live'], flags: ['live'] },
+      { author: undefined, labels: all, flags: ['blocker', 'live'] }, { author: 'bob', labels: all, flags: ['blocker', 'priority', 'stretch', 'live'] },
+    ] as const;
+    for (const c of cases) {
+      const r = mk(1, 'approval', { labelActions: [...c.labels] }, { ...(c.author ? { author: c.author } : {}), flags: [...c.flags] as never });
+      const hh = host(list([r]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) });
+      const { unmount } = render(<QueuePage host={hh.h} now={() => NOW} />);
+      await ready();
+      await user.click(screen.getAllByRole('button', { name: 'Action' })[0]!);
+      const top = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem' || e.querySelector(':scope > [role=menuitem]'));
+      expect(top.length).toBeLessThanOrEqual(8);
+      const names = screen.getAllByRole('menuitem').map((o) => o.textContent ?? '');
+      expect(names.some((n) => /^(Review|Approve)/.test(n))).toBe(!!c.author);
+      expect(names.some((n) => /^(Sweep|Autopilot)/.test(n))).toBe(!c.author);
+      for (const f of c.flags) expect(names.some((n) => n.toLowerCase().startsWith(f === 'live' ? 'live test' : f))).toBe(false);
+      await user.keyboard('{Escape}');
+      unmount();
+    }
+  });
+  const KEEP = ['Snooze', 'Refresh', 'Assist', 'Comment…', 'Sweep'];
+  const LABELED = { autopilot: 'Autopilot', live: 'Live test', blocker: 'Blocker', priority: 'Priority', stretch: 'Stretch' } as const;
   /** @req FR:reactor/board-page/act.select.labels */
   it.each(Object.keys(LABELED) as (keyof typeof LABELED)[])('offers %s only in a repo that has its label', async (kind) => {
     const user = userEvent.setup();
@@ -484,24 +541,24 @@ describe('actions', () => {
     for (const d of screen.getByRole('menu').querySelectorAll('[role=separator]')) { expect(d.previousElementSibling).not.toBeNull(); expect(d.nextElementSibling).not.toBeNull(); }
   });
   /** @req FR:reactor/board-page/act.select.labels @req FR:reactor/board-page/act.now.flag */
-  it('still offers Remove for a flag the PR has when the repo labels are not read yet', async () => {
+  it('hides a flag the PR has, also when the repo labels are not read yet', async () => {
     const user = userEvent.setup();
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const items = (await menu(user, 1)).map((o) => o.textContent ?? '');
-    expect(items.some((x) => x.startsWith('Remove Release: Blocker'))).toBe(true);
-    expect(items.some((x) => x.startsWith('Release: Priority'))).toBe(false);
+    // A flag the PR has is not offered again. @req FR:reactor/board-page/act.select.applies
+    expect(items.some((x) => x.includes('Blocker'))).toBe(false);
   });
   // @req FR:reactor/board-page/act.select.labels
   // @req FR:reactor/board-page/act.now.flag
-  it('offers the release actions in each repo that has the labels, and Remove in place of the flag a PR has', async () => {
+  it('offers the release actions in each repo that has the labels, and hides the flag a PR has', async () => {
     const user = userEvent.setup();
     const flagged = list([mk(1, 'approval', {}, { flags: ['blocker'] }), mk(2, 'approval', { repo: 'acme/other' })]);
     await show(host(flagged, { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const one = (await menu(user, 1)).map((o) => o.textContent).join('|');
-    expect(one).toContain('Remove Release: Blocker');
-    expect(one).toContain('Release: Priority');
+    expect(one).not.toContain('Blocker');
+    expect(one).toContain('Priority');
     await user.keyboard('{Escape}');
-    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).toMatch(/Release: Blocker.*Release: Priority.*Release: Stretch/);
+    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).toMatch(/Blocker.*Priority.*Stretch/);
   });
   /**
    * @req FR:reactor/board-page/act.select
@@ -551,7 +608,7 @@ describe('actions', () => {
     const user = userEvent.setup();
     const hh = await show(withActions(saved({ comments: [{ key: 'acme/app#1', text: 'Saved note', at: 'x' }] })));
     await waitFor(() => expect(rowOf(1)).toHaveTextContent('Saved note'));
-    expect((await menu(user, 1)).at(-1)).toHaveTextContent('Edit comment');
+    expect((await menu(user, 1)).find((o) => /Edit comment/.test(o.textContent ?? ''))).toBeDefined();
     await user.keyboard('{Escape}');
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Saved note');
@@ -571,7 +628,7 @@ describe('actions', () => {
     const setAction = vi.fn(async (_k: string, a: { kind: string } | null) => (a ? { key: 'acme/app#1', kind: a.kind, label: 'Release: Stretch 🍒', added: true, message: 'Added Release: Stretch 🍒 to acme/app #1.' } : undefined)) as never;
     const hh = await show(withActions(saved(), { setAction }));
     expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
-    await choose(user, 1, /^Release: Stretch/);
+    await choose(user, 1, /^Stretch/);
     expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'stretch', op: 'add' });
     expect(await screen.findByText(/Added Release: Stretch 🍒 to acme\/app #1\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
@@ -583,7 +640,7 @@ describe('actions', () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => { throw new Error('acme/app has no label "Release: Blocker ⛔". Add the label to the repo first.'); }) as never;
     await show(withActions(saved(), { setAction }));
-    await choose(user, 1, /^Release: Blocker/);
+    await choose(user, 1, /^Blocker/);
     expect(await screen.findByRole('alert')).toHaveTextContent('has no label');
     expect(within(rowOf(1)).getByText('Failed', { selector: '.rx-tag' })).toBeInTheDocument();
     await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
@@ -607,7 +664,7 @@ describe('actions', () => {
     let free!: () => void;
     const setAction = vi.fn(() => new Promise<undefined>((ok) => { free = () => ok(undefined); })) as never;
     const hh = await show(withActions(saved(), { setAction }));
-    await choose(user, 1, /^Release: Stretch/);
+    await choose(user, 1, /^Stretch/);
     const trigger = within(rowOf(1)).getByRole('button', { name: 'Working…' });
     expect(trigger).toHaveAttribute('aria-busy', 'true');
     await user.click(trigger);
@@ -633,7 +690,7 @@ describe('actions', () => {
     await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).toHaveAttribute('data-kind', 'sweep'));
     expect((await menu(user, 1))[0]).toHaveTextContent('Clear Sweep');
     await user.keyboard('{Escape}');
-    expect((await menu(user, 2))[0]).toHaveTextContent('Done');
+    expect((await menu(user, 2))[0]).toHaveTextContent('Sweep');
   });
   // @req FR:reactor/board-page/act.select.labels
   it('never offers Autopilot for a row in a repo without the label, nor on a row from a list saved before', async () => {

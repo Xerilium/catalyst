@@ -337,7 +337,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-rl [data-cell=type] .rx-fi svg { width: 16px; height: 16px; }
 .rx-rl [data-cell=repo] { display: grid; place-items: center; }
 .rx-rl [data-cell=action] { display: flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-xs); }
-.rx-chips { display: contents; }
+.rx-rpin { display: contents; }
 /* The right region: milestone, lines, and actions have fixed widths that align down every row; the other chips take only their own width, so the subject gets the rest. @req FR:reactor/board-page/open.rows.pinned @req FR:reactor/board-page/open.rows.widths.grow */
 .rx-rl [data-cell=extras] { min-width: 0; justify-self: end; }
 .rx-rl [data-cell=milestone] { display: flex; justify-content: flex-end; }
@@ -378,9 +378,9 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
   .rx-rl > [data-cell=action] { grid-column: 7; grid-row: 1; }
   .rx-rl > [data-cell=repo], .rx-rl > [data-cell=number], .rx-rl > [data-cell=type] { grid-row: 1; }
   .rx-rl > [data-cell=feature] { grid-column: 5; grid-row: 2; }
-  .rx-rl > .rx-chips { display: flex; align-items: center; gap: var(--gen-space-xs); grid-column: 6 / -1; grid-row: 2; justify-content: flex-start; }
-  .rx-rl > .rx-chips > [data-cell=extras] { flex: 0 1 auto; }
-  .rx-rl > .rx-chips > [data-cell=milestone], .rx-rl > .rx-chips > [data-cell=lines] { width: auto; }
+  .rx-rl > .rx-rpin { display: flex; align-items: center; gap: var(--gen-space-xs); grid-column: 6 / -1; grid-row: 2; justify-content: flex-start; }
+  .rx-rl > .rx-rpin > [data-cell=extras] { flex: 0 1 auto; }
+  .rx-rl > .rx-rpin > [data-cell=milestone], .rx-rl > .rx-rpin > [data-cell=lines] { width: auto; }
     .rx-cm { padding-inline-start: var(--gen-space-l); }
   .rx-dt { margin-inline-start: 16px; }
   .rx-kv { grid-template-columns: 1fr; gap: var(--gen-space-xxs); }

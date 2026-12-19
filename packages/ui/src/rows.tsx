@@ -1,7 +1,7 @@
 /**
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
-import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
@@ -290,11 +290,35 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
  * @req FR:reactor/board-page/act.select.labels
  * @req FR:reactor/board-page/act.select.labels.sections
  */
-function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, onPick }: SelectProps) {
+/**
+ * The action menu in four groups split by dividers: do work, decide, label, and refresh. Release holds the three release flags in one submenu.
+ * Done is not offered: it did what Refresh does, so the host keeps `done` as an alias of Refresh.
+ * @req FR:reactor/board-page/act.select.groups
+ */
+const RELEASE_KINDS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
+const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
+const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
+const menuGroups = (choices: ActionKind[]): (ActionKind | 'release' | 'comment')[][] => {
+  const has = (k: ActionKind) => choices.includes(k);
+  const pick = (...ks: ActionKind[]) => ks.filter(has);
+  return [
+    [...pick('review', 'sweep', 'assist'), 'comment' as const],
+    pick('approve', 'snooze'),
+    [...pick('autopilot', 'live'), ...(RELEASE_KINDS.some(has) ? ['release' as const] : [])],
+    pick('refresh'),
+  ].filter((g) => g.length > 0);
+};
+
+function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true }: SelectProps & { /** The owner wrote the PR. */ own?: boolean }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
-  const choices = rowChoices(labels).filter((k) => gate.ready || !AI_KINDS.includes(k));
+  // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
+  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !flags.includes(k as FlagKind));
   const fix = menuFix(gate.fix);
+  const item = (k: ActionKind) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
+    ? <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{t('act_remove', { name: actionName(k) })}</MenuItem>
+    : <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{RELEASE_KINDS.includes(k) ? S[`rel_${k}` as 'rel_blocker'] : actionName(k)}</MenuItem>);
+  const groups = menuGroups(choices);
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
       <MenuTrigger disableButtonEnhancement>
@@ -304,16 +328,34 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
         <MenuList>
           {kind && <MenuItem key="clear" icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { name: actionName(kind) })}</MenuItem>}
           {kind && choices.length > 0 && <MenuDivider />}
-          {choices.map((k) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
-            ? <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{t('act_remove', { name: actionName(k) })}</MenuItem>
-            : <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{actionName(k)}</MenuItem>))}
-          {gate.ready
-            ? <MenuItem key="comment" icon={hasComment ? <CommentEdit16Regular /> : <Comment16Regular />} title={S.commentHint} secondaryContent="c" onClick={() => onPick('comment')}>{hasComment ? S.act_editComment : S.act_comment}</MenuItem>
-            : <>
-                <MenuDivider />
-                <MenuItem key="ai-off" icon={<Prohibited16Regular />} disabled className="rx-mi-off">{t('aiOff', { reason: gate.reason ?? '' })}</MenuItem>
-                {fix && gate.onFix && <MenuItem key="ai-fix" icon={fix === 'verify' ? <Beaker16Regular /> : <DataUsage16Regular />} onClick={() => gate.onFix!(fix)}>{fix === 'verify' ? S.aiVerify : S.aiMonitoring}</MenuItem>}
-              </>}
+          {groups.map((g, gi) => (
+            <Fragment key={gi}>
+              {gi > 0 && <MenuDivider />}
+              {g.map((k) => (k === 'release'
+                ? (
+                  <Menu key="release" mountNode={column} positioning={{ position: 'after', align: 'start', overflowBoundary: column ?? undefined, autoSize: false }}>
+                    <MenuTrigger disableButtonEnhancement>
+                      <MenuItem icon={<Flag16Regular />} title={S.releaseHint} disabled={!!busy}>{S.act_release}</MenuItem>
+                    </MenuTrigger>
+                    <MenuPopover className="rx-menu">
+                      <MenuList>{RELEASE_KINDS.filter((r) => choices.includes(r)).map((r) => item(r))}</MenuList>
+                    </MenuPopover>
+                  </Menu>
+                )
+                : k === 'comment'
+                  ? (gate.ready
+                    ? <MenuItem key="comment" icon={hasComment ? <CommentEdit16Regular /> : <Comment16Regular />} title={S.commentHint} secondaryContent="c" onClick={() => onPick('comment')}>{hasComment ? S.act_editComment : S.act_comment}</MenuItem>
+                    : null)
+                  : item(k)))}
+            </Fragment>
+          ))}
+          {!gate.ready && (
+            <>
+              <MenuDivider />
+              <MenuItem key="ai-off" icon={<Prohibited16Regular />} disabled className="rx-mi-off">{t('aiOff', { reason: gate.reason ?? '' })}</MenuItem>
+              {fix && gate.onFix && <MenuItem key="ai-fix" icon={fix === 'verify' ? <Beaker16Regular /> : <DataUsage16Regular />} onClick={() => gate.onFix!(fix)}>{fix === 'verify' ? S.aiVerify : S.aiMonitoring}</MenuItem>}
+            </>
+          )}
         </MenuList>
       </MenuPopover>
     </Menu>
@@ -390,8 +432,8 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
         <span data-cell="type" role={type ? 'img' : undefined} aria-label={type ? typeName(type) : undefined} title={type ? typeName(type) : undefined}>{type ? <TypeIcon type={type} /> : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
         <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
-        <span data-cell="chips" className="rx-chips"><span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} />}</span>
+        <span data-cell="chips" className="rx-rpin"><span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span><Pinned row={row} group={group} /></span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={!d?.author} />}</span>
       </div>
       {/* An active server makes the row larger: the address and the test plan. @req FR:reactor/board-page/open.groups.live.active */}
       {group === 'live-active' && (

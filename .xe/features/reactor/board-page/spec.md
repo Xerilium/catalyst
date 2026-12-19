@@ -301,6 +301,8 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - 🪄 Assist
     - 💬 Comment
   - ~~**FR:act.select.release**~~: [deprecated: FR:act.select.labels] Select MUST offer the release options in every repo, between Refresh and Assist
+  - **FR:act.select.applies** (P1): Select MUST list only what applies, at most 8 top-level items: Review and Approve only on another author's PR, Sweep and Autopilot only on the owner's, and no label action the repo lacks or the PR already has, nor a Release entry for a flag already applied
+  - **FR:act.select.groups** (P1): Select MUST group its items with dividers only, no headings: (1) Review, Sweep, Assist, Comment…; (2) Approve, Snooze; (3) Autopilot, Live test, and one Release item that opens a submenu with Blocker, Priority, and Stretch on hover, click, and Right arrow; (4) Refresh. It MUST NOT offer Done, as Refresh does the same; the host keeps `done` as an alias of Refresh. Each item MUST have a flat icon and a tooltip, and the submenu MUST be a `menu` that Left arrow and Esc close
   - **FR:act.select.labels** (P1): Select MUST offer Autopilot, Live test, and the release options (⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch, between Refresh and Assist) only for a row whose `labelActions` holds that kind, and MUST leave each one out while the repo's labels are unknown
     > - @req FR:reactor/queue/rows.labels
     > - @req FR:reactor/actions/label.name.missing

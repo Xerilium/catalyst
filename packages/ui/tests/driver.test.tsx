@@ -1208,7 +1208,7 @@ describe('AI actions offered only when they can run now', () => {
     const user = userEvent.setup();
     const d = drive(v ?? view());
     const host = { ...d.host, setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), ...extra };
-    const r = rig([mk(1, 'review')], {}, {}, host as never);
+    const r = rig([mk(1, 'review', { author: 'bob' })], {}, {}, host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     if (v) await waitFor(() => expect(host.driver).toHaveBeenCalled());
@@ -1236,9 +1236,9 @@ describe('AI actions offered only when they can run now', () => {
   ] as const)('%s', async (_name, v, ready, fix) => {
     const { items } = await open(v);
     const text = names(items);
-    for (const k of ['Done', 'Snooze', 'Approve', 'Refresh', 'Live test', 'Release: Blocker']) expect(text.some((x) => x.includes(k))).toBe(true);
+    for (const k of ['Snooze', 'Approve', 'Refresh', 'Live test', 'Release']) expect(text.some((x) => x.includes(k))).toBe(true);
     if (ready) {
-      for (const k of ['Review', 'Sweep', 'Assist', 'Autopilot', 'Comment']) expect(text.some((x) => x.includes(k))).toBe(true);
+      for (const k of ['Review', 'Assist', 'Comment']) expect(text.some((x) => x.includes(k))).toBe(true);
       expect(screen.queryByText(/AI actions are off/)).toBeNull();
       return;
     }
@@ -1294,12 +1294,12 @@ describe('AI actions offered only when they can run now', () => {
     };
     expect(await byKey(view({ aiActions: { ready: true } }))).not.toBeNull();
     expect(await byKey(view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Run a test to confirm AI actions work', fix: 'verify' } }))).toBeNull();
-    const r = rig([mk(1, 'review')], {}, {}, { setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) } as never);
+    const r = rig([mk(1, 'review', { author: 'bob' })], {}, {}, { setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click((await screen.findAllByRole('button', { name: /^Action/ }))[0]!);
     const text = names(await screen.findAllByRole('menuitem'));
-    for (const k of ['Review', 'Sweep', 'Assist', 'Autopilot', 'Comment']) expect(text.some((x) => x.includes(k))).toBe(true);
+    for (const k of ['Review', 'Assist', 'Comment']) expect(text.some((x) => x.includes(k))).toBe(true);
   });
 });
 

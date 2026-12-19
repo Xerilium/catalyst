@@ -286,14 +286,19 @@ describe('design v3 rows', () => {
     await show(rig({ rows: [mk(1, 'approval', { agent: 'claude://s/1', lines: 4 })] }));
     const cells = [...rowOf(1).querySelectorAll('.rx-rl > [data-cell]')].map((c) => c.getAttribute('data-cell'));
     expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'chips', 'action']);
-    expect([...rowOf(1).querySelectorAll('.rx-chips > [data-cell]')].map((c) => c.getAttribute('data-cell'))).toEqual(['extras', 'milestone', 'lines']);
+    expect([...rowOf(1).querySelectorAll('.rx-rpin > [data-cell]')].map((c) => c.getAttribute('data-cell'))).toEqual(['extras', 'milestone', 'lines']);
     expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) auto 7rem 4rem auto; \}/);
     expect(css).not.toMatch(/10ch 8ch|calc\(24px \+ 16px/);
     expect(css).toMatch(/\[data-cell=action\] \{ display: flex; align-items: center; justify-content: flex-end/);
   });
+  // @req FR:reactor/board-page/open.rows.pinned
+  it('keeps the pinned wrapper out of the grid: no other rule gives it a display outside the narrow layout', () => {
+    const rules = [...css.matchAll(/(^|\n)\.rx-rpin \{ display: ([a-z-]+)/g)].map((m) => m[2]);
+    expect(rules).toEqual(['contents']);
+  });
   // @req FR:reactor/board-page/open.rows.widths.grow
   it('gives the subject every pixel the pinned regions leave, with the chips as wide as their content', () => {
-    expect(css).toMatch(/\.rx-chips \{ display: contents; \}/);
+    expect(css).toMatch(/\.rx-rpin \{ display: contents; \}/);
     expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: [^;]*minmax\(0, 1fr\) auto 7rem 4rem auto;/);
     expect(css).not.toMatch(/clamp\(64px, 14cqw, 140px\)/);
   });
@@ -486,7 +491,7 @@ describe('banner', () => {
 });
 
 describe('marks', () => {
-  const rows = [mk(1, 'approval')];
+  const rows = [mk(1, 'approval', { author: 'bob' })];
   const pickAction = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp) => { await user.click(trigger(n)); await user.click(screen.getByRole('menuitem', { name })); };
   /**
    * @req FR:reactor/board-page/act.mark
@@ -511,7 +516,7 @@ describe('marks', () => {
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await show(rig({ rows }));
-    await pickAction(user, 1, /^Done/);
+    await pickAction(user, 1, /^Refresh/);
     const line = () => document.querySelector('.rx-toast2')!;
     await waitFor(() => expect(line()).not.toBeEmptyDOMElement());
     await act(async () => { vi.advanceTimersByTime(4900); });
@@ -542,7 +547,7 @@ describe('marks', () => {
 });
 
 describe('drafts', () => {
-  const rows = [mk(1, 'approval'), mk(2, 'approval')];
+  const rows = [mk(1, 'approval', { author: 'bob' }), mk(2, 'approval')];
   // @req FR:reactor/board-page/act.comment.draft
   it('saves the draft on each keystroke within 400 ms', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -885,7 +890,7 @@ describe('marks move the row', () => {
   /** @req FR:reactor/board-page/act.mark.group */
   it('moves a marked row to Queued for AI at once, and a comment too', async () => {
     const user = userEvent.setup();
-    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'decision')], state: ALL }));
+    await show(rig({ rows: [mk(1, 'approval', { author: 'bob' }), mk(2, 'decision')], state: ALL }));
     expect(within(screen.getByRole('region', { name: /AI recommends approval/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
     await pick(user, 1, /^Review/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
@@ -897,7 +902,7 @@ describe('marks move the row', () => {
   /** @req FR:reactor/board-page/act.mark.group */
   it('moves a live test flag to Needs live test at once', async () => {
     const user = userEvent.setup();
-    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval', { server: 'http://127.0.0.1:3000' })], state: ALL }));
+    await show(rig({ rows: [mk(1, 'approval', { author: 'bob' }), mk(2, 'approval', { server: 'http://127.0.0.1:3000' })], state: ALL }));
     await pick(user, 1, /^Live test/);
     await pick(user, 2, /^Live test/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Needs live test/ })).getByRole('link', { name: '2' })).toBeInTheDocument());
@@ -905,7 +910,7 @@ describe('marks move the row', () => {
   /** @req FR:reactor/board-page/act.mark.group */
   it('moves a snoozed row to Snoozed under Paused, still counted', async () => {
     const user = userEvent.setup();
-    await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { ...ALL.open } } }));
+    await show(rig({ rows: [mk(1, 'approval', { author: 'bob' }), mk(2, 'approval')], state: { open: { ...ALL.open } } }));
     await pick(user, 1, /^Snooze/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Snoozed/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
     subtitle(/^2 of 2 open$/);
@@ -914,16 +919,16 @@ describe('marks move the row', () => {
 
 describe('action menu order', () => {
   // @req FR:reactor/board-page/act.select.release
-  it('puts the release options between Refresh and Assist', async () => {
+  // @req FR:reactor/board-page/act.select.groups
+  it('puts Release between Live test and Refresh, with the flags inside its submenu', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval')], }));
     await user.click(trigger(1));
-    const names = screen.getAllByRole('menuitem').map((m) => (m.textContent ?? '').split(/(?<=[a-z…])(?=[A-Z])/)[0]);
     const text = screen.getAllByRole('menuitem').map((m) => m.textContent ?? '');
     const at = (re: RegExp) => text.findIndex((t) => re.test(t));
-    expect(at(/Refresh/)).toBeLessThan(at(/Release: Blocker/));
-    expect(at(/Release: Stretch/)).toBeLessThan(at(/Assist/));
-    expect(names.length).toBeGreaterThan(10);
+    expect(at(/Live test/)).toBeLessThan(at(/^Release/));
+    expect(at(/^Release/)).toBeLessThan(at(/Refresh/));
+    expect(text.some((t) => /Blocker/.test(t))).toBe(false);
   });
 });
 
