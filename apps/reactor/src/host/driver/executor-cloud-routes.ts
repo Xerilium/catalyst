@@ -27,6 +27,30 @@ const body = (req: IncomingMessage): Promise<unknown> => new Promise((ok) => {
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 /**
+ * Reads the PR of a run that waits for a result, and settles the run: done with a late result, or gave up with the cause the PR shows.
+ * @req FR:reactor/sweep-driver/cloud.track.repoll
+ */
+export async function settleCloud(cloud: Pick<CloudExecutor, 'recheck'>, registry: Pick<Registry, 'finish' | 'update'>, id: string): Promise<{ found: boolean; error?: string }> {
+  const r = await cloud.recheck(id);
+  if (r.found && r.report !== undefined) registry.finish(id, 'done');
+  else if (r.found && r.error) registry.finish(id, 'gaveup', { error: r.error });
+  return r;
+}
+
+/**
+ * Reads every run that waits for a result, so a session that finished clears its notice with no click.
+ * @req FR:reactor/sweep-driver/cloud.track.reconcile
+ */
+export async function reconcileCloud(cloud: Pick<CloudExecutor, 'recheck' | 'state'>, registry: Pick<Registry, 'finish' | 'update'>, onChange: () => void): Promise<number> {
+  let settled = 0;
+  for (const s of cloud.state().sessions.filter((x) => x.waiting)) {
+    try { if ((await settleCloud(cloud, registry, s.run)).found) settled++; } catch { /* the next read tries again */ }
+  }
+  if (settled) onChange();
+  return settled;
+}
+
+/**
  * @req FR:reactor/sweep-driver/cloud.validate
  * @req FR:reactor/sweep-driver/cloud.validate.keep
  * @req FR:reactor/sweep-driver/cloud.track.repoll
@@ -54,10 +78,9 @@ export function createCloudRoutes(cloud: CloudExecutor, registry: Pick<Registry,
         let id = '';
         try { id = decodeURIComponent(check[1]!); } catch { json(res, 404, { message: 'Not found.' }); return true; }
         if (!registry.get(id)) { json(res, 404, { message: 'That run does not exist.' }); return true; }
-        const r = await cloud.recheck(id);
         // A late result ends the run as done, with no second session. @req FR:reactor/sweep-driver/cloud.track.repoll
-        if (r.found && r.report !== undefined) { registry.update(id, { error: undefined }); registry.finish(id, 'done'); onChange(); }
-        else if (r.found && r.error) { registry.finish(id, 'gaveup', { error: r.error }); onChange(); }
+        const r = await settleCloud(cloud, registry, id);
+        if (r.found) { registry.update(id, { error: r.error }); onChange(); }
         json(res, 200, { found: r.found, ...(r.error && !r.found ? { message: r.error } : {}) });
         return true;
       }

@@ -1325,7 +1325,12 @@ describe('notices never repeat', () => {
       await driver.idle();
       await flush();
     }
-    expect((driver.view().notices ?? []).filter((n) => n.id.startsWith('local:'))).toHaveLength(1);
+    const local = (driver.view().notices ?? []).filter((n) => n.id.startsWith('local:'));
+    expect(local).toHaveLength(1);
+    // A late result ends the run as done: the notice clears and shows as resolved. @req FR:reactor/sweep-driver/cloud.track.reconcile
+    r.registry.finish(local[0]!.id.slice(6), 'done');
+    expect(driver.view().notices?.some((n) => n.id.startsWith('local:'))).toBeFalsy();
+    expect(driver.view().resolved).toMatchObject([{ id: local[0]!.id }]);
   });
 });
 

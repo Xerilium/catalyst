@@ -15,7 +15,7 @@ import { reactorPath } from '../userdir';
 import { configNote, createDriver, realClock, type ConfigChange, type Driver } from './driver';
 import { createUiExecutor } from './executor';
 import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
-import { createCloudRoutes } from './executor-cloud-routes';
+import { createCloudRoutes, reconcileCloud } from './executor-cloud-routes';
 import { createCloudSetup, loadPty, terminalApp } from './executor-cloud-setup';
 import { createCloudStore } from './executor-cloud-store';
 import { createContextStore } from './context';
@@ -64,6 +64,8 @@ const both = (a: DriverRoutes, b: DriverRoutes): DriverRoutes => ({ handle: asyn
 const LOCK_RETRY_MS = 30_000;
 /** How often the host checks again what runs need. @req FR:reactor/sweep-driver/switch.state.check */
 const CHECK_MS = 60_000;
+/** How often a cloud run that waits for a result is read again. */
+const CLOUD_READ_MS = 5 * 60_000;
 /** How often the host asks the scheduler whether a look is due. */
 const AUTO_CHECK_MS = 60_000;
 
@@ -139,6 +141,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const lock = createLock({ file: mock ? reactorPath('mock', 'host.lock') : lockFile(env) });
   let holder: number | undefined;
   let checking: (() => void) | undefined;
+  let reading: (() => void) | undefined;
   let retry: (() => void) | undefined;
   let running = false;
   const begin = (): boolean => {
@@ -278,6 +281,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto
       if (placed.needed()) void verify().catch(() => undefined);
       checking = clock.every(recheck, CHECK_MS);
+      // A cloud run that waits for a result is read again by itself. @req FR:reactor/sweep-driver/cloud.track.reconcile
+      reading = clock.every(() => { if (!mock) void reconcileCloud(cloud, registry, () => driver.poke()); }, CLOUD_READ_MS);
       auto = clock.every(() => { if (!mock && scheduler.due()) void scheduler.tick().then((added) => { if (added.length) driver.poke(); }); }, AUTO_CHECK_MS);
       if (begin()) return;
       log.write('driver.locked', { pid: holder });
@@ -286,6 +291,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     async stop() {
       retry?.(); retry = undefined;
       checking?.(); checking = undefined;
+      reading?.(); reading = undefined;
       auto?.(); auto = undefined;
       if (running) { running = false; await driver.stop(); }
       lock.release();

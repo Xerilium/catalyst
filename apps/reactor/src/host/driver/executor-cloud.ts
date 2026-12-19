@@ -206,6 +206,7 @@ export function cloudPrompt(w: Work, runId: string, branch: string): string {
     `When you finish, set that line to exactly: ${runLine(runId)} done`,
     `When you cannot finish, such as when a step fails or you need the owner, set that line to: ${runLine(runId)} blocked: {the reason in one sentence}`,
     'Write the comment also when you stop early or fail, and say why in Last report.',
+    'To post text from a file, use `gh api -F body=@file` with a capital F, or `gh pr comment --body-file file`. A lower-case `-f body=@file` or `--body @file` posts the file name and not the text, and the owner then sees no result.',
   ].join('\n');
 }
 
@@ -510,6 +511,16 @@ export function createCloudExecutor({
     return st && st.status !== 'working' ? r.out : undefined;
   };
 
+  /**
+   * A comment of the owner after the session started whose whole text is a file name, such as `@/tmp/report.md`: the session finished and posted its path and not its report.
+   * @req FR:reactor/sweep-driver/cloud.track.stray
+   */
+  const stray = async (repo: string, n: string, since: string): Promise<boolean> => {
+    const r = await gh(['api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', `.[] | select(.created_at >= "${since}") | .body`]);
+    return r.code === 0 && r.out.split(/\r?\n---\r?\n/).some((b) => /^\s*@\S+\s*$/.test(b));
+  };
+  const STRAY = (url: string) => `The cloud session finished, but its comment holds a file name and not its result. Open the session: ${url}`;
+
   /** Reads the PR after 30 seconds, then at a wait that doubles up to 2 minutes, until the line shows or the wait ends. */
   const track = async (repo: string, n: string, marker: string, line: string, min: number, signal: AbortSignal): Promise<{ body?: string; aborted?: boolean }> => {
     const end = now() + min * 60_000;
@@ -584,6 +595,8 @@ export function createCloudExecutor({
         }
         // The run waits for a result: a check reads the PR again, and no second session starts. @req FR:reactor/sweep-driver/cloud.track.repoll
         store.put({ ...s, waiting: true });
+        // The session may have finished with a comment that holds only a file name; say that, not a timeout. @req FR:reactor/sweep-driver/cloud.track.stray
+        if (await stray(repo, n, s.at)) return failed(STRAY(s.url), { noRetry: true, offerLocal: true });
         // The owner may run it on this Mac. @req FR:reactor/sweep-driver/cloud.local
         return failed(`No result in ${min} min. Open the session: ${s.url}`, { noRetry: true, offerLocal: true });
       } finally { active--; }
@@ -624,7 +637,7 @@ export function createCloudExecutor({
       if (!s?.waiting) return { found: false, error: 'This run does not wait for a result.' };
       const [repo = '', n = ''] = s.key.split('#');
       const body = await read(repo, n, CONTEXT_MARKER, runLine(s.line));
-      if (!body) return { found: false };
+      if (!body) return (await stray(repo, n, s.at)) ? { found: true, error: STRAY(s.url) } : { found: false };
       store.drop(s.request);
       const out = outcomeOf(repo, body, s.line);
       if (out.status !== 'done') return { found: true, error: out.error ?? '' };

@@ -953,6 +953,8 @@ export function createDriver(d: DriverDeps): Driver {
       ];
       const aiNotice = d.verifier?.notice?.();
       // A notice never repeats: the same id updates the entry in its place. @req FR:reactor/sweep-driver/notice.once
+      // A cloud run that a late result ended clears its notice, and the notice shows as resolved. @req FR:reactor/sweep-driver/cloud.track.reconcile
+      for (const id of [...runNotices.keys()]) if (id.startsWith('local:') && d.registry.get(id.slice(6))?.status === 'done') { runNotices.delete(id); offers.delete(id.slice(6)); }
       const byId = new Map<string, Notice>();
       for (const n of [aiNotice, ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()]) if (n) byId.set(n.id, n);
       const notices = [...byId.values()];
