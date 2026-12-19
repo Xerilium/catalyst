@@ -256,6 +256,10 @@ export interface RowDetail {
   latest?: boolean;
   /** The flags the PR's labels set. @req FR:reactor/queue/rows.fields.flags */
   flags?: FlagKind[];
+  /** True when the signed-in user wrote the PR. @req FR:reactor/queue/rows.fields.mine */
+  mine?: boolean;
+  /** Each action label the PR has: Autopilot and the flags, so the menu can hide an applied one. @req FR:reactor/queue/rows.fields.applied */
+  applied?: LabelActionKind[];
   /** When the owner's snooze ends, ISO 8601. @req FR:reactor/queue/groups.snoozed.until */
   snoozedUntil?: string;
   agent?: string;

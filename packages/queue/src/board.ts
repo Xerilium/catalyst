@@ -1,7 +1,7 @@
 /**
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
-import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
+import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type LabelActionKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
@@ -14,6 +14,15 @@ const norm = (s: string) => s.replace(/[\p{Extended_Pictographic}︎️‍]/gu, 
 export function flagsOf(pr: QueueFacts): FlagKind[] | undefined {
   const on = new Set(pr.labels.map(flagOfLabel));
   const out = FLAG_KINDS.filter((k) => on.has(k));
+  return out.length ? out : undefined;
+}
+
+/**
+ * Each action label the PR has, Autopilot first.
+ * @req FR:reactor/queue/rows.fields.applied
+ */
+function appliedOf(pr: QueueFacts, ctx: RuleCtx): LabelActionKind[] | undefined {
+  const out: LabelActionKind[] = [...(isAutopilot(pr, ctx.policy) ? (['autopilot'] as const) : []), ...(flagsOf(pr) ?? [])];
   return out.length ? out : undefined;
 }
 
@@ -330,6 +339,8 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       // The page titles the Snoozed group by this end. @req FR:reactor/queue/groups.snoozed.until
       snoozedUntil: s.snoozed ? s.action?.until : undefined,
       flags: flagsOf(pr),
+      mine: same(pr.author, ctx.user) ? true : undefined,
+      applied: appliedOf(pr, ctx),
     }),
   };
 }

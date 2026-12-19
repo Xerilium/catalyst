@@ -541,3 +541,17 @@ describe('stale label', () => {
     expect(row({ threads: [{ resolved: false, lastAuthor: 'a', lastBody: 'x' }] }).stale).toBeUndefined();
   });
 });
+
+// @req FR:reactor/queue/rows.fields.mine
+// @req FR:reactor/queue/rows.fields.applied
+describe('mine and applied labels', () => {
+  it('marks the owner PR as mine, and lists each applied action label, Autopilot too', () => {
+    const own = buildQueue([pr({ labels: [AP, 'release-blocker', 'bug'] })], ctx(), none).rows[0]!.detail!;
+    expect(own.mine).toBe(true);
+    expect(own.applied).toEqual(['autopilot', 'blocker']);
+    const theirs = buildQueue([other({ requested: ['owner'], labels: ['Needs: Live test 🔬'] })], ctx(), none).rows[0]!.detail!;
+    expect(theirs.mine).toBeUndefined();
+    expect(theirs.applied).toEqual(['live']);
+    expect(buildQueue([pr({ labels: ['bug'] })], ctx(), none).rows[0]!.detail?.applied).toBeUndefined();
+  });
+});

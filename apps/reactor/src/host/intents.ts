@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { FLAG_KINDS, type ActResult, type FlagKind, type QueueList, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { FLAG_KINDS, type ActResult, type FlagKind, type LabelActionKind, type QueueList, type SavedActions } from '@xerilium/catalyst-queue/schema';
 import { ActionError, writeAtomic, type Actions } from './actions';
 import { reactorPath } from './userdir';
 
@@ -132,8 +132,9 @@ export function withPending(list: QueueList, pending: PendingIntent[] | undefine
       const f = p.kind as FlagKind;
       flags = p.op === 'remove' ? flags.filter((x) => x !== f) : flags.includes(f) ? flags : [...flags, f];
     }
-    const { flags: _f, ...rest } = r.detail ?? ({} as NonNullable<typeof r.detail>);
-    return { ...r, ...(r.detail ? { detail: { ...rest, ...(flags.length ? { flags } : {}) } as NonNullable<typeof r.detail> } : {}), intents: mine.map((p) => ({ kind: p.kind, ...(p.op ? { op: p.op } : {}), status: p.status as 'pending' | 'running' | 'failed', ...(p.error ? { error: p.error } : {}) })) };
+    const { flags: _f, applied: _a, ...rest } = r.detail ?? ({} as NonNullable<typeof r.detail>);
+    const applied = [...new Set([...(r.detail?.applied ?? []).filter((x) => x === 'autopilot'), ...flags])] as LabelActionKind[];
+    return { ...r, ...(r.detail ? { detail: { ...rest, ...(flags.length ? { flags } : {}), ...(applied.length ? { applied } : {}), ...(r.detail?.mine ? { mine: true } : {}) } as NonNullable<typeof r.detail> } : {}), intents: mine.map((p) => ({ kind: p.kind, ...(p.op ? { op: p.op } : {}), status: p.status as 'pending' | 'running' | 'failed', ...(p.error ? { error: p.error } : {}) })) };
   });
   return { ...list, rows };
 }

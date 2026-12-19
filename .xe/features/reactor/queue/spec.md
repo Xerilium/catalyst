@@ -203,6 +203,8 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 - **FR:rows.fields** (P1): Row MUST carry repo, number, link, subject, group, author, and changed lines
   - **FR:rows.fields.xe** (P2): Row MUST carry the changed lines under `.xe/`
   - **FR:rows.fields.flags** (P2): Row MUST carry `flags`: each of `live`, `blocker`, `priority`, and `stretch` whose label the PR has, so the page can offer to remove it
+  - **FR:rows.fields.mine** (P1): Row MUST carry `mine`, true when the signed-in user wrote the PR
+  - **FR:rows.fields.applied** (P1): Row MUST carry `applied`: each of `autopilot`, `live`, `blocker`, `priority`, and `stretch` whose label the PR has, so the page can hide an applied action
   - **FR:rows.fields.age** (P2): Row MUST carry the time of the last update and the age of the WIP label
   - **FR:rows.fields.size** (P2): Row MUST carry the added lines, the deleted lines, and the count of changed files, as GitHub counts them
   - **FR:rows.fields.activity** (P1): Row MUST carry the head commit (`head`) and the count of reviews, comments, and thread comments it read (`talk`), so a reader can tell a PR that changed from one that only got a new label
