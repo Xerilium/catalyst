@@ -15,6 +15,7 @@ import type { InstallApi, Pm } from './install';
 import type { AutopilotApi } from './autopilot';
 import { createFeedback, type Feedback } from './feedback';
 import type { DriverRoutes } from './driver/routes';
+import { anonymize, personalNames } from './anonymize';
 import { isOn } from './driver/driver';
 import type { History } from './history';
 
@@ -151,6 +152,13 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       const reset = (e as { resetAt?: unknown }).resetAt;
       json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.', ...(reset instanceof Date ? { resetAt: reset.toISOString() } : {}) });
     }
+    return true;
+  }
+  // Details made safe for a bug report: no personal paths, names, emails, or tokens. @req FR:reactor/app/host.report.anonymize
+  if (path === '/api/anonymize') {
+    if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    const text = ((await readBody(req).catch(() => undefined)) as { text?: unknown } | undefined)?.text;
+    json(res, 200, { text: anonymize(typeof text === 'string' ? text : '', personalNames()) });
     return true;
   }
   if ((path === '/api/log/reveal' || path === '/api/log/open') && extras.log) {

@@ -373,3 +373,12 @@ describe('install and upgrade routes', () => {
     expect(upgrade).toHaveBeenCalledWith({ repo: 'acme/web', version: '1.2.3', pm: 'yarn' });
   });
 });
+
+describe('anonymize route', () => {
+  // @req FR:reactor/app/host.report.anonymize
+  it('answers the text with tokens, emails, and home folders removed', async () => {
+    const h = await start();
+    const res = await fetch(url(h, '/api/anonymize'), { method: 'POST', body: JSON.stringify({ text: 'mail a.b@c.io token=ghp_abcdefghijklmnopqrstuvwxyz0123456789' }) });
+    expect(await res.json()).toEqual({ text: 'mail [email] token=[redacted]' });
+  });
+});
