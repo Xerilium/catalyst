@@ -135,6 +135,7 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
   - **FR:poll.budget.guard** (P1): Reader MUST defer a scheduled repo read to the quota reset when less than 10% of its quota remains
 - **FR:poll.wake** (P1): Host MUST read again by itself at the earliest next check of any repo, or at the quota reset while the quota holds the reads, and wait at least 5 seconds
 - **FR:poll.manual** (P1): Reader MUST read every repo on a manual refresh, still batched, whatever its next check
+- **FR:poll.view.scope** (P1): A manual refresh that names the PRs in view MUST poll only the repos of those PRs, in one batched read with no search, then read in full only the changed PRs, those in view first in their own call; the other repos keep their last facts and the regular poll reads them when due
 - **FR:poll.catchup** (P1): Host MUST check at once each repo not checked for the start interval when the machine wakes
   - **FR:poll.catchup.focus** (P1): Host MUST do the same when the app gets focus
   - **FR:poll.catchup.drift** (P1): Host MUST treat a timed read that fires over 2 minutes late as a wake

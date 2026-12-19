@@ -98,6 +98,28 @@ describe('readFactsPolled', () => {
     expect(gh.log.length).toBeLessThanOrEqual(6 + Math.ceil(6 / 4) + Math.ceil(180 / 20) + 2 * 180);
   });
 
+  // @req FR:reactor/github-connection/poll.view.scope
+  it('reads only the repos in view on a manual refresh, with no search, and the changed PRs of the view in their own first call', async () => {
+    const repos = Object.fromEntries(Array.from({ length: 3 }, (_, i) => [`o/r${i}`, prs(3)]));
+    const gh = fakeGitHub(repos);
+    const c = clock();
+    const poll = new Poller({}, c.now, {}, () => 0.5);
+    const client = new GitHub('t', gh.fetch, 0, new Map(), 0, { requests: 0, notModified: 0 }, poll.budget);
+    const read = (force: boolean, view?: string[]) => readFactsPolled(client, poll, { user: 'me', owners: ['o'], keep: () => true, force, ...(view ? { view } : {}) });
+    await read(true);
+    const searches = count(gh.log, 'search');
+    const summaries = count(gh.log, 'summary');
+    const hydrates = count(gh.log, 'hydrate');
+    // PR 1 and PR 2 of r0 changed, and a PR of r1 too; only r0 is in view, and PR 2 is the one in view.
+    for (const [r, i] of [['o/r0', 0], ['o/r0', 1], ['o/r1', 0]] as const) { repos[r]![i]!.updatedAt = '2026-12-18T10:00:00Z'; repos[r]![i]!.head = `new${i}`; }
+    const facts = await read(true, ['o/r0#2']);
+    expect(facts).toHaveLength(9);
+    expect(count(gh.log, 'search')).toBe(searches);
+    expect(count(gh.log, 'summary') - summaries).toBe(1);
+    // One call for the PR in view, one for the other changed PR of the same repo; r1 is not read.
+    expect(count(gh.log, 'hydrate') - hydrates).toBe(2);
+  });
+
   // @req FR:reactor/github-connection/poll.gate
   // @req FR:reactor/github-connection/poll.gate.skip
   // @req FR:reactor/github-connection/poll.due

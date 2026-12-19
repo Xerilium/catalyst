@@ -28,6 +28,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
     - **FR:fresh.@http.refresh.cap** (P2): Host MUST read for a manual refresh at most once every 10 seconds
       - **FR:fresh.@http.refresh.cap.answer** (P2): Host MUST answer a refresh inside that time with status 200 and `state: "capped"` and the age of the last read, and leave the queue as it is
     - **FR:fresh.@http.refresh.result** (P1): Host MUST answer a refresh with status 200 and `{ state, readAt, added, changed, removed, limitedUntil?, ageMs? }`, where `state` is `updated` (a read changed the queue), `current` (a read changed nothing), `capped`, or `limited`
+    - **FR:fresh.@http.refresh.view** (P1): `POST /api/refresh` MUST accept `{view?: string[]}`, the PRs in view as `owner/repo#n`, and refresh as `FR:github-connection/poll.view.scope` says; with no view it refreshes the whole board
     - **FR:fresh.@http.refresh.limited** (P1): Host MUST answer `state: "limited"` with `limitedUntil` when a rate limit holds and a last good queue exists, and MUST NOT read
     - **FR:fresh.@http.refresh.error** (P1): Host MUST answer a refresh whose read failed with status 502, the plain message, and `resetAt` when GitHub rate limited the read; a refresh inside the cap after a failed read MUST repeat that failure
   - **FR:fresh.@http.events** (P2): `GET /api/events`, a server-sent event stream

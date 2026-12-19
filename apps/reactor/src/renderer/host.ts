@@ -12,7 +12,7 @@ const listen = createStreams((url) => new EventSource(url) as never);
 const sendKeys = createKeyQueue((repo, data) => fetch('/api/cloud/setup/input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, data }) }));
 
 /** What the page asks the host to do. */
-export type ReactorAction = { type: 'refresh' };
+export type ReactorAction = { type: 'refresh'; /** The PRs in view as `owner/repo#n`; with none, the whole board. */ view?: string[] };
 
 /** The host the page gets: the queue host plus saved actions, comments, and page state. */
 export type ReactorHost = Omit<QueueHost, 'act'> & {
@@ -178,7 +178,7 @@ export function httpHost(): ReactorHost {
     subscribe(fn) { return listen('/api/events', ['change'], () => fn()); },
     async act(a) {
       if (a.type !== 'refresh') return;
-      const res = await fetch('/api/refresh', { method: 'POST' });
+      const res = await fetch('/api/refresh', { method: 'POST', ...(a.view?.length ? { body: JSON.stringify({ view: a.view }) } : {}) });
       const body = (res.status === 204 ? undefined : await res.json().catch(() => undefined)) as (RefreshResult & { message?: string; resetAt?: string }) | undefined;
       if (!res.ok) throw Object.assign(new Error(body?.message ?? 'Refresh failed.'), body?.resetAt ? { resetAt: body.resetAt } : {});
       return body;

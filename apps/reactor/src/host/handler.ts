@@ -142,7 +142,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   if (path === '/api/refresh') {
     if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
     const end = extras.history?.begin() ?? (() => undefined);
-    try { const r = await store.refreshed(); end(); extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'done' }); json(res, 200, r); } catch (e) {
+    // The PRs in view: one poll of their repos, then the changed PRs in view first. @req FR:reactor/queue-feed/fresh.@http.refresh.view
+    const view = ((await readBody(req).catch(() => undefined)) as { view?: unknown } | undefined)?.view;
+    const keys = Array.isArray(view) ? view.filter((k): k is string => typeof k === 'string' && /^[\w.-]+\/[\w.-]+#\d+$/.test(k)) : undefined;
+    try { const r = await store.refreshed(keys?.length ? keys : undefined); end(); extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'done' }); json(res, 200, r); } catch (e) {
       end();
       extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'failed', cause: e instanceof Error ? e.message : 'Read failed.' });
       const reset = (e as { resetAt?: unknown }).resetAt;

@@ -127,6 +127,16 @@ describe('host', () => {
     expect(await res.json()).toMatchObject({ state: 'current', added: 0, changed: 0, removed: 0 });
     expect(n).toBe(2);
   });
+  // @req FR:reactor/queue-feed/fresh.@http.refresh.view
+  it('passes the PRs in view of a refresh to the store, and drops keys that are not PRs', async () => {
+    const seen: (string[] | undefined)[] = [];
+    const store = createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now });
+    host = await startHost({ store: { ...store, refreshed: async (v?: string[]) => { seen.push(v); return { state: 'current', readAt: new Date(0).toISOString(), added: 0, changed: 0, removed: 0 }; } }, port: 0 });
+    const h = host;
+    await fetch(url(h, '/api/refresh'), { method: 'POST', body: JSON.stringify({ view: ['o/r#1', 'bad', 7] }) });
+    await fetch(url(h, '/api/refresh'), { method: 'POST' });
+    expect(seen).toEqual([['o/r#1'], undefined]);
+  });
   // @req FR:reactor/queue-feed/fresh.@http.refresh.cap.answer
   it('answers capped with the age of the last read when a refresh comes too soon', async () => {
     let n = 0;

@@ -22,7 +22,7 @@ export interface Store {
   /**
    * One manual refresh: reads unless the cap or a rate limit says not to, and answers what happened. Rejects when the read fails, with `resetAt` set when GitHub rate limited it.
    */
-  refreshed(): Promise<RefreshResult>;
+  refreshed(view?: string[]): Promise<RefreshResult>;
   /** Reads now, ignoring the refresh cap, and always calls the subscribers after: used when saved actions change. */
   rebuild(): Promise<void>;
   /** Puts a list the host built from one new read in place of the cached list, and tells the subscribers. The list keeps its age. */

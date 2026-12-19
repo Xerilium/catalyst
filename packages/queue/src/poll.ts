@@ -337,7 +337,7 @@ export class Poller {
   }
 }
 
-export interface PolledRead { user: string; owners: string[]; keep: (f: QueueFacts) => boolean; onStep?: (s: ReadStep) => void; scope?: ReadScope; /** A manual refresh: search and read every repo now. */ force?: boolean }
+export interface PolledRead { user: string; owners: string[]; keep: (f: QueueFacts) => boolean; onStep?: (s: ReadStep) => void; scope?: ReadScope; /** A manual refresh: search and read every repo now. */ force?: boolean; /** The PRs in view (`owner/repo#n`): a manual refresh reads only their repos, with no search, and reads the changed PRs of the view first. @req FR:reactor/github-connection/poll.view.scope */ view?: string[] }
 
 /**
  * One read of the due repos. A rate limit stops it, so the host holds; any other failure of one PR keeps that PR as it was.
@@ -354,9 +354,11 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
   const exclude = r.scope?.exclude ?? [];
   const force = !!r.force;
   const now = poll.now();
+  // The repos and the PR pages of the view. @req FR:reactor/github-connection/poll.view.scope
+  const scoped = force && r.view && r.view.length ? { repos: new Set(r.view.map((k) => lc(k.slice(0, k.indexOf('#'))))), urls: new Set(r.view.map((k) => `https://github.com/${lc(k.slice(0, k.indexOf('#')))}/pull/${k.slice(k.indexOf('#') + 1)}`)) } : undefined;
   gh.observe ??= (repo, name, ms) => poll.learn(repo, name, ms);
   // A held quota waits for its reset before it searches too.
-  if (force || (!poll.heldUntil(now) && now - poll.discoveredAt >= poll.opts.discoverMs)) {
+  if ((force && !scoped) || (!poll.heldUntil(now) && now - poll.discoveredAt >= poll.opts.discoverMs && !(force && scoped))) {
     const plan = searchPlan(r.user, r.owners, r.scope);
     const found = new Map<string, string>();
     // One search at a time: GitHub allows 30 search requests a minute.
@@ -364,7 +366,7 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
     poll.setRepos([...found.values()].filter((x) => !repoExcluded(x, exclude)), now);
     poll.discoveredAt = now;
   }
-  const due = poll.due(now, force).filter((k) => !repoExcluded(k, exclude));
+  const due = poll.due(now, force).filter((k) => !repoExcluded(k, exclude) && (!scoped || scoped.repos.has(lc(k))));
   const graph: string[] = [];
   await pool(due, 6, async (k) => {
     if (force) { graph.push(k); return; }
@@ -385,7 +387,13 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
   }
   onStep({ step: 'detail', of: full.length });
   let read = new Map<string, QueueFacts>();
-  try { read = await gh.hydrate(full.map((x) => String(x.n.id))); } catch (e) { if (e instanceof RateLimitError) throw e; }
+  // The PRs in view first, in their own call, so they land before the rest. @req FR:reactor/github-connection/poll.view.scope
+  const first = scoped ? full.filter((x) => scoped.urls.has(lc(String(x.n.url)))) : [];
+  const rest = scoped ? full.filter((x) => !first.includes(x)) : full;
+  for (const part of [first, rest]) {
+    if (!part.length) continue;
+    try { for (const [k, v] of await gh.hydrate(part.map((x) => String(x.n.id)))) read.set(k, v); } catch (e) { if (e instanceof RateLimitError) throw e; }
+  }
   for (const { repo, n } of full) poll.store(repo, n, read.get(lc(String(n.url))), now);
   await pool(poll.unchecked(r.keep), 6, async (e) => {
     try { e.facts.checks = await gh.checks(e.facts.repo, e.facts.headOid); e.checked = true; } catch (err) { if (err instanceof RateLimitError) throw err; e.facts.checks = UNKNOWN_CI; }

@@ -66,6 +66,8 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   const poll = new Poller(pollOptions(appDir, env), Date.now, kept.load());
   /** Set by a manual refresh: the next read reads every repo. */
   let forceNext = false;
+  /** The PRs in view of the manual refresh, when it names them. */
+  let forceView: string[] | undefined;
   const io = { extraReports: () => new Map([...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: new Map(), autopilot, labels: new LabelCache(), poll, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
@@ -79,10 +81,12 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
       const began = Date.now();
       log.write('read.start', {});
       const force = forceNext;
+      const view = forceView;
       forceNext = false;
+      forceView = undefined;
       poll.configure(pollOptions(appDir, env));
       try {
-        const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.(), { force });
+        const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.(), { force, ...(view ? { view } : {}) });
         state = r.state;
         kept.save(poll);
         log.write('read', { ms: Date.now() - began, rows: r.list.rows.length, hidden: r.list.hidden, force, ...stats });
@@ -99,7 +103,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
      * Makes the next read a manual one: it reads every repo, still batched.
      * @req FR:reactor/github-connection/poll.manual
      */
-    force(): void { forceNext = true; },
+    force(view?: string[]): void { forceNext = true; forceView = view?.length ? view : undefined; },
     /** @req FR:reactor/github-connection/poll.view */
     polling(): PollView { return poll.view(); },
     /** Told of each change of a learned CI run time. @req FR:reactor/github-connection/poll.runtime */
@@ -449,7 +453,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     catchUp,
     // A manual refresh reads every repo, still batched. @req FR:reactor/github-connection/poll.manual
     refresh: () => { reader.force(); return store.refresh(); },
-    refreshed: () => { reader.force(); return store.refreshed(); },
+    refreshed: (view?: string[]) => { reader.force(view); return store.refreshed(); },
     refreshPr: (key) => refreshOne(key, { readOne: (k) => reader.readOne(k), ready: () => reader.relist() !== undefined, store, log }),
   };
   actions?.bind({ refresh: async (key) => { await out.refreshPr(key); }, relist: () => void store.relist(), autopilotAvailable: (repo) => autopilot.available(repo) });
