@@ -18,8 +18,6 @@ export type PaneCommand =
   | { type: 'signin' }
   /** Shows the PR or the Server tab. @req FR:reactor/app/pane.server */
   | { type: 'tab'; tab: 'pr' | 'server' }
-  /** Loads an address in the Server tab, from its address bar. @req FR:reactor/app/pane.server.bar */
-  | { type: 'navigate'; url: string }
   /** Opens the address of the tab shown in the default browser, and copies it. @req FR:reactor/app/pane.tab.actions */
   | { type: 'external' | 'copy' }
   /** Goes to an address typed in the Server tab's bar. @req FR:reactor/app/pane.server.bar */

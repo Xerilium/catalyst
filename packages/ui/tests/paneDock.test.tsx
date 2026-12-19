@@ -100,7 +100,7 @@ describe('pane dock', () => {
     await user.click(within(toolbar()).getByRole('button', { name: 'Back' }));
     expect(r.command).toHaveBeenCalledWith({ type: 'back' });
     await user.click(within(toolbar()).getByRole('button', { name: 'Open in default browser' }));
-    expect(r.h.open).toHaveBeenLastCalledWith(URL1, { external: true });
+    expect(r.command).toHaveBeenLastCalledWith({ type: 'external' });
   });
   // @req FR:reactor/app/pane.toolbar.address
   // @req FR:reactor/app/pane.toolbar.chip
@@ -132,7 +132,7 @@ describe('pane dock', () => {
     await user.click(addr.querySelector('[data-kind=repo]')!);
     await waitFor(() => expect(r.saved.at(-1)?.repos).toEqual(['acme/app']));
     await user.click(addr.querySelector('[data-kind=pr]')!);
-    expect(write).toHaveBeenCalledWith(URL1);
+    expect(r.command).toHaveBeenLastCalledWith({ type: 'copy' });
   });
   // @req FR:reactor/app/pane.toolbar.chip.other
   it('shows the host name for a page that is no PR', async () => {
@@ -178,8 +178,8 @@ describe('pane dock', () => {
     await waitFor(() => expect(r.command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null }));
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(r.command).toHaveBeenCalledWith({ type: 'signin' });
-    await user.click(screen.getByRole('button', { name: 'Open in browser' }));
-    expect(r.h.open).toHaveBeenCalledWith(URL1, { external: true });
+    await user.click(screen.getByRole('button', { name: 'Open in default browser' }));
+    expect(r.command).toHaveBeenCalledWith({ type: 'external' });
     await r.push(state({ notice: { kind: 'hidden' } }));
     expect(screen.getByText('This PR is not visible to your GitHub account')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign in with another account' }));
@@ -364,5 +364,28 @@ describe('pane tabs', () => {
     expect(within(toolbar()).getAllByRole('tab').map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true']);
     await r.push(state({}));
     expect(within(toolbar()).queryByRole('tab')).toBeNull();
+  });
+  // @req FR:reactor/app/pane.server.bar
+  it('keeps the PR header on the Server tab, adds an editable address bar under it, and acts on the tab shown', async () => {
+    const user = userEvent.setup();
+    const r = await show();
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    const SERVER = 'http://localhost:4100/app';
+    await r.push(state({ url: URL1, tabs: { active: 'pr', server: 'http://localhost:4100', } }));
+    expect(screen.queryByRole('textbox', { name: 'Server address' })).toBeNull();
+    await r.push(state({ url: SERVER, tabs: { active: 'server', server: 'http://localhost:4100' } }));
+    // The header still names the PR, and the row stays marked.
+    expect(within(toolbar()).getByRole('button', { name: /#1/ })).toBeInTheDocument();
+    expect(rowOf(1)).toHaveAttribute('data-active');
+    const bar = screen.getByRole('textbox', { name: 'Server address' }) as HTMLInputElement;
+    expect(bar.value).toBe(SERVER);
+    expect(toolbar().closest('.rx-tb-wrap')!.contains(bar)).toBe(true);
+    await user.clear(bar);
+    await user.type(bar, 'http://localhost:4100/other{Enter}');
+    expect(r.command).toHaveBeenCalledWith({ type: 'go', url: 'http://localhost:4100/other' });
+    await user.click(within(toolbar()).getByRole('button', { name: 'Open in default browser' }));
+    expect(r.command).toHaveBeenLastCalledWith({ type: 'external' });
+    await user.click(within(toolbar()).getByRole('button', { name: /^Copy link/ }));
+    expect(r.command).toHaveBeenLastCalledWith({ type: 'copy' });
   });
 });

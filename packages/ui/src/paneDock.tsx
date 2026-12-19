@@ -75,6 +75,10 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
 
   const open = !!pane && !!saved.open;
   const url = state.url || saved.url || '';
+  // The PR of the pane on either tab, so the header and the marked row keep naming it; the state holds the address of the tab shown. @req FR:reactor/app/pane.server.bar
+  const lastPr = useRef('');
+  if (!state.tabs || state.tabs.active === 'pr') lastPr.current = state.url || saved.url || '';
+  const prAddress = state.tabs?.active === 'server' && lastPr.current ? lastPr.current : url;
   const layout = paneLayout(win, saved.width, reserve);
   // A 404 swaps the view for the sign-in state, so no bare GitHub error page shows. @req FR:reactor/app/pane.notice.signin
   const missing = state.notice?.kind === 'hidden' || (state.notice?.kind === 'signin' && !!state.notice.missing);
@@ -160,21 +164,21 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   }, [pane, visible, layout.width, layout.mode, finding, state.notice, win]);
 
   const keys = new Set(rows.map(rowKey));
-  const active = open ? prKeyOf(url) : null;
+  const active = open ? prKeyOf(prAddress) : null;
   // A plain page is not a board PR, so it is never stale. @req FR:reactor/board-page/settings.pr.open.plain
   const stale = !!active && !keys.has(active) && url !== plain;
   let notice: PaneNotice | 'stale' | undefined = missing ? undefined : state.notice ?? (stale ? 'stale' : undefined);
   const noticeId = notice ? `${typeof notice === 'string' ? notice : notice.kind}|${url}` : '';
   if (noticeId === dismissed) notice = undefined;
 
-  const current = rows.find((r) => r.url === url) ?? rows.find((r) => prKeyOf(r.url) === prKeyOf(url));
+  const current = rows.find((r) => r.url === prAddress) ?? rows.find((r) => prKeyOf(r.url) === prKeyOf(prAddress));
   const stateKind = state.notice;
   const dock = pane && open ? (
     <>
       {layout.mode === 'overlay' && <div className="rx-scrim" data-testid="pane-scrim" onClick={close} />}
       <aside className="rx-dock" data-testid="pane-dock" data-mode={layout.mode} style={{ width: layout.width }}>
         <Divider win={win} reserve={reserve} width={layout.width} onWidth={(w) => patch({ width: w })} />
-        <Toolbar state={{ ...state, url }} row={current} repos={current ? [...new Set(rows.filter((r) => r.collection === current.collection).map((r) => r.repo))] : []} icons={icons} onFilter={onFilter} pane={pane.command} onExternal={() => host.open(url, { external: true })} />
+        <Toolbar state={{ ...state, url }} address={prAddress} row={current} repos={current ? [...new Set(rows.filter((r) => r.collection === current.collection).map((r) => r.repo))] : []} icons={icons} onFilter={onFilter} pane={pane.command} />
         {finding && <Find onFind={(text, forward) => pane.command({ type: 'find', text, forward })} onDone={() => { pane.command({ type: 'find', text: '' }); setFinding(false); }} />}
         {notice && <Notice notice={notice} onAllow={(h) => { pane.command({ type: 'allow', host: h }); if (!(savedRef.current.hosts ?? []).includes(h)) patch({ hosts: [...(savedRef.current.hosts ?? []), h] }); }} onRetry={() => pane.command({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
         <div className="rx-slot" ref={slot}>
@@ -256,10 +260,12 @@ const GithubMark = () => (
  * @req FR:reactor/app/pane.toolbar.chip.other
  * @req FR:reactor/app/pane.toolbar.loading
  */
-function Toolbar({ state, row, repos, icons, onFilter, pane, onExternal }: { state: PaneState; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onExternal: () => void }) {
+function Toolbar({ state, address, row, repos, icons, onFilter, pane }: { state: PaneState; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void }) {
   const s = toolbarState(state);
-  const crumb = crumbOf(state.url, state.title);
-  const copy = () => { void navigator.clipboard?.writeText(state.url).catch(() => undefined); };
+  const pr = address;
+  const crumb = crumbOf(pr, state.tabs?.active === 'server' ? '' : state.title);
+  // The shell copies the address of the tab shown. @req FR:reactor/app/pane.tab.actions
+  const copy = () => pane({ type: 'copy' });
   const sep = <span className="rx-csep" aria-hidden>/</span>;
   const prTitle = crumb?.kind === 'pr' ? crumb.title || row?.title || '' : '';
   return (
@@ -267,7 +273,7 @@ function Toolbar({ state, row, repos, icons, onFilter, pane, onExternal }: { sta
       <div className="rx-tb" role="toolbar" aria-label={S.paneLabel}>
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneBack} icon={<ArrowLeft16Regular />} disabledFocusable={s.backDisabled} onClick={() => pane({ type: 'back' })} />
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneForward} icon={<ArrowRight16Regular />} disabledFocusable={s.forwardDisabled} onClick={() => pane({ type: 'forward' })} />
-        <div className="rx-pill" role="group" aria-label={S.paneAddress} title={state.url}>
+        <div className="rx-pill" role="group" aria-label={S.paneAddress} title={pr}>
           <GithubMark />
           {crumb?.kind === 'pr' && <>
             {row && <>{sep}<button type="button" className="rx-cr" data-kind="collection" title={t('paneShowOnly', { name: row.collection })} onClick={() => onFilter?.(repos)}>
@@ -288,11 +294,28 @@ function Toolbar({ state, row, repos, icons, onFilter, pane, onExternal }: { sta
             ))}
           </div>
         )}
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open16Regular />} onClick={onExternal} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open16Regular />} onClick={() => pane({ type: 'external' })} />
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal16Regular />}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />
       </div>
+      {state.tabs?.active === 'server' && <ServerBar url={state.url} onGo={(u) => pane({ type: 'go', url: u })} />}
       {s.bar && <ProgressBar className="rx-load" thickness="medium" />}
+    </div>
+  );
+}
+
+/**
+ * The address bar of the Server tab: it shows the page of the server and loads what the owner types, on Enter.
+ * @req FR:reactor/app/pane.server.bar
+ */
+function ServerBar({ url, onGo }: { url: string; onGo: (url: string) => void }) {
+  const [text, setText] = useState(url);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { if (!editing) setText(url); }, [url, editing]);
+  return (
+    <div className="rx-sbar">
+      <Input size="small" aria-label={S.paneServerBar} value={text} onChange={(_, d) => setText(d.value)} onFocus={() => setEditing(true)} onBlur={() => { setEditing(false); setText(url); }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) { e.preventDefault(); onGo(text.trim()); } else if (e.key === 'Escape') { setText(url); (e.target as HTMLInputElement).blur(); } }} />
     </div>
   );
 }

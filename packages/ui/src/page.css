@@ -608,3 +608,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-hrf .rx-rfpop { right: auto; left: 0; }
 .fui-DialogActions .fui-Button { flex: none; }
 .rx-pvtabs { flex: none; }
+
+/* The address bar of the Server tab sits under the PR header. @req FR:reactor/app/pane.server.bar */
+.rx-sbar { display: flex; padding: 0 var(--gen-space-s) var(--gen-space-xs); }
+.rx-sbar .fui-Input { flex: 1; min-width: 0; }

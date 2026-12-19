@@ -354,6 +354,7 @@ export const EN = {
   retryNow: 'Retry',
   paneLabel: 'PR pane',
   paneTabs: 'View',
+  paneServerBar: 'Server address',
   paneTabPr: 'PR',
   paneTabServer: 'Server',
   paneBack: 'Back',
