@@ -302,16 +302,16 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     > - @req FR:reactor/actions/label.name.missing
     - **FR:act.select.labels.sections** (P2): Select MUST NOT show a divider or section with no option in it
   - **FR:act.select.shape** (P2): Select MUST show only an icon, with no border and no resting background, in a 24px column
-    - The icon is the set action emoji, or the horizontal ellipsis (Fluent MoreHorizontal) when none is set; hover and open show a subtle fill
+    - The icon is the flat Fluent icon of the set action, never an emoji, or the horizontal ellipsis (Fluent MoreHorizontal) when none is set; hover and open show a subtle fill
     - Settings row menus use the same borderless ellipsis button
     - **FR:act.select.shape.target** (P2): Select MUST be at least 24px tall
     - **FR:act.select.shape.dim** (P3): Select MUST show at 55% opacity until hover, focus, or an action or comment is set
   - **FR:act.select.title** (P3): Select MUST show `Set an action on this PR` on hover, and take `Action` as its name
-  - **FR:act.select.words** (P2): Each menu option MUST show its full name, with the one-line description in muted 12px text below
+  - **FR:act.select.words** (P2): Each menu option MUST show a flat monochrome Fluent icon (no emoji) and its full name on one line, in the standard menu look, with the one-line description in its tooltip and none below the name; the Refresh option MUST say what it does, `Read this PR again from GitHub now`
   - **FR:act.select.on** (P3): Row MUST highlight the select while an action or a comment is set
   - ~~**FR:act.select.focus**~~: [deprecated: FR:act.select.autopilot] Select MUST leave out Autopilot for a PR in a focus repo
   - ~~**FR:act.select.autopilot**~~: [deprecated: FR:act.select.labels] Select MUST show Autopilot as off, still listed and legible, with the reason `Autopilot isn't available in this repo.` for a row whose `autopilotAvailable` is false
-  - **FR:act.select.clear** (P2): Select MUST show `✖ Clear` and the emoji of the set action as its first option while an action is set
+  - **FR:act.select.clear** (P2): Select MUST show `Clear {action}` with a Dismiss icon as its first option while an action is set
 - **FR:act.comment** (P1): Page MUST open a comment box on Comment and save it on `Cmd+Enter` or `Ctrl+Enter`
   > - @req FR:reactor/actions/comment.@http
   - **FR:act.comment.edit** (P2): Row MUST show a saved comment with Edit and Clear
@@ -319,7 +319,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.comment.box** (P2): The open comment box MUST fill the row width and offer Save, Cancel, and Clear
     - **FR:act.comment.box.text** (P3): The box MUST show three lines and the hint `Comment for AI on this PR`
     - **FR:act.comment.box.clear** (P3): The box MUST offer Clear only for a saved comment
-  - **FR:act.comment.label** (P3): The select MUST read `💬 Comment…`, or `💬 Edit comment` when a comment exists
+  - **FR:act.comment.label** (P3): The select MUST read `Comment…`, or `Edit comment` when a comment exists, with a comment icon
   - **FR:act.comment.coexist** (P2): Page MUST keep a saved comment when the owner picks an action
     - Page MUST also keep an action when the owner saves a comment
   - **FR:act.comment.draft** (P1): Page MUST save the draft of a comment on each keystroke, at most 400 ms later

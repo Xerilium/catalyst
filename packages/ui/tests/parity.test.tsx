@@ -471,10 +471,10 @@ describe('marks', () => {
     const base = spy.getMockImplementation()!;
     spy.mockImplementation((async (k: string, a: { kind: string } | null) => { await base(k, a as never); return a ? { key: k, kind: a.kind, message: a.kind === 'snooze' ? 'Snoozed acme/app #1 until Dec 14.' : 'Asked for a review.' } : undefined; }) as never);
     await show(r);
-    await pickAction(user, 1, /^🔍 Review/);
+    await pickAction(user, 1, /^Review/);
     const line = await waitFor(() => { const l = screen.getAllByRole('status').find((x) => x.classList.contains('rx-toast2'))!; expect(l).toHaveTextContent('Asked for a review.'); return l; });
     expect(within(line).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
-    await pickAction(user, 1, /^💤 Snooze/);
+    await pickAction(user, 1, /^Snooze/);
     await waitFor(() => expect(line).toHaveTextContent('Snoozed acme/app #1 until Dec 14.'));
   });
   // @req FR:reactor/board-page/act.mark
@@ -482,7 +482,7 @@ describe('marks', () => {
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await show(rig({ rows }));
-    await pickAction(user, 1, /^✅ Done/);
+    await pickAction(user, 1, /^Done/);
     const line = () => document.querySelector('.rx-toast2')!;
     await waitFor(() => expect(line()).not.toBeEmptyDOMElement());
     await act(async () => { vi.advanceTimersByTime(4900); });
@@ -494,7 +494,7 @@ describe('marks', () => {
   it('takes back a request on Undo by clearing the saved action', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows }));
-    await pickAction(user, 1, /^🔍 Review/);
+    await pickAction(user, 1, /^Review/);
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(r.h.setAction).toHaveBeenLastCalledWith('acme/app#1', null));
   });
@@ -507,7 +507,7 @@ describe('marks', () => {
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
     await user.type(within(rowOf(1)).getByRole('textbox'), '!');
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Save' }));
-    expect(trigger(1)).toHaveTextContent('🔍');
+    expect(trigger(1)).toHaveAttribute('data-kind', 'review');
     expect(r.h.setAction).not.toHaveBeenCalledWith('acme/app#1', null);
   });
 });
@@ -520,7 +520,7 @@ describe('drafts', () => {
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     const r = await show(rig({ rows }));
     await user.click(trigger(1));
-    await user.click(screen.getByRole('menuitem', { name: /^💬 Comment…/ }));
+    await user.click(screen.getByRole('menuitem', { name: /^Comment…/ }));
     const before = r.saves.length;
     await user.type(within(rowOf(1)).getByRole('textbox'), 'ab');
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('ab');
@@ -858,9 +858,9 @@ describe('marks move the row', () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval'), mk(2, 'decision')], state: ALL }));
     expect(within(screen.getByRole('region', { name: /AI recommends approval/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
-    await pick(user, 1, /^🔍 Review/);
+    await pick(user, 1, /^Review/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
-    await pick(user, 2, /^💬 Comment/);
+    await pick(user, 2, /^Comment/);
     await user.type(screen.getByPlaceholderText('Write a note for the AI on this PR'), 'hi');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
@@ -869,15 +869,15 @@ describe('marks move the row', () => {
   it('moves a live test flag to Needs live test at once', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval', { server: 'http://127.0.0.1:3000' })], state: ALL }));
-    await pick(user, 1, /^🔬 Live test/);
-    await pick(user, 2, /^🔬 Live test/);
+    await pick(user, 1, /^Live test/);
+    await pick(user, 2, /^Live test/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Needs live test/ })).getByRole('link', { name: '2' })).toBeInTheDocument());
   });
   /** @req FR:reactor/board-page/act.mark.group */
   it('moves a snoozed row to Snoozed under Paused, still counted', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { ...ALL.open } } }));
-    await pick(user, 1, /^💤 Snooze/);
+    await pick(user, 1, /^Snooze/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Snoozed/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
     subtitle(/^2 of 2 open$/);
   });

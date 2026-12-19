@@ -150,7 +150,7 @@ describe('setup prompt', () => {
   it('opens once when a prompt holds a PR the owner just asked an AI action for on the board', async () => {
     const { s, user } = await board({});
     await user.click((await screen.findAllByRole('button', { name: /^Action/ }))[0]!);
-    await user.click(await screen.findByRole('menuitem', { name: /^🔍 Review/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Review/ }));
     s.view = view({ notices: [PROMPT_NOTICE], prompts: [PROMPT] });
     await act(async () => { await new Promise((f) => setTimeout(f, 5100)); });
     const d = await dialog(PROMPT_NAME);

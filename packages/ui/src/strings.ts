@@ -375,7 +375,8 @@ export const EN = {
   type_revert: 'Revert',
   type_other: 'Other',
   act_none: '⚡',
-  act_clear: '✖ Clear {{icon}}',
+  actRefreshTip: 'Read this PR again from GitHub now',
+  act_clear: 'Clear {{name}}',
   act_done: 'Done',
   act_review: 'Review',
   act_snooze: 'Snooze',
@@ -388,7 +389,7 @@ export const EN = {
   act_blocker: 'Release: Blocker',
   act_priority: 'Release: Priority',
   act_stretch: 'Release: Stretch',
-  act_remove: '✖ Remove {{name}}',
+  act_remove: 'Remove {{name}}',
   act_comment: 'Comment…',
   act_editComment: 'Edit comment',
   group_pending: '⏳ Queued for AI',
@@ -1157,7 +1158,8 @@ export const actionWord = (kind: ActionKind): string => `${ACTION_ICON[kind]} ${
 /** The one-line description of an action kind. @req FR:reactor/board-page/act.select.words */
 export const actionText = (kind: ActionKind): string => ACTION_TEXT[kind];
 /** The description of an action kind under its name in the menu, with no second copy of the name. @req FR:reactor/board-page/act.select.words */
-export const actionHint = (kind: ActionKind): string => { const s = ACTION_TEXT[kind].replace(/^[^:]+:\s*/, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+export const actionHint = (kind: ActionKind): string => {
+  if (kind === 'refresh') return S.actRefreshTip; const s = ACTION_TEXT[kind].replace(/^[^:]+:\s*/, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
 /** The name of a PR type, for its tooltip and accessible name. @req FR:reactor/board-page/open.rows.type.tip */
 export const typeName = (type: RowType): string => t(`type_${type}`);
 /**

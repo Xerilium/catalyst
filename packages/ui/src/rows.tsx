@@ -3,12 +3,12 @@
  */
 import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
+import { Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
-import { Emo, RepoIcon, TypeIcon, splitEmoji } from './icons';
-import { S, actionHint, actionName, actionText, actionWord, etaText, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
+import { Emo, RepoIcon, TypeIcon } from './icons';
+import { S, actionHint, actionName, actionText, etaText, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
 import { useGuide } from './guide';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
@@ -271,14 +271,12 @@ export interface AiGate { ready: boolean; reason?: string; fix?: 'setup' | 'moni
 export const menuFix = (fix: AiGate['fix']): 'monitoring' | 'verify' | undefined => (fix === 'monitoring' ? 'monitoring' : fix ? 'verify' : undefined);
 export const AiGateContext = createContext<AiGate>({ ready: true });
 
-/**
- * One menu option: the icon in a fixed column, then the name, and the description below it.
- * @req FR:reactor/board-page/act.select.words
- */
-function MenuLine({ text, desc }: { text: string; desc?: string }) {
-  const [e, rest] = splitEmoji(text);
-  return <span className="rx-mi"><span className="rx-emo">{e}</span> <span className="rx-mt"><span className="rx-mn">{rest}</span>{desc && <span className="rx-md">{desc}</span>}</span></span>;
-}
+/** The flat icon of each action kind, in the menu and on the select. @req FR:reactor/board-page/act.select.words */
+const KIND_ICON: Record<ActionKind, typeof Eye16Regular> = {
+  done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
+  live: Beaker16Regular, refresh: ArrowClockwise16Regular, assist: Wand16Regular, blocker: ErrorCircle16Regular, priority: Star16Regular, stretch: Flag16Regular,
+};
+export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICON[kind] ?? Flash16Regular; return <I aria-hidden />; };
 
 /**
  * @req FR:reactor/sweep-driver/ai.menu
@@ -296,21 +294,21 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
       <MenuTrigger disableButtonEnhancement>
-        <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={kind || busy ? undefined : <MoreHorizontal16Regular />}>{busy ? '⏳' : kind ? ACTION_ICON[kind] : undefined}</Button>
+        <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={busy ? <Hourglass16Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={kind || undefined} />
       </MenuTrigger>
       <MenuPopover className="rx-menu">
         <MenuList>
-          {kind && <MenuItem key="clear" disabled={!!busy} onClick={() => onPick('')}><MenuLine text={t('act_clear', { icon: ACTION_ICON[kind] })} /></MenuItem>}
+          {kind && <MenuItem key="clear" icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { name: actionName(kind) })}</MenuItem>}
           {kind && choices.length > 0 && <MenuDivider />}
           {choices.map((k) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
-            ? <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={t('act_remove', { name: actionWord(k) })} desc={actionHint(k)} /></MenuItem>
-            : <MenuItem key={k} disabled={!!busy} onClick={() => onPick(k)}><MenuLine text={actionWord(k)} desc={actionHint(k)} /></MenuItem>))}
+            ? <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{t('act_remove', { name: actionName(k) })}</MenuItem>
+            : <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{actionName(k)}</MenuItem>))}
           {gate.ready
-            ? <MenuItem key="comment" secondaryContent="c" onClick={() => onPick('comment')}><MenuLine text={`💬 ${hasComment ? S.act_editComment : S.act_comment}`} desc={S.commentHint} /></MenuItem>
+            ? <MenuItem key="comment" icon={hasComment ? <CommentEdit16Regular /> : <Comment16Regular />} title={S.commentHint} secondaryContent="c" onClick={() => onPick('comment')}>{hasComment ? S.act_editComment : S.act_comment}</MenuItem>
             : <>
                 <MenuDivider />
-                <MenuItem key="ai-off" disabled className="rx-mi-off"><MenuLine text={`🚫 ${t('aiOff', { reason: gate.reason ?? '' })}`} /></MenuItem>
-                {fix && gate.onFix && <MenuItem key="ai-fix" onClick={() => gate.onFix!(fix)}><MenuLine text={fix === 'verify' ? `🧪 ${S.aiVerify}` : `📊 ${S.aiMonitoring}`} /></MenuItem>}
+                <MenuItem key="ai-off" icon={<Prohibited16Regular />} disabled className="rx-mi-off">{t('aiOff', { reason: gate.reason ?? '' })}</MenuItem>
+                {fix && gate.onFix && <MenuItem key="ai-fix" icon={fix === 'verify' ? <Beaker16Regular /> : <DataUsage16Regular />} onClick={() => gate.onFix!(fix)}>{fix === 'verify' ? S.aiVerify : S.aiMonitoring}</MenuItem>}
               </>}
         </MenuList>
       </MenuPopover>

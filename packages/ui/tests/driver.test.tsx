@@ -1185,7 +1185,7 @@ describe('AI actions offered only when they can run now', () => {
   it('shows an icon on every item, the info item too', async () => {
     for (const v of [view({ aiActions: { ready: true } }), view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Run a test to confirm AI actions work', fix: 'verify' } })]) {
       const { items } = await open(v);
-      for (const i of items) expect(i.querySelector('.rx-emo')?.textContent?.trim()).toBeTruthy();
+      for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
       cleanup();
     }
   });

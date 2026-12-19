@@ -440,22 +440,24 @@ describe('actions', () => {
    * @req FR:reactor/board-page/act.select.labels
    * @req FR:reactor/board-page/act.select.words
    */
-  it('offers every action with its name and description, and leaves Autopilot out in a repo without the label', async () => {
+  it('offers every action with an icon and its name, the description in its tooltip, and leaves Autopilot out in a repo without the label', async () => {
     const user = userEvent.setup();
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      '✅ DoneI did it, refresh the row', '🔍 ReviewAsk an agent to review it', '💤 SnoozePause until Monday', '👍 ApproveSubmit my approval', '🤖 AutopilotAdd the label, then ask for a sweep',
-      '🧹 SweepAsk an agent to sweep it', '🔬 Live testAdd or remove the label', '🔄 RefreshRead this PR again now', '⛔ Release: BlockerAdd or remove the label',
-      '⭐ Release: PriorityAdd or remove the label', '🍒 Release: StretchAdd or remove the label', '🪄 AssistAsk an agent to move it forward', '💬 Comment…Write a note for the AI on this PRc',
+      'Done', 'Review', 'Snooze', 'Approve', 'Autopilot', 'Sweep', 'Live test', 'Refresh', 'Release: Blocker', 'Release: Priority', 'Release: Stretch', 'Assist', 'Comment…c',
     ]);
+    // Flat icons and a tooltip each, with no description line and no emoji.
+    for (const o of items) { expect(o.querySelector('svg')).not.toBeNull(); expect(o.querySelector('.rx-md')).toBeNull(); expect(o.textContent).not.toMatch(/\p{Extended_Pictographic}/u); }
+    expect(items.find((o) => o.textContent === 'Refresh')).toHaveAttribute('title', 'Read this PR again from GitHub now');
+    expect(items.find((o) => o.textContent === 'Review')).toHaveAttribute('title', 'Ask an agent to review it');
     await user.keyboard('{Escape}');
     const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
     expect(two.some((x) => x.includes('Autopilot'))).toBe(false);
     expect(two.some((x) => x.includes('Release: Blocker'))).toBe(true);
   });
-  const KEEP = ['✅ Done', '🔍 Review', '💤 Snooze', '👍 Approve', '🧹 Sweep', '🔄 Refresh', '🪄 Assist', '💬 Comment…'];
-  const LABELED = { autopilot: '🤖 Autopilot', live: '🔬 Live test', blocker: '⛔ Release: Blocker', priority: '⭐ Release: Priority', stretch: '🍒 Release: Stretch' } as const;
+  const KEEP = ['Done', 'Review', 'Snooze', 'Approve', 'Sweep', 'Refresh', 'Assist', 'Comment…'];
+  const LABELED = { autopilot: 'Autopilot', live: 'Live test', blocker: 'Release: Blocker', priority: 'Release: Priority', stretch: 'Release: Stretch' } as const;
   /** @req FR:reactor/board-page/act.select.labels */
   it.each(Object.keys(LABELED) as (keyof typeof LABELED)[])('offers %s only in a repo that has its label', async (kind) => {
     const user = userEvent.setup();
@@ -473,9 +475,9 @@ describe('actions', () => {
   ] as const)('offers only the actions that need no label in a repo with %s, with no empty section', async (_, labelActions) => {
     const user = userEvent.setup();
     await show(host(list([mk(1, 'approval', { labelActions: labelActions === undefined ? undefined : [...labelActions] })]), { actions: vi.fn(async () => saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }) }));
-    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).toHaveTextContent('🧹'));
+    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).toHaveAttribute('data-kind', 'sweep'));
     const items = (await menu(user, 1)).map((o) => o.textContent ?? '');
-    expect(items[0]).toContain('✖ Clear');
+    expect(items[0]).toContain('Clear Sweep');
     for (const name of Object.values(LABELED)) expect(items.some((x) => x.startsWith(name))).toBe(false);
     for (const name of KEEP) expect(items.some((x) => x.startsWith(name))).toBe(true);
     // Each divider has an option on both sides.
@@ -486,8 +488,8 @@ describe('actions', () => {
     const user = userEvent.setup();
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const items = (await menu(user, 1)).map((o) => o.textContent ?? '');
-    expect(items.some((x) => x.startsWith('✖ Remove ⛔ Release: Blocker'))).toBe(true);
-    expect(items.some((x) => x.startsWith('⭐ Release: Priority'))).toBe(false);
+    expect(items.some((x) => x.startsWith('Remove Release: Blocker'))).toBe(true);
+    expect(items.some((x) => x.startsWith('Release: Priority'))).toBe(false);
   });
   // @req FR:reactor/board-page/act.select.labels
   // @req FR:reactor/board-page/act.now.flag
@@ -496,10 +498,10 @@ describe('actions', () => {
     const flagged = list([mk(1, 'approval', {}, { flags: ['blocker'] }), mk(2, 'approval', { repo: 'acme/other' })]);
     await show(host(flagged, { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const one = (await menu(user, 1)).map((o) => o.textContent).join('|');
-    expect(one).toContain('✖ Remove ⛔ Release: Blocker');
-    expect(one).toContain('⭐ Release: Priority');
+    expect(one).toContain('Remove Release: Blocker');
+    expect(one).toContain('Release: Priority');
     await user.keyboard('{Escape}');
-    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).toMatch(/⛔ Release: Blocker.*⭐ Release: Priority.*🍒 Release: Stretch/);
+    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).toMatch(/Release: Blocker.*Release: Priority.*Release: Stretch/);
   });
   /**
    * @req FR:reactor/board-page/act.select
@@ -507,18 +509,18 @@ describe('actions', () => {
    * @req FR:reactor/board-page/act.select.title
    * @req FR:reactor/board-page/act.select.on
    */
-  it('saves the chosen action by row key and shows only its emoji', async () => {
+  it('saves the chosen action by row key and shows only its icon', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions(saved({ actions: [{ key: 'acme/focus#2', kind: 'sweep', at: 'x' }] })));
     const trigger = (n: number) => within(rowOf(n)).getByRole('button', { name: 'Action' });
-    await waitFor(() => expect(trigger(2)).toHaveTextContent('🧹'));
+    await waitFor(() => expect(trigger(2)).toHaveAttribute('data-kind', 'sweep'));
     expect(trigger(2)).toHaveAttribute('data-on');
     expect(trigger(1)).toHaveTextContent('');
     expect(trigger(1).querySelector('svg')).not.toBeNull();
     expect(trigger(1)).toHaveAttribute('title', 'Set an action on this PR');
-    await choose(user, 1, /^🔍 Review/);
+    await choose(user, 1, /^Review/);
     expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'review' });
-    await choose(user, 2, /^✖ Clear 🧹/);
+    await choose(user, 2, /^Clear Sweep/);
     expect(hh.h.setAction).toHaveBeenLastCalledWith('acme/focus#2', null);
   });
   /**
@@ -529,7 +531,7 @@ describe('actions', () => {
   it('opens a comment box on Comment, keeps it open across a refresh, and saves on Cmd+Enter or Ctrl+Enter', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions());
-    await choose(user, 1, /^💬 Comment…/);
+    await choose(user, 1, /^Comment…/);
     const box = within(rowOf(1)).getByRole('textbox');
     expect(box).toHaveAttribute('rows', '3');
     expect(box).toHaveAttribute('placeholder', 'Write a note for the AI on this PR');
@@ -538,7 +540,7 @@ describe('actions', () => {
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Looks odd');
     fireEvent.keyDown(within(rowOf(1)).getByRole('textbox'), { key: 'Enter', metaKey: true });
     expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Looks odd');
-    await choose(user, 2, /^💬 Comment…/);
+    await choose(user, 2, /^Comment…/);
     await user.type(within(rowOf(2)).getByRole('textbox'), 'Two');
     fireEvent.keyDown(within(rowOf(2)).getByRole('textbox'), { key: 'Enter', ctrlKey: true });
     expect(hh.h.setComment).toHaveBeenLastCalledWith('acme/focus#2', 'Two');
@@ -549,7 +551,7 @@ describe('actions', () => {
     const user = userEvent.setup();
     const hh = await show(withActions(saved({ comments: [{ key: 'acme/app#1', text: 'Saved note', at: 'x' }] })));
     await waitFor(() => expect(rowOf(1)).toHaveTextContent('Saved note'));
-    expect((await menu(user, 1)).at(-1)).toHaveTextContent('💬 Edit comment');
+    expect((await menu(user, 1)).at(-1)).toHaveTextContent('Edit comment');
     await user.keyboard('{Escape}');
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Edit' }));
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Saved note');
@@ -569,7 +571,7 @@ describe('actions', () => {
     const setAction = vi.fn(async (_k: string, a: { kind: string } | null) => (a ? { key: 'acme/app#1', kind: a.kind, label: 'Release: Stretch 🍒', added: true, message: 'Added Release: Stretch 🍒 to acme/app #1.' } : undefined)) as never;
     const hh = await show(withActions(saved(), { setAction }));
     expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
-    await choose(user, 1, /^🍒 Release: Stretch/);
+    await choose(user, 1, /^Release: Stretch/);
     expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'stretch', op: 'add' });
     expect(await screen.findByText(/Added Release: Stretch 🍒 to acme\/app #1\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
@@ -581,7 +583,7 @@ describe('actions', () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => { throw new Error('acme/app has no label "Release: Blocker ⛔". Add the label to the repo first.'); }) as never;
     await show(withActions(saved(), { setAction }));
-    await choose(user, 1, /^⛔ Release: Blocker/);
+    await choose(user, 1, /^Release: Blocker/);
     expect(await screen.findByRole('alert')).toHaveTextContent('has no label');
     expect(within(rowOf(1)).getByText('Failed', { selector: '.rx-tag' })).toBeInTheDocument();
     await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
@@ -592,11 +594,11 @@ describe('actions', () => {
     const user = userEvent.setup();
     const confirm = vi.fn(async () => false);
     const hh = await show(withActions(saved(), { confirm }));
-    await choose(user, 1, /^👍 Approve/);
+    await choose(user, 1, /^Approve/);
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Approve this PR?', confirm: 'Approve' }));
     expect(hh.h.setAction).not.toHaveBeenCalled();
     confirm.mockResolvedValueOnce(true);
-    await choose(user, 1, /^👍 Approve/);
+    await choose(user, 1, /^Approve/);
     expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'approve' });
   });
   // @req FR:reactor/board-page/act.now.busy
@@ -605,7 +607,7 @@ describe('actions', () => {
     let free!: () => void;
     const setAction = vi.fn(() => new Promise<undefined>((ok) => { free = () => ok(undefined); })) as never;
     const hh = await show(withActions(saved(), { setAction }));
-    await choose(user, 1, /^🍒 Release: Stretch/);
+    await choose(user, 1, /^Release: Stretch/);
     const trigger = within(rowOf(1)).getByRole('button', { name: 'Working…' });
     expect(trigger).toHaveAttribute('aria-busy', 'true');
     await user.click(trigger);
@@ -625,13 +627,13 @@ describe('actions', () => {
     expect(user).toBeTruthy();
   });
   // @req FR:reactor/board-page/act.select.clear
-  it('shows Clear with the emoji of the set action as the first option, and none while no action is set', async () => {
+  it('shows Clear with the name of the set action as the first option, and none while no action is set', async () => {
     const user = userEvent.setup();
     await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })));
-    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).toHaveTextContent('🧹'));
-    expect((await menu(user, 1))[0]).toHaveTextContent('✖ Clear 🧹');
+    await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).toHaveAttribute('data-kind', 'sweep'));
+    expect((await menu(user, 1))[0]).toHaveTextContent('Clear Sweep');
     await user.keyboard('{Escape}');
-    expect((await menu(user, 2))[0]).toHaveTextContent('✅ Done');
+    expect((await menu(user, 2))[0]).toHaveTextContent('Done');
   });
   // @req FR:reactor/board-page/act.select.labels
   it('never offers Autopilot for a row in a repo without the label, nor on a row from a list saved before', async () => {
@@ -656,7 +658,7 @@ describe('actions', () => {
     await user.type(within(rowOf(1)).getByRole('textbox'), '!');
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Save' }));
     expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Saved note!');
-    await choose(user, 2, /^💬 Comment…/);
+    await choose(user, 2, /^Comment…/);
     expect(within(rowOf(2)).queryByRole('button', { name: 'Clear' })).toBeNull();
   });
   // @req FR:reactor/board-page/act.select

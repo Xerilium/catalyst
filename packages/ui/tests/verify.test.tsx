@@ -41,7 +41,7 @@ describe('AI test from the menu', () => {
     const { user, host } = await open({ ok: true });
     expect(screen.getByRole('menuitem', { name: new RegExp(`AI actions are off: ${NEED}`) })).toHaveAttribute('aria-disabled', 'true');
     const fix = screen.getByRole('menuitem', { name: /Run a test$/ });
-    expect(fix.querySelector('.rx-emo')?.textContent?.trim()).toBeTruthy();
+    expect(fix.querySelector('svg')).not.toBeNull();
     const calls = host.driver.mock.calls.length;
     await user.click(fix);
     await waitFor(() => expect(host.verifyAi).toHaveBeenCalledTimes(1));
