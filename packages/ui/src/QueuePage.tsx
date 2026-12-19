@@ -12,6 +12,7 @@ import { NoMatch } from './filters';
 import { QueueFooter } from './footer';
 import { CheatSheet, keyAction } from './keys';
 import { detectPlatform, type Platform } from './platform';
+import { FeedbackDialog } from './feedback';
 import { Rail, needsCount, scopeName, collectionTiles, useRail } from './rail';
 import { SettingsView } from './SettingsPage';
 import { MonitoringView } from './MonitoringView';
@@ -170,6 +171,7 @@ const isTyping = (el: Element | null) => !!el?.closest('input, textarea, select,
  */
 function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }) {
   const [state, setState] = useState<Phase>({ phase: 'loading' });
+  const [feedback, setFeedback] = useState(false);
   const [, setTick] = useState(0);
   const [status, setStatus] = useState<LoadStatus>({});
   const [ps, setPs] = useState<PageState>(EMPTY);
@@ -594,9 +596,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
   const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
-    onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
+    onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onFeedback={host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
-  /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
   /** The rows of a group in order; Needs live test splits into Active server and Pending while a server runs. @req FR:reactor/board-page/open.groups.live.split */
   const rowsOf = (g: { id: GroupId; rows: QueueRow[] }): ({ r: QueueRow } | { head: 'liveActive' | 'livePending'; n: number })[] => {
     const up = g.id === 'live' ? g.rows.filter((r) => serverOf(r.detail).state === 'running') : [];
@@ -604,6 +605,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const rest = g.rows.filter((r) => !up.includes(r));
     return [{ head: 'liveActive', n: up.length }, ...up.map((r) => ({ r })), ...(rest.length ? [{ head: 'livePending' as const, n: rest.length }, ...rest.map((r) => ({ r }))] : [])];
   };
+  /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
     <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
@@ -628,6 +630,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   return frame(
     <>
+      {feedback && host.createIssue && <FeedbackDialog host={host} onClose={() => setFeedback(false)} />}
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <Banners banners={banners} open={open} />
       {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (

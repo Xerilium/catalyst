@@ -108,6 +108,8 @@ export interface QueueHost {
   onFullscreen?(fn: (on: boolean) => void): () => void;
   /** Opens the shell's menu under the header button, on a platform whose menu bar hides. @req FR:reactor/app/native.menu.windows.button */
   menu?(): void;
+  /** Creates an issue in Xerilium/catalyst with the owner's own words, and answers it. @req FR:reactor/app/host.feedback */
+  createIssue?(issue: { title: string; body: string }): Promise<{ number: number; url: string }>;
   /** The app version, when the shell has one. @req FR:reactor/app/host.bridge.version */
   version?: string;
   /** Opens the About panel, when the shell has one. */

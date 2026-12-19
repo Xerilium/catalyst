@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { isNeedsMe, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Search16Regular, Settings20Regular, Tooltip } from './genesis';
+import { ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Search16Regular, PersonFeedback20Regular, Settings20Regular, Tooltip } from './genesis';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { LATEST, NONE, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, visible, type Container, type MilestoneChip, type Sel } from './board';
 import { Pop } from './pop';
@@ -144,7 +144,7 @@ export const countText = (n: number): string => (n > 99 ? '99+' : String(n));
  * @req FR:reactor/board-page/filter.milestone.more.glyph
  * @req FR:reactor/board-page/notify.place
  */
-export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, lens, rows, sel, collections, firstRepos, icons, wide, over, navRef, onRepos, onMilestones, onSettings, onOpenRepo }: { /** The Notifications tray, above the capacity gauge. @req FR:reactor/board-page/notify */ tray?: ReactNode; /** Settings shows: the rail does nothing but its Settings button. @req FR:reactor/board-page/settings.busy */ disabled?: boolean; /** Settings shows, so its button is pressed. @req FR:reactor/board-page/settings.gear */ settingsOn?: boolean; /** The sweep driver, for the capacity ring above Settings. @req FR:reactor/sweep-driver/gauge.ring */ capacity?: { driver: Driver | undefined; monitoringOn?: boolean; onMonitoring: () => void; /** Closes Monitoring: the ring toggles it like the Settings gear. @req FR:reactor/sweep-driver/gauge.toggle */ onCloseMonitoring?: () => void }; /** The Needs me lens. @req FR:reactor/board-page/filter.needs */ lens?: { on: boolean; count: number; onChange: (on: boolean) => void }; rows: QueueRow[]; sel: Sel; collections?: string[]; firstRepos?: string[]; icons?: Record<string, string>; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; /** The pinned milestone names. */ pins?: string[]; /** Saves the pins, and the milestone selection when it changes with them. */ onPins?: (pins: string[], milestones?: string[]) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
+export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, lens, rows, sel, collections, firstRepos, icons, wide, over, navRef, onRepos, onMilestones, onSettings, onFeedback, onOpenRepo }: { /** Opens the feedback form; no button without it. @req FR:reactor/board-page/feedback */ onFeedback?: () => void; /** The Notifications tray, above the capacity gauge. @req FR:reactor/board-page/notify */ tray?: ReactNode; /** Settings shows: the rail does nothing but its Settings button. @req FR:reactor/board-page/settings.busy */ disabled?: boolean; /** Settings shows, so its button is pressed. @req FR:reactor/board-page/settings.gear */ settingsOn?: boolean; /** The sweep driver, for the capacity ring above Settings. @req FR:reactor/sweep-driver/gauge.ring */ capacity?: { driver: Driver | undefined; monitoringOn?: boolean; onMonitoring: () => void; /** Closes Monitoring: the ring toggles it like the Settings gear. @req FR:reactor/sweep-driver/gauge.toggle */ onCloseMonitoring?: () => void }; /** The Needs me lens. @req FR:reactor/board-page/filter.needs */ lens?: { on: boolean; count: number; onChange: (on: boolean) => void }; rows: QueueRow[]; sel: Sel; collections?: string[]; firstRepos?: string[]; icons?: Record<string, string>; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; /** The pinned milestone names. */ pins?: string[]; /** Saves the pins, and the milestone selection when it changes with them. */ onPins?: (pins: string[], milestones?: string[]) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
   const [fly, setFly] = useState<string | null>(null);
   const [ms, setMs] = useState(false);
   const [q, setQ] = useState('');
@@ -235,6 +235,11 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
       <div className="rx-rsp" />
       {tray}
       {capacity?.driver && <CapacityGauge driver={capacity.driver} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={onSettings} />}
+      {onFeedback && (
+        <Tooltip relationship="description" positioning="after" withArrow content={S.fbTitle}>
+          <button type="button" className="rx-tile" data-tile tabIndex={-1} aria-label={S.fbButton} aria-pressed={false} onClick={onFeedback}><span className="rx-tg"><PersonFeedback20Regular /></span><span className="rx-tl">{S.fbButton}</span></button>
+        </Tooltip>
+      )}
       {onSettings && (
         <Tooltip relationship="description" positioning="after" withArrow content={S.settings}>
           <button type="button" className="rx-tile" data-tile data-gear tabIndex={-1} aria-label={S.settings} aria-pressed={settingsOn || false} onClick={onSettings}><span className="rx-tg"><Settings20Regular /></span><span className="rx-tl">{S.settings}</span></button>

@@ -656,6 +656,10 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - **FR:settings.about.themed** (P3): Page MUST follow the theme: the dark navy card of the brand mockup in dark mode, and a light navy-tinted surface in light mode with the same gradient border and ribbons, and text, logo, and ribbons tuned to read on it
 - **FR:settings.busy** (P2): Page MUST disable Refresh, Run, the pane toggle, and the rail except its Settings button while Settings shows, and keep the search box, which filters Settings
 - **FR:settings.gear** (P2): Page MUST leave Settings to the board as it was when the owner picks the Settings button while Settings shows, and mark the button as pressed while Settings shows
+- **FR:feedback** (P2): Page MUST offer a Feedback button in the bottom controls of the rail, after Notifications and Sweep and before Settings, that opens a form to report a problem or ask for a feature
+  - **FR:feedback.form** (P2): The form MUST ask for the product (`Catalyst` or `Reactor`), the type (`Bug` or `Feature request`), a title, and a description: steps, expected, and actual for a bug; the problem and the proposal for a feature request; and MUST offer the app version and the operating system as one box, checked, with no other personal data
+  - **FR:feedback.send** (P2): Submit MUST ask the owner to confirm the issue in `Xerilium/catalyst` before it creates it through the host (`FR:reactor/app/host.feedback`), then MUST show the created issue as a link that opens in the pane, or the reason it failed with the form kept
+  - **FR:feedback.issue** (P2): The issue title MUST follow the repo's commit-style titles: `fix` for a bug and `feat` for a feature request, with the scope `reactor` for Reactor and none for Catalyst, then the title as typed; the body MUST be the owner's own words with no AI prefix, and the page MUST add no label
 - **FR:settings.first** (P2): Page MUST offer `Add an owner` and `Add a repo` buttons when the policy names no owner
 - **FR:settings.keys** (P3): `Esc` MUST close the icon picker and the add panel, and close Settings when neither is open
 

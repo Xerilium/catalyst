@@ -576,3 +576,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-live { grid-column: 1 / -1; display: grid; gap: var(--gen-space-xs); padding: var(--gen-space-xs) var(--gen-space-s) var(--gen-space-s) calc(24px + 24px + 3.6rem + 20px); font-size: var(--gen-type-caption1-size); }
 .rx-live ol { margin: 0; padding-inline-start: var(--gen-space-l); }
 .rx-live p { margin: 0; }
+/* The feedback form. @req FR:reactor/board-page/feedback.form */
+.rx-fbc { display: grid; gap: var(--gen-space-m); }
+.rx-fbrow { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-m); }
+.rx-fbl { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
