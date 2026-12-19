@@ -850,39 +850,38 @@ describe('spec.md template validation', () => {
   // tests/cli/commands/index.test.ts, which exercise the generated output
   // behaviorally against the artifact contract defined here in feature-context.
 
-  // @req FR:feature-context/spec.shaping
-  describe('FR:spec.shaping: Feature shaping guidance', () => {
-    // @req FR:feature-context/spec.shaping.id
-    // @req FR:feature-context/spec.shaping.id.area
-    // @req FR:feature-context/spec.shaping.id.reuse
+  describe('Feature shaping guidance', () => {
+    // @req FR:feature-context/spec.frontmatter.id
+    // @req FR:feature-context/spec.frontmatter.id.area
+    // @req FR:feature-context/spec.frontmatter.id.reuse
     it('should direct one-word IDs, nesting by area, and reusing an area folder', () => {
       expect(content).toMatch(/Generally one clear word/);
       expect(content).toMatch(/nest in its folder/);
       expect(content).toMatch(/Reuse an existing area folder/);
     });
 
-    // @req FR:feature-context/spec.shaping.purpose
-    // @req FR:feature-context/spec.shaping.purpose.split
-    // @req FR:feature-context/spec.shaping.purpose.narrow
+    // @req FR:feature-context/spec.purpose.goal
+    // @req FR:feature-context/spec.purpose.goal.split
+    // @req FR:feature-context/spec.purpose.goal.narrow
     it('should direct one purpose, split by purpose not layer', () => {
       expect(content).toMatch(/One distinct goal per feature/);
       expect(content).toMatch(/Each distinct purpose is its own feature/);
       expect(content).toMatch(/no feature covers every capability of its area folder/);
     });
 
-    // @req FR:feature-context/spec.shaping.now
-    // @req FR:feature-context/spec.shaping.now.no-guess
+    // @req FR:feature-context/spec.template.now
+    // @req FR:feature-context/spec.template.now.no-guess
     it('should direct define-only-what-is-needed-now', () => {
       expect(content).toMatch(/Define only what is needed now; do not guess/);
     });
 
-    // @req FR:feature-context/spec.shaping.end-state
+    // @req FR:feature-context/spec.template.end-state
     it('should describe the end state', () => {
       expect(content).toMatch(/desired end state, never current implementation state/);
     });
 
-    // @req FR:feature-context/spec.shaping.interfaces
-    // @req FR:feature-context/spec.shaping.interfaces.isolated
+    // @req FR:feature-context/spec.scenarios.interfaces
+    // @req FR:feature-context/spec.scenarios.interfaces.isolated
     it('should direct scenarios to own their interfaces without imposing on other scenarios', () => {
       expect(content).toMatch(/Each scenario owns its interfaces and all product requirements for them/);
       expect(content).toMatch(/no FR imposes a requirement on another scenario/);
