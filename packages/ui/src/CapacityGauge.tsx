@@ -218,8 +218,9 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
   }, [open]);
   if (!view) return null;
   const active = driver.runs.filter(isActive);
-  const local = active.filter((r) => r.backend !== 'cloud');
+  const local = active.filter((r) => r.backend !== 'cloud' && r.backend !== 'check');
   const cloud = active.filter((r) => r.backend === 'cloud');
+  const checks = active.filter((r) => r.backend === 'check');
   const state = stateOf(view, driver.stopping);
   const close = () => { setOpen(false); btn.current?.focus(); };
   const toMonitoring = () => { setOpen(false); onMonitoring(); };
@@ -264,6 +265,7 @@ export function CapacityGauge({ driver, monitoringOn, onMonitoring, onCloseMonit
                   )}
                   <Group title={S.capLocal} figure={sessions ? t('capNOfMax', { n: sessions.used, max: sessions.limit }) : String(local.length)} runs={local} onOpen={openPr} />
                   <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />
+                  {checks.length > 0 && <Group title={S.capChecks} figure={String(checks.length)} runs={checks} onOpen={openPr} />}
                   {active.length === 0 && state === 'running' && <Nothing view={view} now={driver.now()} />}
                 </>}
           </div>

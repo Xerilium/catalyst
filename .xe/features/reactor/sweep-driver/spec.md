@@ -194,6 +194,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - `queue.agent.mem` — `high/low` percent, default `85/70`
   - `queue.driver.nearPercent` — the share of each limit that counts as near, percent, default 80, range 50-99
 - **FR:governor.sessions** (P1): Host MUST start no run while the active sessions equal or exceed the session limit
+  - **FR:governor.sessions.ai** (P1): Host MUST count only AI sessions against the session limit, in the Local sessions count, the flyout, and the session list: a run with no AI (`update-status`) counts as no session and no server, still shows in History and Queued as a check, and waits only for the CPU and memory hold
 - **FR:governor.servers** (P1): Host MUST start no run while the active servers equal or exceed the server limit
 - **FR:governor.hold** (P1): Host MUST hold new runs when CPU or memory rises above its high mark
   - **FR:governor.hold.resume** (P1): Host MUST resume new runs when both CPU and memory are below their release mark: the low mark, or 5 points under the high mark when that is higher
@@ -267,7 +268,9 @@ Project Maintainer needs each run of a PR to start from what the last run learne
   - **FR:context.resume.check** (P1): Host MUST resume only a session whose saved file Claude Code keeps in the project folder of the working folder of the run, because `claude --resume` finds a session only there; for any other id it MUST log `Saved session not found, starting a new one` and start a new session for the same PR and action, with no failure, no retry count, no park, and no notice
   - **FR:context.resume.lost** (P1): Host MUST treat a resume that Claude Code answers with `No conversation found` as a lost session, never as a failure: it MUST start a new session as `FR:context.resume.fallback` does, with no retry count, no park, and no notice, and add a `warning` History note (`FR:severity`) because the session file was there at launch
 - **FR:context.clean** (P1): Host MUST delete the cache and mark the comment closed in its header once the PR is merged or closed (`FR:clean.merged`)
-- **FR:context.history** (P2): Host MUST answer the last 50 notes as `notes` in the view and keep them in `~/.xe/reactor/driver.json`
+- **FR:context.history** (P2): Host MUST answer the last 200 notes as `notes` in the view and keep them in `~/.xe/reactor/driver.json`
+  - **FR:context.history.complete** (P1): Host MUST add a History note for each owner click that acts (done, refresh, snooze, approve, label flags, Autopilot, and each review, sweep, assist, or comment request) and for each check with no AI (status update, rebase, install, live-test server start and stop, each upgrade and install PR step, feedback issue, cleanup), with the time, the friendly repo and PR number (the PR title in the details), what happened, and the outcome `done` or `failed` with its cause; a success MUST add no notice
+  - **FR:context.history.merge** (P1): Host MUST update a note in place when the same PR and action repeats within a minute, so a quick repeat never adds a duplicate
 - **FR:context.seam** (P2): Host MUST pass the context through the executor interface, so a backend other than Claude Code can carry it
 
 ### FR:status: Update a stale status by itself
@@ -334,6 +337,7 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
   - **FR:gauge.popover.setup** (P1): While Auto-sweep is off, the popover MUST be a setup panel: each check with its state and its fix, and `Set up Auto-sweep`, which turns Auto-sweep on once every required check passes; it MUST NOT send the owner to Settings
   - **FR:gauge.popover.running** (P1): While Auto-sweep is not off, the popover MUST show three bands: the header, a band of four meters (`FR:gauge.popover.kpi`), and the active sessions (`FR:gauge.popover.list`), with one notice line between them when there is something to say (`FR:gauge.popover.usage`)
   - **FR:gauge.popover.list** (P1): Popover MUST list the sessions in two groups: `Local sessions`, with `{n} of {max}` at its end, and `Cloud sessions`, with their count; each group MUST show one line for each repo, by its friendly name (owner/repo in its tooltip), with the PR numbers, with no `#`, in a column of their own that wraps there, in ascending order; the tooltip of a number MUST give the action and the PR title; a click MUST open the PR inside Reactor and a modifier click GitHub; with no session it MUST say why there is nothing to sweep, when the next check is, and how many are queued, from the host
+    - **FR:gauge.popover.checks** (P2): Below the cloud sessions the popover MUST list the running work that uses no AI (status checks, rebases, installs, and live-test servers) as `Checks`, in the same row style, with the action in the tooltip of a number; the group MUST be hidden when empty, and its work MUST NOT count toward the session count or limit; the host marks such a run with `backend: 'check'` (`FR:reactor/sweep-driver/$run`)
   - **FR:gauge.popover.stop** (P1): Popover MUST NOT offer Force stop, which only Monitoring offers; it MAY offer Stop and save (`FR:gauge.popover.state`)
   - **FR:gauge.popover.usage** (P1): Popover MUST show at most one notice line between the meters and the list, by priority: a driver error, the hold reason, and `Paused. No new sessions start. Running ones finish.`; it MUST NOT say that CPU or memory is near or over its limit, which the color of the number says, and MUST NOT list the consumers, which only Monitoring shows
   - **FR:gauge.popover.open** (P2): The meter band MUST end in a chevron, `Open monitoring`, and a click on any part of the band MUST close the popover and open Monitoring
@@ -665,7 +669,10 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
   - `owner` (string), `sessionId` (string, optional), `startedAt` (string)
 - **FR:$note** (P2): **`Note`** — One History entry that is not a run or a hold.
   - `at` (string), `key` (string)
-  - `kind` (string) — `followups`, `context`, `status`, or `config`
+  - `kind` (string) — `followups`, `context`, `status`, `config`, `action` (an owner click), or `check` (a step with no AI)
+  - `action` (string, optional) — The action of an `action` or `check` note, such as `snooze` or `rebase`; it picks the icon
+  - `outcome` (string, optional) — `done` or `failed`; `cause` (string, optional) — Why it failed
+  - `repo`, `number`, `title` (optional) — The PR of the note; `when` (string, optional) — The local time with its time zone
   - `text` (string), `items` (string[], optional)
   - `from`, `to` (string, optional) — The old and the new value of a `config` note; an empty value is not set
   - `by` (string, optional) — Who made the change: `owner`

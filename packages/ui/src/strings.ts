@@ -704,6 +704,7 @@ export const EN = {
   capAutoRow: 'Auto-sweep',
   capLocal: 'Local sessions',
   capCloud: 'Cloud sessions',
+  capChecks: 'Checks',
   capNOfMax: '{{n}} of {{max}}',
   capNothing: 'Nothing to sweep.',
   capNextCheck: 'Next check {{when}}.',

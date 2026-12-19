@@ -251,6 +251,36 @@ describe('the capacity gauge', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  /** @req FR:reactor/sweep-driver/gauge.popover.checks */
+  it('lists running non-AI work as Checks below the sessions, apart from the session count, and hides the group when empty', async () => {
+    const user = userEvent.setup();
+    await page(drive(view(), [
+      run('r1', { key: 'acme/app#12', kind: 'review' }),
+      run('c1', { key: 'acme/web#8', kind: 'rebase', backend: 'check' }),
+      run('c2', { key: 'acme/web#9', kind: 'status', backend: 'check' }),
+    ]));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    const checks = within(dlg).getByRole('region', { name: 'Checks' });
+    expect(within(checks).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['web89']);
+    const local = within(dlg).getByRole('region', { name: 'Local sessions' });
+    expect(within(local).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['app12']);
+    expect(within(dlg).queryByRole('region', { name: 'Cloud sessions' })).toBeTruthy();
+    const names = within(dlg).getAllByRole('region').map((r) => r.getAttribute('aria-label') ?? '');
+    expect(names.indexOf('Checks')).toBeGreaterThan(names.indexOf('Local sessions'));
+    await user.hover(within(checks).getByRole('link', { name: '8' }));
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Rebase');
+  });
+
+  /** @req FR:reactor/sweep-driver/gauge.popover.checks */
+  it('hides Checks when no check runs', async () => {
+    const user = userEvent.setup();
+    await page(drive(view(), [run('r1', { key: 'acme/app#12', kind: 'review' })]));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).queryByRole('region', { name: 'Checks' })).toBeNull();
+  });
+
   /** @req FR:reactor/sweep-driver/gauge.popover.list */
   it('says why nothing runs, when the next check is, and how many are queued', async () => {
     const user = userEvent.setup();
