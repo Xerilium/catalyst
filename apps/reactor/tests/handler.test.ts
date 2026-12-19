@@ -241,6 +241,31 @@ describe('account route', () => {
   });
 });
 
+describe('feedback', () => {
+  // @req FR:reactor/app/host.feedback
+  it('creates an issue in the Catalyst repo with no label, and answers its number and link, or the reason in plain words', async () => {
+    const { createFeedback } = await import('../src/host/feedback');
+    const calls: string[][] = [];
+    const ok = createFeedback(async (_c, a) => { calls.push(a); return { code: 0, out: 'https://github.com/Xerilium/catalyst/issues/450\n', err: '' }; });
+    expect(await ok({ title: 'fix(reactor): Thing', body: 'Body' })).toEqual({ number: 450, url: 'https://github.com/Xerilium/catalyst/issues/450' });
+    expect(calls[0]).toEqual(['issue', 'create', '-R', 'Xerilium/catalyst', '--title', 'fix(reactor): Thing', '--body', 'Body']);
+    expect(calls[0]).not.toContain('--label');
+    await expect(createFeedback(async () => ({ code: 1, out: '', err: 'To get started with GitHub CLI, please run: gh auth login' }))({ title: 't', body: '' })).rejects.toThrow('GitHub is not signed in. Sign in with the GitHub CLI and try again.');
+    await expect(ok({ title: ' ', body: '' })).rejects.toThrow('Write a title');
+    const feedback = vi.fn(async () => ({ number: 7, url: 'https://github.com/Xerilium/catalyst/issues/7' }));
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { feedback } });
+    const r = await fetch(url(host, '/api/feedback'), { method: 'POST', body: JSON.stringify({ title: 'a', body: 'b' }) });
+    expect(await r.json()).toEqual({ number: 7, url: 'https://github.com/Xerilium/catalyst/issues/7' });
+    expect(feedback).toHaveBeenCalledWith({ title: 'a', body: 'b' });
+    const bad = await fetch(url(host, '/api/feedback'), { method: 'POST', body: JSON.stringify({ title: 'a' }) });
+    expect(bad.status).toBe(200);
+    feedback.mockRejectedValueOnce(new Error('GitHub did not create the issue.'));
+    const fail = await fetch(url(host, '/api/feedback'), { method: 'POST', body: '{"title":"a","body":"b"}' });
+    expect(fail.status).toBe(502);
+    expect(await fail.json()).toEqual({ message: 'GitHub did not create the issue.' });
+  });
+});
+
 describe('upgrade progress', () => {
   // @req FR:reactor/app/host.upgrade.progress
   it('says each step of an upgrade with Autopilot: upgrading, adding the label, then done, and failed with the note when the repo has no label', async () => {

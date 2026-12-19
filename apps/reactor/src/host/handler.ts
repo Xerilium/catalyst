@@ -13,6 +13,7 @@ import type { CatalystApi } from './catalyst';
 import type { CommandsApi } from './commands';
 import type { InstallApi, Pm } from './install';
 import type { AutopilotApi } from './autopilot';
+import { createFeedback, type Feedback } from './feedback';
 import type { DriverRoutes } from './driver/routes';
 import { isOn } from './driver/driver';
 
@@ -34,7 +35,9 @@ const stepper = (extras: object, repo: string, number?: number) => (step: Upgrad
   progressOf(extras).set(k, { repo, step, ...(n ? { number: n } : {}), ...(note ? { note } : {}), at: new Date().toISOString() });
 };
 
-export interface Extras { /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** Reads one PR into the board, such as a PR an install opened. @req FR:reactor/app/host.install.refresh */ refreshPr?: (key: string) => Promise<boolean | void>; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
+export interface Extras {
+  /** Creates the feedback issue. @req FR:reactor/app/host.feedback */
+  feedback?: Feedback; /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** Reads one PR into the board, such as a PR an install opened. @req FR:reactor/app/host.install.refresh */ refreshPr?: (key: string) => Promise<boolean | void>; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
 /** The longest wait for the read of an installed PR before the answer. @req FR:reactor/app/host.install.refresh */
 const REFRESH_WAIT_MS = 30_000;
@@ -273,6 +276,15 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
     }
+    return true;
+  }
+  // @req FR:reactor/app/host.feedback
+  if (path === '/api/feedback') {
+    if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    try {
+      const b = (await readBody(req) ?? {}) as { title?: unknown; body?: unknown };
+      json(res, 200, await (extras.feedback ?? createFeedback())({ title: typeof b.title === 'string' ? b.title : '', body: typeof b.body === 'string' ? b.body : '' }));
+    } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Reactor could not create the issue.' }); }
     return true;
   }
   // The step of the upgrade of a repo, for a spinner. @req FR:reactor/app/host.upgrade.progress

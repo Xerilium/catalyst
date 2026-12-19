@@ -116,6 +116,8 @@ export function httpHost(): ReactorHost {
     // @req FR:reactor/app/host.upgrade.check
     async upgradeCheck(repo) { const res = await fetch(`/api/catalyst/upgrade-check?repo=${encodeURIComponent(repo)}`); if (!res.ok) await fail(res); return (await res.json()) as UpgradeCheck; },
     // @req FR:reactor/app/host.upgrade.autopilot
+    /** @req FR:reactor/app/host.feedback */
+    async createIssue(issue) { const res = await fetch('/api/feedback', { method: 'POST', body: JSON.stringify(issue) }); if (!res.ok) await fail(res); return (await res.json()) as { number: number; url: string }; },
     /** @req FR:reactor/app/host.upgrade.progress */
     async catalystProgress(repo) { const res = await fetch(`/api/catalyst/progress?repo=${encodeURIComponent(repo)}`); if (!res.ok) await fail(res); return (await res.json()) as Awaited<ReturnType<NonNullable<ReactorHost['catalystProgress']>>>; },
     async enableUpgradeAutopilot(input) { const res = await fetch('/api/catalyst/autopilot', { method: 'POST', body: JSON.stringify(input) }); if (!res.ok) await fail(res); },
