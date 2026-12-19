@@ -4,7 +4,7 @@
 import type { OpenOptions, PaneHost } from './pane';
 import type { Platform } from './platform';
 import type { DriverView, Preflight, Run, Usage, Verification } from './capacity';
-import type { ActResult, ActionKind, Banner, PageState, PollView, QueueList, ReadStep, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
+import type { ActResult, ActionKind, Banner, FlagKind, PageState, PollView, QueueList, ReadStep, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 
 /** What the host reports while it reads. */
 export interface LoadStatus { step?: ReadStep; ownOnly?: boolean }
@@ -87,7 +87,7 @@ export interface QueueHost {
    * Rejects with the host's plain message when the step fails. `op` says add or remove for a flag.
    * @req FR:reactor/actions/set.result
    */
-  setAction?(key: string, action: { kind: ActionKind; op?: 'add' | 'remove' } | null): Promise<ActResult | void>;
+  setAction?(key: string, action: { kind: ActionKind; op?: 'add' | 'remove'; /** The importance label this one swaps out: the host removes it and adds this one in one step. @req FR:reactor/board-page/act.select.importance */ replaces?: FlagKind } | null): Promise<ActResult | void>;
   /** Saves the comment of one PR, or clears it with null. */
   setComment?(key: string, text: string | null): Promise<void>;
   /** Without an argument, reads the saved page state; with one, saves it. */

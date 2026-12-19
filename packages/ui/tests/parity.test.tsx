@@ -169,7 +169,7 @@ describe('rows', () => {
     expect(within(rowOf(1)).getAllByRole('button', { name: 'Open server' })).toHaveLength(1);
     expect(within(rowOf(1)).queryByRole('link', { name: 'Open server' })).toBeNull();
     expect(rowOf(2).querySelector('.rx-live')).not.toHaveTextContent('No test plan');
-    expect(rowOf(3).querySelector('.rx-live')).toHaveTextContent('Starting');
+    expect(within(rowOf(3).querySelector('.rx-live') as HTMLElement).getAllByRole('progressbar').length).toBeGreaterThan(0);
     expect(rowOf(4).querySelector('.rx-live')).toBeNull();
   });
   /** @req FR:reactor/board-page/open.groups.live.open */
@@ -192,7 +192,7 @@ describe('rows', () => {
     expect(btns[0]).toHaveAttribute('data-appearance', 'primary');
     expect(big.lastElementChild).toHaveTextContent('2 tests');
     await user.click(btns[1]!);
-    expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { external: true });
+    expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { server: 'https://github.com/acme/app/pull/1', external: true });
   });
   /** @req FR:reactor/board-page/layout.shell */
   it('keeps the shell classes to one rule each, so a row class never restyles the window', () => {
@@ -207,6 +207,18 @@ describe('rows', () => {
     const rows = readFileSync(join(__dirname, '../src/rows.tsx'), 'utf8');
     expect(rows).not.toMatch(/className="rx-main"/);
     expect(css).toMatch(/^\.rx-split \{[^}]*overflow: hidden/m);
+  });
+  /** @req FR:reactor/board-page/open.groups.live.elapsed */
+  it('shows the elapsed time of a starting server only in the nested row, and it ticks', async () => {
+    const t0 = NOW - 42_000;
+    await show(rig({ rows: [mk(3, 'live-active', { serverState: 'starting', serverStartedAt: new Date(t0).toISOString() })], state: ALL }));
+    const main = rowOf(3).querySelector('.rx-rl') as HTMLElement;
+    expect(main).toHaveTextContent('Starting');
+    expect(main.textContent).not.toMatch(/\d+ s/);
+    const nested = rowOf(3).querySelector('.rx-live') as HTMLElement;
+    expect(nested.textContent).not.toMatch(/Starting/);
+    expect(nested.textContent).toMatch(/\d+ s/);
+    expect(within(nested).getByRole('timer')).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/open.rows.extras.age
   it('shows the time since update in the sweep and progress groups, rounded', async () => {

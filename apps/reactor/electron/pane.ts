@@ -124,6 +124,17 @@ export function serverAddress(url: unknown): url is string {
   try { const u = new URL(url); return (u.protocol === 'http:' || u.protocol === 'https:') && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && !u.username && !u.password; } catch { return false; }
 }
 /**
+ * Where an open request goes. A local server address opens only beside its PR: as the Server tab, or in the default browser with `external`.
+ * A bare local address is refused, so the page cannot open arbitrary local pages.
+ * @req FR:reactor/app/pane.server.browser
+ */
+export function openRoute(url: unknown, options: unknown): 'server' | 'browser' | 'pane' | 'none' {
+  const o = options && typeof options === 'object' ? (options as { external?: unknown; server?: unknown }) : {};
+  if (o.server !== undefined) return allowedExternal(o.server) && serverAddress(url) ? (o.external === true ? 'browser' : 'server') : 'none';
+  if (allowedExternal(url)) return o.external === true ? 'browser' : 'pane';
+  return 'none';
+}
+/**
  * The Microsoft sign-in hosts a server app may reach for its Entra (MSAL) sign-in, by popup, frame, or redirect; no other site.
  * @req FR:reactor/app/pane.server.auth
  */

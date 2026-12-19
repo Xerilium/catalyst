@@ -578,24 +578,54 @@ describe('actions', () => {
     for (const d of screen.getByRole('menu').querySelectorAll('[role=separator]')) { expect(d.previousElementSibling).not.toBeNull(); expect(d.nextElementSibling).not.toBeNull(); }
   });
   /** @req FR:reactor/board-page/act.select.labels @req FR:reactor/board-page/act.now.flag */
-  it('hides a flag the PR has, also when the repo labels are not read yet', async () => {
+  it('marks the importance the PR has as current, also when the repo labels are not read yet', async () => {
     const user = userEvent.setup();
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const items = (await menu(user, 1)).map((o) => o.textContent ?? '');
-    // A flag the PR has is not offered again. @req FR:reactor/board-page/act.select.applies
-    expect(items.some((x) => x.includes('Blocker'))).toBe(false);
+    // The importance the PR has stays in the submenu, marked. @req FR:reactor/board-page/act.select.importance
+    expect(items.some((x) => x.includes('Blocker'))).toBe(true);
   });
   // @req FR:reactor/board-page/act.select.labels
   // @req FR:reactor/board-page/act.now.flag
-  it('offers the release actions in each repo that has the labels, and hides the flag a PR has', async () => {
+  it('offers the release actions in each repo that has the labels, with the flag a PR has still there', async () => {
     const user = userEvent.setup();
     const flagged = list([mk(1, 'approval', {}, { flags: ['blocker'] }), mk(2, 'approval', { repo: 'acme/other' })]);
     await show(host(flagged, { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const one = (await menu(user, 1)).map((o) => o.textContent).join('|');
-    expect(one).not.toContain('Blocker');
+    expect(one).toContain('Blocker');
     expect(one).toContain('Priority');
     await user.keyboard('{Escape}');
     expect((await menu(user, 2)).map((o) => o.textContent).join('|')).toMatch(/Blocker.*Priority.*Stretch/);
+  });
+  /** @req FR:reactor/board-page/act.select.importance */
+  it('marks the current importance, swaps it for another in one step, and clears it when picked again', async () => {
+    const user = userEvent.setup();
+    const setAction = vi.fn(async () => undefined);
+    await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined) }));
+    await menu(user, 1);
+    expect(await screen.findByRole('menuitem', { name: 'Blocker' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Priority' })).not.toHaveAttribute('aria-current');
+    await user.click(screen.getByRole('menuitem', { name: 'Priority' }));
+    expect(setAction).toHaveBeenCalledWith(expect.stringContaining('#1'), { kind: 'priority', op: 'add', replaces: 'blocker' });
+  });
+  /** @req FR:reactor/board-page/act.select.importance */
+  it('clears the importance when the current one is picked, with no swap', async () => {
+    const user = userEvent.setup();
+    const setAction = vi.fn(async () => undefined);
+    await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined) }));
+    await menu(user, 1);
+    await user.click(await screen.findByRole('menuitem', { name: 'Blocker' }));
+    expect(setAction).toHaveBeenCalledWith(expect.stringContaining('#1'), { kind: 'blocker', op: 'remove' });
+  });
+  /** @req FR:reactor/board-page/act.select.importance */
+  it('turns Live test into Remove live test when the PR has the label, and removes it', async () => {
+    const user = userEvent.setup();
+    const setAction = vi.fn(async () => undefined);
+    await show(host(list([mk(1, 'approval', { labelActions: ['live'] }, { flags: ['live'] })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined) }));
+    await menu(user, 1);
+    expect(screen.queryByRole('menuitem', { name: 'Live test' })).toBeNull();
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove live test' }));
+    expect(setAction).toHaveBeenCalledWith(expect.stringContaining('#1'), { kind: 'live', op: 'remove' });
   });
   /**
    * @req FR:reactor/board-page/act.select

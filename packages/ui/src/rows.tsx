@@ -136,6 +136,14 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
   );
 }
 
+/** The seconds since a server began to start, ticking each second. @req FR:reactor/board-page/open.groups.live.elapsed */
+function Elapsed({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
+  const s = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+  return <span role="timer" aria-label={S.liveStarting}>{s < 60 ? t('elapsedS', { s }) : t('elapsedMS', { m: Math.floor(s / 60), s: s % 60 })}</span>;
+}
+
 /** One field text: a line each, the Recommend line apart, backticks as code. */
 function Text({ value, open }: { value: string; open: Open }) {
   return <>{fieldLines(value).map((l, i) => <div key={i} className="rx-ln" data-rec={l.rec || undefined}><Inline text={l.text} open={open} /></div>)}</>;
@@ -306,7 +314,7 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
-  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !flags.includes(k as FlagKind) && !applied.includes(k));
+  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k));
   const fix = menuFix(gate.fix);
   const has = (k: ActionKind) => choices.includes(k);
   const barKinds = (['refresh', own ? 'sweep' : 'review', own ? 'autopilot' : 'approve', 'comment'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
@@ -319,7 +327,15 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
     const icon = k === 'comment' ? (hasComment ? <CommentEdit16Regular /> : <Comment16Regular />) : <KindIcon kind={k} />;
     return <MenuItem key={k} className={plain ? undefined : 'rx-cbi'} icon={icon} title={tip} disabled={!!busy} onClick={() => onPick(k)}>{label}</MenuItem>;
   };
-  const listItem = (k: ActionKind) => <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{FLAG_ITEMS.includes(k) ? S[`rel_${k}` as 'rel_blocker'] : actionName(k)}</MenuItem>;
+  // The live test label shows as its removal; the importance labels show which one the PR has, and a pick of another swaps it. @req FR:reactor/board-page/act.select.importance
+  const listItem = (k: ActionKind) => {
+    if (FLAG_ITEMS.includes(k)) {
+      const on = flags.includes(k as FlagKind);
+      return <MenuItem key={k} aria-current={on || undefined} data-checked={on || undefined} icon={on ? <Checkmark16Regular /> : <KindIcon kind={k} />} title={on ? S.relClear : actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{S[`rel_${k}` as 'rel_blocker']}</MenuItem>;
+    }
+    if (k === 'live' && flags.includes('live')) return <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{S.act_unlive}</MenuItem>;
+    return <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{actionName(k)}</MenuItem>;
+  };
   // Left and Right move along the bar, Down leaves it for the list, and Up from the first list item comes back. @req FR:reactor/board-page/act.select.bar.keys
   const onBarKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = barItems();
@@ -456,9 +472,9 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
           {d?.server ? (
             <>
               <Button appearance="primary" data-appearance="primary" size="small" icon={<ChevronRight16Regular />} iconPosition="after" title={S.server} onClick={() => open(d.server!, { server: row.url })}>{S.openServer}</Button>
-              <Button size="small" icon={<Open16Regular />} onClick={() => open(d.server!, { external: true })}>{S.openBrowser}</Button>
+              <Button size="small" icon={<Open16Regular />} onClick={() => open(d.server!, { server: row.url, external: true })}>{S.openBrowser}</Button>
             </>
-          ) : <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span>}
+          ) : <span className="rx-lvst"><Spinner size="extra-tiny" />{d?.serverStartedAt && <Elapsed since={d.serverStartedAt} />}</span>}
           {!!d?.steps?.length && <span className="rx-lvn">{d.steps.length === 1 ? S.testCountOne : t('testCount', { n: d.steps.length })}</span>}
         </div>
       )}

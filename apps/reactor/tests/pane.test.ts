@@ -168,6 +168,22 @@ describe('pane policy', () => {
   it.skip('closes DevTools in a packaged build', () => undefined);
 });
 
+describe('where an open request goes', () => {
+  // @req FR:reactor/app/pane.server.browser
+  it('opens a local server address in the default browser when the page asks for it beside its PR, and never a bare local address', async () => {
+    const { openRoute } = await import('../electron/pane');
+    const pr = 'https://github.com/acme/app/pull/1';
+    const url = 'http://localhost:5173/';
+    expect(openRoute(url, { server: pr })).toBe('server');
+    expect(openRoute(url, { server: pr, external: true })).toBe('browser');
+    expect(openRoute(url, { external: true })).toBe('none');
+    expect(openRoute(url, { server: 'http://evil.test/', external: true })).toBe('none');
+    expect(openRoute('https://example.com/', { server: pr, external: true })).toBe('none');
+    expect(openRoute('https://github.com/acme/app/pull/1', { external: true })).toBe('browser');
+    expect(openRoute('https://github.com/acme/app/pull/1', undefined)).toBe('pane');
+  });
+});
+
 describe('server tab policy', () => {
   // @req FR:reactor/app/pane.server
   it('allows only a local address with no sign-in, holds the tab to its origin, and parses the tab command', async () => {

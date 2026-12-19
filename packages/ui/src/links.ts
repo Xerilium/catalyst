@@ -12,6 +12,6 @@ export const wantsBrowser = (e: { metaKey?: boolean; ctrlKey?: boolean; shiftKey
 
 /** The click handlers of a link; `options` apply to a plain click only. It never swallows the click. */
 export const linkOpen = (url: string, open: Open, options?: OpenOptions) => ({
-  onClick: (e: MouseEvent) => { e.preventDefault(); if (wantsBrowser(e)) open(url, { external: true }); else if (options) open(url, options); else open(url); },
-  onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } },
+  onClick: (e: MouseEvent) => { e.preventDefault(); if (wantsBrowser(e)) open(url, options?.server ? { ...options, external: true } : { external: true }); else if (options) open(url, options); else open(url); },
+  onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, options?.server ? { ...options, external: true } : { external: true }); } },
 });

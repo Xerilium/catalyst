@@ -39,3 +39,13 @@ describe('links', () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe('server links', () => {
+  /** @req FR:reactor/board-page/link.external */
+  it('keeps the PR beside a local server address when the click asks for the browser, so the host accepts it', () => {
+    const open = vi.fn();
+    const h = linkOpen('http://localhost:3000', open, { server: 'https://github.com/a/b/pull/1' });
+    h.onClick({ preventDefault: () => undefined, shiftKey: true } as never);
+    expect(open).toHaveBeenCalledWith('http://localhost:3000', { server: 'https://github.com/a/b/pull/1', external: true });
+  });
+});

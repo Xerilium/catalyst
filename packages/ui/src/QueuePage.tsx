@@ -189,7 +189,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [busy, setBusy] = useState<Record<string, ActionKind>>({});
   // What the host works on after it answered, from its intent journal: the rows show as working, also after a reload. @req FR:reactor/board-page/act.optimistic.journal
   const [intents, setIntents] = useState<Record<string, ActionKind>>({});
-  const [flagsNow, setFlagsNow] = useState<Record<string, { kind: FlagKind; on: boolean }>>({});
+  const [flagsNow, setFlagsNow] = useState<Record<string, { kind: FlagKind; on: boolean; drop?: FlagKind[] }>>({});
   const [banners, setBanners] = useState<Banner[]>([]);
   // Each mark goes to the Notifications tray. @req FR:reactor/board-page/act.mark
   const notify = useNotify();
@@ -397,6 +397,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   // Approve is a direct GitHub call, not queued for AI: its row stays in place with the working marker until the host answers. @req FR:reactor/board-page/act.optimistic
   const SAVED_KINDS: readonly ActionKind[] = AI_KINDS;
+  const IMPORTANCE: readonly FlagKind[] = ['blocker', 'priority', 'stretch'];
   const act = async (row: QueueRow, kind: ActionKind) => {
     const key = rowKey(row);
     if (busy[key] || !host.setAction) return;
@@ -414,10 +415,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
     // A setup prompt that holds this PR opens once it shows. @req FR:reactor/board-page/prompt.open
     if (AI_KINDS.includes(kind)) hostUi.watch(key);
-    if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add' } }));
+    // A pick of another importance swaps the label in one step. @req FR:reactor/board-page/act.select.importance
+    const drop = flag && op === 'add' ? IMPORTANCE.filter((x) => x !== flag && row.detail?.flags?.includes(x)) : [];
+    if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add', ...(drop.length ? { drop } : {}) } }));
     try {
-      const r = (await host.setAction(key, { kind, ...(op ? { op } : {}) })) as ActResult | void;
-      const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
+      const r = (await host.setAction(key, { kind, ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) })) as ActResult | void;
+      const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
         : kind === 'snooze' || kind === 'review' || kind === 'sweep' || kind === 'assist' || kind === 'autopilot' ? () => { void (async () => { try { await host.setAction!(key, null); } catch { /* the page reads the list again */ } await load(); })(); } : undefined;
       say({ text: (r && r.message) || actionName(kind), key, ...(undo ? { undo } : {}) });
     } catch (e) {

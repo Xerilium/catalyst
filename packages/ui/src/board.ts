@@ -257,7 +257,7 @@ export const latestCount = (rows: QueueRow[], s: Sel, needsMe = false): number =
  * @req FR:reactor/board-page/act.mark.group
  * @req FR:reactor/board-page/open.groups.snoozed
  */
-export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: ActionKind; until?: string }>, comments: Record<string, unknown>, flags: Record<string, { kind: FlagKind; on: boolean }> = {}, now = Date.now()): QueueRow[] {
+export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: ActionKind; until?: string }>, comments: Record<string, unknown>, flags: Record<string, { kind: FlagKind; on: boolean; drop?: FlagKind[] }> = {}, now = Date.now()): QueueRow[] {
   const out: QueueRow[] = [];
   for (const r of rows) {
     const key = rowKey(r);
@@ -267,7 +267,7 @@ export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: Act
     const flag = flags[key];
     let row = r;
     if (flag) {
-      const have = (r.detail?.flags ?? []).filter((f) => f !== flag.kind);
+      const have = (r.detail?.flags ?? []).filter((f) => f !== flag.kind && !(flag.drop ?? []).includes(f));
       row = { ...row, detail: { ...(row.detail as RowDetail), flags: flag.on ? [...have, flag.kind] : have } };
       if (flag.kind === 'live' && flag.on && !act && comments[key] === undefined && row.group !== 'live' && row.group !== 'live-active') row = { ...row, group: 'live' };
     }
