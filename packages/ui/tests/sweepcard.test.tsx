@@ -24,7 +24,7 @@ function rig(extra: Record<string, unknown> = {}) {
 const VIEW: DriverView = { enabled: true, state: 'running', capacity: { meters: [], binding: 'sessions' } };
 /** A driver stub: the view it holds and its test. */
 function driver(host: QueueHost, view: DriverView, verify = vi.fn(async () => undefined)): Driver {
-  return { host, view, runs: [], history: [], log: [], error: '', stopping: null, stopAndSave: vi.fn(), forceStop: vi.fn(), now: Date.now, refresh: vi.fn(), setEnabled: vi.fn(), autoRun: {} as never, verify, clearFailed: vi.fn(), setPaused: vi.fn(async () => undefined), resumeBlock: '', recheck: vi.fn(), stop: vi.fn(), readUsage: vi.fn(), readQueued: vi.fn(), cancelQueued: vi.fn() } as unknown as Driver;
+  return { host, view, runs: [], history: [], log: [], error: '', stopping: null, stopAndSave: vi.fn(), forceStop: vi.fn(), sweepNow: vi.fn(), now: Date.now, refresh: vi.fn(), setEnabled: vi.fn(), autoRun: {} as never, verify, clearFailed: vi.fn(), setPaused: vi.fn(async () => undefined), resumeBlock: '', recheck: vi.fn(), stop: vi.fn(), readUsage: vi.fn(), readQueued: vi.fn(), cancelQueued: vi.fn() } as unknown as Driver;
 }
 const show = async (h: QueueHost, d?: Driver) => { render(<SettingsView host={h} driver={d} onDone={vi.fn()} />); return screen.findByRole('region', { name: 'Sweep' }); };
 /** The AI platform row and the line under its name. */

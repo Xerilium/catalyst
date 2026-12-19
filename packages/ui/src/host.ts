@@ -160,6 +160,8 @@ export interface QueueHost {
   stopAndSave?(): Promise<DriverView>;
   /** Ends every session now, with no save. @req FR:reactor/sweep-driver/monitor.force */
   forceStop?(): Promise<DriverView>;
+  /** Reads every repo and looks for work now; fails while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
+  sweepNow?(): Promise<DriverView>;
   /** Each repo's last and next check of GitHub and the rate-limit budget. @req FR:reactor/github-connection/poll.view */
   polling?(): Promise<PollView>;
   /** What uses the machine now, read on request. @req FR:reactor/sweep-driver/governor.top.@http */

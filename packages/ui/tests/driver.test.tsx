@@ -18,6 +18,7 @@ function drive(start: DriverView = view(), runs: Run[] = [run('abcdef123')]) {
   const s = { view: start, runs, listeners: [] as (() => void)[], policy: {} as Record<string, string>, pf: PASS as Preflight };
   const host = {
     driver: vi.fn(async () => structuredClone(s.view)),
+    sweepNow: vi.fn(async () => structuredClone(s.view)),
     pauseDriver: vi.fn(async (p: boolean) => { s.view = { ...s.view, state: p ? 'paused' : 'running' }; return structuredClone(s.view); }),
     runs: vi.fn(async () => structuredClone(s.runs)),
     preflight: vi.fn(async () => structuredClone(s.pf)),
@@ -984,6 +985,7 @@ describe('why auto-sweep does not run', () => {
     await user.click(within(p).getByRole('button', { name: 'Auto-sweep: Held. Open menu' }));
     expect(screen.queryByRole('menuitem', { name: /^Resume/ })).toBeNull();
     await user.click(await screen.findByRole('menuitem', { name: /^Run now/ }));
+    await waitFor(() => expect(d.host.sweepNow).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(d.host.driver.mock.calls.length).toBeGreaterThan(calls));
     await user.click(within(p).getByRole('button', { name: 'Change limits' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();

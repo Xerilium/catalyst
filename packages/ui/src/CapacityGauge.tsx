@@ -147,7 +147,7 @@ function StateMenu({ driver, state, close }: { driver: Driver; state: Exclude<FS
   const resume = item('resume', <Play20Regular />, S.capResume, S.capResumeDesc, () => void driver.setPaused(false), !!driver.resumeBlock && state === 'paused');
   const pause = item('pause', <Pause20Regular />, S.capPause, S.capPauseDesc, () => void driver.setPaused(true));
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
-  const check = item('check', <ArrowSync20Regular />, S.capRunNow, S.capRunNowDesc, () => driver.refresh());
+  const check = item('check', <ArrowSync20Regular />, S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow());
   const items = state === 'running' ? [pause, stop, check] : state === 'paused' ? [resume, stop, check] : state === 'held' ? [pause, stop, check] : [resume, stop, check];
   void view; void close;
   return (

@@ -132,6 +132,7 @@ export function httpHost(): ReactorHost {
     /** @req FR:reactor/sweep-driver/stop.all.save */
     async stopAndSave() { const res = await fetch('/api/driver/stop-save', { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
     /** @req FR:reactor/sweep-driver/stop.all.force */
+    async sweepNow() { const res = await fetch('/api/driver/sweep-now', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async forceStop() { const res = await fetch('/api/driver/force-stop', { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
     /** @req FR:reactor/github-connection/poll.view */
     async polling() { const res = await fetch('/api/polling'); if (!res.ok) await fail(res); return (await res.json()) as PollView; },
