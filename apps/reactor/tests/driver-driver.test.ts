@@ -1036,6 +1036,18 @@ describe('PR context and status in the driver', () => {
     expect(driver.view().parked ?? []).toEqual([]);
     expect(r.registry.list()[0]!.status).toBe('cancelled');
   });
+  // @req FR:reactor/sweep-driver/status.deps.branch
+  it('says a PR branch uses an old Catalyst as a notice of that PR, not of the repo, and tells the owner to update the branch', async () => {
+    const r = rig({ values: { 'queue.names': 'o/r=FinOps hubs' } });
+    r.driver.start();
+    queue(r, 'o/r#918', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst 0.3.3 in o/r has no pr command. Upgrade Catalyst in the repo. Reactor did not run.', retryable: false, noCatalyst: { kind: 'old', details: '`catalyst --help` lists no pr command.' } });
+    await r.driver.idle();
+    await flush();
+    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'The branch of FinOps hubs PR 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.', fix: expect.stringContaining('Update the PR branch') }]);
+  });
   // @req FR:reactor/sweep-driver/decision
   // @req FR:reactor/sweep-driver/decision.replace
   it('raises a decision, not a notice, for the wrong package; the owner Assist runs the replacement, and it clears on success or comes back on failure', async () => {

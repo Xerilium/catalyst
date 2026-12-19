@@ -351,7 +351,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       if (r.code === 0) return { status: 'done', exitCode: 0, ...(tail ? { report: tail } : {}) };
       // The whole output goes to the log; the notice says the first line that names the error. @req FR:reactor/sweep-driver/status.history.plain
       const output = redact(r.out);
-      log('status.failed', { key: w.key, code: r.code, crashed: crashed(r.out), output });
+      log('status.failed', { key: w.key, code: r.code, crashed: crashed(r.out), argv: redact([cmd, ...args].join(' ')), output });
       // The cause only when the output shows it; the raw lines stay in the details. @req FR:reactor/sweep-driver/cause
       return { status: 'failed', exitCode: r.code, error: causeOf(r.out, w.key.slice(0, w.key.indexOf('#'))) ?? `catalyst pr ${n} did not finish.`, retryable: false, ...(output ? { output } : {}) };
     } finally { await wt.cleanup().catch(() => undefined); }
