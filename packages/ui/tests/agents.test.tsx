@@ -420,7 +420,7 @@ describe('Other repos', () => {
     await fresh();
     await go();
     expect(await within(g).findByText('Already open:')).toBeInTheDocument();
-    await user.click(within(g).getByRole('link', { name: 'PR #12' }));
+    await user.click(await within(g).findByRole('link', { name: 'PR #12' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/web/pull/12');
     expect(within(g).queryByRole('alert')).toBeNull();
     // Start over runs again on a new branch.

@@ -239,7 +239,7 @@ describe('top bar', () => {
   });
   /** @req FR:reactor/board-page/filter.search.ring */
   it('draws the focus ring on the whole search box and none on its field', () => {
-    expect(css).toMatch(/\.rx-search:focus-within \{[^}]*box-shadow: 0 0 0 3px/);
+    expect(css).toMatch(/\.rx-search:focus-within \{[^}]*box-shadow: 0 0 0 1px/);
     expect(css).toMatch(/\.rx-search input:focus-visible \{ outline: none; box-shadow: none; \}/);
   });
   /**

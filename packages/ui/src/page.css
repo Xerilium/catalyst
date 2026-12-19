@@ -220,7 +220,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ttl h1 { margin: 0; font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: 18px; font-weight: var(--gen-type-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rx-ttl span { font-size: var(--gen-type-caption1-size); line-height: 16px; color: var(--gen-color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rx-search { display: flex; align-items: center; gap: var(--gen-space-s); height: 32px; box-sizing: border-box; width: clamp(260px, 30vw, 440px); padding: 0 10px; border: 1px solid transparent; border-radius: var(--gen-radius-m); background: var(--rx-hov); color: var(--gen-color-text-secondary); transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), box-shadow var(--gen-duration-quick) var(--gen-ease-deliberate); }
-.rx-search:focus-within { background: var(--gen-color-surface-1); border-color: var(--gen-color-brand-50); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gen-color-brand-50) 30%, transparent); color: var(--gen-color-text-primary); }
+.rx-search:focus-within { background: var(--gen-color-surface-1); border-color: var(--gen-color-brand-50); box-shadow: 0 0 0 1px var(--gen-color-brand-50); color: var(--gen-color-text-primary); }
 .rx-search input { flex: 1; min-width: 0; border: 0; outline: none; box-shadow: none; background: none; font-family: var(--gen-type-family); font-size: inherit; line-height: inherit; color: var(--gen-color-text-primary); }
 .rx-search input:focus-visible { outline: none; box-shadow: none; }
 .rx-search input::placeholder { color: var(--gen-color-text-secondary); }
@@ -232,7 +232,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-stale { font-size: var(--gen-type-caption1-size); color: var(--gen-color-status-warning-fg); white-space: nowrap; }
 .rx-hr { position: relative; }
 /* The refresh panel opens at the end of the board, never over the pane. @req FR:reactor/app/pane.layer.region */
-.rx-rfpop { position: absolute; top: calc(100% + 4px); right: max(0px, calc(var(--rx-pane-w, 0px) - var(--gen-space-m))); z-index: 20; min-width: 240px; max-width: 360px; padding: var(--gen-space-s) var(--gen-space-m); display: grid; gap: var(--gen-space-xs); background: var(--gen-color-surface-2); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); box-shadow: 0 8px 24px color-mix(in srgb, black 30%, transparent); font-size: var(--gen-type-caption1-size); }
+.rx-rfpop { position: absolute; top: calc(100% + 4px); right: max(0px, calc(var(--rx-pane-w, 0px) - var(--gen-space-m))); z-index: 20; min-width: 240px; max-width: 360px; padding: var(--gen-space-s) var(--gen-space-m); display: grid; gap: var(--gen-space-xs); background: var(--gen-color-surface-2); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); box-shadow: var(--gen-elevation-shadow16); font-size: var(--gen-type-caption1-size); }
 .rx-rfpop p { margin: 0; }
 .rx-rferr2 { color: var(--gen-color-status-error-fg); }
 .rx-rfnote { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); white-space: nowrap; }
@@ -275,10 +275,10 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-rail[data-wide] .rx-tc[data-needs], .rx-rail[data-over] .rx-tc[data-needs] { background: none; color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
 .rx-rail[data-wide] .rx-tc[data-empty], .rx-rail[data-over] .rx-tc[data-empty] { display: block; }
 .rx-rail[data-wide] .rx-rsh, .rx-rail[data-over] .rx-rsh { display: block; margin: 8px 10px 2px; font-size: var(--gen-type-caption1-size); line-height: 16px; font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
-.rx-rs { align-self: stretch; height: 1px; margin: 6px 4px; background: color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); }
+.rx-rs { align-self: stretch; height: 1px; margin: var(--gen-space-xs); background: color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); }
 .rx-rsp { flex: 1; }
-.rx-fly { position: absolute; inset-inline-start: calc(100% + 6px); top: 120px; width: 280px; max-height: 70vh; overflow: auto; box-sizing: border-box; padding: 6px; background: var(--gen-color-surface-raised); border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; box-shadow: var(--gen-elevation-shadow16); z-index: 30; animation: rx-rise var(--gen-duration-quick) var(--gen-ease-deliberate); }
-.rx-fh { display: inline-flex; align-items: center; gap: 6px; }
+.rx-fly { position: absolute; inset-inline-start: calc(100% + var(--gen-space-s)); top: 120px; width: 280px; max-height: 70vh; overflow: auto; box-sizing: border-box; padding: 6px; background: var(--gen-color-surface-raised); border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; box-shadow: var(--gen-elevation-shadow16); z-index: 30; animation: rx-rise var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-fh { display: inline-flex; align-items: center; gap: var(--gen-space-s); }
 .rx-fri { margin-inline-end: 0; font-size: 16px; }
 .rx-fly h4 { display: flex; justify-content: space-between; align-items: center; margin: 4px 8px 6px; font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-fa2 { display: flex; gap: var(--gen-space-s); }
@@ -305,10 +305,10 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pw:hover .rx-px, .rx-pw:focus-within .rx-px { display: grid; }
 .rx-pw:hover .rx-tc, .rx-pw:focus-within .rx-tc { visibility: hidden; }
 .rx-px:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 0; }
-.rx-fs { display: flex; align-items: center; gap: 6px; margin: 0 4px 6px; padding: 0 8px; height: 28px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 6px; color: var(--gen-color-text-secondary); }
+.rx-fs { display: flex; align-items: center; gap: var(--gen-space-s); margin: 0 var(--gen-space-xs) var(--gen-space-s); padding: 0 var(--gen-space-s); height: 28px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 6px; color: var(--gen-color-text-secondary); }
 .rx-fs input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; }
 .rx-fs:focus-within { border-color: var(--gen-color-brand-50); }
-.rx-fe { padding: 6px 8px; color: var(--gen-color-text-secondary); }
+.rx-fe { padding: var(--gen-space-s); color: var(--gen-color-text-secondary); }
 .rx-fo { visibility: hidden; border: 0; background: none; color: var(--gen-color-text-secondary); padding: 0 8px; cursor: default; }
 .rx-fr:hover .rx-fo, .rx-fo:focus-visible { visibility: visible; }
 /* Rows: chevron first, an inset rounded selection, no opacity dimming. @req FR:reactor/board-page/look.chevron.place @req FR:reactor/board-page/look.rows.select */

@@ -215,11 +215,11 @@
 .rx-warn { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); color: var(--gen-color-status-warning-fg); }
 .rx-merr { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); }
 /* The Catalyst versions: a behind repo reads as a quiet warning. @req FR:reactor/board-page/settings.catalyst */
-.rx-vbehind { color: var(--gen-color-status-warning-fg); font-size: var(--gen-type-caption1-size); }
+.rx-vbehind { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 /* A repo row: its icon, name, version in mono, and the status in body text with a tone icon. */
 .rx-cati { display: inline-grid; place-items: center; width: 24px; flex: none; font-size: 16px; color: var(--gen-color-text-secondary); }
 .rx-catv { flex: none; width: 5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rx-catv[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
+.rx-catv[data-tone=warn] { color: var(--gen-color-text-primary); }
 .rx-cata { flex: none; width: 5.25rem; display: flex; align-items: center; justify-content: flex-start; white-space: nowrap; }
 .rx-cata a { display: inline-flex; align-items: center; gap: var(--gen-space-xs); }
 .rx-apon { display: inline-flex; color: var(--gen-color-text-secondary); }
