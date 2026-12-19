@@ -1303,6 +1303,56 @@ describe('AI actions offered only when they can run now', () => {
   });
 });
 
+describe('the sweep run state', () => {
+  const sw = (sweepRun: Record<string, unknown>) => view({ flyout: { sessions: { reactor: 0, outside: 0, limit: 3, items: [] }, servers: { reactor: 0, outside: 0, limit: 3, items: [] }, liveServers: [], quick: { running: 0, queued: 0 }, nav: { active: 0, queued: 0 }, sweep: { state: 'running', intervalMs: 600000 }, sweepRun } as never });
+  /**
+   * @req FR:reactor/sweep-driver/sweep.run.show
+   * @req FR:reactor/sweep-driver/sweep.run.nav
+   */
+  it('shows Sweeping… with a spinner for the pie, Checking n of m repos, and a spinner on the nav button while a sweep runs', async () => {
+    const user = userEvent.setup();
+    await page(drive(sw({ running: true, checked: 2, total: 5 })));
+    const b = await ring();
+    expect(b).toHaveAttribute('data-sweeping');
+    expect(b.querySelector('.fui-Spinner')).not.toBeNull();
+    await user.click(b);
+    const dlg = await screen.findByRole('dialog');
+    const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
+    expect(seg.textContent).toContain('Sweeping…');
+    expect(seg.querySelector('.fui-Spinner')).not.toBeNull();
+    expect(seg.querySelector('.rx-pie')).toBeNull();
+    expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('Checking 2 of 5 repos');
+  });
+  /** @req FR:reactor/sweep-driver/sweep.run.last */
+  it('shows the last result in the Quick actions area when no checks run', async () => {
+    const user = userEvent.setup();
+    await page(drive(sw({ running: false, last: { at: new Date(NOW - 5 * 60_000).toISOString(), changed: 3, queued: 2 } })));
+    const b = await ring();
+    expect(b).not.toHaveAttribute('data-sweeping');
+    await user.click(b);
+    const dlg = await screen.findByRole('dialog');
+    const area = within(dlg).getByRole('region', { name: 'Quick actions' });
+    expect(area.textContent).toMatch(/Finished 5 min ago: 3 PRs changed, 2 actions queued/);
+    expect(dlg.querySelector('.rx-aseg')?.textContent).not.toContain('Sweeping');
+  });
+  /** @req FR:reactor/sweep-driver/sweep.run.now */
+  it('shows Sweeping… at once when Run now is picked, before the host answers', async () => {
+    const user = userEvent.setup();
+    let free!: () => void;
+    const d = drive(view({}));
+    d.host.sweepNow = vi.fn(() => new Promise<never>((ok) => { free = () => ok(structuredClone(d.s.view) as never); })) as never;
+    await page(d);
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
+    await user.click(within(seg).getByRole('button', { name: /Open menu/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Run now/ }));
+    await waitFor(() => expect(dlg.querySelector('.rx-aseg')?.textContent).toContain('Sweeping…'));
+    await act(async () => { free(); });
+    await waitFor(() => expect(dlg.querySelector('.rx-aseg')?.textContent).not.toContain('Sweeping'));
+  });
+});
+
 describe('Settings from the state menu', () => {
   /** @req FR:reactor/sweep-driver/gauge.popover.auto */
   it('opens Settings scrolled to the Sweep section with its Details fold open', async () => {

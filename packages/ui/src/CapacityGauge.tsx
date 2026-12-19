@@ -12,7 +12,7 @@ import { serverOf } from './rows';
 import type { Driver } from './driver';
 import { Pop } from './pop';
 import { linkOpen } from './links';
-import { S, actionName, t } from './strings';
+import { S, actionName, ageText, t } from './strings';
 
 const R = 8;
 const C = 2 * Math.PI * R;
@@ -194,10 +194,28 @@ function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState;
   return (
     <div className="rx-aseg" data-state={kind}>
       <Tooltip relationship="description" content={tip} positioning="below" withArrow>
-        <span className="rx-asa" tabIndex={0}><span>{S.capAuto}</span>{kind === 'running' && <Pie left={left} state={kind} />}</span>
+        <span className="rx-asa" tabIndex={0}>{driver.sweeping ? <><span>{S.capSweeping}</span><Spinner size="extra-tiny" /></> : <><span>{S.capAuto}</span>{kind === 'running' && <Pie left={left} state={kind} />}</>}</span>
       </Tooltip>
       {state === 'off' ? <span className="rx-ass">{S.capDisabled}</span> : <StateMenu driver={driver} state={state} close={() => undefined} mark={false} onSettings={onSettings} />}
     </div>
+  );
+}
+
+/**
+ * The sweep in the Quick actions area while no check runs: the repos checked so far, else the last result.
+ * @req FR:reactor/sweep-driver/sweep.run.show
+ * @req FR:reactor/sweep-driver/sweep.run.last
+ */
+function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['flyout']>['sweepRun']; sweeping: boolean; now: number }) {
+  const text = sweeping
+    ? (run?.running && run.total ? t('capChecking', { checked: run.checked ?? 0, total: run.total }) : S.capSweeping)
+    : run?.last ? t('capFinished', { age: ageText(Math.max(0, now - Date.parse(run.last.at))), changed: run.last.changed, queued: run.last.queued }) : '';
+  if (!text) return null;
+  return (
+    <section className="rx-sesb" aria-label={S.capChecks}>
+      <div className="rx-sesh"><span>{S.capChecks}</span></div>
+      <p className="rx-m rx-swst" role="status">{sweeping && <Spinner size="extra-tiny" />}{text}</p>
+    </section>
   );
 }
 
@@ -300,11 +318,11 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
   return (
     <>
       <Tooltip relationship="description" positioning="after" withArrow content={S.capNavTip}>
-        <button ref={btn} type="button" className="rx-tile rx-capb" data-tile data-gear data-on={monitoringOn || undefined} tabIndex={-1} aria-haspopup="dialog" aria-expanded={open} aria-label={labelOf(view)}
+        <button ref={btn} type="button" className="rx-tile rx-capb" data-tile data-gear data-on={monitoringOn || undefined} data-sweeping={driver.sweeping || undefined} tabIndex={-1} aria-haspopup="dialog" aria-expanded={open} aria-label={labelOf(view)}
           onClick={(e) => { if (e.detail >= 2) { toMonitoring(); return; } if (monitoringOn && onCloseMonitoring) { setOpen(false); onCloseMonitoring(); } else setOpen(!open); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); toMonitoring(); } }}>
           {/* The dot says the state in color; the ring glyph and the tip say it in shape and words. @req FR:reactor/sweep-driver/gauge.label */}
-          <span className="rx-tg rx-capg"><Ring view={view} /></span><span className="rx-tl">{S.capLabel}</span>{count && <span className="rx-tc" aria-hidden>{count}</span>}
+          <span className="rx-tg rx-capg">{driver.sweeping ? <Spinner size="tiny" /> : <Ring view={view} />}</span><span className="rx-tl">{S.capLabel}</span>{count && <span className="rx-tc" aria-hidden>{count}</span>}
         </button>
       </Tooltip>
       {open && (
@@ -325,6 +343,7 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
                     </div>
                   )}
                   <Servers list={servers} onOpen={openPr} />
+                  {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
