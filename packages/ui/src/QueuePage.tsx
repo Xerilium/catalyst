@@ -247,7 +247,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const list = state.phase === 'ready' ? state.list : null;
   setRepoNames(list?.names);
   // The rows as the marks put them, before the host answers: @req FR:reactor/board-page/act.mark.group
-  const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments, flagsNow), [list, saved.actions, saved.comments, flagsNow]);
+  const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments, flagsNow, now()), [list, saved.actions, saved.comments, flagsNow]);
   // The window title counts the rows that need the owner: @req FR:reactor/board-page/open.brand.window
   const needs = list ? needsMeCount(marked) : null;
   useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);

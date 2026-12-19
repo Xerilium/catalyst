@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { latestCount, LATEST, NONE, PULLS, filteredLinks, footerColumns, groupRows, isOpen, latestTip, ownOpen, rowsShown, milestoneChips, milestoneMenu, needsMeCount, repoChips, rowKey, visible } from '../src/board';
+import { applyMarks, latestCount, LATEST, NONE, PULLS, filteredLinks, footerColumns, groupRows, isOpen, latestTip, ownOpen, rowsShown, milestoneChips, milestoneMenu, needsMeCount, repoChips, rowKey, visible } from '../src/board';
 
 const row = (n: number, over: Partial<QueueRow> & { ms?: { name: string; dueOn?: string }; latest?: boolean } = {}): QueueRow => {
   const { ms, latest, ...rest } = over;
@@ -75,6 +75,16 @@ describe('board logic', () => {
     expect(visible(rows, { repos: ['a/r'], milestones: [NONE], search: '' }).map((r) => r.number)).toEqual([3]);
     expect(visible(rows, { repos: ['a/r'], milestones: ['v1', NONE], search: '3' }).map((r) => r.number)).toEqual([3]);
   });
+  // @req FR:reactor/board-page/open.groups.snoozed.hold
+  it('moves a snoozed row out of its group at once, only to Snoozed, and brings it back once the snooze ends', () => {
+    const now = Date.parse('2026-12-17T12:00:00Z');
+    const rows = [row(1), row(2)];
+    const snooze = (until?: string) => ({ 'a/r#1': { kind: 'snooze' as const, ...(until ? { until } : {}) } });
+    expect(applyMarks(rows, snooze(), {}, {}, now).map((r) => r.group)).toEqual(['snoozed', 'review']);
+    expect(applyMarks(rows, snooze('2026-12-20T09:00:00Z'), {}, {}, now)[0]!.detail?.snoozedUntil).toBe('2026-12-20T09:00:00Z');
+    expect(applyMarks(rows, snooze('2026-12-17T11:00:00Z'), {}, {}, now).map((r) => r.group)).toEqual(['review', 'review']);
+  });
+
   // @req FR:reactor/board-page/filter.milestone.latest
   it('selects the rows marked latest', () => {
     expect(visible([row(1, { latest: true }), row(2)], { ...none, milestones: [LATEST] }).map((r) => r.number)).toEqual([1]);

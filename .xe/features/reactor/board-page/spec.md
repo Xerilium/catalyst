@@ -67,6 +67,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - **FR:open.groups.filtered.keep** (P1): Page MUST keep the saved open or closed state and the order of a hidden group
     - **FR:open.groups.filtered.back** (P2): Page MUST show the group again when a row matches again
   - **FR:open.groups.snoozed** (P2): Page MUST show a snoozed PR in the Snoozed group under Paused, titled `Snoozed until {Mmm d}`, and move a row there as soon as the owner snoozes it
+    - **FR:open.groups.snoozed.hold** (P2): A snoozed PR MUST leave every other group and count at once, appear only under Paused > Snoozed, and return to its own group when the snooze ends
     > - @req FR:reactor/queue/groups.snoozed
 - **FR:open.rows** (P1): Page MUST show one row per PR in the order of its group
   > - @req FR:reactor/queue/list.order

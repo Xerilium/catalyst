@@ -257,11 +257,13 @@ export const latestCount = (rows: QueueRow[], s: Sel, needsMe = false): number =
  * @req FR:reactor/board-page/act.mark.group
  * @req FR:reactor/board-page/open.groups.snoozed
  */
-export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: ActionKind; until?: string }>, comments: Record<string, unknown>, flags: Record<string, { kind: FlagKind; on: boolean }> = {}): QueueRow[] {
+export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: ActionKind; until?: string }>, comments: Record<string, unknown>, flags: Record<string, { kind: FlagKind; on: boolean }> = {}, now = Date.now()): QueueRow[] {
   const out: QueueRow[] = [];
   for (const r of rows) {
     const key = rowKey(r);
-    const act = actions[key];
+    // A snooze whose end has passed no longer holds the row. @req FR:reactor/board-page/open.groups.snoozed.hold
+    const held = actions[key];
+    const act = held?.kind === 'snooze' && held.until && Date.parse(held.until) <= now ? undefined : held;
     const flag = flags[key];
     let row = r;
     if (flag) {
