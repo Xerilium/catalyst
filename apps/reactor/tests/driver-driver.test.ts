@@ -1279,6 +1279,18 @@ describe('Auto-sweep worklist', () => {
     await flush();
     expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#3', 'o/r#2', 'o/r#1']);
   });
+  // @req FR:reactor/sweep-driver/auto.drain.startable
+  it('starts the worklist while an action the owner asked for waits only for a setup choice', async () => {
+    const w = worklist();
+    const fx = fakeExecutor();
+    const ex = { ...fx.ex, setup: (x: Work) => (x.key === 'o/r#9' ? { repo: 'o/r', missing: ['Check cloud'] } : undefined) };
+    const r = rig({ auto: w.auto, executors: [ex] });
+    queue(r, 'o/r#9', 'sweep');
+    w.add('o/r#1');
+    await r.driver.tick();
+    await flush();
+    expect(fx.started.map((p) => p.work.key)).toEqual(['o/r#1']);
+  });
   // @req FR:reactor/sweep-driver/switch.state.pause
   // @req FR:reactor/sweep-driver/auto.count
   it('holds the worklist while paused or off, and answers how many items wait', async () => {
@@ -1664,7 +1676,11 @@ describe('flyout lists and the sweep now', () => {
     const on = { 'queue.agent.auto': 'true' };
     const driver = build(r, { readBoard: async () => { calls.push('read'); }, auto: { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => 0, runNow: async () => { calls.push('look'); return []; } } }, on);
     expect(await driver.sweepNow()).toBe(true);
+    // The answer does not wait for the sweep, which shows as running at once. @req FR:reactor/sweep-driver/sweep.state
+    expect(driver.view().flyout!.sweepRun.running).toBe(true);
+    await flush();
     expect(calls).toEqual(['read', 'look']);
+    expect(driver.view().flyout!.sweepRun.running).toBe(false);
     driver.pause();
     expect(await driver.sweepNow()).toBe(false);
   });

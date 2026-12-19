@@ -16,7 +16,9 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
   const open = new Set<string>();
   const ran = new Map<string, string>();
   const logs: [string, Record<string, unknown>][] = [];
+  const sweeps: string[] = [];
   const s = createScheduler({
+    onSweep: (e) => { sweeps.push(e.phase === 'start' ? 'start' : `finish ${e.result.changed}/${e.result.queued}/${e.result.errors}`); },
     values: () => values,
     paused: () => paused,
     board: () => board,
@@ -30,7 +32,7 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
   /** Starts and ends the item of a PR, as the driver does. */
   const run = (key: string, status: 'done' | 'cancelled' | 'gaveup' = 'done') => { s.started(key); s.ended(key, status); };
   return {
-    s, values, logs, open, ran, run,
+    s, values, logs, open, ran, run, sweeps,
     kinds: () => s.pending().map((w) => `${w.kind}:${w.key}`),
     advance: (ms: number) => { t += ms; },
     setBoard: (rows: QueueRow[], at?: string) => { board = list(rows, at); },
@@ -40,6 +42,19 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
 }
 
 describe('Auto-sweep', () => {
+  // @req FR:reactor/sweep-driver/sweep.state
+  // @req FR:reactor/sweep-driver/sweep.state.last
+  // @req FR:reactor/sweep-driver/sweep.state.history
+  it('counts the PRs it looked at and found changed, keeps the result of the last sweep, and tells the host at each start and end', async () => {
+    const r = rig();
+    expect(r.s.sweep!().progress.running).toBe(false);
+    expect(r.s.sweep!().last).toBeUndefined();
+    const found = await r.s.tick();
+    const x = r.s.sweep!();
+    expect(x.progress).toMatchObject({ running: false, checked: 3, total: 3, changed: found.length });
+    expect(x.last).toMatchObject({ changed: found.length, queued: found.length, errors: 0 });
+    expect(r.sweeps).toEqual(['start', `finish ${found.length}/${found.length}/0`]);
+  });
   // @req FR:reactor/sweep-driver/auto.tick
   it('reads the interval in minutes, 1 to 120, default 20', () => {
     expect(autoMs({})).toBe(20 * 60_000);

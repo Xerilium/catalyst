@@ -256,6 +256,11 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(mock ? {} : { file: reactorPath('auto.json') }),
     now: clock.now,
     log: write,
+    // Each sweep start and finish goes to the History. @req FR:reactor/sweep-driver/sweep.state.history
+    onSweep: (e) => {
+      if (e.phase === 'start') driver.record({ key: 'sweep', kind: 'check', action: 'sweep', what: 'Sweep started', outcome: 'done' });
+      else driver.record({ key: 'sweep', kind: 'check', action: 'sweep', what: `Sweep finished: ${e.result.changed} changed, ${e.result.queued} queued${e.result.errors ? `, ${e.result.errors} errors` : ''}`, outcome: e.result.errors ? 'failed' : 'done', ...(e.result.errors ? { cause: `${e.result.errors} PRs could not be checked.` } : {}) });
+    },
   });
   // What Reactor itself uses: its parts, the app host, and each cache. @req FR:reactor/sweep-driver/memory
   let driverRef: { caches(sized?: boolean): CacheStat[] } | undefined;

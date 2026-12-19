@@ -92,7 +92,7 @@ export interface DriverDeps {
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow'>;
+  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep'>;
   /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
   liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[] }[];
   /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
@@ -528,6 +528,7 @@ export function createDriver(d: DriverDeps): Driver {
       }),
       quick: quickOf(),
       nav: navOf(),
+      sweepRun: sweepRunOf(),
       sweep: { state: !enabled() ? 'disabled' : paused ? 'paused' : 'running', intervalMs: autoMs(d.values()), ...(d.auto?.nextAt ? { nextAt: new Date(Math.max(d.auto.nextAt(), clock.now())).toISOString() } : {}) },
       ...idleOf(),
     };
@@ -540,6 +541,13 @@ export function createDriver(d: DriverDeps): Driver {
   /** @req FR:reactor/sweep-driver/flyout.nav */
   const navOf = () => ({ active: d.registry.active().filter((r) => r.kind !== 'server').length + quickNow, queued: d.dispatcher.list().filter((r) => r.status === 'queued').length + waitingAuto() + checksQueued() });
   /** Why nothing runs while Auto-sweep is on. @req FR:reactor/sweep-driver/flyout.idle */
+  /** The sweep: running from the click, with its counts, and the last result. @req FR:reactor/sweep-driver/sweep.state */
+  let sweeping = false;
+  const sweepRunOf = (): FlyoutData['sweepRun'] => {
+    const s = d.auto?.sweep?.();
+    const p = s?.progress ?? { running: false, checked: 0, total: 0, changed: 0, checksDone: 0 };
+    return { ...p, running: p.running || sweeping, ...(s?.last ? { last: s.last } : {}) };
+  };
   const idleOf = (): { idle: Idle } | Record<string, never> => {
     if (!isOn(d.values()) || paused || d.registry.active().length) return {};
     const queued = d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length;
@@ -588,7 +596,8 @@ export function createDriver(d: DriverDeps): Driver {
     const ok = (w: Work) => (tries.get(w.id) ?? 0) < limit() && !(paused && (tries.get(w.id) ?? 0) > 0) && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS);
     const ready = out.filter(ok);
     // The worklist starts only while Auto-sweep is on and not paused, and only when no action the owner asked for waits. @req FR:reactor/sweep-driver/auto.drain
-    const asked = out.some((w) => !w.id.startsWith('status:') && !w.id.startsWith('steps:') && (tries.get(w.id) ?? 0) < limit());
+    // An action that waits for the owner's setup choice, or for the wait after a failed try, holds no one else back: it cannot start now. @req FR:reactor/sweep-driver/auto.drain.startable
+    const asked = ready.some((w) => !w.id.startsWith('status:') && !w.id.startsWith('steps:') && !d.executors.find((x) => x.canRun(w))?.setup?.(w));
     if (enabled() && !paused && !asked) ready.push(...autoItems().filter(ok));
     if (enabled() && !paused) for (const w of reruns.values()) ready.push(w);
     if (enabled() && !paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at });
@@ -994,6 +1003,15 @@ export function createDriver(d: DriverDeps): Driver {
     return held;
   };
 
+  /** Says once why queued work does not start, so a silent wait leaves a trace in the log. @req FR:reactor/sweep-driver/run.wait.log */
+  let lastWait = '';
+  let lastWaitWhy = '';
+  const waiting = (reason: () => string, queued: () => number) => {
+    const text = reason();
+    if (text === lastWait) return;
+    lastWait = text;
+    if (text) log('driver.wait', { reason: text, queued: queued() });
+  };
   const look = async () => {
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
@@ -1002,12 +1020,12 @@ export function createDriver(d: DriverDeps): Driver {
     // Work whose place needs setup waits for the owner's choice, and starts on a later look. @req FR:reactor/sweep-driver/cloud.hold
     const setupHeld = holdForSetup(pending());
     // A systemic cause holds every run until its next try. @req FR:reactor/sweep-driver/breaker.recheck
-    if (blocked() || failing().length || holding()) return;
+    if (blocked() || failing().length || holding()) { waiting(() => (blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : 'a systemic cause holds runs'), () => d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length); return; }
     // The host checks the AI connection by itself before the first run that needs it. @req FR:reactor/sweep-driver/verify.auto
     const v = d.verifier;
     if (v && pending().length) {
-      if (v.needed?.() && v.run) { void v.run().then(() => api.poke(), () => undefined); return; }
-      if (unproved()) return;
+      if (v.needed?.() && v.run) { waiting(() => 'the AI connection is being checked', () => pending().length); void v.run().then(() => api.poke(), () => undefined); return; }
+      if (unproved()) { waiting(() => 'the AI test failed', () => pending().length); return; }
     }
     // A held item is passed over, so a full cloud limit does not hold a run on this Mac, nor the other way. @req FR:reactor/sweep-driver/cloud.capacity
     const held = new Set<string>(setupHeld);
@@ -1027,8 +1045,9 @@ export function createDriver(d: DriverDeps): Driver {
     }
     for (;;) {
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
-      const w = pending().find((x) => !held.has(x.id) && !busy(x.key));
-      if (!w) return;
+      const all = pending();
+      const w = all.find((x) => !held.has(x.id) && !busy(x.key));
+      if (!w) { waiting(() => (all.length ? `${lastWaitWhy ? `${lastWaitWhy} ` : ''}${all.filter((x) => held.has(x.id)).length} wait for capacity or setup, ${all.filter((x) => busy(x.key)).length} for a run on their PR` : ''), () => all.length); return; }
       // The owner accepted that no live test is needed: no AI, the host settles it. @req FR:reactor/sweep-driver/live.steps.none
       if (w.ack) {
         if (d.dispatcher.claim(w.id)) { const r = d.steps?.get(w.key); if (r) d.steps!.put(w.key, { ...r, accepted: true }); d.decisions?.clear(w.key); d.dispatcher.finish(w.id, 'done'); record({ key: w.key, kind: 'action', action: 'live', what: 'No live test needed', outcome: 'done' }); emit(); }
@@ -1036,7 +1055,9 @@ export function createDriver(d: DriverDeps): Driver {
       }
       const ex = d.executors.find((x) => x.canRun(w));
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
-      if (ex.place === 'cloud' ? ex.admit?.() || usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) : !d.governor.admit(usage(), { ai: w.kind !== 'update-status' }).ok) { held.add(w.id); continue; }
+      const gate = ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status' }); return a.ok ? undefined : a.reason; })();
+      if (gate) { held.add(w.id); lastWaitWhy = gate; continue; }
+      lastWait = '';
       const before = inflight.size;
       begin(w, ex);
       // A claim another process won leaves nothing started; stop the loop rather than spin.
@@ -1291,9 +1312,15 @@ export function createDriver(d: DriverDeps): Driver {
     quick() { quickNow++; emit(); let done = false; return () => { if (done) return; done = true; quickNow = Math.max(0, quickNow - 1); emit(); }; },
     async sweepNow() {
       if (!enabled() || paused) return false;
-      await d.readBoard?.().catch(() => undefined);
-      await d.auto?.runNow?.();
-      api.poke();
+      // The sweep shows as running from the click, and the answer does not wait for it. @req FR:reactor/sweep-driver/sweep.state
+      sweeping = true;
+      emit();
+      void (async () => {
+        try {
+          await d.readBoard?.().catch(() => undefined);
+          await d.auto?.runNow?.();
+        } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } finally { sweeping = false; emit(); api.poke(); }
+      })();
       return true;
     },
     canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),

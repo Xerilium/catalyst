@@ -47,9 +47,16 @@ export interface SchedulerDeps {
   file?: string;
   now: () => number;
   log: (event: string, fields: Record<string, unknown>) => void;
+  /** Tells the host each time a sweep starts and ends, for the History. @req FR:reactor/sweep-driver/sweep.state.history */
+  onSweep?: (e: { phase: 'start'; at: string } | { phase: 'finish'; result: SweepResult }) => void;
 }
 
 export type AutoKind = 'review' | 'sweep';
+
+/** The sweep now: PRs looked at of all, PRs it found changed, and checks done. @req FR:reactor/sweep-driver/sweep.state */
+export interface SweepProgress { running: boolean; checked: number; total: number; changed: number; checksDone: number }
+/** The result of the last sweep. @req FR:reactor/sweep-driver/sweep.state.last */
+export interface SweepResult { at: string; startedAt: string; changed: number; queued: number; checksDone: number; errors: number }
 
 export interface Scheduler {
   /** True when the interval passed since the last look. */
@@ -60,6 +67,8 @@ export interface Scheduler {
   nextAt?(): number;
   /** A look now, whatever the interval says. @req FR:reactor/sweep-driver/sweep.now */
   runNow?(): Promise<string[]>;
+  /** The sweep now, and the result of the last one. @req FR:reactor/sweep-driver/sweep.state */
+  sweep?(): { progress: SweepProgress; last?: SweepResult };
   /** The worklist, as work with the id `auto:{key}`, oldest first; an item of kind `update-status` is the programmatic check. @req FR:reactor/sweep-driver/auto.worklist */
   pending(): Work[];
   /** An item started: the cooldown of the PR begins. */
@@ -125,8 +134,12 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   // The PRs whose programmatic check ended, with the time it ended. A check is no AI session. @req FR:reactor/sweep-driver/auto.sweep
   const checked = new Map<string, number>();
   let last: number | undefined;
+  let progress: SweepProgress = { running: false, checked: 0, total: 0, changed: 0, checksDone: 0 };
+  let lastResult: SweepResult | undefined;
+  let sweepErrors = 0;
   const updatedOf = (key: string) => d.board()?.rows.find((r) => lc(`${r.repo}#${r.number}`) === lc(key))?.detail?.updatedAt;
   return {
+    sweep: () => ({ progress: { ...progress }, ...(lastResult ? { last: { ...lastResult } } : {}) }),
     nextAt: () => (last === undefined ? d.now() : last + autoMs(d.values())),
     /** A look now, whatever the interval says. @req FR:reactor/sweep-driver/sweep.now */
     async runNow() { last = undefined; return this.tick(); },
@@ -137,6 +150,12 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       if (!isOn(d.values())) { items.clear(); return []; }
       if (d.paused()) return [];
       const rows = d.board()?.rows ?? [];
+      const startedAt = new Date(d.now()).toISOString();
+      sweepErrors = 0;
+      progress = { running: true, checked: 0, total: rows.length, changed: 0, checksDone: 0 };
+      d.onSweep?.({ phase: 'start', at: startedAt });
+      const out: string[] = [];
+      try {
       const want = new Map<string, { kind: AutoKind; group: GroupId; updatedAt?: string }>();
       for (const r of rows) {
         // The group names the action; a PR in a session gets none. @req FR:reactor/sweep-driver/auto.map
@@ -149,8 +168,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       // An item whose PR no longer needs its action leaves the worklist.
       for (const [k, w] of items) if (w.kind === 'update-status' ? !want.has(lc(w.key)) : want.get(lc(w.key))?.kind !== w.kind) items.delete(k);
       for (const k of checked.keys()) if (!want.has(k)) checked.delete(k);
-      const out: string[] = [];
       for (const r of rows) {
+        progress.checked++;
         const key = `${r.repo}#${r.number}`;
         const w = want.get(lc(key));
         if (!w || items.has(lc(key)) || d.busy(key)) continue;
@@ -168,7 +187,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           if (p.repoClass === 'catalyst' && done === undefined) {
             items.set(lc(key), { id: autoId(key), key, kind: 'update-status', repoClass: 'catalyst', at });
             d.log('driver.auto', { key, kind: 'check', group: w.group });
-            out.push(key);
+            out.push(key); progress.changed = out.length;
             continue;
           }
           // The board must read again after the check, so its group shows what the check set. @req FR:reactor/sweep-driver/auto.sweep
@@ -176,13 +195,19 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           // Step 3: the board still shows an action. @req FR:reactor/sweep-driver/auto.sweep
           items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), at });
           d.log('driver.auto', { key, kind: w.kind, group: w.group });
-          out.push(key);
+          out.push(key); progress.changed = out.length;
         } catch (e) {
+          sweepErrors++;
           d.log('driver.failure', { key, error: e instanceof Error ? e.message : String(e) });
         }
       }
       keep();
       return out;
+      } finally {
+        lastResult = { at: new Date(d.now()).toISOString(), startedAt, changed: out.length, queued: items.size, checksDone: progress.checksDone, errors: sweepErrors };
+        progress = { ...progress, running: false, changed: out.length };
+        d.onSweep?.({ phase: 'finish', result: lastResult });
+      }
     },
     pending: () => [...items.values()].sort((a, b) => a.at.localeCompare(b.at)),
     // A programmatic check does not start the cooldown of the AI session. @req FR:reactor/sweep-driver/auto.cooldown
@@ -190,7 +215,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
     ended(key, status, error) {
       const check = items.get(lc(key))?.kind === 'update-status';
       items.delete(lc(key));
-      if (check) { if (status === 'done') { checked.set(lc(key), d.now()); trim(checked, MAX_HANDLED); } else if (status === 'gaveup') marks.set(lc(key), { ...(marks.get(lc(key)) ?? {}), parked: updatedOf(key) ?? '', parkedAt: d.now(), level: 0, ...(error ? { error } : {}) }); return; }
+      if (check) { if (status === 'done') { progress.checksDone++; checked.set(lc(key), d.now()); trim(checked, MAX_HANDLED); } else if (status === 'gaveup') marks.set(lc(key), { ...(marks.get(lc(key)) ?? {}), parked: updatedOf(key) ?? '', parkedAt: d.now(), level: 0, ...(error ? { error } : {}) }); return; }
       checked.delete(lc(key));
       const m = marks.get(lc(key)) ?? {};
       if (status === 'gaveup') marks.set(lc(key), { ...m, parked: updatedOf(key) ?? '', parkedAt: d.now(), level: m.parked !== undefined ? (m.level ?? 0) + 1 : 0, ...(error ? { error } : {}) });

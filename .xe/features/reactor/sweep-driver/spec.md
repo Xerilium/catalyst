@@ -65,6 +65,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.@function.swap** (P1): Host MUST run work only through the executor interface, so another executor replaces the UI executor and nothing else changes
 - **FR:run.now** (P1): Host MUST run each request the owner asks for as soon as the governor admits it, whether Auto-sweep is on, off, or paused
   - **FR:run.now.preempt** (P1): While a status update runs on the PR of a request the owner asked for, Host MUST stop that status update at once, note it in the History, and start the request when it ends; Host MUST NOT stop an AI run for a request
+  - **FR:run.wait.log** (P2): When work is queued and none starts, Host MUST write the reason to the log once as `driver.wait`, and again only when the reason changes
   > - @req FR:reactor/actions/dispatch.record
 - **FR:run.input** (P1): Pending work (@req FR:reactor/actions/$dispatch-request) — each queued request, and each saved comment (@req FR:reactor/queue/$pr-comment)
 - ~~**FR:run.order**~~: [deprecated: FR:run.order.oldest] Host MUST take work in this order: sweep, review, assist, comment; oldest first in each
@@ -121,6 +122,9 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:flyout.nav** (P2): Host MUST answer `nav` in the flyout data: `active` and `queued` counts over all actions and sessions, so the page shows `{active} / {queued}`
   - **FR:flyout.sweep** (P2): Host MUST answer `sweep` in the flyout data: its `state` (`disabled`, `running`, `paused`), the `intervalMs` of the looks, and the time `nextAt` of the next one
   - **FR:sweep.now** (P2): Host MUST run a sweep of every repo at once on `POST /api/driver/sweep-now`: it reads every repo, then runs the check and the worklist as a normal look does; it MUST do nothing while Auto-sweep is off or paused
+    - **FR:sweep.state** (P1): Host MUST answer `flyout.sweepRun` from the moment of the click: `running`, the PRs `checked` of `total`, the PRs found `changed`, and the `checksDone`; the answer to `POST /api/driver/sweep-now` MUST NOT wait for the sweep
+      - **FR:sweep.state.last** (P1): Host MUST keep the result of the last sweep in `sweepRun.last`: when it ended (`at`), `startedAt`, PRs `changed`, actions `queued`, `checksDone`, and `errors`
+      - **FR:sweep.state.history** (P1): Host MUST write one History entry when a sweep starts and one when it ends, with its counts and its errors
     - **FR:sweep.run.show** (P1): While a sweep runs (`flyout.sweepRun.running`), the Auto control MUST show "Sweeping…" with a small spinner in place of the pie, and the Quick actions area, when no check runs, MUST show "Checking {n} of {m} repos"
     - **FR:sweep.run.last** (P1): When no sweep runs and no check runs, the Quick actions area MUST show the last result: "Finished {time}: {x} PRs changed, {y} actions queued"
     - **FR:sweep.run.nav** (P1): The Sweep nav button MUST show a spinner ring while a sweep runs
@@ -177,6 +181,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     - **FR:auto.migrate.backup** (P1): Before it removes an entry, Host MUST copy the saved actions file and the request file to `{file}.bak-{yyyy-mm-dd}`, and MUST log the count it removed and the count it kept
   - ~~**FR:auto.needs**~~: [deprecated: FR:auto.map] A PR needs AI action when the last board read places it in Pending sweep (`FR:reactor/queue/groups.sweep.pending`)
   - **FR:auto.drain** (P1): Host MUST start a worklist item only when no action the owner asked for waits, so the queue drains first (`FR:run.order.oldest`)
+    - **FR:auto.drain.startable** (P1): An owner action that cannot start now, because it waits for a setup choice or for the wait after a failed try, MUST NOT hold the worklist back
   - **FR:auto.map** (P1): Host MUST map the group of the last board read to the AI action, and give no other group an action:
 
     | Group | Action |
