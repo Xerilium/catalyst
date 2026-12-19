@@ -84,11 +84,23 @@ describe('install Catalyst', () => {
   });
   // @req FR:reactor/app/host.install.inputs
   // @req FR:reactor/app/host.install.root
-  it('adds the package at the workspace root: pnpm with -w, Yarn 1 with -W, Yarn Berry with neither', async () => {
-    const add = async (pm: 'pnpm' | 'yarn', files: string[] = []) => { const s = shell({ files }); await s.api.install({ repo: 'acme/web', pm }); return s.calls.find((c) => c.cmd === pm && c.args[0] === 'add')!.args; };
+  it('adds the package at the workspace root only when the repo is a workspace: pnpm with -w, Yarn 1 with -W, Yarn Berry with neither', async () => {
+    const add = async (pm: 'pnpm' | 'yarn', files: string[] = [], texts: Record<string, string> = { 'pnpm-workspace.yaml': 'packages: [a]' }) => { const s = shell({ files: [...files, ...Object.keys(texts)], texts }); await s.api.install({ repo: 'acme/web', pm }); return s.calls.find((c) => c.cmd === pm && c.args[0] === 'add')!.args; };
     expect(await add('pnpm')).toEqual(['add', '-D', '-w', expect.stringContaining('@xerilium/catalyst')]);
+    expect(await add('pnpm', [], { 'package.json': '{"workspaces":["a"]}' })).toEqual(['add', '-D', '-w', expect.stringContaining('@xerilium/catalyst')]);
     expect(await add('yarn')).toEqual(['add', '-D', '-W', expect.stringContaining('@xerilium/catalyst')]);
     expect(await add('yarn', ['.yarnrc.yml'])).toEqual(['add', '-D', expect.stringContaining('@xerilium/catalyst')]);
+  });
+  // @req FR:reactor/app/host.install.root
+  it('adds with no root flag when the repo is no workspace, and tries again with no flag when the tool says the flag needs a workspace', async () => {
+    const plain = shell({ files: ['pnpm-lock.yaml'], texts: { 'package.json': '{"name":"x"}' } });
+    await plain.api.install({ repo: 'acme/web' });
+    expect(plain.calls.find((c) => c.cmd === 'pnpm' && c.args[0] === 'add')!.args).toEqual(['add', '-D', expect.stringContaining('@xerilium/catalyst')]);
+    // A workspace marker the check missed: the tool refuses the flag, and the second try drops it.
+    const odd = shell({ files: ['pnpm-lock.yaml', 'pnpm-workspace.yaml'], fail: (c) => (c.cmd === 'pnpm' && c.args.includes('-w') ? { code: 1, out: ' ERR_PNPM_NOT_IN_WORKSPACE  --workspace-root may only be used inside a workspace' } : undefined) });
+    await odd.api.install({ repo: 'acme/web' });
+    const adds = odd.calls.filter((c) => c.cmd === 'pnpm' && c.args[0] === 'add').map((c) => c.args.includes('-w'));
+    expect(adds).toEqual([true, false]);
   });
   // @req FR:reactor/app/host.install.root
   it('names the cause when the add still reaches a workspace root without the flag', async () => {

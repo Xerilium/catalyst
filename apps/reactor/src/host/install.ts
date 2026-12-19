@@ -88,10 +88,10 @@ const NO_VERSION = /No matching version|ETARGET|NO_MATCHING_VERSION|notarget|Cou
 
 /** How each package manager adds a dev package and runs a package tool. @req FR:reactor/app/host.install.pm */
 /** `root` forces the workspace root: a workspace root refuses an add without it. @req FR:reactor/app/host.install.root */
-const TOOLS: Record<Pm, { add: (spec: string, berry?: boolean) => [string, string[]]; name: string }> = {
+const TOOLS: Record<Pm, { add: (spec: string, o?: { berry?: boolean; root?: boolean }) => [string, string[]]; name: string }> = {
   npm: { name: 'npm', add: (s) => ['npm', ['install', '--save-dev', s]] },
-  pnpm: { name: 'pnpm', add: (s) => ['pnpm', ['add', '-D', '-w', s]] },
-  yarn: { name: 'Yarn', add: (s, berry) => ['yarn', ['add', '-D', ...(berry ? [] : ['-W']), s]] },
+  pnpm: { name: 'pnpm', add: (s, o) => ['pnpm', ['add', '-D', ...(o?.root === false ? [] : ['-w']), s]] },
+  yarn: { name: 'Yarn', add: (s, o) => ['yarn', ['add', '-D', ...(o?.berry || o?.root === false ? [] : ['-W']), s]] },
   bun: { name: 'Bun', add: (s) => ['bun', ['add', '--dev', s]] },
 };
 /** The package manager of a lock file in the clone, or npm. */
@@ -224,8 +224,13 @@ export function createInstall({ env, names, proc = real, token: tokenFn = () => 
       // The owner's pick, else the lock file of the clone. @req FR:reactor/app/host.install.pm
       const pm: Pm = o.pm ?? lockPm((f) => exists(join(dir, f)));
       const tool = TOOLS[pm];
-      const add = tool.add(o.spec, exists(join(dir, '.yarnrc.yml')));
+      // The root flag only inside a workspace: pnpm refuses it elsewhere. @req FR:reactor/app/host.install.root
+      const root = exists(join(dir, 'pnpm-workspace.yaml')) || /"workspaces"\s*:/.test(readText(join(dir, 'package.json')) ?? '');
+      const berry = exists(join(dir, '.yarnrc.yml'));
+      let add = tool.add(o.spec, { berry, root });
       let pkg = await run(add[0], add[1]);
+      // A workspace marker the check missed: the tool says the flag needs a workspace, so the second try drops it.
+      if (pkg.code !== 0 && /may only be used inside a workspace|ERR_PNPM_NOT_IN_WORKSPACE/i.test(pkg.out)) { add = tool.add(o.spec, { berry, root: false }); pkg = await run(add[0], add[1]); }
       // The package registry may need the sign-in token. @req FR:reactor/app/host.install.token
       if (pkg.code !== 0) pkg = await run(add[0], add[1], { NODE_AUTH_TOKEN: token });
       if (pkg.code !== 0) {
