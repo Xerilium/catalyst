@@ -442,7 +442,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
         <span data-cell="number"><Link href={row.url} data-viewed={viewed} {...linkOpen(row.url, open)}>{row.number}</Link></span>
         <span data-cell="type" role={type ? 'img' : undefined} aria-label={type ? typeName(type) : undefined} title={type ? typeName(type) : undefined}>{type ? <TypeIcon type={type} /> : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
-        <span data-cell="main" className="rx-main">
+        <span data-cell="main" className="rx-rtitle">
           <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
           <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
         </span>

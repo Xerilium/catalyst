@@ -341,9 +341,9 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* The right region: milestone, lines, and actions have fixed widths that align down every row; the other chips take only their own width, so the subject gets the rest. @req FR:reactor/board-page/open.rows.pinned @req FR:reactor/board-page/open.rows.widths.grow */
 .rx-rl [data-cell=extras] { min-width: 0; justify-self: end; }
 /* The title and the extras share one cell: the title shrinks only for its own row's extras. @req FR:reactor/board-page/open.rows.title.width */
-.rx-main { display: flex; align-items: center; gap: var(--gen-space-s); min-width: 0; }
-.rx-main > [data-cell=subject] { flex: 0 1 auto; min-width: 0; }
-.rx-main > [data-cell=extras] { flex: none; margin-inline-start: auto; }
+.rx-rtitle { display: flex; align-items: center; gap: var(--gen-space-s); min-width: 0; }
+.rx-rtitle > [data-cell=subject] { flex: 0 1 auto; min-width: 0; }
+.rx-rtitle > [data-cell=extras] { flex: none; margin-inline-start: auto; }
 .rx-rl [data-cell=milestone] { display: flex; justify-content: flex-end; }
 .rx-rl [data-cell=lines] { text-align: end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
 .rx-act.fui-Button { width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--gen-color-text-secondary); }

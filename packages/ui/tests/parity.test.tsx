@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { GROUP_ORDER, LABEL_ACTION_KINDS, PARENT_ORDER } from '@xerilium/catalyst-queue/schema';
 import type { Banner, GroupId, PageState, QueueList, QueueRow, RowDetail, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { QueuePage, type PaneEvent, type QueueHost } from '../src';
@@ -191,6 +193,20 @@ describe('rows', () => {
     expect(big.lastElementChild).toHaveTextContent('2 tests');
     await user.click(btns[1]!);
     expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { external: true });
+  });
+  /** @req FR:reactor/board-page/layout.shell */
+  it('keeps the shell classes to one rule each, so a row class never restyles the window', () => {
+    const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
+    // .rx-main is the pane area of the window: one rule, which fills it and does not centre or gap its children.
+    const rules = css.match(/^\.rx-main \{[^}]*\}/gm) ?? [];
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toMatch(/flex: 1 1 0; min-height: 0/);
+    expect(rules[0]).not.toMatch(/align-items|gap/);
+    expect(css).not.toMatch(/\.rx-main >/);
+    // The row title cell has its own class, and the window and the page never scroll.
+    const rows = readFileSync(join(__dirname, '../src/rows.tsx'), 'utf8');
+    expect(rows).not.toMatch(/className="rx-main"/);
+    expect(css).toMatch(/^\.rx-split \{[^}]*overflow: hidden/m);
   });
   // @req FR:reactor/board-page/open.rows.extras.age
   it('shows the time since update in the sweep and progress groups, rounded', async () => {
