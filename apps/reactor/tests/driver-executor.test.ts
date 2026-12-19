@@ -666,3 +666,32 @@ describe('model and effort of a local run', () => {
     expect(cx.spawned[0]).toMatchObject({ model: 'haiku', effort: 'low' });
   });
 });
+
+describe('PR prep in the ui executor', () => {
+  // @req FR:reactor/sweep-driver/prep.order
+  it('rebases a branch with an old Catalyst before the session starts, and stops the run with the conflict files when the rebase conflicts', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-prep-'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.3.3' } }));
+    const order: string[] = [];
+    const run = (conflict: boolean) => async (cmd: string, args: string[]) => {
+      const a = args[0] === '-C' ? args.slice(2) : args;
+      order.push(cmd === 'git' ? `git ${a[0]}` : cmd);
+      if (args.includes('--version')) return { code: 0, out: '1.0.0' };
+      if (cmd === 'gh') return { code: 0, out: JSON.stringify({ headRefName: 'xe/b', baseRefName: 'dev', isCrossRepository: false }) };
+      if (a[0] === 'show') return { code: 0, out: JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.4.1' } }) };
+      if (a[0] === 'rebase' && a[1] !== '--abort') return { code: conflict ? 1 : 0, out: '' };
+      if (a[0] === 'diff') return { code: 0, out: 'a.ts\n' };
+      return { code: 0, out: '' };
+    };
+    const ok = fakeRunner('cli', { result: { ok: true } });
+    const wt = { prepare: async () => ({ dir, cleanup: async () => undefined }) };
+    const good = await exec([ok.r], { worktrees: wt, prepBranch: true, exec: run(false), deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) }).run(work(), ctx().c);
+    expect(good.status).toBe('done');
+    expect(order.slice(0, 4)).toEqual(['gh', 'git fetch', 'git show', 'git rebase']);
+    expect(ok.specs).toHaveLength(1);
+    const bad = fakeRunner('cli', { result: { ok: true } });
+    const stopped = await exec([bad.r], { worktrees: wt, prepBranch: true, exec: run(true), deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) }).run(work(), ctx().c);
+    expect(stopped).toMatchObject({ status: 'failed', error: expect.stringContaining('conflicts in a.ts') });
+    expect(bad.specs).toHaveLength(0);
+  });
+});

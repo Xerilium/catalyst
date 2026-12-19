@@ -1,7 +1,7 @@
 /**
  * The executor seam, and the UI executor behind it: it launches an agent through the first backend that starts.
  */
-import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
@@ -12,6 +12,7 @@ import type { Worktree, Worktrees } from './worktree';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { causeOf, crashed, redact } from './errors';
 import { createDeps } from './deps';
+import { prepareBranch } from './prep';
 
 /** The repo of a key `owner/repo#n`. */
 export const repoOfKey = (key: string): string => (key.includes('#') ? key.slice(0, key.indexOf('#')) : key);
@@ -169,9 +170,15 @@ export interface UiExecutorDeps {
   names?: () => string | undefined;
   /** The model and the effort of a local run, by its action. @req FR:reactor/sweep-driver/settings.card.model */
   agent?: (w: Work) => { model?: string; effort?: string };
+  /** True when Reactor may push a rebased branch: the repo allows a push to the PR's own branch. @req FR:reactor/sweep-driver/prep.push */
+  canPush?: (w: Work) => boolean;
+  /** Rebases a PR branch that pins an older Catalyst before any run. Off for a host with no `gh`. @req FR:reactor/sweep-driver/prep */
+  prepBranch?: boolean;
   /** The start time of a pid in ms. @req FR:reactor/sweep-driver/run.survive */
   procStart?: (pid: number) => number | undefined;
 }
+
+const readText = (p: string): string | undefined => { try { return readFileSync(p, 'utf8'); } catch { return undefined; } };
 
 /** The literal words of what ran a run. @req FR:reactor/sweep-driver/registry.record.with */
 const RAN_WITH: Record<string, string> = { cli: 'claude -p', sdk: 'Claude Agent SDK', command: 'catalyst' };
@@ -219,7 +226,25 @@ export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ names, runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}) }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ names, runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false }: UiExecutorDeps): SweepExecutor {
+  /**
+   * Before any AI, a PR branch that pins an older Catalyst than the default branch is rebased onto it.
+   * @req FR:reactor/sweep-driver/prep
+   */
+  const prep = async (w: Work, dir: string, signal: AbortSignal): Promise<string | undefined> => {
+    if (!prepBranch || !exec || !dir || !w.key.includes('#') || w.fixCatalyst) return undefined;
+    const [repo = '', n = ''] = w.key.split('#');
+    const run = (c: string, a: string[], o: { cwd: string }) => exec(c, a, { ...o, env: runEnv(env), signal });
+    try {
+      const info = await run('gh', ['pr', 'view', n, '-R', repo, '--json', 'headRefName,baseRefName,isCrossRepository'], { cwd: dir });
+      if (info.code !== 0) return undefined;
+      const j = JSON.parse(info.out) as { headRefName?: string; baseRefName?: string; isCrossRepository?: boolean };
+      if (!j.headRefName || !j.baseRefName) return undefined;
+      const r = await prepareBranch({ dir, base: j.baseRefName, head: j.headRefName, canPush: !j.isCrossRepository && canPush(w), label: prLabel(w.key, names?.()), exec: run, branchPackage: readText(join(dir, 'package.json')) });
+      log('driver.prep', { key: w.key, rebased: r.rebased, ...(r.pushed !== undefined ? { pushed: r.pushed } : {}), ...(r.conflicts ? { conflicts: r.conflicts } : {}), ...(r.note ? { note: r.note } : {}) });
+      return r.error;
+    } catch { return undefined; }
+  };
   /**
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
    * @req FR:reactor/sweep-driver/verify.same
@@ -237,6 +262,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     const share = (h: RunHandle) => { if (h.send && !shared) { shared = true; ctx.live?.(channel); } };
     let resume = w.resume && !maxTurns ? w.resume : undefined;
     let checked = false;
+    let prepped = false;
     let warning: string | undefined;
     const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>, h?: RunHandle) => launchLine(backend, s, prompt, h?.ranWith);
     try {
@@ -248,6 +274,8 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
         let spec: LaunchSpec;
         try {
           if (!r.ownFolder) wt ??= await folder();
+          // The rebase comes before the sweep, so comment line numbers are current. @req FR:reactor/sweep-driver/prep.order
+          if (wt?.dir && !r.ownFolder && !prepped) { prepped = true; const stop = await prep(w, wt.dir, ctx.signal); if (stop) return { status: 'failed', error: stop, retryable: false, noRetry: true }; }
           // A session that is not in the project folder of this working folder cannot resume: a new one starts at once, and that is normal. @req FR:reactor/sweep-driver/context.resume.check
           if (resume && !checked) {
             checked = true;
@@ -334,6 +362,9 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     const wt = await worktrees.prepare(w, folderId(w));
     try {
       ctx.spawned({ backend: 'command', ranWith: RAN_WITH.command! });
+      // An old Catalyst on the branch is fixed before the check runs. @req FR:reactor/sweep-driver/prep.order
+      const stop = await prep(w, wt.dir, ctx.signal);
+      if (stop) return { status: 'failed', error: stop, retryable: false, noRetry: true };
       const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr');
       if (ctx.signal.aborted) return { status: 'cancelled' };
       if (!ready.ok) {
