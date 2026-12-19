@@ -711,7 +711,7 @@ export const EN = {
   capDisabled: 'Disabled',
   capAuto: 'Auto',
   capSweeping: 'Sweeping…',
-  capChecking: 'Checking {{checked}} of {{total}} repos',
+  capChecking: 'Checking {{checked}} of {{total}} PRs',
   capFinished: 'Finished {{age}}: {{changed}} PRs changed, {{queued}} actions queued',
   capServers: 'Servers',
   capTests: '{{n}} tests',

@@ -1309,7 +1309,7 @@ describe('the sweep run state', () => {
    * @req FR:reactor/sweep-driver/sweep.run.show
    * @req FR:reactor/sweep-driver/sweep.run.nav
    */
-  it('shows Sweeping… with a spinner for the pie, Checking n of m repos, and a spinner on the nav button while a sweep runs', async () => {
+  it('shows Sweeping… with a spinner for the pie, Checking n of m PRs, and a spinner on the nav button while a sweep runs', async () => {
     const user = userEvent.setup();
     await page(drive(sw({ running: true, checked: 2, total: 5 })));
     const b = await ring();
@@ -1321,7 +1321,7 @@ describe('the sweep run state', () => {
     expect(seg.textContent).toContain('Sweeping…');
     expect(seg.querySelector('.fui-Spinner')).not.toBeNull();
     expect(seg.querySelector('.rx-pie')).toBeNull();
-    expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('Checking 2 of 5 repos');
+    expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('Checking 2 of 5 PRs');
   });
   /** @req FR:reactor/sweep-driver/sweep.run.last */
   it('shows the last result in the Quick actions area when no checks run', async () => {

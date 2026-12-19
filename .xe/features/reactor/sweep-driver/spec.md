@@ -125,7 +125,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
     - **FR:sweep.state** (P1): Host MUST answer `flyout.sweepRun` from the moment of the click: `running`, the PRs `checked` of `total`, the PRs found `changed`, and the `checksDone`; the answer to `POST /api/driver/sweep-now` MUST NOT wait for the sweep
       - **FR:sweep.state.last** (P1): Host MUST keep the result of the last sweep in `sweepRun.last`: when it ended (`at`), `startedAt`, PRs `changed`, actions `queued`, `checksDone`, and `errors`
       - **FR:sweep.state.history** (P1): Host MUST write one History entry when a sweep starts and one when it ends, with its counts and its errors
-    - **FR:sweep.run.show** (P1): While a sweep runs (`flyout.sweepRun.running`), the Auto control MUST show "Sweeping…" with a small spinner in place of the pie, and the Quick actions area, when no check runs, MUST show "Checking {n} of {m} repos"
+    - **FR:sweep.run.show** (P1): While a sweep runs (`flyout.sweepRun.running`), the Auto control MUST show "Sweeping…" with a small spinner in place of the pie, and the Quick actions area, when no check runs, MUST show "Checking {n} of {m} PRs"
     - **FR:sweep.run.last** (P1): When no sweep runs and no check runs, the Quick actions area MUST show the last result: "Finished {time}: {x} PRs changed, {y} actions queued"
     - **FR:sweep.run.nav** (P1): The Sweep nav button MUST show a spinner ring while a sweep runs
     - **FR:sweep.run.now** (P1): Run now MUST show "Sweeping…" at once, before the host answers, and stop when the host says no sweep runs
