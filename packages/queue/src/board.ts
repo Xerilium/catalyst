@@ -25,6 +25,8 @@ export const keyOf = (pr: Pick<QueueFacts, 'repo' | 'number'>) => `${pr.repo}#${
  */
 const reportOf = (pr: QueueFacts, ctx: RuleCtx): PrReport | undefined => {
   const r = ctx.reports?.get(pr.url.toLowerCase());
+  // A decision the host raised holds for any head. @req FR:reactor/queue/overlay.pinned
+  if (r?.pinned) return r;
   return r && r.headSha && pr.headOid && (pr.headOid.toLowerCase().startsWith(r.headSha.toLowerCase()) || r.headSha.toLowerCase().startsWith(pr.headOid.toLowerCase())) ? r : undefined;
 };
 const startedThread = (pr: QueueFacts, user: string) => (pr.threads ?? []).some((t) => !t.resolved && same(t.comments?.[0]?.author ?? '', user));

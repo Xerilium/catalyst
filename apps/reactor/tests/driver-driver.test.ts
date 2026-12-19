@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
+import { createDecisions } from '../src/host/decisions';
 import { createDispatcher } from '../src/host/dispatch';
 import { BACKOFF_MS, configNote, createDriver, fatalReason, isOn, maxRetries, RECHECK_MS, timeoutMs, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
@@ -51,7 +52,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; titleOf?: (key: string) => string | undefined } = {}) {
+function rig(opts: { decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; titleOf?: (key: string) => string | undefined } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -66,7 +67,7 @@ function rig(opts: { values?: Record<string, string>; executors?: SweepExecutor[
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -1034,6 +1035,42 @@ describe('PR context and status in the driver', () => {
     expect(driver.noticeDetail('catalyst:o/r')).toMatchObject({ output: expect.stringContaining('printed 1.3.0') });
     expect(driver.view().parked ?? []).toEqual([]);
     expect(r.registry.list()[0]!.status).toBe('cancelled');
+  });
+  // @req FR:reactor/sweep-driver/decision
+  // @req FR:reactor/sweep-driver/decision.replace
+  it('raises a decision, not a notice, for the wrong package; the owner Assist runs the replacement, and it clears on success or comes back on failure', async () => {
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    const r = rig({ decisions, values: { 'queue.names': 'o/r=Premiere' } });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst in o/r is not the Catalyst package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'printed 1.3.0' } });
+    await r.driver.idle();
+    await flush();
+    // No dialog question, no notice; one row Needs decision with the ask.
+    expect((r.driver.view().notices ?? []).filter((n) => n.id.startsWith('catalyst:'))).toEqual([]);
+    expect([...decisions.reports().values()]).toMatchObject([{ group: 'decision', tag: 'Fix Catalyst', pinned: true }]);
+    expect([...decisions.reports().keys()]).toEqual(['https://github.com/o/r/pull/1']);
+    // The owner's Assist on the PR is the ack: the run replaces the package and skips the Catalyst check.
+    queue(r, 'o/r#1', 'assist');
+    await r.driver.tick();
+    await flush();
+    const w = r.fx.started[1]!.work;
+    expect(w.fixCatalyst).toBe(true);
+    expect(decisions.reports().size).toBe(0);
+    r.fx.started[1]!.finish({ status: 'failed', error: 'x', retryable: false });
+    await r.driver.idle();
+    await flush();
+    expect(decisions.reports().size).toBe(1);
+    expect(decisions.open('o/r#1')).toBeDefined();
+    r.clock.fire(BACKOFF_MS);
+    await r.driver.tick();
+    await flush();
+    r.fx.started[2]!.finish({ status: 'done', report: 'Replaced.' });
+    await r.driver.idle();
+    await flush();
+    expect(decisions.list()).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/status.history
   // @req FR:reactor/sweep-driver/$notice

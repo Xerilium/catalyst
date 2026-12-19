@@ -241,6 +241,7 @@ Project Maintainer needs each PR's AI review to reach the board so that the boar
 - **FR:overlay.input** (P1): Report records — by `owner/repo#n`
   > - @req FR:cli-pr-report/$pr-report
 - **FR:overlay.head** (P1): Queue MUST ignore a report whose head commit is not the PR's current head
+  - **FR:overlay.pinned** (P2): Queue MUST keep a report that the host marks `pinned` for any head commit, and the host MAY add such reports to the file of the agents when it reads the queue
   > - @req FR:mine.state.report
 - **FR:overlay.fields** (P1): Queue MUST carry these report fields on the row:
   - Verdict and why

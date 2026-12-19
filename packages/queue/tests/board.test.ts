@@ -57,6 +57,14 @@ describe('groups', () => {
     expect(r.group).toBe('decision');
     expect(r.detail).toMatchObject({ context: 'c', problem: 'p', proposal: 'q', ask: 'Which?' });
   });
+  // @req FR:reactor/queue/overlay.pinned
+  it('keeps a report the host raised for any head commit, and drops an agent report for an old head', () => {
+    const p = other({ requested: ['owner'] });
+    const pinned = buildQueue([p], ctx({ reports: new Map([[p.url.toLowerCase(), { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', ask: 'Fix it', tag: 'Fix Catalyst', pinned: true }]]) }), none).rows[0]!;
+    expect(pinned.group).toBe('decision');
+    const old = buildQueue([p], ctx({ reports: new Map([[p.url.toLowerCase(), { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', ask: 'Fix it', headSha: 'old0000' }]]) }), none).rows[0]!;
+    expect(old.detail?.ask).not.toBe('Fix it');
+  });
   // @req FR:reactor/queue/groups.decision.ack
   it('puts a PR here when the owner asked to answer and no report exists', () => {
     const t = [{ resolved: false, lastAuthor: 'owner', lastBody: '🤖 [AI] 🧭 Which store?', comments: [{ author: 'owner', body: '🤖 [AI] 🧭 Which store?' }] }];

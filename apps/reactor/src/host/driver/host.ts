@@ -15,6 +15,7 @@ import { reactorPath } from '../userdir';
 import { configNote, createDriver, realClock, type ConfigChange, type Driver } from './driver';
 import { createUiExecutor } from './executor';
 import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
+import { decisionStore } from '../decisions';
 import { createCloudRoutes, reconcileCloud } from './executor-cloud-routes';
 import { createCloudSetup, loadPty, terminalApp } from './executor-cloud-setup';
 import { createCloudStore } from './executor-cloud-store';
@@ -219,6 +220,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ],
   });
   const driver = createDriver({
+    decisions: decisionStore(env),
     // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
     executors: [cloud, executor],
     dispatcher,

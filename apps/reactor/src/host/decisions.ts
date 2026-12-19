@@ -1,0 +1,79 @@
+/**
+ * Decisions Reactor raises on a PR: a Needs decision row that the owner answers with the normal action, never a question in a dialog.
+ * The first kind is a repo whose `catalyst` command is not the Catalyst package: the owner's Assist ack runs an AI session that replaces it.
+ * @req FR:reactor/sweep-driver/decision
+ */
+import { readFileSync } from 'node:fs';
+import type { PrReport } from '@xerilium/catalyst-queue/schema';
+import { writeAtomic } from './actions';
+import { reactorPath } from './userdir';
+
+export interface Decision {
+  key: string;
+  kind: 'wrong-catalyst';
+  at: string;
+  /** The ask on the row, and what the agent proposes. */
+  ask: string;
+  problem: string;
+  proposal: string;
+  /** The ask tag, one to three words. */
+  tag: string;
+  /** The owner acked it: a run that replaces the package works on it now. */
+  answered?: boolean;
+}
+
+export interface Decisions {
+  /** Raises or updates the decision of a PR; the same key never makes a second one. */
+  raise(d: Omit<Decision, 'at' | 'answered'>): void;
+  /** The decision of a PR that waits for the owner, or undefined. */
+  open(key: string): Decision | undefined;
+  /** The owner acked it: the row leaves Needs decision while the run works. */
+  answer(key: string): void;
+  /** The run failed: the decision waits for the owner again. */
+  reopen(key: string): void;
+  /** The run replaced the package: the decision is gone. */
+  clear(key: string): void;
+  list(): Decision[];
+  /** The decisions that wait, as reports the board reads. */
+  reports(): Map<string, PrReport>;
+}
+
+const lc = (k: string) => k.toLowerCase();
+
+/** The store of one file; none keeps the decisions in memory. */
+export function createDecisions({ file, now = () => new Date() }: { file?: string; now?: () => Date } = {}): Decisions {
+  const items = new Map<string, Decision>();
+  if (file) {
+    try {
+      const x = JSON.parse(readFileSync(file, 'utf8')) as { decisions?: Decision[] };
+      for (const d of x.decisions ?? []) if (d && typeof d.key === 'string' && d.kind === 'wrong-catalyst') items.set(lc(d.key), d);
+    } catch { /* no file yet */ }
+  }
+  const save = () => { if (file) { try { writeAtomic(file, { v: 1, decisions: [...items.values()] }); } catch { /* the next change saves again */ } } };
+  return {
+    raise(d) {
+      const had = items.get(lc(d.key));
+      items.set(lc(d.key), { ...d, at: had?.at ?? now().toISOString(), ...(had?.answered ? { answered: true } : {}) });
+      save();
+    },
+    open: (key) => { const d = items.get(lc(key)); return d && !d.answered ? d : undefined; },
+    answer(key) { const d = items.get(lc(key)); if (d) { items.set(lc(key), { ...d, answered: true }); save(); } },
+    reopen(key) { const d = items.get(lc(key)); if (d) { const { answered: _a, ...rest } = d; items.set(lc(key), rest); save(); } },
+    clear(key) { if (items.delete(lc(key))) save(); },
+    list: () => [...items.values()],
+    reports() {
+      const out = new Map<string, PrReport>();
+      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, pinned: true });
+      return out;
+    },
+  };
+}
+
+const shared = new Map<string, Decisions>();
+/** The one store of a host process, so the board read and the driver see the same decisions. */
+export function decisionStore(env: NodeJS.ProcessEnv = process.env): Decisions {
+  const file = env.REACTOR_DECISIONS_FILE || reactorPath('decisions.json');
+  let s = shared.get(file);
+  if (!s) { s = createDecisions({ file }); shared.set(file, s); }
+  return s;
+}

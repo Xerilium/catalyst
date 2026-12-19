@@ -10,12 +10,12 @@ import { inScope } from './board';
 import { repoExcluded } from './exclude';
 import { policyFromConfig } from './policy';
 import { parseReports, parseTags } from './reports';
-import type { QueueFacts, QueueList, ReadStep, SavedActions } from './schema';
+import type { PrReport, QueueFacts, QueueList, ReadStep, SavedActions } from './schema';
 import type { RuleCtx } from './rules';
 import type { PrPolicy } from './policy';
 
 
-export interface ReadEnv { fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number; /** Filled with the request counts of each read. */ stats?: ReadStats; /** Which repos have the Autopilot label; a host keeps one for its life. */ autopilot?: AutopilotCache; /** The flag labels of each repo; a host keeps one for its life. */ labels?: LabelCache; /** The per-repo read state a host keeps for its life; with none, every PR is read. */ poll?: Poller }
+export interface ReadEnv { /** Reports the host adds to the file of the agents, by PR page in lowercase. */ extraReports?: () => Map<string, PrReport>; fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number; /** Filled with the request counts of each read. */ stats?: ReadStats; /** Which repos have the Autopilot label; a host keeps one for its life. */ autopilot?: AutopilotCache; /** The flag labels of each repo; a host keeps one for its life. */ labels?: LabelCache; /** The per-repo read state a host keeps for its life; with none, every PR is read. */ poll?: Poller }
 
 /** Policy from an optional JSON file of flat `queue.*` keys over the defaults. */
 export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile'>): PrPolicy {
@@ -57,7 +57,10 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
   onStep({ step: 'signin' });
   const gh = new GitHub(await getToken(io.env), io.fetch, undefined, io.etags, io.searchGapMs, io.stats, io.poll?.budget);
   const user = policy.user || (await gh.login());
-  const reports = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
+  const filed = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
+  // The decisions the host raised join the reports of the agents. @req FR:reactor/queue/overlay.pinned
+  const extra = io.extraReports?.();
+  const reports = extra?.size ? new Map([...(filed ?? []), ...extra]) : filed;
   let tags: Map<string, string> | undefined;
   // A missing or bad tags file only costs the tags: the fallback is Decide.
   try { tags = policy.tagsFile ? parseTags(JSON.parse(io.readFile(policy.tagsFile))) : undefined; } catch { tags = undefined; }

@@ -85,8 +85,11 @@ export function buildPrompt(w: Work): string {
  * The task line of the prompt: the command of the repo, or the default ask for the kind.
  * @req FR:reactor/sweep-driver/registry.record.command
  */
+/** The task of the run that replaces a `catalyst` command that is not the Catalyst package. @req FR:reactor/sweep-driver/decision.replace */
+export const REPLACE_CATALYST_TASK = 'The `catalyst` command in this repo is not the Catalyst package (@xerilium/catalyst). Replace it: remove whatever provides that command, add @xerilium/catalyst as a dev dependency at the root of the workspace with the tooling the repo already uses, install, and check that `catalyst --version` prints the version of @xerilium/catalyst. Commit the change to this PR branch. Change nothing else.';
+
 export function taskOf(w: Work): string {
-  return w.command?.trim()
+  return w.fixCatalyst ? REPLACE_CATALYST_TASK : w.command?.trim()
     ? w.command
     : w.kind === 'assist' || w.kind === 'comment'
       ? `Move PR ${w.key} forward: read it, find the next step, and do it.`

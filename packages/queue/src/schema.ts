@@ -166,6 +166,8 @@ export interface PrReport {
   sessions?: { url: string; title?: string; archived?: boolean }[];
   /** The ask tag, one to three words. @req FR:reactor/queue/rows.tag.source */
   tag?: string;
+  /** Raised by the host, not an agent: it holds for any head commit. @req FR:reactor/queue/overlay.pinned */
+  pinned?: boolean;
 }
 
 /**

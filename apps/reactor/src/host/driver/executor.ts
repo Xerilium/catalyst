@@ -30,6 +30,8 @@ export interface Work {
   resume?: string;
   /** Where this one run goes, over the setting. @req FR:reactor/sweep-driver/cloud.choose */
   runIn?: RunIn;
+  /** The owner acked the decision to replace a `catalyst` command that is not the Catalyst package: this run replaces it, and the Catalyst check does not block it. @req FR:reactor/sweep-driver/decision.replace */
+  fixCatalyst?: boolean;
 }
 
 /** Where a run goes: this Mac or a cloud session. @req FR:reactor/sweep-driver/cloud.choose */
@@ -249,7 +251,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
             if (!sessionKnown(resume, wt?.dir ?? '')) { log('driver.resume-missing', { key: w.key, message: 'Saved session not found, starting a new one' }); resume = undefined; }
           }
           // A folder with no Catalyst of ours starts no session. @req FR:reactor/sweep-driver/status.deps.version
-          if (wt?.dir && exec && w.repoClass === 'catalyst' && w.key.includes('#')) {
+          if (wt?.dir && exec && w.repoClass === 'catalyst' && w.key.includes('#') && !w.fixCatalyst) {
             const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
             if (ctx.signal.aborted) return { status: 'cancelled' };
             if (!ready.ok && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
