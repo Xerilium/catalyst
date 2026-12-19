@@ -5,7 +5,8 @@ import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useSt
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
-import { codeParts, compactCount, fieldLines } from './format';
+import { compactCount, fieldLines } from './format';
+import { Inline, Markdown } from './markdown';
 import { emojiOf, repoName } from './board';
 import { Emo, RepoIcon, TypeIcon } from './icons';
 import { S, actionHint, actionName, actionText, etaText, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
@@ -135,8 +136,8 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
 }
 
 /** One field text: a line each, the Recommend line apart, backticks as code. */
-function Text({ value }: { value: string }) {
-  return <>{fieldLines(value).map((l, i) => <div key={i} className="rx-ln" data-rec={l.rec || undefined}>{codeParts(l.text).map((p, j) => (p.code ? <code key={j}>{p.text}</code> : p.text))}</div>)}</>;
+function Text({ value, open }: { value: string; open: Open }) {
+  return <>{fieldLines(value).map((l, i) => <div key={i} className="rx-ln" data-rec={l.rec || undefined}><Inline text={l.text} open={open} /></div>)}</>;
 }
 
 const Kv = ({ label, tip, children }: { label: string; tip?: string; children: ReactNode }) => <div className="rx-kv"><span className="rx-k" title={tip}>{label}</span><div className="rx-v">{children}</div></div>;
@@ -154,7 +155,7 @@ function Blockers({ b, open }: { b: NonNullable<RowDetail['blockers']>; open: Op
   return (
     <ul>
       {b.checks?.map((c, i) => <li key={i}>{c.url ? <Link href={c.url} {...outside(c.url, open)}>{c.name}</Link> : c.name}: {c.state === 'action' ? S.dCheckAction : S.dCheckFail}</li>)}
-      {th && <li>{th.url ? <Link href={th.url} {...outside(th.url, open)}>{thText}</Link> : thText}</li>}
+      {th && <li>{th.url ? <Link href={th.url} {...outside(th.url, open)}><Inline text={thText ?? ''} open={open} /></Link> : <Inline text={thText ?? ''} open={open} />}</li>}
       {b.conflict && <li>{S.dConflict}</li>}
       {!!b.changes?.length && <li>{t('dChanges', { who: b.changes.join(', ') })}</li>}
       {b.review && <li>{S.dReviewMissing}</li>}
@@ -189,17 +190,17 @@ function Details({ row, group, now, saved, open }: { row: QueueRow; group: Group
   const status = statusLines(d, group, now);
   return (
     <div className="rx-dt" id={detailId(row)}><div className="rx-dti">
-      {saved.error && <Kv label={S.dFailed}><Text value={saved.error} /></Kv>}
+      {saved.error && <Kv label={S.dFailed}><Text value={saved.error} open={open} /></Kv>}
       {/* @req FR:reactor/board-page/details.parked */}
       {parked && <Kv label={S.dParked}>{[t('dParkedText', { when: retry && retry > 0 ? t('dParkedIn', { age: sinceText(retry) }) : S.dParkedSoon }), parked.error].filter(Boolean).join(' ')}</Kv>}
       {action && <Kv label={S.dAction}>{t('dActionText', { text: actionText(action.kind), age: age(now, action.at) })}</Kv>}
       {saved.comment && <Kv label={S.dComment}><span className="rx-pre">{saved.comment.text}</span></Kv>}
-      {d.context && <Kv label={S.dContext}><Text value={d.context} /></Kv>}
-      {d.problem && <Kv label={S.dProblem}><Text value={d.problem} /></Kv>}
-      {proposal && <Kv label={S.dProposal}><Text value={proposal} /></Kv>}
-      {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} /></Kv>}
+      {d.context && <Kv label={S.dContext}><Text value={d.context} open={open} /></Kv>}
+      {d.problem && <Kv label={S.dProblem}><Text value={d.problem} open={open} /></Kv>}
+      {proposal && <Kv label={S.dProposal}><Text value={proposal} open={open} /></Kv>}
+      {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} open={open} /></Kv>}
       {row.stale && <Kv label={S.dStaleLabel}><span data-testid="stale">{[row.staleReason, S.dStaleText].filter(Boolean).join(' ')}</span></Kv>}
-      {!!d.steps?.length && <Kv label={S.dSteps}><ol>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></Kv>}
+      {!!d.steps?.length && <Kv label={S.dSteps}><Markdown text={d.steps.map((x, i) => `${i + 1}. ${x.replace(/\n/g, '\n   ')}`).join('\n')} open={open} /></Kv>}
       {d.blockers && <Kv label={S.dBlockers}><Blockers b={d.blockers} open={open} /></Kv>}
       {d.author && <Kv label={S.dAuthor}>{d.author}</Kv>}
       {d.draft && <Kv label={S.dState}>{S.dStateDraft}</Kv>}
@@ -437,14 +438,23 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
         <span data-cell="number"><Link href={row.url} data-viewed={viewed} {...linkOpen(row.url, open)}>{row.number}</Link></span>
         <span data-cell="type" role={type ? 'img' : undefined} aria-label={type ? typeName(type) : undefined} title={type ? typeName(type) : undefined}>{type ? <TypeIcon type={type} /> : ''}</span>
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
-        <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
-        <span data-cell="chips" className="rx-rpin"><span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span><Pinned row={row} group={group} /></span>
+        <span data-cell="main" className="rx-main">
+          <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
+          <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
+        </span>
+        <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
         <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} />}</span>
       </div>
       {/* An active server makes the row larger: the address and the test plan. @req FR:reactor/board-page/open.groups.live.active */}
       {group === 'live-active' && (
         <div className="rx-live">
-          {d?.server ? <Button appearance="primary" size="small" icon={<Open16Regular />} title={S.server} onClick={() => open(d.server!, { server: row.url })}>{S.openServer}</Button> : <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span>}
+          {d?.server ? (
+            <>
+              <Button appearance="primary" data-appearance="primary" size="small" icon={<ChevronRight16Regular />} iconPosition="after" title={S.server} onClick={() => open(d.server!, { server: row.url })}>{S.openServer}</Button>
+              <Button size="small" icon={<Open16Regular />} onClick={() => open(d.server!, { external: true })}>{S.openBrowser}</Button>
+            </>
+          ) : <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span>}
+          {!!d?.steps?.length && <span className="rx-lvn">{d.steps.length === 1 ? S.testCountOne : t('testCount', { n: d.steps.length })}</span>}
         </div>
       )}
       {comment && <CommentArea {...comment} autoFocus={comment.focus} />}

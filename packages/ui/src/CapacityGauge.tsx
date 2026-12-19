@@ -297,6 +297,8 @@ export function AutoSweepRow({ driver, onSetup }: { driver: Driver; /** What the
  */
 export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, onCloseMonitoring, onSettings, onSweepSettings, onFocusPr }: { /** Puts a PR in focus in the board list, by its key. */ onFocusPr?: (key: string) => void; driver: Driver; /** Opens Settings at the Sweep section, for the state menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSweepSettings?: () => void; /** The board rows, for the servers. */ rows?: QueueRow[]; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
   const [open, setOpen] = useState(false);
+  // An open flyout closes the toast of a notice. @req FR:reactor/board-page/notify.toast.flyout
+  useEffect(() => { if (open) window.dispatchEvent(new Event('rx-flyout-open')); }, [open]);
   const btn = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const { view } = driver;

@@ -123,6 +123,8 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
   useEffect(() => { save(items); }, [items]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const hideToast = useCallback(() => { clearTimeout(timer.current); setToastId(null); setToastText(null); }, []);
+  // An open Sweep flyout closes the toast; a toast after it opens is fine. @req FR:reactor/board-page/notify.toast.flyout
+  useEffect(() => { window.addEventListener('rx-flyout-open', hideToast); return () => window.removeEventListener('rx-flyout-open', hideToast); }, [hideToast]);
   const push = useCallback((n: NoticeInput) => {
     const id = `${Date.now().toString(36)}-${(seq.current += 1)}`;
     const kind = n.kind ?? 'done';
@@ -362,7 +364,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
           {n.undo && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => api.undo(n.id)}>{S.undo}</Button>}
           {n.action && !n.resolved && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.act(n.id); }}>{n.action}</Button>}</span>
       </span>
-      <Button size="small" appearance="subtle" className="rx-ndis" data-autofocus={first || undefined} icon={<Dismiss12Regular />} aria-label={`${S.notifyDismiss}: ${n.text}`}
+      <Button size="small" appearance="subtle" className="rx-ndis" data-autofocus={first || undefined} icon={<Delete16Regular />} aria-label={`${S.notifyDismiss}: ${n.text}`}
         onClick={(e) => { const next = (e.currentTarget.closest('li')?.nextElementSibling ?? e.currentTarget.closest('li')?.previousElementSibling)?.querySelector<HTMLElement>('.rx-ndis'); api.dismiss(n.id); requestAnimationFrame(() => (next ?? bell.current)?.focus()); }} />
     </li>
   );
@@ -377,9 +379,15 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
             <span className="rx-markin" data-kind={toast.kind} data-error={toast.kind === 'error' || undefined}>
               <i className="rx-narrow" data-to={place === 'rail' ? 'down' : 'up'} aria-hidden style={{ insetInlineStart: (pos.arrow ?? 20) - 5 }} />
               <span className="rx-nico" aria-hidden>{ICON[toast.kind]}</span>
-              <span className="rx-ntext">{api.toastText ?? toast.text}</span>
-              {!api.toastText && toast.undo && <Button size="small" appearance="transparent" onClick={() => api.undo(toast.id)}>{S.undo}</Button>}
-              {!api.toastText && toast.action && <Button size="small" appearance="transparent" onClick={() => api.act(toast.id)}>{toast.action}</Button>}
+              <span className="rx-nbody">
+                <span className="rx-ntext">{api.toastText ?? toast.text}</span>
+                {!api.toastText && (toast.undo || toast.action) && (
+                  <span className="rx-nact">
+                    {toast.undo && <Button size="small" appearance="primary" data-appearance="primary" onClick={() => api.undo(toast.id)}>{S.undo}</Button>}
+                    {toast.action && <Button size="small" appearance="primary" data-appearance="primary" onClick={() => api.act(toast.id)}>{toast.action}</Button>}
+                  </span>
+                )}
+              </span>
               <button type="button" className="rx-nx" aria-label={S.notifyDismiss} onClick={api.hideToast}><Dismiss12Regular aria-hidden /></button>
             </span>
           )}

@@ -128,6 +128,36 @@ describe('notifications tray', () => {
     expect(undo).toHaveBeenCalledTimes(2);
   });
 
+  /** @req FR:reactor/board-page/notify.toast.layout */
+  it('puts the action under the text as a filled button, and the close icon at the top end that only closes the toast', async () => {
+    const user = userEvent.setup();
+    const act = vi.fn();
+    render(<Rig />);
+    say({ text: 'The AI test failed.', kind: 'error', undo: act });
+    const toast = screen.getByRole('alert');
+    const body = toast.querySelector('.rx-nbody')!;
+    expect([...body.children].map((c) => c.className)).toEqual(['rx-ntext', 'rx-nact']);
+    const cta = within(body as HTMLElement).getByRole('button', { name: 'Undo' });
+    expect(cta).toHaveAttribute('data-appearance', 'primary');
+    expect(toast.querySelector('.rx-markin')!.lastElementChild).toBe(within(toast).getByRole('button', { name: 'Dismiss' }));
+    expect(within(toast).queryByRole('button', { name: /delete|remove/i })).toBeNull();
+    await user.click(within(toast).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')?.textContent ?? '').toBe('');
+    await user.click(bell());
+    expect(within(screen.getByRole('dialog', { name: 'Notifications' })).getByText('The AI test failed.')).toBeInTheDocument();
+  });
+
+  /** @req FR:reactor/board-page/notify.toast.flyout */
+  it('closes the toast when the Sweep flyout opens', () => {
+    render(<Rig />);
+    say({ text: 'Done.' });
+    expect(screen.getByRole('status')).toHaveTextContent('Done.');
+    act(() => { window.dispatchEvent(new Event('rx-flyout-open')); });
+    expect(screen.queryByText('Done.')).toBeNull();
+    say({ text: 'Later.' });
+    expect(screen.getByRole('status')).toHaveTextContent('Later.');
+  });
+
   /** @req FR:reactor/board-page/notify.session */
   it('keeps the notices for the session, without Undo', async () => {
     const { unmount } = render(<Rig />);

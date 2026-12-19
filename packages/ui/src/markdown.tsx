@@ -1,0 +1,86 @@
+/**
+ * Formatted text from markdown: lists with sub-bullets, fenced code, code spans, bold, italics, and links.
+ * It builds elements, never HTML, so nothing raw reaches the page; only http and https links are links.
+ * @req FR:reactor/board-page/details.markdown
+ * @req FR:reactor/board-page/details.markdown.safe
+ */
+import type { ReactNode } from 'react';
+import { Link } from './genesis';
+import { linkOpen, type Open } from './links';
+
+const SAFE = /^https?:\/\/[^\s<>"']+$/i;
+const TOKEN = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\([^)\s]+\))|(https?:\/\/[^\s<>"')\]]+)/g;
+
+/** The inline marks of one line, as elements. */
+export function Inline({ text, open }: { text: string; open: Open }) {
+  const out: ReactNode[] = [];
+  let at = 0;
+  let k = 0;
+  for (const m of text.matchAll(TOKEN)) {
+    const i = m.index ?? 0;
+    if (i > at) out.push(text.slice(at, i));
+    const s = m[0];
+    if (m[1]) out.push(<code key={k++}>{s.slice(1, -1)}</code>);
+    else if (m[2] || m[3]) out.push(<strong key={k++}><Inline text={s.slice(2, -2)} open={open} /></strong>);
+    else if (m[4]) out.push(<em key={k++}><Inline text={s.slice(1, -1)} open={open} /></em>);
+    else if (m[5]) {
+      const [, label = '', url = ''] = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(s) ?? [];
+      out.push(SAFE.test(url) ? <Link key={k++} href={url} {...linkOpen(url, open)}>{label}</Link> : s);
+    } else out.push(<Link key={k++} href={s} {...linkOpen(s, open)}>{s}</Link>);
+    at = i + s.length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return <>{out}</>;
+}
+
+interface Item { text: string; ordered: boolean; kids: Item[] }
+const BULLET = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+
+/** Lists by indent: an item with a deeper indent is a sub-item of the one above. */
+function lists(lines: string[]): Item[] {
+  const root: Item[] = [];
+  const stack: { indent: number; list: Item[] }[] = [{ indent: -1, list: root }];
+  for (const line of lines) {
+    const m = BULLET.exec(line);
+    if (!m) { const last = stack.at(-1)!.list.at(-1); if (last && line.trim()) last.text += ` ${line.trim()}`; continue; }
+    const indent = m[1]!.length;
+    while (stack.length > 1 && indent <= stack.at(-1)!.indent) stack.pop();
+    const item: Item = { text: m[3]!, ordered: /\d/.test(m[2]!), kids: [] };
+    const parent = stack.at(-1)!;
+    parent.list.push(item);
+    stack.push({ indent, list: item.kids });
+  }
+  return root;
+}
+
+function List({ items, open }: { items: Item[]; open: Open }) {
+  if (items.length === 0) return null;
+  const Tag = items[0]!.ordered ? 'ol' : 'ul';
+  return <Tag>{items.map((it, i) => <li key={i}><Inline text={it.text} open={open} /><List items={it.kids} open={open} /></li>)}</Tag>;
+}
+
+/** A block of markdown: paragraphs, lists, and fenced code. */
+export function Markdown({ text, open, className }: { text: string; open: Open; className?: string }) {
+  const blocks: ReactNode[] = [];
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  let k = 0;
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i]!;
+    if (/^\s*```/.test(line)) {
+      const body: string[] = [];
+      for (i += 1; i < lines.length && !/^\s*```/.test(lines[i]!); i += 1) body.push(lines[i]!);
+      i += 1;
+      blocks.push(<pre key={k++}><code>{body.join('\n')}</code></pre>);
+    } else if (BULLET.test(line)) {
+      const run: string[] = [];
+      for (; i < lines.length && lines[i]!.trim() !== '' && !/^\s*```/.test(lines[i]!); i += 1) run.push(lines[i]!);
+      blocks.push(<List key={k++} items={lists(run)} open={open} />);
+    } else if (line.trim() === '') i += 1;
+    else {
+      const run: string[] = [];
+      for (; i < lines.length && lines[i]!.trim() !== '' && !BULLET.test(lines[i]!) && !/^\s*```/.test(lines[i]!); i += 1) run.push(lines[i]!.trim());
+      blocks.push(<p key={k++}><Inline text={run.join(' ')} open={open} /></p>);
+    }
+  }
+  return <div className={className ? `rx-md ${className}` : 'rx-md'}>{blocks}</div>;
+}

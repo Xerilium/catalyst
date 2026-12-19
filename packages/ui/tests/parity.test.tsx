@@ -180,6 +180,18 @@ describe('rows', () => {
     await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
     expect(within(rowOf(1)).getAllByText('Open the page')).toHaveLength(1);
   });
+  /** @req FR:reactor/board-page/open.groups.live.open */
+  it('offers Open in browser beside Open server, and the test count after them', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ rows: [mk(1, 'live-active', { server: 'http://127.0.0.1:3000', serverState: 'running', steps: ['One', 'Two'] })], state: ALL }));
+    const big = rowOf(1).querySelector('.rx-live') as HTMLElement;
+    const btns = within(big).getAllByRole('button');
+    expect(btns.map((b) => b.textContent)).toEqual(['Open server', 'Open in browser']);
+    expect(btns[0]).toHaveAttribute('data-appearance', 'primary');
+    expect(big.lastElementChild).toHaveTextContent('2 tests');
+    await user.click(btns[1]!);
+    expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { external: true });
+  });
   // @req FR:reactor/board-page/open.rows.extras.age
   it('shows the time since update in the sweep and progress groups, rounded', async () => {
     await show(rig({ rows: [mk(1, 'sweep', { updatedAt: new Date(NOW - 29.6 * 60_000).toISOString() }), mk(2, 'sweep-active', { updatedAt: hoursAgo(26) })], state: ALL }));
@@ -301,9 +313,11 @@ describe('design v3 rows', () => {
   it('puts the chips and the actions in fixed right-aligned regions of one grid', async () => {
     await show(rig({ rows: [mk(1, 'approval', { agent: 'claude://s/1', lines: 4 })] }));
     const cells = [...rowOf(1).querySelectorAll('.rx-rl > [data-cell]')].map((c) => c.getAttribute('data-cell'));
-    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'subject', 'chips', 'action']);
-    expect([...rowOf(1).querySelectorAll('.rx-rpin > [data-cell]')].map((c) => c.getAttribute('data-cell'))).toEqual(['extras', 'milestone', 'lines']);
-    expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) auto 7rem 4rem auto; \}/);
+    expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'main', 'chips', 'action']);
+    expect([...rowOf(1).querySelectorAll('.rx-rpin > [data-cell]')].map((c) => c.getAttribute('data-cell'))).toEqual(['milestone', 'lines']);
+    // The extras sit in the same cell as the title, so a row with none gives the title the whole width and the title is cut only at the true edge. @req FR:reactor/board-page/open.rows.title.width
+    expect([...rowOf(1).querySelectorAll('.rx-rl > [data-cell=main] > [data-cell]')].map((c) => c.getAttribute('data-cell'))).toEqual(['subject', 'extras']);
+    expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) 7rem 4rem auto; \}/);
     expect(css).not.toMatch(/10ch 8ch|calc\(24px \+ 16px/);
     expect(css).toMatch(/\[data-cell=action\] \{ display: flex; align-items: center; justify-content: flex-end/);
   });
@@ -315,7 +329,7 @@ describe('design v3 rows', () => {
   // @req FR:reactor/board-page/open.rows.widths.grow
   it('gives the subject every pixel the pinned regions leave, with the chips as wide as their content', () => {
     expect(css).toMatch(/\.rx-rpin \{ display: contents; \}/);
-    expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: [^;]*minmax\(0, 1fr\) auto 7rem 4rem auto;/);
+    expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: [^;]*minmax\(0, 1fr\) 7rem 4rem auto;/);
     expect(css).not.toMatch(/clamp\(64px, 14cqw, 140px\)/);
   });
   // @req FR:reactor/board-page/open.rows.pinned
@@ -751,7 +765,7 @@ describe('keys', () => {
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
-    expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) auto 7rem 4rem auto;/);
+    expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) 7rem 4rem auto;/);
     expect(css).toMatch(/rotate\(90deg\)/);
     expect(css).toMatch(/\.rx-tile\[data-zero\] \{ color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px/);

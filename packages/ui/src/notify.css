@@ -3,7 +3,7 @@
 .rx-toast2.rx-ntoast:not([style*=inset]) { position: fixed; inset-inline-start: calc(52px + var(--gen-space-m)); bottom: var(--gen-space-m); }
 .rx-toast2.rx-ntoast[data-place=top]:not([style*=inset]) { top: calc(var(--rx-hh, 52px) + var(--gen-space-s)); bottom: auto; }
 .rx-toast2.rx-ntoast:empty { display: none; }
-.rx-toast2.rx-ntoast .rx-markin { position: relative; pointer-events: auto; display: inline-flex; align-items: center; gap: var(--gen-space-s); padding: 6px 6px 6px 10px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-body1-size); line-height: 20px; box-shadow: var(--gen-elevation-shadow16); animation: rx-nin var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-toast2.rx-ntoast .rx-markin { position: relative; pointer-events: auto; display: inline-flex; align-items: flex-start; gap: var(--gen-space-s); padding: 6px 6px 6px 10px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-body1-size); line-height: 20px; box-shadow: var(--gen-elevation-shadow16); animation: rx-nin var(--gen-duration-normal) var(--gen-ease-deliberate); }
 .rx-toast2.rx-ntoast[data-place=top] .rx-markin { animation-name: rx-ndown; }
 .rx-toast2.rx-ntoast[data-place=rail] .rx-markin { animation-name: rx-rise; }
 .rx-toast2.rx-ntoast .rx-markin[data-kind=error] { border-color: var(--gen-color-status-error-border, var(--gen-color-surface-stroke)); }
@@ -84,3 +84,10 @@
 .rx-nd-pre { margin: 0; max-height: 50vh; overflow-x: hidden; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; line-height: 18px; white-space: pre; }
 .rx-nd-foot { margin: var(--gen-space-l) 0 0; font-size: var(--gen-type-caption1-size); }
 .rx-nd-wait { color: var(--gen-color-text-secondary); }
+
+/* The toast: text first, the action under it as a filled button, the close icon at the top end. @req FR:reactor/board-page/notify.toast.layout */
+.rx-toast2.rx-ntoast .rx-nbody { display: grid; gap: var(--gen-space-s); min-width: 0; flex: 1 1 auto; }
+.rx-toast2.rx-ntoast .rx-nact { display: flex; gap: var(--gen-space-s); flex-wrap: wrap; }
+.rx-toast2.rx-ntoast .rx-nact .fui-Button { height: 28px; padding: 0 var(--gen-space-m); color: var(--gen-color-text-on-brand, inherit); white-space: nowrap; }
+.rx-toast2.rx-ntoast .rx-nico { margin-block-start: 0; }
+.rx-toast2.rx-ntoast .rx-nx { margin-inline-start: auto; }
