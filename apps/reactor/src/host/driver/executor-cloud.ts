@@ -206,7 +206,7 @@ export function cloudPrompt(w: Work, runId: string, branch: string): string {
     `When you finish, set that line to exactly: ${runLine(runId)} done`,
     `When you cannot finish, such as when a step fails or you need the owner, set that line to: ${runLine(runId)} blocked: {the reason in one sentence}`,
     'Write the comment also when you stop early or fail, and say why in Last report.',
-    'To post text from a file, use `gh api -F body=@file` with a capital F, or `gh pr comment --body-file file`. A lower-case `-f body=@file` or `--body @file` posts the file name and not the text, and the owner then sees no result.',
+    FILE_RULE,
   ].join('\n');
 }
 
@@ -249,8 +249,12 @@ export function checkPrompt(repo: string, n: string, line: string): string {
     '2. Load Catalyst: run `npx -y -p @xerilium/catalyst catalyst-bootstrap`. If it fails, run `npm install --no-save --no-package-lock @xerilium/catalyst`. Then make sure that `node_modules/@xerilium/catalyst/skills/pr-review/SKILL.md` exists.',
     `3. Write one comment on PR #${n} of ${repo} with \`gh api\` REST calls, because GraphQL is blocked: edit the comment that contains ${CHECK_MARKER}, or add it if there is none.`,
     `Its lines: ${CHECK_MARKER}, then 🤖 [AI] Reactor cloud check, then \`Result: pass\` or \`Result: fail: {the step that failed and its error}\`, and last exactly: ${line}`,
+    FILE_RULE,
   ].join('\n');
 }
+
+/** How a session posts a comment from a file. @req FR:reactor/sweep-driver/cloud.track.stray */
+const FILE_RULE = 'To post text from a file, use `gh api -F body=@file` with a capital F, or `gh pr comment --body-file file`. A lower-case `-f body=@file` or `--body @file` posts the file name and not the text, and the owner then sees no result.';
 
 /** The result of a cloud check comment: pass, or the reason it failed. */
 export function checkResult(body: string): { ok: boolean; reason?: string } {
@@ -516,8 +520,10 @@ export function createCloudExecutor({
    * @req FR:reactor/sweep-driver/cloud.track.stray
    */
   const stray = async (repo: string, n: string, since: string): Promise<boolean> => {
-    const r = await gh(['api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', `.[] | select(.created_at >= "${since}") | .body`]);
-    return r.code === 0 && r.out.split(/\r?\n---\r?\n/).some((b) => /^\s*@\S+\s*$/.test(b));
+    const r = await gh(['api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', `.[] | select(.created_at >= "${since}") | .body | @json`]);
+    if (r.code !== 0) return false;
+    // One JSON string for each comment; the text before a footer rule is the text the session meant. @req FR:reactor/sweep-driver/cloud.track.stray
+    return r.out.split(/\r?\n/).some((l) => { try { const b: unknown = JSON.parse(l); return typeof b === 'string' && /^\s*@\S+\s*$/.test(b.split(/\r?\n-{3,}\r?\n/)[0] ?? ''); } catch { return false; } });
   };
   const STRAY = (url: string) => `The cloud session finished, but its comment holds a file name and not its result. Open the session: ${url}`;
 
@@ -620,12 +626,13 @@ export function createCloudExecutor({
       void (async () => {
         active++;
         try {
+          const startedAt = new Date(now()).toISOString();
           const started = await launch(repo, pr.headRefName, checkPrompt(repo, String(pr.number), line));
           if (!('url' in started)) { fail(started.error ?? 'The cloud check did not start.'); return; }
           set({ state: 'checking', url: started.url });
           log('cloud.check', { repo, url: started.url });
           const t = await track(repo, String(pr.number), CHECK_MARKER, line, CHECK_MIN, new AbortController().signal);
-          if (!t.body) { fail(`No result in ${CHECK_MIN} min. Open the session: ${started.url}`, started.url); return; }
+          if (!t.body) { fail(await stray(repo, String(pr.number), startedAt) ? STRAY(started.url) : `No result in ${CHECK_MIN} min. Open the session: ${started.url}`, started.url); return; }
           const r = checkResult(t.body);
           if (r.ok) set({ state: 'pass', url: started.url }); else fail(r.reason ?? 'The cloud check failed.', started.url);
         } catch (e) { fail(e instanceof Error ? e.message : String(e)); } finally { active--; }
