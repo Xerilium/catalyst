@@ -226,6 +226,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - **FR:pane.layout.collapse.reopen** (P1): Reopen MUST restore the pane width and history
   - **FR:pane.layout.keep** (P2): Page MUST save pane open, width, and address in the page state and restore them on launch
 - **FR:pane.active** (P1): Page MUST mark the row whose PR the pane shows
+- **FR:pane.loading** (P1): Page MUST show a generic loading screen in the pane from the moment a page opens or navigates (`PaneState.load` is `loading`), and remove it when the page has loaded or failed
 - **FR:pane.empty** (P2): Page MUST show an empty state in an open pane with no PR
   - **FR:pane.empty.next** (P2): Empty state MUST offer a button that loads the first PR of the first group
 - **FR:pane.keys** (P2): Page MUST give these keys:

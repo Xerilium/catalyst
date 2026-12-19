@@ -373,6 +373,7 @@ export const EN = {
   paneZoomReset: 'Reset zoom',
   paneFind: 'Find in page',
   paneSignOut: 'Sign out',
+  paneLoading: 'Loading the page',
   paneEmptyTitle: 'Select a PR to read it here',
   paneEmptyHint: 'Select a PR number, or press Enter on a row.',
   paneNext: 'Open next: {{chip}}',

@@ -388,4 +388,18 @@ describe('pane tabs', () => {
     await user.click(within(toolbar()).getByRole('button', { name: /^Copy link/ }));
     expect(r.command).toHaveBeenLastCalledWith({ type: 'copy' });
   });
+  // @req FR:reactor/app/pane.loading
+  it('shows a loading screen from the moment a page starts to load, and removes it when the page has loaded or failed', async () => {
+    const user = userEvent.setup();
+    const r = await show();
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    expect(screen.queryByRole('status', { name: 'Loading the page' })).toBeNull();
+    await r.push(state({ load: 'loading' }));
+    expect(screen.getByRole('status', { name: 'Loading the page' })).toBeInTheDocument();
+    await r.push(state({ load: 'loaded' }));
+    expect(screen.queryByRole('status', { name: 'Loading the page' })).toBeNull();
+    await r.push(state({ load: 'loading' }));
+    await r.push(state({ load: 'failed' }));
+    expect(screen.queryByRole('status', { name: 'Loading the page' })).toBeNull();
+  });
 });

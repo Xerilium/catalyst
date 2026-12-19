@@ -187,6 +187,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The action each PR is doing now, and the flag the owner just set, shown before the host answers: @req FR:reactor/board-page/act.now.busy
   const [rowErr, setRowErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, ActionKind>>({});
+  // What the host works on after it answered, from its intent journal: the rows show as working, also after a reload. @req FR:reactor/board-page/act.optimistic.journal
+  const [intents, setIntents] = useState<Record<string, ActionKind>>({});
   const [flagsNow, setFlagsNow] = useState<Record<string, { kind: FlagKind; on: boolean }>>({});
   const [banners, setBanners] = useState<Banner[]>([]);
   // Each mark goes to the Notifications tray. @req FR:reactor/board-page/act.mark
@@ -263,10 +265,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     let next: QueueList;
     try { next = await host.queue(); setState({ phase: 'ready', list: next }); }
     catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); return undefined; }
-    host.actions?.().then((a) => setSaved({ actions: Object.fromEntries(a.actions.map((x) => [x.key, { kind: x.kind, at: x.at, ...(x.until ? { until: x.until } : {}) }])), comments: Object.fromEntries(a.comments.map((x) => [x.key, { text: x.text, at: x.at }])), errors: Object.fromEntries(a.actions.flatMap((x) => (x.error ? [[x.key, x.error]] : []))) })).catch(() => undefined);
+    host.actions?.().then((a) => { setIntents(Object.fromEntries(((a as { pending?: { key: string; kind: string; status: string }[] }).pending ?? []).filter((p) => p.status === 'pending' || p.status === 'running').map((p) => [p.key, p.kind as ActionKind]))); return a; }).then((a) => setSaved({ actions: { ...Object.fromEntries(((a as { pending?: { key: string; kind: string; at: string; status: string }[] }).pending ?? []).filter((p) => (p.status === 'pending' || p.status === 'running') && AI_KINDS.includes(p.kind as ActionKind)).map((p) => [p.key, { kind: p.kind as ActionKind, at: p.at }])), ...Object.fromEntries(a.actions.map((x) => [x.key, { kind: x.kind, at: x.at, ...(x.until ? { until: x.until } : {}) }])) }, comments: Object.fromEntries(a.comments.map((x) => [x.key, { text: x.text, at: x.at }])), errors: Object.fromEntries(a.actions.flatMap((x) => (x.error ? [[x.key, x.error]] : []))) })).catch(() => undefined);
     host.banners?.().then((b) => setBanners(Array.isArray(b) ? b : [])).catch(() => setBanners([]));
     return next;
   }, [host]);
+
+  // While the host works on intents, the page asks again until they end. @req FR:reactor/board-page/act.optimistic.journal
+  const pendingN = Object.keys(intents).length;
+  useEffect(() => { if (!pendingN) return; const id = setInterval(() => { void load(); }, 2000); return () => clearInterval(id); }, [pendingN, load]);
 
   // The collection icons of the policy, for the rail tiles: @req FR:reactor/board-page/settings.structure.icon
   useEffect(() => {
@@ -401,6 +407,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const op = flag ? (row.detail?.flags?.includes(flag) ? 'remove' : 'add') : undefined;
     setBusy((b) => ({ ...b, [key]: kind }));
     setErr(key);
+    // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
+    const before = saved.actions[key];
+    if (AI_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
     // A setup prompt that holds this PR opens once it shows. @req FR:reactor/board-page/prompt.open
     if (AI_KINDS.includes(kind)) hostUi.watch(key);
     if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add' } }));
@@ -413,6 +422,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const message = e instanceof Error ? e.message : String(e);
       setErr(key, message);
       say({ text: message, key, error: true });
+      // @req FR:reactor/board-page/act.optimistic.rollback
+      if (AI_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
     }
     await settle(key);
     // The pane shows GitHub, so it reloads when the step changed the PR it shows. @req FR:reactor/board-page/read.act
@@ -616,7 +627,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
               onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
-              select={host.setAction ? { kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key], hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
+              select={host.setAction ? { kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
           );
         })}

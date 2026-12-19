@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowLeft16Regular, ArrowRight16Regular, Button, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular, ProgressBar, ToggleButton } from './genesis';
+import { ArrowLeft16Regular, ArrowRight16Regular, Button, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
@@ -182,6 +182,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
         <div className="rx-slot" ref={slot}>
           <div className="rx-slotin">
             {!url && <Empty next={next} onNext={() => next && openUrl(next.url)} />}
+            {!!url && state.load === 'loading' && !missing && <Loading />}
             {missing && stateKind && <Missing hidden={stateKind.kind === 'hidden'} onSignIn={() => pane.command({ type: 'signin' })} onBrowser={() => host.open(url, { external: true })} />}
           </div>
         </div>
@@ -374,6 +375,19 @@ function Missing({ hidden, onSignIn, onBrowser }: { hidden: boolean; onSignIn: (
  * @req FR:reactor/app/pane.empty
  * @req FR:reactor/app/pane.empty.next
  */
+/**
+ * The loading screen: shown from the moment a page opens or navigates, and removed when the page has loaded or failed.
+ * @req FR:reactor/app/pane.loading
+ */
+function Loading() {
+  return (
+    <div className="rx-pload" role="status" aria-label={S.paneLoading}>
+      <Spinner size="small" />
+      <span>{S.paneLoading}</span>
+    </div>
+  );
+}
+
 function Empty({ next, onNext }: { next?: QueueRow; onNext: () => void }) {
   return (
     <div className="rx-empty">
