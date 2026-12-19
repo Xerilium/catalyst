@@ -200,6 +200,8 @@ export function cloudPrompt(w: Work, runId: string, branch: string): string {
     '',
     `You run as a Claude Code cloud session for Reactor. You are on the PR branch ${branch}. Push your commits to this branch only. Do not open a new PR.`,
     'Use `gh api` REST calls for GitHub, because GraphQL is blocked in the cloud.',
+    // The cloud session has no env of ours, so the prompt names the driver. @req FR:reactor/sweep-driver/context.comment.driver
+    'Reactor is the driver of this run: set `CATALYST_DRIVER=reactor` in your shell before any Catalyst command, and use driver=reactor when a playbook takes it as an input.',
     `When you finish, write your final report into the PR context comment of ${w.key}: edit the one comment that contains ${CONTEXT_MARKER}, or add it if there is none.`,
     `Keep its first line ${CONTEXT_MARKER} and its sections Decisions, Open threads, Last report, Follow-ups, and Session. Put your report under Last report and the next steps under Follow-ups.`,
     `The last line of that comment MUST always be the status of this run. Right after you start, write the comment with the last line exactly: ${runLine(runId)} working`,
@@ -248,7 +250,7 @@ export function checkPrompt(repo: string, n: string, line: string): string {
     '1. Run `git remote -v` and `git status`, to show that you can read the repo.',
     '2. Load Catalyst: run `npx -y -p @xerilium/catalyst catalyst-bootstrap`. If it fails, run `npm install --no-save --no-package-lock @xerilium/catalyst`. Then make sure that `node_modules/@xerilium/catalyst/skills/pr-review/SKILL.md` exists.',
     `3. Write one comment on PR #${n} of ${repo} with \`gh api\` REST calls, because GraphQL is blocked: edit the comment that contains ${CHECK_MARKER}, or add it if there is none.`,
-    `Its lines: ${CHECK_MARKER}, then 🤖 [AI] Reactor cloud check, then \`Result: pass\` or \`Result: fail: {the step that failed and its error}\`, and last exactly: ${line}`,
+    `Its lines: ${CHECK_MARKER}, then ⚛️ [Catalyst][Reactor] Reactor cloud check, then \`Result: pass\` or \`Result: fail: {the step that failed and its error}\`, and last exactly: ${line}`,
     FILE_RULE,
   ].join('\n');
 }

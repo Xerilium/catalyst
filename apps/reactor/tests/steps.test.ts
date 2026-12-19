@@ -11,6 +11,13 @@ describe('derived live test steps', () => {
     expect(parseSteps(undefined)).toBeUndefined();
     expect(stepsTask()).toContain('Do not change the PR');
   });
+  // @req FR:reactor/sweep-driver/live.steps.shape
+  it('keeps each step whole as markdown with its sub-bullets, and reads a step given as an object with notes', () => {
+    const long = 'Open the billing page and check that the total shows the new tax line for a US account';
+    const r = parseSteps(`{"steps":["Open the page\\n- Use a US account\\n- Sign in first",{"step":"Check the total","notes":["Tax shows on its own line"]},"${long}"]}`);
+    expect(r).toEqual({ steps: ['Open the page\n- Use a US account\n- Sign in first', 'Check the total\n- Tax shows on its own line', long] });
+    expect(stepsTask()).toContain('sub-bullet');
+  });
   it('keeps what it learned, asks once per PR, and tells the subscribers', () => {
     const s = createSteps();
     let n = 0;

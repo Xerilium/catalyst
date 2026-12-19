@@ -95,7 +95,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.live** (P1): Needs live test: Queue MUST place a PR with the label `Needs: Live test` here
   - **FR:groups.live.checklist** (P1): Queue MUST also place the owner's non-draft PR here when its description has a live validation heading with a checklist, with no label; the app never writes the label
   - **FR:groups.live.server** (P2): Row MUST carry the link of a running server when the report names one
-  - **FR:groups.live.steps** (P2): Row MUST carry test steps, each under 10 words
+  - **FR:groups.live.steps** (P2): Row MUST carry the test steps whole, never cut, each as markdown: a brief step, then sub-bullets for its context
   - **FR:groups.live.sort** (P2): Queue MUST sort this group by running server first, then fewest changed lines
   - **FR:groups.live.active** (P1): Queue MUST split Needs live test into two subgroups: Active server (`live-active`), for a PR whose report says its server is `starting` or `running`, and Pending (`live`), for every other PR, with the report's `serverState` (`queued`, `blocked`, or none) and `serverNote` on the row, so the server column shows none, starting, or running with its address
   - **FR:groups.live.plan** (P2): Row MUST carry `noTestPlan` when the PR body has no test plan, so the page says so, and MUST carry the steps of the plan when it has one

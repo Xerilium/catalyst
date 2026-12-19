@@ -20,13 +20,21 @@ const rig = (comment?: string) => {
 
 describe('PR context', () => {
   // @req FR:reactor/sweep-driver/context.comment
-  it('writes one marked comment that starts with the AI prefix, and reads it back', () => {
+  it('writes one marked comment that starts with the Catalyst Reactor prefix, and reads it back', () => {
     const c = { decisions: ['a'], threads: ['b'], lastReport: 'did it', followups: ['c', 'd'], sessionId: 'abc-12345678' };
     const body = renderContext(c);
-    expect(body.startsWith(`${CONTEXT_MARKER}\n🤖 [AI]`)).toBe(true);
+    expect(body.startsWith(`${CONTEXT_MARKER}\n⚛️ [Catalyst][Reactor]`)).toBe(true);
     for (const h of ['### Decisions', '### Open threads', '### Last report', '### Follow-ups', '### Session']) expect(body).toContain(h);
     expect(parseContext(body)).toEqual(c);
     expect(parseContext(renderContext(EMPTY_CONTEXT))).toEqual(EMPTY_CONTEXT);
+  });
+  // @req FR:reactor/sweep-driver/context.comment.prefix
+  it('reads a comment that an older build wrote with the AI prefix, open or closed, and writes the new prefix when it edits it', () => {
+    const old = `${CONTEXT_MARKER}\n🤖 [AI] Reactor context for this PR. Closed: the PR is merged or closed.\n\n### Decisions\n- a\n`;
+    expect(parseContext(old).closed).toBe(true);
+    expect(parseContext(`${CONTEXT_MARKER}\n🤖 [AI] Reactor context for this PR. Reactor edits this comment after each run.\n\n### Decisions\n- a\n`).closed).toBeUndefined();
+    expect(renderContext({ ...EMPTY_CONTEXT, closed: true })).toContain('⚛️ [Catalyst][Reactor] Reactor context for this PR. Closed');
+    expect(parseContext(renderContext({ ...EMPTY_CONTEXT, closed: true })).closed).toBe(true);
   });
   // @req FR:reactor/sweep-driver/run.followups
   it('reads the lists of a final report, and leaves out a list it does not name', () => {

@@ -239,8 +239,12 @@ describe('causes that block runs', () => {
   it('raises a notice and the flag while a required check fails', () => {
     const r = rig({ check: { ok: false, checks: [{ id: 'auth', ok: false, reason: 'Sign in to Claude Code (`claude auth login`).' }] } });
     const v = r.driver.view();
-    expect(v.notices).toEqual([expect.objectContaining({ id: 'check', kind: 'error', text: "AI actions cannot run: Sign in to Claude Code (`claude auth login`).", action: { label: 'Open setup', open: 'auto-setup' } })]);
-    expect(v.blocked).toEqual({ reason: "AI actions cannot run: Sign in to Claude Code (`claude auth login`).", notice: 'check' });
+    // A failed sign-in is one Sign in notice that starts the sign-in. @req FR:reactor/sweep-driver/signin.notice
+    expect(v.notices).toEqual([expect.objectContaining({ id: 'signin', kind: 'error', text: expect.stringContaining('Not signed in'), action: { label: 'Sign in', path: '/api/driver/sign-in' } })]);
+    expect(v.blocked).toMatchObject({ notice: 'signin' });
+    // Another failed check keeps its own notice.
+    const o = rig({ check: { ok: false, checks: [{ id: 'limits', ok: false, reason: 'Bad limits.' }] } }).driver.view();
+    expect(o.notices).toEqual([expect.objectContaining({ id: 'check', text: 'AI actions cannot run: Bad limits.', action: { label: 'Open setup', open: 'auto-setup' } })]);
   });
 });
 
@@ -327,12 +331,12 @@ describe('notices whose cause cleared', () => {
   ] as const)('marks the check notice resolved when the %s check passes again', (id, outcome) => {
     const check: Preflight = { ok: false, checks: [{ id, ok: false, reason: 'Fix it.' }] };
     const r = rig({ check });
-    expect(r.driver.view().blocked?.notice).toBe('check');
+    expect(r.driver.view().blocked?.notice).toBe(id === 'auth' ? 'signin' : 'check');
     // The rig reads the same check object each time, so the check passes now.
     check.ok = true;
     check.checks[0]!.ok = true;
     const v = r.driver.view();
     expect(v.blocked).toBeUndefined();
-    expect(v.resolved?.find((n) => n.id === 'check')?.resolved?.outcome).toBe(outcome);
+    expect(v.resolved?.find((n) => n.id === (id === 'auth' ? 'signin' : 'check'))?.resolved?.outcome).toBe(outcome);
   });
 });

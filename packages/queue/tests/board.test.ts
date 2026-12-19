@@ -370,12 +370,12 @@ describe('order and rows', () => {
    * @req FR:reactor/queue/groups.live.steps
    * @req FR:reactor/queue/overlay.fields.words
    */
-  it('carries live steps and a server, each step cut to 9 words', () => {
+  it('carries live steps whole, as markdown with their sub-bullets, and a server', () => {
     const p = pr({ labels: ['Needs: Live test'] });
-    const long = 'one two three four five six seven eight nine ten eleven';
+    const long = 'one two three four five six seven eight nine ten eleven\n- context one\n- context two';
     const r = buildQueue([p], ctx({ reports: rep(p, { steps: [long], server: 'https://x.test/', state: 'x' }) }), none).rows[0]!;
     expect(r.detail?.server).toBe('https://x.test/');
-    expect(r.detail?.steps?.[0]?.split(' ').length).toBeLessThan(10);
+    expect(r.detail?.steps).toEqual([long]);
   });
 });
 

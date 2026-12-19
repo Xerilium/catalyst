@@ -60,16 +60,27 @@ export function testSteps(body: string | undefined): string[] {
   const lines = body.split(/\r?\n/);
   const item = (l: string) => /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+?)\s*$/.exec(l)?.[1];
   const task = (l: string) => /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s+(.+?)\s*$/.exec(l)?.[1];
+  // An indented list line under a step is its sub-bullet; the step keeps it as markdown. @req FR:reactor/sweep-driver/live.steps.shape
+  const indent = (l: string) => /^(\s*)/.exec(l)![1]!.length;
   const out: string[] = [];
   let inPlan = false;
+  let base = -1;
   for (const l of lines) {
     const h = /^#{1,6}\s+(.*)$/.exec(l);
-    if (h) { inPlan = /\b(test(ing)?(\s+plan)?|live\s+(test|validation)|how to test|validation|verify|verification)\b/i.test(h[1]!); continue; }
+    if (h) { inPlan = /\b(test(ing)?(\s+plan)?|live\s+(test|validation)|how to test|validation|verify|verification)\b/i.test(h[1]!); base = -1; continue; }
     const t = inPlan ? item(l) : undefined;
-    if (t) out.push(t);
+    if (!t) continue;
+    if (base < 0 || indent(l) <= base) { out.push(t); base = indent(l); } else if (out.length) out[out.length - 1] += `\n- ${t}`;
   }
   if (out.length) return out;
-  return lines.flatMap((l) => { const t = task(l); return t ? [t] : []; });
+  const flat: string[] = [];
+  for (const l of lines) {
+    const t = task(l);
+    if (t) { flat.push(t); base = indent(l); continue; }
+    const sub = flat.length ? item(l) : undefined;
+    if (sub && indent(l) > base) flat[flat.length - 1] += `\n- ${sub}`;
+  }
+  return flat;
 }
 
 /** The run command of a repo: its own setting in the Catalyst config, else the first dev script. @req FR:reactor/sweep-driver/live.command */

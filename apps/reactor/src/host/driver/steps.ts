@@ -7,7 +7,7 @@ import { writeAtomic } from '../actions';
 
 /** What the AI session answered, or why it did not. */
 export interface StepsResult {
-  /** The steps for the live test, each a few words. */
+  /** The steps for the live test, each markdown: a brief step, then sub-bullets for its context. @req FR:reactor/sweep-driver/live.steps.shape */
   steps?: string[];
   /** No UI behavior changed, so no live test is needed; the reason. */
   none?: string;
@@ -39,10 +39,22 @@ const MAX_STEPS = 12;
 export const stepsTask = (): string => [
   'Write the steps of a live test for this PR, for a person who will try the running app. Do not change the PR, its branch, or its comments.',
   'Read the PR body, the issue the PR links (its acceptance criteria), and the diff (`gh pr diff`).',
-  'If the diff changes something a user sees or does in the UI, answer with steps. Each step is under 10 words and says one thing to do or to check.',
+  'If the diff changes something a user sees or does in the UI, answer with steps. Each step is brief, in short plain sentences, and says one thing to do or to check. Add context as sub-bullets (lines that start with "- ") under the step, in markdown.',
   'If it changes no UI behavior (tests, docs, build, or code with no visible effect), answer with the reason instead.',
-  'End your answer with one JSON object on its own last line, and nothing after it: {"steps":["..."]} or {"none":"reason in one sentence"}.',
+  'End your answer with one JSON object on its own last line, and nothing after it: {"steps":["Brief step\n- context"]} or {"none":"reason in one sentence"}.',
 ].join('\n');
+
+/** One step as markdown: a string as given, or an object with its notes as sub-bullets. @req FR:reactor/sweep-driver/live.steps.shape */
+function stepText(s: unknown): string | undefined {
+  if (typeof s === 'string') return s.trim() ? s.trim().slice(0, 1200) : undefined;
+  if (s && typeof s === 'object') {
+    const { step, notes } = s as { step?: unknown; notes?: unknown };
+    if (typeof step !== 'string' || !step.trim()) return undefined;
+    const subs = (Array.isArray(notes) ? notes : []).filter((n): n is string => typeof n === 'string' && n.trim() !== '').map((n) => `- ${n.trim()}`);
+    return [step.trim(), ...subs].join('\n').slice(0, 1200);
+  }
+  return undefined;
+}
 
 /** Reads the answer of the session: the last JSON object of its report. */
 export function parseSteps(text: string | undefined): Omit<StepsResult, 'at'> | undefined {
@@ -53,7 +65,7 @@ export function parseSteps(text: string | undefined): Omit<StepsResult, 'at'> | 
     try {
       const o = JSON.parse(t) as { steps?: unknown; none?: unknown };
       if (Array.isArray(o.steps)) {
-        const steps = o.steps.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).map((s) => s.trim().slice(0, 140)).slice(0, MAX_STEPS);
+        const steps = o.steps.map(stepText).filter((s): s is string => !!s).slice(0, MAX_STEPS);
         if (steps.length) return { steps };
       }
       if (typeof o.none === 'string' && o.none.trim()) return { none: o.none.trim().slice(0, 300) };

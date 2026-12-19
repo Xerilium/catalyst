@@ -259,6 +259,7 @@ const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude
  */
 export function outcomeOf(n: Pick<Notice, 'id'>, checks: string[], prompts: ReadonlyMap<string, Pick<Prompt, 'started'>>): string {
   if (n.id === 'breaker') return OUTCOME.resumed;
+  if (n.id === 'signin') return OUTCOME.signedIn;
   if (n.id === 'check') return checks.length !== 1 ? OUTCOME.checks : checks[0] === 'auth' ? OUTCOME.signedIn : checks[0] === 'claude' ? OUTCOME.installed : checks[0] === 'limits' ? OUTCOME.limits : checks[0] === 'cloud' ? OUTCOME.cloud : OUTCOME.checks;
   if (n.id.startsWith('verify:')) return OUTCOME.verified;
   if (prompts.has(n.id)) return prompts.get(n.id)!.started ? OUTCOME.cloud : OUTCOME.gone;
@@ -266,6 +267,10 @@ export function outcomeOf(n: Pick<Notice, 'id'>, checks: string[], prompts: Read
   if (n.id.startsWith('status:')) return OUTCOME.status;
   return OUTCOME.other;
 }
+
+/** The error of an AI test that is about the sign-in, and the part of it that says it ran out. @req FR:reactor/sweep-driver/signin.notice */
+const SIGNIN_ERROR = /not (logged|signed) in|\/login|oauth|session expired|token (has )?expired|could not be refreshed|unauthorized|authentication/i;
+const EXPIRED_ERROR = /expired|could not be refreshed/i;
 
 /** The required checks that failed and block runs. */
 const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter((c) => !c.ok && !c.optional && c.id in FIX) : []);
@@ -559,9 +564,9 @@ export function createDriver(d: DriverDeps): Driver {
   /** The kind of sign-in problem while Claude Code is not signed in. @req FR:reactor/sweep-driver/signin.kind */
   const signInOf = (checks: ReturnType<typeof failing>, ai: string | undefined): { signIn?: 'expired' | 'none'; signingIn?: boolean } => {
     const auth = checks.find((c) => c.id === 'auth');
-    const aiAuth = !auth && !!ai && /sign in to claude|not (logged|signed) in|expired/i.test(ai);
+    const aiAuth = !auth && !!ai && (SIGNIN_ERROR.test(ai) || /sign in to claude/i.test(ai));
     if (!auth && !aiAuth) return {};
-    const kind = auth?.signIn ?? (d.verifier?.everProven?.() ? 'expired' : 'none');
+    const kind = auth?.signIn ?? (EXPIRED_ERROR.test(ai ?? '') || d.verifier?.everProven?.() ? 'expired' : 'none');
     return { signIn: kind, ...(d.signingIn?.() ? { signingIn: true } : {}) };
   };
   const idleOf = (): { idle: Idle } | Record<string, never> => {
@@ -1199,13 +1204,27 @@ export function createDriver(d: DriverDeps): Driver {
       const stamp = new Date(clock.now()).toISOString();
       // Each cause that blocks runs is a notice with its fix, never a silent pause or hold. @req FR:reactor/sweep-driver/block.notice @req FR:reactor/sweep-driver/block.notice.action @req FR:reactor/sweep-driver/breaker.notice
       const tripped = sys?.reason;
-      const checkText = checks.length ? `AI actions cannot run: ${checks.map((c) => c.reason).join(' ')}` : undefined;
+      // One cause, one notice: a failed sign-in check and a failed AI test about the sign-in become one Sign in notice. @req FR:reactor/sweep-driver/signin.notice
+      const sysSign = !!sys && /^Claude Code is not signed in/.test(sys.reason);
+      const aiNotice0 = d.verifier?.notice?.();
+      const authCheck = checks.find((c) => c.id === 'auth');
+      const aiSign = !!aiNotice0 && SIGNIN_ERROR.test(aiNotice0.text);
+      const signNotice: Notice | undefined = authCheck || aiSign || sysSign ? (() => {
+        const kind = authCheck?.signIn ?? (EXPIRED_ERROR.test(aiNotice0?.text ?? '') || d.verifier?.everProven?.() ? 'expired' : 'none');
+        const detail = aiSign ? aiNotice0!.text.replace(/^The AI test failed:\s*/, '') : sysSign ? (sys!.error ?? '') : '';
+        return { id: 'signin', at: aiNotice0?.at ?? stamp, kind: 'error', text: kind === 'expired' ? 'Sign in expired. AI actions wait until you sign in to Claude Code.' : 'Not signed in. AI actions wait until you sign in to Claude Code.', ...(detail ? { fix: detail } : {}), action: { label: 'Sign in', path: '/api/driver/sign-in' } };
+      })() : undefined;
+      const otherChecks = checks.filter((c) => c.id !== 'auth' || !signNotice);
+      const checkText = otherChecks.length ? `AI actions cannot run: ${otherChecks.map((c) => c.reason).join(' ')}` : undefined;
       const blockNotices: Notice[] = [
-        ...(sys ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: `Runs are on hold: ${sys.reason}`, ...(sys.error ? { fix: sys.error } : {}) }] : []),
+        ...(sys && !sysSign ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: `Runs are on hold: ${sys.reason}`, ...(sys.error ? { fix: sys.error } : {}) }] : []),
         ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: checkText, action: { label: 'Open setup', open: 'auto-setup' as const } }] : []),
         ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'error', text: p.text, action: { label: 'Set up', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
       ];
-      const aiNotice = d.verifier?.notice?.();
+      // A failed AI test that only says Claude Code is missing repeats the check notice: one cause, one notice. @req FR:reactor/sweep-driver/signin.notice
+      const aiMissing = !!aiNotice0 && checks.some((c) => c.id === 'claude') && /not installed|not found|ENOENT/i.test(aiNotice0.text);
+      const aiNotice = aiSign || aiMissing ? undefined : aiNotice0;
+      if (signNotice) blockNotices.push(signNotice);
       // A notice never repeats: the same id updates the entry in its place. @req FR:reactor/sweep-driver/notice.once
       // A cloud run that a late result ended clears its notice, and the notice shows as resolved. @req FR:reactor/sweep-driver/cloud.track.reconcile
       for (const id of [...runNotices.keys()]) if (id.startsWith('local:') && d.registry.get(id.slice(6))?.status === 'done') { runNotices.delete(id); offers.delete(id.slice(6)); }
@@ -1227,15 +1246,15 @@ export function createDriver(d: DriverDeps): Driver {
       const resolved = noticeLog.resolved();
       // The first cause, for the red mark of Notifications; it clears with its cause. @req FR:reactor/sweep-driver/block.flag @req FR:reactor/sweep-driver/block.flag.clear
       const firstPrompt = [...prompts.values()][0];
-      const blockedBy = tripped ?? checkText ?? ai ?? firstPrompt?.text;
-      const blockedNotice = tripped ? 'breaker' : checkText ? 'check' : ai ? aiNotice?.id : firstPrompt?.id;
+      const blockedBy = (sysSign ? undefined : tripped) ?? checkText ?? (signNotice ? signNotice.text : undefined) ?? ai ?? firstPrompt?.text;
+      const blockedNotice = tripped && !sysSign ? 'breaker' : checkText ? 'check' : signNotice ? 'signin' : ai ? aiNotice?.id : firstPrompt?.id;
       // @req FR:reactor/sweep-driver/governor.cause
       const causes = d.governor.causes(usage(), used);
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...signInOf(checks, ai), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     record,

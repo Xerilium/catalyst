@@ -109,6 +109,8 @@ describe('live test servers', () => {
     expect(testSteps('Intro\n\n## Testing\n1. Do a\n2. Do b\n\n## Notes\n- not a step')).toEqual(['Do a', 'Do b']);
     expect(testSteps('Some text\n- [x] Checked thing\n- [ ] Other thing')).toEqual(['Checked thing', 'Other thing']);
     expect(testSteps('No plan here.')).toEqual([]);
+    // A step keeps its sub-bullets as markdown, and its whole text. @req FR:reactor/sweep-driver/live.steps.shape
+    expect(testSteps('## Test plan\n- [ ] Open the billing page and check the total for a US account\n  - Use the seed user\n  - Sign in first\n- [ ] Save')).toEqual(['Open the billing page and check the total for a US account\n- Use the seed user\n- Sign in first', 'Save']);
     const r = rig({ body: 'No plan here.' });
     await r.live.tick();
     expect([...r.live.reports().values()][0]).toMatchObject({ noTestPlan: true });

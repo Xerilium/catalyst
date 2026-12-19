@@ -45,6 +45,8 @@ const STRIP = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHU
 export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(env)) if (!STRIP.has(k.toUpperCase()) && v !== undefined) out[k] = v;
+  // Every run Reactor starts names Reactor as its driver, so the context comment of pr-update carries `[Reactor]`. @req FR:reactor/sweep-driver/context.comment.driver
+  out.CATALYST_DRIVER = 'reactor';
   return out;
 }
 

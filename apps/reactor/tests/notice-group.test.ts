@@ -11,6 +11,7 @@ describe('notice group', () => {
     const g = (id: string, o: Partial<Notice> = {}, key?: string) => groupOfNotice(n(id, o), { key, names });
     expect(g('breaker')).toEqual({ group: 'runs.on-hold', groupTitle: 'Runs are on hold' });
     expect(g('check')).toEqual({ group: 'runs.check-failed', groupTitle: 'AI actions cannot run' });
+    expect(g('signin')).toEqual({ group: 'ai.signin', groupTitle: 'Not signed in' });
     expect(g('verify:ai')).toEqual({ group: 'ai.test-failed', groupTitle: 'The AI test failed' });
     expect(g('setup:o/hub')).toEqual({ group: 'cloud.setup:o/hub', groupTitle: 'Cloud setup needed for Hub' });
     expect(g('local:run1', {}, 'o/hub#7')).toEqual({ group: 'cloud.stopped:o/hub', groupTitle: 'Cloud runs stopped for Hub PRs' });

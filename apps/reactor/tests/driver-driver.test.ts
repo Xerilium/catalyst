@@ -779,16 +779,16 @@ describe('the breaker', () => {
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
     await flush();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: Not logged in' });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: overloaded_error' });
     await flush();
     const v = r.driver.view();
-    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude Code is not signed in. Sign in and Reactor retries.' });
+    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude cannot take more runs now. Reactor retries in 5 min.' });
     expect(r.driver.paused()).toBe(false);
-    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Runs are on hold: Claude Code is not signed in. Sign in and Reactor retries.', fix: 'The agent reported an error: Not logged in' })]));
+    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Runs are on hold: Claude cannot take more runs now. Reactor retries in 5 min.', fix: 'The agent reported an error: overloaded_error' })]));
     expect(v.notices!.find((n) => n.id === 'breaker')!.action).toBeUndefined();
     // The notice has its group, and the resolved copy keeps it. @req FR:reactor/sweep-driver/notice.group
     expect(v.notices!.find((n) => n.id === 'breaker')).toMatchObject({ group: 'runs.on-hold', groupTitle: 'Runs are on hold' });
-    expect(v.blocked).toEqual({ reason: 'Claude Code is not signed in. Sign in and Reactor retries.', notice: 'breaker' });
+    expect(v.blocked).toEqual({ reason: 'Claude cannot take more runs now. Reactor retries in 5 min.', notice: 'breaker' });
     // No try counts, and nothing starts while the cause holds.
     expect(r.dispatcher.list().find((q) => q.key === 'o/r#1')!.status).toBe('queued');
     queue(r, 'o/r#2', 'sweep');
@@ -933,6 +933,45 @@ describe('AI actions offered only when they run', () => {
   const withCheck = (r: ReturnType<typeof rig>, check: () => ReturnType<typeof fail> | undefined) =>
     createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), check });
 
+  // @req FR:reactor/sweep-driver/signin.notice
+  it('shows one Sign in notice when the check and the AI test fail for the same sign-in, keeps the error in its fix, and resolves it when the sign-in works', async () => {
+    const r = rig();
+    let signed = false;
+    const check = () => (signed ? pass : { ok: false, checks: pass.checks.map((c) => (c.id === 'auth' ? { ...c, ok: false, signIn: 'expired' as const, reason: 'Claude Code is not signed in.' } : c)) });
+    const err = 'OAuth session expired and could not be refreshed';
+    const verifier = { proof: () => (signed ? { ok: true as const } : { ok: false as const, reason: `The AI test failed: ${err}.`, failed: true }), view: () => undefined, ran: () => undefined, broke: () => undefined, everProven: () => true,
+      notice: () => (signed ? undefined : { id: 'verify:ai', at: '2026-12-17T10:00:00.000Z', kind: 'error' as const, text: `The AI test failed: ${err}.`, fix: 'Sign in to Claude Code.', action: { label: 'Check again', path: '/api/driver/verify' } }) };
+    const d = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), check, verifier });
+    const v = d.view();
+    expect(v.notices).toHaveLength(1);
+    expect(v.notices![0]).toMatchObject({ id: 'signin', group: 'ai.signin', groupTitle: 'Sign in expired', text: expect.stringContaining('Sign in expired'), action: { label: 'Sign in', path: '/api/driver/sign-in' }, fix: expect.stringContaining(err) });
+    expect(v.signIn).toBe('expired');
+    signed = true;
+    const after = d.view();
+    expect(after.notices ?? []).toEqual([]);
+    expect(after.resolved).toEqual([expect.objectContaining({ id: 'signin', group: 'ai.signin', resolved: expect.objectContaining({ outcome: 'Signed in' }) })]);
+  });
+  // @req FR:reactor/sweep-driver/signin.notice
+  it('folds a hold for a sign-out into the one Sign in notice, with the error in its fix', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: Not logged in' });
+    await flush();
+    const v = r.driver.view();
+    expect(v.notices!.map((n) => n.id)).toEqual(['signin']);
+    expect(v.notices![0]).toMatchObject({ group: 'ai.signin', action: { label: 'Sign in', path: '/api/driver/sign-in' }, fix: 'The agent reported an error: Not logged in' });
+    expect(v.signIn).toBeDefined();
+    expect(v.blocked).toMatchObject({ notice: 'signin' });
+  });
+  // @req FR:reactor/sweep-driver/signin.notice
+  it('shows one notice when Claude Code is missing, not one for the check and one for the AI test', async () => {
+    const r = rig();
+    const d = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), check: () => fail('claude'),
+      verifier: { proof: () => ({ ok: false as const, reason: 'The AI test failed: spawn claude ENOENT.', failed: true }), view: () => undefined, ran: () => undefined, broke: () => undefined, notice: () => ({ id: 'verify:ai', at: '2026-12-17T10:00:00.000Z', kind: 'error' as const, text: 'The AI test failed: spawn claude ENOENT.' }) } });
+    expect(d.view().notices!.map((n) => n.id)).toEqual(['check']);
+  });
   // @req FR:reactor/sweep-driver/signin.kind
   it('answers signIn on the held state while Claude Code is not signed in, and nothing for another cause', async () => {
     const out = (kind: 'expired' | 'none') => () => ({ ok: false, checks: pass.checks.map((c) => (c.id === 'auth' ? { ...c, ok: false, signIn: kind, reason: 'Claude Code is not signed in.' } : c)) });

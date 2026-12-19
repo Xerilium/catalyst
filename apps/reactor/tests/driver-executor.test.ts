@@ -39,6 +39,8 @@ describe('ui executor', () => {
     expect(await exec([m.r, s.r, c.r]).run(work(), x.c)).toEqual({ status: 'done' });
     expect(m.specs).toHaveLength(0);
     expect(c.specs).toHaveLength(1);
+    // A local run names Reactor as the driver. @req FR:reactor/sweep-driver/context.comment.driver
+    expect(c.specs[0]!.env.CATALYST_DRIVER).toBe('reactor');
     // The literal command, with only the task line of the prompt. @req FR:reactor/sweep-driver/registry.record.command @req FR:reactor/sweep-driver/registry.record.with
     expect(x.spawned).toEqual([{ backend: 'cli', pid: 77, command: '/catalyst:pr-sweep 5', ranWith: 'claude -p' }]);
   });

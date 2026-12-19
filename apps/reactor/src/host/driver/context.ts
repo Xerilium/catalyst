@@ -10,8 +10,12 @@ import { isName } from './worktree';
 
 /** The hidden marker of the context comment. @req FR:reactor/sweep-driver/context.comment */
 export const CONTEXT_MARKER = '<!-- reactor-context -->';
-const OPEN_HEAD = '🤖 [AI] Reactor context for this PR. Reactor edits this comment after each run.';
-const CLOSED_HEAD = '🤖 [AI] Reactor context for this PR. Closed: the PR is merged or closed.';
+/** The prefix of a comment Reactor writes. An older build wrote `🤖 [AI]`; both read as Reactor's. @req FR:reactor/sweep-driver/context.comment.prefix */
+export const REACTOR_PREFIX = '⚛️ [Catalyst][Reactor]';
+const OPEN_HEAD = `${REACTOR_PREFIX} Reactor context for this PR. Reactor edits this comment after each run.`;
+const CLOSED_HEAD = `${REACTOR_PREFIX} Reactor context for this PR. Closed: the PR is merged or closed.`;
+const CLOSED_HEADS = [CLOSED_HEAD, '🤖 [AI] Reactor context for this PR. Closed: the PR is merged or closed.'];
+const isClosed = (body: string) => CLOSED_HEADS.some((h) => body.includes(h));
 const SECTIONS = { decisions: 'Decisions', threads: 'Open threads', lastReport: 'Last report', followups: 'Follow-ups', sessionId: 'Session' } as const;
 /** The most items a list keeps, and the longest report kept. */
 const MAX_ITEMS = 20;
@@ -68,7 +72,7 @@ export function parseContext(body: string): PrContext {
     lastReport: /^none\.?$/i.test(report) ? '' : report,
     followups: itemsOf(pick(s, ['follow-ups', 'followups', 'follow ups'])) ?? [],
     ...(session ? { sessionId: session } : {}),
-    ...(body.includes(CLOSED_HEAD) ? { closed: true } : {}),
+    ...(isClosed(body) ? { closed: true } : {}),
   };
 }
 
@@ -143,7 +147,7 @@ export function createContextStore({
     let body = read(cacheOf(p));
     if (body === undefined) {
       body = await fromComment(p);
-      if (body !== undefined && !body.includes(CLOSED_HEAD)) { try { write(cacheOf(p), body); } catch { /* the comment stays the source */ } }
+      if (body !== undefined && !isClosed(body)) { try { write(cacheOf(p), body); } catch { /* the comment stays the source */ } }
     }
     return body === undefined ? undefined : parseContext(body);
   };

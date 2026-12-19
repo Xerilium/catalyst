@@ -76,7 +76,12 @@ describe('prompt and env', () => {
   // @req NFR:reactor/sweep-driver/safe
   it('passes no GitHub token to a run', () => {
     const e = runEnv({ PATH: '/bin', GH_TOKEN: 'a', GITHUB_TOKEN: 'b', NODE_AUTH_TOKEN: 'c', GH_ENTERPRISE_TOKEN: 'd', HOME: '/h' });
-    expect(e).toEqual({ PATH: '/bin', HOME: '/h' });
+    expect(e).toEqual({ PATH: '/bin', HOME: '/h', CATALYST_DRIVER: 'reactor' });
+  });
+  // @req FR:reactor/sweep-driver/context.comment.driver
+  it('names Reactor as the driver of every run it starts, whatever the host env says', () => {
+    expect(runEnv({ PATH: '/bin' }).CATALYST_DRIVER).toBe('reactor');
+    expect(runEnv({ PATH: '/bin', CATALYST_DRIVER: 'other' }).CATALYST_DRIVER).toBe('reactor');
   });
 });
 

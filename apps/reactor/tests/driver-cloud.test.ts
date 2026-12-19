@@ -20,7 +20,7 @@ import type { Run } from '../src/host/driver/types';
 const work = (over: Partial<Work> = {}): Work => ({ id: 'q1', key: 'o/r#7', kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 7', at: '2026-12-17T10:00:00Z', ...over });
 const START_OUT = 'Created cloud session: Review PR 7\nView: https://claude.ai/code/session_01ABC?from=cli&m=0\nResume with: claude --teleport session_01ABC\n';
 const AUTH_OK = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' });
-const comment = (runId: string) => `${CONTEXT_MARKER}\n🤖 [AI] Reactor context\n## Decisions\n- none\n## Last report\nReviewed the PR. Two nits.\n## Follow-ups\n- fix nits\n${runLine(runId)}`;
+const comment = (runId: string) => `${CONTEXT_MARKER}\n⚛️ [Catalyst][Reactor] Reactor context\n## Decisions\n- none\n## Last report\nReviewed the PR. Two nits.\n## Follow-ups\n- fix nits\n${runLine(runId)}`;
 
 /** A scripted `gh` and `git`, and a fake pseudo terminal for `claude`. Each call is kept; no real command starts. */
 function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; cloneOut?: string; start?: { code: number; out: string }; polls?: string[]; list?: Record<string, string>; stray?: string } = {}) {
@@ -139,6 +139,8 @@ describe('cloud prompt and output', () => {
     expect(await r.ex.recheck('run9')).toMatchObject({ found: true, error: expect.stringContaining('holds a file name') });
     // The prompt tells the session how to post a file.
     expect(cloudPrompt(work(), 'run9', 'feat/x')).toContain('gh api -F body=@file');
+    // A cloud run names Reactor as the driver, in the prompt, because its env is not ours. @req FR:reactor/sweep-driver/context.comment.driver
+    expect(cloudPrompt(work(), 'run9', 'feat/x')).toContain('CATALYST_DRIVER=reactor');
     expect(checkPrompt('o/r', '7', 'line')).toContain('gh api -F body=@file');
     // A comment that only looks like a file name in the middle of a text is no stray.
     const ok = cloudRig({ values: { 'queue.agent.cloudTimeoutMin': '5' }, stray: JSON.stringify('See @someone for the file @/tmp/x.md') });
@@ -555,7 +557,7 @@ describe('Catalyst in the cloud', () => {
 });
 
 describe('cloud check of a repo', () => {
-  const check = (line: string, result: string) => `${CHECK_MARKER}\n🤖 [AI] Reactor cloud check\nResult: ${result}\n${line}`;
+  const check = (line: string, result: string) => `${CHECK_MARKER}\n⚛️ [Catalyst][Reactor] Reactor cloud check\nResult: ${result}\n${line}`;
   const settle = async (r: ReturnType<typeof cloudRig>) => { for (let i = 0; i < 20 && r.store.repo('o/r')?.state === 'checking'; i++) await flush(); };
   // @req FR:reactor/sweep-driver/cloud.validate
   // @req FR:reactor/sweep-driver/cloud.validate.keep
