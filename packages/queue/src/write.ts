@@ -57,6 +57,15 @@ export function commandFor(kind: 'review' | 'sweep', cls: RepoClass, repo: strin
   return text.replaceAll('{pr}', String(pr)).replaceAll('{repo}', repo);
 }
 
+/**
+ * The command of a sweep of a whole repo: a Catalyst repo sweeps the repo, any other repo takes its mapped sweep command or the bundled guidance, with the PR named as every open PR that needs work.
+ * @req FR:reactor/sweep-driver/auto.repo
+ */
+export function repoSweepCommand(cls: RepoClass, repo: string, settings: Record<string, string>): string {
+  if (cls === 'catalyst') return `/catalyst:pr-sweep ${repo}`;
+  return otherCommand('sweep', false, parseRepoCommands(settings[REPO_COMMANDS_KEY])[repo.toLowerCase()]).replaceAll('{pr}', 'each open PR that needs work').replaceAll('{repo}', repo);
+}
+
 export interface WriterOptions {
   /** How long a repo's config is kept; five minutes by default. */
   ttlMs?: number;

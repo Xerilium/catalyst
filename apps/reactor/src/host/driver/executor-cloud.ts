@@ -550,7 +550,8 @@ export function createCloudExecutor({
   const ex: CloudExecutor = {
     name: CLOUD,
     place: 'cloud',
-    canRun: (w) => (w.runIn ?? whereOf(w.key.split('#')[0] ?? '', w.key)) === 'cloud',
+    // A repo sweep has no PR to track, so it runs on this Mac. @req FR:reactor/sweep-driver/auto.repo
+    canRun: (w) => w.key.includes('#') && (w.runIn ?? whereOf(w.key.split('#')[0] ?? '', w.key)) === 'cloud',
     where: whereOf,
     missing: missingOf,
     // A run starts in the cloud only once the repo is set up; the driver holds the work and asks the owner. @req FR:reactor/sweep-driver/cloud.hold

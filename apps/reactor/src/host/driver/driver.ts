@@ -8,7 +8,7 @@ import { writeAtomic } from '../actions';
 import type { AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
 import type { ContextStore } from './context';
-import { SAVE_STOP_PROMPT, type Work, type SweepExecutor, type Outcome, type LiveRun, type SetupNeed } from './executor';
+import { SAVE_STOP_PROMPT, type Work, type SweepExecutor, type Outcome, type LiveRun, type SetupNeed, repoOfKey } from './executor';
 import type { Governor } from './governor';
 import type { Preflight } from './preflight';
 import type { Registry } from './registry';
@@ -639,7 +639,7 @@ export function createDriver(d: DriverDeps): Driver {
       addNote({ key: w.key, kind: 'status', text: `Updated the status with catalyst pr ${n}.`, ...(out.report ? { items: [out.report] } : {}) });
       return;
     }
-    if (!d.context || !out.report) return;
+    if (!d.context || !out.report || !w.key.includes('#')) return;
     void d.context.save(w.key, { report: out.report, ...(out.sessionId ? { sessionId: out.sessionId } : {}) }).then(
       (c) => addNote(c.followups.length ? { key: w.key, kind: 'followups', text: `Saved ${c.followups.length} follow-ups to the PR context.`, items: [...c.followups] } : { key: w.key, kind: 'context', text: 'Saved the run report to the PR context.' }),
       (x: unknown) => log('driver.context', { key: w.key, error: x instanceof Error ? x.message : String(x) }),
@@ -666,7 +666,7 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/status.deps.version
    */
   const noCatalystNotice = (w: Work, n: NonNullable<Outcome['noCatalyst']>, error?: string) => {
-    const repo = w.key.slice(0, w.key.indexOf('#'));
+    const repo = repoOfKey(w.key);
     const id = `catalyst:${repo.toLowerCase()}`;
     const name = repoLabel(repo, d.values()['queue.names']);
     const text = n.kind === 'wrong' ? `Catalyst in ${name} is not the Catalyst package. Reactor did not run.` : n.kind === 'old' ? `Catalyst in ${name} is too old to update PRs. Reactor did not run.` : `Catalyst is not installed in ${name}. Reactor did not run.`;
@@ -704,7 +704,7 @@ export function createDriver(d: DriverDeps): Driver {
       // The context of the PR goes in the prompt; a run on this Mac may resume its session. @req FR:reactor/sweep-driver/context.prompt @req FR:reactor/sweep-driver/context.resume
       let run = w;
       if (w.fixCatalyst) d.decisions?.answer(w.key);
-      if (d.context && w.kind !== 'update-status') {
+      if (d.context && w.kind !== 'update-status' && w.key.includes('#')) {
         const c = await d.context.load(w.key).catch((x: unknown) => { log('driver.context', { key: w.key, error: x instanceof Error ? x.message : String(x) }); return undefined; });
         if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
       }

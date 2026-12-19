@@ -73,7 +73,7 @@ export function buildPrompt(w: Work): string {
     ...(w.comment ? ['', `The owner left this comment on ${w.key}. Treat it as context for your work:`, w.comment] : []),
     ...contextLines(w),
     '',
-    `Work only on ${w.key}, in your own working folder.`,
+    w.key.includes('#') ? `Work only on ${w.key}, in your own working folder.` : `Work only on PRs of ${w.key}, in your own working folder. Act on each PR as its own task, and stop when none needs you.`,
     'You MUST NOT merge the PR by hand, mark it Ready, close it, or add or remove any label (Autopilot, Ready, and "Needs: Review" included). Do not push to main.',
     `End each commit message you write with this trailer line: ${REACTOR_TRAILER}. When a Catalyst playbook adds a plain "Co-authored-by: Catalyst AI" line, put this line in its place, so the commit has one.`,
     'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',

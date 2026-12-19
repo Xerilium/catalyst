@@ -21,7 +21,7 @@ import { createCloudSetup, loadPty, terminalApp } from './executor-cloud-setup';
 import { createCloudStore } from './executor-cloud-store';
 import { createContextStore } from './context';
 import { createStatusPlanner } from './status';
-import { commandFor, GitHubWriter, repoClassOf } from '@xerilium/catalyst-queue/write';
+import { commandFor, GitHubWriter, repoClassOf, repoSweepCommand } from '@xerilium/catalyst-queue/write';
 import { getToken } from '@xerilium/catalyst-queue/github';
 import { createPreflight, type Preflight } from './preflight';
 import { createGovernor, parseLimits } from './governor';
@@ -192,14 +192,13 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     values,
     paused: () => driver.paused(),
     board: () => board,
-    busy: (key) => dispatcher.list().some((q) => q.key.toLowerCase() === key.toLowerCase() && (q.status === 'queued' || q.status === 'claimed')) || registry.active().some((x) => x.key.toLowerCase() === key.toLowerCase()),
-    // The class and the command follow the repo, as a click finds them. @req FR:reactor/sweep-driver/auto.map
-    plan: async (key, kind) => {
-      const [repo = '', n = ''] = key.split('#');
+    // A repo is busy while a request or a run holds the repo or one of its PRs. @req FR:reactor/sweep-driver/auto.dedupe
+    busy: (repo) => { const of = (k: string) => k.toLowerCase() === repo.toLowerCase() || k.toLowerCase().startsWith(`${repo.toLowerCase()}#`); return dispatcher.list().some((q) => of(q.key) && (q.status === 'queued' || q.status === 'claimed')) || registry.active().some((x) => of(x.key)); },
+    // The class and the command follow the repo, as a click finds them. @req FR:reactor/sweep-driver/auto.repo
+    plan: async (repo) => {
       const w = await writer();
       const repoClass = repoClassOf(await w.repoInfo(repo));
-      const authored = kind === 'sweep' && repoClass === 'other' ? await w.authored(repo, Number(n)) : false;
-      return { repoClass, command: commandFor(kind, repoClass, repo, Number(n), values(), authored) };
+      return { repoClass, command: repoSweepCommand(repoClass, repo, values()) };
     },
     // The end of the last finished run that was not a status update. @req FR:reactor/sweep-driver/auto.handled.fallback
     lastRun: (key) => registry.list().filter((x) => x.key.toLowerCase() === key.toLowerCase() && x.endedAt && x.status === 'done' && x.kind !== 'update-status').map((x) => x.endedAt!).sort().at(-1),

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Fetch } from '../src/github';
 import { FALLBACK, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands } from '../src/commands';
-import { AUTOPILOT_LABEL, GitHubWriter, WriteError, commandFor, labelNames, repoClassOf } from '../src/write';
+import { AUTOPILOT_LABEL, GitHubWriter, WriteError, commandFor, repoSweepCommand, labelNames, repoClassOf } from '../src/write';
 
 /** A fake GitHub: no request leaves the process. Records each one. */
 function fake(routes: Record<string, { status?: number; json?: unknown }>) {
@@ -35,6 +35,13 @@ describe('repo class and commands', () => {
     const v = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'o/r': { review: '/mine', sweep: '/mine' } }) };
     expect(commandFor('review', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-review 5');
     expect(commandFor('sweep', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-sweep 5');
+  });
+  // @req FR:reactor/sweep-driver/auto.repo
+  it('sweeps the whole repo: Catalyst fixed, any other repo by its mapped command', () => {
+    const v = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'o/r': { review: '/r', sweep: '/my-sweep {repo} {pr}' } }) };
+    expect(repoSweepCommand('catalyst', 'o/r', v)).toBe('/catalyst:pr-sweep o/r');
+    expect(repoSweepCommand('other', 'o/r', v)).toBe('/my-sweep o/r each open PR that needs work');
+    expect(repoSweepCommand('other', 'o/x', v)).not.toContain('{pr}');
   });
   // @req FR:reactor/actions/dispatch.command.repo
   it('takes the commands of the repo, with the PR and repo filled in', () => {

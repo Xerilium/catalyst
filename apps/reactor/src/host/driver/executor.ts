@@ -13,6 +13,9 @@ import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { causeOf, crashed, redact } from './errors';
 import { createDeps } from './deps';
 
+/** The repo of a key: `owner/repo` for a PR key and for a repo key. @req FR:reactor/sweep-driver/auto.repo */
+export const repoOfKey = (key: string): string => (key.includes('#') ? key.slice(0, key.indexOf('#')) : key);
+
 /** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */
 export interface Work {
   /** The id of the request, or `comment:{key}:{at}` for a comment. */
@@ -251,8 +254,8 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
             if (!sessionKnown(resume, wt?.dir ?? '')) { log('driver.resume-missing', { key: w.key, message: 'Saved session not found, starting a new one' }); resume = undefined; }
           }
           // A folder with no Catalyst of ours starts no session. @req FR:reactor/sweep-driver/status.deps.version
-          if (wt?.dir && exec && w.repoClass === 'catalyst' && w.key.includes('#') && !w.fixCatalyst) {
-            const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
+          if (wt?.dir && exec && w.repoClass === 'catalyst' && !w.fixCatalyst) {
+            const ready = await deps.ensure(wt.dir, repoOfKey(w.key), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
             if (ctx.signal.aborted) return { status: 'cancelled' };
             if (!ready.ok && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
             if (!ready.ok) return { status: 'failed', error: ready.error, retryable: false, ...(ready.output ? { output: redact(ready.output) } : {}) };

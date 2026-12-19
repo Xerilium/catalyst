@@ -1124,6 +1124,23 @@ function worklist() {
 }
 
 describe('Auto-sweep worklist', () => {
+  // @req FR:reactor/sweep-driver/auto.repo
+  it('runs a repo sweep with no PR context read or written, and ends it in the worklist', async () => {
+    const w = worklist();
+    const loads: string[] = [];
+    const saves: string[] = [];
+    const context = { load: async (k: string) => { loads.push(k); return undefined; }, save: async (k: string) => { saves.push(k); return { followups: [] } as never; } };
+    const r = rig({ auto: w.auto, context });
+    w.add('o/r');
+    await r.driver.tick();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r']);
+    r.fx.started[0]!.finish({ status: 'done', report: 'Swept.' });
+    await flush();
+    expect(w.calls).toEqual(['started o/r', 'ended o/r done']);
+    expect(loads).toEqual([]);
+    expect(saves).toEqual([]);
+    expect(r.registry.list()[0]).toMatchObject({ key: 'o/r', status: 'done' });
+  });
   // @req FR:reactor/sweep-driver/auto.worklist
   // @req FR:reactor/sweep-driver/auto.governor
   it('starts a worklist item with no request, through the governor, and ends it in the worklist', async () => {
