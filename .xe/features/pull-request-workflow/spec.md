@@ -323,8 +323,11 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   - **FR:sweep.autonomy.escalate** (P1): Command MUST escalate scope changes and design forks instead of guessing
     - **FR:sweep.autonomy.escalate.scope-creep** (P2): Command MUST escalate once a review keeps widening a partly done set of changes instead of absorbing each batch
     - **FR:sweep.autonomy.escalate.customer** (P1): Command MUST escalate changes that affect customers or system reliability
-    - **FR:sweep.autonomy.escalate.interface** (P1): Command MUST escalate changes to a user interface, user experience, or public API
+    - **FR:sweep.autonomy.escalate.interface** (P1): Command MUST escalate changes to a user interface, user experience, or external interface (API, CLI, or MCP)
     - **FR:sweep.autonomy.escalate.risk** (P1): Command MUST escalate changes to security or legal posture
+    - **FR:sweep.autonomy.escalate.intent** (P1): Command MUST escalate changes that go against the intent or scope of the PR or the repo
+    - **FR:sweep.autonomy.escalate.quality** (P1): Command MUST escalate changes that affect performance, reliability, usability, or overall quality
+    - Rationale: This is the one definition of an escalation. Agents, playbooks, and thread replies link here and never restate it.
   - **FR:sweep.autonomy.report-only** (P1): Command MUST NOT post an escalation as a PR comment
     - **FR:sweep.autonomy.report-only.hand-back** (P2): Command MUST mark with 🧭 a reply on an authored PR that hands a question back to the user
   - **FR:sweep.autonomy.ask** (P1): Command MUST ask the user about every escalation through AUQ once all other work is done, in every execution mode

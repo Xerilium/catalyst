@@ -1517,13 +1517,25 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.autonomy.escalate.interface */
     it(
       "should escalate UI, UX, and API changes",
-      matches(/user interface, user experience, or public API/),
+      matches(/user interface, user experience, or external interface \(API, CLI, or MCP\)/),
     );
 
     /** @req FR:pull-request-workflow/sweep.autonomy.escalate.risk */
     it(
       "should escalate security and legal changes",
       matches(/security or legal posture/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.intent */
+    it(
+      "should escalate changes against the PR or repo intent",
+      matches(/against the intent or scope of the PR or the repo/),
+    );
+
+    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.quality */
+    it(
+      "should escalate performance, usability, and quality changes",
+      matches(/affects performance, usability, or overall quality/),
     );
 
     /** @req FR:pull-request-workflow/sweep.autonomy.report-only */

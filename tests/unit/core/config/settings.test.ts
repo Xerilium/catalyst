@@ -339,6 +339,7 @@ describe("config object definition", () => {
         "pullRequests.merge.requireLoop",
         "pullRequests.merge.strictCheck",
         "pullRequests.reconcile.skipChecks",
+        "pullRequests.sweep.maxWorkers",
         "traceability.default",
         "traceability.featureDirs",
         "traceability.features",
@@ -412,6 +413,7 @@ describe("config object definition", () => {
   // @req FR:config-settings/$config-pull-requests
   // @req FR:config-settings/$config-reconcile
   // @req FR:config-settings/$config-merge
+  // @req FR:config-settings/$config-sweep
   it("$config-pull-requests", () => {
     const pr = defaults.pullRequests;
     expect(pr.longLivedBranches).toEqual([]);
@@ -421,6 +423,7 @@ describe("config object definition", () => {
     expect(pr.merge.strictCheck).toBe(false);
     expect(pr.merge.checks).toBe("remote-local");
     expect(pr.merge.requireLoop).toBe("never");
+    expect(pr.sweep.maxWorkers).toBe(3);
   });
 
   // @req FR:config-settings/$config-traceability

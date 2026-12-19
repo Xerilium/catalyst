@@ -492,3 +492,76 @@ describe("engineer agent", () => {
     );
   });
 });
+
+describe("sweep-manager agent", () => {
+  const { fields, body } = load("sweep-manager");
+
+  // @req FR:agents/sweep-manager/agent.@ai-agent
+  it("is published as the sweep-manager agent", () => {
+    expect(fields.get("name")).toBe("sweep-manager");
+    expect(fields.get("description")?.length).toBeLessThanOrEqual(200);
+    expect(tools("sweep-manager")).toEqual(
+      expect.arrayContaining(["Bash", "Agent", "SendMessage"]),
+    );
+  });
+
+  // @req FR:agents/sweep-manager/agent.orchestrate
+  it("delegates all pull request work to workers", () => {
+    expect(body).toMatch(/Delegate all pull request work to workers/);
+    expect(body).toMatch(/never do it yourself/i);
+  });
+
+  // @req FR:agents/sweep-manager/agent.workers
+  // @req FR:agents/sweep-manager/agent.workers.map
+  it("maps each kind of work to the agent that owns it", () => {
+    for (const agent of [
+      "engineer",
+      "product-manager",
+      "architect",
+      "creative-director",
+      "content-strategist",
+    ]) {
+      expect(body).toContain(`\`${agent}\``);
+    }
+  });
+
+  // @req FR:agents/sweep-manager/agent.workers.cap
+  it("caps workers by config", () => {
+    expect(body).toMatch(/pullRequests\.sweep\.maxWorkers/);
+  });
+
+  // @req FR:agents/sweep-manager/agent.workers.order
+  it("dispatches in the sweep order unless a human directs otherwise", () => {
+    expect(body).toMatch(/release label priority/);
+    expect(body).toMatch(/human or human delegate directs otherwise/);
+  });
+
+  // @req FR:agents/sweep-manager/agent.poll
+  // @req FR:agents/sweep-manager/agent.poll.backoff
+  it("polls without AI and backs off", () => {
+    expect(body).toMatch(/Poll without AI/);
+    expect(body).toMatch(/15m, 30m, 1h, 4h, 12h, 1d, 3d, 7d, then stop/);
+  });
+
+  // @req FR:agents/sweep-manager/agent.control
+  it("takes its cycle and rules from a skill or playbook", () => {
+    expect(body).toMatch(/come from a skill or playbook/);
+  });
+
+  // @req FR:agents/sweep-manager/agent.escalate
+  // @req FR:agents/sweep-manager/agent.escalate.blockers
+  // @req FR:agents/sweep-manager/agent.escalate.ask
+  it("escalates only blockers with a link and the exact action", () => {
+    expect(body).toMatch(/Escalate only a blocker/);
+    expect(body).toMatch(/decision the sweep escalates/);
+    expect(body).toMatch(/permission prompt/);
+    expect(body).toMatch(/hard failure/);
+    expect(body).toMatch(/a link and the exact action/);
+  });
+
+  // @req FR:agents/sweep-manager/agent.output
+  it("reports one count line or nothing", () => {
+    expect(body).toMatch(/X new • Y sweeping • Z uncovered/);
+    expect(body).toMatch(/nothing when all three are zero/);
+  });
+});

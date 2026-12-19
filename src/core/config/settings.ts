@@ -13,7 +13,7 @@ import { CatalystError } from "../errors";
 export const CONFIG_PATH = ".xe/config/catalyst.json";
 
 type Obj = Record<string, unknown>;
-type Kind = "string" | "boolean" | "string[]" | "object";
+type Kind = "string" | "boolean" | "string[]" | "object" | "number";
 
 const LEAF = Symbol("setting");
 interface Leaf<T> {
@@ -32,6 +32,12 @@ const str = (def: string, description: string): Leaf<string> => ({
 const bool = (def: boolean, description: string): Leaf<boolean> => ({
   [LEAF]: true,
   kind: "boolean",
+  default: def,
+  description,
+});
+const num = (def: number, description: string): Leaf<number> => ({
+  [LEAF]: true,
+  kind: "number",
   default: def,
   description,
 });
@@ -90,6 +96,14 @@ const FILE = {
       skipChecks: strs(
         [],
         "Check names reconcile ignores; read from the base branch",
+      ),
+    },
+    // @req FR:config-settings/$config-sweep
+    sweep: {
+      // @req FR:config-settings/$config-sweep
+      maxWorkers: num(
+        3,
+        "Most workers the sweep manager runs at once; a value below 1 is not valid",
       ),
     },
     // @req FR:config-settings/$config-merge
