@@ -24,6 +24,16 @@ const modeOf = (mode: unknown, branch: unknown): { mode?: 'reuse' | 'new' | 'res
 const pmOf = (v: unknown): { pm?: Pm } => (typeof v === 'string' && v ? { pm: v as Pm } : {});
 
 /** What the action and state routes need; a host without it answers 404 on those routes. */
+/** The step of the upgrade of one repo: what a spinner shows. @req FR:reactor/app/host.upgrade.progress */
+export interface UpgradeProgress { repo: string; step: 'idle' | 'upgrading' | 'autopilot' | 'done' | 'failed'; number?: number; note?: string; at?: string }
+const PROGRESS = new WeakMap<object, Map<string, UpgradeProgress>>();
+const progressOf = (extras: object): Map<string, UpgradeProgress> => { let m = PROGRESS.get(extras); if (!m) { m = new Map(); PROGRESS.set(extras, m); } return m; };
+/** Records each step of a repo; the last step stays until the next run begins. */
+const stepper = (extras: object, repo: string, number?: number) => (step: UpgradeProgress['step'], note?: string, n = number): void => {
+  const k = repo.toLowerCase();
+  progressOf(extras).set(k, { repo, step, ...(n ? { number: n } : {}), ...(note ? { note } : {}), at: new Date().toISOString() });
+};
+
 export interface Extras { /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** Reads one PR into the board, such as a PR an install opened. @req FR:reactor/app/host.install.refresh */ refreshPr?: (key: string) => Promise<boolean | void>; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
 /** The longest wait for the read of an installed PR before the answer. @req FR:reactor/app/host.install.refresh */
@@ -265,13 +275,25 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     }
     return true;
   }
+  // The step of the upgrade of a repo, for a spinner. @req FR:reactor/app/host.upgrade.progress
+  if (path === '/api/catalyst/progress') {
+    if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    const repo = new URL(req.url ?? '', 'http://x').searchParams.get('repo') ?? '';
+    json(res, 200, progressOf(extras).get(repo.toLowerCase()) ?? { repo, step: 'idle' });
+    return true;
+  }
   // @req FR:reactor/app/host.upgrade.autopilot
   if (path === '/api/catalyst/autopilot' && extras.autopilot) {
     try {
       if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
       const b = (await readBody(req) ?? {}) as { repo?: unknown; number?: unknown };
-      const r = await extras.autopilot.attach(typeof b.repo === 'string' ? b.repo : '', typeof b.number === 'number' ? b.number : 0);
-      if (!r.added) throw new ActionError(409, r.note ?? 'Reactor could not add the Autopilot label.');
+      const arepo = typeof b.repo === 'string' ? b.repo : '';
+      const anum = typeof b.number === 'number' ? b.number : 0;
+      const track = stepper(extras, arepo, anum);
+      track('autopilot');
+      const r = await extras.autopilot.attach(arepo, anum).catch((e: unknown) => { track('failed', e instanceof Error ? e.message : undefined); throw e; });
+      if (!r.added) { track('failed', r.note); throw new ActionError(409, r.note ?? 'Reactor could not add the Autopilot label.'); }
+      track('done');
       json(res, 200, r);
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
@@ -287,11 +309,16 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
       const b = (await readBody(req) ?? {}) as { repo?: unknown; version?: unknown; branch?: unknown; mode?: unknown; autopilot?: unknown; pm?: unknown };
       repo = typeof b.repo === 'string' ? b.repo : '';
+      const track = stepper(extras, repo);
+      track('upgrading');
       const pr = await landed(repo, await extras.install.upgrade({ repo, version: typeof b.version === 'string' ? b.version : '', ...modeOf(b.mode, b.branch), ...pmOf(b.pm) }));
       // The label goes on after the PR opens; a repo with no label says so, and the PR stays open. @req FR:reactor/app/host.upgrade.autopilot
+      if (b.autopilot === true && extras.autopilot) track('autopilot', undefined, pr.number);
       const ap = b.autopilot === true && extras.autopilot ? await extras.autopilot.attach(repo, pr.number).catch((e: unknown) => ({ added: false, label: '', note: e instanceof Error ? e.message : 'Reactor could not add the Autopilot label.' })) : undefined;
+      track(ap && !ap.added ? 'failed' : 'done', ap && !ap.added ? ap.note : undefined, pr.number);
       json(res, 200, ap ? { ...pr, autopilot: ap } : pr);
     } catch (e) {
+      stepper(extras, repo)('failed', e instanceof Error ? e.message : undefined);
       if (e instanceof ActionError) json(res, e.status, { message: e.message, ...await refused(repo, e) });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
     }

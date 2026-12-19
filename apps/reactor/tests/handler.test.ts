@@ -241,6 +241,29 @@ describe('account route', () => {
   });
 });
 
+describe('upgrade progress', () => {
+  // @req FR:reactor/app/host.upgrade.progress
+  it('says each step of an upgrade with Autopilot: upgrading, adding the label, then done, and failed with the note when the repo has no label', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((ok) => { release = ok; });
+    const upgrade = vi.fn(async () => ({ number: 9, url: 'https://x/pull/9', branch: 'b' }));
+    const attach = vi.fn(async (_r: string, n: number) => { await gate; return n === 5 ? { added: false, label: 'Autopilot', note: 'o/q has no Autopilot label.' } : { added: true, label: 'Autopilot' }; });
+    host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0, extras: { install: { upgrade, install: vi.fn(), can: vi.fn() } as never, autopilot: { attach } as never, catalyst: { get: async () => ({}) } as never } });
+    const h = host!;
+    const progress = async (repo: string) => (await (await fetch(url(h, `/api/catalyst/progress?repo=${encodeURIComponent(repo)}`))).json()) as { step: string; number?: number; note?: string };
+    expect(await progress('o/r')).toEqual({ repo: 'o/r', step: 'idle' });
+    const pending = fetch(url(h, '/api/catalyst/upgrade'), { method: 'POST', body: JSON.stringify({ repo: 'o/r', version: '1.2.3', autopilot: true }) });
+    await vi.waitFor(async () => expect(await progress('o/r')).toMatchObject({ step: 'autopilot', number: 9 }));
+    release();
+    await pending;
+    expect(await progress('O/R')).toMatchObject({ step: 'done', number: 9 });
+    // A label added on its own reports the same steps, and a missing label fails with its note.
+    const none = await fetch(url(h, '/api/catalyst/autopilot'), { method: 'POST', body: JSON.stringify({ repo: 'o/q', number: 5 }) });
+    expect(none.status).toBe(409);
+    expect(await progress('o/q')).toMatchObject({ step: 'failed', note: 'o/q has no Autopilot label.' });
+  });
+});
+
 describe('upgrade routes', () => {
   /**
    * @req FR:reactor/app/host.upgrade.options
