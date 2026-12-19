@@ -76,9 +76,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const open = !!pane && !!saved.open;
   const url = state.url || saved.url || '';
   // The PR of the pane on either tab, so the header and the marked row keep naming it; the state holds the address of the tab shown. @req FR:reactor/app/pane.server.bar
-  const lastPr = useRef('');
-  if (!state.tabs || state.tabs.active === 'pr') lastPr.current = state.url || saved.url || '';
-  const prAddress = state.tabs?.active === 'server' && lastPr.current ? lastPr.current : url;
+  const prAddress = state.prUrl || url;
   const layout = paneLayout(win, saved.width, reserve);
   // A 404 swaps the view for the sign-in state, so no bare GitHub error page shows. @req FR:reactor/app/pane.notice.signin
   const missing = state.notice?.kind === 'hidden' || (state.notice?.kind === 'signin' && !!state.notice.missing);
@@ -298,7 +296,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane }: { state:
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal16Regular />}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />
       </div>
-      {state.tabs?.active === 'server' && <ServerBar url={state.url} onGo={(u) => pane({ type: 'go', url: u })} />}
+      {state.tabs?.active === 'server' && <ServerBar url={state.serverUrl ?? state.url} onGo={(u) => pane({ type: 'go', url: u })} />}
       {s.bar && <ProgressBar className="rx-load" thickness="medium" />}
     </div>
   );

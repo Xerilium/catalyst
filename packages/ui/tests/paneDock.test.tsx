@@ -373,7 +373,7 @@ describe('pane tabs', () => {
     const SERVER = 'http://localhost:4100/app';
     await r.push(state({ url: URL1, tabs: { active: 'pr', server: 'http://localhost:4100', } }));
     expect(screen.queryByRole('textbox', { name: 'Server address' })).toBeNull();
-    await r.push(state({ url: SERVER, tabs: { active: 'server', server: 'http://localhost:4100' } }));
+    await r.push(state({ url: SERVER, tabs: { active: 'server', server: 'http://localhost:4100' }, prUrl: URL1, serverUrl: SERVER }));
     // The header still names the PR, and the row stays marked.
     expect(within(toolbar()).getByRole('button', { name: /#1/ })).toBeInTheDocument();
     expect(rowOf(1)).toHaveAttribute('data-active');
