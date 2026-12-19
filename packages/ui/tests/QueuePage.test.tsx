@@ -435,7 +435,7 @@ describe('actions', () => {
   const menu = async (user: ReturnType<typeof userEvent.setup>, n: number) => {
     await user.click(within(rowOf(n)).getByRole('button', { name: 'Action' }));
     // Release holds the flags in a submenu; open it so every item is listed.
-    const rel = screen.queryByRole('menuitem', { name: 'Release' });
+    const rel = screen.queryByRole('menuitem', { name: 'Importance' });
     if (rel) await user.click(rel);
     return screen.getAllByRole('menuitem');
   };
@@ -451,9 +451,8 @@ describe('actions', () => {
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      'Review', 'Assist', 'Comment…c', 'Approve', 'Snooze', 'Live test', 'Release', 'Refresh', 'Blocker', 'Priority', 'Stretch',
+      'Refresh', 'Review', 'Approve', 'Comment…', 'Live test', 'Assist', 'Importance', 'Snooze', 'Blocker', 'Priority', 'Stretch',
     ]);
-    // Four groups split by dividers, with Release the only nested item.
     // Flat icons and a tooltip each, with no description line and no emoji.
     for (const o of items) { expect(o.querySelector('svg')).not.toBeNull(); expect(o.querySelector('.rx-md')).toBeNull(); expect(o.textContent).not.toMatch(/\p{Extended_Pictographic}/u); }
     expect(items.find((o) => o.textContent === 'Refresh')).toHaveAttribute('title', 'Reloads this PR after you acted outside Reactor');
@@ -467,30 +466,52 @@ describe('actions', () => {
    * Four groups split by dividers; Release is the one nested item and opens on click and Right arrow. Done is gone on purpose: Refresh does what it did (a deliberate parity change).
    * @req FR:reactor/board-page/act.select.groups
    */
-  it('groups the menu with dividers and nests the release flags in one submenu', async () => {
+  it('is a command bar of icon buttons over a short list, with the flags in one submenu', async () => {
     const user = userEvent.setup();
     await show(withActions());
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Action' }));
+    const bar = screen.getByRole('group', { name: 'Quick actions' });
+    const top = within(bar).getAllByRole('menuitem');
+    // Another author's PR: Refresh, Review, Comment, Approve. Each has an icon, a label, and a tooltip.
+    expect(top.map((o) => o.textContent)).toEqual(['Refresh', 'Review', 'Approve', 'Comment…']);
+    for (const o of top) { expect(o.querySelector('svg')).not.toBeNull(); expect(o).toHaveAttribute('title'); }
+    expect(top[3]).toHaveAttribute('title', expect.stringContaining('(c)'));
     const menuEl = screen.getByRole('menu');
-    const kinds = [...menuEl.children].filter((c) => c.getAttribute('role') !== 'presentation' || c.tagName === 'HR' || c.className.includes('Divider')).map((c) => (c.getAttribute('role') === 'separator' || c.className.includes('Divider') ? '|' : c.textContent));
-    expect(kinds.filter((k) => k !== '').join(',')).toBe('Review,Assist,Comment…c,|,Approve,Snooze,|,Live test,Release,|,Refresh');
+    const list = [...menuEl.children].filter((c) => c !== bar).map((c) => (c.getAttribute('role') === 'separator' || c.className.includes('Divider') ? '|' : c.textContent)).filter((x) => x !== '');
+    expect(list.join(',')).toBe('|,Live test,Assist,Importance,|,Snooze');
     expect(screen.queryByRole('menuitem', { name: 'Done' })).toBeNull();
-    const rel = screen.getByRole('menuitem', { name: 'Release' });
+    const rel = screen.getByRole('menuitem', { name: 'Importance' });
     expect(rel).toHaveAttribute('aria-haspopup', 'menu');
     expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull();
     rel.focus();
     await user.keyboard('{ArrowRight}');
     expect(await screen.findByRole('menuitem', { name: 'Blocker' })).toBeInTheDocument();
-    expect(screen.getAllByRole('menu')).toHaveLength(2);
     await user.keyboard('{ArrowLeft}');
     await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull());
     await user.keyboard('{Escape}');
   });
+  /** @req FR:reactor/board-page/act.select.bar.keys */
+  it('moves along the command bar with Left and Right, down to the list with Down, and back up with Up', async () => {
+    const user = userEvent.setup();
+    await show(withActions());
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Action' }));
+    const bar = within(screen.getByRole('group', { name: 'Quick actions' }));
+    bar.getByRole('menuitem', { name: 'Refresh' }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(bar.getByRole('menuitem', { name: 'Review' })).toHaveFocus();
+    await user.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(bar.getByRole('menuitem', { name: 'Comment…' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Live test' })).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(bar.getAllByRole('menuitem')[0]).toHaveFocus();
+    await user.keyboard('{Escape}');
+  });
   /**
-   * At most 8 top-level items, for every mix of authorship, labels, and flags; Review and Approve only on another's PR, Sweep and Autopilot only on the owner's.
+   * The command bar holds at most 4 buttons and the list at most 4 items, for every mix of authorship, labels, and flags; Review and Approve only on another's PR, Sweep and Autopilot only on the owner's.
    * @req FR:reactor/board-page/act.select.applies
    */
-  it('never lists more than 8 top-level items, and shows only what applies to the PR', async () => {
+  it('never lists more than 4 bar buttons and 4 list items, and shows only what applies to the PR', async () => {
     const user = userEvent.setup();
     const all = [...LABEL_ACTION_KINDS];
     const cases = [
@@ -503,8 +524,10 @@ describe('actions', () => {
       const { unmount } = render(<QueuePage host={hh.h} now={() => NOW} />);
       await ready();
       await user.click(screen.getAllByRole('button', { name: 'Action' })[0]!);
-      const top = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem' || e.querySelector(':scope > [role=menuitem]'));
-      expect(top.length).toBeLessThanOrEqual(8);
+      const barItems = within(screen.getByRole('group', { name: 'Quick actions' })).queryAllByRole('menuitem');
+      const listItems = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem');
+      expect(barItems.length).toBeLessThanOrEqual(4);
+      expect(listItems.length).toBeLessThanOrEqual(4);
       const names = screen.getAllByRole('menuitem').map((o) => o.textContent ?? '');
       expect(names.some((n) => /^(Review|Approve)/.test(n))).toBe(!!c.author);
       expect(names.some((n) => /^(Sweep|Autopilot)/.test(n))).toBe(!c.author);
@@ -548,7 +571,7 @@ describe('actions', () => {
     await show(host(list([mk(1, 'approval', { labelActions: labelActions === undefined ? undefined : [...labelActions] })]), { actions: vi.fn(async () => saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }) }));
     await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).toHaveAttribute('data-kind', 'sweep'));
     const items = (await menu(user, 1)).map((o) => o.textContent ?? '');
-    expect(items[0]).toContain('Clear Sweep');
+    expect(items.some((x) => x.startsWith('Clear Sweep'))).toBe(true);
     for (const name of Object.values(LABELED)) expect(items.some((x) => x.startsWith(name))).toBe(false);
     for (const name of KEEP) expect(items.some((x) => x.startsWith(name))).toBe(true);
     // Each divider has an option on both sides.
@@ -737,9 +760,9 @@ describe('actions', () => {
     const user = userEvent.setup();
     await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'sweep', at: 'x' }] })));
     await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Action' })).toHaveAttribute('data-kind', 'sweep'));
-    expect((await menu(user, 1))[0]).toHaveTextContent('Clear Sweep');
+    expect((await menu(user, 1)).some((o) => /^Clear Sweep/.test(o.textContent ?? ''))).toBe(true);
     await user.keyboard('{Escape}');
-    expect((await menu(user, 2))[0]).toHaveTextContent('Sweep');
+    expect((await menu(user, 2)).some((o) => /^Clear/.test(o.textContent ?? ''))).toBe(false);
   });
   // @req FR:reactor/board-page/act.select.labels
   it('never offers Autopilot for a row in a repo without the label, nor on a row from a list saved before', async () => {

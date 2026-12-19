@@ -782,11 +782,11 @@ describe('keys', () => {
    * @req FR:reactor/board-page/keys.comment
    * @req FR:reactor/board-page/keys.names
    */
-  it('opens the action menu on a, with the key beside Comment, and the comment box on c', async () => {
+  it('opens the action menu on a, with the key in the Comment tooltip, and the comment box on c', async () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
     await user.keyboard('ja');
-    expect(await screen.findByRole('menuitem', { name: /Comment…/ })).toHaveTextContent('c');
+    expect(await screen.findByRole('menuitem', { name: /Comment…/ })).toHaveAttribute('title', expect.stringContaining('(c)'));
     await user.click(screen.getByRole('menuitem', { name: /Comment…/ }));
     expect(within(rowOf(1)).getByRole('textbox')).toBeInTheDocument();
   });
@@ -918,17 +918,14 @@ describe('marks move the row', () => {
 });
 
 describe('action menu order', () => {
-  // @req FR:reactor/board-page/act.select.release
-  // @req FR:reactor/board-page/act.select.groups
-  it('puts Release between Live test and Refresh, with the flags inside its submenu', async () => {
+  // @req FR:reactor/board-page/act.select.bar
+  it('lists Live test, Assist, Importance, then Snooze below the command bar, with the flags inside the Importance submenu', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval')], }));
     await user.click(trigger(1));
-    const text = screen.getAllByRole('menuitem').map((m) => m.textContent ?? '');
-    const at = (re: RegExp) => text.findIndex((t) => re.test(t));
-    expect(at(/Live test/)).toBeLessThan(at(/^Release/));
-    expect(at(/^Release/)).toBeLessThan(at(/Refresh/));
-    expect(text.some((t) => /Blocker/.test(t))).toBe(false);
+    const list = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem').map((m) => m.textContent);
+    expect(list).toEqual(['Live test', 'Assist', 'Importance', 'Snooze']);
+    expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull();
   });
 });
 

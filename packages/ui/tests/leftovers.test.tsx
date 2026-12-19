@@ -51,7 +51,7 @@ describe('an action and the pane', () => {
   const shown = (n: number): PaneEvent => ({ type: 'state', state: { url: pr(n), title: '', loading: false, canBack: false, canForward: true } });
   const stretch = async (user: ReturnType<typeof userEvent.setup>, n: number) => {
     await user.click(within(rowOf(n)).getByRole('button', { name: 'Action' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Release' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Importance' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Stretch' }));
   };
   // @req FR:reactor/board-page/read.act

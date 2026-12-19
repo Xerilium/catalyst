@@ -1,7 +1,7 @@
 /**
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
-import { Fragment, createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
@@ -291,64 +291,70 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
  * @req FR:reactor/board-page/act.select.labels.sections
  */
 /**
- * The action menu in four groups split by dividers: do work, decide, label, and refresh. Release holds the three release flags in one submenu.
- * Done is not offered: it did what Refresh does, so the host keeps `done` as an alias of Refresh.
+ * The action menu as a command bar: icon buttons with a label under each, then a short list. The bar holds Refresh, Sweep or Review,
+ * Comment, and Autopilot or Approve; the list holds Live test, Assist, the Flag submenu, and Snooze last. Done is not offered: it did what
+ * Refresh does, so the host keeps `done` as an alias of Refresh.
+ * @req FR:reactor/board-page/act.select.bar
  * @req FR:reactor/board-page/act.select.groups
  */
-const RELEASE_KINDS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
+const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-const menuGroups = (choices: ActionKind[]): (ActionKind | 'release' | 'comment')[][] => {
-  const has = (k: ActionKind) => choices.includes(k);
-  const pick = (...ks: ActionKind[]) => ks.filter(has);
-  return [
-    [...pick('review', 'sweep', 'assist'), 'comment' as const],
-    pick('approve', 'snooze'),
-    [...pick('autopilot', 'live'), ...(RELEASE_KINDS.some(has) ? ['release' as const] : [])],
-    pick('refresh'),
-  ].filter((g) => g.length > 0);
-};
-
 function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [] }: SelectProps & { /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
   const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !flags.includes(k as FlagKind) && !applied.includes(k));
   const fix = menuFix(gate.fix);
-  const item = (k: ActionKind) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
-    ? <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{t('act_remove', { name: actionName(k) })}</MenuItem>
-    : <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{RELEASE_KINDS.includes(k) ? S[`rel_${k}` as 'rel_blocker'] : actionName(k)}</MenuItem>);
-  const groups = menuGroups(choices);
+  const has = (k: ActionKind) => choices.includes(k);
+  const barKinds = (['refresh', own ? 'sweep' : 'review', own ? 'autopilot' : 'approve', 'comment'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
+  const bar = useRef<HTMLDivElement>(null);
+  const barItems = () => [...(bar.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
+  const barButton = (k: (typeof barKinds)[number]) => {
+    const label = k === 'comment' ? (hasComment ? S.act_editComment : S.act_comment) : actionName(k);
+    const tip = k === 'comment' ? `${S.commentHint} (c)` : actionHint(k);
+    const icon = k === 'comment' ? (hasComment ? <CommentEdit16Regular /> : <Comment16Regular />) : <KindIcon kind={k} />;
+    return <MenuItem key={k} className="rx-cbi" icon={icon} title={tip} disabled={!!busy} onClick={() => onPick(k)}>{label}</MenuItem>;
+  };
+  const listItem = (k: ActionKind) => <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{FLAG_ITEMS.includes(k) ? S[`rel_${k}` as 'rel_blocker'] : actionName(k)}</MenuItem>;
+  // Left and Right move along the bar, Down leaves it for the list, and Up from the first list item comes back. @req FR:reactor/board-page/act.select.bar.keys
+  const onBarKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const items = barItems();
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); items[(i + (e.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length]?.focus(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); (bar.current?.parentElement?.querySelector<HTMLElement>(':scope > [role=menuitem]:not([aria-disabled=true])'))?.focus(); }
+  };
+  const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowUp') return;
+    const first = bar.current?.parentElement?.querySelector<HTMLElement>(':scope > [role=menuitem]');
+    if (first && document.activeElement === first) { e.preventDefault(); e.stopPropagation(); setTimeout(() => barItems()[0]?.focus(), 0); }
+  };
+  const flagKinds = FLAG_ITEMS.filter((r) => has(r));
+  const list = [has('live') && 'live', has('assist') && 'assist', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('live' | 'assist' | 'flag')[];
   return (
     <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
       <MenuTrigger disableButtonEnhancement>
         <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={busy ? <Hourglass16Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={kind || undefined} />
       </MenuTrigger>
-      <MenuPopover className="rx-menu">
+      <MenuPopover className="rx-menu rx-cbar-menu" onKeyDownCapture={onListKey}>
         <MenuList>
+          <div ref={bar} role="group" aria-label={S.actQuick} className="rx-cbar" onKeyDownCapture={onBarKey}>{barKinds.map((k) => barButton(k))}</div>
           {kind && <MenuItem key="clear" icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { name: actionName(kind) })}</MenuItem>}
-          {kind && choices.length > 0 && <MenuDivider />}
-          {groups.map((g, gi) => (
-            <Fragment key={gi}>
-              {gi > 0 && <MenuDivider />}
-              {g.map((k) => (k === 'release'
-                ? (
-                  <Menu key="release" mountNode={column} positioning={{ position: 'after', align: 'start', overflowBoundary: column ?? undefined, autoSize: false }}>
-                    <MenuTrigger disableButtonEnhancement>
-                      <MenuItem icon={<Flag16Regular />} title={S.releaseHint} disabled={!!busy}>{S.act_release}</MenuItem>
-                    </MenuTrigger>
-                    <MenuPopover className="rx-menu">
-                      <MenuList>{RELEASE_KINDS.filter((r) => choices.includes(r)).map((r) => item(r))}</MenuList>
-                    </MenuPopover>
-                  </Menu>
-                )
-                : k === 'comment'
-                  ? (gate.ready
-                    ? <MenuItem key="comment" icon={hasComment ? <CommentEdit16Regular /> : <Comment16Regular />} title={S.commentHint} secondaryContent="c" onClick={() => onPick('comment')}>{hasComment ? S.act_editComment : S.act_comment}</MenuItem>
-                    : null)
-                  : item(k)))}
-            </Fragment>
-          ))}
+          {(list.length > 0 || has('snooze') || kind) && <MenuDivider />}
+          {list.map((k) => (k === 'flag'
+            ? (
+              <Menu key="flag" mountNode={column} positioning={{ position: 'after', align: 'start', overflowBoundary: column ?? undefined, autoSize: false }}>
+                <MenuTrigger disableButtonEnhancement>
+                  <MenuItem icon={<Flag16Regular />} title={S.releaseHint} disabled={!!busy}>{S.act_release}</MenuItem>
+                </MenuTrigger>
+                <MenuPopover className="rx-menu">
+                  <MenuList>{flagKinds.map((r) => listItem(r))}</MenuList>
+                </MenuPopover>
+              </Menu>
+            )
+            : listItem(k)))}
+          {list.length > 0 && has('snooze') && <MenuDivider />}
+          {has('snooze') && listItem('snooze')}
           {!gate.ready && (
             <>
               <MenuDivider />
