@@ -119,7 +119,7 @@ export interface Verification {
 }
 
 /** One request or comment the host removed because it no longer applies. @req FR:reactor/sweep-driver/clean.log */
-export interface Cleanup { at: string; key: string; kind: string; reason: string }
+export interface Cleanup { at: string; key: string; kind: string; reason: string; /** @req FR:reactor/sweep-driver/context.history.when */ when?: string }
 
 /** One point of the load history, for the Monitoring meters. */
 export interface HistoryPoint { at: string; cpu: number; mem: number; sessions: number; servers: number }
@@ -231,6 +231,8 @@ export interface StopResult { id: string; key: string; result: 'saved' | 'stoppe
 export interface StopReport { mode: 'save' | 'force'; results: StopResult[] }
 export interface Run {
   id: string;
+  /** When the run ended, or started when it runs, as a local date and time with the time zone. @req FR:reactor/sweep-driver/context.history.when */
+  when?: string;
   /** `owner/repo#n` */
   key: string;
   kind: RunKind;

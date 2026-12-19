@@ -144,3 +144,18 @@ describe('exit code', () => {
     expect(publicRun(reg.get(r.id)!)).toMatchObject({ kind: 'status', backend: 'check' });
   });
 });
+
+describe('when of a run', () => {
+  // @req FR:reactor/sweep-driver/context.history.when
+  it('answers a local time with the time zone for a run that ended', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { createRegistry } = await import('../src/host/driver/registry');
+    const { publicRun } = await import('../src/host/driver/routes');
+    const reg = createRegistry({ file: join(mkdtempSync(join(tmpdir(), 'reactor-when-')), 'runs.json') });
+    const r = reg.start({ key: 'o/r#1', kind: 'review', backend: 'cli' });
+    reg.finish(r.id, 'failed', { error: 'x' });
+    expect(publicRun(reg.get(r.id)!).when).toMatch(/\d{4}.*\d{1,2}:\d{2}:\d{2}.*([A-Z]{2,5}|GMT[+-]\d+|UTC)/);
+  });
+});

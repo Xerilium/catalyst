@@ -159,6 +159,8 @@ export interface Driver {
 const ORDER: Record<Work['kind'], number> = { 'update-status': -1, sweep: 0, review: 0, assist: 0, comment: 0 };
 const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
 const TICK_MS = 10_000;
+/** A local date and time with the time zone, for an entry of History. @req FR:reactor/sweep-driver/context.history.when */
+export const whenOf = (iso: string): string => new Date(iso).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
 /** A run that uses an AI session; a check with no AI never counts as a session. @req FR:reactor/sweep-driver/governor.sessions.ai */
 const isAiRun = (r: { kind: string; backend: string }): boolean => r.kind !== 'server' && r.kind !== 'update-status' && r.backend !== 'check';
 /** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
@@ -1011,7 +1013,7 @@ export function createDriver(d: DriverDeps): Driver {
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => (n.action ? { ...n, when: new Date(n.at).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' }) } : n)) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     record,
@@ -1062,7 +1064,7 @@ export function createDriver(d: DriverDeps): Driver {
       const repoId = key ? key.slice(0, key.includes('#') ? key.indexOf('#') : undefined) : /^(setup|catalyst):/.test(n.id) ? n.id.slice(n.id.indexOf(':') + 1) : undefined;
       const num = key?.includes('#') ? key.slice(key.indexOf('#') + 1) : '';
       const title = key ? d.titleOf?.(key) : undefined;
-      const when = new Date(n.at).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
+      const when = whenOf(n.at);
       return {
         ...n, when,
         ...(key?.includes('#') ? { key, label: prLabel(key, d.values()['queue.names']), url: `https://github.com/${repoId}/pull/${num}` } : {}),

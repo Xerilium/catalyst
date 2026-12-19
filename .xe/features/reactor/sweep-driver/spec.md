@@ -271,6 +271,7 @@ Project Maintainer needs each run of a PR to start from what the last run learne
 - **FR:context.history** (P2): Host MUST answer the last 200 notes as `notes` in the view and keep them in `~/.xe/reactor/driver.json`
   - **FR:context.history.complete** (P1): Host MUST add a History note for each owner click that acts (done, refresh, snooze, approve, label flags, Autopilot, and each review, sweep, assist, or comment request) and for each check with no AI (status update, rebase, install, live-test server start and stop, each upgrade and install PR step, feedback issue, cleanup), with the time, the friendly repo and PR number (the PR title in the details), what happened, and the outcome `done` or `failed` with its cause; a success MUST add no notice
   - **FR:context.history.merge** (P1): Host MUST update a note in place when the same PR and action repeats within a minute, so a quick repeat never adds a duplicate
+  - **FR:context.history.when** (P1): Host MUST give each History entry of every kind (a note, a cleanup, a run) a `when`: the local date and time with the time zone abbreviation
 - **FR:context.seam** (P2): Host MUST pass the context through the executor interface, so a backend other than Claude Code can carry it
 
 ### FR:status: Update a stale status by itself

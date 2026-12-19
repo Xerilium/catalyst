@@ -92,7 +92,7 @@ describe('driver routes', () => {
     registry.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli', request: 'q1' });
     const list = await (await fetch(url(host, '/api/runs'))).json();
     expect(list).toHaveLength(1);
-    expect(Object.keys(list[0]).sort()).toEqual(['attempt', 'backend', 'id', 'key', 'kind', 'number', 'repo', 'request', 'servers', 'startedAt', 'status']);
+    expect(Object.keys(list[0]).sort()).toEqual(['attempt', 'backend', 'id', 'key', 'kind', 'number', 'repo', 'request', 'servers', 'startedAt', 'status', 'when']);
     expect(JSON.stringify(list)).not.toMatch(/prompt|token/i);
   });
   // @req FR:reactor/sweep-driver/preflight.check.@http

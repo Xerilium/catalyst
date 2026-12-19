@@ -1254,7 +1254,7 @@ describe('config history', () => {
   it('keeps a config note in History across restarts', () => {
     const r = rig();
     r.driver.note(configNote({ key: 'queue.agent.autoMin', from: '10', to: '20' }));
-    expect(r.driver.view().notes).toEqual([{ at: expect.any(String), key: 'queue.agent.autoMin', kind: 'config', text: 'You changed Auto-sweep interval from 10 to 20.', from: '10', to: '20', by: 'owner' }]);
+    expect(r.driver.view().notes).toEqual([{ at: expect.any(String), when: expect.any(String), key: 'queue.agent.autoMin', kind: 'config', text: 'You changed Auto-sweep interval from 10 to 20.', from: '10', to: '20', by: 'owner' }]);
     // A setting change goes to History only, never to Notifications. @req FR:reactor/sweep-driver/config.history
     expect(r.driver.view().notices).toBeUndefined();
     const d2 = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json') });
@@ -1514,5 +1514,18 @@ describe('checks with no AI', () => {
     r.clock.fire(61_000);
     r.driver.record({ key: 'o/r#2', kind: 'action', action: 'snooze', what: 'Snooze', outcome: 'done' });
     expect(r.driver.view().notes).toHaveLength(3);
+  });
+});
+
+describe('when of History entries', () => {
+  // @req FR:reactor/sweep-driver/context.history.when
+  it('gives a note of any kind a local time with its time zone', () => {
+    const r = rig();
+    r.driver.note({ key: 'o/r#1', kind: 'followups', text: 'Saved 1 follow-ups to the PR context.' });
+    r.driver.note({ key: 'collection:x', kind: 'config', text: 'x collection created', by: 'owner' });
+    r.driver.record({ key: 'o/r#2', kind: 'check', action: 'rebase', what: 'Rebase', outcome: 'failed', cause: 'conflict' });
+    const notes = r.driver.view().notes!;
+    expect(notes).toHaveLength(3);
+    for (const n of notes) expect(n.when).toMatch(/\d{4}.*\d{1,2}:\d{2}:\d{2}.*[A-Z]{2,5}|GMT[+-]\d+|UTC/);
   });
 });

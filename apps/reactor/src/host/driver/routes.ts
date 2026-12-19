@@ -2,7 +2,7 @@
  * The driver routes. The host handler checks the origin before it calls them, and no answer carries a token or a prompt.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Driver } from './driver';
+import { whenOf, type Driver } from './driver';
 import type { Preflight } from './preflight';
 import { choicePatch, PROMPT_CHOICES } from './prompts';
 import { OUTCOME } from './resolved';
@@ -33,6 +33,7 @@ export interface RouteSettings { values(): Record<string, string>; put(patch: Re
 /** Only the fields of `Run`: nothing else of a run reaches a page. @req FR:reactor/sweep-driver/registry.private.body */
 /** A run with no AI is a `check` of kind `status`, so a page groups it apart from the sessions. @req FR:reactor/sweep-driver/governor.sessions.ai */
 export const publicRun = (r: Run): Run => ({
+  when: whenOf(r.endedAt ?? r.startedAt),
   id: r.id, key: r.key, ...(r.kind === 'update-status' ? { kind: 'status' as unknown as Run['kind'], backend: 'check' } : { kind: r.kind, backend: r.backend }), startedAt: r.startedAt, status: r.status, servers: r.servers, attempt: r.attempt,
   ...(r.pid !== undefined ? { pid: r.pid } : {}), ...(r.cpu !== undefined ? { cpu: r.cpu } : {}), ...(r.memMB !== undefined ? { memMB: r.memMB } : {}),
   ...(r.request ? { request: r.request } : {}), ...(r.endedAt ? { endedAt: r.endedAt } : {}), ...(r.error ? { error: r.error } : {}), ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}),
