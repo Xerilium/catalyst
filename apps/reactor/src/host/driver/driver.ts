@@ -1005,7 +1005,25 @@ export function createDriver(d: DriverDeps): Driver {
 
   /** Says once why queued work does not start, so a silent wait leaves a trace in the log. @req FR:reactor/sweep-driver/run.wait.log */
   let lastWait = '';
-  let lastWaitWhy = '';
+  /** One reason for each class of held item: the cause of the hold, a setup choice, a run on the PR, a retry wait, a parked PR. @req FR:reactor/sweep-driver/run.wait.log */
+  const waitClasses = (all: Work[], held: Set<string>, why: Map<string, string>): string => {
+    if (!all.length) return '';
+    const by = new Map<string, number>();
+    const add = (k: string) => by.set(k, (by.get(k) ?? 0) + 1);
+    for (const x of all) {
+      if (held.has(x.id)) {
+        let k = why.get(x.id) ?? 'waiting for a setup choice';
+        // A load hold names the share of Reactor and of the rest. @req FR:reactor/sweep-driver/run.wait.log
+        if (/^(CPU|Memory)/.test(k)) { const f = flyoutData(); const m = /^CPU/.test(k) ? f.cpu : f.mem; k = `${k.replace(/\.$/, '')} (Reactor ${m.reactor}%, other ${m.outside}%)`; }
+        add(k);
+      } else if (busy(x.key)) add('a run on the PR');
+    }
+    const retrying = [...failedAt.keys()].filter((id) => clock.now() - failedAt.get(id)! < BACKOFF_MS).length;
+    if (retrying) by.set('waiting after a failed try', retrying);
+    const parked = d.auto?.parked?.().length ?? 0;
+    if (parked) by.set('parked until the PR changes', parked);
+    return [...by].map(([k, n]) => `${n} ${n === 1 ? 'item' : 'items'}: ${k}`).join('; ');
+  };
   const waiting = (reason: () => string, queued: () => number) => {
     const text = reason();
     if (text === lastWait) return;
@@ -1029,6 +1047,7 @@ export function createDriver(d: DriverDeps): Driver {
     }
     // A held item is passed over, so a full cloud limit does not hold a run on this Mac, nor the other way. @req FR:reactor/sweep-driver/cloud.capacity
     const held = new Set<string>(setupHeld);
+    const why = new Map<string, string>();
     // A worklist item passes the governor as any other run. @req FR:reactor/sweep-driver/auto.governor
     // An action the owner asked for never waits for a status update on its PR: the check stops, and the action starts when it ends. @req FR:reactor/sweep-driver/run.now.preempt
     for (const w of pending()) {
@@ -1047,7 +1066,7 @@ export function createDriver(d: DriverDeps): Driver {
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
       const all = pending();
       const w = all.find((x) => !held.has(x.id) && !busy(x.key));
-      if (!w) { waiting(() => (all.length ? `${lastWaitWhy ? `${lastWaitWhy} ` : ''}${all.filter((x) => held.has(x.id)).length} wait for capacity or setup, ${all.filter((x) => busy(x.key)).length} for a run on their PR` : ''), () => all.length); return; }
+      if (!w) { waiting(() => waitClasses(all, held, why), () => all.length); return; }
       // The owner accepted that no live test is needed: no AI, the host settles it. @req FR:reactor/sweep-driver/live.steps.none
       if (w.ack) {
         if (d.dispatcher.claim(w.id)) { const r = d.steps?.get(w.key); if (r) d.steps!.put(w.key, { ...r, accepted: true }); d.decisions?.clear(w.key); d.dispatcher.finish(w.id, 'done'); record({ key: w.key, kind: 'action', action: 'live', what: 'No live test needed', outcome: 'done' }); emit(); }
@@ -1056,7 +1075,7 @@ export function createDriver(d: DriverDeps): Driver {
       const ex = d.executors.find((x) => x.canRun(w));
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
       const gate = ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status' }); return a.ok ? undefined : a.reason; })();
-      if (gate) { held.add(w.id); lastWaitWhy = gate; continue; }
+      if (gate) { held.add(w.id); why.set(w.id, gate); continue; }
       lastWait = '';
       const before = inflight.size;
       begin(w, ex);

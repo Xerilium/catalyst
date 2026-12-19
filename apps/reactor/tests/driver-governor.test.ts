@@ -41,10 +41,11 @@ describe('governor admit', () => {
     expect(g.capacity({ sessions: 0, servers: 0 }).meters[0]).toEqual({ kind: 'sessions', used: 0, limit: 3 });
   });
   // @req FR:reactor/sweep-driver/governor.servers
-  it('refuses at the server limit', () => {
+  it('refuses only work that starts a server at the server limit', () => {
     const g = gov();
-    expect(g.admit({ sessions: 0, servers: 0 }).ok).toBe(true);
-    expect(g.admit({ sessions: 0, servers: 1 })).toEqual({ ok: false, reason: 'Servers at the limit of 1.' });
+    expect(g.admit({ sessions: 0, servers: 0 }, { server: true }).ok).toBe(true);
+    expect(g.admit({ sessions: 0, servers: 1 }, { server: true })).toEqual({ ok: false, reason: 'Servers at the limit of 1.' });
+    expect(g.admit({ sessions: 0, servers: 1 }).ok).toBe(true);
   });
 });
 

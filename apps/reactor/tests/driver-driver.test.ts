@@ -380,15 +380,37 @@ describe('capacity', () => {
     expect(r.fx.started).toHaveLength(2);
   });
   // @req FR:reactor/sweep-driver/governor.servers
-  it('starts no run while the servers meet the limit', async () => {
-    const r = rig({ values: { 'queue.agent.maxServers': '1' } });
-    queue(r, 'o/r#1', 'sweep');
+  it('starts plain AI work while a server runs, up to the session limit, and starts the rest as sessions end', async () => {
+    const r = rig({ values: { 'queue.agent.maxServers': '1', 'queue.agent.maxSessions': '2' } });
+    queue(r, 'o/r#1', 'review');
     await r.driver.tick();
-    const id = r.registry.active()[0]!.id;
-    r.registry.update(id, { servers: 1 });
-    queue(r, 'o/r#2', 'sweep');
+    // A dev server runs, so the servers meet the limit.
+    r.registry.update(r.registry.active()[0]!.id, { servers: 1 });
+    for (let n = 2; n <= 5; n++) queue(r, `o/r#${n}`, 'review');
     await r.driver.tick();
-    expect(r.fx.started).toHaveLength(1);
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#1', 'o/r#2']);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    r.fx.started[1]!.finish({ status: 'done' });
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#1', 'o/r#2', 'o/r#3', 'o/r#4']);
+    r.fx.started[2]!.finish({ status: 'done' });
+    r.fx.started[3]!.finish({ status: 'done' });
+    await flush();
+    expect(r.fx.started).toHaveLength(5);
+  });
+  // @req FR:reactor/sweep-driver/run.wait.log
+  it('logs one reason for each class of held item, once, and again only when it changes', async () => {
+    const r = rig({ values: { 'queue.agent.maxSessions': '1' } });
+    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#2', 'review');
+    queue(r, 'o/r#3', 'review');
+    await r.driver.tick();
+    await r.driver.tick();
+    const waits = r.logs.filter(([e]) => e === 'driver.wait');
+    expect(waits).toHaveLength(1);
+    expect(waits[0]![1]).toMatchObject({ reason: '2 items: Sessions at the limit of 1.', queued: 2 });
   });
   // @req FR:reactor/sweep-driver/governor.sample
   // @req FR:reactor/sweep-driver/governor.tree
