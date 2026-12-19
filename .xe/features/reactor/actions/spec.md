@@ -82,6 +82,7 @@ Project Maintainer needs to flag a PR as a live test, blocker, priority, or stre
 
 - **FR:label.toggle** (P1): Host MUST add the label when the PR lacks it and remove it when the PR has it, or follow an explicit `op` of `add` or `remove` in the request
   - **FR:label.importance** (P2): Host MUST remove the other importance labels (Blocker, Priority, Stretch) of a PR when it sets one, in the same action, so one refresh follows and a PR with two of them heals on the next set
+  - **FR:label.replace** (P2): Host MUST take a `replaces` flag kind in a set-label request, remove that label and add the new one in one action, with one journal entry, one intent and one refresh; the intent effect MUST drop the replaced flag from the row at once
   - **FR:label.toggle.idempotent** (P2): Host MUST treat adding a label the PR has, or removing one it lacks, as done
 - **FR:label.name** (P1): Host MUST name the label as the PR's repo does: `labels.names` in the repo's `.xe/config/catalyst.json`, else the standard name for the repo's `labels.style`
   > - @req FR:repo-labels/catalog

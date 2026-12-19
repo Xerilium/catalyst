@@ -28,6 +28,13 @@ describe('importance labels are exclusive', () => {
     expect(await b.w.setLabel('o/r', 5, 'blocker', 'add')).toEqual({ label: 'Release: Blocker ⛔', added: true });
     expect(b.calls.filter((c) => c.method === 'DELETE')).toHaveLength(2);
   });
+  // @req FR:reactor/actions/label.replace
+  it('removes the replaced label in the same call', async () => {
+    const c = make({ [CFG]: { status: 404 }, ...PR_LABELS(['Release: Blocker ⛔']), ...LABEL('Release: Priority ⭐'), 'POST /repos/o/r/issues/5/labels': {}, [`DELETE /repos/o/r/issues/5/labels/${encodeURIComponent('Release: Blocker ⛔')}`]: {} });
+    await c.w.setLabel('o/r', 5, 'priority', 'add', undefined, 'blocker');
+    expect(c.calls.map((x) => x.method)).toEqual(['GET', 'GET', 'GET', 'POST', 'DELETE'].slice(0, c.calls.length));
+    expect(c.calls.filter((x) => x.method === 'DELETE')).toHaveLength(1);
+  });
 });
 
 const PR_LABELS = (n: string[]) => ({ 'GET /repos/o/r/issues/5/labels?per_page=100': { json: n.map((name) => ({ name })) } });

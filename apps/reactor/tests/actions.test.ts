@@ -166,9 +166,11 @@ describe('act', () => {
     const r = await a.act('o/r#6', { kind: 'blocker', op: 'remove' });
     expect(r).toMatchObject({ added: false, message: 'Removed L-blocker from o/r #6.' });
     expect(writer.setLabel).toHaveBeenLastCalledWith('o/r', 6, 'blocker', 'remove');
+    await a.act('o/r#6', { kind: 'priority', op: 'add', replaces: 'blocker' });
+    expect(writer.setLabel).toHaveBeenLastCalledWith('o/r', 6, 'priority', 'add', undefined, 'blocker');
     await a.act('o/r#6', { kind: 'live', op: 'sideways' });
     expect(writer.setLabel).toHaveBeenLastCalledWith('o/r', 6, 'live', undefined);
-    expect(refreshed).toHaveLength(6);
+    expect(refreshed).toHaveLength(7);
     expect(a.get().actions).toEqual([]);
   });
   // @req FR:reactor/actions/label.name.missing

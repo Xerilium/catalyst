@@ -235,7 +235,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
             return { key, kind: k, message: `Approved ${at}.` };
           }
           if (FLAG.has(k)) {
-            const r = await w.setLabel(repo, n, k as FlagKind, op);
+            const replaces = obj(body) && typeof body.replaces === 'string' && FLAG.has(body.replaces) ? (body.replaces as FlagKind) : undefined;
+            const r = await (replaces ? w.setLabel(repo, n, k as FlagKind, op, undefined, replaces) : w.setLabel(repo, n, k as FlagKind, op));
             await reread(key);
             return { key, kind: k, label: r.label, added: r.added, message: `${r.added ? 'Added' : 'Removed'} ${r.label} ${r.added ? 'to' : 'from'} ${at}.` };
           }

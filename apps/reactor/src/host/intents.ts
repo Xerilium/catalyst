@@ -13,6 +13,8 @@ export interface Intent {
   key: string;
   kind: string;
   op?: 'add' | 'remove';
+  /** The flag this one swaps out, in the same action. @req FR:reactor/actions/label.replace */
+  replaces?: FlagKind;
   body: unknown;
   at: string;
   status: 'pending' | 'running' | 'done' | 'failed';
@@ -23,7 +25,7 @@ export interface Intent {
 }
 
 /** What the page reads of an intent: enough to show a row as pending, or the failure. */
-export type PendingIntent = Pick<Intent, 'id' | 'key' | 'kind' | 'op' | 'at' | 'status' | 'error'>;
+export type PendingIntent = Pick<Intent, 'id' | 'key' | 'kind' | 'op' | 'replaces' | 'at' | 'status' | 'error'>;
 
 export const intentsFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_INTENTS_FILE || reactorPath('intents.json');
 
@@ -84,7 +86,7 @@ export function withIntents(actions: Actions, { file, now = () => new Date(), id
     flying.add(p);
   };
 
-  const pending = (): PendingIntent[] => { prune(); return items.map(({ id: x, key, kind, op, at, status, error }) => ({ id: x, key, kind, op, at, status, ...(error ? { error } : {}) } as PendingIntent)); };
+  const pending = (): PendingIntent[] => { prune(); return items.map(({ id: x, key, kind, op, replaces, at, status, error }) => ({ id: x, key, kind, op, ...(replaces ? { replaces } : {}), at, status, ...(error ? { error } : {}) } as PendingIntent)); };
   return {
     ...actions,
     get(): SavedActions { return { ...actions.get(), pending: pending() }; },
@@ -93,7 +95,8 @@ export function withIntents(actions: Actions, { file, now = () => new Date(), id
       // A request that is no action fails now, with the same refusal as before; nothing is journaled.
       if (typeof kind !== 'string' || !/^[\w.-]+\/[\w.-]+#\d+$/.test(key)) return actions.act(key, body);
       const op = (body as { op?: unknown }).op;
-      const i: Intent = { id: id(), key, kind, ...(op === 'add' || op === 'remove' ? { op } : {}), body, at: now().toISOString(), status: 'pending' };
+      const rep = (body as { replaces?: unknown }).replaces;
+      const i: Intent = { id: id(), key, kind, ...(op === 'add' || op === 'remove' ? { op } : {}), ...(typeof rep === 'string' && (FLAG_KINDS as readonly string[]).includes(rep) ? { replaces: rep as FlagKind } : {}), body, at: now().toISOString(), status: 'pending' };
       // The intent is on disk before anything else happens. @req FR:reactor/actions/intent.journal
       items = [...items.filter((x) => !(x.key === key && x.kind === kind && x.status === 'failed')), i];
       save();
@@ -131,6 +134,7 @@ export function withPending(list: QueueList, pending: PendingIntent[] | undefine
       if (p.status === 'failed' || !(FLAG_KINDS as readonly string[]).includes(p.kind)) continue;
       const f = p.kind as FlagKind;
       flags = p.op === 'remove' ? flags.filter((x) => x !== f) : flags.includes(f) ? flags : [...flags, f];
+      if (p.replaces && p.op !== 'remove') flags = flags.filter((x) => x !== p.replaces);
     }
     const { flags: _f, applied: _a, ...rest } = r.detail ?? ({} as NonNullable<typeof r.detail>);
     const applied = [...new Set([...(r.detail?.applied ?? []).filter((x) => x === 'autopilot'), ...flags])] as LabelActionKind[];

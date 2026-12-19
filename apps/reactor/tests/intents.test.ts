@@ -81,6 +81,13 @@ describe('intent journal', () => {
 });
 
 describe('effect of an intent on the board', () => {
+  // @req FR:reactor/actions/label.replace
+  it('swaps a flag at once: the replaced one goes with the new one', async () => {
+    const { withPending } = await import('../src/host/intents');
+    const row = { url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 't', action: 'sweep', reason: '', minutes: 1, collection: 'c', detail: { flags: ['blocker'] } };
+    const out = withPending({ v: 1, at: '', user: 'u', rows: [row], stalled: 0, hidden: 0 } as never, [{ id: 'a', key: 'o/r#1', kind: 'priority', op: 'add', replaces: 'blocker', at: '', status: 'running' }]) as { rows: { detail: { flags?: string[] } }[] };
+    expect(out.rows[0]!.detail.flags).toEqual(['priority']);
+  });
   // @req FR:reactor/actions/intent.effect
   it('shows a flag at once, removes one at once, and marks the row as pending with the failure when it failed', async () => {
     const { withPending } = await import('../src/host/intents');

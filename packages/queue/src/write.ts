@@ -164,7 +164,7 @@ export class GitHubWriter {
    * Adds or removes the label of a kind. Without `op`, the PR's own labels decide.
    * `name` replaces the repo's name for the label, such as the policy's Autopilot label.
    */
-  async setLabel(repo: string, n: number, kind: FlagKind | 'autopilot', op?: 'add' | 'remove', name?: string): Promise<{ label: string; added: boolean }> {
+  async setLabel(repo: string, n: number, kind: FlagKind | 'autopilot', op?: 'add' | 'remove', name?: string, replaces?: FlagKind): Promise<{ label: string; added: boolean }> {
     const names = name ? [name] : labelNames(kind, (await this.repoInfo(repo)).labels);
     const on = ((await this.call('GET', `/repos/${repo}/issues/${n}/labels?per_page=100`)).json as { name: string }[]).map((l) => l.name);
     const held = on.find((l) => names.some((x) => x.toLowerCase() === l.toLowerCase()));
@@ -173,7 +173,7 @@ export class GitHubWriter {
       this.opts.audit?.({ repo, number: n, step: `remove label ${held}` });
       return { label: held, added: false };
     }
-    if (held) { await this.dropOtherImportance(repo, n, kind, on); return { label: held, added: true }; }
+    if (held) { await this.dropOtherImportance(repo, n, kind, on, replaces); return { label: held, added: true }; }
     if (op === 'remove') return { label: names[0]!, added: false };
     // Never create a label: a repo without it gets a plain message.
     for (const x of names) {
@@ -182,7 +182,7 @@ export class GitHubWriter {
         const label = found.name || x;
         await this.call('POST', `/repos/${repo}/issues/${n}/labels`, { labels: [label] });
         this.opts.audit?.({ repo, number: n, step: `add label ${label}` });
-        await this.dropOtherImportance(repo, n, kind, on);
+        await this.dropOtherImportance(repo, n, kind, on, replaces);
         return { label, added: true };
       } catch (e) { if (!(e instanceof WriteError && e.status === 404)) throw e; }
     }
@@ -191,12 +191,14 @@ export class GitHubWriter {
 
   /**
    * The importance labels are exclusive: setting one removes the others the PR has, so a double label heals on the next set.
+   * A `replaces` kind goes in the same call, so a swap is one action.
    * @req FR:reactor/actions/label.importance
+   * @req FR:reactor/actions/label.replace
    */
-  private async dropOtherImportance(repo: string, n: number, kind: FlagKind | 'autopilot', on: string[]): Promise<void> {
-    if (!IMPORTANCE.includes(kind)) return;
+  private async dropOtherImportance(repo: string, n: number, kind: FlagKind | 'autopilot', on: string[], replaces?: FlagKind): Promise<void> {
+    if (!IMPORTANCE.includes(kind) && !replaces) return;
     const cfg = (await this.repoInfo(repo)).labels;
-    for (const other of IMPORTANCE) {
+    for (const other of new Set<FlagKind | 'autopilot'>([...(IMPORTANCE.includes(kind) ? IMPORTANCE : []), ...(replaces ? [replaces] : [])])) {
       if (other === kind) continue;
       const held = on.find((l) => labelNames(other, cfg).some((x) => x.toLowerCase() === l.toLowerCase()));
       if (!held) continue;
