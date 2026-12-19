@@ -315,6 +315,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.select.bar.keys** (P1): Left and Right MUST move along the bar, Down MUST move from the bar to the list, and Up from the first list item MUST return to the bar
       - **FR:act.select.single** (P2): When one command is left, the menu MUST show it as a normal item, with no command bar; the commands of a bar sit at its start edge.
       - **FR:act.select.signin** (P2): When AI actions are off because Claude Code is not signed in, the menu MUST offer a Sign in to Claude Code item that runs the sign-in of the Sweep flyout; for any other cause it keeps the reason as a line and offers its fix, else Open settings. No disabled item with a reason is a dead end.
+      - **FR:act.select.pane** (P1): A menu or submenu beside the browser pane MUST stay inside the board column: its flip and overflow boundary is the column, so a submenu that would cross the pane edge opens on the other side. It MUST NOT rely on a hover hint that the pane would clip.
   - **FR:act.select.groups** (P1): Select MUST group its items with dividers only; see FR:act.select.bar
   - **FR:act.select.labels** (P1): Select MUST offer Autopilot, Live test, and the release options (⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch, between Refresh and Assist) only for a row whose `labelActions` holds that kind, and MUST leave each one out while the repo's labels are unknown
     > - @req FR:reactor/queue/rows.labels

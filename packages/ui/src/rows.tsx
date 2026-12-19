@@ -7,6 +7,7 @@ import { Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comm
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
+import { menuPlace } from './menuPlace';
 import { emojiOf, repoName } from './board';
 import { Emo, RepoIcon, TypeIcon } from './icons';
 import { S, actionHint, actionName, actionText, etaText, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
@@ -334,7 +335,7 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
   const flagKinds = FLAG_ITEMS.filter((r) => has(r));
   const list = [has('live') && 'live', has('assist') && 'assist', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('live' | 'assist' | 'flag')[];
   return (
-    <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={{ position: 'below', align: 'end', overflowBoundary: column ?? undefined, autoSize: false }}>
+    <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
         <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={busy ? <Hourglass16Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={kind || undefined} />
       </MenuTrigger>
@@ -345,9 +346,9 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
           {(list.length > 0 || has('snooze') || kind) && <MenuDivider />}
           {list.map((k) => (k === 'flag'
             ? (
-              <Menu key="flag" mountNode={column} positioning={{ position: 'after', align: 'start', overflowBoundary: column ?? undefined, autoSize: false }}>
+              <Menu key="flag" mountNode={column} positioning={menuPlace(column, 'after', 'start')}>
                 <MenuTrigger disableButtonEnhancement>
-                  <MenuItem icon={<Flag16Regular />} title={S.releaseHint} disabled={!!busy}>{S.act_release}</MenuItem>
+                  <MenuItem icon={<Flag16Regular />} aria-description={S.releaseHint} disabled={!!busy}>{S.act_release}</MenuItem>
                 </MenuTrigger>
                 <MenuPopover className="rx-menu">
                   <MenuList>{flagKinds.map((r) => listItem(r))}</MenuList>

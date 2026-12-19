@@ -1,6 +1,8 @@
 /**
  * The capacity ring in the rail footer, and the popover it opens.
  */
+import { menuPlace } from './menuPlace';
+import { useFlyoutRoot } from './flyout';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
@@ -159,8 +161,9 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
   const pause = item('pause', <Pause20Regular />, S.capPause, S.capPauseDesc, () => void driver.setPaused(true));
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
   const check = item('check', <ArrowSync20Regular />, S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow());
+  const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
-    <Menu>
+    <Menu mountNode={root} positioning={menuPlace(root, 'below', 'start')}>
       <MenuTrigger disableButtonEnhancement>
         <button type="button" className="rx-capst" data-state={state} aria-label={t('capStateMenu', { state: word })}>{mark && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
       </MenuTrigger>
