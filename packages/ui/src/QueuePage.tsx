@@ -19,7 +19,7 @@ import { MonitoringView } from './MonitoringView';
 import { useDriver } from './driver';
 import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
-import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, serverOf, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
+import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
 // The styles read Genesis `--gen-` values only.
@@ -598,20 +598,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onFeedback={host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
-  /** The rows of a group in order; Needs live test splits into Active server and Pending while a server runs. @req FR:reactor/board-page/open.groups.live.split */
-  const rowsOf = (g: { id: GroupId; rows: QueueRow[] }): ({ r: QueueRow } | { head: 'liveActive' | 'livePending'; n: number })[] => {
-    const up = g.id === 'live' ? g.rows.filter((r) => serverOf(r.detail).state === 'running') : [];
-    if (!up.length) return g.rows.map((r) => ({ r }));
-    const rest = g.rows.filter((r) => !up.includes(r));
-    return [{ head: 'liveActive', n: up.length }, ...up.map((r) => ({ r })), ...(rest.length ? [{ head: 'livePending' as const, n: rest.length }, ...rest.map((r) => ({ r }))] : [])];
-  };
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
     <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
-      {rowsOf(g).map((x) => {
-          if ('head' in x) return <li key={x.head} className="rx-lvh"><h5>{S[x.head]}<span className="rx-gc">{x.n}</span></h5></li>;
-          const r = x.r;
+      {g.rows.map((r) => {
           const key = rowKey(r);
           const v = ps.viewed?.[key];
           const upd = r.detail?.updatedAt;

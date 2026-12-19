@@ -67,7 +67,7 @@ export const needsMeCount = (rows: QueueRow[]): number => rows.filter((r) => isN
  * The groups open on first load: the sub-groups that default open and the parents that hold them.
  * @req FR:reactor/board-page/keep.defaults
  */
-export const DEFAULT_OPEN: readonly (GroupId | ParentId)[] = ['approval', 'review', 'decision', 'live', ...PARENT_ORDER.filter((p) => GROUP_TREE[p].some((g) => ['approval', 'review', 'decision', 'live'].includes(g)))];
+export const DEFAULT_OPEN: readonly (GroupId | ParentId)[] = ['approval', 'review', 'decision', 'live-active', 'live', ...PARENT_ORDER.filter((p) => GROUP_TREE[p].some((g) => ['approval', 'review', 'decision', 'live-active', 'live'].includes(g)))];
 
 /**
  * A group is open when the owner opened it, else by default. A filter never changes it.
@@ -269,7 +269,7 @@ export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: Act
     if (flag) {
       const have = (r.detail?.flags ?? []).filter((f) => f !== flag.kind);
       row = { ...row, detail: { ...(row.detail as RowDetail), flags: flag.on ? [...have, flag.kind] : have } };
-      if (flag.kind === 'live' && flag.on && !act && comments[key] === undefined && row.group !== 'live') row = { ...row, group: 'live' };
+      if (flag.kind === 'live' && flag.on && !act && comments[key] === undefined && row.group !== 'live' && row.group !== 'live-active') row = { ...row, group: 'live' };
     }
     if (act?.kind === 'snooze') row = { ...row, group: 'snoozed', detail: { ...(row.detail as RowDetail), ...(act.until ? { snoozedUntil: act.until } : {}) } };
     else if (act || comments[key] !== undefined) row = row.group === 'pending' ? row : { ...row, group: 'pending' };

@@ -320,8 +320,6 @@ export const EN = {
   noServer: 'No server running',
   liveNone: 'No server',
   liveStarting: 'Starting',
-  liveActive: 'Active server',
-  livePending: 'Pending',
   liveNoPlan: 'No test plan in this PR',
   save: 'Save',
   cancel: 'Cancel',
