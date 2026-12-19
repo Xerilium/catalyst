@@ -19,6 +19,7 @@ import { autoMs, type Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
 import { errorLine } from './errors';
 import type { Decisions } from '../decisions';
+import { parseSteps, type LiveSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
@@ -102,6 +103,8 @@ export interface DriverDeps {
   context?: Pick<ContextStore, 'load' | 'save'>;
   /** The decisions Reactor raises on a PR, answered by the owner's normal action. @req FR:reactor/sweep-driver/decision */
   decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list'>;
+  /** The test steps an AI session derives for a live test. @req FR:reactor/sweep-driver/live.steps.derive */
+  steps?: LiveSteps;
   /** The collection of a repo, as the board names it, for a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
   collectionOf?: (repo: string) => string;
 }
@@ -571,19 +574,21 @@ export function createDriver(d: DriverDeps): Driver {
   /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.oldest */
   const pending = (): Work[] => {
     const requests = d.dispatcher.list();
-    tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id)]);
+    tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
     const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
     const comments = d.comments.list();
     for (const c of comments) { const id = `comment:${c.key}:${c.at}`; if (!halted.has(id)) out.push({ id, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at, ...(localIds.has(id) ? { runIn: 'local' as const } : {}) }); }
     // A status update runs with no agent, whatever Auto-sweep says, and is never tried again: its cooldown brings it back. @req FR:reactor/sweep-driver/status.run
     for (const w of d.status?.pending() ?? []) if (w.kind === 'update-status' && w.id === `status:${w.key}`) out.push(w);
+    // The test steps of a live test come from an AI session on the PR, with the capacity rules of any session. @req FR:reactor/sweep-driver/live.steps.derive
+    for (const key of d.steps?.wanting() ?? []) out.push({ id: `steps:${key}`, key, kind: 'assist', repoClass: 'other', steps: true, at: new Date(0).toISOString() });
     // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
     // A pause holds the retries, which run on their own, and leaves a first try the owner asked for. @req FR:reactor/sweep-driver/switch.state.pause
     const ok = (w: Work) => (tries.get(w.id) ?? 0) < limit() && !(paused && (tries.get(w.id) ?? 0) > 0) && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS);
     const ready = out.filter(ok);
     // The worklist starts only while Auto-sweep is on and not paused, and only when no action the owner asked for waits. @req FR:reactor/sweep-driver/auto.drain
-    const asked = out.some((w) => !w.id.startsWith('status:') && (tries.get(w.id) ?? 0) < limit());
+    const asked = out.some((w) => !w.id.startsWith('status:') && !w.id.startsWith('steps:') && (tries.get(w.id) ?? 0) < limit());
     if (enabled() && !paused && !asked) ready.push(...autoItems().filter(ok));
     if (enabled() && !paused) for (const w of reruns.values()) ready.push(w);
     if (enabled() && !paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at });
@@ -610,6 +615,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (!dec) return {};
     switch (dec.kind) {
       case 'wrong-catalyst': return { fixCatalyst: true, decision: true };
+      case 'no-live-test': return { ack: true };
       case 'old-catalyst': case 'catalyst-build': return { fixCatalyst: true, decision: true, ...(dec.task ? { task: dec.task } : {}) };
       case 'rebase-conflict': return { resolve: dec.files ?? [], decision: true };
       case 'stray-comment': return { decision: true, ...(dec.task ? { task: dec.task } : {}) };
@@ -655,6 +661,16 @@ export function createDriver(d: DriverDeps): Driver {
     }
     // A run with no systemic cause lifts the hold. @req FR:reactor/sweep-driver/breaker.recheck
     if (sys && (status === 'done' || status === 'failed' || status === 'timeout')) { log('driver.unhold', { reason: sys.reason }); sys = undefined; emit(); }
+    // The steps run has no request: it tries again up to the limit, then says why it has no steps. @req FR:reactor/sweep-driver/live.steps.derive
+    if (w.steps) {
+      const failed = status === 'failed' || status === 'timeout';
+      const n = failed ? (tries.get(w.id) ?? 0) + 1 : 0;
+      if (failed && n < limit() && !noRetry) { tries.set(w.id, n); failedAt.set(w.id, clock.now()); }
+      else { tries.delete(w.id); failedAt.delete(w.id); if (failed) d.steps?.put(w.key, { error: clip(error) ?? 'The AI session did not finish.' }); }
+      d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
+      log(status === 'done' ? 'driver.stop' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, status, ...(clip(error) ? { error: clip(error) } : {}) });
+      return;
+    }
     // A status update has no request, no retry, and no part in the breaker. @req FR:reactor/sweep-driver/status.cooldown
     if (w.id.startsWith('status:')) {
       d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
@@ -722,6 +738,13 @@ export function createDriver(d: DriverDeps): Driver {
    */
   const after = (w: Work, out: Outcome) => {
     const n = w.key.slice(w.key.indexOf('#') + 1);
+    // The answer of the session that derived the steps. @req FR:reactor/sweep-driver/live.steps.derive
+    if (w.steps) {
+      const r = parseSteps(out.report);
+      d.steps?.put(w.key, r ?? { error: 'The AI session gave no steps.' });
+      record({ key: w.key, kind: 'check', action: 'live', what: r?.none ? 'No live test needed' : 'Wrote the live test steps', outcome: r ? 'done' : 'failed', ...(r?.steps ? { items: r.steps } : r?.none ? { items: [r.none] } : {}) });
+      return;
+    }
     if (w.kind === 'update-status') {
       runNotices.delete(`status:${w.key}`);
       // A passed check settles a credential decision that the same check raised. @req FR:reactor/sweep-driver/decision.credential
@@ -895,6 +918,7 @@ export function createDriver(d: DriverDeps): Driver {
     else if (isAuto(w.id)) d.auto?.started(w.key);
     else if (w.id.startsWith('resolve:')) { const r = resolves.get(w.key.toLowerCase()); if (r?.orig) resolveOrigin.set(w.key.toLowerCase(), r.orig); resolves.delete(w.key.toLowerCase()); }
     else if (w.id.startsWith('rerun:')) reruns.delete(w.key.toLowerCase());
+    else if (w.id.startsWith('steps:')) { /* no request: the steps state holds it */ }
     else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
     const title = d.titleOf?.(w.key);
     const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1, ...(title ? { title } : {}) });
@@ -990,7 +1014,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A worklist item passes the governor as any other run. @req FR:reactor/sweep-driver/auto.governor
     // An action the owner asked for never waits for a status update on its PR: the check stops, and the action starts when it ends. @req FR:reactor/sweep-driver/run.now.preempt
     for (const w of pending()) {
-      if (held.has(w.id) || isAuto(w.id) || w.kind === 'update-status' || /^(status|rerun|resolve|comment):/.test(w.id)) continue;
+      if (held.has(w.id) || isAuto(w.id) || w.kind === 'update-status' || /^(status|rerun|resolve|comment|steps):/.test(w.id)) continue;
       const mine = [...inflight.values()].filter((e) => e.key.toLowerCase() === w.key.toLowerCase());
       if (!mine.length || mine.some((e) => e.runKind !== 'update-status')) continue;
       for (const e of mine) {
@@ -1005,6 +1029,11 @@ export function createDriver(d: DriverDeps): Driver {
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
       const w = pending().find((x) => !held.has(x.id) && !busy(x.key));
       if (!w) return;
+      // The owner accepted that no live test is needed: no AI, the host settles it. @req FR:reactor/sweep-driver/live.steps.none
+      if (w.ack) {
+        if (d.dispatcher.claim(w.id)) { const r = d.steps?.get(w.key); if (r) d.steps!.put(w.key, { ...r, accepted: true }); d.decisions?.clear(w.key); d.dispatcher.finish(w.id, 'done'); record({ key: w.key, kind: 'action', action: 'live', what: 'No live test needed', outcome: 'done' }); emit(); }
+        continue;
+      }
       const ex = d.executors.find((x) => x.canRun(w));
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
       if (ex.place === 'cloud' ? ex.admit?.() || usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) : !d.governor.admit(usage(), { ai: w.kind !== 'update-status' }).ok) { held.add(w.id); continue; }

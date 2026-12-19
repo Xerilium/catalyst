@@ -40,6 +40,10 @@ export interface Work {
   runIn?: RunIn;
   /** The owner acked the decision to replace a `catalyst` command that is not the Catalyst package: this run replaces it, and the Catalyst check does not block it. @req FR:reactor/sweep-driver/decision.replace */
   fixCatalyst?: boolean;
+  /** A run that derives the test steps of a live test from the linked issue and the diff. @req FR:reactor/sweep-driver/live.steps.derive */
+  steps?: boolean;
+  /** The owner's Assist on a decision that needs no AI: the host settles it. @req FR:reactor/sweep-driver/live.steps.none */
+  ack?: boolean;
   /** A run that resolves the conflicts of a rebase of the PR branch: the files that conflict. @req FR:reactor/sweep-driver/prep.resolve */
   resolve?: string[];
   /** The task of a run that answers a decision by AI; with `fixCatalyst` it replaces the Catalyst check. @req FR:reactor/sweep-driver/decision.fix */

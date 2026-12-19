@@ -6,11 +6,12 @@
 import type { PrReport, QueueList } from '@xerilium/catalyst-queue/schema';
 import { repoLabel, prLabel } from '@xerilium/catalyst-queue/settings';
 import type { HistoryEntry } from './driver/types';
+import type { LiveSteps } from './driver/steps';
 
 export type ServerState = 'starting' | 'running' | 'queued' | 'blocked';
 
 /** The state of the dev server of one PR. */
-export interface LiveServer { key: string; state: ServerState; url?: string; note?: string; steps?: string[]; noTestPlan?: boolean }
+export interface LiveServer { key: string; state: ServerState; url?: string; note?: string; steps?: string[]; noTestPlan?: boolean; /** The AI found no UI change: the reason. @req FR:reactor/sweep-driver/live.steps.none */ noLiveTest?: string }
 
 export interface ServerProc { pid?: number; onOutput(cb: (text: string) => void): void; onExit(cb: (code: number | null) => void): void; kill(): Promise<void> }
 
@@ -36,6 +37,10 @@ export interface LiveDeps {
   startMs?: number;
   after: (fn: () => void, ms: number) => () => void;
   log: (event: string, fields: Record<string, unknown>) => void;
+  /** The steps an AI session derives when the PR body has none. With it, no server starts without steps or a reason shown. @req FR:reactor/sweep-driver/live.steps.derive */
+  steps?: LiveSteps;
+  /** Raises the Needs decision `No live test needed` for a PR whose diff changes no UI. @req FR:reactor/sweep-driver/live.steps.none */
+  noLiveTest?: (key: string, reason: string) => void;
   /** Called when what the board shows of a server changed, so the page updates with no GitHub read. */
   changed?: () => void;
 }
@@ -115,7 +120,18 @@ export function createLive(d: LiveDeps): Live {
     const k = lc(key);
     const label = prLabel(key, names());
     const [repo = '', n = ''] = key.split('#');
-    const steps = testSteps(await d.body(repo, Number(n)).catch(() => undefined));
+    let steps = testSteps(await d.body(repo, Number(n)).catch(() => undefined));
+    // The body has no plan: the steps come from the issue and the diff, by an AI session; a server never starts with no steps and no reason shown. @req FR:reactor/sweep-driver/live.steps.derive
+    if (!steps.length && d.steps) {
+      const got = d.steps.get(key);
+      if (got?.steps?.length) steps = got.steps;
+      else if (got?.none) {
+        state.set(k, { key, state: 'blocked', noLiveTest: got.none, note: `No live test needed: ${got.none}` });
+        if (!got.accepted) d.noLiveTest?.(key, got.none);
+        return;
+      } else if (got?.error) { state.set(k, { key, state: 'blocked', note: `Reactor could not write the test steps of ${label}: ${got.error}` }); return; }
+      else { d.steps.want(key); state.set(k, { key, state: 'queued', note: `Reactor is writing the test steps of ${label} before it starts the server.` }); return; }
+    }
     state.set(k, { key, state: 'starting', ...(steps.length ? { steps } : { noTestPlan: true }) });
     const tree = await d.prepare(key).catch(() => undefined);
     if (!tree) { state.set(k, { ...state.get(k)!, state: 'blocked', note: `Reactor could not check out ${label}.` }); return; }
@@ -151,7 +167,7 @@ export function createLive(d: LiveDeps): Live {
         const rows = (d.board()?.rows ?? []).filter((r) => r.group && LIVE_GROUPS.has(r.group));
         const want = new Map(rows.map((r) => [lc(`${r.repo}#${r.number}`), `${r.repo}#${r.number}`] as const));
         // A PR that left the group stops its server and drops its state. @req FR:reactor/sweep-driver/live.stop
-        for (const k of [...state.keys()]) if (!want.has(k)) { await release(k); state.delete(k); }
+        for (const k of [...state.keys()]) if (!want.has(k)) { d.steps?.drop(state.get(k)!.key); await release(k); state.delete(k); }
         const used = () => [...state.values()].filter((s) => s.state === 'starting' || s.state === 'running').length;
         for (const [k, key] of want) {
           const cur = state.get(k);

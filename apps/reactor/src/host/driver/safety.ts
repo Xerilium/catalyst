@@ -2,6 +2,7 @@
  * What a run may and may not do: the tool lists, the prompt, the clean environment, and the one guarded merge step.
  */
 import { REACTOR_TRAILER } from '../trailer';
+import { stepsTask } from './steps';
 import type { Work } from './executor';
 import { causeOf } from './errors';
 
@@ -113,7 +114,7 @@ export function resolveTask(files: string[], push: boolean): string {
 }
 
 export function taskOf(w: Work): string {
-  return w.task ? w.task : w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush) : w.command?.trim()
+  return w.task ? w.task : w.steps ? stepsTask() : w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush) : w.command?.trim()
     ? w.command
     : w.kind === 'assist' || w.kind === 'comment'
       ? `Move PR ${w.key} forward: read it, find the next step, and do it.`

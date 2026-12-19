@@ -19,6 +19,8 @@ import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type Clo
 import { collectionNotes, type CollectionState } from './collections';
 import { decisionStore } from '../decisions';
 import { createLive, liveHandle, type ServerProc } from '../live';
+import { createSteps } from './steps';
+import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { installOf } from './deps';
 import { causeOf, detailLine } from './errors';
 import { join } from 'node:path';
@@ -188,6 +190,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     if (!mock) void trees.sweep?.().then((n) => { if (n.worktrees || n.branches) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) }));
     return true;
   };
+  // The test steps of a live test that the PR body has none for: an AI session derives them, and they stay in Reactor's state. @req FR:reactor/sweep-driver/live.steps.derive
+  const liveSteps = createSteps({ ...(mock ? {} : { file: reactorPath('live-steps.json') }) });
   // Reactor starts the dev server of each PR in Needs live test, one at a time by default. @req FR:reactor/sweep-driver/live
   const live = createLive({
     board: () => board,
@@ -202,8 +206,11 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     after: (fn, ms) => clock.after(fn, ms),
     log: (e, f) => write(e, f),
     history: (e) => driver.record(e),
+    steps: liveSteps,
+    noLiveTest: (key, reason) => { const label = prLabel(key, values()['queue.names']); decisionStore(env).raise({ key, kind: 'no-live-test', tag: 'No live test', ask: `No live test needed for ${label}`, problem: `The change of ${label} shows no new UI behavior: ${reason}`, proposal: 'Approve it with no live test. Run Assist on this PR to confirm that no live test is needed.' }); },
     changed: () => { void store.relist().catch(() => undefined); },
   });
+  liveSteps.subscribe(() => { void live.tick().catch(() => undefined); driver.poke(); });
   liveHandle.current = live;
   // Run now reads every repo, then looks. @req FR:reactor/sweep-driver/sweep.now
   const refreshBoard = () => store.refreshed();
@@ -264,6 +271,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ],
   });
   const driver = createDriver({
+    steps: liveSteps,
     decisions: decisionStore(env),
     // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
     executors: [cloud, executor],

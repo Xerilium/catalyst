@@ -31,7 +31,7 @@ function rig(o: { files?: Record<string, string>; body?: string; limit?: number;
     log: () => undefined,
     history: (e) => { hist.push({ action: e.action, what: e.what, outcome: e.outcome, ...(e.cause ? { cause: e.cause } : {}) }); },
   };
-  return { hist, live: createLive(deps), procs, cleaned, timers, setBoard: (rows: QueueRow[]) => { board = list(rows); } };
+  return { deps, hist, live: createLive(deps), procs, cleaned, timers, setBoard: (rows: QueueRow[]) => { board = list(rows); } };
 }
 
 describe('live test servers', () => {
@@ -101,5 +101,44 @@ describe('live test servers', () => {
     const r = rig({ body: 'No plan here.' });
     await r.live.tick();
     expect([...r.live.reports().values()][0]).toMatchObject({ noTestPlan: true });
+  });
+});
+
+describe('live test steps from the issue and the diff', () => {
+  const make = async (body?: string) => {
+    const { createSteps } = await import('../src/host/driver/steps');
+    const steps = createSteps();
+    const decided: string[] = [];
+    const r = rig({ body });
+    const live = createLive({ ...r.deps, steps, noLiveTest: (k, why) => { decided.push(`${k}: ${why}`); } });
+    return { r, steps, live, decided };
+  };
+  // @req FR:reactor/sweep-driver/live.steps.derive
+  it('starts no server while the PR has no steps: it asks for them and says so on the row, then starts with the derived steps', async () => {
+    const { r, steps, live } = await make('Adds a test.');
+    await live.tick();
+    expect(steps.wanting()).toEqual(['o/r#1', 'o/r#2']);
+    expect(r.procs).toHaveLength(0);
+    expect(live.servers()[0]).toMatchObject({ key: 'o/r#1', state: 'queued', note: 'Reactor is writing the test steps of App 1 before it starts the server.' });
+    steps.put('o/r#1', { steps: ['Open the page'] });
+    await live.tick();
+    expect(r.procs).toHaveLength(1);
+    expect(live.servers()[0]).toMatchObject({ key: 'o/r#1', state: 'starting', steps: ['Open the page'] });
+  });
+  // @req FR:reactor/sweep-driver/live.steps.none
+  it('starts no server and raises No live test needed when the AI finds no UI change, and says why when it gave no steps', async () => {
+    const { r, steps, live, decided } = await make('Adds a test.');
+    steps.put('o/r#1', { none: 'Only a test file changed.' });
+    steps.put('o/r#2', { error: 'The AI session gave no steps.' });
+    await live.tick();
+    expect(r.procs).toHaveLength(0);
+    expect(decided).toEqual(['o/r#1: Only a test file changed.']);
+    expect(live.servers()).toMatchObject([{ key: 'o/r#1', state: 'blocked', noLiveTest: 'Only a test file changed.', note: 'No live test needed: Only a test file changed.' }, { key: 'o/r#2', state: 'blocked', note: 'Reactor could not write the test steps of App 2: The AI session gave no steps.' }]);
+    // An accepted answer raises no second decision.
+    steps.put('o/r#1', { none: 'Only a test file changed.', accepted: true });
+    const again = await make('x');
+    again.steps.put('o/r#1', { none: 'n', accepted: true });
+    await again.live.tick();
+    expect(again.decided).toEqual([]);
   });
 });

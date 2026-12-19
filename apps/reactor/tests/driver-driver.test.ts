@@ -1141,6 +1141,48 @@ describe('PR context and status in the driver', () => {
     expect(r.fx.started.map((p) => p.work.kind)).toEqual(['update-status', 'review']);
     expect(r.registry.list().filter((x) => x.kind === 'review' && x.status === 'running')).toHaveLength(1);
   });
+  // @req FR:reactor/sweep-driver/live.steps.derive
+  it('runs an AI session for the test steps that a PR needs, stores its answer in the steps state, and says why when it fails for good', async () => {
+    const { createSteps } = await import('../src/host/driver/steps');
+    const steps = createSteps();
+    const r = rig();
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: r.clock, file: join(r.dir, 'd4.json'), steps });
+    driver.start();
+    steps.want('o/r#7');
+    await driver.tick();
+    await flush();
+    const first = r.fx.started[0]!;
+    expect(first.work).toMatchObject({ id: 'steps:o/r#7', key: 'o/r#7', steps: true });
+    first.finish({ status: 'done', report: 'Read the diff.\n{"steps":["Open the page","Click Save"]}' });
+    await flush();
+    expect(steps.get('o/r#7')).toMatchObject({ steps: ['Open the page', 'Click Save'] });
+    expect(steps.wanting()).toEqual([]);
+    // A session that gives no JSON leaves the reason, so no server starts with no reason shown.
+    steps.want('o/r#8');
+    await driver.tick();
+    await flush();
+    r.fx.started[1]!.finish({ status: 'done', report: 'I do not know.' });
+    await flush();
+    expect(steps.get('o/r#8')).toMatchObject({ error: 'The AI session gave no steps.' });
+  });
+  // @req FR:reactor/sweep-driver/live.steps.none
+  it('settles a No live test needed decision on the owner Assist with no AI session', async () => {
+    const { createSteps } = await import('../src/host/driver/steps');
+    const steps = createSteps();
+    steps.put('o/r#9', { none: 'Only tests changed.' });
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    decisions.raise({ key: 'o/r#9', kind: 'no-live-test', tag: 'No live test', ask: 'No live test needed for o/r 9', problem: 'x', proposal: 'y' });
+    const r = rig({ decisions });
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({}), clock: r.clock, file: join(r.dir, 'd5.json'), steps, decisions });
+    driver.start();
+    queue(r, 'o/r#9', 'assist');
+    await driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(0);
+    expect(decisions.list()).toEqual([]);
+    expect(steps.get('o/r#9')).toMatchObject({ none: 'Only tests changed.', accepted: true });
+    expect(r.dispatcher.list().find((q) => q.key === 'o/r#9')!.status).toBe('done');
+  });
   // @req FR:reactor/sweep-driver/status.history
   // @req FR:reactor/sweep-driver/$notice
   it('notes each status update, and adds a notice for a failure until the next one ends well', async () => {

@@ -8,7 +8,7 @@ import type { PrReport } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
-export const DECISION_KINDS = ['wrong-catalyst', 'rebase-conflict', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped'] as const;
+export const DECISION_KINDS = ['wrong-catalyst', 'rebase-conflict', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped', 'no-live-test'] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 export interface Decision {
