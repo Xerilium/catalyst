@@ -81,6 +81,7 @@ Project Maintainer needs one click to approve so that no agent is needed.
 Project Maintainer needs to flag a PR as a live test, blocker, priority, or stretch with one click so that the queue sorts it.
 
 - **FR:label.toggle** (P1): Host MUST add the label when the PR lacks it and remove it when the PR has it, or follow an explicit `op` of `add` or `remove` in the request
+  - **FR:label.importance** (P2): Host MUST remove the other importance labels (Blocker, Priority, Stretch) of a PR when it sets one, in the same action, so one refresh follows and a PR with two of them heals on the next set
   - **FR:label.toggle.idempotent** (P2): Host MUST treat adding a label the PR has, or removing one it lacks, as done
 - **FR:label.name** (P1): Host MUST name the label as the PR's repo does: `labels.names` in the repo's `.xe/config/catalyst.json`, else the standard name for the repo's `labels.style`
   > - @req FR:repo-labels/catalog

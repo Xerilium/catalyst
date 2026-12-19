@@ -16,6 +16,20 @@ function fake(routes: Record<string, { status?: number; json?: unknown }>) {
 }
 const b64 = (o: unknown) => ({ content: Buffer.from(JSON.stringify(o)).toString('base64') });
 const CFG = 'GET /repos/o/r/contents/.xe/config/catalyst.json';
+// @req FR:reactor/actions/label.importance
+describe('importance labels are exclusive', () => {
+  const make = (routes: Parameters<typeof fake>[0]) => { const x = fake(routes); return { ...x, w: new GitHubWriter('tok', x.f) }; };
+  it('removes the other importance labels when it adds one, and heals a double label on a set of one it has', async () => {
+    const drop = (n: string) => `DELETE /repos/o/r/issues/5/labels/${encodeURIComponent(n)}`;
+    const a = make({ [CFG]: { status: 404 }, ...PR_LABELS(['bug', 'Release: Stretch 🍒']), ...LABEL('Release: Blocker ⛔'), 'POST /repos/o/r/issues/5/labels': {}, [drop('Release: Stretch 🍒')]: {} });
+    expect(await a.w.setLabel('o/r', 5, 'blocker', 'add')).toEqual({ label: 'Release: Blocker ⛔', added: true });
+    expect(a.calls.filter((c) => c.method === 'DELETE').map((c) => c.url)).toEqual([`https://api.github.com/repos/o/r/issues/5/labels/${encodeURIComponent('Release: Stretch 🍒')}`]);
+    const b = make({ [CFG]: { status: 404 }, ...PR_LABELS(['Release: Blocker ⛔', 'Release: Priority ⭐', 'Release: Stretch 🍒']), [drop('Release: Priority ⭐')]: {}, [drop('Release: Stretch 🍒')]: {} });
+    expect(await b.w.setLabel('o/r', 5, 'blocker', 'add')).toEqual({ label: 'Release: Blocker ⛔', added: true });
+    expect(b.calls.filter((c) => c.method === 'DELETE')).toHaveLength(2);
+  });
+});
+
 const PR_LABELS = (n: string[]) => ({ 'GET /repos/o/r/issues/5/labels?per_page=100': { json: n.map((name) => ({ name })) } });
 const LABEL = (name: string) => ({ [`GET /repos/o/r/labels/${encodeURIComponent(name)}`]: { json: { name } } });
 

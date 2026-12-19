@@ -99,7 +99,7 @@ export interface DriverDeps {
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
   auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep'>;
   /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
-  liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[] }[];
+  liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[]; startedAt?: string }[];
   /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
   readBoard?: () => Promise<unknown>;
   /** What Reactor itself uses, for the usage on request; sampled once a minute. @req FR:reactor/sweep-driver/memory */
@@ -537,7 +537,7 @@ export function createDriver(d: DriverDeps): Driver {
         const repo = s.key.slice(0, s.key.indexOf('#'));
         const number = Number(s.key.slice(s.key.indexOf('#') + 1));
         const title = d.titleOf?.(s.key);
-        return { key: s.key, repo, name: repoLabel(repo, d.values()['queue.names']), number, ...(title ? { title } : {}), tests: s.steps?.length ?? 0, ...(s.url ? { url: s.url } : {}), prUrl: `https://github.com/${repo}/pull/${number}`, state: s.state, ...(s.note ? { note: s.note } : {}) };
+        return { key: s.key, repo, name: repoLabel(repo, d.values()['queue.names']), number, ...(title ? { title } : {}), tests: s.steps?.length ?? 0, ...(s.url ? { url: s.url } : {}), prUrl: `https://github.com/${repo}/pull/${number}`, state: s.state, ...(s.startedAt ? { startedAt: s.startedAt } : {}), ...(s.note ? { note: s.note } : {}) };
       }),
       quick: quickOf(),
       nav: navOf(),

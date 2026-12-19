@@ -11,7 +11,7 @@ import type { LiveSteps } from './driver/steps';
 export type ServerState = 'starting' | 'running' | 'queued' | 'blocked';
 
 /** The state of the dev server of one PR. */
-export interface LiveServer { key: string; state: ServerState; url?: string; note?: string; steps?: string[]; noTestPlan?: boolean; /** The AI found no UI change: the reason. @req FR:reactor/sweep-driver/live.steps.none */ noLiveTest?: string }
+export interface LiveServer { key: string; state: ServerState; url?: string; note?: string; steps?: string[]; noTestPlan?: boolean; /** When the server began to start, ISO. @req FR:reactor/sweep-driver/live.started */ startedAt?: string; /** The AI found no UI change: the reason. @req FR:reactor/sweep-driver/live.steps.none */ noLiveTest?: string }
 
 export interface ServerProc { pid?: number; onOutput(cb: (text: string) => void): void; onExit(cb: (code: number | null) => void): void; kill(): Promise<void> }
 
@@ -36,6 +36,8 @@ export interface LiveDeps {
   /** How long a server may take to print its address, in ms. */
   startMs?: number;
   after: (fn: () => void, ms: number) => () => void;
+  /** The clock. */
+  now?: () => Date;
   log: (event: string, fields: Record<string, unknown>) => void;
   /** The steps an AI session derives when the PR body has none. With it, no server starts without steps or a reason shown. @req FR:reactor/sweep-driver/live.steps.derive */
   steps?: LiveSteps;
@@ -145,7 +147,7 @@ export function createLive(d: LiveDeps): Live {
       } else if (got?.error) { state.set(k, { key, state: 'blocked', note: `Reactor could not write the test steps of ${label}: ${got.error}` }); return; }
       else { d.steps.want(key); state.set(k, { key, state: 'queued', note: `Reactor is writing the test steps of ${label} before it starts the server.` }); return; }
     }
-    state.set(k, { key, state: 'starting', ...(steps.length ? { steps } : { noTestPlan: true }) });
+    state.set(k, { key, state: 'starting', startedAt: (d.now?.() ?? new Date()).toISOString(), ...(steps.length ? { steps } : { noTestPlan: true }) });
     const tree = await d.prepare(key).catch(() => undefined);
     if (!tree) { state.set(k, { ...state.get(k)!, state: 'blocked', note: `Reactor could not check out ${label}.` }); return; }
     procs.set(k, { proc: { onOutput: () => undefined, onExit: () => undefined, kill: async () => undefined }, cleanup: tree.cleanup });
@@ -199,7 +201,7 @@ export function createLive(d: LiveDeps): Live {
       const out = new Map<string, PrReport>();
       for (const s of state.values()) {
         const [repo = '', n = ''] = s.key.split('#');
-        out.set(`https://github.com/${lc(repo)}/pull/${n}`, { owner: 'me', pinned: true, serverState: s.state, ...(s.url ? { server: s.url } : {}), ...(s.note ? { serverNote: s.note } : {}), ...(s.steps ? { steps: s.steps } : {}), ...(s.noTestPlan ? { noTestPlan: true } : {}) });
+        out.set(`https://github.com/${lc(repo)}/pull/${n}`, { owner: 'me', pinned: true, serverState: s.state, ...(s.url ? { server: s.url } : {}), ...(s.startedAt ? { serverStartedAt: s.startedAt } : {}), ...(s.note ? { serverNote: s.note } : {}), ...(s.steps ? { steps: s.steps } : {}), ...(s.noTestPlan ? { noTestPlan: true } : {}) });
       }
       return out;
     },

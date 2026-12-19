@@ -5,7 +5,7 @@ import { createLive, runCommand, testSteps, type LiveDeps, type ServerProc } fro
 const row = (n: number, group: QueueRow['group'] = 'live', repo = 'o/r'): QueueRow => ({ url: `https://github.com/${repo}/pull/${n}`, repo, number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group, detail: { subject: `PR ${n}` } });
 const list = (rows: QueueRow[]): QueueList => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 });
 
-function rig(o: { files?: Record<string, string>; body?: string; limit?: number; installFails?: string } = {}) {
+function rig(o: { files?: Record<string, string>; body?: string; limit?: number; installFails?: string; now?: () => Date } = {}) {
   const hist: { action: string; what: string; outcome: string; cause?: string }[] = [];
   let board = list([row(1), row(2)]);
   const procs: { cmd: string; args: string[]; cwd: string; emit(t: string): void; exit(c: number | null): void; killed: boolean }[] = [];
@@ -15,6 +15,7 @@ function rig(o: { files?: Record<string, string>; body?: string; limit?: number;
     board: () => board,
     values: () => ({ 'queue.names': 'o/r=App' }),
     body: async () => o.body,
+    ...(o.now ? { now: o.now } : {}),
     prepare: async (key) => ({ dir: `/w/${key.replace('#', '-')}`, cleanup: async () => { cleaned.push(key); } }),
     read: (_d, f) => (o.files ?? { 'package.json': JSON.stringify({ scripts: { dev: 'vite' } }) })[f],
     install: async () => (o.installFails ? { ok: false, error: o.installFails } : { ok: true }),
@@ -35,6 +36,12 @@ function rig(o: { files?: Record<string, string>; body?: string; limit?: number;
 }
 
 describe('live test servers', () => {
+  // @req FR:reactor/sweep-driver/live.started
+  it('stamps the start time of a server', async () => {
+    const a = rig({ body: '## Test plan\n- [ ] Open the page', now: () => new Date('2026-12-19T10:00:00Z') });
+    await a.live.tick();
+    expect(a.live.servers()[0]).toMatchObject({ state: 'starting', startedAt: '2026-12-19T10:00:00.000Z' });
+  });
   // @req FR:reactor/sweep-driver/live.address
   it('answers an address the pane can open: no colour codes, and localhost for 0.0.0.0', async () => {
     const a = rig({ body: '## Test plan\n- [ ] Open the page' });

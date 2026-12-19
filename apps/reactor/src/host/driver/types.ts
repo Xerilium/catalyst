@@ -167,7 +167,7 @@ export interface FlyoutData {
 }
 
 /** One live-test server for the flyout. @req FR:reactor/sweep-driver/flyout.servers */
-export interface LiveServerRow { key: string; repo: string; name: string; number: number; title?: string; tests: number; /** The address of the running server. */ url?: string; prUrl: string; state: 'starting' | 'running' | 'queued' | 'blocked'; note?: string }
+export interface LiveServerRow { key: string; repo: string; name: string; number: number; title?: string; tests: number; /** The address of the running server. */ url?: string; prUrl: string; state: 'starting' | 'running' | 'queued' | 'blocked'; /** When the server began to start, ISO. @req FR:reactor/sweep-driver/live.started */ startedAt?: string; note?: string }
 
 /** The reason no run is active: nothing to sweep, work queued, or work waiting for a start time. */
 export interface Idle {

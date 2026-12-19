@@ -160,7 +160,7 @@ export interface PrReport {
   verdict?: string; why?: string; items?: string[]; context?: string; problem?: string; proposal?: string; ask?: string;
   steps?: string[]; server?: string; eta?: string; holder?: string;
   /** The state of the dev server Reactor runs for a live test, and why none runs. @req FR:reactor/queue/groups.live.active */
-  serverState?: 'starting' | 'running' | 'queued' | 'blocked'; serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean;
+  serverState?: 'starting' | 'running' | 'queued' | 'blocked'; /** When the server began to start, ISO. */ serverStartedAt?: string; serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean;
   /** A group the report forces. @req FR:reactor/queue/overlay.group */
   group?: string;
   /** The owner answered the ask. @req FR:reactor/queue/overlay.answered */
@@ -267,7 +267,7 @@ export interface RowDetail {
   emoji?: string;
   verdict?: string; why?: string; blocker?: string; items?: string[];
   context?: string; problem?: string; proposal?: string; ask?: string;
-  steps?: string[]; server?: string; /** The state of the dev server of a live test. @req FR:reactor/board-page/open.rows.extras.server.state */ serverState?: 'starting' | 'running' | 'queued' | 'blocked'; /** Why no server runs, in plain words. @req FR:reactor/queue/groups.live.active */ serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean; holder?: string; eta?: string;
+  steps?: string[]; server?: string; /** The state of the dev server of a live test. @req FR:reactor/board-page/open.rows.extras.server.state */ serverState?: 'starting' | 'running' | 'queued' | 'blocked'; /** When the server began to start, ISO. @req FR:reactor/sweep-driver/live.started */ serverStartedAt?: string; /** Why no server runs, in plain words. @req FR:reactor/queue/groups.live.active */ serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean; holder?: string; eta?: string;
   /** Why the row is stalled: no agent works on it. Set only on the owner's own PRs. @req FR:reactor/queue/rows.stalled */
   stalled?: string;
   /** The saved action or comment that put the row in Pending AI action. */

@@ -20,6 +20,9 @@ const CATALOG: Record<FlagKind | 'autopilot', [string, string, string]> = {
   autopilot: ['autopilot', 'Status: 🤖 Autopilot', 'autopilot'],
 };
 
+/** The labels that rank a PR for a release; a PR holds one. */
+const IMPORTANCE: readonly (FlagKind | 'autopilot')[] = ['blocker', 'priority', 'stretch'];
+
 /** The color and description of the Autopilot label. Keep in sync with FR:repo-labels/catalog.autopilot. */
 export const AUTOPILOT_LABEL = { color: '000000', description: 'AI drives this PR to merge, escalating only decisions' } as const;
 
@@ -170,7 +173,7 @@ export class GitHubWriter {
       this.opts.audit?.({ repo, number: n, step: `remove label ${held}` });
       return { label: held, added: false };
     }
-    if (held) return { label: held, added: true };
+    if (held) { await this.dropOtherImportance(repo, n, kind, on); return { label: held, added: true }; }
     if (op === 'remove') return { label: names[0]!, added: false };
     // Never create a label: a repo without it gets a plain message.
     for (const x of names) {
@@ -179,10 +182,27 @@ export class GitHubWriter {
         const label = found.name || x;
         await this.call('POST', `/repos/${repo}/issues/${n}/labels`, { labels: [label] });
         this.opts.audit?.({ repo, number: n, step: `add label ${label}` });
+        await this.dropOtherImportance(repo, n, kind, on);
         return { label, added: true };
       } catch (e) { if (!(e instanceof WriteError && e.status === 404)) throw e; }
     }
     throw new WriteError(404, `${repo} has no label "${names[0]}". Add the label to the repo first.`);
+  }
+
+  /**
+   * The importance labels are exclusive: setting one removes the others the PR has, so a double label heals on the next set.
+   * @req FR:reactor/actions/label.importance
+   */
+  private async dropOtherImportance(repo: string, n: number, kind: FlagKind | 'autopilot', on: string[]): Promise<void> {
+    if (!IMPORTANCE.includes(kind)) return;
+    const cfg = (await this.repoInfo(repo)).labels;
+    for (const other of IMPORTANCE) {
+      if (other === kind) continue;
+      const held = on.find((l) => labelNames(other, cfg).some((x) => x.toLowerCase() === l.toLowerCase()));
+      if (!held) continue;
+      try { await this.call('DELETE', `/repos/${repo}/issues/${n}/labels/${enc(held)}`); } catch (e) { if (!(e instanceof WriteError && e.status === 404)) throw e; continue; }
+      this.opts.audit?.({ repo, number: n, step: `remove label ${held}` });
+    }
   }
 
   /**
