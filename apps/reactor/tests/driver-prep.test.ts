@@ -68,3 +68,14 @@ describe('safety task of a resolve run', () => {
     expect(taskOf({ id: 'resolve:o/r#1', key: 'o/r#1', kind: 'assist', repoClass: 'catalyst', at: '', resolve: ['a.ts'], resolvePush: true })).toContain('conflicts in a.ts');
   });
 });
+
+describe('Old Catalyst pin on a stacked PR', () => {
+  // @req FR:reactor/sweep-driver/prep.oldpin
+  it('compares the pin with the default branch, not the base, and reports it without a rebase when the PR is stacked', async () => {
+    const g = git({ base: pkg('0.4.1') });
+    const r = await prepareBranch({ ...input(g), base: 'claude/other', defaultBranch: 'dev' });
+    expect(r).toEqual({ rebased: false, oldPin: '0.3.3' });
+    expect(g.calls.some((c) => c.startsWith('show origin/dev:'))).toBe(true);
+    expect(g.calls.some((c) => c.startsWith('rebase'))).toBe(false);
+  });
+});

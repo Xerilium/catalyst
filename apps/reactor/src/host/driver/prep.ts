@@ -6,7 +6,7 @@
  */
 export type PrepExec = (cmd: string, args: string[], o: { cwd: string }) => Promise<{ code: number; out: string }>;
 
-export interface PrepResult { rebased: boolean; pushed?: boolean; /** A plain reason the run must not go on, with the conflict files. */ error?: string; conflicts?: string[]; note?: string }
+export interface PrepResult { /** The pin of the branch when it is older than the default branch and was not rebased: `catalyst pr` needs 0.4 or later. @req FR:reactor/sweep-driver/prep.oldpin */ oldPin?: string; rebased: boolean; pushed?: boolean; /** A plain reason the run must not go on, with the conflict files. */ error?: string; conflicts?: string[]; note?: string }
 
 /** The first `x.y.z` of a version or a range, as numbers. */
 export const versionOf = (spec: string | undefined): [number, number, number] | undefined => {
@@ -26,8 +26,10 @@ export function catalystPin(packageJson: string | undefined): string | undefined
 
 export interface PrepInput {
   dir: string;
-  /** The default branch of the repo. */
+  /** The base branch of the PR. */
   base: string;
+  /** The default branch of the repo; the pin of the branch is compared with its pin, whatever the base of the PR is. @req FR:reactor/sweep-driver/prep.oldpin */
+  defaultBranch?: string;
   /** The head branch of the PR on GitHub. */
   head: string;
   /** True when the PR branch is in the repo itself, the owner's own, and the repo allows a push to it. */
@@ -43,10 +45,13 @@ export async function prepareBranch(i: PrepInput): Promise<PrepResult> {
   const git = (...a: string[]) => i.exec('git', ['-C', i.dir, ...a], { cwd: i.dir });
   const mine = versionOf(catalystPin(i.branchPackage));
   if (!mine) return { rebased: false };
-  const fetched = await git('fetch', '--quiet', 'origin', i.base);
+  const def = i.defaultBranch ?? i.base;
+  const fetched = await git('fetch', '--quiet', 'origin', def === i.base ? i.base : `${def}`);
   if (fetched.code !== 0) return { rebased: false };
-  const theirs = versionOf(catalystPin((await git('show', `origin/${i.base}:package.json`)).out));
+  const theirs = versionOf(catalystPin((await git('show', `origin/${def}:package.json`)).out));
   if (!theirs || !older(mine, theirs)) return { rebased: false };
+  // A PR stacked on another branch is not rebased onto the default branch: that would pull in the whole stack. @req FR:reactor/sweep-driver/prep.oldpin
+  if (def !== i.base) return { rebased: false, oldPin: mine.join('.') };
   const r = await git('rebase', `origin/${i.base}`);
   if (r.code !== 0) {
     const files = (await git('diff', '--name-only', '--diff-filter=U')).out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);

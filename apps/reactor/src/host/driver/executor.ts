@@ -13,6 +13,7 @@ import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { causeOf, crashed, redact } from './errors';
 import { createDeps } from './deps';
 import { prepareBranch } from './prep';
+import { oldPinLine } from './safety';
 import type { HistoryEntry } from './types';
 
 /** The repo of a key `owner/repo#n`. */
@@ -115,6 +116,8 @@ export interface Outcome {
   noCatalyst?: { kind: 'missing' | 'wrong' | 'old' | 'build'; details?: string };
   /** The files that conflict in the rebase of the branch; the work did not run. @req FR:reactor/sweep-driver/prep.resolve */
   conflicts?: string[];
+  /** The run did nothing and says why; it is no failure. @req FR:reactor/sweep-driver/prep.oldpin */
+  skipped?: string;
 }
 /** What the place of a run lacks before a run can start there. @req FR:reactor/sweep-driver/cloud.hold */
 export interface SetupNeed { repo: string; missing: string[] }
@@ -250,7 +253,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
    * Before any AI, a PR branch that pins an older Catalyst than the default branch is rebased onto it.
    * @req FR:reactor/sweep-driver/prep
    */
-  const prep = async (w: Work, dir: string, signal: AbortSignal): Promise<{ error: string; conflicts?: string[] } | undefined> => {
+  const prep = async (w: Work, dir: string, signal: AbortSignal): Promise<{ error?: string; conflicts?: string[]; oldPin?: string } | undefined> => {
     if (!prepBranch || !exec || !dir || !w.key.includes('#') || w.fixCatalyst || w.resolve) return undefined;
     const [repo = '', n = ''] = w.key.split('#');
     const run = (c: string, a: string[], o: { cwd: string }) => exec(c, a, { ...o, env: runEnv(env), signal });
@@ -262,10 +265,12 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       const me = (await run('gh', ['api', 'user', '--jq', '.login'], { cwd: dir })).out.trim();
       const mine = !!me && j.author?.login?.toLowerCase() === me.toLowerCase();
       if (!j.headRefName || !j.baseRefName) return undefined;
-      const r = await prepareBranch({ dir, base: j.baseRefName, head: j.headRefName, canPush: !j.isCrossRepository && mine && canPush(w), label: prLabel(w.key, names?.()), exec: run, branchPackage: readText(join(dir, 'package.json')) });
+      const def = (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim();
+      const r = await prepareBranch({ dir, base: j.baseRefName, head: j.headRefName, ...(/^[\w./-]+$/.test(def) ? { defaultBranch: def } : {}), canPush: !j.isCrossRepository && mine && canPush(w), label: prLabel(w.key, names?.()), exec: run, branchPackage: readText(join(dir, 'package.json')) });
       log('driver.prep', { key: w.key, rebased: r.rebased, ...(r.pushed !== undefined ? { pushed: r.pushed } : {}), ...(r.conflicts ? { conflicts: r.conflicts } : {}), ...(r.note ? { note: r.note } : {}) });
       if (r.rebased || r.error) history?.({ key: w.key, kind: 'check', action: 'rebase', what: 'Rebase onto the default branch', outcome: r.error ? 'failed' : 'done', ...(r.error ? { cause: r.error } : {}) });
-      return r.error ? { error: r.error, ...(r.conflicts?.length ? { conflicts: r.conflicts } : {}) } : undefined;
+      if (r.oldPin) history?.({ key: w.key, kind: 'check', action: 'rebase', what: `Rebase skipped: the PR is stacked on ${j.baseRefName} and pins Catalyst ${r.oldPin}`, outcome: 'done' });
+      return r.error ? { error: r.error, ...(r.conflicts?.length ? { conflicts: r.conflicts } : {}) } : r.oldPin ? { oldPin: r.oldPin } : undefined;
     } catch { return undefined; }
   };
   /**
@@ -298,7 +303,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
         try {
           if (!r.ownFolder) wt ??= await folder();
           // The rebase comes before the sweep, so comment line numbers are current. @req FR:reactor/sweep-driver/prep.order
-          if (wt?.dir && !r.ownFolder && !prepped) { prepped = true; const stop = await prep(w, wt.dir, ctx.signal); if (stop) return { status: 'failed', error: stop.error, retryable: false, noRetry: true, ...(stop.conflicts ? { conflicts: stop.conflicts } : {}) }; }
+          if (wt?.dir && !r.ownFolder && !prepped) { prepped = true; const stop = await prep(w, wt.dir, ctx.signal); if (stop?.error) return { status: 'failed', error: stop.error, retryable: false, noRetry: true, ...(stop.conflicts ? { conflicts: stop.conflicts } : {}) }; if (stop?.oldPin) prompt = `${prompt}\n${oldPinLine(stop.oldPin)}`; }
           // A session that is not in the project folder of this working folder cannot resume: a new one starts at once, and that is normal. @req FR:reactor/sweep-driver/context.resume.check
           if (resume && !checked) {
             checked = true;
@@ -388,7 +393,9 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       ctx.spawned({ backend: 'command', ranWith: RAN_WITH.command! });
       // An old Catalyst on the branch is fixed before the check runs. @req FR:reactor/sweep-driver/prep.order
       const stop = await prep(w, wt.dir, ctx.signal);
-      if (stop) return { status: 'failed', error: stop.error, retryable: false, noRetry: true, ...(stop.conflicts ? { conflicts: stop.conflicts } : {}) };
+      if (stop?.error) return { status: 'failed', error: stop.error, retryable: false, noRetry: true, ...(stop.conflicts ? { conflicts: stop.conflicts } : {}) };
+      // A branch that pins a Catalyst with no `pr` command gets no status update; this is no failure. @req FR:reactor/sweep-driver/prep.oldpin
+      if (stop?.oldPin) return { status: 'done', skipped: `The branch pins Catalyst ${stop.oldPin}, which has no pr command (0.4 or later has it).` };
       const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr');
       if (ctx.signal.aborted) return { status: 'cancelled' };
       if (!ready.ok) {

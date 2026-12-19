@@ -678,6 +678,7 @@ describe('PR prep in the ui executor', () => {
       order.push(cmd === 'git' ? `git ${a[0]}` : cmd);
       if (args.includes('--version')) return { code: 0, out: '1.0.0' };
       if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: 'me\n' };
+      if (cmd === 'gh' && args[0] === 'repo') return { code: 0, out: 'dev\n' };
       if (cmd === 'gh') return { code: 0, out: JSON.stringify({ headRefName: 'xe/b', baseRefName: 'dev', isCrossRepository: false, author: { login: opts.author ?? 'me' } }) };
       if (a[0] === 'show') return { code: 0, out: JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.4.1' } }) };
       if (a[0] === 'rebase' && a[1] !== '--abort') return { code: conflict ? 1 : 0, out: '' };
@@ -688,7 +689,7 @@ describe('PR prep in the ui executor', () => {
     const wt = { prepare: async () => ({ dir, cleanup: async () => undefined }) };
     const good = await exec([ok.r], { worktrees: wt, prepBranch: true, canPush: () => true, exec: run(false), deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) }).run(work(), ctx().c);
     expect(good.status).toBe('done');
-    expect(order.slice(0, 5)).toEqual(['gh', 'gh', 'git fetch', 'git show', 'git rebase']);
+    expect(order.slice(0, 5)).toEqual(['gh', 'gh', 'gh', 'git fetch', 'git show']);
     // The branch is the user's own and the push is on by default: it pushes with a lease. Another person's PR stays local.
     expect(order).toContain('git push');
     order.length = 0;
@@ -702,5 +703,31 @@ describe('PR prep in the ui executor', () => {
     expect(bad.specs).toHaveLength(0);
     // @req FR:reactor/sweep-driver/context.history.complete
     expect(hist).toEqual([{ action: 'rebase', outcome: 'failed', cause: expect.stringContaining('conflicts in a.ts') }]);
+  });
+});
+
+describe('Old Catalyst pin on a stacked PR', () => {
+  // @req FR:reactor/sweep-driver/prep.oldpin
+  it('tells the AI session to skip the pr step, and skips the status update without a failure', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-pin-'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.3.3' } }));
+    const run = async (cmd: string, args: string[]) => {
+      const a = args[0] === '-C' ? args.slice(2) : args;
+      if (args.includes('--version')) return { code: 0, out: '1.0.0' };
+      if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: 'me\n' };
+      if (cmd === 'gh' && args[0] === 'repo') return { code: 0, out: 'dev\n' };
+      if (cmd === 'gh') return { code: 0, out: JSON.stringify({ headRefName: 'xe/b', baseRefName: 'claude/stack', isCrossRepository: false, author: { login: 'me' } }) };
+      if (a[0] === 'show') return { code: 0, out: JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.4.1' } }) };
+      return { code: 0, out: '' };
+    };
+    const wt = { prepare: async () => ({ dir, cleanup: async () => undefined }) };
+    const deps = createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' });
+    const ai = fakeRunner('cli', { result: { ok: true } });
+    const res = await exec([ai.r], { worktrees: wt, prepBranch: true, exec: run, deps }).run(work(), ctx().c);
+    expect(res.status).toBe('done');
+    expect(JSON.stringify(ai.specs[0])).toContain('needs 0.4 or later');
+    const st = fakeRunner('cli', { result: { ok: true } });
+    const skipped = await exec([st.r], { worktrees: wt, prepBranch: true, exec: run, deps }).run(work({ kind: 'update-status', id: 'status:o/r#5' }), ctx().c);
+    expect(skipped).toMatchObject({ status: 'done', skipped: expect.stringContaining('Catalyst 0.3.3') });
   });
 });

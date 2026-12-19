@@ -720,7 +720,7 @@ export function createDriver(d: DriverDeps): Driver {
       runNotices.delete(`status:${w.key}`);
       // A passed check settles a credential decision that the same check raised. @req FR:reactor/sweep-driver/decision.credential
       if (d.decisions?.list().some((x) => x.kind === 'credential' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
-      record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'done', ...(out.report ? { items: [out.report] } : {}) });
+      record({ key: w.key, kind: 'check', action: 'update-status', what: out.skipped ? 'Status update skipped' : 'Status update', outcome: 'done', ...(out.skipped ? { items: [out.skipped] } : out.report ? { items: [out.report] } : {}) });
       return;
     }
     if (!d.context || !out.report || !w.key.includes('#')) return;

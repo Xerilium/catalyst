@@ -88,6 +88,8 @@ export function buildPrompt(w: Work): string {
 /** The task of the run that replaces a `catalyst` command that is not the Catalyst package. @req FR:reactor/sweep-driver/decision.replace */
 export const REPLACE_CATALYST_TASK = 'The `catalyst` command in this repo is not the Catalyst package (@xerilium/catalyst). Replace it: remove whatever provides that command, add @xerilium/catalyst as a dev dependency at the root of the workspace with the tooling the repo already uses, install, and check that `catalyst --version` prints the version of @xerilium/catalyst. Commit the change to this PR branch. Change nothing else.';
 
+/** What the agent is told when the branch pins a Catalyst with no `pr` command. @req FR:reactor/sweep-driver/prep.oldpin */
+export const oldPinLine = (pin: string): string => `Do not run the \`catalyst pr\` step: this branch pins Catalyst ${pin}, and \`catalyst pr\` needs 0.4 or later. Do the rest of the work without it.`;
 /** The task of the run that moves a PR branch to the Catalyst release that has the commands Reactor runs. @req FR:reactor/sweep-driver/decision.fix */
 export const UPGRADE_CATALYST_TASK = 'The Catalyst in this repo is too old for the commands Reactor runs. Upgrade @xerilium/catalyst in this working folder to the latest release (change the dependency, update the lock file, and run the repo\'s own install), run the repo\'s own build and tests, and commit the change on the PR branch.';
 /** The task of the run that fixes a Catalyst build that fails. @req FR:reactor/sweep-driver/decision.fix */
