@@ -401,11 +401,11 @@ describe('the Auto-sweep card', () => {
     expect(screen.getAllByRole('heading', { level: 3 }).filter((h) => /Sweep|manager|Auto-sweep/i.test(h.textContent ?? '')).map((h) => h.textContent)).toEqual(['Sweep']);
     expect(screen.queryByRole('switch', { name: 'Sweep' })).toBeNull();
     expect(within(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-capr') as HTMLElement).getByRole('status')).toHaveTextContent('Off');
-    expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 2 servers · CPU 80% · Memory 85% · 3 retries');
+    expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 1 server · CPU 80% · Memory 85% · 3 retries');
     expect(screen.queryByRole('slider', { name: 'Max sessions' })).toBeNull();
     await limits(user);
     expect(screen.queryByTestId('limits-summary')).toBeNull();
-    for (const [name, v] of [['Max sessions', '3'], ['Max servers', '2'], ['CPU limit', '80'], ['Memory limit', '85'], ['Max retries', '3']] as const) {
+    for (const [name, v] of [['Max sessions', '3'], ['Max servers', '1'], ['CPU limit', '80'], ['Memory limit', '85'], ['Max retries', '3']] as const) {
       expect(screen.getByRole('slider', { name })).toHaveValue(v);
     }
     expect(screen.getByLabelText('CPU limit value')).toHaveTextContent('80%');

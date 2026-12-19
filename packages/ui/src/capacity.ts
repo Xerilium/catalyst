@@ -275,7 +275,7 @@ export function limitsOf(values: Record<string, string>): Limits {
   const whole = (raw: string | undefined, def: number) => (raw !== undefined && /^\d+$/.test(raw.trim()) ? Number(raw) : def);
   const sessions = whole(values['queue.agent.maxSessions'], whole(values['queue.agent.maxWorkers'], 3));
   const near = wholeIn(values['queue.driver.nearPercent'] ?? '', 50, 99);
-  return { sessions, servers: whole(values['queue.agent.maxServers'], 2), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]), retries: Math.min(5, whole(values['queue.agent.maxRetries'], 3)), ...(near !== undefined ? { near } : {}) };
+  return { sessions, servers: whole(values['queue.agent.maxServers'], 1), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]), retries: Math.min(5, whole(values['queue.agent.maxRetries'], 3)), ...(near !== undefined ? { near } : {}) };
 }
 
 /** The switch, from the policy: a missing key is off. @req FR:reactor/sweep-driver/switch.config.default */

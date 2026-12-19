@@ -280,7 +280,8 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
   const put = (patch: Values) => void save(patch, S.sToastAuto);
   const [testing, setTesting] = useState(false);
   const test = async () => { if (!driver) return; setTesting(true); try { await driver.verify(); } finally { setTesting(false); } };
-  const summary = t('sLimitsSummary', { sessions: lim.sessions, servers: lim.servers, cpu: lim.cpu[0], mem: lim.mem[0], retries: lim.retries });
+  const count = (n: number, one: 'sCountSession' | 'sCountServer' | 'sCountRetry', many: 'sCountSessions' | 'sCountServers' | 'sCountRetries') => (n === 1 ? t(one) : t(many, { n }));
+  const summary = t('sLimitsSummary', { sessions: count(lim.sessions, 'sCountSession', 'sCountSessions'), servers: count(lim.servers, 'sCountServer', 'sCountServers'), cpu: lim.cpu[0], mem: lim.mem[0], retries: count(lim.retries, 'sCountRetry', 'sCountRetries') });
   return (
     <section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep}>
       <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />
