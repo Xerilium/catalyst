@@ -831,20 +831,26 @@ describe('monitoring scope and Force stop', () => {
   const mon = () => screen.findByRole('main', { name: 'Monitoring' });
   beforeEach(() => { history.replaceState(null, '', '#/monitoring'); });
   /** @req FR:reactor/sweep-driver/monitor.scope */
-  it('shows System on the CPU and Memory meters, and Reactor on a click of the toggle', async () => {
+  it('has one Hybrid, System, Reactor toggle in the Capacity heading, Hybrid first and by default, that sets all four meters', async () => {
     const user = userEvent.setup();
-    const d0 = drive();
+    const sess = (id: string) => ({ id, name: id, kind: 'cli', kindLabel: 'CLI', folder: 'x', startedAt: new Date(NOW).toISOString(), status: 'active', owner: 'outside', pid: 1, stoppable: false });
+    const d0 = drive(view({ sessions: [sess('a'), sess('b')] as never }));
     const usage = { ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 }, reactor: { totalMB: 512, parts: [{ id: 'a', label: 'App', memMB: 300, cpu: 1.5 }, { id: 'b', label: 'Host', memMB: 212, cpu: 2 }], host: { rssMB: 1, heapMB: 1, externalMB: 1, arrayBuffersMB: 1, caches: [] }, trend: [] } };
     (d0.host as Record<string, unknown>).driverUsage = vi.fn(async () => usage);
     await page(d0);
     const m = await mon();
-    const mem = within(m).getByRole('group', { name: 'Memory scope' });
-    expect(within(mem).getByRole('button', { name: 'System' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(m).getByRole('meter', { name: 'Memory' })).toBeTruthy();
-    await user.click(within(mem).getByRole('button', { name: 'Reactor' }));
+    const heading = m.querySelector('#rx-mon-cap')!.parentElement!;
+    const tog = within(heading).getByRole('group', { name: 'Capacity scope' });
+    expect(within(tog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hybrid', 'System', 'Reactor']);
+    expect(within(tog).getByRole('button', { name: 'Hybrid' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(m).getAllByRole('group', { name: /scope/i })).toHaveLength(1);
+    expect(within(m).getByRole('meter', { name: 'Sessions' }).textContent).toContain('+2 outside');
+    await user.click(within(tog).getByRole('button', { name: 'System' }));
+    expect(within(m).getByRole('meter', { name: 'Sessions' }).getAttribute('aria-valuenow')).toBe('4');
+    await user.click(within(tog).getByRole('button', { name: 'Reactor' }));
     const r = await within(m).findByRole('group', { name: 'Memory used by Reactor' });
     await waitFor(() => expect(r.textContent).toContain('512 MB'));
-    expect(within(m).getByRole('meter', { name: 'CPU' })).toBeTruthy();
+    expect(within(m).getByRole('group', { name: 'CPU used by Reactor' }).textContent).toContain('3.5%');
   });
   /** @req FR:reactor/sweep-driver/monitor.force */
   it('force stops every session only after a confirm', async () => {

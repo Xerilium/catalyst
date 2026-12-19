@@ -27,13 +27,14 @@ const age = (now: number, iso: string) => { const ms = now - Date.parse(iso); re
  * @req FR:reactor/sweep-driver/monitor.meters
  * @req FR:reactor/sweep-driver/monitor.meters.tone
  */
-function MeterCard({ name, meter, history }: { name: string; meter: Meter; history: number[] }) {
+function MeterCard({ name, meter, history, note }: { name: string; meter: Meter; history: number[]; /** A line under the value. */ note?: string }) {
   const pct = meter.kind === 'cpu' || meter.kind === 'mem';
   const text = t(pct ? 'monValuePct' : 'monValue', { used: Math.round(meter.used), limit: Math.round(meter.limit) });
   return (
     <div className="rx-meter" role="meter" data-tone={meterTone(meter)} aria-label={name} aria-valuemin={0} aria-valuemax={meter.limit} aria-valuenow={meter.used} aria-valuetext={text}>
       <div className="rx-meter-n">{name}</div>
       <div className="rx-meter-v">{pct ? `${Math.round(meter.used)}%` : meter.used}<span className="rx-m"> / {pct ? `${Math.round(meter.limit)}%` : meter.limit}</span></div>
+      {note && <div className="rx-m rx-meter-note">{note}</div>}
       <svg className="rx-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden focusable="false">
         <line className="rx-spark-l" x1="0" x2={W} y1="1" y2="1" />
         {history.length > 0 && <polyline className="rx-spark-p" points={sparkPoints(history, W, H)} fill="none" />}
@@ -52,13 +53,14 @@ const kindWord = (kind: string): string => (['review', 'sweep', 'assist', 'autop
 
 const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMeterCpu' | 'monMeterMem'> = { sessions: 'monMeterSessions', servers: 'monMeterServers', cpu: 'monMeterCpu', mem: 'monMeterMem' };
 
-type Scope = 'system' | 'reactor';
+type Scope = 'hybrid' | 'system' | 'reactor';
 
-/** The System and Reactor toggle of the CPU and Memory meters. @req FR:reactor/sweep-driver/monitor.scope */
-function ScopeToggle({ name, value, onChange }: { name: string; value: Scope; onChange: (v: Scope) => void }) {
+/** The Hybrid, System, and Reactor toggle in the heading of Capacity, in the style of the filters of Sessions and Servers. One toggle sets all four meters. @req FR:reactor/sweep-driver/monitor.scope */
+function ScopeToggle({ value, onChange }: { value: Scope; onChange: (v: Scope) => void }) {
+  const opts: [Scope, string][] = [['hybrid', S.monScopeHybrid], ['system', S.monScopeSystem], ['reactor', S.monScopeReactor]];
   return (
-    <span role="group" aria-label={t('monScopeOf', { name })} className="rx-chips rx-scope">
-      {(['system', 'reactor'] as const).map((v) => <ToggleButton key={v} size="small" shape="circular" appearance="subtle" checked={value === v} aria-pressed={value === v} onClick={() => onChange(v)}>{v === 'system' ? S.monScopeSystem : S.monScopeReactor}</ToggleButton>)}
+    <span role="group" aria-label={S.monScope} className="rx-seg">
+      {opts.map(([v, w]) => <ToggleButton key={v} size="small" appearance="subtle" checked={value === v} aria-pressed={value === v} onClick={() => onChange(v)}>{w}</ToggleButton>)}
     </span>
   );
 }
@@ -84,30 +86,38 @@ function ReactorMeter({ kind, usage }: { kind: 'cpu' | 'mem'; usage: Usage | nul
  */
 function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: (kind: 'cpu' | 'mem') => void }) {
   const { view, history } = driver;
-  const [scope, setScope] = useState<Record<'cpu' | 'mem', Scope>>({ cpu: 'system', mem: 'system' });
-  const reactorOn = scope.cpu === 'reactor' || scope.mem === 'reactor';
+  const [scope, setScope] = useState<Scope>('hybrid');
   const [usage, setUsage] = useState<Usage | null>(null);
   const ref = useRef(driver);
   ref.current = driver;
   useEffect(() => {
-    if (!reactorOn) return;
+    if (scope !== 'reactor') return;
     const get = () => { void ref.current.readUsage().then((u) => { if (u) setUsage(u); }); };
     get();
     const id = setInterval(get, POLL_MS);
     return () => clearInterval(id);
-  }, [reactorOn]);
-  const meter = (k: MeterKind) => { const m = view?.capacity.meters.find((x) => x.kind === k); return m ? <MeterCard key={k} name={S[NAMES[k]]} meter={m} history={history[k]} /> : null; };
+  }, [scope]);
+  const outside = (k: 'sessions' | 'servers') => (view?.[k] ?? []).filter((x) => x.owner === 'outside').length;
+  const reactorMem = usage?.reactor ? memText(usage.reactor.totalMB) : undefined;
+  const reactorCpu = usage?.reactor?.parts.some((p) => p.cpu !== undefined) ? `${Math.round(usage.reactor.parts.reduce((n, p) => n + (p.cpu ?? 0), 0) * 10) / 10}%` : undefined;
+  const meter = (k: MeterKind) => {
+    const m = view?.capacity.meters.find((x) => x.kind === k);
+    if (!m) return null;
+    if ((k === 'cpu' || k === 'mem') && scope === 'reactor') return <ReactorMeter key={k} kind={k} usage={usage} />;
+    const out = k === 'sessions' || k === 'servers' ? outside(k) : 0;
+    const note = scope === 'hybrid' ? (out > 0 ? t('monOutside', { n: out }) : k === 'cpu' && reactorCpu ? t('monReactorNote', { value: reactorCpu }) : k === 'mem' && reactorMem ? t('monReactorNote', { value: reactorMem }) : undefined) : undefined;
+    return <MeterCard key={k} name={S[NAMES[k]]} meter={scope === 'system' && out > 0 ? { ...m, used: m.used + out } : m} history={history[k]} note={note} />;
+  };
   return (
     <section aria-labelledby="rx-mon-cap" className="rx-capw">
-      <Lab id="rx-mon-cap" title={S.monMeters} />
+      <Lab id="rx-mon-cap" title={S.monMeters}><ScopeToggle value={scope} onChange={setScope} /></Lab>
       {view
         ? <div className="rx-mgrid2">
             <div className="rx-mgrp">{meter('sessions')}{meter('servers')}</div>
             <div className="rx-mgrp">
               {(['cpu', 'mem'] as const).map((k) => (
                 <div key={k} className="rx-mcol">
-                  <ScopeToggle name={S[NAMES[k]]} value={scope[k]} onChange={(v) => setScope((s) => ({ ...s, [k]: v }))} />
-                  {scope[k] === 'reactor' ? <ReactorMeter kind={k} usage={usage} /> : meter(k)}
+                  {meter(k)}
                   <Button appearance="transparent" size="small" className="rx-capmore" aria-label={t('monDetailsFor', { name: S[NAMES[k]] })} aria-haspopup="dialog" onClick={() => onDetails(k)}>{S.monMachineLink}</Button>
                 </div>
               ))}

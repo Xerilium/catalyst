@@ -52,3 +52,4 @@
 .rx-monh { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); }
 .rx-scope { margin-bottom: var(--gen-space-xs); }
 .rx-danger.fui-Button { color: var(--gen-color-status-error-fg); border-color: var(--gen-color-status-error-fg); }
+.rx-meter-note { font-size: var(--gen-type-caption1-size); }
