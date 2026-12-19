@@ -31,14 +31,14 @@ const age = (now: number, iso: string) => { const ms = now - Date.parse(iso); re
  * @req FR:reactor/sweep-driver/monitor.meters
  * @req FR:reactor/sweep-driver/monitor.meters.tone
  */
-function MeterCard({ name, meter, history, note }: { name: string; meter: Meter; history: number[]; /** A line under the value. */ note?: string }) {
+function MeterCard({ name, meter, history, note, aria, value, limit, extra }: { name: string; meter: Meter; history: number[]; /** A line under the value; an empty line keeps the size. */ note?: string; /** The accessible name, when it says more than the name. */ aria?: string; /** The value, in place of the used figure. */ value?: string; /** The limit, in place of the threshold. */ limit?: string; /** A small figure on the row of the numbers, with its tooltip. */ extra?: { text: string; tip: string } }) {
   const pct = meter.kind === 'cpu' || meter.kind === 'mem';
   const text = t(pct ? 'monValuePct' : 'monValue', { used: Math.round(meter.used), limit: Math.round(meter.limit) });
   return (
-    <div className="rx-meter" role="meter" data-tone={meterTone(meter)} aria-label={name} aria-valuemin={0} aria-valuemax={meter.limit} aria-valuenow={meter.used} aria-valuetext={text}>
+    <div className="rx-meter" role="meter" data-tone={value ? 'ok' : meterTone(meter)} aria-label={aria ?? name} aria-valuemin={0} aria-valuemax={meter.limit} aria-valuenow={meter.used} aria-valuetext={extra ? `${text}, ${extra.tip}` : text}>
       <div className="rx-meter-n">{name}</div>
-      <div className="rx-meter-v">{pct ? `${Math.round(meter.used)}%` : meter.used}<span className="rx-m"> / {pct ? `${Math.round(meter.limit)}%` : meter.limit}</span></div>
-      {note && <div className="rx-m rx-meter-note">{note}</div>}
+      <div className="rx-meter-v">{value ?? (pct ? `${Math.round(meter.used)}%` : meter.used)}<span className="rx-m"> / {limit ?? (pct ? `${Math.round(meter.limit)}%` : meter.limit)}</span>{extra && <span className="rx-m rx-meter-x" title={extra.tip}>{extra.text}</span>}</div>
+      <div className="rx-m rx-meter-note">{note ?? '\u00a0'}</div>
       <svg className="rx-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden focusable="false">
         <line className="rx-spark-l" x1="0" x2={W} y1="1" y2="1" />
         {history.length > 0 && <polyline className="rx-spark-p" points={sparkPoints(history, W, H)} fill="none" />}
@@ -61,24 +61,11 @@ type Scope = 'hybrid' | 'system' | 'reactor';
 
 /** The Hybrid, System, and Reactor toggle in the heading of Capacity, in the style of the filters of Sessions and Servers. One toggle sets all four meters. @req FR:reactor/sweep-driver/monitor.scope */
 function ScopeToggle({ value, onChange }: { value: Scope; onChange: (v: Scope) => void }) {
-  const opts: [Scope, string][] = [['hybrid', S.monScopeHybrid], ['system', S.monScopeSystem], ['reactor', S.monScopeReactor]];
+  const opts: [Scope, string][] = [['hybrid', S.monScopeHybrid], ['reactor', S.monScopeReactor], ['system', S.monScopeSystem]];
   return (
     <span role="group" aria-label={S.monScope} className="rx-seg">
       {opts.map(([v, w]) => <ToggleButton key={v} size="small" appearance="subtle" checked={value === v} aria-pressed={value === v} onClick={() => onChange(v)}>{w}</ToggleButton>)}
     </span>
-  );
-}
-
-/** What Reactor and the processes it started use, in place of the use of the whole machine. @req FR:reactor/sweep-driver/monitor.scope */
-function ReactorMeter({ kind, usage }: { kind: 'cpu' | 'mem'; usage: Usage | null }) {
-  const r = usage?.reactor;
-  const cpu = r?.parts.some((p) => p.cpu !== undefined) ? r.parts.reduce((n, p) => n + (p.cpu ?? 0), 0) : undefined;
-  const value = kind === 'mem' ? (r ? memText(r.totalMB) : '–') : cpu !== undefined ? `${Math.round(cpu * 10) / 10}%` : '–';
-  return (
-    <div className="rx-meter" role="group" aria-label={t('monReactorOf', { name: S[NAMES[kind]] })} data-tone="ok">
-      <div className="rx-meter-n">{S[NAMES[kind]]}</div>
-      <div className="rx-meter-v">{value}</div>
-    </div>
   );
 }
 
@@ -102,15 +89,26 @@ function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: (ki
     return () => clearInterval(id);
   }, [scope]);
   const outside = (k: 'sessions' | 'servers') => (view?.[k] ?? []).filter((x) => x.owner === 'outside').length;
-  const reactorMem = usage?.reactor ? memText(usage.reactor.totalMB) : undefined;
-  const reactorCpu = usage?.reactor?.parts.some((p) => p.cpu !== undefined) ? `${Math.round(usage.reactor.parts.reduce((n, p) => n + (p.cpu ?? 0), 0) * 10) / 10}%` : undefined;
+  const reactor = usage?.reactor;
+  const reactorCpu = reactor?.parts.some((p) => p.cpu !== undefined) ? Math.round(reactor.parts.reduce((n, p) => n + (p.cpu ?? 0), 0) * 10) / 10 : undefined;
+  const machineMB = view?.scoped?.totals?.memMB;
+  // The Reactor scope shows the app against the current figure of the machine, in the same card as the other scopes. @req FR:reactor/sweep-driver/monitor.scope
+  const ofSystem = (k: 'cpu' | 'mem', m: Meter): { value: string; limit: string } => ({
+    value: k === 'cpu' ? (reactorCpu !== undefined ? `${reactorCpu}%` : '–') : reactor ? (machineMB ? `${Math.round((reactor.totalMB / machineMB) * 1000) / 10}%` : memText(reactor.totalMB)) : '–',
+    limit: `${Math.round(m.used)}%`,
+  });
   const meter = (k: MeterKind) => {
     const m = view?.capacity.meters.find((x) => x.kind === k);
     if (!m) return null;
-    if ((k === 'cpu' || k === 'mem') && scope === 'reactor') return <ReactorMeter key={k} kind={k} usage={usage} />;
+    if ((k === 'cpu' || k === 'mem') && scope === 'reactor') {
+      const r = ofSystem(k, m);
+      return <MeterCard key={k} name={S[NAMES[k]]} aria={t('monReactorOf', { name: S[NAMES[k]] })} meter={m} history={history[k]} value={r.value} limit={r.limit} />;
+    }
     const out = k === 'sessions' || k === 'servers' ? outside(k) : 0;
-    const note = scope === 'hybrid' ? (out > 0 ? t('monOutside', { n: out }) : k === 'cpu' && reactorCpu ? t('monReactorNote', { value: reactorCpu }) : k === 'mem' && reactorMem ? t('monReactorNote', { value: reactorMem }) : undefined) : undefined;
-    return <MeterCard key={k} name={S[NAMES[k]]} meter={scope === 'system' && out > 0 ? { ...m, used: m.used + out } : m} history={history[k]} note={note} />;
+    // Hybrid puts the outside count on the row of the numbers; System counts all of them with the Reactor share under. @req FR:reactor/sweep-driver/monitor.scope
+    const extra = scope === 'hybrid' && out > 0 ? { text: `+${out}`, tip: t('monOutsideTip', { n: out }) } : undefined;
+    const note = scope === 'system' && out > 0 ? t('monReactorCount', { n: m.used }) : undefined;
+    return <MeterCard key={k} name={S[NAMES[k]]} meter={scope === 'system' && out > 0 ? { ...m, used: m.used + out } : m} history={history[k]} note={note} extra={extra} />;
   };
   return (
     <section aria-labelledby="rx-mon-cap" className="rx-capw">

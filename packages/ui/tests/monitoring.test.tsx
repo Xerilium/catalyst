@@ -133,7 +133,7 @@ describe('monitoring capacity', () => {
     const mem = await within(lists[0]!).findAllByRole('listitem');
     expect(mem).toHaveLength(5);
     expect(mem.every((li) => li.classList.contains('rx-urow'))).toBe(true);
-    expect(mem[3]!.getAttribute('aria-label')).toBe('More apps');
+    expect(mem[3]!.getAttribute('aria-label')).toMatch(/^\+\d+ others$/);
     expect(mem[4]!.textContent).toContain('reactor');
     expect(mem[4]).toHaveAttribute('data-reactor', 'true');
     expect(mem.slice(0, 4).some((li) => li.hasAttribute('data-reactor'))).toBe(false);
@@ -525,10 +525,13 @@ describe('memory of Reactor in the details flyout', () => {
     expect(within(fly).queryByRole('button', { name: 'Reactor' })).toBeNull();
     const inside = within(fly).getByRole('group', { name: 'Inside Reactor' });
     expect(fly.querySelector('.rx-ulist')!.compareDocumentPosition(inside) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect([...inside.querySelectorAll('.rx-urx-l li span:first-child')].map((x) => x.textContent)).toEqual(['App host', 'Board window', 'PR browser', 'Graphics', 'Network']);
-    expect(inside).toHaveTextContent('App host: heap 180 MB, external 12 MB, array buffers 4 MB');
-    expect(inside).toHaveTextContent('GitHub answers: 900 entries, about 40 MB');
-    expect(inside).toHaveTextContent('History notes: 120 entries');
+    expect([...inside.querySelectorAll('.rx-rxl > li > .rx-rxn')].map((x) => x.textContent)).toEqual(['App host', 'Board window', 'PR browser', 'Graphics', 'Network']);
+    // One colored segment and one dot for each part, and the app host nests its heap and caches.
+    expect(inside.querySelectorAll('.rx-rxs')).toHaveLength(5);
+    expect(inside.querySelectorAll('.rx-rxl > li > .rx-rxd')).toHaveLength(5);
+    const kids = [...inside.querySelectorAll('.rx-rxk li')].map((li) => li.textContent);
+    expect(kids).toEqual(['Heap180 MB', 'External12 MB', 'Array buffers4 MB', 'GitHub answers40 MB', 'History notes120 entries']);
+    expect(inside.querySelector('.rx-rxh')).toHaveTextContent('Reactor');
   });
 });
 

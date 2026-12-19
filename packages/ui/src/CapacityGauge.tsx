@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ArrowSync20Regular, Button, ChevronDown16Regular, ChevronRight20Regular, Link, Open16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
-import { durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
+import { type LiveServer, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { repoName } from './board';
@@ -182,8 +182,10 @@ function Pie({ left, state }: { left: number; state: 'off' | 'running' | 'paused
 function AutoSeg({ driver, state }: { driver: Driver; state: FState }) {
   const { view } = driver;
   const idle = view?.idle;
-  const next = idle?.nextCheckAt ? Date.parse(idle.nextCheckAt) - driver.now() : NaN;
-  const total = idle?.intervalMs ?? AUTO_MIN_DEFAULT * 60_000;
+  const sw = view?.flyout?.sweep;
+  const at = sw?.nextAt ?? idle?.nextCheckAt;
+  const next = at ? Date.parse(at) - driver.now() : NaN;
+  const total = sw?.intervalMs ?? idle?.intervalMs ?? AUTO_MIN_DEFAULT * 60_000;
   const left = state === 'off' || !Number.isFinite(next) ? 0 : Math.min(1, Math.max(0, next / total));
   const tip = Number.isFinite(next) && state !== 'off' ? t('capPieTip', { age: next > 0 ? durText(next) : S.capSoon }) : S.capPieNone;
   const kind = state === 'off' ? 'off' : state === 'paused' || state === 'held' ? 'paused' : 'running';
@@ -198,21 +200,22 @@ function AutoSeg({ driver, state }: { driver: Driver; state: FState }) {
 }
 
 /** One running test server: the friendly repo, the PR, the title, the tests, and the link to it. @req FR:reactor/sweep-driver/gauge.popover.servers */
-function Servers({ rows, onOpen, onServer }: { rows: QueueRow[]; onOpen: (url: string, external: boolean) => void; onServer: (url: string) => void }) {
-  const list = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running');
+function Servers({ rows, host, onOpen, onServer }: { rows: QueueRow[]; host?: LiveServer[]; onOpen: (url: string, external: boolean) => void; onServer: (url: string) => void }) {
+  const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
+  const list = (host ?? fromRows).filter((s) => s.url);
   if (list.length === 0) return null;
   return (
     <section className="rx-sesb" aria-label={S.capServers}>
       <div className="rx-sesh"><span>{S.capServers}</span><span className="rx-m">{list.length}</span></div>
       <ul className="rx-sesl">
         {list.map((r) => {
-          const url = serverOf(r.detail).url!;
-          const n = r.detail?.steps?.length;
+          const url = r.url!;
+          const n = r.tests;
           return (
-            <li key={r.url} className="rx-srv">
-              <Tooltip relationship="description" content={r.repo} positioning="above" withArrow><span className="rx-sesr">{repoName(r.repo)}</span></Tooltip>
+            <li key={r.key} className="rx-srv">
+              <Tooltip relationship="description" content={r.repo} positioning="above" withArrow><span className="rx-sesr">{r.name}</span></Tooltip>
               <span className="rx-srvm">
-                <Link href={r.url} onClick={(e: React.MouseEvent) => { e.preventDefault(); onOpen(r.url, e.metaKey || e.ctrlKey || e.shiftKey); }}>{r.number}</Link>
+                <Link href={r.prUrl} onClick={(e: React.MouseEvent) => { e.preventDefault(); onOpen(r.prUrl, e.metaKey || e.ctrlKey || e.shiftKey); }}>{r.number}</Link>
                 <span className="rx-srvt" title={r.title}>{r.title}</span>
               </span>
               <span className="rx-m rx-srvn">{n ? (n === 1 ? S.capTestsOne : t('capTests', { n })) : ''}</span>
@@ -314,8 +317,8 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
                       {view.state === 'waiting' && view.hold === 'load' && onSettings && <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onSettings(); }}>{S.whyLimits}</Button>}
                     </div>
                   )}
-                  <Servers rows={rows} onOpen={openPr} onServer={(url) => { setOpen(false); driver.host.open(url, { external: true }); }} />
-                  {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: checks.length, max: Math.max(checks.length, view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
+                  <Servers rows={rows} host={view.flyout?.liveServers} onOpen={openPr} onServer={(url) => { setOpen(false); driver.host.open(url, { external: true }); }} />
+                  {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
                   {local.length > 0 && <Group title={S.capLocal} figure={sessions ? t('capNOfMax', { n: sessions.used, max: sessions.limit }) : String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
                   <div className="rx-kpib" onClick={toMonitoring}>

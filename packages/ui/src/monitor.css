@@ -53,3 +53,33 @@
 .rx-scope { margin-bottom: var(--gen-space-xs); }
 .rx-danger.fui-Button { color: var(--gen-color-status-error-fg); border-color: var(--gen-color-status-error-fg); }
 .rx-meter-note { font-size: var(--gen-type-caption1-size); }
+
+/* The cards keep one size in every scope. @req FR:reactor/sweep-driver/monitor.scope */
+.rx-meter-v { display: flex; align-items: baseline; gap: var(--gen-space-xs); }
+.rx-meter-x { margin-inline-start: auto; font-size: var(--gen-type-caption1-size); }
+.rx-meter-note { min-height: var(--gen-type-caption1-line-height); }
+/* The ellipsis row of a top list is smaller than the rows. @req FR:reactor/sweep-driver/monitor.usage.others */
+.rx-topfly .rx-urow.rx-umore { height: 32px; letter-spacing: 0; font-size: var(--gen-type-caption1-size); }
+/* What Reactor uses: its own header, one flat segmented gauge, and one line for each part. @req FR:reactor/sweep-driver/monitor.usage.reactor */
+.rx-rx { margin-top: var(--gen-space-xxl, 32px); padding-top: var(--gen-space-l); border-top: 1px solid var(--gen-color-surface-stroke); }
+.rx-rxh { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--gen-space-m); }
+.rx-rxt { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-rxtv { font-variant-numeric: tabular-nums; color: var(--gen-color-text-secondary); }
+.rx-rxbar { display: flex; gap: 2px; height: 12px; margin-bottom: var(--gen-space-l); border-radius: var(--gen-radius-s); overflow: hidden; }
+.rx-rxs { min-width: 2px; }
+.rx-rxl, .rx-rxk { list-style: none; margin: 0; padding: 0; }
+.rx-rxl { display: flex; flex-direction: column; gap: var(--gen-space-m); }
+.rx-rxl > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--gen-space-s); align-items: center; }
+.rx-rxk { grid-column: 2 / -1; display: flex; flex-direction: column; gap: var(--gen-space-xs); margin-top: var(--gen-space-s); padding-inline-start: var(--gen-space-m); border-inline-start: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-rxk li { display: flex; justify-content: space-between; gap: var(--gen-space-s); }
+.rx-rxd { width: 8px; height: 8px; border-radius: var(--gen-radius-pill); }
+.rx-rxv { font-variant-numeric: tabular-nums; }
+.rx-rxs, .rx-rxd { background: var(--gen-color-data-viz-others); }
+.rx-rxs[data-i="0"], .rx-rxd[data-i="0"] { background: var(--gen-color-data-viz-1); }
+.rx-rxs[data-i="1"], .rx-rxd[data-i="1"] { background: var(--gen-color-data-viz-2); }
+.rx-rxs[data-i="2"], .rx-rxd[data-i="2"] { background: var(--gen-color-data-viz-3); }
+.rx-rxs[data-i="3"], .rx-rxd[data-i="3"] { background: var(--gen-color-data-viz-4); }
+.rx-rxs[data-i="4"], .rx-rxd[data-i="4"] { background: var(--gen-color-data-viz-5); }
+.rx-rxs[data-i="5"], .rx-rxd[data-i="5"] { background: var(--gen-color-data-viz-6); }
+.rx-rxs[data-i="6"], .rx-rxd[data-i="6"] { background: var(--gen-color-data-viz-7); }
+.rx-rxs[data-i="7"], .rx-rxd[data-i="7"] { background: var(--gen-color-data-viz-8); }

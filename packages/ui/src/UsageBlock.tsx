@@ -4,7 +4,7 @@
 import { useId } from 'react';
 import { ErrorCircle16Regular } from './genesis';
 import { byReactor, causeBrief, consumerFigure, consumerName, consumerShare, memText, type Cause, type Consumer, type DriverView, type ReactorMemory, type Usage } from './capacity';
-import { topRows } from './monitor';
+import { topRows, topRowsHost } from './monitor';
 import { S, t } from './strings';
 
 /** The causes of the view, the most pressing first. */
@@ -37,18 +37,53 @@ const partCpu = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
 /** True when the host gives the CPU of each part of Reactor. */
 const hasPartCpu = (r: ReactorMemory | undefined): boolean => !!r?.parts.some((p) => p.cpu !== undefined);
 
+type Seg = { id: string; label: string; v: number; text: string };
+const MB = 1024 * 1024;
+
+/** The parts of Reactor as processes, and what sits inside the app host, from the segments or from the older fields. */
+function partsOf(r: ReactorMemory, kind: 'cpu' | 'mem'): { procs: Seg[]; kids: Seg[] } {
+  if (kind === 'cpu') return { procs: r.parts.filter((p) => p.cpu !== undefined).map((p) => ({ id: p.id, label: p.label, v: p.cpu ?? 0, text: partCpu(p.cpu ?? 0) })), kids: [] };
+  const mb = (n: number): Seg['text'] => memText(n);
+  if (r.segments?.length) {
+    const seg = (s: NonNullable<ReactorMemory['segments']>[number]): Seg => ({ id: s.id, label: s.label, v: s.bytes / MB, text: mb(s.bytes / MB) });
+    return { procs: r.segments.filter((s) => s.group === 'process').map(seg), kids: r.segments.filter((s) => s.group !== 'process').map(seg) };
+  }
+  const h = r.host;
+  return {
+    procs: r.parts.map((p) => ({ id: p.id, label: p.label, v: p.memMB, text: mb(p.memMB) })),
+    kids: [
+      { id: 'heap', label: S.useRxHeap, v: h.heapMB, text: mb(h.heapMB) },
+      { id: 'external', label: S.useRxExternal, v: h.externalMB, text: mb(h.externalMB) },
+      { id: 'arrayBuffers', label: S.useRxBuffers, v: h.arrayBuffersMB, text: mb(h.arrayBuffersMB) },
+      ...h.caches.map((c) => ({ id: c.name, label: c.name, v: c.approxMB ?? 0, text: c.approxMB !== undefined ? mb(c.approxMB) : t('useRxEntries', { n: c.entries }) })),
+    ],
+  };
+}
+
 /**
- * The parts of Reactor in plain words with the figure of the kind; for memory, then the numbers of the app host and each of its caches.
+ * What Reactor uses: its own header, a flat segmented gauge with one color for each part, and each part on its own line with a matching dot and its size. The app host nests its heap and caches.
  * @req FR:reactor/sweep-driver/monitor.usage.reactor
  * @req FR:reactor/sweep-driver/monitor.usage.reactor.cpu
+ * @req FR:reactor/sweep-driver/monitor.usage.segments
  */
 function Inside({ r, kind }: { r: ReactorMemory; kind: 'cpu' | 'mem' }) {
-  const parts = kind === 'mem' ? r.parts : r.parts.filter((p) => p.cpu !== undefined);
+  const { procs, kids } = partsOf(r, kind);
+  const total = kind === 'mem' ? memText(r.totalMB) : partCpu(procs.reduce((n, p) => n + p.v, 0));
   return (
-    <div className="rx-urx" role="group" aria-label={S.useRxParts}>
-      <ul className="rx-urx-l">{parts.map((p) => <li key={p.id}><span>{p.label}</span><span className="rx-urow-v">{kind === 'mem' ? memText(p.memMB) : partCpu(p.cpu ?? 0)}</span></li>)}</ul>
-      {kind === 'mem' && <p className="rx-use-c">{t('useRxHost', { heap: memText(r.host.heapMB), external: memText(r.host.externalMB), buffers: memText(r.host.arrayBuffersMB) })}</p>}
-      {kind === 'mem' && <ul className="rx-urx-c">{r.host.caches.map((c) => <li key={c.name} className="rx-use-c">{c.approxMB !== undefined ? t('useRxCacheSize', { name: c.name, n: c.entries, size: memText(c.approxMB) }) : t('useRxCache', { name: c.name, n: c.entries })}</li>)}</ul>}
+    <div className="rx-rx" role="group" aria-label={S.useRxParts}>
+      <div className="rx-rxh"><h4 className="rx-rxt">{S.useRxTitle}</h4><span className="rx-rxtv">{total}</span></div>
+      {/* The lines say the same, so the gauge is hidden from assistive technology. @req FR:reactor/sweep-driver/usage.a11y */}
+      <div className="rx-rxbar" aria-hidden="true">{procs.map((p, i) => <span key={p.id} className="rx-rxs" data-i={Math.min(i, 8)} style={{ flexGrow: Math.max(p.v, 0.001) }} />)}</div>
+      <ul className="rx-rxl">
+        {procs.map((p, i) => (
+          <li key={p.id}>
+            <span className="rx-rxd" data-i={Math.min(i, 8)} aria-hidden="true" />
+            <span className="rx-rxn">{p.label}</span>
+            <span className="rx-rxv">{p.text}</span>
+            {p.id === 'host' && kids.length > 0 && <ul className="rx-rxk">{kids.map((k) => <li key={k.id}><span className="rx-rxn">{k.label}</span><span className="rx-rxv">{k.text}</span></li>)}</ul>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -89,7 +124,8 @@ function Row({ c, kind, reactor, mine }: { c: Consumer; kind: 'cpu' | 'mem'; rea
 export function TopList({ kind, view, usage }: { kind: 'cpu' | 'mem'; view?: DriverView | null; /** The usage read on request; the cause's usage stands in until it comes. */ usage: Usage | null }) {
   const id = useId();
   const u = usage ?? causesOf(view).find((c) => c.usage)?.usage ?? null;
-  const rows = u?.ok ? topRows(u[kind], kind) : [];
+  const others = kind === 'mem' ? u?.memOthers : u?.cpuOthers;
+  const rows = u?.ok ? (others !== undefined ? topRowsHost(u[kind], kind, others) : topRows(u[kind], kind)) : [];
   return (
     <section className="rx-usew" aria-labelledby={id}>
       <h3 id={id} className="rx-useh">{kind === 'cpu' ? S.useTopCpu : S.useTopMem}</h3>
@@ -100,7 +136,7 @@ export function TopList({ kind, view, usage }: { kind: 'cpu' | 'mem'; view?: Dri
         {rows.length > 0 && (
           <ol className="rx-ulist">
             {rows.map((r) => (r.kind === 'more'
-              ? <li key="more" className="rx-urow rx-umore" aria-label={S.useMoreRow}><span aria-hidden>⋯</span></li>
+              ? <li key="more" className="rx-urow rx-umore" aria-label={r.n ? t('useMoreN', { n: r.n }) : S.useMoreRow}>{r.n ? <span aria-hidden>{t('useMoreN', { n: r.n })}</span> : <span aria-hidden>⋯</span>}</li>
               : <Row key={r.c.label.toLowerCase()} c={r.c} kind={kind} reactor={r.reactor} {...(kind === 'mem' && r.c.label.toLowerCase() === 'reactor' && u?.reactor ? { mine: u.reactor } : {})} />))}
           </ol>
         )}

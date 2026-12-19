@@ -886,16 +886,22 @@ describe('monitoring scope and Force stop', () => {
     const m = await mon();
     const heading = m.querySelector('#rx-mon-cap')!.parentElement!;
     const tog = within(heading).getByRole('group', { name: 'Capacity scope' });
-    expect(within(tog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hybrid', 'System', 'Reactor']);
+    expect(within(tog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hybrid', 'Reactor', 'System']);
     expect(within(tog).getByRole('button', { name: 'Hybrid' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(m).getAllByRole('group', { name: /scope/i })).toHaveLength(1);
-    expect(within(m).getByRole('meter', { name: 'Sessions' }).textContent).toContain('+2 outside');
+    expect(within(m).getByRole('meter', { name: 'Sessions' }).textContent).toContain('+2');
     await user.click(within(tog).getByRole('button', { name: 'System' }));
     expect(within(m).getByRole('meter', { name: 'Sessions' }).getAttribute('aria-valuenow')).toBe('4');
+    expect(within(m).getByRole('meter', { name: 'Sessions' }).textContent).toContain('2 Reactor');
     await user.click(within(tog).getByRole('button', { name: 'Reactor' }));
-    const r = await within(m).findByRole('group', { name: 'Memory used by Reactor' });
+    const r = await within(m).findByRole('meter', { name: 'Memory used by Reactor' });
     await waitFor(() => expect(r.textContent).toContain('512 MB'));
-    expect(within(m).getByRole('group', { name: 'CPU used by Reactor' }).textContent).toContain('3.5%');
+    expect(within(m).getByRole('meter', { name: 'CPU used by Reactor' }).textContent).toContain('3.5% / 41%');
+    expect(r.textContent).toContain('/ 58%');
+    // Every scope draws the same four cards.
+    expect(m.querySelectorAll('.rx-meter')).toHaveLength(4);
+    expect(m.querySelectorAll('.rx-meter .rx-spark')).toHaveLength(4);
+    expect(m.querySelectorAll('.rx-meter .rx-meter-note')).toHaveLength(4);
   });
   /** @req FR:reactor/sweep-driver/monitor.force */
   it('force stops every session only after a confirm', async () => {

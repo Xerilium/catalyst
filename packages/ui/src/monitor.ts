@@ -7,7 +7,7 @@ import type { PollView } from '@xerilium/catalyst-queue/schema';
 import type { Server, Session } from './driver';
 
 /** The rows of a top list: the top groups, or the first ones, a `⋯` row, and the Reactor row. */
-export type TopRow = { kind: 'item'; c: Consumer; reactor: boolean } | { kind: 'more' };
+export type TopRow = { kind: 'item'; c: Consumer; reactor: boolean } | { kind: 'more'; /** How many groups it stands for. */ n?: number };
 export const TOP_N = 5;
 
 const isReactor = (c: Pick<Consumer, 'label'>): boolean => c.label.toLowerCase() === 'reactor';
@@ -42,7 +42,17 @@ export function topRows(list: Consumer[], kind: 'cpu' | 'mem', n = TOP_N): TopRo
   const item = (c: Consumer): TopRow => ({ kind: 'item', c, reactor: isReactor(c) });
   const at = all.findIndex(isReactor);
   if (at < n) return all.slice(0, n).map(item);
-  return [...all.slice(0, n - 2).map(item), { kind: 'more' }, item(all[at]!)];
+  return [...all.slice(0, n - 2).map(item), { kind: 'more', n: at - (n - 2) }, item(all[at]!)];
+}
+
+/**
+ * The rows of a top list the host trimmed: the top 3, `+n others` for the groups between, and Reactor; with Reactor missing, the count stands for every other group.
+ * @req FR:reactor/sweep-driver/monitor.usage.others
+ */
+export function topRowsHost(list: Consumer[], kind: 'cpu' | 'mem', others: number): TopRow[] {
+  const all = mergeCase(list, kind);
+  const item = (c: Consumer): TopRow => ({ kind: 'item', c, reactor: isReactor(c) });
+  return [...all.filter((c) => !isReactor(c)).map(item), ...(others > 0 ? [{ kind: 'more' as const, n: others }] : []), ...all.filter(isReactor).map(item)];
 }
 
 /** The filter of Sessions and Servers. @req FR:reactor/sweep-driver/monitor.procs */
