@@ -13,6 +13,7 @@ import { QueueFooter } from './footer';
 import { CheatSheet, keyAction } from './keys';
 import { detectPlatform, type Platform } from './platform';
 import { FeedbackDialog } from './feedback';
+import { ReportContext, type ReportPrefill } from './errorReport';
 import { Rail, needsCount, scopeName, collectionTiles, useRail } from './rail';
 import { SettingsView } from './SettingsPage';
 import { MonitoringView } from './MonitoringView';
@@ -172,6 +173,8 @@ const isTyping = (el: Element | null) => !!el?.closest('input, textarea, select,
 function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }) {
   const [state, setState] = useState<Phase>({ phase: 'loading' });
   const [feedback, setFeedback] = useState(false);
+  const [prefill, setPrefill] = useState<ReportPrefill | undefined>();
+  const report = host.createIssue ? (p: ReportPrefill) => { setPrefill(p); setFeedback(true); } : undefined;
   const [, setTick] = useState(0);
   const [status, setStatus] = useState<LoadStatus>({});
   const [ps, setPs] = useState<PageState>(EMPTY);
@@ -572,7 +575,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/look.native
    * @req FR:reactor/board-page/look.fill
    */
-  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => pane.wrap(
+  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <ReportContext.Provider value={report}>{pane.wrap(
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
@@ -580,7 +583,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
     setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side,
-  );
+  )}</ReportContext.Provider>;
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
     <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
       filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : setSearch} searchRef={searchRef}
@@ -621,7 +624,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   return frame(
     <>
-      {feedback && host.createIssue && <FeedbackDialog host={host} onClose={() => setFeedback(false)} />}
+      {feedback && host.createIssue && <FeedbackDialog host={host} prefill={prefill} onClose={() => { setFeedback(false); setPrefill(undefined); }} />}
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <Banners banners={banners} open={open} />
       {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (

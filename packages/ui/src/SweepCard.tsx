@@ -5,7 +5,7 @@
  */
 import { useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
 import { ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
-import { Flyout } from './flyout';
+import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
 import { AutoSweepRow } from './CapacityGauge';
@@ -158,7 +158,7 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
         : <div className="rx-capr"><span className="rx-capt">{S.capAutoRow}</span><span className="rx-capoff"><span className="rx-m" role="status">{on ? S.capRunning : S.capOffWord}</span>{!on && <Button size="small" appearance="subtle" onClick={() => void turn(true)}>{S.capSetupLink}</Button>}</span></div>}
       {why && <p className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
       {paused && driver?.resumeBlock && <div className="rx-srow"><span className="rx-grow rx-err" role="status">{t('tripBlocked', { reason: driver.resumeBlock })}</span><Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void driver.recheck()}>{S.tripRecheck}</Button></div>}
-      <Flyout open={open && health === 'fail'} onClose={() => setOpen(false)} title={S.sAiErrTitle}>
+      <ErrorFlyout open={open && health === 'fail'} onClose={() => setOpen(false)} title={S.sAiErrTitle} error={reason} what={S.sAiErrTitle}>
         <div className="rx-aifly">
           <p className="rx-err" role="alert">{reason}</p>
           {aiFail && ver?.at && driver && <p className="rx-m">{t('sAiErrAt', { age: ageText(Math.max(0, driver.now() - Date.parse(ver.at))) })}</p>}
@@ -167,7 +167,7 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
             {cloudFail && <Button icon={<ArrowSync16Regular />} onClick={() => void cloud.check()}>{S.sCloudRecheck}</Button>}
           </div>
         </div>
-      </Flyout>
+      </ErrorFlyout>
     </div>
   );
 }

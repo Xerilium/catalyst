@@ -3,7 +3,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Button, Copy16Regular, Link } from './genesis';
-import { Flyout } from './flyout';
+import { ErrorFlyout } from './errorReport';
 import type { NoticeDetail } from './driver';
 import type { QueueHost } from './host';
 import { repoName } from './board';
@@ -49,7 +49,7 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
   const copy = async () => { if (!top?.output) return; try { await navigator.clipboard.writeText(top.output); setCopied(true); } catch { setCopied(false); } };
   const status = top?.resolved ? t('notifyResolved', { outcome: top.resolved.outcome }) : S.ndActive;
   return (
-    <Flyout open onClose={onClose} title={group ? title ?? S.ndTitle : top?.text.split(/(?<=[.!?])\s/)[0] ?? S.ndTitle} width="lg" className="rx-ndfly">
+    <ErrorFlyout open onClose={onClose} title={group ? title ?? S.ndTitle : top?.text.split(/(?<=[.!?])\s/)[0] ?? S.ndTitle} width="lg" className="rx-ndfly" error={top ? (top.output ? `${top.text}\n${top.output}` : top.text) : undefined} what={top?.text.split(/(?<=[.!?])\s/)[0] ?? S.ndTitle}>
       {!list ? <p className="rx-nd-wait">{S.ndLoading}</p> : !top ? <p className="rx-nd-wait">{S.ndGone}</p> : (
         <div className="rx-nd">
           <dl className="rx-nd-grid">
@@ -80,6 +80,6 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
       )}
       {/* The whole log stays one step away, in the file manager. */}
       {host.revealLog && <p className="rx-nd-foot"><Link as="button" onClick={() => void host.revealLog?.()}>{S.ndFullLog}</Link></p>}
-    </Flyout>
+    </ErrorFlyout>
   );
 }

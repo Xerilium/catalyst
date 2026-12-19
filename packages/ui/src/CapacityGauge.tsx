@@ -208,14 +208,14 @@ function Servers({ list, onOpen, onServer }: { list: LiveServer[]; onOpen: (url:
       <div className="rx-sesh"><span>{S.capServers}</span><span className="rx-m">{list.length}</span></div>
       <ul className="rx-sesl">
         {list.map((r) => {
-          const text = `${r.name} ${r.number}${r.title ? `: ${r.title}` : ''}`;
+          const text = r.number ? `${r.name} ${r.number}${r.title ? `: ${r.title}` : ''}` : r.name;
           return (
             <li key={r.key} className="rx-srv">
               <Tooltip relationship="description" content={r.repo} positioning="above" withArrow>
-                <Link className="rx-srvm" href={r.prUrl} onClick={(e: React.MouseEvent) => { e.preventDefault(); onOpen(r.prUrl, e.metaKey || e.ctrlKey || e.shiftKey); }}>{text}</Link>
+                {r.prUrl ? <Link className="rx-srvm" href={r.prUrl} onClick={(e: React.MouseEvent) => { e.preventDefault(); onOpen(r.prUrl, e.metaKey || e.ctrlKey || e.shiftKey); }}>{text}</Link> : <span className="rx-srvm">{text}</span>}
               </Tooltip>
               <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}</span>
-              <Link href={r.url} aria-label={S.capServerOpen} title={r.url} onClick={(e: React.MouseEvent) => { e.preventDefault(); onServer(r.url!, r.prUrl); }}><Open16Regular /></Link>
+              {r.url ? <Link href={r.url} aria-label={S.capServerOpen} title={r.url} onClick={(e: React.MouseEvent) => { e.preventDefault(); onServer(r.url!, r.prUrl); }}><Open16Regular /></Link> : <span />}
             </li>
           );
         })}
@@ -287,11 +287,16 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
   const note = state === 'off' ? null : notice(driver, view, state);
   // One source for each list and its meter, so the two never disagree. @req FR:reactor/sweep-driver/gauge.popover.kpi.source
   const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
-  const servers = (view.flyout?.liveServers ?? fromRows).filter((x) => x.url);
-  const listed = view.flyout?.liveServers !== undefined || fromRows.length > 0;
+  const hostServers = view.flyout?.servers;
+  const rich = view.flyout?.liveServers ?? fromRows;
+  // The host's items are the list and its count is the meter; a live item has its PR facts, a session item only its name.
+  const servers: LiveServer[] = hostServers
+    ? hostServers.items.map((it) => rich.find((x) => x.key === it.key) ?? { key: it.key, repo: '', name: it.name, number: 0, tests: 0, url: it.url, prUrl: '', state: it.kind })
+    : rich.filter((x) => x.url);
+  const listed = hostServers !== undefined || view.flyout?.liveServers !== undefined || fromRows.length > 0;
   const withUsed = (m: Meter | undefined, used: number | undefined): Meter | undefined => (m && used !== undefined ? { ...m, used } : m);
   const sessionsKpi = withUsed(meterOf(view, 'sessions'), local.length + cloud.length);
-  const serversKpi = withUsed(meterOf(view, 'servers'), listed ? servers.length : undefined);
+  const serversKpi = withUsed(meterOf(view, 'servers'), hostServers ? hostServers.reactor : listed ? servers.length : undefined);
   const openPr = (url: string, external: boolean) => { setOpen(false); if (external) driver.host.open(url, { external: true }); else driver.host.open(url); };
   return (
     <>

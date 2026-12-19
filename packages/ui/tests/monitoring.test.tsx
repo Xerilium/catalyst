@@ -641,3 +641,23 @@ describe('a pinned details flyout', () => {
     expect(screen.getByTestId('flyout-scrim')).toBeTruthy();
   });
 });
+
+describe('Report bug in an error flyout', () => {
+  /** @req FR:reactor/board-page/error.report */
+  it('opens the feedback form for a Catalyst bug with the error filled in and no personal details', async () => {
+    const user = userEvent.setup();
+    const bad = run('bad-1', { status: 'failed', endedAt: at(30_000), error: 'Crashed at /Users/jane/app for jane@example.com' });
+    const d = drive(view(), [bad]);
+    (d.host as Record<string, unknown>).createIssue = vi.fn(async () => ({ number: 1, url: 'https://x' }));
+    const { main } = await open(d);
+    const hist = await within(main).findByRole('list', { name: 'History' }, SLOW);
+    await user.click(within(hist).getAllByRole('button')[0]!);
+    const fly = await screen.findByRole('dialog', {}, SLOW);
+    await user.click(within(fly).getByRole('button', { name: 'Report bug' }));
+    const form = await screen.findByRole('dialog', { name: 'Send feedback' }, SLOW).catch(() => screen.findByRole('dialog', { hidden: true }));
+    expect(form.textContent).toContain('Catalyst');
+    const actual = within(form).getAllByRole('textbox').map((x) => (x as HTMLTextAreaElement).value).join('|');
+    expect(actual).toContain('Crashed at ~/app for [email]');
+    expect(actual).not.toContain('jane');
+  });
+});

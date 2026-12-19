@@ -31,8 +31,8 @@ export function issueOf(f: Feedback, info: { version?: string; os?: string }): {
  * @req FR:reactor/board-page/feedback.form
  * @req FR:reactor/board-page/feedback.send
  */
-export function FeedbackDialog({ host, onClose }: { host: QueueHost; onClose: () => void }) {
-  const [f, setF] = useState<Feedback>({ product: 'reactor', type: 'bug', title: '', steps: '', expected: '', actual: '', problem: '', proposal: '', info: true });
+export function FeedbackDialog({ host, onClose, prefill }: { host: QueueHost; onClose: () => void; /** A Catalyst bug report started from an error; every field stays editable. @req FR:reactor/board-page/error.report */ prefill?: { title: string; actual: string } }) {
+  const [f, setF] = useState<Feedback>({ product: prefill ? 'catalyst' : 'reactor', type: 'bug', title: prefill?.title ?? '', steps: '', expected: '', actual: prefill?.actual ?? '', problem: '', proposal: '', info: true });
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

@@ -7,6 +7,7 @@ import { ArrowSync16Regular, Broom16Regular, Button, ArrowClockwise16Regular, Co
 import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Note, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
+import { ErrorFlyout } from './errorReport';
 import { checksFacts, originOf, ownedBy, reactorFirst, sessionsOf, settingName, type Owner } from './monitor';
 import type { PollView } from '@xerilium/catalyst-queue/schema';
 import { queuedCommand, queuedKind, queuedNumber, stillNeeded } from './queued';
@@ -615,7 +616,7 @@ function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: R
     try { const r = await onRecheck!(run.id); setCheck({ text: r.found ? S.runRecheckFound : r.message || S.runRecheckNone }); } catch (e) { setCheck({ text: e instanceof Error ? e.message : String(e) }); }
   };
   return (
-    <Flyout open pin onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: friendlyKey(run.key) })} className="rx-monfly">
+    <ErrorFlyout open pin onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: friendlyKey(run.key) })} className="rx-monfly" error={isFailed(run) ? run.error || S.runDetNoError : undefined} what={t('errRunWhat', { kind: kindWord(run.kind) })}>
       <p className="rx-hstat" data-status={run.status}><span className="rx-hico"><RunIcon r={run} /></span>{statusText(run)}</p>
       {isFailed(run) && <div className="rx-fsec"><div className="rx-qfly-h">{S.runDetError}</div><pre className="rx-det">{run.error || S.runDetNoError}</pre></div>}
       <dl className="rx-facts">
@@ -639,7 +640,7 @@ function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: R
         <Button size="small" appearance="secondary" icon={<Copy16Regular />} onClick={copy}>{S.runCopy}</Button>
         {url && <Button size="small" appearance="secondary" icon={<Open16Regular />} onClick={() => onOpen(url)}>{t('runOpenPr', { n })}</Button>}
       </div>
-    </Flyout>
+    </ErrorFlyout>
   );
 }
 
@@ -676,7 +677,7 @@ function StepFlyout({ note, rows, onOpenPr, onClose }: { note: Note | null; rows
   const pr = stepPr(note, rows);
   const failed = note.outcome === 'failed';
   return (
-    <Flyout open pin onClose={onClose} title={note.text} className="rx-monfly">
+    <ErrorFlyout open pin onClose={onClose} title={note.text} className="rx-monfly" error={failed ? note.cause || S.runDetNoError : undefined} what={t('errStepWhat', { what: note.text })}>
       <p className="rx-hstat" data-status={failed ? 'failed' : 'done'}><span className="rx-hico"><StepIcon action={note.action} /></span>{failed ? S.stepFailed : S.stepDone}</p>
       {failed && <div className="rx-fsec"><div className="rx-qfly-h">{S.runDetError}</div><pre className="rx-det">{note.cause || S.runDetNoError}</pre></div>}
       {note.items && note.items.length > 0 && <ul className="rx-fsec">{note.items.map((x, i) => <li key={i}>{x}</li>)}</ul>}
@@ -684,7 +685,7 @@ function StepFlyout({ note, rows, onOpenPr, onClose }: { note: Note | null; rows
         {pr && <PrRows pr={pr} onOpen={onOpenPr} />}
         <Fact name={S.stepWhen}><time>{absTime(note)}</time></Fact>
       </dl>
-    </Flyout>
+    </ErrorFlyout>
   );
 }
 
