@@ -368,11 +368,11 @@ describe('waiting for capacity', () => {
    * @req FR:reactor/sweep-driver/why.waiting
    * @req FR:reactor/sweep-driver/why.card.held
    */
-  it('says Waiting for capacity with the reason on Monitoring and on the ring', async () => {
+  it('says the reason with the reason on Monitoring and on the ring', async () => {
     const { main } = await open(drive(view({ state: 'waiting', hold: 'load', reason: 'Memory 90% is over 85%.' })));
-    await waitFor(() => expect(main.textContent).toContain('Waiting for capacity: Memory 90% is over 85%.'));
+    await waitFor(() => expect(main.textContent).toContain('Memory 90% is over 85%.'));
     expect(main.textContent).not.toMatch(/\bHeld\b/);
-    expect(screen.getByRole('button', { name: /^Sweep: Waiting for capacity: Memory 90%/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Sweep: Running · Memory 90%/ })).toBeTruthy();
   });
 });
 

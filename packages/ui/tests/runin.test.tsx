@@ -33,6 +33,7 @@ describe('Run in in the Sweep menu', () => {
     const user = userEvent.setup();
     const r = rig({}, async () => OK);
     const card = await show(r.h);
+    await user.click(screen.getByRole('button', { name: 'Show options' }));
     const group = within(card).getByRole('group', { name: 'Run in' });
     const items = within(group).getAllByRole('button');
     expect(items.map((i) => i.textContent)).toEqual(['This Mac', 'Cloud']);

@@ -412,7 +412,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-ring { display: block; overflow: visible; }
 .rx-ring-t { stroke: currentColor; opacity: .28; }
 .rx-ring-f { stroke: currentColor; transition: stroke-dasharray var(--gen-duration-normal) var(--gen-ease-deliberate); }
-.rx-ring-p rect, .rx-ring-d { fill: currentColor; }
+.rx-ring-p rect, .rx-ring-p circle, .rx-ring-d { fill: currentColor; }
+.rx-ring-p path { fill: currentColor; stroke: currentColor; stroke-width: 1.4; }
 .rx-ring[data-tone=off] { color: var(--gen-color-text-secondary); }
 .rx-ring[data-tone=ok] { color: var(--gen-color-status-success-fg); }
 .rx-ring[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
@@ -651,3 +652,4 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-md ul, .rx-md ol { padding-inline-start: var(--gen-space-l); }
 .rx-md pre { overflow-x: auto; white-space: pre-wrap; }
 .rx-md .fui-Link { white-space: normal; overflow-wrap: anywhere; }
+.rx-osum { display: inline-flex; align-items: center; gap: var(--gen-space-xs); }

@@ -40,6 +40,7 @@ beforeEach(() => localStorage.clear());
 
 describe('the AI platform row of the Sweep card', () => {
   const details = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Show details' }));
+  const options = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Show options' }));
   /**
    * @req FR:reactor/sweep-driver/settings.card
    * @req FR:reactor/sweep-driver/settings.card.platform
@@ -93,9 +94,9 @@ describe('the AI platform row of the Sweep card', () => {
     expect(av(card).querySelector('svg')).not.toBeNull();
   });
   /** @req FR:reactor/sweep-driver/settings.card.auto */
-  it('shows the state of Auto-sweep in its own row, in the component of the Sweep popover: Running, Held, Paused, and Off', async () => {
+  it('shows the state of Auto-sweep in its own row, in the component of the Sweep popover: Running, Paused, and Off', async () => {
     const r = rig();
-    for (const [view, word] of [[VIEW, 'Running'], [{ ...VIEW, state: 'waiting' }, 'Held'], [{ ...VIEW, state: 'paused', pausedBy: 'owner' }, 'Paused']] as const) {
+    for (const [view, word] of [[VIEW, 'Running'], [{ ...VIEW, state: 'waiting' }, 'Running'], [{ ...VIEW, state: 'paused', pausedBy: 'owner' }, 'Paused']] as const) {
       const card = await show(r.h, driver(r.h as never, view as DriverView));
       expect(within(auto(card)).getByText('Auto-sweep')).toBeInTheDocument();
       expect(within(auto(card)).getByRole('button', { name: `Auto-sweep: ${word}. Open menu` })).toBeInTheDocument();
@@ -106,13 +107,12 @@ describe('the AI platform row of the Sweep card', () => {
     expect(within(auto(card)).getByRole('button', { name: 'Set up Auto-sweep' })).toBeInTheDocument();
   });
   /** @req FR:reactor/sweep-driver/settings.card.runin */
-  it('puts Run in between the platform row and the Auto-sweep row as a toggle of This Mac and Cloud with an icon each, and saves the default', async () => {
+  it('puts Run in in the Options group as a toggle of This Mac and Cloud with an icon each, and saves the default', async () => {
     const user = userEvent.setup();
     const r = rig({ preflight: vi.fn(async () => ({ ok: true, checks: [] })) });
     const card = await show(r.h, driver(r.h as never, VIEW));
+    await options(user);
     const group = within(card).getByRole('group', { name: 'Run in' });
-    expect(row(card).nextElementSibling).toBe(group.closest('.rx-runinrow'));
-    expect(group.closest('.rx-runinrow')!.nextElementSibling).toBe(auto(card));
     const buttons = within(group).getAllByRole('button');
     expect(buttons.map((b) => b.textContent)).toEqual(['This Mac', 'Cloud']);
     for (const b of buttons) expect(b.querySelector('svg')).not.toBeNull();
@@ -121,7 +121,7 @@ describe('the AI platform row of the Sweep card', () => {
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.runIn': 'cloud' }));
   });
   /** @req FR:reactor/sweep-driver/settings.card.error */
-  it('says the reason in place of Signed in, with Details that opens a flyout with Run a test', async () => {
+  it('says the reason in place of Signed in, with Details that opens a flyout with Test connection', async () => {
     const user = userEvent.setup();
     const verify = vi.fn(async () => undefined);
     const r = rig({ verifyAi: vi.fn() });
@@ -132,7 +132,7 @@ describe('the AI platform row of the Sweep card', () => {
     const fly = await screen.findByRole('dialog', { name: 'AI connection' });
     expect(fly).toHaveTextContent('Claude Code is signed out.');
     expect(fly).toHaveTextContent('Checked 2 min ago.');
-    await user.click(within(fly).getByRole('button', { name: 'Run a test' }));
+    await user.click(within(fly).getByRole('button', { name: 'Test connection' }));
     expect(verify).toHaveBeenCalledOnce();
     expect(screen.queryByRole('dialog', { name: 'AI connection' })).toBeNull();
   });
@@ -181,31 +181,31 @@ describe('the AI platform row of the Sweep card', () => {
    * @req FR:reactor/sweep-driver/settings.card.details
    * @req FR:reactor/sweep-driver/verify.page
    */
-  it('keeps Run a test and the read-only worktrees folder in Details', async () => {
+  it('keeps Test connection and the read-only worktrees folder in Options', async () => {
     const user = userEvent.setup();
     let done!: () => void;
     const verify = vi.fn(() => new Promise<undefined>((ok) => { done = () => ok(undefined); }));
     const r = rig({ verifyAi: vi.fn() });
     const card = await show(r.h, driver(r.h as never, { ...VIEW, workspace: { root: '~/.xe/reactor/worktrees', worktrees: 2, branches: 2, diskMB: 10 } }, verify));
-    await details(user);
-    const body = within(card).getByRole('group', { name: 'Details' });
+    await options(user);
+    const body = within(card).getByRole('group', { name: 'Options' });
     expect(within(body).getByText('~/.xe/reactor/worktrees')).toBeInTheDocument();
     expect(within(body).queryByRole('textbox')).toBeNull();
-    expect(within(body).getAllByRole('button').map((b) => b.textContent).filter(Boolean)).toEqual(['20 min', 'Run a test']);
-    await user.click(within(body).getByRole('button', { name: 'Run a test' }));
+    expect(within(body).getAllByRole('button').map((b) => b.textContent).filter(Boolean)).toEqual(['Test connection']);
+    await user.click(within(body).getByRole('button', { name: 'Test connection' }));
     expect(verify).toHaveBeenCalledOnce();
     expect(line(card)).toHaveTextContent('Checking the AI connection…');
     done();
     await waitFor(() => expect(line(card)).toHaveTextContent('Not checked yet'));
   });
   /** @req FR:reactor/sweep-driver/settings.card.details */
-  it('keeps Run a test off with the reason when the host cannot run the test', async () => {
+  it('keeps Test connection off with the reason when the host cannot run the test', async () => {
     const user = userEvent.setup();
     const r = rig();
     const verify = vi.fn(async () => undefined);
     await show(r.h, driver(r.h as never, VIEW, verify));
-    await details(user);
-    const test = screen.getByRole('button', { name: 'Run a test' });
+    await options(user);
+    const test = screen.getByRole('button', { name: 'Test connection' });
     expect(test).toHaveAttribute('aria-disabled', 'true');
     expect(test).toHaveAttribute('title', 'This version of the Reactor host cannot run the test yet.');
     await user.click(test);
@@ -218,7 +218,7 @@ describe('the AI platform row of the Sweep card', () => {
     await show(r.h, driver(r.h as never, VIEW));
     expect(screen.getByTestId('details-summary')).toHaveTextContent('Every 20 min');
     await details(user);
-    const body = screen.getByRole('group', { name: 'Details' });
+    const body = screen.getByRole('group', { name: 'Auto-sweep' });
     expect(within(body).getByTestId('auto-min')).toHaveTextContent('Auto-sweep runs every 20 min');
     await user.click(within(body).getByRole('button', { name: 'Edit Minutes between looks' }));
     const f = within(body).getByRole('spinbutton', { name: 'Minutes between looks' });
@@ -235,18 +235,18 @@ describe('the folds of the Sweep card', () => {
    * @req FR:reactor/sweep-driver/settings.card.fold
    * @req FR:reactor/sweep-driver/settings.card.details
    */
-  it('folds Details, Limits, Catalyst repos, and Other repos by default, each with a one-line summary, and keeps an open fold open', async () => {
+  it('folds Options, Auto-sweep, Limits, Catalyst repos, and Other repos by default, each with a one-line summary, and keeps an open fold open', async () => {
     const user = userEvent.setup();
     const r = rig({ catalyst: async () => cat() });
     const card = await show(r.h, driver(r.h as never, { ...VIEW, workspace: { root: '/data/m', worktrees: 0, branches: 0, diskMB: 0 } }));
     await waitFor(() => expect(screen.getByTestId('health-summary')).toHaveTextContent('1 to upgrade'));
-    expect([...card.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(['Details', 'Limits', 'Catalyst repos', 'Other repos']);
+    expect([...card.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(['Options', 'Auto-sweep', 'Limits', 'Catalyst repos', 'Other repos']);
     expect([...card.querySelectorAll('.rx-chev2')].every((c) => c.getAttribute('aria-expanded') === 'false')).toBe(true);
     expect(screen.getByTestId('details-summary')).toHaveTextContent('Every 20 min');
     expect(screen.queryByText('/data/m', { selector: '.rx-kids *' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Show details' }));
+    await user.click(screen.getByRole('button', { name: 'Show options' }));
     expect(await screen.findByText('/data/m', { selector: '.rx-kids *' })).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem('reactor.settings.folds')!)).toEqual({ details: true });
+    expect(JSON.parse(localStorage.getItem('reactor.settings.folds')!)).toEqual({ options: true });
   });
   /** @req FR:reactor/board-page/settings.health */
   it('says all is well in the health summary when nothing needs the owner', async () => {
@@ -318,5 +318,54 @@ describe('the setup of the gauge popover', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Start Auto-sweep' }));
     expect(onStart).toHaveBeenCalledOnce();
     expect(h.manager).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Settings summary by status', () => {
+  const sections = (card: HTMLElement) => [...card.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'));
+  /** @req FR:reactor/sweep-driver/status.settings */
+  it.each([
+    ['1 disabled and never signed in', { enabled: false, state: 'off', signIn: 'none' }, 'Sign in to enable AI actions'],
+    ['7 sign-in expired', { state: 'waiting', hold: 'check', signIn: 'expired' }, 'Sign in expired'],
+  ])('%s: a simple error, a Sign in button instead of the model picker, and no Options, Auto-sweep, or Limits', async (_, over, text) => {
+    const user = userEvent.setup();
+    const r = rig();
+    const d = driver(r.h as never, { ...VIEW, ...over } as DriverView);
+    const card = await show(r.h, d);
+    expect(within(row(card)).getByRole('alert')).toHaveTextContent(text);
+    await user.click(within(row(card)).getByRole('button', { name: 'Sign in' }));
+    expect(d.setPaused).toHaveBeenCalledWith(false);
+    expect(within(row(card)).queryByRole('button', { name: /Model/ })).toBeNull();
+    expect(sections(card)).not.toEqual(expect.arrayContaining(['Options']));
+    expect(sections(card)).not.toEqual(expect.arrayContaining(['Limits']));
+    expect(sections(card)).not.toEqual(expect.arrayContaining(['Auto-sweep']));
+  });
+  /** @req FR:reactor/sweep-driver/status.settings */
+  it('2, 3, 4, 5, 6: signed in keeps the model picker and the Options, Auto-sweep, and Limits groups with no error', async () => {
+    for (const over of [{ enabled: false, state: 'off' }, {}, { state: 'paused' }, { state: 'waiting', hold: 'load', reason: 'CPU 92% over 85%' }]) {
+      cleanup();
+      const r = rig();
+      const card = await show(r.h, driver(r.h as never, { ...VIEW, ...over } as DriverView));
+      expect(within(row(card)).queryByRole('alert')).toBeNull();
+      expect(within(row(card)).getByRole('button', { name: /^Model/ })).toBeInTheDocument();
+      expect(sections(card)).toEqual(expect.arrayContaining(['Options', 'Auto-sweep', 'Limits']));
+    }
+  });
+  /** @req FR:reactor/sweep-driver/status.settings */
+  it('8: a full setup block names the required action as the button; a partial one keeps the model picker and says what is needed', async () => {
+    const r = rig();
+    const full = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'full', label: 'Install Claude Code' } } as DriverView));
+    expect(within(row(full)).getByRole('alert')).toHaveTextContent('Install Claude Code');
+    expect(within(row(full)).getByRole('button', { name: 'Install Claude Code' })).toBeInTheDocument();
+    cleanup();
+    const part = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'partial', label: 'Set up cloud runs' } } as DriverView));
+    expect(within(row(part)).getByRole('alert')).toHaveTextContent('Set up cloud runs');
+    expect(within(row(part)).getByRole('button', { name: /^Model/ })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/sweep-driver/status.settings */
+  it('9: the GitHub quota says when it resets in the summary', async () => {
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } } as DriverView));
+    expect(within(row(card)).getByRole('alert')).toHaveTextContent(/^GitHub limit reached\. Resets at /);
   });
 });

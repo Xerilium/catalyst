@@ -69,7 +69,7 @@ describe('the Sweep flyout layout', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.pie */
-  it('shows Disabled in grey, with no menu, while off', async () => {
+  it('shows Disabled in grey with a menu of Start and Run now while off', async () => {
     const user = userEvent.setup();
     await page(drive(view({ enabled: false, state: 'off' })));
     await user.click(await ring());
@@ -78,7 +78,8 @@ describe('the Sweep flyout layout', () => {
     expect(seg.textContent).toContain('Disabled');
     expect(seg.querySelector('.rx-pie')).toBeNull();
     expect(seg.getAttribute('data-state')).toBe('off');
-    expect(within(seg).queryByRole('button')).toBeNull();
+    await user.click(within(seg).getByRole('button', { name: /Disabled/ }));
+    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Start', 'Run now', 'Settings']);
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.order @req FR:reactor/sweep-driver/gauge.popover.servers @req FR:reactor/sweep-driver/gauge.popover.checks */
@@ -134,19 +135,19 @@ describe('the capacity gauge', () => {
    * @req FR:reactor/sweep-driver/gauge.ring.tone
    * @req FR:reactor/sweep-driver/gauge.ring.glyph
    */
-  it('draws a dashed ring when off, a pause glyph when paused or held, and says so in words', async () => {
+  it('draws a dashed ring when off, a pause glyph when paused, and says so in words', async () => {
     const off = await page(drive(view({ enabled: false, state: 'off' })));
     const b = await ring();
     expect(b.getAttribute('aria-label')).toBe('Sweep: Off. Open to turn it on.');
     expect(b.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('off');
     expect(b.querySelector('.rx-ring-t')?.getAttribute('stroke-dasharray')).toBeTruthy();
     expect(b.querySelector('.rx-ring-p')).toBeNull();
-    off.s.view = view({ state: 'waiting', reason: 'CPU 92% over 85%' });
+    off.s.view = view({ state: 'paused', pausedBy: 'owner' });
     fireEvent.click(await ring());
     act(() => off.s.listeners.forEach((f) => f()));
-    const held = await screen.findByRole('button', { name: 'Sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.' });
-    expect(held.querySelector('.rx-ring-p')).not.toBeNull();
-    expect(held.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('held');
+    const held = await screen.findByRole('button', { name: 'Sweep: Paused by you. Open to resume.' });
+    expect(held.querySelector('.rx-ring-p[data-icon=pause]')).not.toBeNull();
+    expect(held.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('paused');
   });
 
   /** @req FR:reactor/sweep-driver/gauge.ring.tone */
@@ -158,7 +159,7 @@ describe('the capacity gauge', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Running/ }).querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('warn'));
     d.s.view = view({ capacity: { binding: 'cpu', meters: [{ kind: 'cpu', used: 81, limit: 80 }] } });
     act(() => d.s.listeners.forEach((f) => f()));
-    await waitFor(() => expect(screen.getByRole('button', { name: /Running/ }).querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('over'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Running/ }).querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('error'));
     d.s.view = view({ capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 3, limit: 3 }] } });
     act(() => d.s.listeners.forEach((f) => f()));
     await waitFor(() => expect(screen.getByRole('button', { name: /Running/ }).querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('ok'));
@@ -264,14 +265,14 @@ describe('the capacity gauge', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.state */
-  it('offers Check again while held, and Resume with Stop and save while paused', async () => {
+  it('keeps the Running state with Run now enabled while a limit is over', async () => {
     const user = userEvent.setup();
     await page(drive(view({ state: 'waiting', hold: 'load', reason: 'CPU is high' })));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
-    await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Held. Open menu' }));
+    await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     expect(await screen.findAllByRole('menuitem')).toHaveLength(4);
-    expect(screen.getByRole('menuitem', { name: /^Run now/ })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /^Run now/ })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.kpi */
@@ -985,24 +986,21 @@ describe('why auto-sweep does not run', () => {
   it('says why a hold by load waits, and offers Check again and Change limits, never Resume', async () => {
     const user = userEvent.setup();
     const d = await page(drive(view({ state: 'waiting', hold: 'load', reason: 'CPU 92% over 85%' })));
-    expect((await ring()).getAttribute('aria-label')).toBe('Sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
+    expect((await ring()).getAttribute('aria-label')).toBe('Sweep: Running · CPU 92% over 85%');
     const p = await pop(user);
-    expect(within(p).getByText('CPU 92% over 85%')).toBeTruthy();
     const calls = d.host.driver.mock.calls.length;
-    await user.click(within(p).getByRole('button', { name: 'Auto-sweep: Held. Open menu' }));
+    await user.click(within(p).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     expect(screen.queryByRole('menuitem', { name: /^Resume/ })).toBeNull();
     await user.click(await screen.findByRole('menuitem', { name: /^Run now/ }));
     await waitFor(() => expect(d.host.sweepNow).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(d.host.driver.mock.calls.length).toBeGreaterThan(calls));
-    await user.click(within(p).getByRole('button', { name: 'Change limits' }));
-    expect(await screen.findByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
   });
   // @req FR:reactor/sweep-driver/why.card.held
   it('says why a hold by another Reactor waits, on Monitoring, with Check again and no Change limits', async () => {
     history.replaceState(null, '', '#/monitoring');
     await page(drive(view({ state: 'waiting', hold: 'lock', reason: 'Another Reactor (process 42) runs the sweep. Quit it to run the sweep here.' })));
     const c = card(await mon());
-    expect(within(c).getByText('Waiting for capacity: Another Reactor (process 42) runs the sweep. Quit it to run the sweep here. Runs start again when it clears.')).toBeTruthy();
+    expect(within(c).getByText('Another Reactor (process 42) runs the sweep. Quit it to run the sweep here. Runs start again when it clears.')).toBeTruthy();
     expect(within(c).getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect(within(c).queryByRole('button', { name: 'Change limits' })).toBeNull();
     expect(within(c).queryByRole('button', { name: 'Resume' })).toBeNull();
@@ -1056,13 +1054,13 @@ describe('why auto-sweep does not run', () => {
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(true));
   });
   /** @req FR:reactor/sweep-driver/settings.card.live */
-  it('shows a wait for capacity in Settings as Held with Pause in the menu, and no resource reason', async () => {
+  it('shows a wait for capacity in Settings as Running with Pause in the menu, and no resource reason', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/settings');
     await page(drive(view({ state: 'waiting', hold: 'load', reason: 'Memory 92% over 85%' })));
     const sweep = await screen.findByRole('region', { name: 'Sweep' });
-    await waitFor(() => expect(within(sweep).getByRole('button', { name: 'Auto-sweep: Held. Open menu' })).toBeTruthy());
-    await user.click(within(sweep).getByRole('button', { name: 'Auto-sweep: Held. Open menu' }));
+    await waitFor(() => expect(within(sweep).getByRole('button', { name: 'Auto-sweep: Running. Open menu' })).toBeTruthy());
+    await user.click(within(sweep).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     expect(await screen.findByRole('menuitem', { name: /^Pause/ })).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(within(sweep).queryByText(/Waiting for capacity/)).toBeNull();
@@ -1186,21 +1184,22 @@ describe("what's using it", () => {
    * @req FR:reactor/sweep-driver/settings.card.range
    * @req FR:reactor/sweep-driver/governor.near
    */
-  it('sets the near mark in the Sweep card, from 50 to 99, with the host default', async () => {
+  it('sets the limit warning in the Sweep card, from 50 to 95 in steps of 5, with the host default', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/settings');
     const d = await page(drive(view({ capacity: { ...view().capacity, near: 75 } })));
     const sweep = await screen.findByRole('region', { name: 'Sweep' });
     await user.click(within(sweep).getByRole('button', { name: 'Show limits' }));
-    const sl = await within(sweep).findByRole('slider', { name: 'Near mark' });
+    const sl = await within(sweep).findByRole('slider', { name: 'Limit warning' });
     expect(sl).toHaveValue('75');
     expect(sl).toHaveAttribute('min', '50');
-    expect(sl).toHaveAttribute('max', '99');
+    expect(sl).toHaveAttribute('max', '95');
+    expect(sl).toHaveAttribute('step', '5');
     fireEvent.change(sl, { target: { value: '90' } }); fireEvent.keyUp(sl);
     await waitFor(() => expect(d.s.policy).toMatchObject({ 'queue.driver.nearPercent': '90' }));
     const row = sl.closest('.rx-srow') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText("Show what's using resources once usage reaches this share of a limit.")).toBeTruthy();
+    expect(await screen.findByText('Flag the CPU or memory limit is close to its threshold when exceeding this amount of the limit.')).toBeTruthy();
   });
 });
 
@@ -1345,7 +1344,7 @@ describe('held because of sign-in', () => {
    * @req FR:reactor/sweep-driver/held.signin
    * @req FR:reactor/sweep-driver/held.signin.copy
    */
-  it.each([['none', 'Not signed in'], ['expired', 'Sign in expired']] as const)('says %s in the first segment with an error icon, and the second segment is the one Sign in button', async (kind, words) => {
+  it.each([['none', 'Not signed in'], ['expired', 'Sign in expired']] as const)('keeps Auto in the first segment for %s, and the second segment is the one Sign in button', async (kind, words) => {
     const user = userEvent.setup();
     const d = await page(drive(held(kind)));
     await user.click(await ring());
@@ -1353,9 +1352,8 @@ describe('held because of sign-in', () => {
     const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
     expect(seg).toHaveAttribute('data-state', 'error');
     const first = seg.querySelector('.rx-asa') as HTMLElement;
-    expect(first.textContent).toBe(words);
-    expect(first.querySelector('svg')).not.toBeNull();
-    expect(seg.textContent).not.toContain('Auto');
+    expect(first.textContent).toBe('Auto');
+    expect(seg.textContent).not.toContain(words);
     // No menu and no chevron: the second segment is the button. And no second Sign in, no extra line.
     expect(within(seg).queryByRole('button', { name: /Open menu/ })).toBeNull();
     const cta = within(seg).getByRole('button', { name: 'Sign in' });
@@ -1477,5 +1475,69 @@ describe('KPIs from the host census', () => {
     expect(vals.Sessions).toBe('3 of 3');
     expect(vals.Servers).toBe('2 of 2');
     expect(within(dlg).getByRole('region', { name: 'Servers' }).querySelectorAll('li')).toHaveLength(2);
+  });
+});
+
+describe('the flyout Auto control by state', () => {
+  const open = async (v: ReturnType<typeof view>) => {
+    const user = userEvent.setup();
+    await page(drive(v));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    return { user, dlg, seg: dlg.querySelector('.rx-aseg') as HTMLElement };
+  };
+  const menu = async (user: ReturnType<typeof userEvent.setup>, seg: HTMLElement, name: RegExp) => {
+    await user.click(within(seg).getByRole('button', { name }));
+    return screen.findAllByRole('menuitem');
+  };
+  const enabled = (items: HTMLElement[]) => Object.fromEntries(items.map((i) => [i.textContent, i.getAttribute('aria-disabled') !== 'true']));
+  /** @req FR:reactor/sweep-driver/status.auto */
+  it('1: disabled and never signed in shows Sign in as the state', async () => {
+    const { seg } = await open(view({ enabled: false, state: 'off', signIn: 'none' } as never));
+    expect(within(seg).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(seg.querySelector('.rx-asa')!.textContent).toBe('Auto');
+  });
+  /** @req FR:reactor/sweep-driver/status.menu */
+  it('2: disabled and signed in shows Disabled with Start, Run now, and Settings enabled', async () => {
+    const { user, seg } = await open(view({ enabled: false, state: 'off' }));
+    expect(enabled(await menu(user, seg, /Disabled/))).toEqual({ Start: true, 'Run now': true, Settings: true });
+  });
+  /** @req FR:reactor/sweep-driver/status.menu */
+  it('3: running shows Running with Pause, Stop and save, Run now, and Settings', async () => {
+    const { user, seg } = await open(view());
+    expect((await menu(user, seg, /Running/)).map((i) => i.textContent)).toEqual(['Pause', 'Stop and save', 'Run now', 'Settings']);
+  });
+  /** @req FR:reactor/sweep-driver/status.menu */
+  it('4: paused shows Paused with Resume, Stop and save, Run now', async () => {
+    const { user, seg } = await open(view({ state: 'paused', pausedBy: 'owner' }));
+    expect(enabled(await menu(user, seg, /Paused/))).toMatchObject({ Resume: true, 'Stop and save': true, 'Run now': true });
+  });
+  /** @req FR:reactor/sweep-driver/status.menu */
+  it('5 and 6: a limit over, or sessions at the limit, keeps Running and Run now enabled', async () => {
+    for (const meters of [[{ kind: 'sessions', used: 1, limit: 3 }, { kind: 'cpu', used: 97, limit: 85 }], [{ kind: 'sessions', used: 3, limit: 3 }, { kind: 'cpu', used: 10, limit: 85 }]]) {
+      cleanup();
+      const { user, seg } = await open(view({ state: 'waiting', hold: 'load', capacity: { binding: 'cpu', meters } } as never));
+      expect(enabled(await menu(user, seg, /Running/))).toMatchObject({ 'Run now': true });
+      expect(screen.queryByText(/Waiting|Busy|Held/)).toBeNull();
+    }
+  });
+  /** @req FR:reactor/sweep-driver/status.menu */
+  it('7: sign-in expired while paused keeps Paused, with Resume and Run now off', async () => {
+    const { user, seg } = await open(view({ state: 'paused', signIn: 'expired' } as never));
+    expect(enabled(await menu(user, seg, /Paused/))).toMatchObject({ Resume: false, 'Run now': false, Settings: true });
+  });
+  /** @req FR:reactor/sweep-driver/status.auto */
+  it('8: a full setup block shows its required action as the button; a partial one keeps Running with Start off and Run now on', async () => {
+    const full = await open(view({ state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'full', label: 'Install Claude Code' } } as never));
+    expect(within(full.seg).getByRole('button', { name: 'Install Claude Code' })).toBeInTheDocument();
+    cleanup();
+    const part = await open(view({ state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'partial', label: 'Set up cloud runs' } } as never));
+    expect(enabled(await menu(part.user, part.seg, /Running/))).toMatchObject({ 'Run now': true });
+  });
+  /** @req FR:reactor/sweep-driver/status.quota */
+  it('9: the GitHub quota shows a banner with the reset time and keeps Running', async () => {
+    const { dlg, seg } = await open(view({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } } as never));
+    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^GitHub limit reached\. Resets at /);
+    expect(within(seg).getByRole('button', { name: /Running/ })).toBeInTheDocument();
   });
 });

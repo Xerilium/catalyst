@@ -13,7 +13,7 @@ import { Fold } from './AgentSettings';
 import type { Driver } from './driver';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { firstFix } from './autoRun';
-import { autoOn, limitsOf, wholeIn, withHigh } from './capacity';
+import { autoOn, limitsOf, statusOf, wholeIn, withHigh } from './capacity';
 import type { QueueHost } from './host';
 import type { Values } from './policy';
 import { S, ageText, t } from './strings';
@@ -116,8 +116,13 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
   const ver = v?.verify;
   const aiFail = !(testing || ver?.running) && ver?.ok === false;
   const cloudFail = cloud.on && cloud.ready.state === 'fail';
+  const st = v ? statusOf(v) : undefined;
   const health: Health = testing || ver?.running ? 'busy' : aiFail || cloudFail ? 'fail' : !on ? 'off' : paused ? 'paused' : v?.state === 'waiting' ? 'waiting' : 'running';
   const reason = aiFail ? ver?.error ?? '' : cloud.ready.state === 'fail' ? t('sCloudNotReady', { reason: cloud.ready.reason }) : '';
+  // The summary names what the status needs in plain words; a sign-in swaps the model picker for the Sign in button. @req FR:reactor/sweep-driver/status.settings
+  const needSignIn = !!st?.signIn;
+  const simple = needSignIn ? (st!.signIn === 'expired' ? S.capSignInExpired : S.sSignInFirst) : st?.setup && v?.block ? (v.block.label ?? S.capTipSetup) : v?.quota ? (v.quota.resetAt ? t('capQuotaTip', { time: new Date(v.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : S.capQuotaTipNone) : '';
+  const blocked = st?.setup === 'full' && !needSignIn;
   const via = v?.agent?.via ?? S.sAiVia;
   const line = health === 'busy' ? S.sAiChecking : v?.agent?.email ? t('sAiSignedAs', { email: v.agent.email, via }) : ver?.ok === true ? t('sAiSigned', { via }) : S.sAiNotChecked;
   // A tool counts as connected once the host names its account or a check passed.
@@ -139,20 +144,18 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
         <span className="rx-av rx-aiav" aria-hidden data-tool={aiToolOf(via)} data-linked={linked || undefined}><AiToolIcon tool={aiToolOf(via)} /></span>
         <div className="rx-aid">
           <div className="rx-wn">{S.sAiName}</div>
-          {health === 'fail'
+          {simple
+            ? <div className="rx-m rx-aierr" role="alert" data-testid="ai-simple"><span className="rx-aierrt">{simple}</span>{v?.block?.fix && <>{' '}<button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => setOpen(true)}>{S.sAiDetails}</button></>}</div>
+            : health === 'fail'
             ? <div className="rx-m rx-aierr" role="alert"><span className="rx-aierrt">{reason}</span> <button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => setOpen(true)}>{S.sAiDetails}</button></div>
             : <div className="rx-m" data-testid="ai-line">{line}</div>}
         </div>
-        <ModelMenu host={host} values={values} save={save} />
+        {needSignIn
+          ? <Button size="small" appearance="primary" data-appearance="primary" disabled={!!v?.signingIn} onClick={() => void driver?.setPaused(false)}>{S.sSignInAction}</Button>
+          : blocked
+            ? <Button size="small" appearance="primary" data-appearance="primary" onClick={() => void turn(true)}>{v?.block?.label ?? S.capSetupLink}</Button>
+            : <ModelMenu host={host} values={values} save={save} />}
       </div>
-      {host.preflight && <div className="rx-srow rx-runinrow">
-        <span className="rx-grow"><InfoLabel info={S.sRunInInfo}>{S.sRunIn}</InfoLabel></span>
-        <span role="group" aria-label={S.sRunIn} className="rx-seg">
-          {([['local', S.sRunInLocal, <Desktop16Regular key="l" />], ['cloud', S.sRunInCloud, <Cloud16Regular key="c" />]] as const).map(([w, word, icon]) => (
-            <ToggleButton key={w} size="small" appearance="subtle" icon={icon} checked={runInOf(values) === w} aria-pressed={runInOf(values) === w} onClick={() => { if (runInOf(values) !== w) void save({ 'queue.agent.runIn': w }, S.sToastRunIn).then(() => driver?.refresh()); }}>{word}</ToggleButton>
-          ))}
-        </span>
-      </div>}
       {driver
         ? <AutoSweepRow driver={driver} onSetup={() => void turn(true)} />
         : <div className="rx-capr"><span className="rx-capt">{S.capAutoRow}</span><span className="rx-capoff"><span className="rx-m" role="status">{on ? S.capRunning : S.capOffWord}</span>{!on && <Button size="small" appearance="subtle" onClick={() => void turn(true)}>{S.capSetupLink}</Button>}</span></div>}
@@ -240,6 +243,34 @@ function ModelMenu({ host, values, save }: { host: QueueHost; values: Values; sa
   );
 }
 
+/**
+ * The Options group: where runs go, the worktrees folder, and the connection test. Its summary shows the run location.
+ * @req FR:reactor/sweep-driver/settings.options
+ */
+function Options({ host, driver, values, save, testing, onTest }: { host: QueueHost; driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
+  const where = runInOf(values);
+  const root = driver?.view?.workspace?.root;
+  const canTest = !!driver?.host.verifyAi;
+  return (
+    <Fold id="options" label={S.sOptions} show={S.sOptionsShow} hide={S.sOptionsHide} testid="options-summary"
+      summary={<span className="rx-osum">{where === 'cloud' ? <Cloud16Regular aria-hidden /> : <Desktop16Regular aria-hidden />}{where === 'cloud' ? S.sRunInCloud : S.sRunInLocal}</span>}>
+            {host.preflight && <div className="rx-srow rx-runinrow">
+        <span className="rx-grow"><InfoLabel info={S.sRunInInfo}>{S.sRunIn}</InfoLabel></span>
+        <span role="group" aria-label={S.sRunIn} className="rx-seg">
+          {([['local', S.sRunInLocal, <Desktop16Regular key="l" />], ['cloud', S.sRunInCloud, <Cloud16Regular key="c" />]] as const).map(([w, word, icon]) => (
+            <ToggleButton key={w} size="small" appearance="subtle" icon={icon} checked={runInOf(values) === w} aria-pressed={runInOf(values) === w} onClick={() => { if (runInOf(values) !== w) void save({ 'queue.agent.runIn': w }, S.sToastRunIn).then(() => driver?.refresh()); }}>{word}</ToggleButton>
+          ))}
+        </span>
+      </div>}
+      {root && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sWorktreesInfo}>{S.sWorktrees}</Labeled></span><code className="rx-path" data-testid="worktrees-root"><bdi>{root}</bdi></code></div>}
+      <div className="rx-srow">
+        <span className="rx-grow rx-m">{canTest ? S.sVerifyTip : S.sVerifyNone}</span>
+        <Button size="small" appearance="subtle" icon={<Beaker16Regular />} disabledFocusable={!canTest || testing || !!driver?.view?.verify?.running} title={canTest ? S.sVerifyTip : S.sVerifyNone} onClick={onTest}>{S.sVerifyTest}</Button>
+      </div>
+    </Fold>
+  );
+}
+
 /** The minutes between looks: the saved value, else the default of the host. */
 const autoMin = (values: Values) => wholeIn(values['queue.agent.autoMin'] ?? '', 1, 120) ?? AUTO_MIN;
 
@@ -249,20 +280,9 @@ const autoMin = (values: Values) => wholeIn(values['queue.agent.autoMin'] ?? '',
  * @req FR:reactor/sweep-driver/settings.card.details
  * @req FR:reactor/sweep-driver/verify.page
  */
-function Details({ driver, values, save, testing, onTest }: { driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
+function Details({ values, save }: { values: Values; save: Save }) {
   const min = autoMin(values);
-  const root = driver?.view?.workspace?.root;
-  const canTest = !!driver?.host.verifyAi;
-  return (
-    <>
-      <div className="rx-srow"><span className="rx-grow" data-testid="auto-min">{S.sAutoMinLine} <InPlace label={S.sAutoMinLabel} min={1} max={120} value={min} unit={S.sAutoMinUnit} onSave={(n) => void save({ 'queue.agent.autoMin': String(n) }, S.sToastAuto)} /></span></div>
-      {root && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sWorktreesInfo}>{S.sWorktrees}</Labeled></span><code className="rx-path" data-testid="worktrees-root"><bdi>{root}</bdi></code></div>}
-      <div className="rx-srow">
-        <span className="rx-grow rx-m">{canTest ? S.sVerifyTip : S.sVerifyNone}</span>
-        <Button size="small" appearance="subtle" icon={<Beaker16Regular />} disabledFocusable={!canTest || testing || !!driver?.view?.verify?.running} title={canTest ? S.sVerifyTip : S.sVerifyNone} onClick={onTest}>{S.sVerifyTest}</Button>
-      </div>
-    </>
-  );
+  return <div className="rx-srow"><span className="rx-grow" data-testid="auto-min">{S.sAutoMinLine} <InPlace label={S.sAutoMinLabel} min={1} max={120} value={min} unit={S.sAutoMinUnit} onSave={(n) => void save({ 'queue.agent.autoMin': String(n) }, S.sToastAuto)} /></span></div>;
 }
 
 /**
@@ -277,6 +297,8 @@ function Details({ driver, values, save, testing, onTest }: { driver?: Driver; v
  */
 export function SweepCard({ host, driver, values, save, children }: { host: QueueHost; /** The sweep driver: the card reads its state, pauses or resumes it, and runs its test. */ driver?: Driver; values: Values; save: Save; /** The folded blocks after Limits. */ children?: ReactNode }) {
   const lim = limitsOf(values);
+  // Without a sign-in nothing runs, so Options, Auto-sweep, and Limits are hidden. @req FR:reactor/sweep-driver/status.settings
+  const hidden = !!(driver?.view && statusOf(driver.view).signIn);
   const put = (patch: Values) => void save(patch, S.sToastAuto);
   const [testing, setTesting] = useState(false);
   const test = async () => { if (!driver) return; setTesting(true); try { await driver.verify(); } finally { setTesting(false); } };
@@ -285,16 +307,17 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
   return (
     <section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep} data-section="sweep">
       <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />
-      {driver && <Fold id="details" label={S.sSweepDetails} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary"><Details driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} /></Fold>}
-      <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
+      {!hidden && <Options host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />}
+      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary"><Details values={values} save={save} /></Fold>}
+      {!hidden && <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
         <LimitRow label={S.sMaxSessions} info={S.sMaxSessionsInfo} min={1} max={10} fieldMax={16} value={lim.sessions} warnAbove={5} warn={t('sSessionsWarn', { n: lim.sessions })} onSave={(n) => put({ 'queue.agent.maxSessions': String(n) })} />
         <LimitRow label={S.sMaxServers} info={S.sMaxServersInfo} min={0} max={8} fieldMax={16} value={lim.servers} onSave={(n) => put({ 'queue.agent.maxServers': String(n) })} />
         <LimitRow label={S.sCpuLimit} info={S.sCpuInfo} min={10} max={100} step={5} unit="%" value={lim.cpu[0]} onSave={(n) => put({ 'queue.agent.cpu': withHigh(lim.cpu, n) })} />
         <LimitRow label={S.sMemLimit} info={S.sMemInfo} min={10} max={100} step={5} unit="%" value={lim.mem[0]} onSave={(n) => put({ 'queue.agent.mem': withHigh(lim.mem, n) })} />
         {/* The host answers its default, so the page holds no near mark of its own. @req FR:reactor/sweep-driver/governor.near */}
-        {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={99} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
+        {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />
-      </Fold>
+      </Fold>}
       {children}
     </section>
   );

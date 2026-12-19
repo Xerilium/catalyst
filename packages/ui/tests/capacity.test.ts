@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoOn, causeBrief, durText, gateOf, binding, emptyHistory, fillOf, prUrl, labelOf, limitsOf, memText, meterTone, pushHistory, railText, sparkPoints, stateWord, tipOf, toneOf, wholeIn, withHigh, type DriverView, workOf } from '../src/capacity';
+import { autoOn, causeBrief, durText, gateOf, binding, emptyHistory, fillOf, prUrl, labelOf, limitsOf, memText, meterTone, pushHistory, railText, sparkPoints, stateWord, tipOf, toneOf, statusOf, wholeIn, withHigh, type DriverView, workOf } from '../src/capacity';
 
 const view = (over: Partial<DriverView> = {}, meters = [{ kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 41, limit: 80 }, { kind: 'mem', used: 58, limit: 85 }] as DriverView['capacity']['meters'], bind: DriverView['capacity']['binding'] = 'sessions'): DriverView => ({ enabled: true, state: 'running', capacity: { meters, binding: bind }, ...over });
 
@@ -20,7 +20,7 @@ describe('the capacity view model', () => {
     expect(cpu(90)).toBe('ok');
     expect(cpu(90.5)).toBe('warn');
     expect(cpu(100)).toBe('warn');
-    expect(cpu(100.2)).toBe('over');
+    expect(cpu(100.2)).toBe('error');
     const ses = (used: number) => toneOf(view({}, [{ kind: 'sessions', used, limit: 10 }]));
     expect(ses(9)).toBe('ok');
     expect(ses(10)).toBe('ok');
@@ -28,10 +28,10 @@ describe('the capacity view model', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.ring.state */
-  it('shows off, paused, and held as states of their own', () => {
+  it('shows off and paused as states of their own, and a wait as the state it augments', () => {
     expect(toneOf(view({ state: 'off', enabled: false }))).toBe('off');
     expect(toneOf(view({ state: 'paused' }))).toBe('paused');
-    expect(toneOf(view({ state: 'waiting', reason: 'CPU 92% over 85%' }))).toBe('held');
+    expect(toneOf(view({ state: 'waiting', reason: 'CPU 92% over 85%' }))).toBe('ok');
   });
 
   /**
@@ -44,13 +44,12 @@ describe('the capacity view model', () => {
     expect(tipOf(view({ state: 'off', enabled: false }))).toBe('Sweep: Off. Open to turn it on.');
     expect(tipOf(view({ state: 'paused', pausedBy: 'owner' }))).toBe('Sweep: Paused by you. Open to resume.');
     expect(tipOf(view({ state: 'paused' }))).toBe('Sweep: Paused. Open to resume.');
-    expect(tipOf(view({ state: 'waiting', reason: 'CPU 92% over 85%' }))).toBe('Sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
-    expect(tipOf(view({ state: 'waiting' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Sweep: Waiting for capacity: CPU 92% over 85%. Runs start again when it clears.');
+    expect(tipOf(view({ state: 'waiting' }, [{ kind: 'cpu', used: 92, limit: 85 }], 'cpu'))).toBe('Sweep: Running · CPU 92% over 85%');
     expect(labelOf(view())).toBe('Sweep: Running · Sessions: 2 of 3 · CPU 41%');
-    expect(stateWord(view({ state: 'waiting' }))).toBe('Waiting for capacity');
+    expect(stateWord(view({ state: 'waiting' }))).toBe('Running');
     expect(stateWord(view({ state: 'off', enabled: false }))).toBe('Off');
-    // A failed check holds until it is fixed, so the tip names the fix, not a wait. @req FR:reactor/sweep-driver/switch.state.check
-    expect(tipOf(view({ state: 'waiting', hold: 'check', reason: "Can't run: Claude Code is not signed in." }))).toBe("Sweep: Runs are on hold: Can't run: Claude Code is not signed in. Set up Auto-sweep to fix it.");
+    // A failed check names the action it needs. @req FR:reactor/sweep-driver/status.tip
+    expect(tipOf(view({ state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'full', label: 'Install Claude Code' } } as never))).toBe('Sweep: Install Claude Code');
   });
 
   /** @req FR:reactor/sweep-driver/gauge.label */
@@ -145,10 +144,51 @@ describe('the run duration and PR link', () => {
 
 describe('the tone when held for sign-in', () => {
   /** @req FR:reactor/sweep-driver/held.signin.tone */
-  it('is error, with a tip that says why, and stays held for other causes', () => {
+  it('is error, with a tip that says why, and stays the base look for other waits', () => {
     const base = { enabled: true, state: 'waiting', hold: 'check', capacity: { binding: 'sessions', meters: [] }, runs: [] } as never;
     expect(toneOf({ ...(base as object), signIn: 'expired' } as never)).toBe('error');
     expect(tipOf({ ...(base as object), signIn: 'none' } as never)).toMatch(/Not signed in/);
-    expect(toneOf(base)).toBe('held');
+    expect(toneOf({ ...(base as object), hold: 'load' } as never)).toBe('ok');
+  });
+});
+
+describe('the Auto-sweep status', () => {
+  const meters = (cpu: number, mem = 10) => [{ kind: 'sessions', used: 1, limit: 3 }, { kind: 'servers', used: 0, limit: 2 }, { kind: 'cpu', used: cpu, limit: 85 }, { kind: 'mem', used: mem, limit: 85 }];
+  const v = (over: Record<string, unknown> = {}) => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: meters(10) }, runs: [], ...over }) as never;
+  /** @req FR:reactor/sweep-driver/status.states */
+  it.each([
+    ['1 disabled, not signed in, nothing queued', { enabled: false, state: 'off', signIn: 'none' }, 'disabled', 'off'],
+    ['1 disabled, not signed in, AI actions queued', { enabled: false, state: 'off', signIn: 'none', aiQueued: 2 }, 'disabled', 'error'],
+    ['2 disabled, signed in', { enabled: false, state: 'off' }, 'disabled', 'off'],
+    ['3 running', {}, 'running', 'none'],
+    ['4 paused', { state: 'paused' }, 'paused', 'pause'],
+    ['5 CPU near the limit', { capacity: { binding: 'cpu', meters: meters(80) } }, 'running', 'warn'],
+    ['5 CPU over the limit', { state: 'waiting', capacity: { binding: 'cpu', meters: meters(97) } }, 'running', 'error'],
+    ['5 memory over the limit', { state: 'waiting', capacity: { binding: 'mem', meters: meters(10, 97) } }, 'running', 'error'],
+    ['6 sessions at the limit', { state: 'waiting', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 3, limit: 3 }, { kind: 'cpu', used: 10, limit: 85 }] } }, 'running', 'none'],
+    ['7 sign-in expired', { state: 'waiting', hold: 'check', signIn: 'expired' }, 'running', 'error'],
+    ['7 sign-in expired while paused', { state: 'paused', signIn: 'expired' }, 'paused', 'error'],
+    ['8 setup, fully blocked', { state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'full' } }, 'running', 'error'],
+    ['8 setup, partly blocked', { state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'partial' } }, 'running', 'warn'],
+    ['9 GitHub quota', { state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } }, 'running', 'warn'],
+    ['stack: quota and CPU over, the worse wins', { state: 'waiting', quota: {}, capacity: { binding: 'cpu', meters: meters(97) } }, 'running', 'error'],
+  ] as const)('maps %s to its base and its icon', (_, over, base, icon) => {
+    const s = statusOf(v(over));
+    expect(s.base).toBe(base);
+    expect(s.icon).toBe(icon);
+  });
+  /** @req FR:reactor/sweep-driver/status.words */
+  it('never says Held, Waiting, or Busy in the tip or the state word', () => {
+    for (const over of [{ state: 'waiting', reason: 'CPU 97%' }, { state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } }, { state: 'waiting', signIn: 'none' }, { state: 'waiting', block: { kind: 'setup', level: 'partial', label: 'Fix limits' } }, { state: 'paused' }, { enabled: false, state: 'off' }]) {
+      expect(tipOf(v(over))).not.toMatch(/\b(Held|Waiting|Busy)\b/);
+      expect(stateWord(v(over))).not.toMatch(/\b(Held|Waiting|Busy)\b/);
+    }
+    expect(stateWord(v({ state: 'waiting', reason: 'CPU 97%' }))).toBe('Running');
+  });
+  /** @req FR:reactor/sweep-driver/status.tip */
+  it('adds the cause to the base state in the tip', () => {
+    expect(tipOf(v({ state: 'waiting', capacity: { binding: 'cpu', meters: meters(97) } }))).toMatch(/^Sweep: Running · CPU 97% over 85%/);
+    expect(tipOf(v({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } }))).toMatch(/^Sweep: Running · GitHub limit reached\. Resets at /);
+    expect(tipOf(v({ state: 'waiting', block: { kind: 'setup', level: 'full', label: 'Install Claude Code' } }))).toBe('Sweep: Install Claude Code');
   });
 });

@@ -3,10 +3,10 @@
  */
 import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { cloneElement, useEffect, useRef, useState, type ReactElement } from 'react';
 import { ErrorCircle16Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
-import { type LiveServer, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
+import { type LiveServer, statusOf, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { repoName } from './board';
@@ -29,7 +29,8 @@ const MAX_SEG = 12;
  * @req FR:reactor/sweep-driver/gauge.ring.glyph
  */
 export function Ring({ view }: { view: DriverView }) {
-  const tone = toneOf(view);
+  const status = statusOf(view);
+  const tone = status.tone;
   const m = meterOf(view, 'sessions');
   const n = Math.min(MAX_SEG, Math.max(1, Math.round(m?.limit ?? 1)));
   const on = Math.min(n, Math.max(0, Math.round(m ? (m.limit > MAX_SEG ? (m.used / m.limit) * n : m.used) : 0)));
@@ -46,22 +47,23 @@ export function Ring({ view }: { view: DriverView }) {
       {tone === 'off'
         ? <circle className="rx-ring-t" cx="10" cy="10" r={R} fill="none" strokeWidth="2" strokeDasharray="2.5 2.5" />
         : <>
-            {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on && tone !== 'paused' && tone !== 'held' && tone !== 'error' ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
+            {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on && status.icon === 'none' ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
             {other > 0 && <circle className="rx-ring-o" cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...oseg} />}
           </>}
-      {tone === 'error' && <g className="rx-ring-p"><rect x="9.1" y="5.2" width="1.8" height="6.2" rx=".6" /><circle cx="10" cy="14.2" r="1.1" /></g>}
-      {(tone === 'paused' || tone === 'held') && <g className="rx-ring-p"><rect x="7.25" y="6.5" width="1.9" height="7" rx=".5" /><rect x="10.85" y="6.5" width="1.9" height="7" rx=".5" /></g>}
+      {status.icon === 'error' && <g className="rx-ring-p" data-icon="error"><rect x="9.1" y="5.2" width="1.8" height="6.2" rx=".6" /><circle cx="10" cy="14.2" r="1.1" /></g>}
+      {status.icon === 'warn' && <g className="rx-ring-p" data-icon="warn"><path d="M10 4.6 15.6 14.4H4.4Z" strokeLinejoin="round" /></g>}
+      {status.icon === 'pause' && <g className="rx-ring-p" data-icon="pause"><rect x="7.25" y="6.5" width="1.9" height="7" rx=".5" /><rect x="10.85" y="6.5" width="1.9" height="7" rx=".5" /></g>}
     </svg>
   );
 }
 
-type FState = 'off' | 'running' | 'paused' | 'held' | 'stopping';
+type FState = 'off' | 'running' | 'paused' | 'stopping';
 
 const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMeterCpu' | 'monMeterMem'> = { sessions: 'monMeterSessions', servers: 'monMeterServers', cpu: 'monMeterCpu', mem: 'monMeterMem' };
 
 /** The state of the flyout: off, running, paused, held, or stopping. */
-const stateOf = (view: DriverView, stopping: number | null): FState => (!view.enabled || view.state === 'off' ? 'off' : stopping != null ? 'stopping' : view.state === 'paused' ? 'paused' : view.state === 'waiting' ? 'held' : 'running');
-const WORD: Record<Exclude<FState, 'off'>, 'capRunning' | 'capPausedWord' | 'capHeldShort' | 'capStoppingWord'> = { running: 'capRunning', paused: 'capPausedWord', held: 'capHeldShort', stopping: 'capStoppingWord' };
+const stateOf = (view: DriverView, stopping: number | null): FState => (!view.enabled || view.state === 'off' ? 'off' : stopping != null ? 'stopping' : view.state === 'paused' ? 'paused' : 'running');
+const WORD: Record<Exclude<FState, 'off'>, 'capRunning' | 'capPausedWord' | 'capStoppingWord'> = { running: 'capRunning', paused: 'capPausedWord', stopping: 'capStoppingWord' };
 
 /** The dot or glyph of a state. */
 function StateMark({ state }: { state: Exclude<FState, 'off'> }) {
@@ -95,9 +97,8 @@ function Kpi({ kind, meter }: { kind: MeterKind; meter: Meter | undefined }) {
 function notice(driver: Driver, view: DriverView, state: FState): { tone: 'error' | 'info'; text: string } | null {
   if (driver.error) return { tone: 'error', text: driver.error };
   if (state === 'stopping') return { tone: 'info', text: t('capNoticeStopping', { n: driver.stopping ?? 0 }) };
-  // Held for sign-in: calm words, no prefix. @req FR:reactor/sweep-driver/held.signin.copy
-  if (state === 'held' && view.signIn) return null;
-  if (state === 'held') { const r = heldReason(view); return r ? { tone: 'info', text: r } : null; }
+  // The GitHub quota says so in a banner, with when it resets. A capacity cause or a sign-in adds no line. @req FR:reactor/sweep-driver/status.quota
+  if (view.quota && state !== 'off') return { tone: 'info', text: view.quota.resetAt ? t('capQuotaTip', { time: new Date(view.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : S.capQuotaTipNone };
   if (state === 'paused') { const text = [view.reason ? whyText(view) : '', driver.resumeBlock ? t('tripBlocked', { reason: driver.resumeBlock }) : ''].filter(Boolean).join(' '); return text ? { tone: 'info', text } : null; }
   return null;
 }
@@ -148,9 +149,9 @@ function Group({ title, figure, runs, onOpen }: { title: string; figure: string;
 }
 
 /** The state button and its menu. @req FR:reactor/sweep-driver/gauge.popover.state */
-function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: Driver; state: Exclude<FState, 'off'>; close: () => void; /** False in the flyout, where the color of the control says the state. */ mark?: boolean; /** Opens Settings > Sweep from the menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSettings?: () => void }) {
+function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: Driver; state: FState; close: () => void; /** False in the flyout, where the color of the control says the state. */ mark?: boolean; /** Opens Settings > Sweep from the menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSettings?: () => void }) {
   const { view } = driver;
-  const word = S[WORD[state]];
+  const word = state === 'off' ? S.capDisabled : S[WORD[state]];
   const stopping = state === 'stopping';
   // The text of an item is its name; the hover balloon explains it. @req FR:reactor/sweep-driver/gauge.popover.auto
   const item = (key: string, icon: ReactElement, name: string, desc: string, run: () => void, disabled = false) => (
@@ -158,24 +159,26 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
       <MenuItem icon={icon} disabled={disabled} onClick={run}>{name}</MenuItem>
     </Tooltip>
   );
-  const resume = item('resume', <Play20Regular />, S.capResume, S.capResumeDesc, () => void driver.setPaused(false), !!driver.resumeBlock && state === 'paused');
+  // Commands the status cannot run are off; Run now is never held back by a limit. @req FR:reactor/sweep-driver/status.menu
+  const st = view ? statusOf(view) : undefined;
+  const locked = !!st?.signIn;
+  const noStart = locked || st?.setup === 'partial';
+  const resume = item('resume', <Play20Regular />, S.capResume, S.capResumeDesc, () => void driver.setPaused(false), (!!driver.resumeBlock && state === 'paused') || noStart);
   const pause = item('pause', <Pause20Regular />, S.capPause, S.capPauseDesc, () => void driver.setPaused(true));
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
-  const check = item('check', <ArrowSync20Regular />, S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow());
+  const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => void driver.setEnabled(true), noStart);
+  const check = item('check', <ArrowSync20Regular />, S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
     <Menu mountNode={root} positioning={menuPlace(root, 'below', 'start')}>
       <MenuTrigger disableButtonEnhancement>
-        <button type="button" className="rx-capst" data-state={state} aria-label={t('capStateMenu', { state: word })}>{mark && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
+        <button type="button" className="rx-capst" data-state={state} aria-label={t('capStateMenu', { state: word })}>{mark && state !== 'off' && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
       </MenuTrigger>
       <MenuPopover><MenuList>{list}</MenuList></MenuPopover>
     </Menu>
   );
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
-  // Held for sign-in, only Sign in and Settings make sense. @req FR:reactor/sweep-driver/held.signin.menu
-  const signIn = item('signin', <Person20Regular />, S.capSignIn, S.capSignInDesc, () => void driver.setPaused(false));
-  if (state === 'held' && view?.signIn) return menuOf([signIn, ...settings]);
-  const items = state === 'running' ? [pause, stop, check] : state === 'paused' ? [resume, stop, check] : state === 'held' ? [pause, stop, check] : [resume, stop, check];
+  const items = state === 'running' ? [pause, stop, check] : state === 'paused' || state === 'stopping' ? [resume, stop, check] : [start, check];
   return menuOf([...items, ...settings]);
 }
 
@@ -207,22 +210,21 @@ function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState;
   const total = sw?.intervalMs ?? idle?.intervalMs ?? AUTO_MIN_DEFAULT * 60_000;
   const left = state === 'off' || !Number.isFinite(next) ? 0 : Math.min(1, Math.max(0, next / total));
   const tip = Number.isFinite(next) && state !== 'off' ? t('capPieTip', { age: next > 0 ? durText(next) : S.capSoon }) : S.capPieNone;
-  const kind = state === 'off' ? 'off' : state === 'paused' || state === 'held' ? 'paused' : 'running';
-  // Held for sign-in: the first segment says so, the second is the one Sign in button. @req FR:reactor/sweep-driver/held.signin
-  if (state === 'held' && view?.signIn) {
-    return (
-      <div className="rx-aseg" data-state="error">
-        <span className="rx-asa"><ErrorCircle16Regular aria-hidden />{view.signIn === 'expired' ? S.capSignInExpired : S.capSignInNone}</span>
-        <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" disabled={!!view.signingIn} icon={view.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>
-      </div>
-    );
-  }
+  const kind = state === 'off' ? 'off' : state === 'paused' ? 'paused' : 'running';
+  const st = view ? statusOf(view) : undefined;
+  // The state segment is a button when the sign-in is needed while it runs, or first run; a full setup block shows its required action. @req FR:reactor/sweep-driver/status.auto
+  const signInBtn = !!st?.signIn && (state === 'running' || (state === 'off' && st.signIn === 'none'));
+  const setupBtn = !signInBtn && st?.setup === 'full' && state === 'running';
   return (
-    <div className="rx-aseg" data-state={kind}>
+    <div className="rx-aseg" data-state={signInBtn || (st?.icon === 'error' && state === 'running') ? 'error' : kind}>
       <Tooltip relationship="description" content={tip} positioning="below" withArrow>
         <span className="rx-asa" tabIndex={0}>{driver.sweeping ? <><span>{S.capSweeping}</span><Spinner size="extra-tiny" /></> : <><span>{S.capAuto}</span>{kind === 'running' && <Pie left={left} state={kind} />}</>}</span>
       </Tooltip>
-      {state === 'off' ? <span className="rx-ass">{S.capDisabled}</span> : <StateMenu driver={driver} state={state} close={() => undefined} mark={false} onSettings={onSettings} />}
+      {signInBtn
+        ? <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" disabled={!!view?.signingIn} icon={view?.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>
+        : setupBtn
+          ? <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" onClick={() => onSettings?.()}>{view?.block?.label ?? S.capSetupLink}</Button>
+          : <StateMenu driver={driver} state={state === 'off' ? 'off' : state} close={() => undefined} mark={false} onSettings={onSettings} />}
     </div>
   );
 }

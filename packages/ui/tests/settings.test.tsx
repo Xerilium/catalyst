@@ -66,7 +66,7 @@ describe('the page', () => {
     await screen.findByRole('heading', { level: 3, name: 'Logs' });
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Account', 'Appearance', 'Collections', 'Sweep', 'Logs']);
     const sweep = screen.getByRole('region', { name: 'Sweep' });
-    expect([...sweep.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(['Limits', 'Catalyst repos', 'Other repos']);
+    expect([...sweep.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(['Options', 'Limits', 'Catalyst repos', 'Other repos']);
   });
   /**
    * @req FR:reactor/board-page/settings.structure.collapse
