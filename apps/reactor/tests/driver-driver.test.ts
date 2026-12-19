@@ -1036,6 +1036,19 @@ describe('PR context and status in the driver', () => {
     expect(driver.view().parked ?? []).toEqual([]);
     expect(r.registry.list()[0]!.status).toBe('cancelled');
   });
+  // @req FR:reactor/sweep-driver/status.deps.self
+  it('raises one precise error notice when Catalyst cannot build itself, with the cause in its details', async () => {
+    const r = rig({ values: { 'queue.names': 'o/r=Catalyst' } });
+    r.driver.start();
+    queue(r, 'o/r#5', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst could not build itself in o/r. Reactor did not run.', retryable: false, noCatalyst: { kind: 'build', details: 'error TS2322: bad type' } });
+    await r.driver.idle();
+    await flush();
+    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r', kind: 'error', text: 'Catalyst could not build itself in Catalyst. Reactor did not run.', fix: expect.stringContaining('Catalyst lead') }]);
+    expect(r.driver.noticeDetail('catalyst:o/r')).toMatchObject({ output: expect.stringContaining('TS2322') });
+  });
   // @req FR:reactor/sweep-driver/status.deps.branch
   it('says a PR branch uses an old Catalyst as a notice of that PR, not of the repo, and tells the owner to update the branch', async () => {
     const r = rig({ values: { 'queue.names': 'o/r=FinOps hubs' } });

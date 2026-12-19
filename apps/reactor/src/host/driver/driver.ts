@@ -672,7 +672,7 @@ export function createDriver(d: DriverDeps): Driver {
     const id = `catalyst:${(branchOld ? w.key : repo).toLowerCase()}`;
     const name = repoLabel(repo, d.values()['queue.names']);
     const have = /^Catalyst (\S+) in /.exec(error ?? '')?.[1];
-    const text = branchOld ? `The branch of ${prLabel(w.key, d.values()['queue.names'])} uses Catalyst${have ? ` ${have}` : ''}, which has no pr command. Reactor did not update its status.` : n.kind === 'wrong' ? `Catalyst in ${name} is not the Catalyst package. Reactor did not run.` : n.kind === 'old' ? `Catalyst in ${name} is too old to update PRs. Reactor did not run.` : `Catalyst is not installed in ${name}. Reactor did not run.`;
+    const text = n.kind === 'build' ? (error ?? `Catalyst could not build itself in ${repo}. Reactor did not run.`).replaceAll(repo, name) : branchOld ? `The branch of ${prLabel(w.key, d.values()['queue.names'])} uses Catalyst${have ? ` ${have}` : ''}, which has no pr command. Reactor did not update its status.` : n.kind === 'wrong' ? `Catalyst in ${name} is not the Catalyst package. Reactor did not run.` : n.kind === 'old' ? `Catalyst in ${name} is too old to update PRs. Reactor did not run.` : `Catalyst is not installed in ${name}. Reactor did not run.`;
     details.set(id, { key: w.key, output: n.details ?? error ?? text });
     // The wrong package is no question for the owner's dialog: it is a Needs decision row, and the owner's Assist is the ack that runs the replacement. @req FR:reactor/sweep-driver/decision
     if (n.kind === 'wrong' && d.decisions) {
@@ -682,7 +682,7 @@ export function createDriver(d: DriverDeps): Driver {
       emit();
       return;
     }
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: branchOld ? `Update the PR branch from the default branch, which may use a newer Catalyst, then Reactor runs again.` : n.kind === 'old' ? 'Upgrade Catalyst in the repo, then Reactor runs again.' : 'Install the repo\'s own Catalyst, then Reactor runs again.', action: { label: 'Details', open: 'details' } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: n.kind === 'build' ? 'The Catalyst build fails here. Send the details to the Catalyst lead.' : branchOld ? `Update the PR branch from the default branch, which may use a newer Catalyst, then Reactor runs again.` : n.kind === 'old' ? 'Upgrade Catalyst in the repo, then Reactor runs again.' : 'Install the repo\'s own Catalyst, then Reactor runs again.', action: { label: 'Details', open: 'details' } });
     if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'error', text, ...(n.details ? { items: [n.details] } : {}) });
     emit();
   };

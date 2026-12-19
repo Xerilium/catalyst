@@ -113,3 +113,30 @@ describe('the catalyst that runs is the Catalyst package', () => {
     expect(checks()).toBe(2);
   });
 });
+
+describe('the Catalyst repo itself', () => {
+  const mk = () => createDeps({ own: () => ({ version: '0.4.2-dev', bin: './launchers/catalyst.js' }), exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('launchers/catalyst.js'), platform: 'darwin', stamp: () => 's' });
+  const run = (o: { build?: { code: number; out: string }; version?: string; help?: string } = {}) => {
+    const calls: string[] = [];
+    const exec: DepsExec = async (c, a) => {
+      calls.push([c, ...a].join(' '));
+      if (c === 'node') return a.includes('--version') ? { code: 0, out: o.version ?? '0.4.2' } : { code: 0, out: o.help ?? 'Commands:\n  pr  Update a PR' };
+      return a[0] === 'build' ? (o.build ?? { code: 0, out: '' }) : { code: 0, out: '' };
+    };
+    return { exec, calls };
+  };
+  // @req FR:reactor/sweep-driver/status.deps.self
+  it('installs, builds, and runs its own built command, after it checks the version and the command', async () => {
+    const f = run();
+    const r = await mk().ensure('/c', 'o/c', f.exec, {}, undefined, 'pr');
+    expect(f.calls).toEqual(['pnpm install', 'pnpm build', 'node /c/launchers/catalyst.js --version', 'node /c/launchers/catalyst.js --help']);
+    expect(r.ok && r.cmd(['pr', '5'])).toEqual(['node', ['/c/launchers/catalyst.js', 'pr', '5']]);
+  });
+  // @req FR:reactor/sweep-driver/status.deps.self
+  it('fails with the cause of a build that fails, as a build failure and not as a missing install', async () => {
+    const r = await mk().ensure('/c', 'o/c', run({ build: { code: 1, out: 'error TS2322: Type string is not assignable to number\n' } }).exec, {});
+    expect(r).toMatchObject({ ok: false, catalyst: 'build', error: 'Catalyst could not build itself in o/c. Reactor did not run.', details: expect.stringContaining('TS2322') });
+    const v = await mk().ensure('/d', 'o/c', run({ version: '0.1.0' }).exec, {});
+    expect(v).toMatchObject({ ok: false, catalyst: 'build', error: expect.stringContaining('printed 0.1.0 and not 0.4.2-dev') });
+  });
+});

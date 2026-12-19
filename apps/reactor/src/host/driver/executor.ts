@@ -102,7 +102,7 @@ export interface Outcome {
   /** A problem the run went on despite, for a `warning` History note. @req FR:reactor/sweep-driver/severity */
   warning?: string;
   /** Set when the folder has no Catalyst of ours, so nothing ran: the run ends with no try and no park, and one error notice names the repo. @req FR:reactor/sweep-driver/status.deps.version */
-  noCatalyst?: { kind: 'missing' | 'wrong' | 'old'; details?: string };
+  noCatalyst?: { kind: 'missing' | 'wrong' | 'old' | 'build'; details?: string };
 }
 /** What the place of a run lacks before a run can start there. @req FR:reactor/sweep-driver/cloud.hold */
 export interface SetupNeed { repo: string; missing: string[] }

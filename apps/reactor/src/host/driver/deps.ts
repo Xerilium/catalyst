@@ -11,7 +11,7 @@ const MAX_DIRS = 100;
 
 export type DepsExec = (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal?: AbortSignal }) => Promise<{ code: number; out: string }>;
 /** A folder ready for `catalyst`: the command that runs the copy of the repo. */
-export type DepsResult = { ok: true; cmd: (args: string[]) => [string, string[]] } | { ok: false; error: string; details?: string; output: string; /** Set when the folder has no Catalyst of ours: the run must not start, and the owner is told. @req FR:reactor/sweep-driver/status.deps.version */ catalyst?: 'missing' | 'wrong' | 'old' };
+export type DepsResult = { ok: true; cmd: (args: string[]) => [string, string[]] } | { ok: false; error: string; details?: string; output: string; /** Set when the folder has no Catalyst of ours: the run must not start, and the owner is told. @req FR:reactor/sweep-driver/status.deps.version */ catalyst?: 'missing' | 'wrong' | 'old' | 'build' | 'build' };
 
 /** The install command of each package manager, by the lock file that names it. @req FR:reactor/sweep-driver/status.deps */
 export type Pm = 'npm' | 'pnpm' | 'yarn' | 'bun';
@@ -48,6 +48,14 @@ export function installedCatalyst(dir: string): string | undefined {
 export function lockStamp(dir: string): string {
   return LOCKS.map(([f]) => { try { const s = statSync(join(dir, f)); return `${f}:${s.size}:${s.mtimeMs}`; } catch { return ''; } }).join('|');
 }
+/** The package of a folder that is Catalyst itself: its own name, version, and `catalyst` bin. @req FR:reactor/sweep-driver/status.deps.self */
+export function ownCatalyst(dir: string): { version: string; bin: string } | undefined {
+  try {
+    const p = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name?: unknown; version?: unknown; bin?: unknown };
+    const bin = typeof p.bin === 'string' ? p.bin : (p.bin as { catalyst?: unknown } | undefined)?.catalyst;
+    return p.name === '@xerilium/catalyst' && typeof p.version === 'string' && typeof bin === 'string' ? { version: p.version, bin } : undefined;
+  } catch { return undefined; }
+}
 const SEMVER = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
 
 /**
@@ -59,7 +67,7 @@ const SEMVER = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
  * @req FR:reactor/sweep-driver/status.deps.version
  * @req FR:reactor/sweep-driver/cause
  */
-export function createDeps({ exists = existsSync, platform = process.platform, version = installedCatalyst, stamp = lockStamp }: { exists?: (p: string) => boolean; platform?: NodeJS.Platform; /** The installed version of @xerilium/catalyst in a folder. */ version?: (dir: string) => string | undefined; /** Changes when the lock files of a folder change. */ stamp?: (dir: string) => string } = {}) {
+export function createDeps({ own = ownCatalyst, exists = existsSync, platform = process.platform, version = installedCatalyst, stamp = lockStamp }: { own?: (dir: string) => { version: string; bin: string } | undefined; exists?: (p: string) => boolean; platform?: NodeJS.Platform; /** The installed version of @xerilium/catalyst in a folder. */ version?: (dir: string) => string | undefined; /** Changes when the lock files of a folder change. */ stamp?: (dir: string) => string } = {}) {
   const done = new Map<string, Promise<DepsResult>>();
   const valid = new Map<string, string>();
   return {
@@ -68,7 +76,10 @@ export function createDeps({ exists = existsSync, platform = process.platform, v
       const pm = installOf(dir, exists)[0];
       // After the install, a missing copy is a plain cause, not a retry. @req FR:reactor/sweep-driver/cause
       const ok: DepsResult = { ok: true, cmd: (args) => catalystCmd(pm, args) };
+      // The Catalyst repo cannot install itself: it builds, and runs its own built CLI. @req FR:reactor/sweep-driver/status.deps.self
+      const self = own(dir);
       const ready = async (): Promise<DepsResult> => {
+        if (self) return built(self);
         const have = version(dir);
         if (!exists(bin) || !have) return { ok: false, error: notInstalled(repo), output: '', catalyst: 'missing' };
         const at = `${stamp(dir)}|${need ?? ''}`;
@@ -88,6 +99,24 @@ export function createDeps({ exists = existsSync, platform = process.platform, v
         const says = r.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${detailLine(r.out) ?? 'no output'}`;
         return { ok: false, error: `Catalyst in ${repo} is not the Catalyst package. Reactor did not run.`, details: `Installed @xerilium/catalyst ${have}. \`${[vc, ...va].join(' ')}\` ${says}.`, output: r.out, catalyst: 'wrong' };
       };
+      const built = async (me: { version: string; bin: string }): Promise<DepsResult> => {
+        const bin = join(dir, me.bin);
+        const run = (a: string[]) => exec('node', [bin, ...a], { cwd: dir, env, ...(signal ? { signal } : {}) }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
+        const fail = (error: string, output: string, details?: string): DepsResult => ({ ok: false, error, output, ...(details ? { details } : {}), catalyst: 'build' });
+        const [bc, ba] = installOf(dir, exists)[0] === 'npm' ? ['npm', ['run', 'build']] as const : [installOf(dir, exists)[0], ['build']] as const;
+        const b = await exec(bc, [...ba], { cwd: dir, env, ...(signal ? { signal } : {}) }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
+        if (b.code !== 0) return fail(`Catalyst could not build itself in ${repo}. Reactor did not run.`, b.out, detailLine(b.out) ?? 'The build printed no error line.');
+        if (!exists(bin)) return fail(`Catalyst built itself in ${repo}, but its command ${me.bin} is missing. Reactor did not run.`, b.out);
+        const v = await run(['--version']);
+        const ran = SEMVER.exec(v.out)?.[0];
+        if (v.code !== 0 || ran !== me.version.replace(/-.*$/, '') && ran !== me.version) return fail(`Catalyst built itself in ${repo}, but its command printed ${ran ?? 'no version'} and not ${me.version}. Reactor did not run.`, v.out, detailLine(v.out));
+        if (need) {
+          const h = await run(['--help']);
+          if (!new RegExp(`^\\s+${need}(\\s|$)`, 'm').test(h.out)) return { ok: false, error: `Catalyst ${me.version} in ${repo} has no ${need} command. Reactor did not run.`, details: `\`catalyst --help\` lists no ${need} command.`, output: h.out, catalyst: 'old' };
+        }
+        return { ok: true, cmd: (args) => ['node', [bin, ...args]] };
+      };
+      if (self) { const hit = done.get(dir); if (hit) return hit; const [ic, ia] = installOf(dir, exists); const p = exec(ic, ia, { cwd: dir, env, ...(signal ? { signal } : {}) }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) })).then((r): Promise<DepsResult> | DepsResult => r.code === 0 ? built(self) : { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out }); done.set(dir, p); trim(done, MAX_DIRS); void p.then((r) => { if (!r.ok) done.delete(dir); }); return p; }
       if (exists(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json'))) return ready();
       const hit = done.get(dir);
       if (hit) return hit;
