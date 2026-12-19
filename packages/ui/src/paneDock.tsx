@@ -282,7 +282,7 @@ function Toolbar({ state, row, repos, icons, onFilter, pane, onExternal }: { sta
           {s.reload === 'stop' && <Button size="small" appearance="subtle" className="rx-pillb" aria-label={S.paneStop} icon={<Dismiss16Regular />} onClick={() => pane({ type: 'stop' })} />}
         </div>
         {state.tabs && (
-          <div role="tablist" aria-label={S.paneTabs} className="rx-seg rx-ptabs">
+          <div role="tablist" aria-label={S.paneTabs} className="rx-seg rx-pvtabs">
             {(['pr', 'server'] as const).map((k) => (
               <ToggleButton key={k} role="tab" size="small" appearance="subtle" checked={state.tabs!.active === k} aria-selected={state.tabs!.active === k} aria-pressed={undefined} onClick={() => pane({ type: 'tab', tab: k })}>{k === 'pr' ? S.paneTabPr : S.paneTabServer}</ToggleButton>
             ))}
