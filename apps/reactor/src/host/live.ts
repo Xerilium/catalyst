@@ -5,6 +5,7 @@
  */
 import type { PrReport, QueueList } from '@xerilium/catalyst-queue/schema';
 import { repoLabel, prLabel } from '@xerilium/catalyst-queue/settings';
+import type { HistoryEntry } from './driver/types';
 
 export type ServerState = 'starting' | 'running' | 'queued' | 'blocked';
 
@@ -14,6 +15,8 @@ export interface LiveServer { key: string; state: ServerState; url?: string; not
 export interface ServerProc { pid?: number; onOutput(cb: (text: string) => void): void; onExit(cb: (code: number | null) => void): void; kill(): Promise<void> }
 
 export interface LiveDeps {
+  /** Writes a start, a stop, or a failure of a server to History. @req FR:reactor/sweep-driver/context.history.complete */
+  history?: (e: HistoryEntry) => void;
   board: () => QueueList | undefined;
   values: () => Record<string, string>;
   /** The body of the PR, or undefined when it cannot be read. */
@@ -99,12 +102,13 @@ export function createLive(d: LiveDeps): Live {
 
   const release = async (k: string) => {
     const p = procs.get(k);
+    if (p && state.get(k)?.state === 'running') d.history?.({ key: state.get(k)!.key, kind: 'check', action: 'live', what: 'Live test server stop', outcome: 'done' });
     procs.delete(k);
     p?.cancel?.();
     await p?.proc.kill().catch(() => undefined);
     await p?.cleanup().catch(() => undefined);
   };
-  const fail = async (k: string, note: string) => { const s = state.get(k); if (s) state.set(k, { ...s, state: 'blocked', note }); d.log('live.blocked', { key: s?.key, note }); await release(k); publish(); };
+  const fail = async (k: string, note: string) => { const s = state.get(k); if (s) state.set(k, { ...s, state: 'blocked', note }); d.log('live.blocked', { key: s?.key, note }); if (s) d.history?.({ key: s.key, kind: 'check', action: 'live', what: 'Live test server start', outcome: 'failed', cause: note }); await release(k); publish(); };
 
   /** Starts the server of one PR; every failure ends as a plain note on the row. */
   const start = async (key: string): Promise<void> => {
@@ -130,7 +134,7 @@ export function createLive(d: LiveDeps): Live {
       if (!cur || cur.state !== 'starting') return;
       seen = (seen + text).slice(-2000);
       const m = URL_RE.exec(seen);
-      if (m) { entry.cancel?.(); state.set(k, { ...cur, state: 'running', url: m[0].replace(/[.,;]+$/, '') }); d.log('live.running', { key, url: m[0] }); publish(); }
+      if (m) { entry.cancel?.(); state.set(k, { ...cur, state: 'running', url: m[0].replace(/[.,;]+$/, '') }); d.log('live.running', { key, url: m[0] }); d.history?.({ key, kind: 'check', action: 'live', what: 'Live test server start', outcome: 'done' }); publish(); }
     });
     proc.onExit((code) => {
       const cur = state.get(k);

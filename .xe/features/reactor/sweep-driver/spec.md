@@ -194,7 +194,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - `queue.agent.mem` — `high/low` percent, default `85/70`
   - `queue.driver.nearPercent` — the share of each limit that counts as near, percent, default 80, range 50-99
 - **FR:governor.sessions** (P1): Host MUST start no run while the active sessions equal or exceed the session limit
-  - **FR:governor.sessions.ai** (P1): Host MUST count only AI sessions against the session limit, in the Local sessions count, the flyout, and the session list: a run with no AI (`update-status`) counts as no session and no server, still shows in History and Queued as a check, and waits only for the CPU and memory hold
+  - **FR:governor.sessions.ai** (P1): Host MUST count only AI sessions against the session limit, in the Local sessions count, the flyout, and the session list: a run with no AI (`update-status`) counts as no session and no server, still shows in History and Queued as a check, and waits only for the CPU and memory hold; Host MUST answer such a run in `runs` as kind `status` with backend `check`
 - **FR:governor.servers** (P1): Host MUST start no run while the active servers equal or exceed the server limit
 - **FR:governor.hold** (P1): Host MUST hold new runs when CPU or memory rises above its high mark
   - **FR:governor.hold.resume** (P1): Host MUST resume new runs when both CPU and memory are below their release mark: the low mark, or 5 points under the high mark when that is higher

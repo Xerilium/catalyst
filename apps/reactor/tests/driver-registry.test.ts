@@ -132,4 +132,15 @@ describe('exit code', () => {
     reg.finish(r.id, 'failed', { error: 'The agent stopped with code 2.', exitCode: 2 });
     expect(publicRun(reg.get(r.id)!)).toMatchObject({ status: 'failed', exitCode: 2 });
   });
+  // @req FR:reactor/sweep-driver/governor.sessions.ai
+  it('shows a status update as a check of kind status', async () => {
+    const { publicRun } = await import('../src/host/driver/routes');
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { createRegistry } = await import('../src/host/driver/registry');
+    const reg = createRegistry({ file: join(mkdtempSync(join(tmpdir(), 'reactor-check-')), 'runs.json') });
+    const r = reg.start({ key: 'o/r#1', kind: 'update-status', backend: 'cli' });
+    expect(publicRun(reg.get(r.id)!)).toMatchObject({ kind: 'status', backend: 'check' });
+  });
 });

@@ -696,8 +696,11 @@ describe('PR prep in the ui executor', () => {
     expect(order).not.toContain('git push');
     expect(ok.specs).toHaveLength(1);
     const bad = fakeRunner('cli', { result: { ok: true } });
-    const stopped = await exec([bad.r], { worktrees: wt, prepBranch: true, exec: run(true), deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) }).run(work(), ctx().c);
+    const hist: { action: string; outcome: string; cause?: string }[] = [];
+    const stopped = await exec([bad.r], { worktrees: wt, prepBranch: true, history: (e) => { hist.push({ action: e.action, outcome: e.outcome, ...(e.cause ? { cause: e.cause } : {}) }); }, exec: run(true), deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) }).run(work(), ctx().c);
     expect(stopped).toMatchObject({ status: 'failed', noRetry: true, error: expect.stringContaining('conflicts in a.ts') });
     expect(bad.specs).toHaveLength(0);
+    // @req FR:reactor/sweep-driver/context.history.complete
+    expect(hist).toEqual([{ action: 'rebase', outcome: 'failed', cause: expect.stringContaining('conflicts in a.ts') }]);
   });
 });

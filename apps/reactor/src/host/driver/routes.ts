@@ -31,8 +31,9 @@ const body = (req: IncomingMessage): Promise<Record<string, unknown>> => new Pro
 export interface RouteSettings { values(): Record<string, string>; put(patch: Record<string, string>): void }
 
 /** Only the fields of `Run`: nothing else of a run reaches a page. @req FR:reactor/sweep-driver/registry.private.body */
+/** A run with no AI is a `check` of kind `status`, so a page groups it apart from the sessions. @req FR:reactor/sweep-driver/governor.sessions.ai */
 export const publicRun = (r: Run): Run => ({
-  id: r.id, key: r.key, kind: r.kind, backend: r.backend, startedAt: r.startedAt, status: r.status, servers: r.servers, attempt: r.attempt,
+  id: r.id, key: r.key, ...(r.kind === 'update-status' ? { kind: 'status' as unknown as Run['kind'], backend: 'check' } : { kind: r.kind, backend: r.backend }), startedAt: r.startedAt, status: r.status, servers: r.servers, attempt: r.attempt,
   ...(r.pid !== undefined ? { pid: r.pid } : {}), ...(r.cpu !== undefined ? { cpu: r.cpu } : {}), ...(r.memMB !== undefined ? { memMB: r.memMB } : {}),
   ...(r.request ? { request: r.request } : {}), ...(r.endedAt ? { endedAt: r.endedAt } : {}), ...(r.error ? { error: r.error } : {}), ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}),
   // @req FR:reactor/sweep-driver/registry.record.pr @req FR:reactor/sweep-driver/registry.record.command

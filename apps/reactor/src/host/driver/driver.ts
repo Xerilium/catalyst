@@ -24,7 +24,7 @@ import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
+import { isFailed, type HistoryEntry, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
 import type { RunHandle } from './runner';
 
 /** The edge to time. A test drives it by hand. */
@@ -137,6 +137,8 @@ export interface Driver {
   idle(): Promise<void>;
   /** Adds a History note. @req FR:reactor/sweep-driver/context.history */
   note(n: Omit<Note, 'at'>): void;
+  /** Adds a click or a check with no AI to History, with the friendly name, the title, and the outcome. @req FR:reactor/sweep-driver/context.history.complete */
+  record(e: HistoryEntry): void;
   /** The PRs that hold a comment with only a file name from a cloud session; each gets one notice, and a PR that no longer does loses it. @req FR:reactor/sweep-driver/cloud.track.scan */
   strays(list: { key: string; url?: string }[]): void;
   /** A repo's learned CI run time changed: one History entry, and a notice only past the owner's percent. @req FR:reactor/sweep-driver/runtime.learned */
@@ -157,11 +159,15 @@ export interface Driver {
 const ORDER: Record<Work['kind'], number> = { 'update-status': -1, sweep: 0, review: 0, assist: 0, comment: 0 };
 const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
 const TICK_MS = 10_000;
+/** A run that uses an AI session; a check with no AI never counts as a session. @req FR:reactor/sweep-driver/governor.sessions.ai */
+const isAiRun = (r: { kind: string; backend: string }): boolean => r.kind !== 'server' && r.kind !== 'update-status' && r.backend !== 'check';
 /** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
 const KEEP_CLEANED = 50;
 const SAMPLE_MS = 5_000;
 /** The notes the view and the file keep. @req FR:reactor/sweep-driver/context.history */
-const KEEP_NOTES = 50;
+const KEEP_NOTES = 200;
+/** A repeat of the same action on the same PR within this time updates its note. @req FR:reactor/sweep-driver/context.history.merge */
+const MERGE_MS = 60_000;
 /** The backend name of a cloud run, which lists its own sessions. */
 const CLOUD_BACKEND = 'cloud';
 /** How long Stop and save waits for the runs to save. */
@@ -412,7 +418,22 @@ export function createDriver(d: DriverDeps): Driver {
   // Only the owner pauses: a pause the driver saved is cleared, and a pause by the owner stays. @req FR:reactor/sweep-driver/breaker.migrate
   if (paused && by === 'driver') { log('driver.unpause', { reason: why }); paused = false; why = ''; trip = undefined; by = 'unknown'; save(); }
   // A collection has one entry that its next edit updates in place. @req FR:reactor/sweep-driver/config.history.collection
-  const addNote = (n: Omit<Note, 'at'>) => { notes = [...(n.key.startsWith('collection:') ? notes.filter((x) => x.key !== n.key) : notes), { at: new Date(clock.now()).toISOString(), ...n }].slice(-KEEP_NOTES); save(); emit(); };
+  const addNote = (n: Omit<Note, 'at'>) => {
+    const now = clock.now();
+    const same = (x: Note) => (n.key.startsWith('collection:') ? x.key === n.key : !!n.action && x.key === n.key && x.action === n.action && x.kind === n.kind && now - Date.parse(x.at) < MERGE_MS);
+    notes = [...notes.filter((x) => !same(x)), { at: new Date(now).toISOString(), ...n }].slice(-KEEP_NOTES); save(); emit();
+  };
+  const record = (e: HistoryEntry) => {
+    const names = d.values()['queue.names'];
+    const pr = e.key.includes('#');
+    const repo = pr ? e.key.slice(0, e.key.indexOf('#')) : /^[^/\s]+\/[^/\s]+$/.test(e.key) ? e.key : undefined;
+    const label = pr ? prLabel(e.key, names) : repo ? repoLabel(repo, names) : '';
+    const title = pr ? d.titleOf?.(e.key) : undefined;
+    const failed = e.outcome === 'failed';
+    const cause = clip(e.cause);
+    const text = `${label ? `${label}: ` : ''}${e.what}${failed ? ` failed${cause ? `: ${cause}` : ''}` : ''}`;
+    addNote({ key: e.key, kind: e.kind, action: e.action, outcome: e.outcome, level: failed ? 'error' : 'info', text, ...(failed && cause ? { cause } : {}), ...(repo ? { repo } : {}), ...(pr ? { number: Number(e.key.slice(e.key.indexOf('#') + 1)) } : {}), ...(title ? { title } : {}), ...(e.items?.length ? { items: e.items } : {}) });
+  };
   /** @req FR:reactor/sweep-driver/runtime.learned */
   const runtimeChange = (c: RuntimeChange) => {
     const name = repoLabel(c.repo, d.values()['queue.names']);
@@ -437,7 +458,7 @@ export function createDriver(d: DriverDeps): Driver {
   const remote = new Set(d.executors.filter((x) => x.place === 'cloud').map((x) => x.name));
   const usage = () => {
     const active = d.registry.active().filter((r) => !remote.has(r.backend));
-    return { sessions: active.filter((r) => r.kind !== 'server').length, servers: active.reduce((a, r) => a + r.servers, 0) };
+    return { sessions: active.filter(isAiRun).length, servers: active.reduce((a, r) => a + r.servers, 0) };
   };
   /**
    * The data of the flyout. Sessions and servers count what Reactor started against what it did not.
@@ -458,13 +479,13 @@ export function createDriver(d: DriverDeps): Driver {
     };
     const outside = (list: { owner: string }[] | undefined) => (list ?? []).filter((x) => x.owner === 'outside').length;
     const by = new Map<string, FlyoutData['active'][number]>();
-    for (const r of d.registry.active()) {
+    for (const r of d.registry.active().filter(isAiRun)) {
       const repo = r.key.includes('#') ? r.key.slice(0, r.key.indexOf('#')) : r.key;
       const g = by.get(repo.toLowerCase()) ?? { repo, name: repoLabel(repo, d.values()['queue.names']), runs: [] };
       g.runs.push({ id: r.id, ...(r.number !== undefined ? { number: r.number } : {}), kind: r.kind, cloud: remote.has(r.backend), ...(r.number !== undefined ? { url: `https://github.com/${repo}/pull/${r.number}` } : {}), ...(remote.has(r.backend) && r.url ? { session: r.url } : {}) });
       by.set(repo.toLowerCase(), g);
     }
-    const sessions = { reactor: mine.filter((r) => r.kind !== 'server').length, outside: outside(inv?.sessions), limit: lim('sessions') };
+    const sessions = { reactor: mine.filter(isAiRun).length, outside: outside(inv?.sessions), limit: lim('sessions') };
     const cpu = split(mine.reduce((a, r) => a + (r.cpu ?? 0), 0) / m.cores, lim('cpu'), load.cpu);
     const mem = split((mine.reduce((a, r) => a + (r.memMB ?? 0), 0) / m.memMB) * 100, lim('mem'), load.mem);
     // Yellow past 90% of a threshold, red over it. @req FR:reactor/sweep-driver/flyout.gauge
@@ -638,7 +659,7 @@ export function createDriver(d: DriverDeps): Driver {
     const n = w.key.slice(w.key.indexOf('#') + 1);
     if (w.kind === 'update-status') {
       runNotices.delete(`status:${w.key}`);
-      addNote({ key: w.key, kind: 'status', text: `Updated the status with catalyst pr ${n}.`, ...(out.report ? { items: [out.report] } : {}) });
+      record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'done', ...(out.report ? { items: [out.report] } : {}) });
       return;
     }
     if (!d.context || !out.report || !w.key.includes('#')) return;
@@ -660,7 +681,7 @@ export function createDriver(d: DriverDeps): Driver {
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
     const text = `Status update failed for ${prLabel(w.key, d.values()['queue.names'])}.`;
     runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, fix: error ? clip(error)! : `Run catalyst pr ${n} in the repo to see why.`, action: { label: 'Details', open: 'details' } });
-    addNote({ key: w.key, kind: 'status', level: 'warning', text, ...(error ? { items: [clip(error)!] } : {}) });
+    record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'failed', ...(error ? { cause: error } : {}) });
   };
 
   /**
@@ -861,7 +882,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (!w) return;
       const ex = d.executors.find((x) => x.canRun(w));
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
-      if (ex.place === 'cloud' ? ex.admit?.() : !d.governor.admit(usage()).ok) { held.add(w.id); continue; }
+      if (ex.place === 'cloud' ? ex.admit?.() : !d.governor.admit(usage(), { ai: w.kind !== 'update-status' }).ok) { held.add(w.id); continue; }
       const before = inflight.size;
       begin(w, ex);
       // A claim another process won leaves nothing started; stop the loop rather than spin.
@@ -885,7 +906,7 @@ export function createDriver(d: DriverDeps): Driver {
     const listed = (inv?.sessions ?? []).map((s) => { const r = runs.get(s.id); return r ? { ...s, ...runFacts(r) } : s; });
     // A run the last census does not show yet is listed with the figures of its tree from the last sample. @req FR:reactor/sweep-driver/view.sessions.figures.run
     const have = new Set([...listed, ...other].map((s) => s.id));
-    const unseen = [...runs.values()].filter((r) => r.pid !== undefined && !have.has(r.id) && r.backend !== CLOUD_BACKEND).map((r): Session => ({
+    const unseen = [...runs.values()].filter((r) => isAiRun(r) && r.pid !== undefined && !have.has(r.id) && r.backend !== CLOUD_BACKEND).map((r): Session => ({
       id: r.id, name: r.key, kind: 'reactor', kindLabel: 'Reactor run', folder: '', startedAt: r.startedAt, cpu: r.cpu ?? 0, memMB: r.memMB ?? 0,
       status: 'active', owner: 'reactor', pid: r.pid!, stoppable: true, ...runFacts(r),
     }));
@@ -990,9 +1011,10 @@ export function createDriver(d: DriverDeps): Driver {
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => (n.action ? { ...n, when: new Date(n.at).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' }) } : n)) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
+    record,
     strays(list) {
       const on = new Set(list.map((x) => `stray:${x.key.toLowerCase()}`));
       for (const id of [...runNotices.keys()]) if (id.startsWith('stray:') && !on.has(id)) runNotices.delete(id);

@@ -6,6 +6,7 @@ const row = (n: number, group: QueueRow['group'] = 'live', repo = 'o/r'): QueueR
 const list = (rows: QueueRow[]): QueueList => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 });
 
 function rig(o: { files?: Record<string, string>; body?: string; limit?: number; installFails?: string } = {}) {
+  const hist: { action: string; what: string; outcome: string; cause?: string }[] = [];
   let board = list([row(1), row(2)]);
   const procs: { cmd: string; args: string[]; cwd: string; emit(t: string): void; exit(c: number | null): void; killed: boolean }[] = [];
   const cleaned: string[] = [];
@@ -28,8 +29,9 @@ function rig(o: { files?: Record<string, string>; body?: string; limit?: number;
     limit: () => o.limit ?? 1,
     after: (fn) => { timers.push(fn); return () => undefined; },
     log: () => undefined,
+    history: (e) => { hist.push({ action: e.action, what: e.what, outcome: e.outcome, ...(e.cause ? { cause: e.cause } : {}) }); },
   };
-  return { live: createLive(deps), procs, cleaned, timers, setBoard: (rows: QueueRow[]) => { board = list(rows); } };
+  return { hist, live: createLive(deps), procs, cleaned, timers, setBoard: (rows: QueueRow[]) => { board = list(rows); } };
 }
 
 describe('live test servers', () => {
@@ -43,6 +45,7 @@ describe('live test servers', () => {
     await r.live.tick();
     expect(r.procs).toHaveLength(1);
     expect(r.procs[0]).toMatchObject({ cmd: 'pnpm', args: ['run', 'dev'], cwd: '/w/o/r-1' });
+    expect(r.hist).toEqual([]);
     expect(r.live.servers()).toMatchObject([{ key: 'o/r#1', state: 'starting', steps: ['Open the page', 'Click Save'] }, { key: 'o/r#2', state: 'queued', note: 'Waiting for a free server. 1 at a time.' }]);
     r.procs[0]!.emit('  VITE ready\n  Local: http://localhost:5173/\n');
     expect(r.live.servers()[0]).toMatchObject({ state: 'running', url: 'http://localhost:5173/' });
@@ -54,6 +57,8 @@ describe('live test servers', () => {
     expect(r.cleaned).toEqual(['o/r#1']);
     expect(r.procs).toHaveLength(2);
     expect(r.live.servers().map((s) => s.key)).toEqual(['o/r#2']);
+    // @req FR:reactor/sweep-driver/context.history.complete
+    expect(r.hist).toEqual([{ action: 'live', what: 'Live test server start', outcome: 'done' }, { action: 'live', what: 'Live test server stop', outcome: 'done' }]);
   });
   // @req FR:reactor/sweep-driver/live.limit
   it('runs as many servers as the limit allows', async () => {

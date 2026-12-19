@@ -217,3 +217,14 @@ describe('governor cause', () => {
     expect(g.reason({ ...USAGE, ok: false })).toBe('Memory 88% is over 85%.');
   });
 });
+
+describe('governor admit for a check', () => {
+  // @req FR:reactor/sweep-driver/governor.sessions.ai
+  it('ignores the session and server limits for a run with no AI, and keeps the CPU and memory hold', () => {
+    const g = gov();
+    expect(g.admit({ sessions: 3, servers: 1 }, { ai: false })).toEqual({ ok: true });
+    expect(g.admit({ sessions: 3, servers: 0 }).ok).toBe(false);
+    g.push({ cpu: 99, mem: 10 });
+    expect(g.admit({ sessions: 0, servers: 0 }, { ai: false }).ok).toBe(false);
+  });
+});

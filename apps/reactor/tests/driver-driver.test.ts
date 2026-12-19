@@ -1123,7 +1123,7 @@ describe('PR context and status in the driver', () => {
     await flush();
     // The friendly name of the PR, one plain sentence, and Details for the log. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
     expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'warning', text: 'Status update failed for FinOps hubs PR 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', open: 'details' } }]);
-    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', level: 'warning', text: 'Status update failed for FinOps hubs PR 2.' });
+    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'failed', level: 'error', text: 'FinOps hubs PR 2: Status update failed: catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' });
     // The details of the notice: the PR, its link, and the output. @req FR:reactor/sweep-driver/status.details
     expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs PR 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
     // The repo and PR fields, and an absolute time with the zone. @req FR:reactor/sweep-driver/notice.details
@@ -1137,7 +1137,7 @@ describe('PR context and status in the driver', () => {
     await driver.idle();
     await flush();
     expect(driver.view().notices).toBeUndefined();
-    expect(driver.view().notes?.at(-1)).toMatchObject({ kind: 'status', text: 'Updated the status with catalyst pr 2.', items: ['Labels updated.'] });
+    expect(driver.view().notes?.at(-1)).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'done', level: 'info', text: expect.stringContaining('Status update'), items: ['Labels updated.'] });
     await driver.stop();
   });
 });
@@ -1484,5 +1484,35 @@ describe('flyout data', () => {
       return driver.view().flyout!.gauge.tone;
     };
     expect([await tone(50), await tone(73), await tone(81)]).toEqual(['ok', 'warn', 'over']);
+  });
+});
+
+describe('checks with no AI', () => {
+  // @req FR:reactor/sweep-driver/governor.sessions.ai
+  it('starts a check at the session limit, and counts it as no session', async () => {
+    let due = true;
+    const r = rig({ values: { 'queue.agent.maxSessions': '1' } });
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.maxSessions': '1' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    await driver.tick();
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key).sort()).toEqual(['o/r#1', 'o/r#2']);
+    const f = driver.view().flyout!;
+    expect(f.sessions.reactor).toBe(1);
+    expect(f.active.flatMap((g) => g.runs).map((x) => x.kind)).toEqual(['sweep']);
+  });
+  // @req FR:reactor/sweep-driver/context.history.merge
+  it('updates a note in place when the same action repeats on a PR within a minute', () => {
+    const r = rig();
+    r.driver.record({ key: 'o/r#2', kind: 'action', action: 'snooze', what: 'Snooze', outcome: 'failed', cause: 'offline' });
+    r.driver.record({ key: 'o/r#2', kind: 'action', action: 'snooze', what: 'Snooze', outcome: 'done' });
+    r.driver.record({ key: 'o/r#3', kind: 'action', action: 'snooze', what: 'Snooze', outcome: 'done' });
+    const n = r.driver.view().notes!;
+    expect(n).toHaveLength(2);
+    expect(n[0]).toMatchObject({ key: 'o/r#2', outcome: 'done', level: 'info', repo: 'o/r', number: 2 });
+    r.clock.fire(61_000);
+    r.driver.record({ key: 'o/r#2', kind: 'action', action: 'snooze', what: 'Snooze', outcome: 'done' });
+    expect(r.driver.view().notes).toHaveLength(3);
   });
 });

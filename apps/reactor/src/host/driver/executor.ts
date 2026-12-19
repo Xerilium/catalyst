@@ -13,6 +13,7 @@ import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { causeOf, crashed, redact } from './errors';
 import { createDeps } from './deps';
 import { prepareBranch } from './prep';
+import type { HistoryEntry } from './types';
 
 /** The repo of a key `owner/repo#n`. */
 export const repoOfKey = (key: string): string => (key.includes('#') ? key.slice(0, key.indexOf('#')) : key);
@@ -174,6 +175,8 @@ export interface UiExecutorDeps {
   canPush?: (w: Work) => boolean;
   /** Rebases a PR branch that pins an older Catalyst before any run. Off for a host with no `gh`. @req FR:reactor/sweep-driver/prep */
   prepBranch?: boolean;
+  /** Writes a rebase or an install failure to History. @req FR:reactor/sweep-driver/context.history.complete */
+  history?: (e: HistoryEntry) => void;
   /** The start time of a pid in ms. @req FR:reactor/sweep-driver/run.survive */
   procStart?: (pid: number) => number | undefined;
 }
@@ -226,7 +229,13 @@ export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ names, runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ names, runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history }: UiExecutorDeps): SweepExecutor {
+  // An install that failed is a History entry; each step with no AI reports. @req FR:reactor/sweep-driver/context.history.complete
+  const ensure: typeof deps.ensure = async (...a) => {
+    const r = await deps.ensure(...a);
+    if (!r.ok && !a[4]?.aborted) history?.({ key: a[1], kind: 'check', action: 'install', what: 'Install', outcome: 'failed', cause: r.error });
+    return r;
+  };
   /**
    * Before any AI, a PR branch that pins an older Catalyst than the default branch is rebased onto it.
    * @req FR:reactor/sweep-driver/prep
@@ -245,6 +254,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       if (!j.headRefName || !j.baseRefName) return undefined;
       const r = await prepareBranch({ dir, base: j.baseRefName, head: j.headRefName, canPush: !j.isCrossRepository && mine && canPush(w), label: prLabel(w.key, names?.()), exec: run, branchPackage: readText(join(dir, 'package.json')) });
       log('driver.prep', { key: w.key, rebased: r.rebased, ...(r.pushed !== undefined ? { pushed: r.pushed } : {}), ...(r.conflicts ? { conflicts: r.conflicts } : {}), ...(r.note ? { note: r.note } : {}) });
+      if (r.rebased || r.error) history?.({ key: w.key, kind: 'check', action: 'rebase', what: 'Rebase onto the default branch', outcome: r.error ? 'failed' : 'done', ...(r.error ? { cause: r.error } : {}) });
       return r.error;
     } catch { return undefined; }
   };
@@ -286,7 +296,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
           }
           // A folder with no Catalyst of ours starts no session. @req FR:reactor/sweep-driver/status.deps.version
           if (wt?.dir && exec && w.repoClass === 'catalyst' && !w.fixCatalyst) {
-            const ready = await deps.ensure(wt.dir, repoOfKey(w.key), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
+            const ready = await ensure(wt.dir, repoOfKey(w.key), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
             if (ctx.signal.aborted) return { status: 'cancelled' };
             if (!ready.ok && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
             if (!ready.ok) return { status: 'failed', error: ready.error, retryable: false, ...(ready.output ? { output: redact(ready.output) } : {}) };
@@ -368,7 +378,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       // An old Catalyst on the branch is fixed before the check runs. @req FR:reactor/sweep-driver/prep.order
       const stop = await prep(w, wt.dir, ctx.signal);
       if (stop) return { status: 'failed', error: stop, retryable: false, noRetry: true };
-      const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr');
+      const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr');
       if (ctx.signal.aborted) return { status: 'cancelled' };
       if (!ready.ok) {
         const output = redact(ready.output);
@@ -400,7 +410,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     const inRepo = exec ? async () => {
       const wt = await worktrees.prepare(w, folderId(w));
       const run = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
-      const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env), undefined, 'pr');
+      const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env), undefined, 'pr');
       if (!ready.ok) { await wt.cleanup().catch(() => undefined); return { error: ready.error }; }
       return { run, cmd: ready.cmd, cleanup: () => wt.cleanup() };
     } : undefined;

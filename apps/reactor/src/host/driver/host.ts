@@ -116,6 +116,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       worktrees: trees,
       // A rebased branch is pushed only when the owner turned it on for the repo workflow. @req FR:reactor/sweep-driver/prep.push
       prepBranch: true,
+      history: (e) => driver.record(e),
       canPush: () => !/^(false|off|no|0)$/i.test((values()['queue.agent.pushRebase'] ?? '').trim()),
       env,
       log: write,
@@ -199,6 +200,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     limit: () => parseLimits(values()).maxServers,
     after: (fn, ms) => clock.after(fn, ms),
     log: (e, f) => write(e, f),
+    history: (e) => driver.record(e),
     changed: () => { void store.relist().catch(() => undefined); },
   });
   liveHandle.current = live;

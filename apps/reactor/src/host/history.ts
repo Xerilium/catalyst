@@ -1,0 +1,59 @@
+import type { Actions } from './actions';
+import type { HistoryEntry } from './driver/types';
+
+/**
+ * Where a click or a check with no AI reports to History. Entries wait until the driver binds its sink.
+ * @req FR:reactor/sweep-driver/context.history.complete
+ */
+export interface History {
+  record(e: HistoryEntry): void;
+  /** Sets the sink and sends the entries that waited. */
+  bind(sink: (e: HistoryEntry) => void): void;
+}
+
+const WAIT_MAX = 50;
+
+export function createHistory(): History {
+  let sink: ((e: HistoryEntry) => void) | undefined;
+  const waiting: HistoryEntry[] = [];
+  return {
+    record(e) { if (sink) sink(e); else { waiting.push(e); if (waiting.length > WAIT_MAX) waiting.shift(); } },
+    bind(fn) { sink = fn; for (const e of waiting.splice(0)) fn(e); },
+  };
+}
+
+/** What each saved action reads as in History. */
+const WHAT: Record<string, string> = {
+  done: 'Mark done', review: 'Review request', snooze: 'Snooze', approve: 'Approve', autopilot: 'Autopilot label', sweep: 'Sweep request', live: 'Live test flag',
+  refresh: 'Refresh', blocker: 'Blocker flag', priority: 'Priority flag', stretch: 'Stretch flag', assist: 'Assist request',
+};
+
+const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/**
+ * The same actions, with each click written to History as done or failed with its cause.
+ * @req FR:reactor/sweep-driver/context.history.complete
+ */
+export function withHistory(actions: Actions, h: History): Actions {
+  return {
+    ...actions,
+    async act(key, body) {
+      const kind = String((body as { kind?: unknown } | undefined)?.kind ?? 'action');
+      const what = WHAT[kind] ?? 'Action';
+      try {
+        const r = await actions.act(key, body);
+        h.record({ key, kind: 'action', action: kind, what, outcome: 'done' });
+        return r;
+      } catch (e) {
+        h.record({ key, kind: 'action', action: kind, what, outcome: 'failed', cause: why(e) });
+        throw e;
+      }
+    },
+    clearAction(key) { actions.clearAction(key); h.record({ key, kind: 'action', action: 'clear', what: 'Cleared the saved action', outcome: 'done' }); },
+    setComment(key, body) {
+      try { const r = actions.setComment(key, body); h.record({ key, kind: 'action', action: 'comment', what: 'Saved comment', outcome: 'done' }); return r; }
+      catch (e) { h.record({ key, kind: 'action', action: 'comment', what: 'Saved comment', outcome: 'failed', cause: why(e) }); throw e; }
+    },
+    clearComment(key) { actions.clearComment(key); h.record({ key, kind: 'action', action: 'comment', what: 'Cleared the saved comment', outcome: 'done' }); },
+  };
+}

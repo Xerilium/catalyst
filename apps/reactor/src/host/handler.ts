@@ -16,6 +16,7 @@ import type { AutopilotApi } from './autopilot';
 import { createFeedback, type Feedback } from './feedback';
 import type { DriverRoutes } from './driver/routes';
 import { isOn } from './driver/driver';
+import type { History } from './history';
 
 /** What to do with a branch an earlier run left. @req FR:reactor/app/host.install.branch */
 const branchOf = (v: unknown): { branch?: 'reuse' | 'new' } => (v === 'reuse' || v === 'new' ? { branch: v } : {});
@@ -30,12 +31,16 @@ export interface UpgradeProgress { repo: string; step: 'idle' | 'upgrading' | 'a
 const PROGRESS = new WeakMap<object, Map<string, UpgradeProgress>>();
 const progressOf = (extras: object): Map<string, UpgradeProgress> => { let m = PROGRESS.get(extras); if (!m) { m = new Map(); PROGRESS.set(extras, m); } return m; };
 /** Records each step of a repo; the last step stays until the next run begins. */
+/** The link of a PR or an issue a step made, as the one detail of its note. */
+const prItems = (x: unknown): { items?: string[] } => { const u = (x as { url?: unknown } | undefined)?.url; return typeof u === 'string' && u ? { items: [u] } : {}; };
 const stepper = (extras: object, repo: string, number?: number) => (step: UpgradeProgress['step'], note?: string, n = number): void => {
   const k = repo.toLowerCase();
   progressOf(extras).set(k, { repo, step, ...(n ? { number: n } : {}), ...(note ? { note } : {}), at: new Date().toISOString() });
 };
 
 export interface Extras {
+  /** Writes each click and each non-AI step to History. @req FR:reactor/sweep-driver/context.history.complete */
+  history?: History;
   /** Creates the feedback issue. @req FR:reactor/app/host.feedback */
   feedback?: Feedback; /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** Reads one PR into the board, such as a PR an install opened. @req FR:reactor/app/host.install.refresh */ refreshPr?: (key: string) => Promise<boolean | void>; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
@@ -136,7 +141,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   }
   if (path === '/api/refresh') {
     if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-    try { json(res, 200, await store.refreshed()); } catch (e) {
+    try { const r = await store.refreshed(); extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'done' }); json(res, 200, r); } catch (e) {
+      extras.history?.record({ key: 'refresh', kind: 'action', action: 'refresh', what: 'Refresh', outcome: 'failed', cause: e instanceof Error ? e.message : 'Read failed.' });
       const reset = (e as { resetAt?: unknown }).resetAt;
       json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.', ...(reset instanceof Date ? { resetAt: reset.toISOString() } : {}) });
     }
@@ -253,8 +259,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       const b = (await readBody(req) ?? {}) as { repo?: unknown; platform?: unknown; setup?: unknown; labels?: unknown; branch?: unknown; pm?: unknown };
       const platform = Array.isArray(b.platform) ? b.platform.filter((p): p is string => typeof p === 'string') : undefined;
       repo = typeof b.repo === 'string' ? b.repo : '';
-      json(res, 200, await landed(repo, await extras.install.install({ repo, ...(platform ? { platform } : {}), ...(typeof b.setup === 'string' ? { setup: b.setup } : {}), ...(typeof b.labels === 'boolean' ? { labels: b.labels } : {}), ...branchOf(b.branch), ...pmOf(b.pm) })));
+      const done = await landed(repo, await extras.install.install({ repo, ...(platform ? { platform } : {}), ...(typeof b.setup === 'string' ? { setup: b.setup } : {}), ...(typeof b.labels === 'boolean' ? { labels: b.labels } : {}), ...branchOf(b.branch), ...pmOf(b.pm) }));
+      extras.history?.record({ key: repo, kind: 'check', action: 'install', what: 'Install PR', outcome: 'done', ...prItems(done) });
+      json(res, 200, done);
     } catch (e) {
+      if (repo) extras.history?.record({ key: repo, kind: 'check', action: 'install', what: 'Install PR', outcome: 'failed', cause: e instanceof Error ? e.message : 'That failed.' });
       // The details, the code, and an open pull request go with the message. @req FR:reactor/app/host.install.error
       if (e instanceof ActionError) json(res, e.status, { message: e.message, ...await refused(repo, e) });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
@@ -283,8 +292,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
     try {
       const b = (await readBody(req) ?? {}) as { title?: unknown; body?: unknown };
-      json(res, 200, await (extras.feedback ?? createFeedback())({ title: typeof b.title === 'string' ? b.title : '', body: typeof b.body === 'string' ? b.body : '' }));
-    } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Reactor could not create the issue.' }); }
+      const made = await (extras.feedback ?? createFeedback())({ title: typeof b.title === 'string' ? b.title : '', body: typeof b.body === 'string' ? b.body : '' });
+      extras.history?.record({ key: 'feedback', kind: 'action', action: 'feedback', what: 'Feedback issue created', outcome: 'done', ...prItems(made) });
+      json(res, 200, made);
+    } catch (e) { extras.history?.record({ key: 'feedback', kind: 'action', action: 'feedback', what: 'Feedback issue', outcome: 'failed', cause: e instanceof Error ? e.message : 'Reactor could not create the issue.' }); json(res, 502, { message: e instanceof Error ? e.message : 'Reactor could not create the issue.' }); }
     return true;
   }
   // The step of the upgrade of a repo, for a spinner. @req FR:reactor/app/host.upgrade.progress
@@ -303,9 +314,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       const anum = typeof b.number === 'number' ? b.number : 0;
       const track = stepper(extras, arepo, anum);
       track('autopilot');
-      const r = await extras.autopilot.attach(arepo, anum).catch((e: unknown) => { track('failed', e instanceof Error ? e.message : undefined); throw e; });
-      if (!r.added) { track('failed', r.note); throw new ActionError(409, r.note ?? 'Reactor could not add the Autopilot label.'); }
+      const r = await extras.autopilot.attach(arepo, anum).catch((e: unknown) => { track('failed', e instanceof Error ? e.message : undefined); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: 'Autopilot label', outcome: 'failed', cause: e instanceof Error ? e.message : undefined }); throw e; });
+      if (!r.added) { track('failed', r.note); extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: 'Autopilot label', outcome: 'failed', cause: r.note }); throw new ActionError(409, r.note ?? 'Reactor could not add the Autopilot label.'); }
       track('done');
+      extras.history?.record({ key: `${arepo}#${anum}`, kind: 'action', action: 'autopilot', what: 'Autopilot label', outcome: 'done' });
       json(res, 200, r);
     } catch (e) {
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
@@ -328,9 +340,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       if (b.autopilot === true && extras.autopilot) track('autopilot', undefined, pr.number);
       const ap = b.autopilot === true && extras.autopilot ? await extras.autopilot.attach(repo, pr.number).catch((e: unknown) => ({ added: false, label: '', note: e instanceof Error ? e.message : 'Reactor could not add the Autopilot label.' })) : undefined;
       track(ap && !ap.added ? 'failed' : 'done', ap && !ap.added ? ap.note : undefined, pr.number);
+      extras.history?.record({ key: repo, kind: 'check', action: 'upgrade', what: 'Upgrade PR', outcome: 'done', ...prItems(pr), ...(ap && !ap.added && ap.note ? { items: [ap.note] } : {}) });
       json(res, 200, ap ? { ...pr, autopilot: ap } : pr);
     } catch (e) {
       stepper(extras, repo)('failed', e instanceof Error ? e.message : undefined);
+      if (repo) extras.history?.record({ key: repo, kind: 'check', action: 'upgrade', what: 'Upgrade PR', outcome: 'failed', cause: e instanceof Error ? e.message : 'That failed.' });
       if (e instanceof ActionError) json(res, e.status, { message: e.message, ...await refused(repo, e) });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
     }

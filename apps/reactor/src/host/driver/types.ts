@@ -358,7 +358,9 @@ export interface Workspace {
 }
 
 /** One History entry that is not a run or a hold: follow-up items of a run, or a PR context removed. @req FR:reactor/sweep-driver/context.history @req FR:reactor/sweep-driver/$note */
-export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status' | 'config'; text: string; items?: string[]; /** The old and the new value of a `config` note. @req FR:reactor/sweep-driver/config.history */ from?: string; to?: string; by?: 'owner'; /** None means `info`. @req FR:reactor/sweep-driver/severity */ level?: 'error' | 'warning' | 'info' }
+/** What a click or a check with no AI reports to History. @req FR:reactor/sweep-driver/context.history.complete */
+export interface HistoryEntry { key: string; kind: 'action' | 'check'; action: string; what: string; outcome: 'done' | 'failed'; cause?: string; items?: string[] }
+export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status' | 'config' | 'action' | 'check'; text: string; /** An owner click or a step with no AI: its icon, outcome, and PR. @req FR:reactor/sweep-driver/context.history.complete */ action?: string; outcome?: 'done' | 'failed'; cause?: string; repo?: string; number?: number; title?: string; when?: string; items?: string[]; /** The old and the new value of a `config` note. @req FR:reactor/sweep-driver/config.history */ from?: string; to?: string; by?: 'owner'; /** None means `info`. @req FR:reactor/sweep-driver/severity */ level?: 'error' | 'warning' | 'info' }
 
 /**
  * One thing the owner must fix, for the Notifications tray. `id` is stable, so the page shows it once.

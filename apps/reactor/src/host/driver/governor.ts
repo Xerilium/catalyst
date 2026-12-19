@@ -49,7 +49,8 @@ export interface Governor {
   /** Each metric near or over its limit, the most pressing first. @req FR:reactor/sweep-driver/governor.cause */
   causes(u: Usage, usage?: ProcUsage): Cause[];
   /** Says whether one more run may start now. */
-  admit(u: Usage): { ok: true } | { ok: false; reason: string };
+  /** `ai: false` skips the session and server limits; only the CPU and memory hold applies. @req FR:reactor/sweep-driver/governor.sessions.ai */
+  admit(u: Usage, opts?: { ai?: boolean }): { ok: true } | { ok: false; reason: string };
   capacity(u: Usage): Capacity;
   /** The smoothed load. */
   load(): LoadSample;
@@ -176,9 +177,10 @@ export function createGovernor({ limits, now = () => new Date() }: { limits: () 
       }
       return out.sort((a, b) => b.r - a.r).map(({ r: _r, ...c }) => c);
     },
-    admit(u) {
+    admit(u, opts) {
       const lim = limits();
       if (hold) return { ok: false, reason: hold };
+      if (opts?.ai === false) return { ok: true };
       if (u.sessions >= lim.maxSessions) return { ok: false, reason: `Sessions at the limit of ${lim.maxSessions}.` };
       if (u.servers >= lim.maxServers) return { ok: false, reason: `Servers at the limit of ${lim.maxServers}.` };
       return { ok: true };
