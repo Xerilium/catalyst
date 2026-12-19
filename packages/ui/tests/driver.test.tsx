@@ -95,10 +95,13 @@ describe('the Sweep flyout layout', () => {
     expect(names).toEqual(['Servers', 'Quick actions', 'Local sessions', 'Cloud sessions', 'meters']);
     const srv = within(dlg).getByRole('region', { name: 'Servers' });
     expect(srv.textContent).toContain('web');
+    expect(srv.querySelector('.rx-srvm')?.textContent).toBe('web 9: Add search');
     expect(srv.textContent).not.toContain('acme/');
     expect(srv.textContent).toContain('Add search');
     expect(srv.textContent).toContain('3 tests');
-    await user.click(within(srv).getByRole('link', { name: 'web 9: Add search' }));
+    expect(within(srv).getAllByRole('link')).toHaveLength(1);
+    expect(srv.querySelector('svg')).toBeNull();
+    await user.click(within(srv).getByRole('link', { name: '9' }));
     expect(r.h.open).toHaveBeenCalledWith(live.url);
     expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('1 of 3');
   });
@@ -118,7 +121,7 @@ describe('the capacity gauge', () => {
     expect(b.getAttribute('aria-haspopup')).toBe('dialog');
     expect(b.getAttribute('aria-expanded')).toBe('false');
     expect(b.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-    expect(b.textContent).toBe('Sweep1 / 0');
+    expect(b.textContent).toBe('Sweep1');
     expect(b.textContent).not.toContain('Capacity');
     expect(b.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('ok');
     expect(b.querySelector('.rx-capdot')).toBeNull();

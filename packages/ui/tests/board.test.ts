@@ -26,6 +26,10 @@ describe('board logic', () => {
   it('opens approval, decision, review, and live by default; the saved choice wins', () => {
     for (const id of ['approval', 'decision', 'review', 'live'] as const) expect(isOpen({}, id)).toBe(true);
     expect(isOpen({}, 'paused')).toBe(false);
+    // Queued for AI starts collapsed in both layouts; an owner's choice is still kept. @req FR:reactor/board-page/keep.defaults.queued
+    expect(isOpen({}, 'pending')).toBe(false);
+    expect(isOpen({}, 'pending', 'layered')).toBe(false);
+    expect(isOpen({ pending: true }, 'pending')).toBe(true);
     expect(isOpen({ review: false, paused: true }, 'review')).toBe(false);
     expect(isOpen({ paused: true }, 'paused')).toBe(true);
   });

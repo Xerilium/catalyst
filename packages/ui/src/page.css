@@ -588,8 +588,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pie[data-state=running] { color: var(--gen-color-status-success-fg); }
 .rx-pie[data-state=off] { color: var(--gen-color-text-secondary); }
 .rx-pie[data-state=paused] { color: var(--gen-color-brand-50); }
-.rx-srv { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--gen-space-m); align-items: center; }
-.rx-srvm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-srv { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gen-space-m); align-items: center; }
+.rx-srvm { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-srvt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gen-color-text-secondary); }
 .rx-srvn { white-space: nowrap; font-size: var(--gen-type-caption1-size); }
 .rx-kpib { border-block-start: 1px solid var(--gen-color-surface-stroke); margin-top: var(--gen-space-m); }

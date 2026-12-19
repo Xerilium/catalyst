@@ -55,7 +55,7 @@ describe('the capacity view model', () => {
 
   /** @req FR:reactor/sweep-driver/gauge.label */
   it('reads Auto-sweep in the rail in every state, never Capacity', () => {
-    for (const v of [view(), view({}, view().capacity.meters, 'cpu'), view({ state: 'off', enabled: false }), view({ state: 'paused' }), view({ state: 'waiting' })]) expect(railText(v)).toBe('0 / 0');
+    for (const v of [view(), view({}, view().capacity.meters, 'cpu'), view({ state: 'off', enabled: false }), view({ state: 'paused' }), view({ state: 'waiting' })]) expect(railText(v)).toBe('');
   });
 
   /** @req FR:reactor/sweep-driver/monitor.meters */

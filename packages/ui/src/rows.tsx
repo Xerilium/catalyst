@@ -33,10 +33,8 @@ export const parkedText = (p: ParkedPr) => [S.parkedChip, p.error].filter(Boolea
  * @req FR:reactor/board-page/read.click
  * @req FR:reactor/board-page/read.click.external
  */
-export const linkOpen = (url: string, open: Open) => ({
-  onClick: (e: MouseEvent) => { e.preventDefault(); if (e.metaKey || e.ctrlKey) open(url, { external: true }); else open(url); },
-  onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } },
-});
+export { linkOpen } from './links';
+import { linkOpen } from './links';
 
 /** A link that always leaves the pane: a session or a running server. @req FR:reactor/board-page/open.rows.agent.open */
 const outside = (url: string, open: Open) => ({ onClick: (e: MouseEvent) => { e.preventDefault(); open(url, { external: true }); }, onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } } });

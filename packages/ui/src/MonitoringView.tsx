@@ -13,6 +13,7 @@ import type { PollView } from '@xerilium/catalyst-queue/schema';
 import { queuedCommand, queuedKind, queuedNumber, stillNeeded } from './queued';
 import { KindIcon } from './rows';
 import type { ActionKind } from '@xerilium/catalyst-queue/schema';
+import { linkOpen } from './links';
 import { StopCard } from './StopCard';
 import { TopList } from './UsageBlock';
 import { repoName } from './board';
@@ -187,7 +188,7 @@ const prOfKey = (key: string): Pick<PrFacts, 'repo' | 'number'> | undefined => {
 function PrRows({ pr, onOpen }: { pr: PrFacts; onOpen: (url: string, external?: boolean) => void }) {
   const repoUrl = `https://github.com/${pr.repo}`;
   const url = `${repoUrl}/pull/${pr.number}`;
-  const go = (u: string, external?: boolean) => (e: { preventDefault: () => void }) => { e.preventDefault(); onOpen(u, external); };
+  const go = (u: string, external?: boolean) => linkOpen(u, (x, o) => onOpen(x, external || !!o?.external)).onClick;
   return (
     <>
       <Fact name={S.runDetRepo}><Link href={repoUrl} title={pr.repo} onClick={go(repoUrl, true)}>{repoName(pr.repo)}</Link></Fact>

@@ -7,6 +7,7 @@ import { ErrorFlyout } from './errorReport';
 import type { NoticeDetail } from './driver';
 import type { QueueHost } from './host';
 import { repoName } from './board';
+import { linkOpen } from './links';
 import { S, sinceText, t } from './strings';
 import './notify.css';
 
@@ -45,7 +46,7 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
   const top = list?.[0];
   const group = ids.length > 1;
   /** A link to the PR that opens it in the pane. */
-  const prLink = (url: string, text: string) => <Link href={url} onClick={(e) => { e.preventDefault(); host.open(url); }}>{text}</Link>;
+  const prLink = (url: string, text: string) => <Link href={url} {...linkOpen(url, (u, o) => (o ? host.open(u, o) : host.open(u)))}>{text}</Link>;
   const copy = async () => { if (!top?.output) return; try { await navigator.clipboard.writeText(top.output); setCopied(true); } catch { setCopied(false); } };
   const status = top?.resolved ? t('notifyResolved', { outcome: top.resolved.outcome }) : S.ndActive;
   return (

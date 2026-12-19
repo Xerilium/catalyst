@@ -2,7 +2,7 @@
  * The capacity ring in the rail footer, and the popover it opens.
  */
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { ArrowSync20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Open16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
+import { ArrowSync20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -11,6 +11,7 @@ import { repoName } from './board';
 import { serverOf } from './rows';
 import type { Driver } from './driver';
 import { Pop } from './pop';
+import { linkOpen } from './links';
 import { S, actionName, t } from './strings';
 
 const R = 8;
@@ -121,7 +122,7 @@ function Group({ title, figure, runs, onOpen }: { title: string; figure: string;
               <span className="rx-sesp">
                 {[...g.prs].sort((a, b) => a[0] - b[0]).map(([n, tip]) => (
                   <Tooltip key={n} relationship="description" content={tip} positioning="above" withArrow>
-                    <Link href={prUrl(`${repo}#${n}`)} onClick={(e: React.MouseEvent) => { e.preventDefault(); onOpen(prUrl(`${repo}#${n}`), e.metaKey || e.ctrlKey || e.shiftKey); }}>{n}</Link>
+                    <Link href={prUrl(`${repo}#${n}`)} {...linkOpen(prUrl(`${repo}#${n}`), (u, o) => onOpen(u, !!o?.external))}>{n}</Link>
                   </Tooltip>
                 ))}
               </span>
@@ -201,24 +202,22 @@ function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState;
 }
 
 /** One running test server: the friendly repo, the PR, the title, the tests, and the link to it. @req FR:reactor/sweep-driver/gauge.popover.servers */
-function Servers({ list, onOpen, onServer }: { list: LiveServer[]; onOpen: (url: string, external: boolean) => void; onServer: (server: string, pr: string) => void }) {
+function Servers({ list, onOpen }: { list: LiveServer[]; onOpen: (url: string, external: boolean) => void }) {
   if (list.length === 0) return null;
   return (
     <section className="rx-sesb" aria-label={S.capServers}>
       <div className="rx-sesh"><span>{S.capServers}</span><span className="rx-m">{list.length}</span></div>
       <ul className="rx-sesl">
-        {list.map((r) => {
-          const text = r.number ? `${r.name} ${r.number}${r.title ? `: ${r.title}` : ''}` : r.name;
-          return (
-            <li key={r.key} className="rx-srv">
-              <Tooltip relationship="description" content={r.repo} positioning="above" withArrow>
-                {r.prUrl ? <Link className="rx-srvm" href={r.prUrl} onClick={(e: React.MouseEvent) => { e.preventDefault(); onOpen(r.prUrl, e.metaKey || e.ctrlKey || e.shiftKey); }}>{text}</Link> : <span className="rx-srvm">{text}</span>}
-              </Tooltip>
-              <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}</span>
-              {r.url ? <Link href={r.url} aria-label={S.capServerOpen} title={r.url} onClick={(e: React.MouseEvent) => { e.preventDefault(); onServer(r.url!, r.prUrl); }}><Open16Regular /></Link> : <span />}
-            </li>
-          );
-        })}
+        {list.map((r) => (
+          <li key={r.key} className="rx-srv">
+            <span className="rx-srvm" title={r.repo}>
+              {r.name}{' '}
+              {r.prUrl && r.number ? <Link href={r.prUrl} {...linkOpen(r.prUrl, (u, o) => onOpen(u, !!o?.external))}>{r.number}</Link> : null}
+              {r.number && r.title ? `: ${r.title}` : ''}
+            </span>
+            <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}</span>
+          </li>
+        ))}
       </ul>
     </section>
   );
@@ -305,7 +304,7 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
           onClick={(e) => { if (e.detail >= 2) { toMonitoring(); return; } if (monitoringOn && onCloseMonitoring) { setOpen(false); onCloseMonitoring(); } else setOpen(!open); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); toMonitoring(); } }}>
           {/* The dot says the state in color; the ring glyph and the tip say it in shape and words. @req FR:reactor/sweep-driver/gauge.label */}
-          <span className="rx-tg rx-capg"><Ring view={view} /></span><span className="rx-tl">{S.capLabel}</span>{count !== '0 / 0' && <span className="rx-tc" aria-hidden>{count}</span>}
+          <span className="rx-tg rx-capg"><Ring view={view} /></span><span className="rx-tl">{S.capLabel}</span>{count && <span className="rx-tc" aria-hidden>{count}</span>}
         </button>
       </Tooltip>
       {open && (
@@ -325,7 +324,7 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
                       {view.state === 'waiting' && view.hold === 'load' && onSettings && <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onSettings(); }}>{S.whyLimits}</Button>}
                     </div>
                   )}
-                  <Servers list={servers} onOpen={openPr} onServer={(url, pr) => { setOpen(false); driver.host.open(url, { server: pr }); }} />
+                  <Servers list={servers} onOpen={openPr} />
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}

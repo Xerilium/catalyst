@@ -152,7 +152,11 @@ export const stateWord = (v: DriverView): string => (toneOf(v) === 'off' ? t('ca
 export const labelOf = (v: DriverView): string => tipOf(v);
 
 /** The text beside the ring in a wide rail: `{active} / {queued}`; the ring and the tip say the state. @req FR:reactor/sweep-driver/gauge.tip.count */
-export const railText = (v: DriverView, active = 0): string => `${v.flyout?.nav?.active ?? active} / ${v.flyout?.nav?.queued ?? v.idle?.queued ?? 0}`;
+export const railText = (v: DriverView, active = 0): string => {
+  const a = v.flyout?.nav?.active ?? active;
+  const q = v.flyout?.nav?.queued ?? v.idle?.queued ?? 0;
+  return q > 0 ? `${a} / ${q}` : a > 0 ? String(a) : '';
+};
 
 /** The two lines of the popover meters. */
 export function meterLines(v: DriverView): [string, string] {

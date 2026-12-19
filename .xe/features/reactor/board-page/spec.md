@@ -461,6 +461,7 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
   - The comment drafts
   - The viewed PRs
 - **FR:keep.defaults** (P1): Page MUST open only the AI recommends approval, AI recommends changes, Needs decision, and Needs live test groups, and the parents that hold them, on first load
+  - **FR:keep.defaults.queued** (P1): Page MUST show the Queued for AI group collapsed until the owner opens it, in both layouts, and keep the owner's choice
   - **FR:keep.defaults.top** (P1): Page MUST apply those defaults only to top-level groups: the parents and the groups with no parent in Layered, and every group in Flat
   - **FR:keep.defaults.sub** (P1): Page MUST open each sub-group of a parent by default in Layered
   - ~~**FR:keep.defaults.write**~~: [deprecated: FR:keep.owner.only] Page MUST write those defaults to the saved state on first load
@@ -719,6 +720,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:error.flyout** (P1): Every flyout that shows an error MUST be built from one shared component, so none can leave out `Report bug`: the failed run, the failed History step, the AI check error, and a notice's details
   - **FR:error.report** (P1): `Report bug` MUST open the feedback form for a Catalyst bug with the title and the error filled in; the owner MUST be able to edit every field before sending, and the issue goes through the same confirm step as any other
   - **FR:error.report.anon** (P1): The page MUST ask the host to anonymize the error text before the form shows it, and then run its own pass; the text MUST lose home folders, email addresses, tokens and long keys, GitHub links, and `owner/repo#n` names before the form shows it
+  - **FR:link.external** (P1): Every link in the page, flyouts and notices included, MUST open inside Reactor on a plain click and in the default browser on a Shift-, Ctrl-, or Cmd-click or a middle click, through one shared helper
   - **FR:look.nowrap** (P1): A button, menu item, or link MUST NOT wrap its text anywhere; the layout makes room, and a row of dialog buttons wraps by whole buttons
   - **FR:look.values.none** (P1): Page MUST NOT declare a color or font family of its own; the shell sets the families through Genesis values; the About card is the one exception, with its own brand gradients in `about.css`
   - **FR:look.values.known** (P2): Page MUST use only `--gen-` names that Genesis declares

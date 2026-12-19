@@ -10,6 +10,7 @@ import { cleanVersion, compareVersions, isBehind } from '@xerilium/catalyst-queu
 import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost, RepoCatalyst, UpgradeCheck, UpgradeMode } from './host';
 import type { Values } from './policy';
 import type { OpenOptions } from './pane';
+import { linkOpen } from './links';
 import { S, t } from './strings';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { repoIcon } from './emoji';
@@ -93,7 +94,7 @@ type Run = { state: 'busy' } | { state: 'current' } | { state: 'done'; pr: Catal
 function PrAnchor({ host, pr, children }: { host: QueueHost; pr: { url: string; listed?: boolean }; children: ReactNode }) {
   const openPr = useContext(OpenPr);
   const o = pr.listed === false ? { plain: true } : undefined;
-  return <Link href={pr.url} onClick={(e) => { e.preventDefault(); if (openPr) { if (o) openPr(pr.url, o); else openPr(pr.url); } else if (o) host.open(pr.url, o); else host.open(pr.url); }}>{children}</Link>;
+  return <Link href={pr.url} {...linkOpen(pr.url, openPr ?? ((u, x) => (x ? host.open(u, x) : host.open(u))), o)}>{children}</Link>;
 }
 
 /**

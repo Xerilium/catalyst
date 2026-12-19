@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Link, MessageBar, MessageBarBody, Textarea, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
+import { linkOpen } from './links';
 import { S, t } from './strings';
 
 export interface Feedback { product: 'catalyst' | 'reactor'; type: 'bug' | 'feature'; title: string; steps: string; expected: string; actual: string; problem: string; proposal: string; info: boolean }
@@ -61,7 +62,7 @@ export function FeedbackDialog({ host, onClose, prefill }: { host: QueueHost; on
             <DialogTitle>{S.fbTitle}</DialogTitle>
             {made ? (
               <>
-                <DialogContent><p role="status">{S.fbDone} <Link href={made.url} onClick={(e) => { e.preventDefault(); host.open(made.url); }}>{t('fbIssue', { n: made.number })}</Link></p></DialogContent>
+                <DialogContent><p role="status">{S.fbDone} <Link href={made.url} {...linkOpen(made.url, (u, o) => (o ? host.open(u, o) : host.open(u)))}>{t('fbIssue', { n: made.number })}</Link></p></DialogContent>
                 <DialogActions><Button appearance="primary" onClick={onClose}>{S.fbClose}</Button></DialogActions>
               </>
             ) : (
