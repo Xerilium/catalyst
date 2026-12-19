@@ -129,9 +129,11 @@ describe('rows', () => {
     expect(rowOf(1)).not.toHaveTextContent('ignored');
     expect(rowOf(2)).toHaveTextContent('ETA Dec 14 09:05');
     expect(rowOf(3)).not.toHaveTextContent('ETA');
-    expect(ex(4).textContent).toBe('127.0.0.1:3000');
-    await user.click(within(rowOf(4)).getByRole('link', { name: 'Running server' }));
-    expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { external: true });
+    // The address is not shown: one Open server link opens it in the pane, as the Server tab of its PR. @req FR:reactor/board-page/open.groups.live.open
+    expect(ex(4).textContent).toBe('Open server');
+    expect(rowOf(4)).not.toHaveTextContent('127.0.0.1');
+    await user.click(within(rowOf(4)).getByRole('link', { name: 'Open server' }));
+    expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { server: 'https://github.com/acme/app/pull/4' });
     expect(ex(5).textContent).toBe('No server');
     expect(rowOf(6)).toHaveTextContent('.xe ?');
   });
@@ -157,12 +159,26 @@ describe('rows', () => {
     expect(ex(3).textContent).toBe('Starting');
     expect(within(rowOf(3)).getAllByRole('progressbar').length).toBeGreaterThan(0);
     expect(ex(4).textContent).toBe('No server');
+    // One server link, a prominent button; the address and the steps are not repeated. @req FR:reactor/board-page/open.groups.live.open
     const big = rowOf(1).querySelector('.rx-live') as HTMLElement;
-    expect(within(big).getByRole('link', { name: 'http://127.0.0.1:3000' })).toBeInTheDocument();
-    expect([...big.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Open the page', 'Click Save']);
-    expect(rowOf(2).querySelector('.rx-live')).toHaveTextContent('No test plan in this PR');
+    expect(within(big).getByRole('button', { name: 'Open server' })).toBeInTheDocument();
+    expect(big.querySelector('ol')).toBeNull();
+    expect(rowOf(1)).not.toHaveTextContent('127.0.0.1');
+    expect(within(rowOf(1)).getAllByRole('button', { name: 'Open server' })).toHaveLength(1);
+    expect(within(rowOf(1)).queryByRole('link', { name: 'Open server' })).toBeNull();
+    expect(rowOf(2).querySelector('.rx-live')).not.toHaveTextContent('No test plan');
     expect(rowOf(3).querySelector('.rx-live')).toHaveTextContent('Starting');
     expect(rowOf(4).querySelector('.rx-live')).toBeNull();
+  });
+  /** @req FR:reactor/board-page/open.groups.live.open */
+  it('opens the server in the pane, as the Server tab of its PR, from the Open server button', async () => {
+    const user = userEvent.setup();
+    const r = await show(rig({ rows: [mk(1, 'live-active', { server: 'http://127.0.0.1:3000', serverState: 'running', steps: ['Open the page'] })], state: ALL }));
+    await user.click(within(rowOf(1)).getByRole('button', { name: 'Open server' }));
+    expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { server: 'https://github.com/acme/app/pull/1' });
+    // The test steps show once, in the details.
+    await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
+    expect(within(rowOf(1)).getAllByText('Open the page')).toHaveLength(1);
   });
   // @req FR:reactor/board-page/open.rows.extras.age
   it('shows the time since update in the sweep and progress groups, rounded', async () => {
@@ -954,5 +970,22 @@ describe('traffic lights', () => {
   it('keeps the lights off on Windows', async () => {
     await show(rig({ rows: [mk(1, 'approval')], pane: true, host: { platform: 'win32' } }));
     expect(document.documentElement.dataset.lights).toBeUndefined();
+  });
+});
+
+describe('details wrap', () => {
+  /** @req FR:reactor/board-page/details.wrap */
+  it('wraps every detail value inside its container, with no overflow', async () => {
+    const long = '5 open threads, first by someone: [Catalyst][Claude] **Should fix** · a very long line with-no-break-points-at-all-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const user = userEvent.setup();
+    await show(rig({ rows: [mk(1, 'approval', { blockers: [{ text: long }] as never, blocker: long })], state: ALL }));
+    await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
+    const css = readFileSync_(`${__dirname}/../src/page.css`);
+    // The values of a detail wrap and break a long word.
+    expect(css).toMatch(/\.rx-v \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.rx-v \{[^}]*min-width: 0/);
+    // The global no-wrap rule for links must not reach a link inside a detail value.
+    expect(css).toMatch(/\.rx-v \.fui-Link \{[^}]*white-space: normal/);
+    expect(rowOf(1)).toHaveTextContent('5 open threads');
   });
 });

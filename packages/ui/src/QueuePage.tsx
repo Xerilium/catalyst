@@ -453,6 +453,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (v === '') void clear(key); else void act(row, v);
   };
 
+  // Puts a PR in focus in the list: its group opens, and the row takes focus after the render. @req FR:reactor/sweep-driver/gauge.popover.servers.open
+  const focusPr = (key: string) => {
+    const g = groups.find((x) => x.rows.some((r) => rowKey(r) === key));
+    if (g && !rowsShown(ps.open ?? {}, g.id, layout)) { const par = parentOf(g.id); patch({ open: { ...ps.open, [g.id]: true, ...(par ? { [par]: true } : {}) } }); }
+    owe.current = { key };
+    setFocusKey(key);
+  };
   // Focus the page owes after a render: @req FR:reactor/board-page/keys.group.open
   useLayoutEffect(() => {
     const o = owe.current;
@@ -613,7 +620,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
-  const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined, onFocusPr: focusPr } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onFeedback={host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */

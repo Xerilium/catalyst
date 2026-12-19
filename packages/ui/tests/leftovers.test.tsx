@@ -123,12 +123,12 @@ describe('rows and details', () => {
     expect(css).toMatch(/\.rx-rl \{[^}]*grid-template-columns: 1\.6rem 1\.6rem 3\.6rem 1\.5rem minmax\(0, 9ch\) minmax\(0, 1fr\) auto/);
   });
   // @req FR:reactor/board-page/open.rows.extras.server
-  it('opens the server link through the host, outside the pane', async () => {
+  it('opens the server link through the host, in the pane as the Server tab of its PR', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows: [mk(1, 'live', { server: 'http://localhost:3000' })] }));
     const open = r.h.open;
-    await user.click(within(rowOf(1)).getByRole('link', { name: 'Running server' }));
-    expect(open).toHaveBeenCalledWith('http://localhost:3000', { external: true });
+    await user.click(within(rowOf(1)).getByRole('link', { name: 'Open server' }));
+    expect(open).toHaveBeenCalledWith('http://localhost:3000', { server: 'https://github.com/acme/app/pull/1' });
   });
   // @req FR:reactor/board-page/details.indent
   // @req FR:reactor/board-page/details.grid.rule

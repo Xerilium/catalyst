@@ -3,7 +3,7 @@
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
+import { Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { codeParts, compactCount, fieldLines } from './format';
 import { emojiOf, repoName } from './board';
@@ -120,7 +120,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
   const comment = saved.comment ?? (d.pending?.kind === 'comment' ? { text: '', at: d.pending.at } : undefined);
   return (
     <>
-      {(group === 'live' || group === 'live-active') && (() => { const sv = serverOf(d); return sv.state === 'running' ? <Link href={sv.url} title={S.server} aria-label={S.server} {...outside(sv.url!, open)}>{sv.url!.replace(/^https?:\/\//, '')}</Link> : sv.state === 'starting' ? <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span> : <span title={S.noServer}>{S.liveNone}</span>; })()}
+      {(group === 'live' || group === 'live-active') && (() => { const sv = serverOf(d); return sv.state === 'running' ? (group === 'live' ? <Link href={sv.url} title={S.server} {...linkOpen(sv.url!, open, { server: row.url })}>{S.openServer}</Link> : null) : sv.state === 'starting' ? <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span> : <span title={S.noServer}>{S.liveNone}</span>; })()}
       {(group === 'sweep' || group === 'sweep-active') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
       {park}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
@@ -444,8 +444,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
       {/* An active server makes the row larger: the address and the test plan. @req FR:reactor/board-page/open.groups.live.active */}
       {group === 'live-active' && (
         <div className="rx-live">
-          {d?.server ? <Link href={d.server} {...outside(d.server, open)}>{d.server}</Link> : <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span>}
-          {d?.steps?.length ? <ol>{d.steps.map((x, i) => <li key={i}>{x}</li>)}</ol> : <p className="rx-m">{S.liveNoPlan}</p>}
+          {d?.server ? <Button appearance="primary" size="small" icon={<Open16Regular />} title={S.server} onClick={() => open(d.server!, { server: row.url })}>{S.openServer}</Button> : <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span>}
         </div>
       )}
       {comment && <CommentArea {...comment} autoFocus={comment.focus} />}

@@ -102,7 +102,9 @@ describe('the Sweep flyout layout', () => {
     expect(within(srv).getAllByRole('link')).toHaveLength(1);
     expect(srv.querySelector('svg')).toBeNull();
     await user.click(within(srv).getByRole('link', { name: '9' }));
-    expect(r.h.open).toHaveBeenCalledWith(live.url);
+    // The PR number opens the server in the pane, as the Server tab of the PR, and puts that PR in focus in the list. @req FR:reactor/sweep-driver/gauge.popover.servers.open
+    expect(r.h.open).toHaveBeenCalledWith('http://localhost:4100', { server: live.url });
+    await waitFor(() => expect((document.activeElement as HTMLElement | null)?.dataset?.key).toBe('acme/web#9'));
     expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('1 of 3');
   });
 });
@@ -1334,6 +1336,42 @@ describe('the ring other-actions segment', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('2 of 3');
+  });
+});
+
+describe('held because of sign-in', () => {
+  const held = (signIn: 'expired' | 'none') => view({ state: 'waiting', hold: 'check', reason: 'Cannot run: Claude Code is not signed in.', signIn, aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } } as never);
+  /**
+   * @req FR:reactor/sweep-driver/held.signin
+   * @req FR:reactor/sweep-driver/held.signin.copy
+   */
+  it.each([['none', 'Not signed in'], ['expired', 'Sign in expired']] as const)('says %s calmly, offers a primary Sign in button, and no Set up Auto-sweep', async (kind, words) => {
+    const user = userEvent.setup();
+    const d = await page(drive(held(kind)));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    const note = dlg.querySelector('.rx-capn') as HTMLElement;
+    expect(note.textContent).toContain(words);
+    expect(note.textContent).not.toMatch(/Cannot run/);
+    const cta = within(note).getByRole('button', { name: 'Sign in' });
+    expect(cta).toHaveAttribute('data-appearance', 'primary');
+    expect(within(dlg).queryByRole('button', { name: 'Set up Auto-sweep' })).toBeNull();
+    await user.click(cta);
+    expect(d.host.pauseDriver).toHaveBeenCalledWith(false);
+  });
+  /** @req FR:reactor/sweep-driver/held.signin.menu */
+  it('offers only Sign in and Settings in the state menu', async () => {
+    const user = userEvent.setup();
+    await page(drive(held('none')));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    await user.click(within(dlg.querySelector('.rx-aseg') as HTMLElement).getByRole('button', { name: /Open menu/ }));
+    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Sign in', 'Settings']);
+  });
+  /** @req FR:reactor/sweep-driver/held.signin.wrap */
+  it('lets the note flow in the space it has, with no fixed box that cuts a phrase', () => {
+    const css = (require('node:fs') as typeof import('node:fs')).readFileSync(`${__dirname}/../src/page.css`, 'utf8');
+    expect(css).toMatch(/\.rx-capn \{[^}]*flex-wrap: wrap/);
   });
 });
 

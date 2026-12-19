@@ -2,7 +2,7 @@
  * The capacity ring in the rail footer, and the popover it opens.
  */
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { ArrowSync20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
+import { ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -92,6 +92,8 @@ function Kpi({ kind, meter }: { kind: MeterKind; meter: Meter | undefined }) {
 function notice(driver: Driver, view: DriverView, state: FState): { tone: 'error' | 'info'; text: string } | null {
   if (driver.error) return { tone: 'error', text: driver.error };
   if (state === 'stopping') return { tone: 'info', text: t('capNoticeStopping', { n: driver.stopping ?? 0 }) };
+  // Held for sign-in: calm words, no prefix. @req FR:reactor/sweep-driver/held.signin.copy
+  if (state === 'held' && view.signIn) return { tone: 'info', text: view.signIn === 'expired' ? S.capSignInExpired : S.capSignInNone };
   if (state === 'held') { const r = heldReason(view); return r ? { tone: 'info', text: r } : null; }
   if (state === 'paused') { const text = [view.reason ? whyText(view) : '', driver.resumeBlock ? t('tripBlocked', { reason: driver.resumeBlock }) : ''].filter(Boolean).join(' '); return text ? { tone: 'info', text } : null; }
   return null;
@@ -157,17 +159,20 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
   const pause = item('pause', <Pause20Regular />, S.capPause, S.capPauseDesc, () => void driver.setPaused(true));
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
   const check = item('check', <ArrowSync20Regular />, S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow());
-  const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
-  const items = state === 'running' ? [pause, stop, check] : state === 'paused' ? [resume, stop, check] : state === 'held' ? [pause, stop, check] : [resume, stop, check];
-  void view;
-  return (
+  const menuOf = (list: ReactElement[]) => (
     <Menu>
       <MenuTrigger disableButtonEnhancement>
         <button type="button" className="rx-capst" data-state={state} aria-label={t('capStateMenu', { state: word })}>{mark && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
       </MenuTrigger>
-      <MenuPopover><MenuList>{[...items, ...settings]}</MenuList></MenuPopover>
+      <MenuPopover><MenuList>{list}</MenuList></MenuPopover>
     </Menu>
   );
+  const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
+  // Held for sign-in, only Sign in and Settings make sense. @req FR:reactor/sweep-driver/held.signin.menu
+  const signIn = item('signin', <Person20Regular />, S.capSignIn, S.capSignInDesc, () => void driver.setPaused(false));
+  if (state === 'held' && view?.signIn) return menuOf([signIn, ...settings]);
+  const items = state === 'running' ? [pause, stop, check] : state === 'paused' ? [resume, stop, check] : state === 'held' ? [pause, stop, check] : [resume, stop, check];
+  return menuOf([...items, ...settings]);
 }
 
 
@@ -228,7 +233,7 @@ function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['fly
 }
 
 /** One running test server: the friendly repo, the PR, the title, the tests, and the link to it. @req FR:reactor/sweep-driver/gauge.popover.servers */
-function Servers({ list, onOpen }: { list: LiveServer[]; onOpen: (url: string, external: boolean) => void }) {
+function Servers({ list, onOpen }: { list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void }) {
   if (list.length === 0) return null;
   return (
     <section className="rx-sesb" aria-label={S.capServers}>
@@ -238,7 +243,7 @@ function Servers({ list, onOpen }: { list: LiveServer[]; onOpen: (url: string, e
           <li key={r.key} className="rx-srv">
             <span className="rx-srvm" title={r.repo}>
               {r.name}{' '}
-              {r.prUrl && r.number ? <Link href={r.prUrl} {...linkOpen(r.prUrl, (u, o) => onOpen(u, !!o?.external))}>{r.number}</Link> : null}
+              {r.url && r.number ? <Link href={r.url} {...linkOpen(r.url, (_u, o) => onOpen(r, o))}>{r.number}</Link> : r.number ? r.number : null}
               {r.number && r.title ? `: ${r.title}` : ''}
             </span>
             <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}</span>
@@ -290,7 +295,7 @@ export function AutoSweepRow({ driver, onSetup }: { driver: Driver; /** What the
  * @req FR:reactor/sweep-driver/why.card.one
  * @req FR:reactor/sweep-driver/why.tip
  */
-export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, onCloseMonitoring, onSettings, onSweepSettings }: { driver: Driver; /** Opens Settings at the Sweep section, for the state menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSweepSettings?: () => void; /** The board rows, for the servers. */ rows?: QueueRow[]; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
+export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, onCloseMonitoring, onSettings, onSweepSettings, onFocusPr }: { /** Puts a PR in focus in the board list, by its key. */ onFocusPr?: (key: string) => void; driver: Driver; /** Opens Settings at the Sweep section, for the state menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSweepSettings?: () => void; /** The board rows, for the servers. */ rows?: QueueRow[]; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -322,6 +327,13 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
   const withUsed = (m: Meter | undefined, used: number | undefined): Meter | undefined => (m && used !== undefined ? { ...m, used } : m);
   const sessionsKpi = withUsed(meterOf(view, 'sessions'), view.flyout?.sessions ? view.flyout.sessions.items.length : local.length + cloud.length);
   const serversKpi = withUsed(meterOf(view, 'servers'), hostServers ? hostServers.reactor : listed ? servers.length : undefined);
+  // The PR number of a server opens the server in the pane, as the Server tab of its PR, and puts that PR in focus in the list. @req FR:reactor/sweep-driver/gauge.popover.servers.open
+  const openServer = (r: LiveServer, o?: { external?: boolean }) => {
+    setOpen(false);
+    if (o?.external && r.url) driver.host.open(r.url, { external: true });
+    else if (r.url) driver.host.open(r.url, { server: r.prUrl });
+    onFocusPr?.(r.key);
+  };
   const openPr = (url: string, external: boolean) => { setOpen(false); if (external) driver.host.open(url, { external: true }); else driver.host.open(url); };
   return (
     <>
@@ -346,11 +358,13 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
                   {note && (
                     <div className="rx-capn" data-tone={note.tone} role={note.tone === 'error' ? 'alert' : 'status'}>
                       <span>{note.text}</span>
-                      {view.state === 'waiting' && view.hold === 'check' && <Button size="small" appearance="subtle" onClick={() => void driver.autoRun.setup()}>{S.capSetupLink}</Button>}
+                      {view.state === 'waiting' && view.hold === 'check' && (view.signIn
+                        ? <Button size="small" appearance="primary" data-appearance="primary" disabled={!!view.signingIn} icon={view.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>
+                        : <Button size="small" appearance="subtle" onClick={() => void driver.autoRun.setup()}>{S.capSetupLink}</Button>)}
                       {view.state === 'waiting' && view.hold === 'load' && onSettings && <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onSettings(); }}>{S.whyLimits}</Button>}
                     </div>
                   )}
-                  <Servers list={servers} onOpen={openPr} />
+                  <Servers list={servers} onOpen={openServer} />
                   {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}

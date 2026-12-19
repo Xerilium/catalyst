@@ -130,7 +130,7 @@ describe('board', () => {
     expect(rowOf(3)).toHaveTextContent('Choose store');
     expect(rowOf(3)).toHaveTextContent('310 ln');
     expect(rowOf(4)).toHaveTextContent('72 ln');
-    expect(within(rowOf(4)).getByRole('link', { name: 'Running server' })).toHaveAttribute('href', 'http://localhost:3000');
+    expect(within(rowOf(4)).getByRole('link', { name: 'Open server' })).toHaveAttribute('href', 'http://localhost:3000');
     expect(rowOf(5)).toHaveTextContent('ETA Dec 6 14:30');
     expect(rowOf(5)).toHaveTextContent('v1');
     // A sub-group opens with its parent. A click on it would close it, and its rows go when the fade timer ends.

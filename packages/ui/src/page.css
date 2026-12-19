@@ -548,7 +548,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-kpil { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); white-space: nowrap; }
 .rx-kpiv { display: flex; align-items: center; gap: var(--gen-space-xs); font-family: var(--gen-type-subtitle1-family, var(--gen-type-family)); font-size: var(--gen-type-subtitle1-size, 20px); font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; }
 .rx-kpis { font-size: var(--gen-type-caption1-size); font-variant-numeric: tabular-nums; }
-.rx-capn { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); margin: 0; padding: var(--gen-space-s) var(--gen-space-l); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-primary); }
+.rx-capn { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--gen-space-s); margin: 0; padding: var(--gen-space-s) var(--gen-space-l); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-primary); }
 .rx-capn[data-tone=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
 .rx-sesb { padding: var(--gen-space-m) var(--gen-space-l) var(--gen-space-l); }
 .rx-sesh { display: flex; justify-content: space-between; margin-bottom: var(--gen-space-s); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
@@ -623,3 +623,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-cbar .rx-cbi .fui-MenuItem__content { padding: 0; font-size: var(--gen-type-caption1-size); }
 .rx-swst { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; }
 .rx-ring-o { stroke: var(--gen-color-brand-50); }
+
+/* A link in a detail value wraps with its text; the no-wrap rule is for buttons and short links. @req FR:reactor/board-page/details.wrap */
+.rx-v .fui-Link { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.rx-capn > span { flex: 1 1 auto; min-width: min-content; }
