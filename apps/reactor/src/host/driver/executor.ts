@@ -13,7 +13,7 @@ import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { causeOf, crashed, redact } from './errors';
 import { createDeps } from './deps';
 
-/** The repo of a key: `owner/repo` for a PR key and for a repo key. @req FR:reactor/sweep-driver/auto.repo */
+/** The repo of a key `owner/repo#n`. */
 export const repoOfKey = (key: string): string => (key.includes('#') ? key.slice(0, key.indexOf('#')) : key);
 
 /** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */

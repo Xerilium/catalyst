@@ -185,11 +185,6 @@ describe('cloud check', () => {
 });
 
 describe('cloud executor', () => {
-  // @req FR:reactor/sweep-driver/auto.repo
-  it('never runs a repo sweep in the cloud, as it has no PR to track', () => {
-    const r = cloudRig({ values: { 'queue.agent.runIn': 'cloud' } });
-    expect(r.ex.canRun(work({ key: 'o/r', kind: 'sweep', runIn: 'cloud' }))).toBe(false);
-  });
   // @req FR:reactor/sweep-driver/cloud.choose
   it('runs a request in the cloud only when the setting or the request says so', () => {
     const r = cloudRig({ values: { 'queue.agent.runIn': 'local' } });

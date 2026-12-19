@@ -130,15 +130,13 @@ export function createWorktrees({
     async prepare(w, id) {
       // A path a live run holds gets a name of its own. @req FR:reactor/sweep-driver/run.worktree.stable
       const runId = inUse.has(id) ? `${id}-${now().toString(36)}` : id;
-      const [owner = '', repo = ''] = (w.key.includes('#') ? w.key.slice(0, w.key.indexOf('#')) : w.key).split('/');
-      const n = w.key.includes('#') ? w.key.slice(w.key.indexOf('#') + 1) : '';
+      const [owner = '', repo = ''] = w.key.slice(0, w.key.indexOf('#')).split('/');
+      const n = w.key.slice(w.key.indexOf('#') + 1);
       const dir = join(root(), runId);
       const branch = branchOf(runId);
       inUse.add(runId);
       const empty = (): Worktree => { mkdir(dir); return { dir, cleanup: async () => { remove(dir); inUse.delete(runId); } }; };
-      // A repo sweep gets a worktree of the default branch. @req FR:reactor/sweep-driver/auto.repo
-      const whole = !w.key.includes('#');
-      if (!isName(owner) || !isName(repo) || (!whole && !/^\d+$/.test(n))) return empty();
+      if (!isName(owner) || !isName(repo) || !/^\d+$/.test(n)) return empty();
       let src: string;
       try { src = (await ownerCheckout(owner, repo)) ?? (await cacheClone(owner, repo)); } catch { return empty(); }
       try {
@@ -151,10 +149,8 @@ export function createWorktrees({
           await git('git', ['-C', src, 'branch', '-D', branch]).catch(() => undefined);
         }
         // The run-local branch starts at the head of the PR; with no PR head, at the head of the source.
-        const fetched = whole ? false : await git('git', ['-C', src, 'fetch', '--quiet', 'origin', `+refs/pull/${n}/head:refs/heads/${branch}`]).then(() => true, () => false);
-        if (whole) await git('git', ['-C', src, 'fetch', '--quiet', 'origin']).catch(() => undefined);
-        if (whole) await git('git', ['-C', src, 'worktree', 'add', '-b', branch, dir, 'origin/HEAD']).catch(() => git('git', ['-C', src, 'worktree', 'add', '-b', branch, dir]));
-        else await git('git', ['-C', src, 'worktree', 'add', ...(fetched ? [dir, branch] : ['-b', branch, dir])]);
+        const fetched = await git('git', ['-C', src, 'fetch', '--quiet', 'origin', `+refs/pull/${n}/head:refs/heads/${branch}`]).then(() => true, () => false);
+        await git('git', ['-C', src, 'worktree', 'add', ...(fetched ? [dir, branch] : ['-b', branch, dir])]);
         remember(src);
       } catch { return empty(); }
       return {

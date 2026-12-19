@@ -57,8 +57,6 @@ describe('prompt and env', () => {
     for (const s of ['merge', 'ready', 'close', 'label']) expect(p.toLowerCase()).toContain(s);
     expect(p).toContain('o/r#5');
     expect(p).toContain('Please fix the typo.');
-    // @req FR:reactor/sweep-driver/auto.repo
-    expect(buildPrompt({ id: 'auto:o/r', key: 'o/r', kind: 'sweep', repoClass: 'catalyst', command: '/catalyst:pr-sweep o/r', at: 'x' })).toContain('Work only on PRs of o/r');
     expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 5', at: 'x' })).toContain('/catalyst:pr-review 5');
   });
   // @req FR:reactor/sweep-driver/run.trailer

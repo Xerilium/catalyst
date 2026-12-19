@@ -579,7 +579,7 @@ describe('context and status in the ui executor', () => {
     const res = await exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, deps: createDeps({ exists: (p) => p.endsWith('/.bin/catalyst'), version: () => '1.0.0', stamp: () => 's' }), log: (e, f) => logs.push({ e, f }), exec: async (cmd, args) => (args.includes('--help') ? { code: 0, out: 'Commands:\n  pr  Update a PR' } : cmd === 'npm' || args.includes('--version') ? { code: 0, out: '1.0.0' } : { code: 1, out }) }).run(work({ kind: 'update-status' }), ctx().c);
     expect(res).toEqual({ status: 'failed', exitCode: 1, error, retryable: false, output: out });
     expect((res as { error: string }).error).not.toMatch(/Node\.js v|\bat run\b|}/);
-    expect(logs).toContainEqual({ e: 'status.failed', f: { key: expect.any(String), code: 1, crashed: crash, output: out } });
+    expect(logs).toContainEqual({ e: 'status.failed', f: { key: expect.any(String), code: 1, crashed: crash, argv: expect.stringContaining('catalyst'), output: out } });
   });
 });
 
