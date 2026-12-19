@@ -88,6 +88,13 @@ export function buildPrompt(w: Work): string {
 /** The task of the run that replaces a `catalyst` command that is not the Catalyst package. @req FR:reactor/sweep-driver/decision.replace */
 export const REPLACE_CATALYST_TASK = 'The `catalyst` command in this repo is not the Catalyst package (@xerilium/catalyst). Replace it: remove whatever provides that command, add @xerilium/catalyst as a dev dependency at the root of the workspace with the tooling the repo already uses, install, and check that `catalyst --version` prints the version of @xerilium/catalyst. Commit the change to this PR branch. Change nothing else.';
 
+/** The task of the run that moves a PR branch to the Catalyst release that has the commands Reactor runs. @req FR:reactor/sweep-driver/decision.fix */
+export const UPGRADE_CATALYST_TASK = 'The Catalyst in this repo is too old for the commands Reactor runs. Upgrade @xerilium/catalyst in this working folder to the latest release (change the dependency, update the lock file, and run the repo\'s own install), run the repo\'s own build and tests, and commit the change on the PR branch.';
+/** The task of the run that fixes a Catalyst build that fails. @req FR:reactor/sweep-driver/decision.fix */
+export const buildFixTask = (cause: string): string => `The build of Catalyst in this repo fails: ${cause} Find the cause, fix it in this working folder, and run the build again until it passes.`;
+/** The task of the run that posts the real result of a comment that holds only a file name. @req FR:reactor/sweep-driver/decision.fix */
+export const STRAY_TASK = 'A cloud session left a comment on this PR that holds only a file path and no result, such as @/tmp/report.md. Read the PR and redo that work, then post the result as text in a new comment. Do not edit the old comment.';
+
 /**
  * The task of the run that resolves the conflicts of a rebase onto the default branch.
  * @req FR:reactor/sweep-driver/prep.resolve
@@ -104,7 +111,7 @@ export function resolveTask(files: string[], push: boolean): string {
 }
 
 export function taskOf(w: Work): string {
-  return w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush) : w.command?.trim()
+  return w.task ? w.task : w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush) : w.command?.trim()
     ? w.command
     : w.kind === 'assist' || w.kind === 'comment'
       ? `Move PR ${w.key} forward: read it, find the next step, and do it.`

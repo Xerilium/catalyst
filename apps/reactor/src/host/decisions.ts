@@ -8,9 +8,16 @@ import type { PrReport } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
+export const DECISION_KINDS = ['wrong-catalyst', 'rebase-conflict', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped'] as const;
+export type DecisionKind = (typeof DECISION_KINDS)[number];
+
 export interface Decision {
   key: string;
-  kind: 'wrong-catalyst' | 'rebase-conflict' | 'credential' | 'catalyst-build';
+  kind: DecisionKind;
+  /** The task of the AI session that the owner's Assist runs, for a kind that fixes by AI. @req FR:reactor/sweep-driver/decision.fix */
+  task?: string;
+  /** The action that stopped, for `cloud-stopped`: Assist runs it again on this Mac. @req FR:reactor/sweep-driver/decision.cloud */
+  work?: { kind: 'review' | 'sweep' | 'assist' | 'comment'; repoClass: 'catalyst' | 'other'; command?: string };
   /** The files that conflict, for a `rebase-conflict`. @req FR:reactor/sweep-driver/decision.rebase */
   files?: string[];
   at: string;
@@ -48,7 +55,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
   if (file) {
     try {
       const x = JSON.parse(readFileSync(file, 'utf8')) as { decisions?: Decision[] };
-      for (const d of x.decisions ?? []) if (d && typeof d.key === 'string' && (d.kind === 'wrong-catalyst' || d.kind === 'rebase-conflict' || d.kind === 'credential' || d.kind === 'catalyst-build')) items.set(lc(d.key), d);
+      for (const d of x.decisions ?? []) if (d && typeof d.key === 'string' && (DECISION_KINDS as readonly string[]).includes(d.kind)) items.set(lc(d.key), d);
     } catch { /* no file yet */ }
   }
   const save = () => { if (file) { try { writeAtomic(file, { v: 1, decisions: [...items.values()] }); } catch { /* the next change saves again */ } } };

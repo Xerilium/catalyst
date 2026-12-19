@@ -20,6 +20,7 @@ import { NoticeLog, OUTCOME } from './resolved';
 import { errorLine } from './errors';
 import type { Decisions } from '../decisions';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
+import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
@@ -566,7 +567,7 @@ export function createDriver(d: DriverDeps): Driver {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
-    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.kind === 'assist' && d.decisions?.open(r.key) ? (d.decisions.open(r.key)!.kind === 'rebase-conflict' ? { resolve: d.decisions.open(r.key)!.files ?? [] } : d.decisions.open(r.key)!.kind === 'wrong-catalyst' ? { fixCatalyst: true } : {}) : {}), at: r.at }));
+    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
     const comments = d.comments.list();
     for (const c of comments) { const id = `comment:${c.key}:${c.at}`; if (!halted.has(id)) out.push({ id, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at, ...(localIds.has(id) ? { runIn: 'local' as const } : {}) }); }
     // A status update runs with no agent, whatever Auto-sweep says, and is never tried again: its cooldown brings it back. @req FR:reactor/sweep-driver/status.run
@@ -594,6 +595,22 @@ export function createDriver(d: DriverDeps): Driver {
   // The original action runs again once its resolve run succeeded. @req FR:reactor/sweep-driver/prep.resolve.rerun
   const reruns = new Map<string, Work>();
   const resolveOrigin = new Map<string, Work>();
+  /**
+   * The owner's Assist on a PR with an open decision is the ack: it runs the fix of that decision.
+   * @req FR:reactor/sweep-driver/decision.fix
+   */
+  const decisionWork = (key: string, kind: string): Partial<Work> => {
+    const dec = kind === 'assist' ? d.decisions?.open(key) : undefined;
+    if (!dec) return {};
+    switch (dec.kind) {
+      case 'wrong-catalyst': return { fixCatalyst: true, decision: true };
+      case 'old-catalyst': case 'catalyst-build': return { fixCatalyst: true, decision: true, ...(dec.task ? { task: dec.task } : {}) };
+      case 'rebase-conflict': return { resolve: dec.files ?? [], decision: true };
+      case 'stray-comment': return { decision: true, ...(dec.task ? { task: dec.task } : {}) };
+      case 'cloud-stopped': return { decision: true, runIn: 'local', ...(dec.work ? { kind: dec.work.kind, repoClass: dec.work.repoClass, ...(dec.work.command ? { command: dec.work.command } : {}) } : {}) };
+      default: return {};
+    }
+  };
   const tidy = (open: string[]) => {
     const comments = new Set(d.comments.list().map((c) => `comment:${c.key}:${c.at}`));
     const live = new Set([...open, ...comments]);
@@ -679,6 +696,14 @@ export function createDriver(d: DriverDeps): Driver {
     for (const id of offers.keys()) { if (offers.size <= MAX_OFFERS) break; offers.delete(id); runNotices.delete(`local:${id}`); }
     // One notice for a PR: a newer offer replaces the older one. @req FR:reactor/sweep-driver/notice.once
     for (const [id, o] of offers) if (id !== runId && o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
+    // A cloud run that stopped is a Needs decision row; Assist runs the action on this Mac. @req FR:reactor/sweep-driver/decision.cloud
+    if (d.decisions && w.kind !== 'update-status') {
+      const label = prLabel(w.key, d.values()['queue.names']);
+      d.decisions.raise({ key: w.key, kind: 'cloud-stopped', tag: 'Run locally', ask: `Run ${label} on this Mac`, problem: `The cloud run of ${label} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'}`, proposal: 'Run Assist on this PR to run the action on this Mac.', work: { kind: w.kind as 'review' | 'sweep' | 'assist' | 'comment', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}) } });
+      runNotices.delete(`local:${runId}`);
+      emit();
+      return;
+    }
     runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'}`, fix: 'Run it locally, or open the session to take over.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
@@ -725,7 +750,7 @@ export function createDriver(d: DriverDeps): Driver {
       return;
     }
     const text = `Status update failed for ${prLabel(w.key, d.values()['queue.names'])}.`;
-    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, fix: error ? clip(error)! : `Run catalyst pr ${n} in the repo to see why.`, action: { label: 'Details', open: 'details' } });
+    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, fix: error ? clip(error)! : 'Reactor tries again at the next status update.', action: { label: 'Details', open: 'details' } });
     record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'failed', ...(error ? { cause: error } : {}) });
   };
 
@@ -733,6 +758,7 @@ export function createDriver(d: DriverDeps): Driver {
    * One error notice for a repo whose folder has no Catalyst of ours; its details hold the versions.
    * @req FR:reactor/sweep-driver/status.deps.version
    */
+  const buildTried = new Set<string>();
   const noCatalystNotice = (w: Work, n: NonNullable<Outcome['noCatalyst']>, error?: string) => {
     const repo = repoOfKey(w.key);
     // An old Catalyst is a fact of one PR branch, which may be behind the default branch; the notice is the PR's. @req FR:reactor/sweep-driver/status.deps.branch
@@ -742,15 +768,30 @@ export function createDriver(d: DriverDeps): Driver {
     const have = /^Catalyst (\S+) in /.exec(error ?? '')?.[1];
     const text = n.kind === 'build' ? (error ?? `Catalyst could not build itself in ${repo}. Reactor did not run.`).replaceAll(repo, name) : branchOld ? `The branch of ${prLabel(w.key, d.values()['queue.names'])} uses Catalyst${have ? ` ${have}` : ''}, which has no pr command. Reactor did not update its status.` : n.kind === 'wrong' ? `Catalyst in ${name} is not the Catalyst package. Reactor did not run.` : n.kind === 'old' ? `Catalyst in ${name} is too old to update PRs. Reactor did not run.` : `Catalyst is not installed in ${name}. Reactor did not run.`;
     details.set(id, { key: w.key, output: n.details ?? error ?? text });
-    // The wrong package is no question for the owner's dialog: it is a Needs decision row, and the owner's Assist is the ack that runs the replacement. @req FR:reactor/sweep-driver/decision
-    if (n.kind === 'wrong' && d.decisions) {
-      d.decisions.raise({ key: w.key, kind: 'wrong-catalyst', tag: 'Fix Catalyst', ask: 'Replace the wrong Catalyst package', problem: text, proposal: 'Replace it with @xerilium/catalyst. Reactor does this when you run Assist on this PR.' });
+    // A build that fails is tried once more; the second failure is a Needs decision row with the cause. @req FR:reactor/sweep-driver/decision.build
+    if (n.kind === 'build' && d.decisions && !buildTried.has(repo.toLowerCase())) {
+      buildTried.add(repo.toLowerCase());
+      reruns.set(w.key.toLowerCase(), { ...w, id: `rerun:${w.id}`, at: new Date(clock.now()).toISOString() });
+      addNote({ key: w.key, kind: 'status', level: 'warning', text: `${text} Reactor tries once more.`, ...(n.details ? { items: [n.details] } : {}) });
+      emit();
+      return;
+    }
+    // Each of these is a Needs decision row, never a notice; the owner's Assist is the ack that runs the fix by AI. @req FR:reactor/sweep-driver/decision @req FR:reactor/sweep-driver/decision.fix
+    if (d.decisions && (n.kind === 'wrong' || n.kind === 'missing' || n.kind === 'old' || n.kind === 'build')) {
+      buildTried.delete(repo.toLowerCase());
+      const cause = n.details ? ` ${n.details}` : '';
+      const row = n.kind === 'build'
+        ? { kind: 'catalyst-build' as const, tag: 'Catalyst build', ask: `Fix the Catalyst build in ${name}`, proposal: 'Reactor runs an AI session that fixes the build when you run Assist on this PR.', task: buildFixTask(`${text}${cause}`) }
+        : n.kind === 'old'
+          ? { kind: 'old-catalyst' as const, tag: 'Upgrade Catalyst', ask: `Upgrade Catalyst for ${branchOld ? prLabel(w.key, d.values()['queue.names']) : name}`, proposal: 'Reactor runs an AI session that upgrades Catalyst when you run Assist on this PR.', task: UPGRADE_CATALYST_TASK }
+          : { kind: 'wrong-catalyst' as const, tag: 'Fix Catalyst', ask: n.kind === 'missing' ? `Add Catalyst to ${name}` : 'Replace the wrong Catalyst package', proposal: n.kind === 'missing' ? 'Reactor adds @xerilium/catalyst when you run Assist on this PR.' : 'Replace it with @xerilium/catalyst. Reactor does this when you run Assist on this PR.' };
+      d.decisions.raise({ key: w.key, problem: text, ...row });
       if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'warning', text: `${text} Needs your decision on the PR.`, ...(n.details ? { items: [n.details] } : {}) });
       runNotices.delete(id);
       emit();
       return;
     }
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: n.kind === 'build' ? 'The Catalyst build fails here. Send the details to the Catalyst lead.' : branchOld ? `Update the PR branch from the default branch, which may use a newer Catalyst, then Reactor runs again.` : n.kind === 'old' ? 'Upgrade Catalyst in the repo, then Reactor runs again.' : 'Install the repo\'s own Catalyst, then Reactor runs again.', action: { label: 'Details', open: 'details' } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, action: { label: 'Details', open: 'details' } });
     if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'error', text, ...(n.details ? { items: [n.details] } : {}) });
     emit();
   };
@@ -774,7 +815,7 @@ export function createDriver(d: DriverDeps): Driver {
       let out: Outcome;
       // The context of the PR goes in the prompt; a run on this Mac may resume its session. @req FR:reactor/sweep-driver/context.prompt @req FR:reactor/sweep-driver/context.resume
       let run = w;
-      if (w.fixCatalyst || (w.resolve && !w.id.startsWith('resolve:'))) d.decisions?.answer(w.key);
+      if (w.decision) d.decisions?.answer(w.key);
       if (d.context && w.kind !== 'update-status' && w.key.includes('#')) {
         const c = await d.context.load(w.key).catch((x: unknown) => { log('driver.context', { key: w.key, error: x instanceof Error ? x.message : String(x) }); return undefined; });
         if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
@@ -811,7 +852,7 @@ export function createDriver(d: DriverDeps): Driver {
         } else if ((status as string) !== 'done') d.decisions?.reopen(w.key);
       }
       // A run that replaces the package settles its decision. @req FR:reactor/sweep-driver/decision.replace
-      if (w.fixCatalyst) { if (status === 'done') d.decisions?.clear(w.key); else d.decisions?.reopen(w.key); }
+      if (w.decision) { if (status === 'done') d.decisions?.clear(w.key); else d.decisions?.reopen(w.key); }
       // The run went on despite the problem. @req FR:reactor/sweep-driver/severity @req FR:reactor/sweep-driver/context.resume.lost
       if (out.warning) addNote({ key: w.key, kind: 'context', level: 'warning', text: out.warning });
       if (status === 'done') after(w, out);
@@ -1082,11 +1123,24 @@ export function createDriver(d: DriverDeps): Driver {
     record,
     strays(list) {
       const on = new Set(list.map((x) => `stray:${x.key.toLowerCase()}`));
+      // A comment with only a file name is a Needs decision row; Assist has an AI session post the real result. @req FR:reactor/sweep-driver/decision.stray
+      if (d.decisions) {
+        for (const x of d.decisions.list()) if (x.kind === 'stray-comment' && !on.has(`stray:${x.key.toLowerCase()}`)) d.decisions.clear(x.key);
+        for (const x of list) {
+          if (d.decisions.list().some((o) => o.key.toLowerCase() === x.key.toLowerCase())) continue;
+          const label = prLabel(x.key, d.values()['queue.names']);
+          d.decisions.raise({ key: x.key, kind: 'stray-comment', tag: 'Missing result', ask: `Post the result of the cloud session on ${label}`, problem: `A cloud session left a comment on ${label} that holds only a file name and no result.${x.url ? ` Session: ${x.url}` : ''}`, proposal: 'Reactor runs an AI session that redoes the work and posts the result when you run Assist on this PR.', task: STRAY_TASK });
+          details.set(`stray:${x.key.toLowerCase()}`, { key: x.key, output: 'The comment text is a path such as @/tmp/report.md. The session posted the path and not the file. Reactor does not edit the comment.' });
+        }
+        for (const id of [...runNotices.keys()]) if (id.startsWith('stray:')) runNotices.delete(id);
+        emit();
+        return;
+      }
       for (const id of [...runNotices.keys()]) if (id.startsWith('stray:') && !on.has(id)) runNotices.delete(id);
       for (const x of list) {
         const id = `stray:${x.key.toLowerCase()}`;
         if (runNotices.has(id)) continue;
-        runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `A cloud session left a comment on ${prLabel(x.key, d.values()['queue.names'])} that holds only a file name and no result.`, fix: x.url ? `Open the session to read what it found: ${x.url}` : 'Open the session to read what it found.' });
+        runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `A cloud session left a comment on ${prLabel(x.key, d.values()['queue.names'])} that holds only a file name and no result.` });
         details.set(id, { key: x.key, output: 'The comment text is a path such as @/tmp/report.md. The session posted the path and not the file. Reactor does not edit the comment.' });
       }
       emit();
@@ -1100,6 +1154,7 @@ export function createDriver(d: DriverDeps): Driver {
       offers.delete(runId);
       noticeLog.hint(`local:${runId}`, OUTCOME.runLocal);
       runNotices.delete(`local:${runId}`);
+      if (d.decisions?.list().some((x) => x.kind === 'cloud-stopped' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
       log('driver.local', { key: w.key, request: w.id, run: runId });
       let out: DispatchRequest | { comment: string } | undefined;
       // A saved comment runs again here; any other action goes back as a request that names this Mac.

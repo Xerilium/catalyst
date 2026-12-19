@@ -1031,7 +1031,7 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst in o/r is not the Catalyst package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'Installed @xerilium/catalyst 0.4.1. `pnpm exec catalyst --version` printed 1.3.0.' } });
     await driver.idle();
     await flush();
-    expect(driver.view().notices).toEqual([{ id: 'catalyst:o/r', at: expect.any(String), kind: 'error', text: 'Catalyst in FinOps hubs is not the Catalyst package. Reactor did not run.', fix: expect.any(String), action: { label: 'Details', open: 'details' } }]);
+    expect(driver.view().notices).toEqual([{ id: 'catalyst:o/r', at: expect.any(String), kind: 'error', text: 'Catalyst in FinOps hubs is not the Catalyst package. Reactor did not run.', action: { label: 'Details', open: 'details' } }]);
     expect(driver.noticeDetail('catalyst:o/r')).toMatchObject({ output: expect.stringContaining('printed 1.3.0') });
     expect(driver.view().parked ?? []).toEqual([]);
     expect(r.registry.list()[0]!.status).toBe('cancelled');
@@ -1041,7 +1041,7 @@ describe('PR context and status in the driver', () => {
     const r = rig({ values: { 'queue.names': 'o/b=Board' } });
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
-    expect(r.driver.view().notices).toMatchObject([{ id: 'stray:o/b#28', kind: 'warning', text: 'A cloud session left a comment on Board PR 28 that holds only a file name and no result.', fix: expect.stringContaining('https://claude.ai/code/s1') }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'stray:o/b#28', kind: 'warning', text: 'A cloud session left a comment on Board PR 28 that holds only a file name and no result.' }]);
     r.driver.strays([]);
     expect(r.driver.view().notices ?? []).toEqual([]);
   });
@@ -1055,7 +1055,7 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst could not build itself in o/r. Reactor did not run.', retryable: false, noCatalyst: { kind: 'build', details: 'error TS2322: bad type' } });
     await r.driver.idle();
     await flush();
-    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r', kind: 'error', text: 'Catalyst could not build itself in Catalyst. Reactor did not run.', fix: expect.stringContaining('Catalyst lead') }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r', kind: 'error', text: 'Catalyst could not build itself in Catalyst. Reactor did not run.' }]);
     expect(r.driver.noticeDetail('catalyst:o/r')).toMatchObject({ output: expect.stringContaining('TS2322') });
   });
   // @req FR:reactor/sweep-driver/status.deps.branch
@@ -1068,7 +1068,7 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst 0.3.3 in o/r has no pr command. Upgrade Catalyst in the repo. Reactor did not run.', retryable: false, noCatalyst: { kind: 'old', details: '`catalyst --help` lists no pr command.' } });
     await r.driver.idle();
     await flush();
-    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'The branch of FinOps hubs PR 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.', fix: expect.stringContaining('Update the PR branch') }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'The branch of FinOps hubs PR 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.' }]);
   });
   // @req FR:reactor/sweep-driver/decision
   // @req FR:reactor/sweep-driver/decision.replace
@@ -1656,6 +1656,79 @@ describe('escalation by decision', () => {
     r.fx.started[1]!.finish({ status: 'done' });
     await driver.idle();
     await flush();
+    expect(decisions.list()).toEqual([]);
+  });
+});
+
+describe('every notice that asked the owner to act is a decision', () => {
+  const cat = (details?: string) => ({ status: 'failed' as const, error: 'x', retryable: false, noCatalyst: { kind: 'build' as const, ...(details ? { details } : {}) } });
+  const go = async (decisions: ReturnType<typeof createDecisions>, first: Parameters<typeof queue>[2] = 'review', values: Record<string, string> = { 'queue.names': 'o/r=Premiere' }) => {
+    const r = rig({ decisions, values });
+    r.driver.start();
+    queue(r, 'o/r#1', first);
+    await r.driver.tick();
+    await flush();
+    return r;
+  };
+  // @req FR:reactor/sweep-driver/decision.build
+  it('tries a failing Catalyst build once more, and only then raises a decision with the cause', async () => {
+    const decisions = createDecisions();
+    const r = await go(decisions);
+    r.fx.started[0]!.finish({ ...cat('error TS2322: bad type'), error: 'Catalyst could not build itself in o/r. Reactor did not run.' });
+    await flush();
+    expect(decisions.list()).toEqual([]);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started[1]!.work.id).toMatch(/^rerun:/);
+    r.fx.started[1]!.finish({ ...cat('error TS2322: bad type'), error: 'Catalyst could not build itself in o/r. Reactor did not run.' });
+    await flush();
+    expect(r.driver.view().notices ?? []).toEqual([]);
+    expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'catalyst-build', tag: 'Catalyst build' }]);
+    expect(decisions.list()[0]!.task).toContain('TS2322');
+  });
+  // @req FR:reactor/sweep-driver/decision.fix
+  it('raises a decision for an old Catalyst, and the owner Assist runs an AI session that upgrades it', async () => {
+    const decisions = createDecisions();
+    const r = await go(decisions);
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst 0.3.3 in o/r has no pr command.', retryable: false, noCatalyst: { kind: 'old' } });
+    await flush();
+    expect(r.driver.view().notices ?? []).toEqual([]);
+    expect(decisions.list()).toMatchObject([{ kind: 'old-catalyst', tag: 'Upgrade Catalyst' }]);
+    queue(r, 'o/r#1', 'assist');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started[1]!.work).toMatchObject({ fixCatalyst: true, decision: true, task: expect.stringContaining('Upgrade @xerilium/catalyst') });
+    r.fx.started[1]!.finish({ status: 'done' });
+    await flush();
+    expect(decisions.list()).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/decision.cloud
+  it('raises a decision when a cloud run stops, and Assist runs the same action on this Mac', async () => {
+    const decisions = createDecisions();
+    const r = rig({ decisions });
+    const ex = { ...r.fx.ex, name: 'cloud', place: 'cloud' as const, admit: () => undefined };
+    const driver = createDriver({ executors: [ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.names': 'o/r=Premiere' }), clock: r.clock, file: join(r.dir, 'd11.json'), decisions } as never);
+    driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    await driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The cloud session is blocked.', offerLocal: true, noRetry: true });
+    await driver.idle();
+    await flush();
+    expect(driver.view().notices?.some((n) => n.id.startsWith('local:'))).toBeFalsy();
+    expect(decisions.list()).toMatchObject([{ kind: 'cloud-stopped', work: { kind: 'sweep' } }]);
+    expect(decisions.list()[0]!.problem).toContain('Premiere PR 1');
+  });
+  // @req FR:reactor/sweep-driver/decision.stray
+  it('raises a decision for a comment that holds only a file name, drops it when the PR no longer has one, and never writes a notice', () => {
+    const decisions = createDecisions();
+    const r = rig({ decisions, values: { 'queue.names': 'o/b=Board' } });
+    r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
+    r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
+    expect(r.driver.view().notices ?? []).toEqual([]);
+    expect(decisions.list()).toMatchObject([{ key: 'o/b#28', kind: 'stray-comment', tag: 'Missing result' }]);
+    expect(decisions.list()[0]!.problem).toContain('Board PR 28');
+    r.driver.strays([]);
     expect(decisions.list()).toEqual([]);
   });
 });

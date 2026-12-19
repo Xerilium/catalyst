@@ -39,6 +39,10 @@ export interface Work {
   fixCatalyst?: boolean;
   /** A run that resolves the conflicts of a rebase of the PR branch: the files that conflict. @req FR:reactor/sweep-driver/prep.resolve */
   resolve?: string[];
+  /** The task of a run that answers a decision by AI; with `fixCatalyst` it replaces the Catalyst check. @req FR:reactor/sweep-driver/decision.fix */
+  task?: string;
+  /** The run answers the decision of its PR: it settles it on success, and reopens it on failure. */
+  decision?: boolean;
   /** Whether this run may push the resolved branch. */
   resolvePush?: boolean;
 }
