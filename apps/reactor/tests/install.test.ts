@@ -83,6 +83,18 @@ describe('install Catalyst', () => {
     expect(calls.some((c) => c.cmd === 'pnpm' && c.args[0] === 'add')).toBe(true);
   });
   // @req FR:reactor/app/host.install.inputs
+  // @req FR:reactor/app/host.install.root
+  it('adds the package at the workspace root: pnpm with -w, Yarn 1 with -W, Yarn Berry with neither', async () => {
+    const add = async (pm: 'pnpm' | 'yarn', files: string[] = []) => { const s = shell({ files }); await s.api.install({ repo: 'acme/web', pm }); return s.calls.find((c) => c.cmd === pm && c.args[0] === 'add')!.args; };
+    expect(await add('pnpm')).toEqual(['add', '-D', '-w', expect.stringContaining('@xerilium/catalyst')]);
+    expect(await add('yarn')).toEqual(['add', '-D', '-W', expect.stringContaining('@xerilium/catalyst')]);
+    expect(await add('yarn', ['.yarnrc.yml'])).toEqual(['add', '-D', expect.stringContaining('@xerilium/catalyst')]);
+  });
+  // @req FR:reactor/app/host.install.root
+  it('names the cause when the add still reaches a workspace root without the flag', async () => {
+    const s = shell({ files: ['pnpm-lock.yaml'], fail: (c) => (c.args[0] === 'add' ? { code: 1, out: ' ERR_PNPM_ADDING_TO_ROOT  Running this command will add the dependency to the workspace root' } : undefined) });
+    await expect(s.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'The repo is a workspace, and Reactor must add Catalyst to its root.' });
+  });
   // @req FR:reactor/app/host.install.pm
   it('adds the package and runs catalyst init with the package manager the owner picked, and says when it is not installed', async () => {
     const run = async (pm: 'npm' | 'pnpm' | 'yarn' | 'bun') => { const s = shell({ files: ['package-lock.json'] }); await s.api.install({ repo: 'acme/web', pm }); return names(s.calls).filter((n) => !n.startsWith('git') && !n.startsWith('gh')); };

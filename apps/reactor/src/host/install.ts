@@ -87,10 +87,11 @@ export { gitCause };
 const NO_VERSION = /No matching version|ETARGET|NO_MATCHING_VERSION|notarget|Couldn't find any versions/i;
 
 /** How each package manager adds a dev package and runs a package tool. @req FR:reactor/app/host.install.pm */
-const TOOLS: Record<Pm, { add: (spec: string) => [string, string[]]; name: string }> = {
+/** `root` forces the workspace root: a workspace root refuses an add without it. @req FR:reactor/app/host.install.root */
+const TOOLS: Record<Pm, { add: (spec: string, berry?: boolean) => [string, string[]]; name: string }> = {
   npm: { name: 'npm', add: (s) => ['npm', ['install', '--save-dev', s]] },
-  pnpm: { name: 'pnpm', add: (s) => ['pnpm', ['add', '-D', s]] },
-  yarn: { name: 'Yarn', add: (s) => ['yarn', ['add', '-D', s]] },
+  pnpm: { name: 'pnpm', add: (s) => ['pnpm', ['add', '-D', '-w', s]] },
+  yarn: { name: 'Yarn', add: (s, berry) => ['yarn', ['add', '-D', ...(berry ? [] : ['-W']), s]] },
   bun: { name: 'Bun', add: (s) => ['bun', ['add', '--dev', s]] },
 };
 /** The package manager of a lock file in the clone, or npm. */
@@ -223,7 +224,7 @@ export function createInstall({ env, names, proc = real, token: tokenFn = () => 
       // The owner's pick, else the lock file of the clone. @req FR:reactor/app/host.install.pm
       const pm: Pm = o.pm ?? lockPm((f) => exists(join(dir, f)));
       const tool = TOOLS[pm];
-      const add = tool.add(o.spec);
+      const add = tool.add(o.spec, exists(join(dir, '.yarnrc.yml')));
       let pkg = await run(add[0], add[1]);
       // The package registry may need the sign-in token. @req FR:reactor/app/host.install.token
       if (pkg.code !== 0) pkg = await run(add[0], add[1], { NODE_AUTH_TOKEN: token });

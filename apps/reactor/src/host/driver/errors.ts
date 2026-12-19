@@ -57,6 +57,7 @@ export function redact(output: string | undefined, home: string = homedir()): st
 
 /** The causes a package or `catalyst` command shows in its output, in plain words, first match wins. @req FR:reactor/sweep-driver/cause */
 const CAUSES: [RegExp, string][] = [
+  [/ERR_PNPM_ADDING_TO_ROOT|adding to the root|workspace root/i, 'The repo is a workspace, and Reactor must add Catalyst to its root.'],
   [/\bENOSPC\b|no space left on device/i, 'The disk is full.'],
   [/\bENOTEMPTY\b|directory not empty/i, 'A folder blocked the install.'],
   [/\bEACCES\b|\bEPERM\b|permission denied/i, 'Reactor cannot write to a folder in the repo. Check its permissions.'],
