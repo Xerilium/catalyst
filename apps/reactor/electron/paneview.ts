@@ -6,7 +6,7 @@ import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/ca
 import { menuIconPng } from './menuicons';
 import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
 import { allowedExternal } from './policy';
-import { MAX_HOSTS, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, signinUrl } from './pane';
+import { MAX_HOSTS, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, serverAddress, serverNavAllowed, signinUrl } from './pane';
 
 const ZOOM_STEP = 0.5;
 /** Keys the page keeps for the pane: it gets them back, so one key map serves both. */
@@ -55,20 +55,52 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
   let blocked = '';
   const ses = lockSession(extra);
   let view: WebContentsView | null = null;
+  // The live-test server of the PR in the pane: its own view on the same spot, shown while the Server tab is active. @req FR:reactor/app/pane.server
+  let serverView: WebContentsView | null = null;
+  let serverOrigin = '';
+  let tab: 'pr' | 'server' = 'pr';
+  /** The view the page sees: the Server tab when it is active. */
+  const shown = (): WebContentsView | null => (tab === 'server' && serverView ? serverView : view);
+  let visible = false;
+  const apply = () => { view?.setVisible(visible && shown() === view); serverView?.setVisible(visible && shown() === serverView); };
+  const closeServer = () => { if (serverView) { win.contentView.removeChildView(serverView); (serverView.webContents as { close?: () => void }).close?.(); serverView = null; serverOrigin = ''; } tab = 'pr'; apply(); };
   let notice: PaneNotice | undefined;
   let zoom = 0;
   // The page's last rectangle, in CSS pixels, so a window change can place the view again.
   let last: { x: number; y: number; width: number; height: number } | null = null;
   // The PR address the owner left to sign in, so the pane returns to it.
   let returnTo = '';
-  const place = () => { if (view && last) view.setBounds(scaleBounds(last, win.webContents.getZoomFactor())); };
+  const place = () => { if (last) for (const v of [view, serverView]) v?.setBounds(scaleBounds(last, win.webContents.getZoomFactor())); };
   for (const ev of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', place);
 
   const state = (): PaneState => {
-    const wc = view!.webContents;
-    return { url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), ...(notice ? { notice } : {}) };
+    const wc = shown()!.webContents;
+    return { ...(serverView ? { tabs: { active: tab, server: serverOrigin } } : {}), url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), ...(notice ? { notice } : {}) };
   };
   const emit = () => { if (view && !win.isDestroyed()) send({ type: 'state', state: state() }); };
+
+  /** The Server tab: a view with no sign-in and no GitHub, held to the origin of its server. @req FR:reactor/app/pane.server */
+  function openServer(url: string) {
+    const origin = new URL(url).origin;
+    if (serverView && serverOrigin !== origin) closeServer();
+    if (!serverView) {
+      serverView = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'reactor-server' } });
+      serverOrigin = origin;
+      serverView.setVisible(false);
+      win.contentView.addChildView(serverView);
+      const wc = serverView.webContents;
+      const guard = (e: { preventDefault(): void }, to: string) => { if (!serverNavAllowed(to, origin)) e.preventDefault(); };
+      wc.on('will-navigate', (d) => guard(d, d.url));
+      wc.on('will-redirect', (d) => guard(d, d.url));
+      wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+      for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page', 'page-title-updated'] as const) wc.on(ev as 'did-stop-loading', emit);
+      place();
+    }
+    tab = 'server';
+    void serverView.webContents.loadURL(url).catch(() => undefined);
+    apply();
+    emit();
+  }
 
   function ensure(): WebContentsView {
     if (view) return view;
@@ -171,19 +203,29 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     /** Loads an address; one the pane already shows keeps its history. */
     load(url: string) {
       const v = ensure();
+      // Another PR closes the Server tab of the one before. @req FR:reactor/app/pane.server
+      if (serverView && !sameAddress(v.webContents.getURL(), url)) closeServer();
+      if (tab === 'server') { tab = 'pr'; apply(); }
       if (sameAddress(v.webContents.getURL(), url)) { emit(); return; }
       notice = undefined;
       void v.webContents.loadURL(url).catch(() => undefined);
+    },
+    /** Opens the live-test server beside its PR: the PR loads when it is not shown, and the Server tab shows the server. @req FR:reactor/app/pane.server */
+    openServer(url: string, pr: string) {
+      if (!serverAddress(url)) return;
+      api.load(pr);
+      openServer(url);
     },
     /** Runs one page command. */
     run(c: PaneCommand) {
       if (c.type === 'bounds') {
         // A hide keeps the page, so the view comes back with its address, history, and scroll. @req FR:reactor/app/pane.layer
-        if (!c.bounds) { last = null; view?.setVisible(false); return; }
-        const v = ensure();
+        if (!c.bounds) { last = null; visible = false; apply(); return; }
+        ensure();
         last = c.bounds;
         place();
-        v.setVisible(true);
+        visible = true;
+        apply();
         return;
       }
       if (c.type === 'allow') {
@@ -193,7 +235,8 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
         return;
       }
       if (!view) return;
-      const wc = view.webContents;
+      if (c.type === 'tab') { if (c.tab === 'server' && !serverView) return; tab = c.tab; apply(); emit(); return; }
+      const wc = shown()!.webContents;
       if (c.type === 'menu') { popup(c.x, c.y); return; }
       switch (c.type) {
         case 'back': wc.navigationHistory.goBack(); break;
@@ -201,7 +244,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
         case 'reload': notice = undefined; wc.reload(); break;
         case 'signin': returnTo = wc.getURL(); notice = undefined; void wc.loadURL(signinUrl(returnTo)).catch(() => undefined); break;
         case 'stop': wc.stop(); break;
-        case 'close': view.setVisible(false); break;
+        case 'close': closeServer(); visible = false; apply(); emit(); break;
         case 'focus': wc.focus(); break;
         case 'zoom': zoom = c.value === 'reset' ? 0 : Math.max(-3, Math.min(5, zoom + (c.value === 'in' ? ZOOM_STEP : -ZOOM_STEP))); wc.setZoomLevel(zoom); break;
         case 'find': if (c.text) wc.findInPage(c.text, { forward: c.forward ?? true }); else wc.stopFindInPage('clearSelection'); break;

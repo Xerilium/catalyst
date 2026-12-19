@@ -16,6 +16,7 @@ class FakeView {
     isLoading: () => false,
     navigationHistory: { canGoBack: () => false, canGoForward: () => false },
     reload: vi.fn(),
+    close: vi.fn(),
   };
   constructor() { views.push(this); }
   setVisible(v: boolean) { this.visible = v; }
@@ -27,7 +28,8 @@ vi.mock('electron', () => {
 });
 
 const { createPane } = await import('../electron/paneview');
-const win = () => ({ on: () => undefined, isDestroyed: () => false, contentView: { addChildView: () => undefined }, webContents: { getZoomFactor: () => 1 } }) as never;
+const removed: unknown[] = [];
+const win = () => ({ on: () => undefined, isDestroyed: () => false, contentView: { addChildView: () => undefined, removeChildView: (v: unknown) => { removed.push(v); } }, webContents: { getZoomFactor: () => 1 } }) as never;
 const URL1 = 'https://github.com/acme/app/pull/1';
 
 describe('pane view layer', () => {
@@ -51,5 +53,44 @@ describe('pane view layer', () => {
     expect(v.bounds).toEqual(box);
     expect(v.loads).toEqual([URL1]);
     expect(v.webContents.reload).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A live-test server opens beside its PR as a Server tab; the user toggles; closing the PR closes the server.
+   * @req FR:reactor/app/pane.server
+   */
+  it('opens the server as a second view beside the PR, toggles between them, and closes it with the PR', () => {
+    removed.length = 0;
+    const states: { tabs?: { active: string; server: string }; url: string }[] = [];
+    const p = createPane(win(), (e) => { if (e.type === 'state') states.push(e.state as never); });
+    p.run({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } });
+    p.openServer('http://localhost:5173/app', URL1);
+    const [pr, server] = views as [FakeView, FakeView];
+    expect(pr.loads).toEqual([URL1]);
+    expect(server.loads).toEqual(['http://localhost:5173/app']);
+    expect(server.visible).toBe(true);
+    expect(pr.visible).toBe(false);
+    expect(server.bounds).toEqual(pr.bounds);
+    expect(states.at(-1)).toMatchObject({ tabs: { active: 'server', server: 'http://localhost:5173' }, url: 'http://localhost:5173/app' });
+    p.run({ type: 'tab', tab: 'pr' });
+    expect(pr.visible).toBe(true);
+    expect(server.visible).toBe(false);
+    expect(states.at(-1)).toMatchObject({ tabs: { active: 'pr' }, url: URL1 });
+    // Hiding the pane hides both; the PR address closes the server.
+    p.run({ type: 'bounds', bounds: null });
+    expect([pr.visible, server.visible]).toEqual([false, false]);
+    p.run({ type: 'close' });
+    expect(removed).toEqual([server]);
+    expect(states.at(-1)!.tabs).toBeUndefined();
+  });
+  it('refuses a server address that is not on this machine, and loading another PR closes the server tab', () => {
+    removed.length = 0;
+    const p = createPane(win(), () => undefined);
+    p.openServer('https://evil.example/app', URL1);
+    p.openServer('http://user:pw@localhost:3000/', URL1);
+    expect(views).toHaveLength(0);
+    p.openServer('http://127.0.0.1:3000/', URL1);
+    p.load('https://github.com/acme/app/pull/2');
+    expect(removed).toHaveLength(1);
   });
 });

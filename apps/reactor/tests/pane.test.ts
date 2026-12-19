@@ -167,3 +167,19 @@ describe('pane policy', () => {
   // @req FR:reactor/app/pane.secure.tools — cannot be automated: packaged builds need Electron
   it.skip('closes DevTools in a packaged build', () => undefined);
 });
+
+describe('server tab policy', () => {
+  // @req FR:reactor/app/pane.server
+  it('allows only a local address with no sign-in, holds the tab to its origin, and parses the tab command', async () => {
+    const { serverAddress, serverNavAllowed, parsePaneCommand } = await import('../electron/pane');
+    expect(serverAddress('http://localhost:5173/x')).toBe(true);
+    expect(serverAddress('http://[::1]:3000/')).toBe(true);
+    expect(serverAddress('https://example.com/')).toBe(false);
+    expect(serverAddress('http://u:p@localhost/')).toBe(false);
+    expect(serverAddress('file:///etc/passwd')).toBe(false);
+    expect(serverNavAllowed('http://localhost:5173/y', 'http://localhost:5173')).toBe(true);
+    expect(serverNavAllowed('http://localhost:9999/', 'http://localhost:5173')).toBe(false);
+    expect(parsePaneCommand({ type: 'tab', tab: 'server' })).toEqual({ type: 'tab', tab: 'server' });
+    expect(parsePaneCommand({ type: 'tab', tab: 'x' })).toBeNull();
+  });
+});

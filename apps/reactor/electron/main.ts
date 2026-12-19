@@ -11,7 +11,7 @@ import { autopilotLabelOf, hostActions, hostStore } from '../src/host/queue';
 import { stateFile, withLog } from '../src/host/actions';
 import { shouldOffer, updateSkip } from './update';
 import { allowedAgent, allowedExternal, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
-import { parsePaneCommand } from './pane';
+import { parsePaneCommand, serverAddress } from './pane';
 import { createPane } from './paneview';
 import { CATALYST_VERSION } from '../src/version';
 import { aboutOptions, HELP_LINKS, menuTemplate, OVERLAY_HEIGHT, overlayColors, parseCommand, windowOptions, type ShellCommand } from './chrome';
@@ -234,6 +234,9 @@ const fromPage = (e: { senderFrame?: { url: string } | null }) => trustedSender(
 function handleOpen(e: Parameters<typeof fromPage>[0], url: unknown, options: unknown) {
   if (!fromPage(e)) return;
   const external = !!options && typeof options === 'object' && (options as { external?: unknown }).external === true;
+  // A live-test server opens beside its PR, as the Server tab. @req FR:reactor/app/pane.server
+  const server = options && typeof options === 'object' ? (options as { server?: unknown }).server : undefined;
+  if (server !== undefined) { if (allowedExternal(server) && serverAddress(url)) pane?.openServer(url as string, server as string); return; }
   if (allowedExternal(url)) { if (external) return shell.openExternal(url as string); pane?.load(url as string); return; }
   if (allowedAgent(url)) return shell.openExternal(url as string);
 }

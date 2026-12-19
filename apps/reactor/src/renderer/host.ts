@@ -189,6 +189,12 @@ export function httpHost(): ReactorHost {
       if (!res.ok) await fail(res);
       return (await res.json()) as never;
     },
+    /** Details made safe for a bug report. @req FR:reactor/app/host.report.anonymize */
+    async anonymize(text: string) {
+      const res = await fetch('/api/anonymize', { method: 'POST', body: JSON.stringify({ text }) });
+      if (!res.ok) await fail(res);
+      return ((await res.json()) as { text: string }).text;
+    },
     async openLog() { await fetch('/api/log/open', { method: 'POST' }); },
     async revealLog() { await fetch('/api/log/reveal', { method: 'POST' }); },
     async actions() { return (await fetch('/api/actions')).json(); },

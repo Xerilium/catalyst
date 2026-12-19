@@ -382,3 +382,13 @@ describe('anonymize route', () => {
     expect(await res.json()).toEqual({ text: 'mail [email] token=[redacted]' });
   });
 });
+
+describe('page anonymize', () => {
+  // @req FR:reactor/app/host.report.anonymize
+  it('sends the text through the host and answers the cleaned text', async () => {
+    const h = await start();
+    const real = fetch;
+    vi.stubGlobal('fetch', (p: string, init?: RequestInit) => real(url(h, p), init));
+    try { expect(await httpHost().anonymize!('mail a.b@c.io')).toBe('mail [email]'); } finally { vi.unstubAllGlobals(); }
+  });
+});

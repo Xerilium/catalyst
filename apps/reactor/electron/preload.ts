@@ -27,7 +27,7 @@ const bridge = {
     ipcRenderer.on('reactor:command', on);
     return () => { ipcRenderer.removeListener('reactor:command', on); };
   },
-  open: (url: string, options?: { external?: boolean }) => ipcRenderer.invoke('reactor:open', url, options),
+  open: (url: string, options?: { external?: boolean; server?: string; plain?: boolean }) => ipcRenderer.invoke('reactor:open', url, options),
   pane: (command: unknown) => ipcRenderer.invoke('reactor:pane', command),
   onPane: (listener: (event: unknown) => void) => {
     const on = (_e: unknown, event: unknown) => listener(event);

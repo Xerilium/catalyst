@@ -116,6 +116,17 @@ export function sanitizeBounds(b: unknown): { x: number; y: number; width: numbe
 }
 
 /**
+ * An address the Server tab may load: http or https on this machine, with no sign-in in it.
+ * @req FR:reactor/app/pane.server
+ */
+export function serverAddress(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  try { const u = new URL(url); return (u.protocol === 'http:' || u.protocol === 'https:') && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && !u.username && !u.password; } catch { return false; }
+}
+/** The Server tab stays on the origin of its server. @req FR:reactor/app/pane.server */
+export const serverNavAllowed = (url: unknown, origin: string): boolean => { try { return typeof url === 'string' && new URL(url).origin === origin; } catch { return false; } };
+
+/**
  * The commands the page may send; anything else is refused.
  * @req FR:reactor/app/host.bridge.pane
  */
@@ -125,6 +136,7 @@ export function parsePaneCommand(c: unknown): PaneCommand | null {
   switch (o.type) {
     case 'back': case 'forward': case 'reload': case 'stop': case 'close': case 'clear': case 'focus': return { type: o.type };
     case 'signin': return { type: 'signin' };
+    case 'tab': return o.tab === 'pr' || o.tab === 'server' ? { type: 'tab', tab: o.tab } : null;
     case 'menu': {
       const x = o.x; const y = o.y;
       return typeof x === 'number' && typeof y === 'number' && [x, y].every((v) => Number.isFinite(v) && v >= 0 && v <= MAX) ? { type: 'menu', x: Math.round(x), y: Math.round(y) } : null;
