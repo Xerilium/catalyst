@@ -100,7 +100,7 @@ export interface DriverDeps {
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
   context?: Pick<ContextStore, 'load' | 'save'>;
   /** The decisions Reactor raises on a PR, answered by the owner's normal action. @req FR:reactor/sweep-driver/decision */
-  decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear'>;
+  decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list'>;
   /** The collection of a repo, as the board names it, for a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
   collectionOf?: (repo: string) => string;
 }
@@ -566,7 +566,7 @@ export function createDriver(d: DriverDeps): Driver {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
-    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.kind === 'assist' && d.decisions?.open(r.key) ? { fixCatalyst: true } : {}), at: r.at }));
+    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.kind === 'assist' && d.decisions?.open(r.key) ? (d.decisions.open(r.key)!.kind === 'rebase-conflict' ? { resolve: d.decisions.open(r.key)!.files ?? [] } : d.decisions.open(r.key)!.kind === 'wrong-catalyst' ? { fixCatalyst: true } : {}) : {}), at: r.at }));
     const comments = d.comments.list();
     for (const c of comments) { const id = `comment:${c.key}:${c.at}`; if (!halted.has(id)) out.push({ id, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at, ...(localIds.has(id) ? { runIn: 'local' as const } : {}) }); }
     // A status update runs with no agent, whatever Auto-sweep says, and is never tried again: its cooldown brings it back. @req FR:reactor/sweep-driver/status.run
@@ -578,6 +578,7 @@ export function createDriver(d: DriverDeps): Driver {
     // The worklist starts only while Auto-sweep is on and not paused, and only when no action the owner asked for waits. @req FR:reactor/sweep-driver/auto.drain
     const asked = out.some((w) => !w.id.startsWith('status:') && (tries.get(w.id) ?? 0) < limit());
     if (enabled() && !paused && !asked) ready.push(...autoItems().filter(ok));
+    if (enabled() && !paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at });
     return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.at.localeCompare(b.at));
   };
 
@@ -587,6 +588,8 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/run.retry.prune
    * @req FR:reactor/sweep-driver/run.retry.giveup.comment
    */
+  // A branch that did not rebase has an AI session resolve it; the files wait here until it starts. @req FR:reactor/sweep-driver/prep.resolve
+  const resolves = new Map<string, { key: string; files: string[]; repoClass: Work['repoClass']; at: string }>();
   const tidy = (open: string[]) => {
     const comments = new Set(d.comments.list().map((c) => `comment:${c.key}:${c.at}`));
     const live = new Set([...open, ...comments]);
@@ -686,6 +689,8 @@ export function createDriver(d: DriverDeps): Driver {
     const n = w.key.slice(w.key.indexOf('#') + 1);
     if (w.kind === 'update-status') {
       runNotices.delete(`status:${w.key}`);
+      // A passed check settles a credential decision that the same check raised. @req FR:reactor/sweep-driver/decision.credential
+      if (d.decisions?.list().some((x) => x.kind === 'credential' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
       record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'done', ...(out.report ? { items: [out.report] } : {}) });
       return;
     }
@@ -706,6 +711,15 @@ export function createDriver(d: DriverDeps): Driver {
     // With no error text, the first error line of the output says why. @req FR:reactor/sweep-driver/status.history.plain
     error ||= errorLine(output);
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
+    // A registry that refuses the sign-in needs a credential only the owner has: one Needs decision row names it, never a notice. @req FR:reactor/sweep-driver/decision.credential
+    const registry = /^The package registry (\S+) denied access\.$/.exec(error ?? '')?.[1];
+    if (d.decisions && /^The package registry .*denied access\.$/.test(error ?? '')) {
+      const label = prLabel(w.key, d.values()['queue.names']);
+      d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', ask: `Give Reactor access to the package registry${registry ? ` ${registry}` : ''}`, problem: `${error} Reactor tried the token of the signed-in gh for the install of ${label}, and the registry still refused it.`, proposal: `Give the signed-in gh account read access to the packages of ${repoOfKey(w.key)} (for GitHub Packages, run gh auth refresh -s read:packages). The next status update clears this row.` });
+      record({ key: w.key, kind: 'check', action: 'update-status', what: 'Status update', outcome: 'failed', ...(error ? { cause: error } : {}) });
+      runNotices.delete(`status:${w.key}`);
+      return;
+    }
     const text = `Status update failed for ${prLabel(w.key, d.values()['queue.names'])}.`;
     runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, fix: error ? clip(error)! : `Run catalyst pr ${n} in the repo to see why.`, action: { label: 'Details', open: 'details' } });
     record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'failed', ...(error ? { cause: error } : {}) });
@@ -756,7 +770,7 @@ export function createDriver(d: DriverDeps): Driver {
       let out: Outcome;
       // The context of the PR goes in the prompt; a run on this Mac may resume its session. @req FR:reactor/sweep-driver/context.prompt @req FR:reactor/sweep-driver/context.resume
       let run = w;
-      if (w.fixCatalyst) d.decisions?.answer(w.key);
+      if (w.fixCatalyst || (w.resolve && !w.id.startsWith('resolve:'))) d.decisions?.answer(w.key);
       if (d.context && w.kind !== 'update-status' && w.key.includes('#')) {
         const c = await d.context.load(w.key).catch((x: unknown) => { log('driver.context', { key: w.key, error: x instanceof Error ? x.message : String(x) }); return undefined; });
         if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
@@ -774,6 +788,20 @@ export function createDriver(d: DriverDeps): Driver {
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
       // Nothing ran: no try, no park, and one notice for the repo. @req FR:reactor/sweep-driver/status.deps.version
       if (noCatalyst && status === 'failed') { status = 'cancelled'; noCatalystNotice(w, noCatalyst, error); }
+      // A branch that did not rebase: an AI session resolves it; when that fails, one Needs decision row lists the files. @req FR:reactor/sweep-driver/prep.resolve @req FR:reactor/sweep-driver/decision.rebase
+      if (out.conflicts && status === 'failed' && !w.resolve) {
+        status = 'cancelled';
+        const kept = d.decisions?.list().some((x) => x.key.toLowerCase() === w.key.toLowerCase());
+        if (!kept) resolves.set(w.key.toLowerCase(), { key: w.key, files: out.conflicts, repoClass: w.repoClass, at: new Date(clock.now()).toISOString() });
+      }
+      if (w.resolve) {
+        const label = prLabel(w.key, d.values()['queue.names']);
+        if ((status as string) === 'done') { d.decisions?.clear(w.key); record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done' }); }
+        else if (status === 'failed' && d.decisions) {
+          d.decisions.raise({ key: w.key, kind: 'rebase-conflict', files: w.resolve, tag: 'Rebase conflict', ask: `Resolve the rebase of ${label}`, problem: `The branch of ${label} does not rebase onto the default branch${w.resolve.length ? `: conflicts in ${w.resolve.join(', ')}` : ''}. An AI session tried and could not resolve it${clip(error) ? ` (${clip(error)})` : ''}.`, proposal: 'Run Assist on this PR to try again, or resolve the conflicts by hand.' });
+          record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', ...(error ? { cause: error } : {}) });
+        } else if ((status as string) !== 'done') d.decisions?.reopen(w.key);
+      }
       // A run that replaces the package settles its decision. @req FR:reactor/sweep-driver/decision.replace
       if (w.fixCatalyst) { if (status === 'done') d.decisions?.clear(w.key); else d.decisions?.reopen(w.key); }
       // The run went on despite the problem. @req FR:reactor/sweep-driver/severity @req FR:reactor/sweep-driver/context.resume.lost
@@ -810,6 +838,7 @@ export function createDriver(d: DriverDeps): Driver {
     const rk = runKind(w);
     if (w.id.startsWith('status:')) d.status?.started(w.key);
     else if (isAuto(w.id)) d.auto?.started(w.key);
+    else if (w.id.startsWith('resolve:')) resolves.delete(w.key.toLowerCase());
     else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
     const title = d.titleOf?.(w.key);
     const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1, ...(title ? { title } : {}) });

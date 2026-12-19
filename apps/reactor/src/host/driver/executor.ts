@@ -37,6 +37,10 @@ export interface Work {
   runIn?: RunIn;
   /** The owner acked the decision to replace a `catalyst` command that is not the Catalyst package: this run replaces it, and the Catalyst check does not block it. @req FR:reactor/sweep-driver/decision.replace */
   fixCatalyst?: boolean;
+  /** A run that resolves the conflicts of a rebase of the PR branch: the files that conflict. @req FR:reactor/sweep-driver/prep.resolve */
+  resolve?: string[];
+  /** Whether this run may push the resolved branch. */
+  resolvePush?: boolean;
 }
 
 /** Where a run goes: this Mac or a cloud session. @req FR:reactor/sweep-driver/cloud.choose */
@@ -105,6 +109,8 @@ export interface Outcome {
   warning?: string;
   /** Set when the folder has no Catalyst of ours, so nothing ran: the run ends with no try and no park, and one error notice names the repo. @req FR:reactor/sweep-driver/status.deps.version */
   noCatalyst?: { kind: 'missing' | 'wrong' | 'old' | 'build'; details?: string };
+  /** The files that conflict in the rebase of the branch; the work did not run. @req FR:reactor/sweep-driver/prep.resolve */
+  conflicts?: string[];
 }
 /** What the place of a run lacks before a run can start there. @req FR:reactor/sweep-driver/cloud.hold */
 export interface SetupNeed { repo: string; missing: string[] }
@@ -240,8 +246,8 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
    * Before any AI, a PR branch that pins an older Catalyst than the default branch is rebased onto it.
    * @req FR:reactor/sweep-driver/prep
    */
-  const prep = async (w: Work, dir: string, signal: AbortSignal): Promise<string | undefined> => {
-    if (!prepBranch || !exec || !dir || !w.key.includes('#') || w.fixCatalyst) return undefined;
+  const prep = async (w: Work, dir: string, signal: AbortSignal): Promise<{ error: string; conflicts?: string[] } | undefined> => {
+    if (!prepBranch || !exec || !dir || !w.key.includes('#') || w.fixCatalyst || w.resolve) return undefined;
     const [repo = '', n = ''] = w.key.split('#');
     const run = (c: string, a: string[], o: { cwd: string }) => exec(c, a, { ...o, env: runEnv(env), signal });
     try {
@@ -255,7 +261,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       const r = await prepareBranch({ dir, base: j.baseRefName, head: j.headRefName, canPush: !j.isCrossRepository && mine && canPush(w), label: prLabel(w.key, names?.()), exec: run, branchPackage: readText(join(dir, 'package.json')) });
       log('driver.prep', { key: w.key, rebased: r.rebased, ...(r.pushed !== undefined ? { pushed: r.pushed } : {}), ...(r.conflicts ? { conflicts: r.conflicts } : {}), ...(r.note ? { note: r.note } : {}) });
       if (r.rebased || r.error) history?.({ key: w.key, kind: 'check', action: 'rebase', what: 'Rebase onto the default branch', outcome: r.error ? 'failed' : 'done', ...(r.error ? { cause: r.error } : {}) });
-      return r.error;
+      return r.error ? { error: r.error, ...(r.conflicts?.length ? { conflicts: r.conflicts } : {}) } : undefined;
     } catch { return undefined; }
   };
   /**
@@ -288,7 +294,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
         try {
           if (!r.ownFolder) wt ??= await folder();
           // The rebase comes before the sweep, so comment line numbers are current. @req FR:reactor/sweep-driver/prep.order
-          if (wt?.dir && !r.ownFolder && !prepped) { prepped = true; const stop = await prep(w, wt.dir, ctx.signal); if (stop) return { status: 'failed', error: stop, retryable: false, noRetry: true }; }
+          if (wt?.dir && !r.ownFolder && !prepped) { prepped = true; const stop = await prep(w, wt.dir, ctx.signal); if (stop) return { status: 'failed', error: stop.error, retryable: false, noRetry: true, ...(stop.conflicts ? { conflicts: stop.conflicts } : {}) }; }
           // A session that is not in the project folder of this working folder cannot resume: a new one starts at once, and that is normal. @req FR:reactor/sweep-driver/context.resume.check
           if (resume && !checked) {
             checked = true;
@@ -354,9 +360,10 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     canRun: () => true,
     async run(w, ctx) {
       if (w.kind === 'update-status') return status(w, ctx);
-      const { status: st, error, retryable, exitCode, report, sessionId, warning, noCatalyst, output, detached, noRetry } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
+      if (w.resolve) w = { ...w, resolvePush: canPush(w) };
+      const { status: st, error, retryable, exitCode, report, sessionId, warning, noCatalyst, output, detached, noRetry, conflicts } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
       if (st === 'done') await finish(w);
-      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}) };
+      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
@@ -377,7 +384,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       ctx.spawned({ backend: 'command', ranWith: RAN_WITH.command! });
       // An old Catalyst on the branch is fixed before the check runs. @req FR:reactor/sweep-driver/prep.order
       const stop = await prep(w, wt.dir, ctx.signal);
-      if (stop) return { status: 'failed', error: stop, retryable: false, noRetry: true };
+      if (stop) return { status: 'failed', error: stop.error, retryable: false, noRetry: true, ...(stop.conflicts ? { conflicts: stop.conflicts } : {}) };
       const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr');
       if (ctx.signal.aborted) return { status: 'cancelled' };
       if (!ready.ok) {

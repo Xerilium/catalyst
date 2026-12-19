@@ -59,6 +59,20 @@ export function ownCatalyst(dir: string): { version: string; bin: string } | und
 const SEMVER = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
 
 /**
+ * The environment of an install. A repo whose `.npmrc` reads `${NODE_AUTH_TOKEN}` gets the GitHub token of the signed-in `gh` for the install only,
+ * as the repo's own CI does; the AI run never gets it. Without a token, the environment stays as it is.
+ * @req FR:reactor/sweep-driver/status.deps.registry
+ */
+export async function registryEnv(dir: string, env: NodeJS.ProcessEnv, exec: DepsExec, read: (f: string) => string | undefined = (f) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } }): Promise<NodeJS.ProcessEnv> {
+  if (env.NODE_AUTH_TOKEN) return env;
+  const rc = read(join(dir, '.npmrc'));
+  if (!rc || !/_authToken\s*=\s*\$\{NODE_AUTH_TOKEN\}/.test(rc)) return env;
+  const t = await exec('gh', ['auth', 'token'], { cwd: dir, env }).catch(() => undefined);
+  const token = t && t.code === 0 ? t.out.trim() : '';
+  return token && !/\s/.test(token) ? { ...env, NODE_AUTH_TOKEN: token } : env;
+}
+
+/**
  * Installs the dependencies of a folder once, unless Catalyst is in its `node_modules` already.
  * Then checks that `catalyst --version` prints the version of the installed @xerilium/catalyst, so another package with a `catalyst` bin never runs.
  * The check stays good for a folder until its lock file changes.
@@ -67,7 +81,7 @@ const SEMVER = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
  * @req FR:reactor/sweep-driver/status.deps.version
  * @req FR:reactor/sweep-driver/cause
  */
-export function createDeps({ own = ownCatalyst, exists = existsSync, platform = process.platform, version = installedCatalyst, stamp = lockStamp }: { own?: (dir: string) => { version: string; bin: string } | undefined; exists?: (p: string) => boolean; platform?: NodeJS.Platform; /** The installed version of @xerilium/catalyst in a folder. */ version?: (dir: string) => string | undefined; /** Changes when the lock files of a folder change. */ stamp?: (dir: string) => string } = {}) {
+export function createDeps({ own = ownCatalyst, exists = existsSync, platform = process.platform, version = installedCatalyst, stamp = lockStamp, read }: { read?: (f: string) => string | undefined; own?: (dir: string) => { version: string; bin: string } | undefined; exists?: (p: string) => boolean; platform?: NodeJS.Platform; /** The installed version of @xerilium/catalyst in a folder. */ version?: (dir: string) => string | undefined; /** Changes when the lock files of a folder change. */ stamp?: (dir: string) => string } = {}) {
   const done = new Map<string, Promise<DepsResult>>();
   const valid = new Map<string, string>();
   return {
@@ -116,12 +130,12 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
         }
         return { ok: true, cmd: (args) => ['node', [bin, ...args]] };
       };
-      if (self) { const hit = done.get(dir); if (hit) return hit; const [ic, ia] = installOf(dir, exists); const p = exec(ic, ia, { cwd: dir, env, ...(signal ? { signal } : {}) }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) })).then((r): Promise<DepsResult> | DepsResult => r.code === 0 ? built(self) : { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out }); done.set(dir, p); trim(done, MAX_DIRS); void p.then((r) => { if (!r.ok) done.delete(dir); }); return p; }
+      if (self) { const hit = done.get(dir); if (hit) return hit; const [ic, ia] = installOf(dir, exists); const p = registryEnv(dir, env, exec, read).then((ienv) => exec(ic, ia, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) })).then((r): Promise<DepsResult> | DepsResult => r.code === 0 ? built(self) : { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out }); done.set(dir, p); trim(done, MAX_DIRS); void p.then((r) => { if (!r.ok) done.delete(dir); }); return p; }
       if (exists(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json'))) return ready();
       const hit = done.get(dir);
       if (hit) return hit;
       const [cmd, args] = installOf(dir, exists);
-      const p = exec(cmd, args, { cwd: dir, env, ...(signal ? { signal } : {}) })
+      const p = registryEnv(dir, env, exec, read).then((ienv) => exec(cmd, args, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) }))
         .catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }))
         .then((r): Promise<DepsResult> | DepsResult => {
           if (r.code === 0) return ready();

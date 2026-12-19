@@ -51,8 +51,20 @@ describe('PR prep before any AI', () => {
   it('aborts a rebase that conflicts, and escalates with the exact file list', async () => {
     const g = git({ rebase: 1, conflicts: 'src/a.ts\npnpm-lock.yaml\n' });
     const r = await prepareBranch(input(g, { canPush: true }));
-    expect(r).toEqual({ rebased: false, conflicts: ['src/a.ts', 'pnpm-lock.yaml'], error: 'Reactor could not rebase FinOps hubs PR 918 onto dev: conflicts in src/a.ts, pnpm-lock.yaml. Resolve them, then Reactor runs again.' });
+    expect(r).toEqual({ rebased: false, conflicts: ['src/a.ts', 'pnpm-lock.yaml'], error: 'Reactor could not rebase FinOps hubs PR 918 onto dev: conflicts in src/a.ts, pnpm-lock.yaml. An AI session resolves them.' });
     expect(g.calls.slice(-2)).toEqual(['diff --name-only --diff-filter=U', 'rebase --abort']);
     expect(g.calls.some((c) => c.startsWith('push'))).toBe(false);
+  });
+});
+
+describe('safety task of a resolve run', () => {
+  // @req FR:reactor/sweep-driver/prep.resolve
+  it('names the files, and pushes with a lease only when the run may push', async () => {
+    const { resolveTask, taskOf } = await import('../src/host/driver/safety');
+    const yes = resolveTask(['a.ts', 'b.ts'], true);
+    expect(yes).toContain('conflicts in a.ts, b.ts');
+    expect(yes).toContain('--force-with-lease');
+    expect(resolveTask(['a.ts'], false)).toContain('Do not push');
+    expect(taskOf({ id: 'resolve:o/r#1', key: 'o/r#1', kind: 'assist', repoClass: 'catalyst', at: '', resolve: ['a.ts'], resolvePush: true })).toContain('conflicts in a.ts');
   });
 });

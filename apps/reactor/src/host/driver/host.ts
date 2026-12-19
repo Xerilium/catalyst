@@ -3,6 +3,7 @@
  */
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { approxMB, createMemory, type AppMetric } from './memory';
+import { readFootprint } from './footprint';
 import type { CacheStat, Run } from './types';
 import { execTool } from '../proc';
 import { actionsFile, type Actions } from '../actions';
@@ -253,6 +254,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   let driverRef: { caches(sized?: boolean): CacheStat[] } | undefined;
   const memory = createMemory({
     ...(metrics ? { metrics } : {}), ...(kindOf ? { kindOf } : {}),
+    ...(process.platform === 'darwin' && !mock ? { footprint: (pids: number[]) => readFootprint(pids, (c, a) => probe(c, a, process.env)) } : {}),
     caches: (sized) => [
       { name: 'Board', entries: board?.rows.length ?? 0, ...(sized && board ? { approxMB: approxMB(board) ?? 0 } : {}) },
       { name: 'PR details', entries: board?.rows.filter((r) => r.detail).length ?? 0, ...(sized && board ? { approxMB: approxMB(board.rows.map((r) => r.detail)) ?? 0 } : {}) },

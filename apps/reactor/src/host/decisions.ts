@@ -10,7 +10,9 @@ import { reactorPath } from './userdir';
 
 export interface Decision {
   key: string;
-  kind: 'wrong-catalyst';
+  kind: 'wrong-catalyst' | 'rebase-conflict' | 'credential' | 'catalyst-build';
+  /** The files that conflict, for a `rebase-conflict`. @req FR:reactor/sweep-driver/decision.rebase */
+  files?: string[];
   at: string;
   /** The ask on the row, and what the agent proposes. */
   ask: string;
@@ -46,7 +48,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
   if (file) {
     try {
       const x = JSON.parse(readFileSync(file, 'utf8')) as { decisions?: Decision[] };
-      for (const d of x.decisions ?? []) if (d && typeof d.key === 'string' && d.kind === 'wrong-catalyst') items.set(lc(d.key), d);
+      for (const d of x.decisions ?? []) if (d && typeof d.key === 'string' && (d.kind === 'wrong-catalyst' || d.kind === 'rebase-conflict' || d.kind === 'credential' || d.kind === 'catalyst-build')) items.set(lc(d.key), d);
     } catch { /* no file yet */ }
   }
   const save = () => { if (file) { try { writeAtomic(file, { v: 1, decisions: [...items.values()] }); } catch { /* the next change saves again */ } } };

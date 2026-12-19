@@ -164,7 +164,7 @@ const graphqlLimited = (r: Node): boolean => !!r?.errors?.some((e: Node) => e.ty
 /** REST answers by URL, kept with their ETag so a repeat read can be conditional. */
 export type EtagCache = Map<string, { etag: string; json: unknown; /** The rough size of the answer, in bytes. */ bytes?: number }>;
 /** The most bytes of answers the store keeps; the oldest go first. @req FR:reactor/github-connection/read.cond.store */
-export const MAX_ETAG_BYTES = 16 * 1024 * 1024;
+export const MAX_ETAG_BYTES = 64 * 1024 * 1024;
 /** The entries of the store and their rough size in MB. @req FR:reactor/sweep-driver/memory */
 export const etagStats = (c: EtagCache): { entries: number; approxMB: number } => { let b = 0; for (const e of c.values()) b += e.bytes ?? 0; return { entries: c.size, approxMB: Math.round((b / 1048576) * 10) / 10 }; };
 /** The quota GitHub reported last, by rate-limit resource (`core`, `graphql`, `search`). */

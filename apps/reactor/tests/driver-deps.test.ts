@@ -140,3 +140,20 @@ describe('the Catalyst repo itself', () => {
     expect(v).toMatchObject({ ok: false, catalyst: 'build', error: expect.stringContaining('printed 0.1.0 and not 0.4.2-dev') });
   });
 });
+
+describe('registry token of an install', () => {
+  // @req FR:reactor/sweep-driver/status.deps.registry
+  it('passes the token of the signed-in gh to an install whose .npmrc reads NODE_AUTH_TOKEN, and to nothing else', async () => {
+    const { registryEnv } = await import('../src/host/driver/deps');
+    const calls: string[] = [];
+    const exec = async (c: string, a: string[]) => { calls.push([c, ...a].join(' ')); return { code: 0, out: 'tok123\n' }; };
+    const rc = (f: string) => (f.endsWith('.npmrc') ? '@o:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' : undefined);
+    expect((await registryEnv('/w', { PATH: 'x' }, exec, rc)).NODE_AUTH_TOKEN).toBe('tok123');
+    expect(calls).toEqual(['gh auth token']);
+    // No reference in the file, a token already set, or a failed read leave the environment as it is.
+    expect(await registryEnv('/w', { PATH: 'x' }, exec, () => '//r/:_authToken=abc')).toEqual({ PATH: 'x' });
+    expect((await registryEnv('/w', { NODE_AUTH_TOKEN: 'own' }, exec, rc)).NODE_AUTH_TOKEN).toBe('own');
+    expect(await registryEnv('/w', { PATH: 'x' }, async () => ({ code: 1, out: '' }), rc)).toEqual({ PATH: 'x' });
+    expect(await registryEnv('/w', { PATH: 'x' }, async () => { throw new Error('no gh'); }, rc)).toEqual({ PATH: 'x' });
+  });
+});

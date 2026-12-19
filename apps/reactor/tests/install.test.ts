@@ -74,7 +74,7 @@ describe('install Catalyst', () => {
     expect(npm[0]!.env.NODE_AUTH_TOKEN).toBeUndefined();
     expect(npm[1]!.env.NODE_AUTH_TOKEN).toBe('tok');
     const bad = shell({ fail: (c) => (c.cmd === 'npm' ? { code: 1, out: 'E401' } : undefined) });
-    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'The package registry denied access. Check your registry sign-in.', detail: { details: expect.stringContaining('E401') } });
+    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ status: 502, message: 'The package registry denied access.', detail: { details: expect.stringContaining('E401') } });
     expect(bad.removed).toEqual(['/tmp/clone', '/tmp/clone.body.md', '/tmp/clone.gh']);
   });
   it('uses the package manager of the repo', async () => {

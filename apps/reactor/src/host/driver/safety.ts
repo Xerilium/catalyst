@@ -88,8 +88,23 @@ export function buildPrompt(w: Work): string {
 /** The task of the run that replaces a `catalyst` command that is not the Catalyst package. @req FR:reactor/sweep-driver/decision.replace */
 export const REPLACE_CATALYST_TASK = 'The `catalyst` command in this repo is not the Catalyst package (@xerilium/catalyst). Replace it: remove whatever provides that command, add @xerilium/catalyst as a dev dependency at the root of the workspace with the tooling the repo already uses, install, and check that `catalyst --version` prints the version of @xerilium/catalyst. Commit the change to this PR branch. Change nothing else.';
 
+/**
+ * The task of the run that resolves the conflicts of a rebase onto the default branch.
+ * @req FR:reactor/sweep-driver/prep.resolve
+ */
+export function resolveTask(files: string[], push: boolean): string {
+  return [
+    `The branch of this PR does not rebase cleanly onto the default branch: ${files.length ? `conflicts in ${files.join(', ')}` : 'the rebase failed'}.`,
+    'Rebase the branch onto the default branch (fetch origin first) and resolve each conflict so that both sides keep their intent. Then run the repo\'s own build and tests, and fix what the rebase broke.',
+    push
+      ? 'Push the result with `git push --force-with-lease` to the head branch of the PR only when the branch is in this repo itself (not a fork) and its author is the signed-in `gh` user (`gh api user --jq .login`). Otherwise leave the result in your working folder and say so.'
+      : 'Do not push: leave the result in your working folder and say so.',
+    'If a conflict cannot be resolved with certainty, stop and say which file and why.',
+  ].join('\n');
+}
+
 export function taskOf(w: Work): string {
-  return w.fixCatalyst ? REPLACE_CATALYST_TASK : w.command?.trim()
+  return w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush) : w.command?.trim()
     ? w.command
     : w.kind === 'assist' || w.kind === 'comment'
       ? `Move PR ${w.key} forward: read it, find the next step, and do it.`

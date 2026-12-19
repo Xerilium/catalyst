@@ -89,8 +89,8 @@ describe('caps on what grows with use', () => {
   });
   // @req FR:reactor/sweep-driver/memory.caps
   // @req FR:reactor/github-connection/read.cond.store
-  it('keeps the GitHub answers under 16 MB, the oldest going first, and answers their entries and size', async () => {
-    const big = 'x'.repeat(3 * 1024 * 1024);
+  it('keeps the GitHub answers under 64 MB, the oldest going first, and answers their entries and size', async () => {
+    const big = 'x'.repeat(9 * 1024 * 1024);
     let n = 0;
     const f: Fetch = async () => ({ ok: true, status: 200, headers: { get: (k: string) => (k === 'etag' ? `"e${n++}"` : null) }, json: async () => ({ big }) });
     const etags: EtagCache = new Map();
@@ -117,5 +117,24 @@ describe('segments of the memory gauge', () => {
     expect(seg.find((s) => s.id === 'heap')).toEqual({ id: 'heap', group: 'host', label: 'Heap', bytes: 40 * 1048576 });
     expect(seg.find((s) => s.id === 'cache:GitHub answers')).toEqual({ id: 'cache:GitHub answers', group: 'cache', label: 'GitHub answers', bytes: 4 * 1048576 });
     expect(seg.some((s) => s.id === 'cache:Notices')).toBe(false);
+  });
+});
+
+describe('footprint of Reactor', () => {
+  // @req FR:reactor/sweep-driver/memory.footprint
+  it('reads the footprint of each pid from the tool output, in MB', async () => {
+    const { parseFootprint, readFootprint } = await import('../src/host/driver/footprint');
+    const out = 'Reactor [70050]: 64-bit    Footprint: 152 MB (16384 bytes per page)\nElectron Helper (GPU) [70052]: 64-bit    Footprint: 2048 KB (16384 bytes per page)\nSummary Footprint: 154 MB\n';
+    expect([...parseFootprint(out)]).toEqual([[70050, 152], [70052, 2]]);
+    expect(await readFootprint([1], async () => { throw new Error('no tool'); })).toEqual(new Map());
+    expect(await readFootprint([], async () => ({ code: 0, out }))).toEqual(new Map());
+  });
+  // @req FR:reactor/sweep-driver/memory.footprint
+  it('shows the footprint in place of the working set once a sample read it', async () => {
+    const m = createMemory({ metrics: () => [metric(1, 'Browser', 780)], usage: () => usage(300), footprint: async (pids) => new Map(pids.map((p) => [p, 150])) });
+    expect(m.view().parts[0]!.memMB).toBe(780);
+    m.sample();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(m.view().parts[0]!.memMB).toBe(150);
   });
 });

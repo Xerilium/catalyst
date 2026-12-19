@@ -52,6 +52,8 @@ export interface MemoryDeps {
   /** The in-memory caches of the host; their rough sizes only when `sized`, as a size costs a walk. */
   caches?: (sized: boolean) => CacheStat[];
   usage?: () => NodeJS.MemoryUsage;
+  /** The footprint of some pids in MB, read at each sample; it replaces the working set, which counts shared pages. @req FR:reactor/sweep-driver/memory.footprint */
+  footprint?: (pids: number[]) => Promise<Map<number, number>>;
 }
 
 /**
@@ -59,11 +61,12 @@ export interface MemoryDeps {
  * @req FR:reactor/sweep-driver/memory.series
  * @req FR:reactor/sweep-driver/monitor.usage.trend
  */
-export function createMemory({ now = Date.now, metrics, kindOf = () => undefined, caches = () => [], usage = () => process.memoryUsage() }: MemoryDeps = {}) {
+export function createMemory({ now = Date.now, metrics, kindOf = () => undefined, caches = () => [], usage = () => process.memoryUsage(), footprint }: MemoryDeps = {}) {
+  let feet = new Map<number, number>();
   const points: { at: number; mb: number; entries: number }[] = [];
   const parts = (): ReactorPart[] => {
     let list: ReactorPart[] = [];
-    try { list = metrics ? splitParts(metrics(), kindOf) : []; } catch { list = []; }
+    try { list = metrics ? splitParts(metrics().map((m) => (feet.has(m.pid) ? { ...m, memory: { workingSetSize: feet.get(m.pid)! * 1024 } } : m)), kindOf) : []; } catch { list = []; }
     return list.length ? list : [{ id: 'host', label: PART_LABEL.host, memMB: mb(usage().rss) }];
   };
   const entries = (c: CacheStat[]) => c.reduce((a, x) => a + x.entries, 0);
@@ -82,6 +85,7 @@ export function createMemory({ now = Date.now, metrics, kindOf = () => undefined
     sample() {
       const t = now();
       const last = points.at(-1);
+      if (footprint && metrics) { try { void footprint(metrics().map((m) => m.pid)).then((f) => { if (f.size) feet = f; }, () => undefined); } catch { /* the working set stays */ } }
       if (last && t - last.at < STEP_MS) return;
       let c: CacheStat[] = [];
       try { c = caches(false); } catch { c = []; }

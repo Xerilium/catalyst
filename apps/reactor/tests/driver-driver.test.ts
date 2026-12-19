@@ -1577,3 +1577,81 @@ describe('flyout lists and the sweep now', () => {
     expect(await driver.sweepNow()).toBe(false);
   });
 });
+
+describe('escalation by decision', () => {
+  const conflict = { status: 'failed' as const, error: 'Reactor could not rebase o/r PR 1 onto dev: conflicts in a.ts.', retryable: false, noRetry: true, conflicts: ['a.ts'] };
+  // @req FR:reactor/sweep-driver/prep.resolve
+  // @req FR:reactor/sweep-driver/decision.rebase
+  it('starts an AI session that resolves a rebase conflict, and raises one decision row only when that fails', async () => {
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    const r = rig({ decisions, values: { 'queue.names': 'o/r=Premiere' } });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish(conflict);
+    await flush();
+    await r.driver.tick();
+    await flush();
+    // No notice and no decision yet: the resolve run starts by itself.
+    expect(decisions.list()).toEqual([]);
+    expect(r.driver.view().notices ?? []).toEqual([]);
+    expect(r.fx.started[1]!.work).toMatchObject({ id: 'resolve:o/r#1', kind: 'assist', resolve: ['a.ts'] });
+    r.fx.started[1]!.finish({ status: 'failed', error: 'A conflict in a.ts could not be resolved.' });
+    await r.driver.idle();
+    await flush();
+    expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'rebase-conflict', files: ['a.ts'], tag: 'Rebase conflict' }]);
+    expect(decisions.list()[0]!.problem).toContain('conflicts in a.ts');
+    // The decision stops a second resolve run for the same conflict.
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[2]?.finish(conflict);
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/prep.resolve
+  it('clears the decision when the resolve run succeeds', async () => {
+    const decisions = createDecisions();
+    const r = rig({ decisions });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish(conflict);
+    await flush();
+    await r.driver.tick();
+    await flush();
+    r.fx.started[1]!.finish({ status: 'done', report: 'Resolved.' });
+    await r.driver.idle();
+    await flush();
+    expect(decisions.list()).toEqual([]);
+    expect(r.driver.view().notes!.some((n) => n.action === 'rebase' && n.outcome === 'done')).toBe(true);
+  });
+  // @req FR:reactor/sweep-driver/decision.credential
+  it('raises a decision, not a notice, when a registry refuses the sign-in, and clears it at the next good check', async () => {
+    const decisions = createDecisions();
+    const started: string[] = [];
+    let due = true;
+    const r = rig({ decisions });
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.names': 'o/r=App' }), clock: r.clock, file: join(r.dir, 'd10.json'), decisions, status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: (k: string) => { started.push(k); due = false; } } } as never);
+    driver.start();
+    await driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The package registry npm.pkg.github.com denied access.', retryable: false });
+    await driver.idle();
+    await flush();
+    expect(driver.view().notices ?? []).toEqual([]);
+    expect(decisions.list()).toMatchObject([{ key: 'o/r#2', kind: 'credential', tag: 'Registry access' }]);
+    expect(decisions.list()[0]!.problem).toContain('npm.pkg.github.com');
+    due = true;
+    await driver.tick();
+    await flush();
+    r.fx.started[1]!.finish({ status: 'done' });
+    await driver.idle();
+    await flush();
+    expect(decisions.list()).toEqual([]);
+  });
+});
