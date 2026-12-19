@@ -84,10 +84,10 @@ describe('groups', () => {
   // @req FR:reactor/board-page/open.groups.titles
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
-      '⏳ Queued for AI', 'AI recommends approval', 'AI recommends changes', 'Pending AI review', '🧭 Needs decision', '🔬 Needs live test', 'Approved', 'Needs attention', 'Pending review', 'Draft',
+      '⏳ Queued for AI', 'AI recommends approval', 'AI recommends changes', 'Pending AI review', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', 'Approved', 'Needs attention', 'Pending review', 'Draft',
       'Sweep in progress', 'Pending sweep', 'Paused by label', 'Snoozed', 'Pending merge', 'Pending changes', 'Draft', '❓ Does not fit a group',
     ]);
-    expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🏷️ Needs Autopilot', '🤖 Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
+    expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '🤖 Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
   });
   // @req FR:reactor/board-page/open.groups.flat
   it('titles each sub-group Parent: Child in the Flat layout, and keeps a lone group title', () => {

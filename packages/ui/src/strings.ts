@@ -452,7 +452,7 @@ export const EN = {
   gdesc_review: "The AI recommends changes to another person's PR; you review its findings.",
   gdesc_unreviewed: "The AI has not reviewed another person's PR yet; you wait.",
   gdesc_decision: 'The AI cannot decide, or you asked to answer first; you decide.',
-  gdesc_live: 'A live test waits for a free server or cannot start one; the row says why.',
+  gdesc_live: 'A live test waits for a free server or cannot start; see the row.',
   'gdesc_live-active': 'Reactor runs a dev server for this PR; you test it.',
   'gdesc_grp-live': 'A label or your test checklist asks for a live test; you test it.',
   'gdesc_autopilot-approved': 'Others approved it. Add Autopilot to sign off.',
