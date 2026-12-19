@@ -470,7 +470,8 @@ export function createDriver(d: DriverDeps): Driver {
   // The one census of what Reactor runs on this Mac: the governor, the KPIs, and the lists all read it, so they always match. @req FR:reactor/sweep-driver/flyout.census
   const census = () => {
     const active = d.registry.active().filter((r) => !remote.has(r.backend));
-    const sessions = active.filter(isAiRun);
+    // Local and cloud sessions make up the one max. @req FR:reactor/sweep-driver/cloud.capacity
+    const sessions = d.registry.active().filter(isAiRun);
     const live = (d.liveServers?.() ?? []).filter((s) => s.state === 'starting' || s.state === 'running');
     const tree = active.filter((r) => r.servers > 0);
     return { active, sessions, live, tree, servers: live.length + tree.reduce((a, r) => a + r.servers, 0) };
@@ -501,7 +502,7 @@ export function createDriver(d: DriverDeps): Driver {
       g.runs.push({ id: r.id, ...(r.number !== undefined ? { number: r.number } : {}), kind: r.kind, cloud: remote.has(r.backend), ...(r.number !== undefined ? { url: `https://github.com/${repo}/pull/${r.number}` } : {}), ...(remote.has(r.backend) && r.url ? { session: r.url } : {}) });
       by.set(repo.toLowerCase(), g);
     }
-    const sessions = { reactor: census().sessions.length, outside: outside(inv?.sessions), limit: lim('sessions'), items: census().sessions.map((r) => ({ id: r.id, key: r.key, kind: r.kind })) };
+    const sessions = { reactor: census().sessions.length, outside: outside(inv?.sessions), limit: lim('sessions'), items: census().sessions.map((r) => ({ id: r.id, key: r.key, kind: r.kind, cloud: remote.has(r.backend) })) };
     const cpu = split(mine.reduce((a, r) => a + (r.cpu ?? 0), 0) / m.cores, lim('cpu'), load.cpu);
     const mem = split((mine.reduce((a, r) => a + (r.memMB ?? 0), 0) / m.memMB) * 100, lim('mem'), load.mem);
     // Yellow past 90% of a threshold, red over it. @req FR:reactor/sweep-driver/flyout.gauge
@@ -993,7 +994,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (!w) return;
       const ex = d.executors.find((x) => x.canRun(w));
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
-      if (ex.place === 'cloud' ? ex.admit?.() : !d.governor.admit(usage(), { ai: w.kind !== 'update-status' }).ok) { held.add(w.id); continue; }
+      if (ex.place === 'cloud' ? ex.admit?.() || usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) : !d.governor.admit(usage(), { ai: w.kind !== 'update-status' }).ok) { held.add(w.id); continue; }
       const before = inflight.size;
       begin(w, ex);
       // A claim another process won leaves nothing started; stop the loop rather than spin.

@@ -429,15 +429,17 @@ describe('driver with a cloud executor', () => {
   // @req FR:reactor/sweep-driver/cloud.capacity
   // @req FR:reactor/sweep-driver/cloud.track.link
   // @req FR:reactor/sweep-driver/cloud.prompt
-  it('does not count a cloud run against the sessions of this Mac, and keeps its link and run id', async () => {
+  it('counts a cloud run against the one max of sessions with the local runs, and keeps its link and run id', async () => {
     const r = rig();
     r.queue('c/r#1');
     r.queue('c/r#2');
     r.queue('l/r#3');
     await r.driver.tick();
-    expect(r.cloud.started).toHaveLength(2);
-    expect(r.local.started).toHaveLength(1);
+    // The max is 1: the cloud run takes it, so the next cloud run and the local run wait.
+    expect(r.cloud.started).toHaveLength(1);
+    expect(r.local.started).toHaveLength(0);
     expect(r.driver.view().capacity.meters.find((m) => m.kind === 'sessions')!.used).toBe(1);
+    expect(r.driver.view().flyout!.sessions).toMatchObject({ reactor: 1, items: [{ key: 'c/r#1', cloud: true }] });
     const run = r.registry.list().find((x) => x.key === 'c/r#1')!;
     expect(run.url).toBe('https://claude.ai/code/s1');
     expect(r.cloud.started[0]!.ctx.runId).toBe(run.id);

@@ -1449,7 +1449,7 @@ describe('flyout data', () => {
     r.registry.update(a.id, { cpu: 50, memMB: 1500, servers: 1 });
     r.registry.update(b.id, { cpu: 30, memMB: 500 });
     const f = driver.view().flyout!;
-    expect(f.sessions).toMatchObject({ reactor: 2, outside: 0 });
+    expect(f.sessions).toMatchObject({ reactor: 3, outside: 0 });
     expect(f.servers).toMatchObject({ reactor: 1, outside: 0 });
     expect(f.cpu).toMatchObject({ reactor: 20, outside: 10, limit: 80, reactorOfLimit: 25, outsideOfLimit: 12.5 });
     expect(f.mem).toMatchObject({ reactor: 20, outside: 25, limit: 85, reactorOfLimit: 23.5, outsideOfLimit: 29.4 });
@@ -1459,10 +1459,10 @@ describe('flyout data', () => {
     ]);
     // Cloud sessions count apart from the local max sessions, against their own limit. @req FR:reactor/sweep-driver/flyout.cloud
     expect(f.cloud).toEqual({ sessions: 1, limit: 5 });
-    expect(f.sessions.reactor).toBe(2);
+    expect(f.sessions.reactor).toBe(3);
     // The gauge is sessions used of the max as segments; CPU and memory tone it. @req FR:reactor/sweep-driver/flyout.gauge
-    expect(f.gauge).toMatchObject({ used: 2, max: f.sessions.limit, tone: 'ok' });
-    expect(f.gauge.segments.slice(0, 2)).toEqual(['reactor', 'reactor']);
+    expect(f.gauge).toMatchObject({ used: 3, max: f.sessions.limit, tone: 'ok' });
+    expect(f.gauge.segments.slice(0, 3)).toEqual(['reactor', 'reactor', 'reactor']);
     expect(f.gauge.segments).toHaveLength(f.gauge.max);
     // One scope for the four boxes: hybrid is the default and first. @req FR:reactor/sweep-driver/monitor.scope
     const sc = driver.view().scoped!;
@@ -1562,7 +1562,7 @@ describe('flyout lists and the sweep now', () => {
     r.registry.update(a.id, { status: 'running', servers: 2 });
     const f = driver.view().flyout!;
     expect(f.sessions.reactor).toBe(f.sessions.items.length);
-    expect(f.sessions.items).toEqual([{ id: a.id, key: 'o/r#1', kind: 'sweep' }]);
+    expect(f.sessions.items).toEqual([{ id: a.id, key: 'o/r#1', kind: 'sweep', cloud: false }]);
     expect(f.servers.items.map((x) => [x.kind, x.key, x.count])).toEqual([['live', 'o/r#4', 1], ['live', 'o/r#5', 1], ['session', 'o/r#1', 2]]);
     expect(f.servers.reactor).toBe(4);
     expect(f.servers.items.reduce((n, x) => n + x.count, 0)).toBe(f.servers.reactor);

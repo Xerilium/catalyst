@@ -140,13 +140,13 @@ export interface HoldEvent { at: string; event: 'hold' | 'resume'; reason: strin
  */
 export interface FlyoutData {
   /** `reactor` is always the length of `items`: the one census of the host. @req FR:reactor/sweep-driver/flyout.census */
-  sessions: { reactor: number; outside: number; limit: number; items: { id: string; key: string; kind: RunKind }[] };
+  sessions: { reactor: number; outside: number; limit: number; items: { id: string; key: string; kind: RunKind; cloud: boolean }[] };
   /** `reactor` is always the sum of the `count` of `items`, and the live-test servers count with the servers of sessions. */
   servers: { reactor: number; outside: number; limit: number; items: { key: string; kind: 'live' | 'session'; count: number; name: string; url?: string }[] };
   /** Percent of the machine for Reactor and for the rest, the threshold of the metric, and each as a percent of that threshold. */
   cpu: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
   mem: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
-  /** Cloud sessions in flight, and `queue.agent.cloudMax`; they never count in `sessions`. @req FR:reactor/sweep-driver/flyout.cloud */
+  /** Cloud sessions in flight, and `queue.agent.cloudMax`; they count in `sessions` too, which is the one max of local and cloud. @req FR:reactor/sweep-driver/flyout.cloud */
   cloud: { sessions: number; limit: number };
   /** The active sessions by repo, with the friendly name of the repo; each run has its PR link and the action it does, for a tooltip. @req FR:reactor/sweep-driver/flyout.active */
   active: { repo: string; name: string; runs: { id: string; number?: number; kind: RunKind; cloud: boolean; /** The PR page, when the run is on a PR. */ url?: string; /** The session link of a cloud run. */ session?: string }[] }[];
