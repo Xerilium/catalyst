@@ -191,7 +191,7 @@ describe('a cloud run that stops or has no result', () => {
     await flush();
     const v = r.driver.view();
     expect(v.state).toBe('running');
-    expect(v.notices).toEqual([expect.objectContaining({ id: `local:${runId}`, kind: 'error', text: 'The cloud run of c / r PR 1 stopped: The cloud session is blocked: The tests need a secret.', action: { label: 'Run locally', path: `/api/runs/${runId}/local` } })]);
+    expect(v.notices).toEqual([expect.objectContaining({ id: `local:${runId}`, kind: 'error', text: 'The cloud run of c / r 1 stopped: The cloud session is blocked: The tests need a secret.', action: { label: 'Run locally', path: `/api/runs/${runId}/local` } })]);
     // The offer is a choice, not a cause that blocks Auto-sweep.
     expect(v.blocked).toBeUndefined();
     // Nothing runs on this Mac by itself.

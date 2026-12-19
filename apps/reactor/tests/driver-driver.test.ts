@@ -1041,7 +1041,7 @@ describe('PR context and status in the driver', () => {
     const r = rig({ values: { 'queue.names': 'o/b=Board' } });
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
-    expect(r.driver.view().notices).toMatchObject([{ id: 'stray:o/b#28', kind: 'warning', text: 'A cloud session left a comment on Board PR 28 that holds only a file name and no result.' }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'stray:o/b#28', kind: 'warning', text: 'A cloud session left a comment on Board 28 that holds only a file name and no result.' }]);
     r.driver.strays([]);
     expect(r.driver.view().notices ?? []).toEqual([]);
   });
@@ -1068,7 +1068,7 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst 0.3.3 in o/r has no pr command. Upgrade Catalyst in the repo. Reactor did not run.', retryable: false, noCatalyst: { kind: 'old', details: '`catalyst --help` lists no pr command.' } });
     await r.driver.idle();
     await flush();
-    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'The branch of FinOps hubs PR 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.' }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'The branch of FinOps hubs 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.' }]);
   });
   // @req FR:reactor/sweep-driver/decision
   // @req FR:reactor/sweep-driver/decision.replace
@@ -1122,10 +1122,10 @@ describe('PR context and status in the driver', () => {
     await driver.idle();
     await flush();
     // The friendly name of the PR, one plain sentence, and Details for the log. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
-    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'warning', text: 'Status update failed for FinOps hubs PR 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', open: 'details' } }]);
-    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'failed', level: 'error', text: 'FinOps hubs PR 2: Status update failed: catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' });
+    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'warning', text: 'Status update failed for FinOps hubs 2.', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', open: 'details' } }]);
+    expect(driver.view().notes?.[0]).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'failed', level: 'error', text: 'FinOps hubs 2: Status update failed: catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' });
     // The details of the notice: the PR, its link, and the output. @req FR:reactor/sweep-driver/status.details
-    expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs PR 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
+    expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
     // The repo and PR fields, and an absolute time with the zone. @req FR:reactor/sweep-driver/notice.details
     expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ repo: 'o/r', repoName: 'FinOps hubs', repoUrl: 'https://github.com/o/r', when: expect.stringMatching(/\d{4}.*\d:\d\d:\d\d.*[A-Z]{2,5}|GMT|UTC/) });
     expect(driver.noticeDetail('nope')).toBeUndefined();
@@ -1579,7 +1579,7 @@ describe('flyout lists and the sweep now', () => {
 });
 
 describe('escalation by decision', () => {
-  const conflict = { status: 'failed' as const, error: 'Reactor could not rebase o/r PR 1 onto dev: conflicts in a.ts.', retryable: false, noRetry: true, conflicts: ['a.ts'] };
+  const conflict = { status: 'failed' as const, error: 'Reactor could not rebase o/r 1 onto dev: conflicts in a.ts.', retryable: false, noRetry: true, conflicts: ['a.ts'] };
   // @req FR:reactor/sweep-driver/prep.resolve
   // @req FR:reactor/sweep-driver/decision.rebase
   it('starts an AI session that resolves a rebase conflict, and raises one decision row only when that fails', async () => {
@@ -1717,7 +1717,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     await flush();
     expect(driver.view().notices?.some((n) => n.id.startsWith('local:'))).toBeFalsy();
     expect(decisions.list()).toMatchObject([{ kind: 'cloud-stopped', work: { kind: 'sweep' } }]);
-    expect(decisions.list()[0]!.problem).toContain('Premiere PR 1');
+    expect(decisions.list()[0]!.problem).toContain('Premiere 1');
   });
   // @req FR:reactor/sweep-driver/decision.stray
   it('raises a decision for a comment that holds only a file name, drops it when the PR no longer has one, and never writes a notice', () => {
@@ -1727,7 +1727,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
     expect(r.driver.view().notices ?? []).toEqual([]);
     expect(decisions.list()).toMatchObject([{ key: 'o/b#28', kind: 'stray-comment', tag: 'Missing result' }]);
-    expect(decisions.list()[0]!.problem).toContain('Board PR 28');
+    expect(decisions.list()[0]!.problem).toContain('Board 28');
     r.driver.strays([]);
     expect(decisions.list()).toEqual([]);
   });

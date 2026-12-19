@@ -513,7 +513,7 @@ describe('context and status in the ui executor', () => {
     const specs: LaunchSpec[] = [];
     const r: Runner = { name: 'cli', ownFolder: false, canLaunch: () => true, launch: async (s) => { specs.push(s); return { done: Promise.resolve(s.resume ? { ok: false, resumeFailed: true } : { ok: true }) as Promise<RunResult>, cancel: () => undefined }; } };
     const x = ctx();
-    expect(await exec([r]).run(work({ resume: 'gone-1234567' }), x.c)).toEqual({ status: 'done', warning: 'The saved session of o / r PR 5 was not found. A new session started.' });
+    expect(await exec([r]).run(work({ resume: 'gone-1234567' }), x.c)).toEqual({ status: 'done', warning: 'The saved session of o / r 5 was not found. A new session started.' });
     expect(specs.map((s) => s.resume)).toEqual(['gone-1234567', undefined]);
     // Each launch says its own command line.
     expect(x.spawned.map((s) => s.command)).toEqual(['/catalyst:pr-sweep 5', '/catalyst:pr-sweep 5']);

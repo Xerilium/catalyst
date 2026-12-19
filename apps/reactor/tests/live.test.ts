@@ -80,7 +80,7 @@ describe('live test servers', () => {
     await crash.live.tick();
     crash.procs[0]!.exit(1);
     await Promise.resolve();
-    expect(crash.live.servers()[0]).toMatchObject({ state: 'blocked', note: 'The server for App PR 1 stopped with exit code 1.' });
+    expect(crash.live.servers()[0]).toMatchObject({ state: 'blocked', note: 'The server for App 1 stopped with exit code 1.' });
     const quiet = rig();
     await quiet.live.tick();
     quiet.timers[0]!();
