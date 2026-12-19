@@ -289,6 +289,14 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     },
     // The quota GitHub reported last: held, or under a tenth left of any resource until its reset. @req FR:reactor/sweep-driver/quick.cap.rate
     signingIn: () => signIn.running(),
+    quota: () => {
+      const p = (store as Partial<Pick<HostStore, 'polling'>>).polling?.();
+      const t = Date.now();
+      if (!p) return undefined;
+      if (p.heldUntil && Date.parse(p.heldUntil) > t) return { resetAt: p.heldUntil, detail: 'GitHub allows few requests until the reset.' };
+      const b = Object.entries(p.budget).find(([, x]) => x.limit > 0 && x.remaining < x.limit * 0.1 && Date.parse(x.resetAt) > t);
+      return b ? { resetAt: b[1].resetAt, detail: `GitHub has ${b[1].remaining} of ${b[1].limit} ${b[0]} requests left.` } : undefined;
+    },
     rateLow: () => {
       const p = (store as Partial<Pick<HostStore, 'polling'>>).polling?.();
       if (!p) return undefined;

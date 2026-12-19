@@ -209,6 +209,12 @@ export interface DriverView {
   /** While held because Claude Code is not signed in: `expired` when this Mac had a sign-in, `none` when it never did or Reactor cannot tell. `signingIn` is set while the sign-in runs. @req FR:reactor/sweep-driver/signin.kind */
   signIn?: 'expired' | 'none';
   signingIn?: boolean;
+  /** While the GitHub quota holds reads and quick runs. @req FR:reactor/sweep-driver/view.quota */
+  quota?: { resetAt: string; detail?: string };
+  /** A setup problem: `full` holds every AI action, `partial` holds one place (such as cloud) and local runs go on. @req FR:reactor/sweep-driver/view.block */
+  block?: { kind: 'setup'; level: 'full' | 'partial'; label?: string; fix?: string };
+  /** The AI actions queued while Auto-sweep is off and Claude Code is not signed in. @req FR:reactor/sweep-driver/view.aiqueued */
+  aiQueued?: number;
   capacity: Capacity;
   /** Whether the board may offer AI actions. @req FR:reactor/sweep-driver/ai.view */
   aiActions: AiActions;

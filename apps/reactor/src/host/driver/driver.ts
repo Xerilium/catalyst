@@ -54,6 +54,8 @@ export interface DriverDeps {
   executors: SweepExecutor[];
   /** Says why GitHub allows few requests now, or nothing when there is room. @req FR:reactor/sweep-driver/quick.cap.rate */
   rateLow?: () => string | undefined;
+  /** While the GitHub quota holds reads and quick runs: when it resets. @req FR:reactor/sweep-driver/view.quota */
+  quota?: () => { resetAt: string; detail?: string } | undefined;
   /** True while the sign-in of Claude Code runs. @req FR:reactor/sweep-driver/signin.start */
   signingIn?: () => boolean;
   dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
@@ -556,6 +558,9 @@ export function createDriver(d: DriverDeps): Driver {
   /** Why nothing runs while Auto-sweep is on. @req FR:reactor/sweep-driver/flyout.idle */
   /** The sweep: running from the click, with its counts, and the last result. @req FR:reactor/sweep-driver/sweep.state */
   let sweeping = false;
+  /** Run now: starts that pass the load limits once, as many as were queued at the click. @req FR:reactor/sweep-driver/run.now.override */
+  let override = { left: 0, at: 0 };
+  const overridden = (): boolean => { if (override.left > 0 && clock.now() - override.at < 120_000) { override.left--; return true; } override.left = 0; return false; };
   const sweepRunOf = (): FlyoutData['sweepRun'] => {
     const s = d.auto?.sweep?.();
     const p = s?.progress ?? { running: false, checked: 0, total: 0, changed: 0, checksDone: 0 };
@@ -569,6 +574,16 @@ export function createDriver(d: DriverDeps): Driver {
     const kind = auth?.signIn ?? (EXPIRED_ERROR.test(ai ?? '') || d.verifier?.everProven?.() ? 'expired' : 'none');
     return { signIn: kind, ...(d.signingIn?.() ? { signingIn: true } : {}) };
   };
+  /** The setup problem that holds AI actions: `full` holds all of them, `partial` only a place (cloud), and local runs go on. Sign-in has `signIn`. @req FR:reactor/sweep-driver/view.block */
+  const blockOf = (checks: ReturnType<typeof failing>, ai: string | undefined): DriverView['block'] => {
+    const setup = checks.filter((c) => c.id !== 'auth');
+    if (setup.length) return { kind: 'setup', level: 'full', label: FIX[setup[0]!.id] ?? 'Fix the setup', fix: setup.map((c) => c.reason).join(' ') };
+    if (ai && !signInOf(checks, ai).signIn) return { kind: 'setup', level: 'full', label: 'Fix the AI test', fix: ai };
+    const optional = (d.check?.()?.checks ?? []).filter((c) => !c.ok && c.optional && c.id !== 'auth');
+    return optional.length ? { kind: 'setup', level: 'partial', label: FIX[optional[0]!.id] ?? 'Fix the setup', fix: optional.map((c) => c.reason).join(' ') } : undefined;
+  };
+  /** The AI actions that wait while Auto-sweep is off and Claude Code is not signed in. @req FR:reactor/sweep-driver/view.aiqueued */
+  const aiQueuedN = (): number => d.dispatcher.list().filter((r) => r.status === 'queued').length;
   const idleOf = (): { idle: Idle } | Record<string, never> => {
     if (!isOn(d.values()) || paused || d.registry.active().length) return {};
     const queued = d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length;
@@ -1099,7 +1114,7 @@ export function createDriver(d: DriverDeps): Driver {
       // Actions with no AI wait for a free place of three, and for room in the GitHub quota. @req FR:reactor/sweep-driver/quick.cap
       const quick = w.kind === 'update-status' && ex.place !== 'cloud';
       const quickGate = quick ? ([...inflight.values()].filter((e) => e.runKind === 'update-status').length >= QUICK_CAP ? `${QUICK_CAP} status updates run at once` : d.rateLow?.()) : undefined;
-      const gate = quickGate ?? (ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status' }); return a.ok ? undefined : a.reason; })());
+      const gate = quickGate ?? (ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !overridden() ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status' }); return a.ok || overridden() ? undefined : a.reason; })());
       if (gate) { held.add(w.id); why.set(w.id, gate); continue; }
       lastWait = '';
       const before = inflight.size;
@@ -1197,6 +1212,8 @@ export function createDriver(d: DriverDeps): Driver {
       const lock = blocked();
       const checks = failing();
       const ai = unproved();
+      const block = blockOf(checks, ai);
+      const quota = d.quota?.();
       const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length || ai ? 'check' : holding() ? 'cause' : 'load';
       const held = stopped ? STOP_REASON : lock ?? (checks.length ? `Cannot run: ${checks.map((c) => c.reason).join(' ')}` : ai ?? (holding() ? sys!.reason : d.governor.reason(used)));
       const parked = d.auto?.parked?.() ?? [];
@@ -1254,7 +1271,7 @@ export function createDriver(d: DriverDeps): Driver {
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(block ? { block } : {}), ...(quota ? { quota } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     record,
@@ -1387,6 +1404,7 @@ export function createDriver(d: DriverDeps): Driver {
         try {
           await d.readBoard?.().catch(() => undefined);
           await d.auto?.runNow?.();
+          override = { left: pending().length, at: clock.now() };
         } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } finally { sweeping = false; emit(); api.poke(); }
       })();
       return true;

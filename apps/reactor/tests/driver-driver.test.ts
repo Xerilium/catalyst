@@ -52,7 +52,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; titleOf?: (key: string) => string | undefined } = {}) {
+function rig(opts: { decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -67,7 +67,7 @@ function rig(opts: { decisions?: Parameters<typeof createDriver>[0]['decisions']
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -1946,5 +1946,55 @@ describe('every notice that asked the owner to act is a decision', () => {
     expect(decisions.list()[0]!.problem).toContain('Board 28');
     r.driver.strays([]);
     expect(decisions.list()).toEqual([]);
+  });
+});
+
+describe('setup block, quota and Run now override', () => {
+  const failed = (id: 'claude' | 'auth' | 'cloud', o: { optional?: boolean; reason?: string } = {}) => ({ ok: !!o.optional, checks: [{ id, ok: false, reason: o.reason ?? `${id} fails.`, ...(o.optional ? { optional: true } : {}) }] }) as never;
+  // @req FR:reactor/sweep-driver/view.block
+  it('answers block: full for a failed required check, partial for a failed optional one, none for sign-in', () => {
+    expect(rig({ check: failed('claude', { reason: 'Claude Code is not installed.' }) }).driver.view().block).toEqual({ kind: 'setup', level: 'full', label: 'Install Claude Code', fix: 'Claude Code is not installed.' });
+    expect(rig({ check: failed('cloud', { optional: true, reason: 'Cloud needs setup.' }) }).driver.view().block).toEqual({ kind: 'setup', level: 'partial', label: 'Set up cloud runs', fix: 'Cloud needs setup.' });
+    const signed = rig({ check: failed('auth', { reason: 'Not signed in.' }) }).driver.view();
+    expect(signed.block).toBeUndefined();
+    expect(signed.signIn).toBe('none');
+  });
+  // @req FR:reactor/sweep-driver/view.quota
+  it('answers quota while the GitHub quota holds reads, and drops it after the reset', () => {
+    let q: { resetAt: string; detail?: string } | undefined = { resetAt: '2026-12-19T13:00:00.000Z', detail: 'GitHub allows few requests until the reset.' };
+    const r = rig({ quota: () => q });
+    expect(r.driver.view().quota).toEqual({ resetAt: '2026-12-19T13:00:00.000Z', detail: 'GitHub allows few requests until the reset.' });
+    q = undefined;
+    expect(r.driver.view().quota).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/view.aiqueued
+  it('counts the AI actions queued while Auto-sweep is off and Claude Code is not signed in', () => {
+    const r = rig({ values: { 'queue.agent.auto': 'false' }, check: failed('auth') });
+    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#2', 'sweep');
+    expect(r.driver.view().aiQueued).toBe(2);
+    const on = rig({ check: failed('auth') });
+    queue(on, 'o/r#1', 'review');
+    expect(on.driver.view().aiQueued).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/run.now.override
+  it('starts the queued items on Run now although the session limit is reached, and not the ones queued later', async () => {
+    const r = rig({ values: { 'queue.agent.maxSessions': '1' } });
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    queue(r, 'o/r#2', 'review');
+    queue(r, 'o/r#3', 'review');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    expect(await r.driver.sweepNow()).toBe(true);
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#1', 'o/r#2', 'o/r#3']);
+    queue(r, 'o/r#4', 'review');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(3);
   });
 });
