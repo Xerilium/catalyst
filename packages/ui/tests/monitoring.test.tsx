@@ -200,7 +200,7 @@ describe('monitoring sessions', () => {
     // The dialog leaves after its motion; a click before then lands on its backdrop.
     await waitFor(() => expect(document.querySelector('.fui-DialogSurface, .fui-DialogSurface__backdrop')).toBeNull(), SLOW);
     expect(d.host.stopRun).not.toHaveBeenCalled();
-    await user.click(within(ses).getByRole('button', { name: 'Stop Sweep on api#54' }));
+    await user.click(await within(ses).findByRole('button', { name: 'Stop Sweep on api#54' }));
     await user.click(within(await stopCheck()).getByRole('button', { name: 'Stop', hidden: true }));
     expect(d.host.stopRun).toHaveBeenCalledWith('run-1');
     await waitFor(() => expect(screen.queryByRole('alertdialog', { hidden: true })).toBeNull());

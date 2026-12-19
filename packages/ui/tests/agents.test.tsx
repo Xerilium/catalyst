@@ -278,9 +278,9 @@ describe('Other repos', () => {
     await user.click(within(dlg).getByRole('button', { name: 'Install' }));
     expect(installCatalyst).toHaveBeenLastCalledWith(expect.objectContaining({ labels: true }));
     expect(await within(g).findByText('PR opened. 1 labels were not applied:', {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(within(g).getByText('Status: ✅ Ready')).toBeInTheDocument();
-    expect(within(g).getByText('HTTP 403')).toBeInTheDocument();
-    expect(within(g).getByRole('link', { name: 'View PR' })).toBeInTheDocument();
+    expect(await within(g).findByText('Status: ✅ Ready')).toBeInTheDocument();
+    expect(await within(g).findByText('HTTP 403')).toBeInTheDocument();
+    expect(await within(g).findByRole('link', { name: 'View PR' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/settings.commands.repos.install.labels */
   it('passes labels off when the owner clears the box, and says nothing about labels after', async () => {
@@ -407,11 +407,11 @@ describe('Other repos', () => {
     let g = await group('acme/web');
     const fresh = async () => { cleanup(); await show(r); g = await group('acme/web'); };
     // The dialog of the last run closes first, so the next open gets the click.
-    const go = async () => { await waitFor(() => expect(screen.queryByRole('alertdialog', { hidden: true })).toBeNull()); g = await install('acme/web'); await user.click(await within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).findByRole('button', { name: 'Install' })); };
+    const go = async () => { await waitFor(() => expect(screen.queryByRole('alertdialog', { hidden: true })).toBeNull()); g = await install('acme/web'); await user.click(await within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).findByRole('button', { name: 'Install' })); await waitFor(() => expect(screen.queryByRole('alertdialog', { hidden: true })).toBeNull()); };
     await go();
     expect(await within(g).findByText('The branch feat/install-catalyst is on GitHub with no PR.')).toBeInTheDocument();
     expect(within(g).queryByText(/Look for its pull request/)).toBeNull();
-    await user.click(within(g).getByRole('button', { name: 'Open PR from branch' }));
+    await user.click(await within(g).findByRole('button', { name: 'Open PR from branch' }));
     expect(installCatalyst).toHaveBeenLastCalledWith({ repo: 'acme/web', platform: ['claude'], setup: 'auto', labels: true, pm: 'npm', branch: 'reuse' });
     expect(await within(g).findByRole('link', { name: 'View PR' })).toBeInTheDocument();
     expect(within(g).queryByRole('button', { name: 'More for acme / web' })).toBeNull();
@@ -524,7 +524,7 @@ describe('Catalyst repos', () => {
     // The text and the bar sit on their own lines, so the text never wraps beside the bar. @req FR:reactor/board-page/settings.pr
     const busy = await screen.findByText('Upgrading Catalyst in acme / app…');
     expect(busy.closest('.rx-prun')).not.toBeNull();
-    expect(busy.contains(within(busy.closest('.rx-prun') as HTMLElement).getByRole('progressbar'))).toBe(false);
+    expect(busy.contains(await within(busy.closest('.rx-prun') as HTMLElement).findByRole('progressbar'))).toBe(false);
     done({ number: 9, url: 'https://github.test/acme/app/pull/9' });
     await user.click(await screen.findByRole('link', { name: /PR #9/ }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.test/acme/app/pull/9');
