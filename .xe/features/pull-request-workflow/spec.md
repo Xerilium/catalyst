@@ -70,7 +70,12 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.@ai-command.platform** (P3): Command automatically sets `ai-platform` based on the invoking AI platform
 - **FR:update.@playbook** (P2): Interface: `src/resources/playbooks/update-pull-request.md`
 - **FR:update.input** (P2): Command accepts optional `pr-number`; if omitted, MUST resolve before proceeding
+  - **FR:update.input.driver** (P2): Command accepts optional `driver` naming the app driving the run, falling back to env `CATALYST_DRIVER`; when neither is set, no driver is recorded
   - **FR:update.input.discovery** (P2): Infer PR from session context — AUQ if multiple PRs were referenced; otherwise query the 4 most recent open PRs authored by the user and present for selection
+- **FR:update.prefix** (P1): Every comment MUST start with `⚛️ [Catalyst]`, followed by `[{driver}]` only when a driver is set; the AI platform MUST NOT appear in the prefix
+- **FR:update.context** (P1): On every run, for every PR, regardless of driver or whether threads need replies, AI Agent MUST ensure exactly one PR context comment exists so other agents can read it
+  - **FR:update.context.content** (P2): Context comment records what the PR does, current state, open decisions or blockers, and the last action taken
+  - **FR:update.context.upsert** (P2): Update the existing context comment in place; create it only when none exists
 - **FR:update.setup** (P2): AI Agent MUST verify the PR exists, check out the PR branch, verify the branch switched correctly, and stop with guidance if uncommitted changes exist
   - **FR:update.setup.get** (P2): Verify PR exists via `npx catalyst-github pr get`
   - **FR:update.setup.uncommitted** (P2): MUST stop and ask the user for guidance if uncommitted changes exist

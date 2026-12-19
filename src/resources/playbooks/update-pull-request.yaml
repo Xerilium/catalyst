@@ -27,7 +27,10 @@ inputs:
     description: GitHub PR number to review and address feedback for
   - string: ai-platform
     required: true
-    description: AI platform name to use in comment prefixes
+    description: AI platform name to use in commit trailers
+  - string: driver
+    required: false
+    description: Name of the app driving the run; appended to the comment prefix when set (falls back to env CATALYST_DRIVER)
 
 outputs:
   threadsAddressed: number
@@ -102,7 +105,7 @@ steps:
       - github-pr-reply: "{{pr-number}}"
         commentId: "{{plan.commentId}}"
         body: |
-          ⚛️ [Catalyst][{{ai-platform}}]
+          ⚛️ [Catalyst]{{driver && "[" + driver + "]"}}
           {{plan.response}}
 
   # Commit changes after each attempt (if any were made)
@@ -119,7 +122,7 @@ steps:
   - name: summary-comment
     github-pr-comment: "{{pr-number}}"
     body: |
-      ⚛️ [Catalyst][{{ai-platform}}]
+      ⚛️ [Catalyst]{{driver && "[" + driver + "]"}}
       📋 **Feedback Processing Complete**
 
       {{feedback-analysis.value.summary}}

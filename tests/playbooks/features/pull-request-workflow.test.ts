@@ -271,6 +271,43 @@ describe('Pull Request Workflow', () => {
       expect(content).toMatch(/pr-number.*optional/i);
     });
 
+    /** @req FR:pull-request-workflow/update.input.driver */
+    it('should document optional driver input with CATALYST_DRIVER fallback', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/\*\*driver\*\* \(optional\)/);
+      expect(content).toMatch(/CATALYST_DRIVER/);
+    });
+
+    /** @req FR:pull-request-workflow/update.prefix */
+    it('should prefix comments with Catalyst and optional driver only', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/`⚛️ \[Catalyst\]`/);
+      expect(content).toMatch(/`⚛️ \[Catalyst\]\[\{driver\}\]`/);
+      expect(content).not.toMatch(/\[Catalyst\]\[\{ai-platform\}\]/);
+      expect(content).not.toMatch(/🤖 \[AI\]/);
+    });
+
+    /** @req FR:pull-request-workflow/update.context */
+    it('should post a context comment on every PR before the no-threads exit', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/\*\*PR Context\*\*/);
+      expect(content.indexOf('PR Context')).toBeLessThan(content.indexOf('Check for unresponded threads'));
+      expect(content).toMatch(/every PR/i);
+    });
+
+    /** @req FR:pull-request-workflow/update.context.content */
+    it('should define context comment content', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/open decisions|blockers/i);
+      expect(content).toMatch(/last action/i);
+    });
+
+    /** @req FR:pull-request-workflow/update.context.upsert */
+    it('should update the existing context comment in place', async () => {
+      const content = await readFile(playbookPath, 'utf-8');
+      expect(content).toMatch(/-X PATCH/);
+    });
+
     /** @req FR:pull-request-workflow/update.input.discovery */
     it('should have a Phase 0 for PR number discovery', async () => {
       const content = await readFile(playbookPath, 'utf-8');

@@ -25,7 +25,10 @@ Analyzes PR feedback, implements agreed changes, and posts responses. Discussion
 ## Inputs
 
 - **pr-number** (optional) — GitHub PR number to update. If omitted, resolved via Phase 0.
-- **ai-platform** (optional) — AI platform name for comment prefixes. Defaults to "AI".
+- **ai-platform** (optional) — AI platform name for commit trailers. Defaults to "AI". Never used in comment prefixes.
+- **driver** (optional) — Name of the app driving this run (e.g. a sweeper). Falls back to env `CATALYST_DRIVER`. If neither is set, no driver is recorded.
+
+**Comment prefix** — every comment MUST start with `⚛️ [Catalyst]`. Append `[{driver}]` only when a driver is set: `⚛️ [Catalyst][{driver}]`.
 
 ## Process
 
@@ -84,9 +87,27 @@ If `pr-number` known, go to Phase 1
 
    From thread data, identify threads where the latest reply is from a user (not `⚛️ [Catalyst]`). Track: thread preview, `#force-accept` tags, file/line context, comment `databaseId` values.
 
-3. **Check for unresponded threads** — if none, summarize PR state and stop.
+3. **Ensure PR context comment** — on EVERY PR, whether or not threads need replies and whichever driver runs this, leave one context comment so other agents can read it. Find an existing one:
 
-4. **Read project context** — `CLAUDE.md` and referenced guidelines, `.xe/features/` specs and `.xe/rollouts/` rollout plans if applicable, linked issues if referenced.
+   ```bash
+   gh api repos/{owner}/{repo}/issues/{pr-number}/comments --jq '.[] | select(.body | contains("**PR Context**")) | {id, body}'
+   ```
+
+   Update it in place (`gh api -X PATCH repos/{owner}/{repo}/issues/comments/{id} -f body="..."`); create it (`gh pr comment`) only when none exists. Format:
+
+   ```markdown
+   ⚛️ [Catalyst][{driver}]
+   **PR Context**
+
+   - **Purpose:** {what the PR does}
+   - **State:** {current state}
+   - **Open decisions / blockers:** {list or "none"}
+   - **Last action:** {what was just done}
+   ```
+
+4. **Check for unresponded threads** — if none, summarize PR state and stop.
+
+5. **Read project context** — `CLAUDE.md` and referenced guidelines, `.xe/features/` specs and `.xe/rollouts/` rollout plans if applicable, linked issues if referenced.
 
 ### Phase 3: Classification
 
@@ -126,7 +147,7 @@ NEVER use cryptic shorthand (e.g., "S1: Refuse `-SkipBuild` for prod") — a rea
 
 1. **Post autonomous responses first** — questions and needs-discussion replies do not require user approval.
 2. **Implement approved changes** following project conventions. Track explicitly changed files. Includes batch-approved routine fixes.
-3. **Response templates** — every response MUST use `⚛️ [Catalyst][{ai-platform}]` prefix. NOTE: GitHub attributes comments to the executing user's `gh` token; the `⚛️ [Catalyst]` body marker is the only signal that the comment came from Catalyst (commit-style `Co-authored-by` trailers do not apply to comments).
+3. **Response templates** — every response MUST use the comment prefix (see Inputs). NOTE: GitHub attributes comments to the executing user's `gh` token; the `⚛️ [Catalyst]` body marker is the only signal that the comment came from Catalyst (commit-style `Co-authored-by` trailers do not apply to comments).
    - **✅ Implemented** — brief summary if deviating from request
    - **🤔 Needs discussion** (post autonomously) — concerns and alternative. Include: `Reply with #force-accept if you'd like me to implement this anyway.`
    - **✅ Force-accepted** — implemented as requested, note original concern
@@ -158,7 +179,7 @@ Only if implementation changes were made:
 5. **Post summary comment:**
 
    ```markdown
-   ⚛️ [Catalyst][{ai-platform}] **PR Update Summary**
+   ⚛️ [Catalyst][{driver}] **PR Update Summary**
 
    **Addressed:** {count} thread(s)
 
@@ -203,7 +224,8 @@ Only if implementation changes were made:
 
 ## Success Criteria
 
-- [ ] All threads have responses with `⚛️ [Catalyst]` prefix
+- [ ] All threads have responses with `⚛️ [Catalyst]` prefix (plus `[{driver}]` only when set)
+- [ ] PR context comment exists and is current
 - [ ] User approved implementation plan before file changes
 - [ ] Agreed changes are implemented
 - [ ] Tests pass with no errors
