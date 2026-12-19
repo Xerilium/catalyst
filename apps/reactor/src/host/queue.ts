@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
 import { buildQueue } from '@xerilium/catalyst-queue/queue';
+import { diskEtags } from './etag-disk';
 import { AutopilotCache, GitHub, LabelCache, etagStats, getToken } from '@xerilium/catalyst-queue/github';
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
 import { decisionStore } from './decisions';
@@ -68,7 +69,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   let forceNext = false;
   /** The PRs in view of the manual refresh, when it names them. */
   let forceView: string[] | undefined;
-  const io = { extraReports: () => new Map([...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: new Map(), autopilot, labels: new LabelCache(), poll, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  const io = { extraReports: () => new Map([...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: diskEtags(join(dirname(cacheFile(env)), 'answers')), autopilot, labels: new LabelCache(), poll, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
