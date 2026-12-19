@@ -13,7 +13,7 @@ describe('governor limits', () => {
   // @req FR:reactor/sweep-driver/governor.config
   it('defaults every limit and reads the pairs', () => {
     expect(parseLimits({})).toEqual(DEFAULT_LIMITS);
-    expect(DEFAULT_LIMITS).toEqual({ maxSessions: 3, maxServers: 2, cpuHigh: 80, cpuLow: 60, memHigh: 85, memLow: 70, nearPercent: 80 });
+    expect(DEFAULT_LIMITS).toEqual({ maxSessions: 3, maxServers: 1, cpuHigh: 80, cpuLow: 60, memHigh: 85, memLow: 70, nearPercent: 80 });
     expect(parseLimits({ 'queue.agent.maxSessions': '5', 'queue.agent.maxServers': '0', 'queue.agent.cpu': '90/50', 'queue.agent.mem': '95/80', 'queue.driver.nearPercent': '60' })).toEqual({ maxSessions: 5, maxServers: 0, cpuHigh: 90, cpuLow: 50, memHigh: 95, memLow: 80, nearPercent: 60 });
   });
   // @req FR:reactor/sweep-driver/governor.config
@@ -43,8 +43,8 @@ describe('governor admit', () => {
   // @req FR:reactor/sweep-driver/governor.servers
   it('refuses at the server limit', () => {
     const g = gov();
-    expect(g.admit({ sessions: 0, servers: 1 }).ok).toBe(true);
-    expect(g.admit({ sessions: 0, servers: 2 })).toEqual({ ok: false, reason: 'Servers at the limit of 2.' });
+    expect(g.admit({ sessions: 0, servers: 0 }).ok).toBe(true);
+    expect(g.admit({ sessions: 0, servers: 1 })).toEqual({ ok: false, reason: 'Servers at the limit of 1.' });
   });
 });
 
@@ -128,7 +128,7 @@ describe('capacity', () => {
     feed(g, 40, 50);
     const c = g.capacity({ sessions: 2, servers: 0 });
     expect(c.meters).toEqual([
-      { kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 0, limit: 2 }, { kind: 'cpu', used: 40, limit: 80 }, { kind: 'mem', used: 50, limit: 85 },
+      { kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 0, limit: 1 }, { kind: 'cpu', used: 40, limit: 80 }, { kind: 'mem', used: 50, limit: 85 },
     ]);
     expect(c.binding).toBe('sessions');
     expect(c.near).toBe(DEFAULT_LIMITS.nearPercent);
@@ -203,7 +203,7 @@ describe('governor cause', () => {
   it('names the split for sessions and servers', () => {
     const g = gov();
     feed(g, 10, 10);
-    expect(g.causes({ sessions: 3, servers: 2 }, USAGE).map((c) => c.text)).toEqual(['Sessions 3 of 3: 2 by Reactor, 1 other.', 'Servers 2 of 2: 2 by Reactor, 3 other.']);
+    expect(g.causes({ sessions: 3, servers: 1 }, USAGE).map((c) => c.text)).toEqual(['Sessions 3 of 3: 2 by Reactor, 1 other.', 'Servers 1 of 1: 2 by Reactor, 3 other.']);
     expect(g.causes({ sessions: 3, servers: 0 })[0]!.text).toBe('Sessions 3 of 3.');
     // A zero limit with nothing used is no cause.
     expect(gov({ 'queue.agent.maxServers': '0' }).causes(idle)).toEqual([]);

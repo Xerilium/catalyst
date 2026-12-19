@@ -17,6 +17,11 @@ import { createUiExecutor } from './executor';
 import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
 import { collectionNotes, type CollectionState } from './collections';
 import { decisionStore } from '../decisions';
+import { createLive, liveHandle, type ServerProc } from '../live';
+import { installOf } from './deps';
+import { causeOf, detailLine } from './errors';
+import { join } from 'node:path';
+import { spawn as nodeSpawn } from 'node:child_process';
 import { createCloudRoutes, reconcileCloud } from './executor-cloud-routes';
 import { createCloudSetup, loadPty, terminalApp } from './executor-cloud-setup';
 import { createCloudStore } from './executor-cloud-store';
@@ -55,6 +60,19 @@ export function readValues(file: string | undefined): Record<string, string> {
 const proc: Proc = (cmd, args, env) => execTool(cmd, args, { env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
 /** A probe: it answers in 20 seconds at most, and never throws. */
+/** A dev server in its own process group, so one stop ends the whole tree. @req FR:reactor/sweep-driver/live.stop */
+function spawnServer(cmd: string, args: string[], cwd: string): ServerProc {
+  const child = nodeSpawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true, env: process.env });
+  let exited = false;
+  child.on('exit', () => { exited = true; });
+  return {
+    ...(child.pid ? { pid: child.pid } : {}),
+    onOutput: (cb) => { child.stdout?.on('data', (b: Buffer) => cb(b.toString('utf8'))); child.stderr?.on('data', (b: Buffer) => cb(b.toString('utf8'))); },
+    onExit: (cb) => { child.on('exit', (c) => cb(c)); child.on('error', () => cb(1)); },
+    kill: async () => { if (!exited && child.pid) killTree({ pid: child.pid, alive: () => !exited }); },
+  };
+}
+
 const probe: Proc = (cmd, args, env) => execTool(cmd, args, { env, timeout: 20_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
 export interface HostDriver { driver: Driver; routes: DriverRoutes; /** Adds a History note for each setting a save changed. @req FR:reactor/sweep-driver/config.history */ settingsChanged(c: ConfigChange[]): void; /** The check before the switch turns on. */ preflight: () => Promise<Preflight>; /** Takes the host lock and starts the driver, or holds it while another host runs. */ start(): void; /** Gives the routes the save of the settings, for a place choice of a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */ bindSettings(put: (patch: Record<string, string>) => void): void; /** Stops the driver, waits for its runs, and frees the lock. */ stop(): Promise<void> }
@@ -165,10 +183,26 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     if (!mock) void trees.sweep?.().then((n) => { if (n.worktrees || n.branches) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) }));
     return true;
   };
+  // Reactor starts the dev server of each PR in Needs live test, one at a time by default. @req FR:reactor/sweep-driver/live
+  const live = createLive({
+    board: () => board,
+    values,
+    body: async (repo, n) => { const r = await probe('gh', ['pr', 'view', String(n), '-R', repo, '--json', 'body', '--jq', '.body'], process.env).catch(() => undefined); return r?.code === 0 ? r.out : undefined; },
+    prepare: (key) => trees.prepare({ id: `live:${key}`, key, kind: 'review', repoClass: 'other', at: new Date().toISOString() }, `live-${key.replace(/[^\w.-]/g, '-')}`),
+    read: (dir, f) => { try { return readFileSync(join(dir, f), 'utf8'); } catch { return undefined; } },
+    install: async (dir, signal) => { const [pm, a] = installOf(dir); const r = await execTool(pm, a, { cwd: dir, timeout: 10 * 60_000, ...(signal ? { signal } : {}) }); return r.code === 0 ? { ok: true } : { ok: false, error: causeOf(`${r.out}${r.err}`, 'the repo') ?? detailLine(`${r.out}${r.err}`) }; },
+    runScript: (dir, s) => { const pm = installOf(dir)[0]; return pm === 'yarn' ? { cmd: 'yarn', args: [s] } : { cmd: pm, args: ['run', s] }; },
+    spawn: spawnServer,
+    limit: () => parseLimits(values()).maxServers,
+    after: (fn, ms) => clock.after(fn, ms),
+    log: (e, f) => write(e, f),
+    changed: () => { void store.relist().catch(() => undefined); },
+  });
+  liveHandle.current = live;
   // The last board read, kept from the store with no new read. @req FR:reactor/sweep-driver/clean.merged
   let board: QueueList | undefined;
   // Each read sets the baseline of the runs that ended before it. @req FR:reactor/sweep-driver/auto.handled.baseline
-  const keepBoard = () => { store.get().then((l) => { board = l; if (!mock) learnRepos(l); scheduler.observe?.(); statusPlan.observe?.(); driver.poke(); }, () => undefined); };
+  const keepBoard = () => { store.get().then((l) => { board = l; if (!mock) { learnRepos(l); void live.tick().catch(() => undefined); } scheduler.observe?.(); statusPlan.observe?.(); driver.poke(); }, () => undefined); };
   // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
   const prState = async (key: string): Promise<PrState | undefined> => {
     const [repo = '', n = ''] = key.split('#');
@@ -295,6 +329,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       retry = clock.every(() => { begin(); }, LOCK_RETRY_MS);
     },
     async stop() {
+      await live.stop();
       retry?.(); retry = undefined;
       checking?.(); checking = undefined;
       reading?.(); reading = undefined;

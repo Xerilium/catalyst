@@ -12,7 +12,7 @@ export interface Usage { sessions: number; servers: number }
 export interface LoadSample { cpu: number; mem: number }
 
 /** @req FR:reactor/sweep-driver/governor.config */
-export const DEFAULT_LIMITS: Limits = { maxSessions: 3, maxServers: 2, cpuHigh: 80, cpuLow: 60, memHigh: 85, memLow: 70, nearPercent: 80 };
+export const DEFAULT_LIMITS: Limits = { maxSessions: 3, maxServers: 1, cpuHigh: 80, cpuLow: 60, memHigh: 85, memLow: 70, nearPercent: 80 };
 
 const whole = (v: string | undefined, min: number, max: number): number | undefined => {
   const n = Number(v?.trim());

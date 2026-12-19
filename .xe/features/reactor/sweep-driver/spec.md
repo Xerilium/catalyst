@@ -118,6 +118,11 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:flyout.idle** (P1): While Auto-sweep is on, not paused, and no run is active, the flyout data MUST carry `idle` with one plain sentence that says why: `nothing` to sweep with the next check, or `queued` work with its count; it MUST give the next check and the next sweep of a parked PR as ISO 8601 times, and the sentence MUST give absolute local times with the time zone
   - **FR:monitor.scope** (P2): The heading of Capacity MUST hold one toggle, in the style of the filters of Sessions and Servers, with `Hybrid` first and by default, `System`, and `Reactor`, that sets all four meters: `Hybrid` shows each meter as the host counts it with a line for what runs outside Reactor or what Reactor uses; `System` counts everything on the machine; `Reactor` counts only what Reactor started
 - **FR:runtime.learned** (P2): Host MUST write one `info` History entry when a repo's learned CI run time changes, and MUST NOT raise a notice for it, because a change in CI time is no cause the owner must fix
+- **FR:live** (P1): Host MUST start the dev server of each PR in Needs live test (`FR:reactor/queue/groups.live`) so the owner can test it: it checks out the PR in a worktree, installs the dependencies of the repo, starts the run command, and reads the address from the output; the same MUST hold for every repo with the label
+  - **FR:live.limit** (P1): Host MUST run at most `queue.agent.maxServers` servers at once (default 1), keep the other PRs queued with a note, and start the next when a slot frees
+  - **FR:live.stop** (P1): Host MUST stop the server of a PR, and remove its worktree, when the PR leaves Needs live test, and MUST stop every server when Reactor quits
+  - **FR:live.command** (P1): Host MUST take the run command from `live.command` in `.xe/config/catalyst.json`, else the first of the `dev`, `start`, and `run` scripts of `package.json`; when there is none, or the install or the server fails, or no address shows in 2 minutes, Host MUST put a precise note on the row that names what is missing, and MUST NOT retry until the PR leaves the group and comes back
+  - **FR:live.plan** (P2): Host MUST read the test steps from the PR body: the list under a heading about testing or live validation, else any checklist; with none, the row MUST say there is no test plan
 - **FR:run.lock** (P1): Host MUST run the driver in one process per user, with a lock in `~/.xe/reactor/host.lock` that holds the pid
   - **FR:run.lock.stale** (P2): Host MUST take a lock whose pid no longer runs
   - **FR:run.lock.held** (P1): Host MUST show the state `held` with the reason while another host holds the lock, and start no run
@@ -180,7 +185,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
 
 - **FR:governor.config** (P1): Host MUST read these keys, each with a default
   - `queue.agent.maxSessions` — default 3; the old key `queue.agent.maxWorkers` is read when this is missing
-  - `queue.agent.maxServers` — default 2
+  - `queue.agent.maxServers` — default 1
   - `queue.agent.cpu` — `high/low` percent, default `80/60`
   - `queue.agent.mem` — `high/low` percent, default `85/70`
   - `queue.driver.nearPercent` — the share of each limit that counts as near, percent, default 80, range 50-99

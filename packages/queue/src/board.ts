@@ -117,6 +117,9 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_
  * @req FR:reactor/queue/overlay.group.any
  * @req FR:reactor/queue/groups.live.checklist
  */
+/** Needs live test splits in two: a server runs or starts, or the PR waits. @req FR:reactor/queue/groups.live.active */
+const liveOf = (r: PrReport | undefined): GroupId => (r?.serverState === 'running' || r?.serverState === 'starting' ? 'live-active' : 'live');
+
 export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId {
   const p = ctx.policy;
   const user = ctx.user;
@@ -125,7 +128,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   if (s.snoozed) return 'snoozed';
   const r = reportOf(pr, ctx);
   // A live test mark moves the PR to its group only once a server runs. @req FR:reactor/queue/groups.pending.except
-  if (s.action?.kind === 'live') return r?.server ? 'live' : 'pending';
+  if (s.action?.kind === 'live') return r?.server ? liveOf(r) : 'pending';
   if (s.action || s.comment) return 'pending';
   const forced = forcedGroup(r?.group);
   const paused = label(pr, p.labels.paused);
@@ -134,10 +137,10 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   const st = stateOf(pr, ctx);
   const asks = st.source === 'rule' && st.owner === 'me' && !st.noAsk && !pr.checks.some((c) => c.state === 'action');
   if (asks && !r?.answered && !r) return 'decision';
-  if (label(pr, 'Needs: Live test')) return 'live';
+  if (label(pr, 'Needs: Live test')) return liveOf(r);
   if (forced) return forced;
   // The owner's own live validation checklist puts the PR here with no label; the app never writes the label.
-  if (mine && !pr.draft && awaitsLive(pr)) return 'live';
+  if (mine && !pr.draft && awaitsLive(pr)) return liveOf(r);
   if (!mine) {
     if (pr.draft) return 'waiting-draft';
     if (startedThread(pr, user)) return 'changes';
@@ -163,7 +166,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
 }
 
 const GROUP_ACTION: Record<GroupId, Action> = {
-  pending: 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
+  pending: 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
   'autopilot-draft': 'autopilot', 'sweep-active': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-draft': 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
@@ -322,7 +325,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       items: r?.items?.map((i) => words(i, 9)),
       context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
       ask: answered || (longAsk && !proposal) ? undefined : cut(rawAsk, 19),
-      steps: r?.steps?.map((t) => words(t, 9)), server: r?.server, holder: r?.holder, eta: (group === 'unreviewed' || group === 'review') && !r?.verdict ? formatEta(r?.eta) : undefined,
+      steps: r?.steps?.map((t) => words(t, 9)), server: r?.server, serverState: r?.serverState, serverNote: r?.serverNote, noTestPlan: r?.noTestPlan ? true : undefined, holder: r?.holder, eta: (group === 'unreviewed' || group === 'review') && !r?.verdict ? formatEta(r?.eta) : undefined,
       pending: s.action && !s.snoozed ? { kind: s.action.kind, at: s.action.at } : s.comment ? { kind: 'comment', at: s.comment.at } : undefined,
       // The page titles the Snoozed group by this end. @req FR:reactor/queue/groups.snoozed.until
       snoozedUntil: s.snoozed ? s.action?.until : undefined,
@@ -364,7 +367,7 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
   switch (group) {
     case 'pending': return [t(s.action?.at ?? s.comment?.at)];
     case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
-    case 'live': return [d.server ? 0 : 1, d.lines ?? big];
+    case 'live-active': case 'live': return [d.server ? 0 : 1, d.lines ?? big];
     case 'autopilot': case 'autopilot-approved': case 'autopilot-attention': case 'autopilot-draft': return [d.xeLines ?? big, d.lines ?? big];
     case 'sweep': case 'sweep-active': return [t(pr.updatedAt)];
     case 'snoozed': return [t(s.action?.until), pr.repo.toLowerCase(), pr.number];

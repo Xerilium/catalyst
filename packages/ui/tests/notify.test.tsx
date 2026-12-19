@@ -248,6 +248,19 @@ describe('host notices', () => {
     sync([]);
     expect(screen.queryByText('Auto-sweep paused: Boom.')).toBeNull();
   });
+  /** @req FR:reactor/board-page/notify.host.collection */
+  it('keeps one entry for each collection and updates it in place as the host changes its words', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    const c = (id: string, text: string): HostNotice => ({ id, text, kind: 'done', at: '2026-12-17T10:00:00.000Z' });
+    sync([c('collection:Core', 'Core: added acme/app.'), c('collection:Labs', 'Labs: renamed.')]);
+    sync([c('collection:Core', 'Core: added acme/app and acme/web.'), c('collection:Labs', 'Labs: renamed.')]);
+    await user.click(bell());
+    const l = screen.getByRole('dialog', { name: 'Notifications' });
+    expect(within(l).getAllByRole('listitem').map((li) => li.querySelector('.rx-ntext')?.textContent).sort()).toEqual(['Core: added acme/app and acme/web.', 'Labs: renamed.']);
+    sync([c('collection:Core', 'Core: added acme/app and acme/web.')]);
+    expect(within(l).getAllByRole('listitem')).toHaveLength(1);
+  });
   /**
    * @req FR:reactor/board-page/notify.resolved
    * @req FR:reactor/board-page/notify.resolved.keep

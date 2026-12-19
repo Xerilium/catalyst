@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
+import { createLive, runCommand, testSteps, type LiveDeps, type ServerProc } from '../src/host/live';
+
+const row = (n: number, group: QueueRow['group'] = 'live', repo = 'o/r'): QueueRow => ({ url: `https://github.com/${repo}/pull/${n}`, repo, number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group, detail: { subject: `PR ${n}` } });
+const list = (rows: QueueRow[]): QueueList => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 });
+
+function rig(o: { files?: Record<string, string>; body?: string; limit?: number; installFails?: string } = {}) {
+  let board = list([row(1), row(2)]);
+  const procs: { cmd: string; args: string[]; cwd: string; emit(t: string): void; exit(c: number | null): void; killed: boolean }[] = [];
+  const cleaned: string[] = [];
+  const timers: (() => void)[] = [];
+  const deps: LiveDeps = {
+    board: () => board,
+    values: () => ({ 'queue.names': 'o/r=App' }),
+    body: async () => o.body,
+    prepare: async (key) => ({ dir: `/w/${key.replace('#', '-')}`, cleanup: async () => { cleaned.push(key); } }),
+    read: (_d, f) => (o.files ?? { 'package.json': JSON.stringify({ scripts: { dev: 'vite' } }) })[f],
+    install: async () => (o.installFails ? { ok: false, error: o.installFails } : { ok: true }),
+    runScript: (_d, s) => ({ cmd: 'pnpm', args: ['run', s] }),
+    spawn: (cmd, args, cwd) => {
+      let out: (t: string) => void = () => undefined; let ex: (c: number | null) => void = () => undefined;
+      const p = { cmd, args, cwd, emit: (t: string) => out(t), exit: (c: number | null) => ex(c), killed: false };
+      procs.push(p);
+      const proc: ServerProc = { onOutput: (cb) => { out = cb; }, onExit: (cb) => { ex = cb; }, kill: async () => { p.killed = true; } };
+      return proc;
+    },
+    limit: () => o.limit ?? 1,
+    after: (fn) => { timers.push(fn); return () => undefined; },
+    log: () => undefined,
+  };
+  return { live: createLive(deps), procs, cleaned, timers, setBoard: (rows: QueueRow[]) => { board = list(rows); } };
+}
+
+describe('live test servers', () => {
+  /**
+   * @req FR:reactor/sweep-driver/live
+   * @req FR:reactor/sweep-driver/live.limit
+   * @req FR:reactor/sweep-driver/live.stop
+   */
+  it('starts one server at a time, queues the rest, and starts the next when a PR leaves the group', async () => {
+    const r = rig({ body: '## Test plan\n- [ ] Open the page\n- [ ] Click Save' });
+    await r.live.tick();
+    expect(r.procs).toHaveLength(1);
+    expect(r.procs[0]).toMatchObject({ cmd: 'pnpm', args: ['run', 'dev'], cwd: '/w/o/r-1' });
+    expect(r.live.servers()).toMatchObject([{ key: 'o/r#1', state: 'starting', steps: ['Open the page', 'Click Save'] }, { key: 'o/r#2', state: 'queued', note: 'Waiting for a free server. 1 at a time.' }]);
+    r.procs[0]!.emit('  VITE ready\n  Local: http://localhost:5173/\n');
+    expect(r.live.servers()[0]).toMatchObject({ state: 'running', url: 'http://localhost:5173/' });
+    expect([...r.live.reports().values()]).toMatchObject([{ serverState: 'running', server: 'http://localhost:5173/', pinned: true, steps: ['Open the page', 'Click Save'] }, { serverState: 'queued' }]);
+    // PR 1 leaves Needs live test: its server stops, and PR 2 starts.
+    r.setBoard([row(1, 'waiting'), row(2)]);
+    await r.live.tick();
+    expect(r.procs[0]!.killed).toBe(true);
+    expect(r.cleaned).toEqual(['o/r#1']);
+    expect(r.procs).toHaveLength(2);
+    expect(r.live.servers().map((s) => s.key)).toEqual(['o/r#2']);
+  });
+  // @req FR:reactor/sweep-driver/live.limit
+  it('runs as many servers as the limit allows', async () => {
+    const r = rig({ limit: 2 });
+    await r.live.tick();
+    expect(r.procs).toHaveLength(2);
+  });
+  // @req FR:reactor/sweep-driver/live.command
+  it('names what is missing when the repo has no run command, and when the install or the server fails', async () => {
+    const none = rig({ files: { 'package.json': JSON.stringify({ scripts: { test: 'vitest' } }) } });
+    await none.live.tick();
+    expect(none.procs).toHaveLength(0);
+    expect(none.live.servers()[0]).toMatchObject({ state: 'blocked', note: 'App has no run command for a live test. Add live.command to .xe/config/catalyst.json, or a dev, start, or run script to package.json.' });
+    expect(none.cleaned).toContain('o/r#1');
+    const inst = rig({ installFails: 'No network.' });
+    await inst.live.tick();
+    expect(inst.live.servers()[0]).toMatchObject({ state: 'blocked', note: 'Reactor could not install the dependencies of App: No network.' });
+    const crash = rig();
+    await crash.live.tick();
+    crash.procs[0]!.exit(1);
+    await Promise.resolve();
+    expect(crash.live.servers()[0]).toMatchObject({ state: 'blocked', note: 'The server for App PR 1 stopped with exit code 1.' });
+    const quiet = rig();
+    await quiet.live.tick();
+    quiet.timers[0]!();
+    await Promise.resolve();
+    expect(quiet.live.servers()[0]!.note).toContain('printed no address');
+  });
+  // @req FR:reactor/sweep-driver/live.command
+  it('takes the run command from the Catalyst config first, then the dev, start, or run script', () => {
+    expect(runCommand((f) => (f === '.xe/config/catalyst.json' ? '{"live":{"command":"make serve"}}' : '{"scripts":{"dev":"x"}}'))).toEqual({ config: 'make serve' });
+    expect(runCommand((f) => (f === 'package.json' ? '{"scripts":{"start":"a","run":"b"}}' : undefined))).toEqual({ script: 'start' });
+    expect(runCommand(() => undefined)).toEqual({});
+  });
+  // @req FR:reactor/sweep-driver/live.plan
+  it('reads the test steps from the test plan of the PR body, else any checklist, else says there is no plan', async () => {
+    expect(testSteps('Intro\n\n## Testing\n1. Do a\n2. Do b\n\n## Notes\n- not a step')).toEqual(['Do a', 'Do b']);
+    expect(testSteps('Some text\n- [x] Checked thing\n- [ ] Other thing')).toEqual(['Checked thing', 'Other thing']);
+    expect(testSteps('No plan here.')).toEqual([]);
+    const r = rig({ body: 'No plan here.' });
+    await r.live.tick();
+    expect([...r.live.reports().values()][0]).toMatchObject({ noTestPlan: true });
+  });
+});

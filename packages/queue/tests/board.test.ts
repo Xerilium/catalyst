@@ -37,6 +37,17 @@ describe('groups', () => {
   // @req FR:reactor/queue/groups.paused
   it('puts a paused PR in Paused before any other group', () => expect(groupOf(pr({ labels: ['Status: ⏸️ Paused', AP] }))).toBe('paused'));
   // @req FR:reactor/queue/groups.live
+  // @req FR:reactor/queue/groups.live.active
+  // @req FR:reactor/queue/groups.live.plan
+  it('splits Needs live test: a PR with a starting or running server is Active server, and any other waits in Pending with its note and test-plan state', () => {
+    const p = pr({ labels: ['Needs: Live test'] });
+    const pin = (r: Record<string, unknown>) => new Map([[p.url.toLowerCase(), { owner: 'me', pinned: true, ...r }]]);
+    expect(groupOf(p, ctx({ reports: pin({ serverState: 'running', server: 'http://localhost:3000' }) }))).toBe('live-active');
+    expect(groupOf(p, ctx({ reports: pin({ serverState: 'starting' }) }))).toBe('live-active');
+    const wait = buildQueue([p], ctx({ reports: pin({ serverState: 'blocked', serverNote: 'No run command.', noTestPlan: true }) }), none).rows[0]!;
+    expect(wait.group).toBe('live');
+    expect(wait.detail).toMatchObject({ serverState: 'blocked', serverNote: 'No run command.', noTestPlan: true });
+  });
   it('puts a live test PR in Needs live test', () => expect(groupOf(pr({ labels: ['Needs: Live test'] }))).toBe('live'));
   // @req FR:reactor/queue/groups.review.changes
   it("puts another person's PR with a non-approve verdict in AI recommends changes", () => {
@@ -132,11 +143,13 @@ describe('group tree', () => {
   // @req FR:reactor/queue/groups.tree
   // @req FR:reactor/queue/groups.tree.id
   it('fixes the parent of each leaf, so a row carries a leaf id and no parent', () => {
-    expect(GROUP_ORDER).toHaveLength(18);
-    expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(14);
+    expect(GROUP_ORDER).toHaveLength(19);
+    expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(16);
     for (const p of PARENT_ORDER) for (const g of GROUP_TREE[p]) expect(parentOf(g)).toBe(p);
     expect(parentOf('paused')).toBe('grp-paused');
     expect(parentOf('snoozed')).toBe('grp-paused');
+    expect(parentOf('live-active')).toBe('grp-live');
+    expect(parentOf('live')).toBe('grp-live');
     const row = buildQueue([pr({ draft: true })], ctx(), none).rows[0]!;
     expect(row.group).toBe('autopilot-draft');
     expect(row).not.toHaveProperty('parent');

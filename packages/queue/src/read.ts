@@ -60,7 +60,7 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
   const filed = policy.reportsFile ? parseReports(JSON.parse(io.readFile(policy.reportsFile))) : undefined;
   // The decisions the host raised join the reports of the agents. @req FR:reactor/queue/overlay.pinned
   const extra = io.extraReports?.();
-  const reports = extra?.size ? new Map([...(filed ?? []), ...extra]) : filed;
+  const reports = extra?.size ? new Map([...(filed ?? []), ...[...extra].map(([k, v]) => [k, { ...(filed?.get(k) ?? {}), ...v }] as const)]) : filed;
   let tags: Map<string, string> | undefined;
   // A missing or bad tags file only costs the tags: the fallback is Decide.
   try { tags = policy.tagsFile ? parseTags(JSON.parse(io.readFile(policy.tagsFile))) : undefined; } catch { tags = undefined; }
