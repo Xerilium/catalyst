@@ -9,13 +9,15 @@ export interface PaneBounds { x: number; y: number; width: number; height: numbe
 export type PaneNotice = { kind: 'signin'; /** The PR address answered 404 and no GitHub sign-in exists. */ missing?: boolean } | { kind: 'hidden' } | { kind: 'blocked'; host: string } | { kind: 'error' };
 
 /** What the shell reports of the pane. @req FR:reactor/app/host.bridge.state */
-export interface PaneState { url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; notice?: PaneNotice }
+export interface PaneState { url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; notice?: PaneNotice; /** Set while a live-test server is open beside its PR: the tab shown, and the server address. @req FR:reactor/app/pane.server */ tabs?: { active: 'pr' | 'server'; server: string } }
 
 /** What the page may ask of the pane. @req FR:reactor/app/host.bridge.pane */
 export type PaneCommand =
   | { type: 'back' | 'forward' | 'reload' | 'stop' | 'close' | 'clear' | 'focus' }
   | { type: 'allow'; host: string }
   | { type: 'signin' }
+  /** Shows the PR or the Server tab. @req FR:reactor/app/pane.server */
+  | { type: 'tab'; tab: 'pr' | 'server' }
   /** Opens the native pane menu at a point of the page, in CSS pixels. @req FR:reactor/app/pane.toolbar.menu.native */
   | { type: 'menu'; x: number; y: number }
   | { type: 'zoom'; value: 'in' | 'out' | 'reset' }

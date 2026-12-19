@@ -1302,7 +1302,8 @@ describe('AI actions offered only when they can run now', () => {
 
 describe('Settings from the state menu', () => {
   /** @req FR:reactor/sweep-driver/gauge.popover.auto */
-  it('opens Settings scrolled to the Sweep section', async () => {
+  it('opens Settings scrolled to the Sweep section with its Details fold open', async () => {
+    localStorage.clear();
     const user = userEvent.setup();
     const scroll = vi.fn();
     (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = scroll;
@@ -1314,6 +1315,9 @@ describe('Settings from the state menu', () => {
     await screen.findByRole('heading', { level: 2, name: 'Settings' });
     await waitFor(() => expect(scroll).toHaveBeenCalled());
     expect((scroll.mock.contexts[0] as HTMLElement).getAttribute('data-section')).toBe('sweep');
+    // The Details fold opens; the Limits fold stays closed.
+    expect(await screen.findByRole('button', { name: 'Hide details' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Show limits' })).toBeTruthy();
   });
 });
 

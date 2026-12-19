@@ -8,7 +8,7 @@ import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Reg
 import type { CatalystView, PolicyView, QueueHost } from './host';
 import type { Driver } from './driver';
 import type { OpenOptions } from './pane';
-import { CatalystHealth, CommandsBlock, Fold, OpenPr, commandsSummary, plainRepos, useAutopilot } from './AgentSettings';
+import { FoldRequest, CatalystHealth, CommandsBlock, Fold, OpenPr, commandsSummary, plainRepos, useAutopilot } from './AgentSettings';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
@@ -56,8 +56,9 @@ type SettingsHost = QueueHost & { setTheme?: (mode: Theme) => void };
  * @req FR:reactor/board-page/settings.order
  */
 /** Settings, with the groups guide its Groups balloon opens. @req FR:reactor/board-page/settings.layout.guide */
+const NO_FOLDS: string[] = [];
 export function SettingsView(props: Parameters<typeof Settings>[0]) {
-  return <OpenPr.Provider value={props.onOpenPr}><GroupsGuideProvider><Settings {...props} /></GroupsGuideProvider></OpenPr.Provider>;
+  return <OpenPr.Provider value={props.onOpenPr}><FoldRequest.Provider value={props.section === 'sweep' ? ['details'] : NO_FOLDS}><GroupsGuideProvider><Settings {...props} /></GroupsGuideProvider></FoldRequest.Provider></OpenPr.Provider>;
 }
 
 function Settings({ host, driver, onDone, section, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-sweep card says why it does not run. */ driver?: Driver; onDone: () => void; /** A section to scroll to once the page has read its values. @req FR:reactor/sweep-driver/gauge.popover.auto */ section?: 'sweep'; /** Opens a pull request inside Reactor, as a board row does. @req FR:reactor/board-page/settings.pr.open */ onOpenPr?: (url: string, o?: OpenOptions) => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {

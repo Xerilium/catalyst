@@ -171,6 +171,8 @@ function LabelsNote({ labels }: { labels: CatalystPr['labels'] }) {
 
 /** The open folds of the Sweep card, kept across visits. */
 const FOLDS = 'reactor.settings.folds';
+/** The folds a jump to a section opens. @req FR:reactor/sweep-driver/gauge.popover.auto */
+export const FoldRequest = createContext<string[]>([]);
 const readFolds = (): Record<string, boolean> => { try { const x: unknown = JSON.parse(localStorage.getItem(FOLDS) ?? '{}'); return x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, boolean> : {}; } catch { return {}; } };
 
 /**
@@ -182,6 +184,8 @@ const readFolds = (): Record<string, boolean> => { try { const x: unknown = JSON
 export function Fold({ id, label, title, show, hide, summary, testid, children, open: start = false }: { id: string; label: string; /** The label, with an info icon when it has one. */ title?: ReactNode; show: string; hide: string; summary?: ReactNode; testid?: string; children: ReactNode; /** Open by default. */ open?: boolean }) {
   const [open, setOpen] = useState(() => readFolds()[id] ?? start);
   const toggle = () => setOpen((o) => { const next = !o; try { localStorage.setItem(FOLDS, JSON.stringify({ ...readFolds(), [id]: next })); } catch { /* no storage */ } return next; });
+  const wanted = useContext(FoldRequest).includes(id);
+  useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
   const body = `rx-fold-${id}`;
   return (
     <section className="rx-sfold" aria-label={label}>
