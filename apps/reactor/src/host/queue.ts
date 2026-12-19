@@ -17,6 +17,7 @@ import { Poller, type PollOptions, type PollSaved, type RuntimeChange } from '@x
 import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import type { Action, PollView, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
+import { withPending } from './intents';
 import { actionsFile, createActions, renameRetry, type Actions } from './actions';
 import { createAutopilot, type AutopilotApi } from './autopilot';
 import { createDispatcher, dispatchFile } from './dispatch';
@@ -73,7 +74,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
-  const decorate = (list: QueueList): QueueList => withSessions(list, readSessions(sessionsFile(env)), env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || '');
+  const decorate = (list: QueueList): QueueList => withPending(withSessions(list, readSessions(sessionsFile(env)), env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || ''), saved?.().pending);
   return {
     async read(onStep?: (s: ReadStep) => void): Promise<QueueList> {
       const file = policyFile(env, appDir);
@@ -282,11 +283,14 @@ function policyList(appDir: string, env: NodeJS.ProcessEnv, name: string): strin
  */
 export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env): Actions {
   let writer: { token: string; w: GitHubWriter } | undefined;
+  let tokenAt: { token: string; at: number } | undefined;
   return createActions({
     file: actionsFile(env),
     // The writer follows the sign-in: a new token makes a new writer. @req FR:reactor/queue-feed/private.write
     writer: async () => {
-      const token = await getToken(env);
+      // The sign-in is read once a minute, not at each click: reading it starts a process. @req FR:reactor/actions/intent.speed
+      if (!tokenAt || Date.now() - tokenAt.at >= 60_000) tokenAt = { token: await getToken(env), at: Date.now() };
+      const token = tokenAt.token;
       if (writer?.token !== token) writer = { token, w: new GitHubWriter(token, (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) }) };
       return writer.w;
     },

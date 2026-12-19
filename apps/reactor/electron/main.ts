@@ -23,6 +23,8 @@ import { createCatalyst } from '../src/host/catalyst';
 import { createCommands } from '../src/host/commands';
 import { createInstall } from '../src/host/install';
 import { createHistory, withHistory } from '../src/host/history';
+import { intentsFile, withIntents } from '../src/host/intents';
+import { createDispatcher, dispatchFile } from '../src/host/dispatch';
 import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
 import { createHostDriver } from '../src/host/driver/host';
@@ -136,8 +138,17 @@ async function open() {
   // A Dock or Finder start has a bare PATH; take the login shell one before any tool runs. @req FR:reactor/app/host.path
   await fixPath({ log: (e, fields) => log.write(e, fields) });
   const history = createHistory();
-  const actions = withHistory(withLog(hostActions(__dirname), log), history);
+  // A click writes its intent to the journal and answers at once; the work runs from the journal, and a restart resumes it. @req FR:reactor/actions/intent
+  const dispatched = createDispatcher({ file: dispatchFile(process.env) });
+  let relist: () => void = () => undefined;
+  const actions = withIntents(withHistory(withLog(hostActions(__dirname), log), history), {
+    file: intentsFile(process.env),
+    has: (i) => ['review', 'sweep', 'assist'].includes(i.kind) && dispatched.list().some((r) => r.key.toLowerCase() === i.key.toLowerCase() && r.kind === i.kind && (r.status === 'queued' || r.status === 'claimed' || Date.parse(r.at) >= Date.parse(i.at))),
+    onChange: () => relist(),
+  });
   const store = hostStore(__dirname, process.env, actions, log);
+  relist = () => { void store.relist().catch(() => undefined); };
+  actions.resume();
   // Catch up on GitHub after a sleep or when the owner comes back to the app. @req FR:reactor/github-connection/poll.catchup @req FR:reactor/github-connection/poll.catchup.focus
   powerMonitor.on('resume', () => void store.catchUp('resume'));
   powerMonitor.on('unlock-screen', () => void store.catchUp('unlock'));

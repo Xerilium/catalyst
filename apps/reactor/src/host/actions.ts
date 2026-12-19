@@ -275,13 +275,14 @@ export function withLog(actions: Actions, log: Log): Actions {
     ...actions,
     async act(key, body) {
       const kind = (body as { kind?: unknown } | undefined)?.kind;
+      const began = Date.now();
       try {
         const r = await actions.act(key, body);
-        log.write('action', { key, kind, ok: true, message: r.message });
+        log.write('action', { key, kind, ok: true, ms: Date.now() - began, message: r.message });
         if (r.request) log.write('dispatch', { key, kind, request: r.request });
         return r;
       } catch (e) {
-        log.write('action', { key, kind, ok: false, error: e instanceof Error ? e.message : String(e) });
+        log.write('action', { key, kind, ok: false, ms: Date.now() - began, error: e instanceof Error ? e.message : String(e) });
         throw e;
       }
     },

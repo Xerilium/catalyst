@@ -90,8 +90,9 @@ export async function readOnePr(io: ReadEnv, state: ReadState, repo: string, num
   const light = await gh.pullLight(repo, number);
   let facts = rest;
   if (light) {
-    const d = await gh.detail(light);
-    const full = (await gh.hydrate([light.nodeId])).get(d.url.toLowerCase());
+    // The detail and the full read do not wait for each other. @req FR:reactor/actions/intent.speed
+    const [d, hydrated] = await Promise.all([gh.detail(light), gh.hydrate([light.nodeId])]);
+    const full = hydrated.get(d.url.toLowerCase());
     // Keep the REST head and reviews, as the full read does.
     const f: QueueFacts = full ? { ...d, ...full, headOid: d.headOid, reviews: d.reviews, requested: d.requested, mergeable: d.mergeable } : d;
     f.checks = await gh.checks(f.repo, f.headOid).catch((e: unknown) => { if (e instanceof RateLimitError) throw e; return [{ name: 'CI read failed', state: 'pending' as const }]; });

@@ -103,13 +103,13 @@ export interface DispatchRequest { id: string; key: string; kind: DispatchKind; 
  * What the host answers to an action: one plain line, and the details that apply.
  * @req FR:reactor/actions/set.result
  */
-export interface ActResult { key: string; kind: ActionKind; message: string; label?: string; added?: boolean; request?: DispatchRequest; until?: string }
+export interface ActResult { key: string; kind: ActionKind; message: string; label?: string; added?: boolean; request?: DispatchRequest; until?: string; /** True when the host journaled the intent and works on it after this answer. @req FR:reactor/actions/intent */ pending?: boolean; /** The id of the journaled intent. */ intent?: string }
 /** @req FR:reactor/queue/$pr-action */
 export interface PrAction { key: string; kind: ActionKind; at: string; until?: string; error?: string }
 /** @req FR:reactor/queue/$pr-comment */
 export interface PrSavedComment { key: string; text: string; at: string }
 /** The saved actions and comments of every PR. */
-export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[] }
+export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[]; /** Intents the host works on or failed lately, so a reloaded page shows the rows as pending. @req FR:reactor/actions/intent.pending */ pending?: { id: string; key: string; kind: string; op?: 'add' | 'remove'; at: string; status: 'pending' | 'running' | 'done' | 'failed'; error?: string }[] }
 /** The page state the owner keeps. @req FR:reactor/board-page/keep.save */
 export interface PageState { /** The groups the owner opened or closed, by group id; a group not here takes its default. @req FR:reactor/board-page/keep.owner.only */ open?: Record<string, boolean>;
   /** 2 once the open states an older build wrote as defaults were dropped. @req FR:reactor/board-page/keep.owner.migrate */
@@ -200,6 +200,8 @@ export interface QueueRow {
   reason: string; minutes: number; collection: string;
   /** Board group; always set by the queue. */
   group?: GroupId;
+  /** What the host works on for this PR now, so the row shows as pending, also after a reload. @req FR:reactor/actions/intent.pending */
+  intents?: { kind: string; op?: 'add' | 'remove'; status: 'pending' | 'running' | 'failed'; error?: string }[];
   /** False only when the repo does not have the Autopilot label. A list saved before has none, which means true. @req FR:reactor/queue/rows.autopilot */
   autopilotAvailable?: boolean;
   /** The label actions whose label the repo or the PR has; none while the repo's labels are unknown. @req FR:reactor/queue/rows.labels */

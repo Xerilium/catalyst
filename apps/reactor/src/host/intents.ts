@@ -1,0 +1,141 @@
+/**
+ * The intent journal: a click writes its intent to a file before anything else and answers at once; the work runs from the journal, and a restart resumes what was not finished.
+ * @req FR:reactor/actions/intent
+ */
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { FLAG_KINDS, type ActResult, type FlagKind, type QueueList, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { ActionError, writeAtomic, type Actions } from './actions';
+import { reactorPath } from './userdir';
+
+export interface Intent {
+  id: string;
+  key: string;
+  kind: string;
+  op?: 'add' | 'remove';
+  body: unknown;
+  at: string;
+  status: 'pending' | 'running' | 'done' | 'failed';
+  /** Why it failed, in plain words. */
+  error?: string;
+  message?: string;
+  endedAt?: string;
+}
+
+/** What the page reads of an intent: enough to show a row as pending, or the failure. */
+export type PendingIntent = Pick<Intent, 'id' | 'key' | 'kind' | 'op' | 'at' | 'status' | 'error'>;
+
+export const intentsFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_INTENTS_FILE || reactorPath('intents.json');
+
+/** Intents that end well leave the journal at once; a failed one stays this long for the page to show. */
+const KEEP_FAILED_MS = 10 * 60_000;
+const MAX = 200;
+/** Kinds that only touch this machine: they run before the answer, so the row changes at once. */
+const LOCAL = new Set(['snooze']);
+
+export interface IntentActions extends Actions {
+  /** Runs each intent the last run left unfinished. */
+  resume(): void;
+  /** Intents that wait, run, or failed lately. */
+  pending(): PendingIntent[];
+  /** Waits for the intents in flight; for tests and for a quiet quit. */
+  idle(): Promise<void>;
+  /** Removes a failed intent the owner has seen. */
+  dismiss(id: string): void;
+}
+
+/**
+ * @req FR:reactor/actions/intent.journal
+ * @req FR:reactor/actions/intent.resume
+ * @req FR:reactor/actions/intent.pending
+ */
+export function withIntents(actions: Actions, { file, now = () => new Date(), id = randomUUID, has = () => false, onChange = () => undefined }: {
+  file?: string; now?: () => Date; id?: () => string;
+  /** True when an earlier run already did the intent, so a resume does not do it twice. */
+  has?: (i: Intent) => boolean;
+  /** Tells the host that the pending list or an effect changed, so the page reads it with no poll. */
+  onChange?: () => void;
+} = {}): IntentActions {
+  let items: Intent[] = [];
+  if (file) {
+    try { const x = JSON.parse(readFileSync(file, 'utf8')) as { intents?: Intent[] }; items = (x.intents ?? []).filter((i) => i && typeof i.id === 'string' && typeof i.key === 'string' && typeof i.kind === 'string'); } catch { /* no journal yet */ }
+  }
+  const flying = new Set<Promise<void>>();
+  const save = () => { if (file) { try { writeAtomic(file, { v: 1, intents: items }); } catch { /* the next change saves again */ } } };
+  const prune = () => {
+    const t = now().getTime();
+    items = items.filter((i) => i.status === 'pending' || i.status === 'running' || (i.status === 'failed' && t - Date.parse(i.endedAt ?? i.at) < KEEP_FAILED_MS)).slice(-MAX);
+  };
+  const set = (i: Intent, patch: Partial<Intent>) => { Object.assign(i, patch); prune(); save(); onChange(); };
+
+  const run = async (i: Intent): Promise<ActResult> => {
+    set(i, { status: 'running' });
+    try {
+      const r = await actions.act(i.key, i.body);
+      set(i, { status: 'done', message: r.message, endedAt: now().toISOString() });
+      return r;
+    } catch (e) {
+      set(i, { status: 'failed', error: e instanceof Error ? e.message : String(e), endedAt: now().toISOString() });
+      throw e;
+    }
+  };
+  const background = (i: Intent) => {
+    const p = run(i).then(() => undefined, () => undefined).finally(() => { flying.delete(p); });
+    flying.add(p);
+  };
+
+  const pending = (): PendingIntent[] => { prune(); return items.map(({ id: x, key, kind, op, at, status, error }) => ({ id: x, key, kind, op, at, status, ...(error ? { error } : {}) } as PendingIntent)); };
+  return {
+    ...actions,
+    get(): SavedActions { return { ...actions.get(), pending: pending() }; },
+    async act(key, body) {
+      const kind = (body as { kind?: unknown } | undefined)?.kind;
+      // A request that is no action fails now, with the same refusal as before; nothing is journaled.
+      if (typeof kind !== 'string' || !/^[\w.-]+\/[\w.-]+#\d+$/.test(key)) return actions.act(key, body);
+      const op = (body as { op?: unknown }).op;
+      const i: Intent = { id: id(), key, kind, ...(op === 'add' || op === 'remove' ? { op } : {}), body, at: now().toISOString(), status: 'pending' };
+      // The intent is on disk before anything else happens. @req FR:reactor/actions/intent.journal
+      items = [...items.filter((x) => !(x.key === key && x.kind === kind && x.status === 'failed')), i];
+      save();
+      onChange();
+      if (LOCAL.has(kind)) return run(i);
+      background(i);
+      return { key, kind: kind as ActResult['kind'], message: 'Working on it.', pending: true, intent: i.id } as ActResult;
+    },
+    resume() {
+      for (const i of items) {
+        if (i.status !== 'pending' && i.status !== 'running') continue;
+        if (has(i)) { set(i, { status: 'done', message: 'Done before the restart.', endedAt: now().toISOString() }); continue; }
+        i.status = 'pending';
+        background(i);
+      }
+    },
+    pending,
+    async idle() { while (flying.size) await Promise.all([...flying]); },
+    dismiss(x) { const n = items.length; items = items.filter((i) => i.id !== x || i.status === 'pending' || i.status === 'running'); if (items.length !== n) { save(); onChange(); } },
+  };
+}
+
+/**
+ * The list with the effect of each intent in flight on its row: a flag shows or goes at once, and the row says what it waits for.
+ * @req FR:reactor/actions/intent.effect
+ */
+export function withPending(list: QueueList, pending: PendingIntent[] | undefined): QueueList {
+  const live = (pending ?? []).filter((p) => p.status !== 'done');
+  if (!live.length) return list;
+  const rows = list.rows.map((r) => {
+    const mine = live.filter((p) => p.key.toLowerCase() === `${r.repo}#${r.number}`.toLowerCase());
+    if (!mine.length) return r;
+    let flags = [...(r.detail?.flags ?? [])];
+    for (const p of mine) {
+      if (p.status === 'failed' || !(FLAG_KINDS as readonly string[]).includes(p.kind)) continue;
+      const f = p.kind as FlagKind;
+      flags = p.op === 'remove' ? flags.filter((x) => x !== f) : flags.includes(f) ? flags : [...flags, f];
+    }
+    const { flags: _f, ...rest } = r.detail ?? ({} as NonNullable<typeof r.detail>);
+    return { ...r, ...(r.detail ? { detail: { ...rest, ...(flags.length ? { flags } : {}) } as NonNullable<typeof r.detail> } : {}), intents: mine.map((p) => ({ kind: p.kind, ...(p.op ? { op: p.op } : {}), status: p.status as 'pending' | 'running' | 'failed', ...(p.error ? { error: p.error } : {}) })) };
+  });
+  return { ...list, rows };
+}
+
+export { ActionError };
