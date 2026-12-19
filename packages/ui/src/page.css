@@ -419,6 +419,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-ring[data-tone=held] { color: var(--gen-color-text-secondary); }
 /* A full count is normal: the brand color, never the error color. @req FR:reactor/sweep-driver/gauge.ring.tone */
 .rx-ring[data-tone=over] { color: var(--gen-color-status-error-fg); }
+.rx-ring[data-tone=error] { color: var(--gen-color-status-error-fg); }
 .rx-ring[data-tone=paused] { color: var(--gen-color-text-secondary); }
 .rx-ring[data-tone=held] .rx-ring-t, .rx-ring[data-tone=paused] .rx-ring-t { opacity: .5; }
 .rx-capb[data-on] { background: var(--rx-sel); }
@@ -587,6 +588,11 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-asa + .rx-capst, .rx-asa + .rx-ass { border-inline-start: 1px solid var(--gen-color-surface-stroke); }
 .rx-aseg .rx-capst:hover { background: var(--rx-hov); }
 .rx-ass { color: var(--gen-color-text-secondary); }
+/* The two segments are set apart, and a sign-in error reads red. @req FR:reactor/sweep-driver/held.signin.tone */
+.rx-aseg > :nth-child(n+2) { border-inline-start: 1px solid color-mix(in srgb, var(--gen-color-text-secondary) 45%, transparent); }
+.rx-aseg[data-state=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
+.rx-aseg[data-state=error] .rx-asa { color: var(--gen-color-status-error-fg); }
+.rx-aseg .rx-asb { align-self: center; margin: var(--gen-space-xxs); white-space: nowrap; }
 .rx-pie { display: block; flex: none; }
 .rx-pie-t { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .rx-pie-f { fill: currentColor; stroke: none; transition: d var(--gen-duration-normal) var(--gen-ease-deliberate); }

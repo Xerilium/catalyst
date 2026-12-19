@@ -142,3 +142,13 @@ describe('the run duration and PR link', () => {
     expect(workOf(view(), 2)).toEqual({ active: 2, queued: 0, remaining: 2 });
   });
 });
+
+describe('the tone when held for sign-in', () => {
+  /** @req FR:reactor/sweep-driver/held.signin.tone */
+  it('is error, with a tip that says why, and stays held for other causes', () => {
+    const base = { enabled: true, state: 'waiting', hold: 'check', capacity: { binding: 'sessions', meters: [] }, runs: [] } as never;
+    expect(toneOf({ ...(base as object), signIn: 'expired' } as never)).toBe('error');
+    expect(tipOf({ ...(base as object), signIn: 'none' } as never)).toMatch(/Not signed in/);
+    expect(toneOf(base)).toBe('held');
+  });
+});

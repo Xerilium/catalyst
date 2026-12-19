@@ -34,7 +34,7 @@ export interface Run { id: string; key: string; kind: string; backend: string; p
 export interface PreflightCheck { id: 'claude' | 'auth' | 'limits' | 'manager' | 'cloud'; ok: boolean; optional?: boolean; reason: string }
 export interface Preflight { ok: boolean; checks: PreflightCheck[] }
 /** The look of the ring: `ok`, `warn`, and `over` follow the pressure. */
-export type Tone = 'off' | 'ok' | 'warn' | 'over' | 'paused' | 'held';
+export type Tone = 'off' | 'ok' | 'warn' | 'over' | 'paused' | 'held' | 'error';
 
 /** Used over limit, from 0 to 1. A limit of 0 is full once anything uses it. */
 export const ratio = (m: Meter): number => (m.limit > 0 ? Math.min(1, Math.max(0, m.used / m.limit)) : m.used > 0 ? 1 : 0);
@@ -60,6 +60,8 @@ export function binding(v: DriverView): Meter | undefined {
 export function toneOf(v: DriverView): Tone {
   if (v.state === 'off' || !v.enabled) return 'off';
   if (v.state === 'paused') return 'paused';
+  // Held for sign-in is an error, not a rest. @req FR:reactor/sweep-driver/held.signin.tone
+  if (v.state === 'waiting' && v.signIn) return 'error';
   if (v.state === 'waiting') return 'held';
   // CPU and memory set the color; the sessions count only fills the segments. @req FR:reactor/sweep-driver/gauge.ring.tone
   const tones = (['cpu', 'mem'] as const).map((k) => meterOf(v, k)).filter((m): m is Meter => !!m).map(meterTone);
@@ -135,6 +137,7 @@ function tipText(v: DriverView): string {
     // The driver stops itself on failures and says why. @req FR:reactor/sweep-driver/breaker.reason
     case 'paused': return v.reason ? t('capPausedGov', { reason: v.reason }) : t(v.pausedBy === 'owner' ? 'capTipOwner' : 'capTipUnknown');
     case 'held': return heldText(v);
+    case 'error': return t('capTipSignIn', { why: v.signIn === 'expired' ? t('capSignInExpired') : t('capSignInNone') });
     default: {
       // A metric near or over its limit names what uses it. @req FR:reactor/sweep-driver/gauge.tip.cause
       if (v.cause) return [t('capRunning'), v.cause.text.trim().replace(/\.$/, '')].join(' · ');

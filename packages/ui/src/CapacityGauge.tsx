@@ -4,7 +4,7 @@
 import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
+import { ErrorCircle16Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -46,9 +46,10 @@ export function Ring({ view }: { view: DriverView }) {
       {tone === 'off'
         ? <circle className="rx-ring-t" cx="10" cy="10" r={R} fill="none" strokeWidth="2" strokeDasharray="2.5 2.5" />
         : <>
-            {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on && tone !== 'paused' && tone !== 'held' ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
+            {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on && tone !== 'paused' && tone !== 'held' && tone !== 'error' ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
             {other > 0 && <circle className="rx-ring-o" cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...oseg} />}
           </>}
+      {tone === 'error' && <g className="rx-ring-p"><rect x="9.1" y="5.2" width="1.8" height="6.2" rx=".6" /><circle cx="10" cy="14.2" r="1.1" /></g>}
       {(tone === 'paused' || tone === 'held') && <g className="rx-ring-p"><rect x="7.25" y="6.5" width="1.9" height="7" rx=".5" /><rect x="10.85" y="6.5" width="1.9" height="7" rx=".5" /></g>}
     </svg>
   );
@@ -95,7 +96,7 @@ function notice(driver: Driver, view: DriverView, state: FState): { tone: 'error
   if (driver.error) return { tone: 'error', text: driver.error };
   if (state === 'stopping') return { tone: 'info', text: t('capNoticeStopping', { n: driver.stopping ?? 0 }) };
   // Held for sign-in: calm words, no prefix. @req FR:reactor/sweep-driver/held.signin.copy
-  if (state === 'held' && view.signIn) return { tone: 'info', text: view.signIn === 'expired' ? S.capSignInExpired : S.capSignInNone };
+  if (state === 'held' && view.signIn) return null;
   if (state === 'held') { const r = heldReason(view); return r ? { tone: 'info', text: r } : null; }
   if (state === 'paused') { const text = [view.reason ? whyText(view) : '', driver.resumeBlock ? t('tripBlocked', { reason: driver.resumeBlock }) : ''].filter(Boolean).join(' '); return text ? { tone: 'info', text } : null; }
   return null;
@@ -207,6 +208,15 @@ function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState;
   const left = state === 'off' || !Number.isFinite(next) ? 0 : Math.min(1, Math.max(0, next / total));
   const tip = Number.isFinite(next) && state !== 'off' ? t('capPieTip', { age: next > 0 ? durText(next) : S.capSoon }) : S.capPieNone;
   const kind = state === 'off' ? 'off' : state === 'paused' || state === 'held' ? 'paused' : 'running';
+  // Held for sign-in: the first segment says so, the second is the one Sign in button. @req FR:reactor/sweep-driver/held.signin
+  if (state === 'held' && view?.signIn) {
+    return (
+      <div className="rx-aseg" data-state="error">
+        <span className="rx-asa"><ErrorCircle16Regular aria-hidden />{view.signIn === 'expired' ? S.capSignInExpired : S.capSignInNone}</span>
+        <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" disabled={!!view.signingIn} icon={view.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>
+      </div>
+    );
+  }
   return (
     <div className="rx-aseg" data-state={kind}>
       <Tooltip relationship="description" content={tip} positioning="below" withArrow>
@@ -363,9 +373,7 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
                   {note && (
                     <div className="rx-capn" data-tone={note.tone} role={note.tone === 'error' ? 'alert' : 'status'}>
                       <span>{note.text}</span>
-                      {view.state === 'waiting' && view.hold === 'check' && (view.signIn
-                        ? <Button size="small" appearance="primary" data-appearance="primary" disabled={!!view.signingIn} icon={view.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>
-                        : <Button size="small" appearance="subtle" onClick={() => void driver.autoRun.setup()}>{S.capSetupLink}</Button>)}
+                      {view.state === 'waiting' && view.hold === 'check' && <Button size="small" appearance="subtle" onClick={() => void driver.autoRun.setup()}>{S.capSetupLink}</Button>}
                       {view.state === 'waiting' && view.hold === 'load' && onSettings && <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onSettings(); }}>{S.whyLimits}</Button>}
                     </div>
                   )}

@@ -1345,28 +1345,44 @@ describe('held because of sign-in', () => {
    * @req FR:reactor/sweep-driver/held.signin
    * @req FR:reactor/sweep-driver/held.signin.copy
    */
-  it.each([['none', 'Not signed in'], ['expired', 'Sign in expired']] as const)('says %s calmly, offers a primary Sign in button, and no Set up Auto-sweep', async (kind, words) => {
+  it.each([['none', 'Not signed in'], ['expired', 'Sign in expired']] as const)('says %s in the first segment with an error icon, and the second segment is the one Sign in button', async (kind, words) => {
     const user = userEvent.setup();
     const d = await page(drive(held(kind)));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
-    const note = dlg.querySelector('.rx-capn') as HTMLElement;
-    expect(note.textContent).toContain(words);
-    expect(note.textContent).not.toMatch(/Cannot run/);
-    const cta = within(note).getByRole('button', { name: 'Sign in' });
+    const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
+    expect(seg).toHaveAttribute('data-state', 'error');
+    const first = seg.querySelector('.rx-asa') as HTMLElement;
+    expect(first.textContent).toBe(words);
+    expect(first.querySelector('svg')).not.toBeNull();
+    expect(seg.textContent).not.toContain('Auto');
+    // No menu and no chevron: the second segment is the button. And no second Sign in, no extra line.
+    expect(within(seg).queryByRole('button', { name: /Open menu/ })).toBeNull();
+    const cta = within(seg).getByRole('button', { name: 'Sign in' });
     expect(cta).toHaveAttribute('data-appearance', 'primary');
+    expect(within(dlg).getAllByRole('button', { name: 'Sign in' })).toHaveLength(1);
+    expect(dlg.querySelector('.rx-capn')).toBeNull();
     expect(within(dlg).queryByRole('button', { name: 'Set up Auto-sweep' })).toBeNull();
     await user.click(cta);
     expect(d.host.pauseDriver).toHaveBeenCalledWith(false);
   });
-  /** @req FR:reactor/sweep-driver/held.signin.menu */
-  it('offers only Sign in and Settings in the state menu', async () => {
-    const user = userEvent.setup();
-    await page(drive(held('none')));
-    await user.click(await ring());
-    const dlg = await screen.findByRole('dialog');
-    await user.click(within(dlg.querySelector('.rx-aseg') as HTMLElement).getByRole('button', { name: /Open menu/ }));
-    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Sign in', 'Settings']);
+  /** @req FR:reactor/sweep-driver/held.signin.tone */
+  it('is red with an exclamation in the nav, not the paused look, and the tip and name say so', async () => {
+    await page(drive(held('expired')));
+    const b = await ring();
+    const ringEl = b.querySelector('.rx-ring') as SVGElement;
+    expect(ringEl).toHaveAttribute('data-tone', 'error');
+    expect(ringEl.querySelector('.rx-ring-p rect')).not.toBeNull();
+    expect(ringEl.querySelector('.rx-ring-p circle')).not.toBeNull();
+    expect(b.getAttribute('aria-label')).toMatch(/Sign in expired/);
+    expect(b.getAttribute('aria-label')).not.toMatch(/paused/i);
+  });
+  /** @req FR:reactor/sweep-driver/held.signin.tone */
+  it('keeps the held look for the other held causes, and marks the segments apart', () => {
+    const css = (require('node:fs') as typeof import('node:fs')).readFileSync(`${__dirname}/../src/page.css`, 'utf8');
+    expect(css).toMatch(/\.rx-ring\[data-tone=error\] \{ color: var\(--gen-color-status-error-fg\)/);
+    expect(css).toMatch(/\.rx-aseg\[data-state=error\]/);
+    expect(css).toMatch(/\.rx-aseg > :nth-child\(n\+2\) \{[^}]*border-inline-start: 1px solid/);
   });
   /** @req FR:reactor/sweep-driver/held.signin.wrap */
   it('lets the note flow in the space it has, with no fixed box that cuts a phrase', () => {
