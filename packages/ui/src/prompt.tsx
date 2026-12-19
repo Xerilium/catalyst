@@ -106,7 +106,7 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
   useEffect(() => {
     if (!api || !driver || !view) return;
     // The fix goes with the reason, so the notice says what to do. A resolved notice says what fixed it. @req FR:reactor/board-page/notify.resolved
-    api.sync([...(notices ?? []), ...(resolved ?? [])].map((n) => ({ id: n.id, text: n.fix && !n.resolved ? `${n.text} ${n.fix}` : n.text, kind: n.kind, at: n.at, ...(n.action && !n.resolved ? { action: n.action.label } : {}), ...(n.resolved ? { resolved: n.resolved.outcome } : {}) })));
+    api.sync([...(notices ?? []), ...(resolved ?? [])].map((n) => ({ id: n.id, text: n.fix && !n.resolved ? `${n.text} ${n.fix}` : n.text, kind: n.kind, at: n.at, ...(n.group ? { group: n.group } : {}), ...(n.groupTitle ? { groupTitle: n.groupTitle } : {}), ...(n.action && !n.resolved ? { action: n.action.label } : {}), ...(n.resolved ? { resolved: n.resolved.outcome } : {}) })));
   }, [api, driver, view, notices, resolved]);
 
   // The action of a host notice: its prompt, its page step, or its route.

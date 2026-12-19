@@ -13,9 +13,9 @@ import { S, sinceText, t } from './strings';
 import './notify.css';
 
 export type NoticeKind = 'done' | 'info' | 'warning' | 'error';
-export interface Notice { id: string; text: string; kind: NoticeKind; at: number; read: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void; /** The `id` of a notice of the host. @req FR:reactor/board-page/notify.host */ hostId?: string; /** The label of the action of a host notice; the page runs it. @req FR:reactor/board-page/notify.action */ action?: string; /** What fixed the cause of a host notice. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
+export interface Notice { id: string; text: string; kind: NoticeKind; at: number; read: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void; /** The `id` of a notice of the host. @req FR:reactor/board-page/notify.host */ hostId?: string; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of the action of a host notice; the page runs it. @req FR:reactor/board-page/notify.action */ action?: string; /** What fixed the cause of a host notice. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
 /** A notice of the host, as the tray keeps it. @req FR:reactor/board-page/notify.host */
-export interface HostNotice { id: string; text: string; kind: 'warning' | 'error'; at: string; /** The label of its action. */ action?: string; /** What fixed its cause, once the host resolved it. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
+export interface HostNotice { id: string; text: string; kind: 'warning' | 'error'; at: string; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of its action. */ action?: string; /** What fixed its cause, once the host resolved it. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
 export interface NoticeInput { text: string; kind?: NoticeKind; undo?: () => void }
 
 /** How long a toast shows; an error toast stays until dismissed. @req FR:reactor/board-page/notify.toast */
@@ -54,10 +54,10 @@ const Ctx = createContext<Api | undefined>(undefined);
 export const GROUP_MIN = 4;
 /** The words of a notice with the PR number left out, so the same error on two PRs reads the same. */
 const noPr = (s: string) => s.replace(/\bPRs?\s+#?\d+/gi, 'PR #').replace(/\b(for|on)\s+[^.\d]*?\d+(?=\.)/gi, '$1 #').replace(/#\d+/g, '#');
-/** What groups a notice: its kind and its words without the PR number; only a warning or an error groups. The words name the repo, so two repos stay apart. */
-export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text'>): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${noPr(n.text).toLowerCase()}` : undefined);
+/** What groups a notice: its kind and the group of the host, else its words without the PR number; only a warning or an error groups. @req FR:reactor/board-page/notify.group.host The words name the repo, so two repos stay apart. */
+export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text' | 'group'>): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${n.group ? `@${n.group}` : noPr(n.text).toLowerCase()}` : undefined);
 /** The title of a group: the first sentence of a notice, with `PR {n}` as `PRs`, such as `Could not update FinOps hubs PRs`. */
-export const groupTitleOf = (n: Pick<Notice, 'text'>): string => (n.text.split(/(?<=[.!?])\s/)[0] ?? n.text).replace(/\bPR\s+#?\d+/i, 'PRs').replace(/(\bfor\s+[^.\d]*?)\s\d+(?=[.!?]?$)/i, '$1 PRs').replace(/[.!?]$/, '');
+export const groupTitleOf = (n: Pick<Notice, 'text' | 'groupTitle'>): string => n.groupTitle || (n.text.split(/(?<=[.!?])\s/)[0] ?? n.text).replace(/\bPR\s+#?\d+/i, 'PRs').replace(/(\bfor\s+[^.\d]*?)\s\d+(?=[.!?]?$)/i, '$1 PRs').replace(/[.!?]$/, '');
 /** One row of the list: a notice, or a group of the same error. */
 export type Entry = { type: 'one'; n: Notice } | { type: 'group'; key: string; title: string; items: Notice[] };
 /**
@@ -142,17 +142,18 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     // A resolved notice stays after the host drops it, until the owner dismisses or clears it. @req FR:reactor/board-page/notify.resolved.keep
     const kept = all.filter((n) => { const keep = !n.hostId || live.has(n.hostId) || !!n.resolved; if (!keep) changed = true; return keep; }).map((n) => {
       const h = n.hostId ? list.find((x) => x.id === n.hostId) : undefined;
-      if (!h || (h.text === n.text && h.kind === n.kind && h.action === n.action && h.resolved === n.resolved)) return n;
+      if (!h || (h.text === n.text && h.kind === n.kind && h.action === n.action && h.resolved === n.resolved && h.group === n.group && h.groupTitle === n.groupTitle)) return n;
       changed = true;
       const { action: _a, resolved: _r, ...rest } = n;
       // A resolved notice is read, and offers no action. @req FR:reactor/board-page/notify.resolved
-      if (h.resolved) return { ...rest, text: h.text, kind: h.kind, resolved: h.resolved, read: true };
-      return { ...rest, text: h.text, kind: h.kind, ...(h.action ? { action: h.action } : {}) };
+      const grp = { ...(h.group ? { group: h.group } : {}), ...(h.groupTitle ? { groupTitle: h.groupTitle } : {}) };
+      if (h.resolved) return { ...rest, ...grp, text: h.text, kind: h.kind, resolved: h.resolved, read: true };
+      return { ...rest, ...grp, text: h.text, kind: h.kind, ...(h.action ? { action: h.action } : {}) };
     });
     // A notice that is resolved before the page saw it open is no news.
     const fresh = list.filter((h) => !h.resolved && !gone.current.has(h.id) && !kept.some((n) => n.hostId === h.id)).map((h): Notice => {
       const at = Date.parse(h.at);
-      return { id: `host-${(seq.current += 1)}-${h.id}`, hostId: h.id, text: h.text, kind: h.kind, at: Number.isNaN(at) ? Date.now() : at, read: false, ...(h.action ? { action: h.action } : {}) };
+      return { id: `host-${(seq.current += 1)}-${h.id}`, hostId: h.id, text: h.text, kind: h.kind, at: Number.isNaN(at) ? Date.now() : at, read: false, ...(h.action ? { action: h.action } : {}), ...(h.group ? { group: h.group } : {}), ...(h.groupTitle ? { groupTitle: h.groupTitle } : {}) };
     });
     if (!changed && !fresh.length) return;
     const next = [...fresh.sort((a, b) => b.at - a.at), ...kept].slice(0, MAX);

@@ -373,6 +373,50 @@ describe('grouped notices', () => {
   });
 });
 
+describe('host notice group', () => {
+  const g = (n: number, over: Partial<HostNotice> = {}): HostNotice => ({ id: `status:o/hub#${n}`, text: `Words that differ on PR ${n} and would split a text key ${'x'.repeat(n)}.`, kind: 'error', at: new Date(Date.UTC(2026, 11, 17, 10, n)).toISOString(), group: 'status.install-failed:o/hub', groupTitle: 'Status update failed for Hub PRs', ...over });
+  const sync = (list: HostNotice[]) => act(() => tray!.sync(list));
+  const rows = () => within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByRole('listitem').filter((li) => !li.closest('.rx-nsub'));
+  /** @req FR:reactor/board-page/notify.group.host */
+  it('keys a notice by its host group, and by its words only when it has none', () => {
+    const a = { kind: 'error' as const, text: 'One thing on PR 1.', group: 'code:o/hub' };
+    const b = { kind: 'error' as const, text: 'Another thing entirely on PR 2.', group: 'code:o/hub' };
+    expect(groupKeyOf(a)).toBe(groupKeyOf(b));
+    expect(groupKeyOf({ ...b, group: 'code:o/other' })).not.toBe(groupKeyOf(a));
+    // The kind rule stays: a notice that is not a warning or an error never groups.
+    expect(groupKeyOf({ kind: 'info', text: 'x', group: 'code:o/hub' } as never)).toBeUndefined();
+    const { group: _g, ...plain } = a;
+    expect(groupKeyOf(plain)).toBe(groupKeyOf({ ...plain, text: 'One thing on PR 9.' }));
+    expect(groupTitleOf({ text: 'Words here on PR 1.', groupTitle: 'The host title' })).toBe('The host title');
+    expect(groupTitleOf({ text: 'Status update failed for FH 1213.' })).toBe('Status update failed for FH PRs');
+  });
+  /** @req FR:reactor/board-page/notify.group.host */
+  it('groups 4 notices by the host group whatever their words, titles the group with the host title, and keeps a resolved member in it', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([1, 2, 3, 4].map((n) => g(n)));
+    await user.click(bell());
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent('Status update failed for Hub PRs');
+    // One member resolves: it stays in the group.
+    sync([{ ...g(1), resolved: 'Status updated' }, g(2), g(3), g(4)]);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).not.toHaveAttribute('data-resolved');
+    // The host drops the resolved member: the page keeps it, still in its group.
+    sync([g(2), g(3), g(4)]);
+    expect(rows()).toHaveLength(1);
+    await user.click(within(rows()[0]!).getAllByRole('button').find((b) => b.getAttribute('aria-expanded') === 'false')!);
+    expect(within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByText(/PR 1/).length).toBeGreaterThan(0);
+  });
+  it('keeps 3 notices of one host group one by one', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([1, 2, 3].map((n) => g(n)));
+    await user.click(bell());
+    expect(rows()).toHaveLength(3);
+  });
+});
+
 describe('bell icon', () => {
   /** @req FR:reactor/board-page/notify.icon */
   it('shows the outline bell, then the filled bell while an error is unread or Auto-sweep is blocked', async () => {
