@@ -309,11 +309,11 @@ const menuGroups = (choices: ActionKind[]): (ActionKind | 'release' | 'comment')
   ].filter((g) => g.length > 0);
 };
 
-function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true }: SelectProps & { /** The owner wrote the PR. */ own?: boolean }) {
+function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [] }: SelectProps & { /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
-  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !flags.includes(k as FlagKind));
+  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !flags.includes(k as FlagKind) && !applied.includes(k));
   const fix = menuFix(gate.fix);
   const item = (k: ActionKind) => ((FLAG_KINDS as readonly string[]).includes(k) && flags.includes(k as FlagKind)
     ? <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{t('act_remove', { name: actionName(k) })}</MenuItem>
@@ -433,7 +433,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
         <span data-cell="feature" className="rx-ell rx-feat" title={feature}>{feature}</span>
         <span data-cell="subject" className="rx-ell" title={subject}>{subject}</span>
         <span data-cell="chips" className="rx-rpin"><span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={!d?.author} />}</span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} />}</span>
       </div>
       {/* An active server makes the row larger: the address and the test plan. @req FR:reactor/board-page/open.groups.live.active */}
       {group === 'live-active' && (

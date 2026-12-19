@@ -513,6 +513,20 @@ describe('actions', () => {
       unmount();
     }
   });
+  /** @req FR:reactor/board-page/act.select.applies */
+  it('reads authorship from detail.mine, and hides Autopilot and any label action the PR already has', async () => {
+    const user = userEvent.setup();
+    await show(host(list([mk(1, 'approval', {}, { mine: true, applied: ['autopilot', 'live', 'blocker'] }), mk(2, 'approval', { repo: 'acme/other' }, { author: 'bob', mine: false })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
+    const one = (await menu(user, 1)).map((o) => o.textContent ?? '');
+    expect(one.some((x) => /^(Review|Approve)/.test(x))).toBe(false);
+    expect(one.some((x) => /^Sweep/.test(x))).toBe(true);
+    for (const n of ['Autopilot', 'Live test', 'Blocker']) expect(one.some((x) => x.startsWith(n))).toBe(false);
+    expect(one.some((x) => x.startsWith('Priority'))).toBe(true);
+    await user.keyboard('{Escape}');
+    const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
+    expect(two.some((x) => /^Review/.test(x))).toBe(true);
+    expect(two.some((x) => /^Sweep/.test(x))).toBe(false);
+  });
   const KEEP = ['Snooze', 'Refresh', 'Assist', 'Comment…', 'Sweep'];
   const LABELED = { autopilot: 'Autopilot', live: 'Live test', blocker: 'Blocker', priority: 'Priority', stretch: 'Stretch' } as const;
   /** @req FR:reactor/board-page/act.select.labels */
