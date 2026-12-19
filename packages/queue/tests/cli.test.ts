@@ -69,6 +69,21 @@ describe('catalyst-queue queue', () => {
   });
 });
 
+describe('parseReports steps', () => {
+  // @req FR:reactor/queue/groups.live.steps
+  it('keeps a long step whole, with its sub-bullets', () => {
+    const steps = [
+      'FTK hub, last month: Coverage is 2.5% with the new commitment rules applied to every account in the hub, and the gauge shows the same value as the table below it',
+      'FTK hub: 1 billing profile, 5 invoice sections, 28 cost centers appear in the picker, in the order the billing account lists them\n- context: the picker sorts by name',
+      '`?app.mode=test`: Both pages and the templates render.',
+      'Lint (eslint), typecheck, and affected tests pass (1,581). Traceability links resolve and the check reports no errors for the changed files.',
+    ];
+    const got = parseReports({ records: { 'o/r#1': { state: 's', owner: 'me', steps } } }).get('https://github.com/o/r/pull/1');
+    expect(got?.steps).toEqual(steps);
+    expect(got?.steps?.join('')).not.toContain('…');
+  });
+});
+
 describe('parseReports', () => {
   // @req FR:reactor/queue/mine.state.report
   it('reads records, drops bad ones', () => {

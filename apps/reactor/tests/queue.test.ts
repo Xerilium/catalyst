@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
-import { autopilotLabelOf, cacheFile, diskCache, exclusionGuard, policyFile } from '../src/host/queue';
+import { autopilotLabelOf, CACHE_SHAPE, cacheFile, diskCache, exclusionGuard, policyFile } from '../src/host/queue';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 
 describe('diskCache', () => {
@@ -11,6 +11,13 @@ describe('diskCache', () => {
   const env = { REACTOR_CACHE_FILE: join(dir, 'sub', 'queue.json') };
   const list = { v: 1 as const, at: '2026-12-03T00:00:00Z', user: 'u', rows: [], pendingLive: [], stalled: 0, hidden: 0 };
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  // @req FR:reactor/queue-feed/fresh.cache.disk.shape.version
+  it('drops a saved list of an older row shape, such as one with cut test steps', () => {
+    const old = { ...list, rows: [{ url: 'https://github.com/o/r/pull/1', detail: { steps: ['FTK hub, last month: Coverage is 2.5% with the…'] } }] };
+    mkdirSync(join(dir, 'sub'), { recursive: true });
+    writeFileSync(env.REACTOR_CACHE_FILE, JSON.stringify(old));
+    expect(diskCache(env).seed).toBeUndefined();
+  });
   // @req FR:reactor/queue-feed/fresh.cache.disk.start
   it('hands the saved list back on the next start', () => {
     expect(diskCache(env).seed).toBeUndefined();
@@ -36,9 +43,9 @@ describe('diskCache', () => {
   it('ignores a saved list with an action outside the allowed set', () => {
     const row = { url: 'u', repo: 'o/r', number: 1, title: 't', action: 'approve', reason: 'r', minutes: 3, collection: 'o' };
     mkdirSync(join(dir, 'sub'), { recursive: true });
-    writeFileSync(cacheFile(env), JSON.stringify({ ...list, rows: [{ ...row, action: 'merge' }] }));
+    writeFileSync(cacheFile(env), JSON.stringify({ ...list, shape: CACHE_SHAPE, rows: [{ ...row, action: 'merge' }] }));
     expect(diskCache(env).seed).toBeUndefined();
-    writeFileSync(cacheFile(env), JSON.stringify({ ...list, rows: [row] }));
+    writeFileSync(cacheFile(env), JSON.stringify({ ...list, shape: CACHE_SHAPE, rows: [row] }));
     expect(diskCache(env).seed?.rows).toHaveLength(1);
   });
   // @req FR:reactor/queue-feed/fresh.cache.disk.atomic.clean

@@ -220,6 +220,9 @@ export function isQueueList(x: unknown): x is QueueList {
     && (o.unread === undefined || num(o.unread)) && (o.limitedUntil === undefined || str(o.limitedUntil));
 }
 
+/** The row shape of the saved list. Raise it when a change to how rows are built makes the saved rows wrong. */
+export const CACHE_SHAPE = 2;
+
 /** The saved list file: `REACTOR_CACHE_FILE`, else `~/.xe/reactor/cache/queue.json`. */
 export function cacheFile(env: NodeJS.ProcessEnv = process.env): string {
   return env.REACTOR_CACHE_FILE || reactorPath('cache', 'queue.json');
@@ -253,7 +256,8 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
   const f = cacheFile(env);
   sweepTemp(f);
   let seed: QueueList | undefined;
-  try { const x: unknown = JSON.parse(readFileSync(f, 'utf8')); if (isQueueList(x)) seed = x; } catch { /* none yet */ }
+  // A file of an older row shape is dropped, so its rows are read again with the current rules. @req FR:reactor/queue-feed/fresh.cache.disk.shape.version
+  try { const x: unknown = JSON.parse(readFileSync(f, 'utf8')); if (isQueueList(x) && (x as { shape?: number }).shape === CACHE_SHAPE) { const { shape: _s, ...rest } = x as QueueList & { shape?: number }; seed = rest; } } catch { /* none yet */ }
   return {
     ...(seed ? { seed } : {}),
     save(list) {
@@ -261,7 +265,7 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
       // Write beside the file, then rename: a crash leaves the old file or the new one, never a part.
       const tmp = `${f}.${process.pid}.tmp`;
       try {
-        writeFileSync(tmp, JSON.stringify(list), { mode: 0o600 });
+        writeFileSync(tmp, JSON.stringify({ ...list, shape: CACHE_SHAPE }), { mode: 0o600 });
         renameRetry(tmp, f);
       } catch (e) { rmSync(tmp, { force: true }); throw e; }
     },

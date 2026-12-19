@@ -32,7 +32,9 @@ function parseRecord(v: unknown): PrReport | undefined {
   const link = typeof b?.threadUrl === 'string' && GH.test(b.threadUrl) ? b.threadUrl : undefined;
   const strs = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.map((x) => line(x, 200)).filter((x): x is string => !!x) : undefined);
   const text = (k: string, n = 300) => { const v = line(o[k], n); return v ? { [k]: v } : {}; };
-  const lists = (k: string) => { const v = strs(o[k]); return v?.length ? { [k]: v } : {}; };
+  // A step stays whole, with its sub-bullet lines, up to 1200 characters. @req FR:reactor/queue/groups.live.steps
+  const stepList = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.flatMap((x) => (typeof x === 'string' && x.trim() ? [x.trim().split(/\r?\n/).map((l) => l.replace(/[ \t]+/g, ' ').trimEnd()).filter(Boolean).join('\n').slice(0, 1200)] : [])) : undefined);
+  const lists = (k: string) => { const v = k === 'steps' ? stepList(o[k]) : strs(o[k]); return v?.length ? { [k]: v } : {}; };
   const srv = typeof o.server === 'string' && GH.test(o.server) || typeof o.server === 'string' && /^https?:\/\//.test(o.server) ? { server: o.server } : {};
   const sessions = Array.isArray(o.sessions)
     ? o.sessions.flatMap((x): { url: string; title?: string; archived?: boolean }[] => { const e = obj(x); const title = line(e?.title, 120); return typeof e?.url === 'string' && /^https:\/\//.test(e.url) ? [{ url: e.url, ...(title ? { title } : {}), ...(e.archived === true ? { archived: true } : {}) }] : []; })
