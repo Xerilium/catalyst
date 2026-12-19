@@ -28,26 +28,17 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe('Run in in the Sweep menu', () => {
-  /** Opens the `Run in` submenu of the Sweep menu. */
-  const runIn = async (user: ReturnType<typeof userEvent.setup>, card: HTMLElement) => {
-    await user.click(within(card).getByRole('button', { name: 'More for Sweep' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Run in' }));
-    return screen.findAllByRole('menuitemradio');
-  };
-  /** @req FR:reactor/sweep-driver/cloud.settings @req FR:reactor/sweep-driver/settings.card.platform */
-  it('sets the default in a Run in submenu of This Mac and Cloud, each with an icon, with no Run in row, and names the platform by it', async () => {
+  /** @req FR:reactor/sweep-driver/cloud.settings @req FR:reactor/sweep-driver/settings.card.runin */
+  it('sets the default in a Run in toggle of This Mac and Cloud, each with an icon', async () => {
     const user = userEvent.setup();
     const r = rig({}, async () => OK);
     const card = await show(r.h);
-    expect(within(card).queryByRole('button', { name: /^Run in/ })).toBeNull();
-    expect(within(card).getByText('Claude Code (local)')).toBeInTheDocument();
-    const items = await runIn(user, card);
+    const group = within(card).getByRole('group', { name: 'Run in' });
+    const items = within(group).getAllByRole('button');
     expect(items.map((i) => i.textContent)).toEqual(['This Mac', 'Cloud']);
     for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'Run in' }).querySelector('svg')).not.toBeNull();
-    await user.click(screen.getByRole('menuitemradio', { name: 'Cloud' }));
+    await user.click(within(group).getByRole('button', { name: 'Cloud' }));
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.runIn': 'cloud' }));
-    expect(await within(card).findByText('Claude Code (cloud)')).toBeInTheDocument();
   });
   /** @req FR:reactor/sweep-driver/settings.card.error @req FR:reactor/sweep-driver/cloud.ready */
   it('says cloud runs are not ready with the reason in place of Signed in, and Check again in Details, then clears once the check passes', async () => {
@@ -57,22 +48,17 @@ describe('Run in in the Sweep menu', () => {
     const card = await show(r.h);
     const row = card.querySelector('.rx-airow') as HTMLElement;
     expect(await within(row).findByRole('alert')).toHaveTextContent('Cloud is not ready. Sign in to the GitHub CLI (`gh auth login`) to run in the cloud.');
-    expect(within(row).getByRole('status')).toHaveTextContent('Failing');
     await user.click(within(row).getByRole('button', { name: 'Details' }));
     const fly = await screen.findByRole('dialog', { name: 'AI connection' });
     next = OK;
     await user.click(within(fly).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(within(row).queryByRole('alert')).toBeNull());
-    expect(within(row).getByRole('status')).not.toHaveTextContent('Failing');
   });
   /** @req FR:reactor/sweep-driver/cloud.settings */
   it('offers no Run in for a host that does not run AI actions', async () => {
-    const user = userEvent.setup();
     const r = rig({});
     const card = await show(r.h);
-    await user.click(within(card).getByRole('button', { name: 'More for Sweep' }));
-    await screen.findAllByRole('menuitem');
-    expect(screen.queryByRole('menuitem', { name: 'Run in' })).toBeNull();
+    expect(within(card).queryByRole('group', { name: 'Run in' })).toBeNull();
   });
   /** @req FR:reactor/sweep-driver/cloud.ready */
   it('says the cloud fix when only the cloud check fails', () => {

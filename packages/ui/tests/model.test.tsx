@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView, type PolicyView, type QueueHost } from '../src';
@@ -19,85 +19,73 @@ function rig(values: Record<string, string> = {}, extra: Record<string, unknown>
 const show = async (r: ReturnType<typeof rig>) => { render(<SettingsView host={r.h} onDone={vi.fn()} />); return screen.findByRole('region', { name: 'Sweep' }); };
 beforeEach(() => localStorage.clear());
 
+const menu = (card: HTMLElement) => within(card).getByRole('button', { name: /^Model and effort/ });
+
 describe('model and effort in the Sweep card', () => {
   /** @req FR:reactor/sweep-driver/settings.card.model */
-  it('shows two rows, Model and Effort, at Default, with the choices and the capacity words in the options', async () => {
-    const card = await show(rig());
-    const model = within(card).getByRole('combobox', { name: 'Model' });
-    const effort = within(card).getByRole('combobox', { name: 'Effort' });
-    expect(model).toHaveValue('');
-    expect([...(model as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Default', 'Sonnet', 'Opus · uses more capacity', 'Haiku · uses less capacity', 'Fable · uses more capacity', 'Custom model id']);
-    expect([...(effort as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(['Default', 'Low · uses less capacity', 'Medium', 'High · uses more capacity', 'Extra high · uses more capacity', 'Max · uses the most capacity']);
-    expect(card.querySelectorAll('.rx-mrow')).toHaveLength(2);
-    expect(within(card).queryByRole('combobox', { name: /Sweep/ })).toBeNull();
+  it('shows one menu button at the end of the platform row, with the model and effort, and a menu of the models and an Effort submenu, each item with an icon', async () => {
+    const user = userEvent.setup();
+    const card = await show(rig({ 'queue.agent.model': 'sonnet', 'queue.agent.effort': 'medium' }));
+    const b = menu(card);
+    expect(b).toHaveTextContent('Sonnet · Medium');
+    expect(b.closest('.rx-airow')).not.toBeNull();
+    expect(within(card).queryByRole('combobox')).toBeNull();
+    await user.click(b);
+    const items = await screen.findAllByRole('menuitemradio');
+    expect(items.map((i) => i.textContent)).toEqual(['Default', 'Sonnet', 'Opus · uses more capacity', 'Haiku · uses less capacity', 'Fable · uses more capacity', 'Custom model id']);
+    expect(screen.getByRole('menuitemradio', { name: 'Sonnet' })).toHaveAttribute('aria-checked', 'true');
+    const all = [...items, screen.getByRole('menuitem', { name: 'Effort' })];
+    for (const i of all) expect(i.querySelector('svg')).not.toBeNull();
+    await user.click(screen.getByRole('menuitem', { name: 'Effort' }));
+    const effort = await screen.findAllByRole('menuitemradio', { name: /Low|Medium|High|Extra|Max|Default/ });
+    expect(effort.map((i) => i.textContent).slice(-6)).toEqual(['Default', 'Low · uses less capacity', 'Medium', 'High · uses more capacity', 'Extra high · uses more capacity', 'Max · uses the most capacity']);
   });
   /** @req FR:reactor/sweep-driver/settings.card.model */
-  it('says in one line what each changes and that more uses more capacity, on hover', async () => {
-    const user = userEvent.setup();
+  it('shows Default and no balloon on the name, and removes the per-action rows', async () => {
     const card = await show(rig());
-    const rows = card.querySelectorAll('.rx-mrow');
-    await user.hover(within(rows[0] as HTMLElement).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText(/A larger model uses more of your capacity/)).toBeInTheDocument();
-    await user.unhover(within(rows[0] as HTMLElement).getByRole('button', { name: /information/i }));
-    await user.hover(within(rows[1] as HTMLElement).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText(/Higher effort uses more of your capacity/)).toBeInTheDocument();
+    expect(menu(card)).toHaveTextContent('Default');
+    expect(within(card).queryByRole('button', { name: 'By action' })).toBeNull();
+    expect(card.querySelector('.rx-airow .rx-infob')).toBeNull();
   });
   /** @req FR:reactor/sweep-driver/settings.card.model */
   it('saves a pick to the global keys, and clears the key for Default', async () => {
     const user = userEvent.setup();
     const r = rig({ 'queue.agent.effort': 'high' });
     const card = await show(r);
-    expect(within(card).getByRole('combobox', { name: 'Effort' })).toHaveValue('high');
-    await user.selectOptions(within(card).getByRole('combobox', { name: 'Model' }), 'opus');
-    expect(r.puts.at(-1)).toEqual({ 'queue.agent.model': 'opus' });
-    await user.selectOptions(within(card).getByRole('combobox', { name: 'Effort' }), '');
-    expect(r.puts.at(-1)).toEqual({ 'queue.agent.effort': '' });
+    await user.click(menu(card));
+    await user.click(await screen.findByRole('menuitemradio', { name: /^Opus/ }));
+    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.model': 'opus' }));
+    await user.click(menu(card));
+    await user.click(await screen.findByRole('menuitem', { name: 'Effort' }));
+    await user.click((await screen.findAllByRole('menuitemradio', { name: 'Default' })).at(-1)!);
+    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.effort': '' }));
   });
   /** @req FR:reactor/sweep-driver/settings.card.model */
-  it('takes any other model id from Custom model id, and shows a saved id as custom', async () => {
+  it('takes any other model id from Custom model id, and shows a saved id as is', async () => {
     const user = userEvent.setup();
     const r = rig();
     const card = await show(r);
-    await user.selectOptions(within(card).getByRole('combobox', { name: 'Model' }), 'custom');
-    const field = within(card).getByRole('textbox', { name: 'Custom model id' });
+    await user.click(menu(card));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Custom model id' }));
+    const field = await screen.findByRole('textbox', { name: 'Custom model id' });
     await user.type(field, 'claude-x-9{Enter}');
-    expect(r.puts.at(-1)).toEqual({ 'queue.agent.model': 'claude-x-9' });
-  });
-  it('shows a saved id that is no alias as the custom id', async () => {
-    const card = await show(rig({ 'queue.agent.model': 'claude-x-9' }));
-    expect(within(card).getByRole('combobox', { name: 'Model' })).toHaveValue('custom');
-    expect(within(card).getByRole('textbox', { name: 'Custom model id' })).toHaveValue('claude-x-9');
-  });
-  /** @req FR:reactor/sweep-driver/settings.card.model.action */
-  it('keeps the actions behind By action, each at Same as default, and saves to the key of the action', async () => {
-    const user = userEvent.setup();
-    const r = rig({ 'queue.agent.model.review': 'haiku' });
-    const card = await show(r);
-    const toggle = within(card).getByRole('button', { name: 'By action' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(within(card).getByRole('combobox', { name: 'Sweep model' })).toHaveValue('');
-    expect([...(within(card).getByRole('combobox', { name: 'Update effort' }) as HTMLSelectElement).options][0]!.textContent).toBe('Same as default');
-    expect(within(card).getByRole('combobox', { name: 'Review model' })).toHaveValue('haiku');
-    await user.selectOptions(within(card).getByRole('combobox', { name: 'Update effort' }), 'max');
-    expect(r.puts.at(-1)).toEqual({ 'queue.agent.effort.update': 'max' });
-    await user.selectOptions(within(card).getByRole('combobox', { name: 'Sweep model' }), 'sonnet');
-    expect(r.puts.at(-1)).toEqual({ 'queue.agent.model.sweep': 'sonnet' });
+    await waitFor(() => expect(r.puts.at(-1)).toEqual({ 'queue.agent.model': 'claude-x-9' }));
+    cleanup();
+    const card2 = await show(rig({ 'queue.agent.model': 'claude-x-9' }));
+    expect(menu(card2)).toHaveTextContent('claude-x-9');
   });
   /** @req FR:reactor/sweep-driver/settings.card.model.cloud */
-  it('turns the controls off with a reason when runs go to the cloud and the host says cloud cannot set them', async () => {
+  it('turns the menu off with a reason when runs go to the cloud and the host says cloud cannot set them', async () => {
     const r = rig({ 'queue.agent.runIn': 'cloud' }, { aiSettings: async () => ({ cloud: false }) });
     const card = await show(r);
-    await waitFor(() => expect(within(card).getByRole('combobox', { name: 'Model' })).toBeDisabled());
-    expect(within(card).getByRole('combobox', { name: 'Effort' })).toBeDisabled();
+    await waitFor(() => expect(menu(card)).toBeDisabled());
     expect(card).toHaveTextContent('Cloud runs use their own model and effort.');
   });
-  it('leaves the controls on for local runs even when cloud cannot set them', async () => {
+  it('leaves the menu on for local runs even when cloud cannot set them', async () => {
     const r = rig({}, { aiSettings: vi.fn(async () => ({ cloud: false })) });
     const card = await show(r);
     await waitFor(() => expect((r.h as Record<string, unknown>).aiSettings).toHaveBeenCalled());
-    expect(within(card).getByRole('combobox', { name: 'Model' })).toBeEnabled();
+    expect(menu(card)).toBeEnabled();
     expect(card).not.toHaveTextContent('Cloud runs use');
   });
 });

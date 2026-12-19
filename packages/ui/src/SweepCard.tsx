@@ -1,13 +1,14 @@
 /**
- * The Sweep card of Settings: the AI platform row, like the Account row, with one state badge and a `⋯` menu of the actions, then folded blocks:
+ * The Sweep card of Settings: the AI platform row, like the Account row, with the model and effort menu; the Run in row; the Auto-sweep row; then folded blocks:
  * Details (how often it looks, the worktrees folder, and Run a test), Limits, and the blocks Settings passes in (Catalyst repos and Other repos).
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
 import { useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
-import { ArrowSync16Regular, Badge, ChevronRight16Regular, Beaker16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, DismissCircle16Regular, Edit16Regular, InfoLabel, Input, Select, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, PauseCircle16Regular, Play16Regular, Slider, Stop16Regular, Tooltip, Warning16Regular } from './genesis';
+import { ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { Flyout } from './flyout';
 import { AiToolIcon, aiToolOf } from './aiTool';
-import { RunInMenu, runInOf, useCloudReady } from './RunInRow';
+import { runInOf, useCloudReady } from './RunInRow';
+import { AutoSweepRow } from './CapacityGauge';
 import { Fold } from './AgentSettings';
 import type { Driver } from './driver';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
@@ -86,14 +87,6 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
 }
 
 type Health = 'running' | 'waiting' | 'paused' | 'off' | 'busy' | 'fail';
-const BADGE: Record<Health, { word: 'sAiStRunning' | 'sAiStWaiting' | 'sAiStPaused' | 'sAiStOff' | 'sAiStChecking' | 'sAiStFailing'; color: 'success' | 'warning' | 'informative' | 'subtle' | 'danger'; icon: ReactElement }> = {
-  running: { word: 'sAiStRunning', color: 'success', icon: <CheckmarkCircle16Regular /> },
-  waiting: { word: 'sAiStWaiting', color: 'warning', icon: <PauseCircle16Regular /> },
-  paused: { word: 'sAiStPaused', color: 'warning', icon: <PauseCircle16Regular /> },
-  off: { word: 'sAiStOff', color: 'subtle', icon: <Circle16Regular /> },
-  busy: { word: 'sAiStChecking', color: 'informative', icon: <Circle16Regular className="rx-spin" /> },
-  fail: { word: 'sAiStFailing', color: 'danger', icon: <DismissCircle16Regular /> },
-};
 
 /**
  * The AI platform row, like the Account row: the icon of the AI tool in a round avatar, grey until a tool is connected, its name over one line of who it is signed in as, one state badge, and a `⋯` menu.
@@ -127,7 +120,6 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
   const reason = aiFail ? ver?.error ?? '' : cloud.ready.state === 'fail' ? t('sCloudNotReady', { reason: cloud.ready.reason }) : '';
   const via = v?.agent?.via ?? S.sAiVia;
   const line = health === 'busy' ? S.sAiChecking : v?.agent?.email ? t('sAiSignedAs', { email: v.agent.email, via }) : ver?.ok === true ? t('sAiSigned', { via }) : S.sAiNotChecked;
-  const badge = BADGE[health];
   // A tool counts as connected once the host names its account or a check passed.
   const linked = health !== 'fail' && (!!v?.agent || ver?.ok === true);
   const turn = async (next: boolean) => {
@@ -146,29 +138,24 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
       <div className="rx-acrow rx-airow" data-health={health}>
         <span className="rx-av rx-aiav" aria-hidden data-tool={aiToolOf(via)} data-linked={linked || undefined}><AiToolIcon tool={aiToolOf(via)} /></span>
         <div className="rx-aid">
-          <div className="rx-wn"><InfoLabel info={S.sAutoTip}>{runInOf(values) === 'cloud' ? S.sAiCloud : S.sAiLocal}</InfoLabel></div>
+          <div className="rx-wn">{S.sAiName}</div>
           {health === 'fail'
             ? <div className="rx-m rx-aierr" role="alert"><span className="rx-aierrt">{reason}</span> <button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => setOpen(true)}>{S.sAiDetails}</button></div>
             : <div className="rx-m" data-testid="ai-line">{line}</div>}
         </div>
-        <Badge className="rx-aibadge" appearance="tint" color={badge.color} icon={badge.icon} role="status">{S[badge.word]}</Badge>
-        <div className="rx-aact">
-          <Menu>
-            <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-mb" icon={<MoreHorizontal16Regular />} aria-label={S.sAiMore} /></MenuTrigger>
-            <MenuPopover>
-              <MenuList>
-                {on
-                  ? <MenuItem icon={<Stop16Regular />} onClick={() => void turn(false)}>{S.sAutoTurnOff}</MenuItem>
-                  : <MenuItem icon={<Play16Regular />} disabled={checking} onClick={() => void turn(true)}>{S.sAutoTurnOn}</MenuItem>}
-                {on && !paused && driver && <Tooltip content={{ children: S.sPauseTip, className: 'rx-infotip' }} relationship="description" withArrow positioning="before"><MenuItem icon={<PauseCircle16Regular />} onClick={() => void driver.setPaused(true)}>{S.sAutoPause}</MenuItem></Tooltip>}
-                {paused && driver && <MenuItem icon={<Play16Regular />} disabled={!!driver.resumeBlock} title={driver.resumeBlock || undefined} onClick={() => void driver.setPaused(false)}>{S.sAutoResume}</MenuItem>}
-                {host.preflight && <><MenuDivider /><RunInMenu values={values} save={save} onChange={() => driver?.refresh()} /></>}
-              </MenuList>
-            </MenuPopover>
-          </Menu>
-        </div>
+        <ModelMenu host={host} values={values} save={save} />
       </div>
-      <ModelRows host={host} values={values} save={save} />
+      {host.preflight && <div className="rx-srow rx-runinrow">
+        <span className="rx-grow"><InfoLabel info={S.sRunInInfo}>{S.sRunIn}</InfoLabel></span>
+        <span role="group" aria-label={S.sRunIn} className="rx-seg">
+          {([['local', S.sRunInLocal, <Desktop16Regular key="l" />], ['cloud', S.sRunInCloud, <Cloud16Regular key="c" />]] as const).map(([w, word, icon]) => (
+            <ToggleButton key={w} size="small" appearance="subtle" icon={icon} checked={runInOf(values) === w} aria-pressed={runInOf(values) === w} onClick={() => { if (runInOf(values) !== w) void save({ 'queue.agent.runIn': w }, S.sToastRunIn).then(() => driver?.refresh()); }}>{word}</ToggleButton>
+          ))}
+        </span>
+      </div>}
+      {driver
+        ? <AutoSweepRow driver={driver} onSetup={() => void turn(true)} />
+        : <div className="rx-capr"><span className="rx-capt">{S.capAutoRow}</span><span className="rx-capoff"><span className="rx-m" role="status">{on ? S.capRunning : S.capOffWord}</span>{!on && <Button size="small" appearance="subtle" onClick={() => void turn(true)}>{S.capSetupLink}</Button>}</span></div>}
       {why && <p className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
       {paused && driver?.resumeBlock && <div className="rx-srow"><span className="rx-grow rx-err" role="status">{t('tripBlocked', { reason: driver.resumeBlock })}</span><Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void driver.recheck()}>{S.tripRecheck}</Button></div>}
       <Flyout open={open && health === 'fail'} onClose={() => setOpen(false)} title={S.sAiErrTitle}>
@@ -189,73 +176,67 @@ function Platform({ host, driver, values, save, testing, onTest }: { host: Queue
 const MODELS = [['sonnet', 'sModelSonnet'], ['opus', 'sModelOpus'], ['haiku', 'sModelHaiku'], ['fable', 'sModelFable']] as const;
 /** The effort choices after Default. */
 const EFFORTS = [['low', 'sEffortLow'], ['medium', 'sEffortMedium'], ['high', 'sEffortHigh'], ['xhigh', 'sEffortXhigh'], ['max', 'sEffortMax']] as const;
-const ACTIONS = [['sweep', 'sCmdSweep'], ['review', 'sCmdReview'], ['update', 'sCmdUpdate']] as const;
+/** The name of a choice with its capacity note cut off: `Opus`. */
+const plain = (w: string): string => w.split(' · ')[0]!;
 
-/**
- * One model pick: a dropdown with Default (or Same as default) first, the aliases, and Custom model id, which shows a field for any other id.
- * An id that is no alias shows as custom. The key holds the alias or the id, and nothing for the default.
- */
-function ModelSelect({ label, value, first, disabled, onSave }: { label: string; value: string; first: string; disabled: boolean; onSave: (v: string) => void }) {
-  const known = MODELS.some(([id]) => id === value);
-  const [custom, setCustom] = useState(false);
+/** A dialog for any other model id. */
+function CustomModel({ open, value, onSave, onClose }: { open: boolean; value: string; onSave: (v: string) => void; onClose: () => void }) {
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const showCustom = custom || (value !== '' && !known);
+  useEffect(() => { if (open) setText(value); }, [open, value]);
   return (
-    <span className="rx-msel">
-      <Select size="small" aria-label={label} disabled={disabled} value={showCustom ? 'custom' : value}
-        onChange={(_, d) => { if (d.value === 'custom') { setCustom(true); return; } setCustom(false); onSave(d.value); }}>
-        <option value="">{first}</option>
-        {MODELS.map(([id, key]) => <option key={id} value={id}>{S[key]}</option>)}
-        <option value="custom">{S.sModelCustom}</option>
-      </Select>
-      {showCustom && <Input size="small" aria-label={S.sModelCustom} placeholder={S.sModelCustomPlace} disabled={disabled} value={text} onChange={(_, d) => setText(d.value)}
-        onBlur={() => { const v = text.trim(); if (v !== value) onSave(v); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const v = text.trim(); if (v !== value) onSave(v); } }} />}
-    </span>
-  );
-}
-
-/** One effort pick: a dropdown with Default (or Same as default) first, then Low to Max. */
-function EffortSelect({ label, value, first, disabled, onSave }: { label: string; value: string; first: string; disabled: boolean; onSave: (v: string) => void }) {
-  return (
-    <Select size="small" aria-label={label} disabled={disabled} value={EFFORTS.some(([id]) => id === value) ? value : ''} onChange={(_, d) => onSave(d.value)}>
-      <option value="">{first}</option>
-      {EFFORTS.map(([id, key]) => <option key={id} value={id}>{S[key]}</option>)}
-    </Select>
+    <Dialog open={open} onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
+      <DialogSurface aria-label={S.sModelCustom}>
+        <DialogBody>
+          <DialogTitle>{S.sModelCustom}</DialogTitle>
+          <DialogContent><Input aria-label={S.sModelCustom} placeholder={S.sModelCustomPlace} value={text} onChange={(_, d) => setText(d.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onSave(text.trim()); } }} /></DialogContent>
+          <DialogActions><Button appearance="primary" onClick={() => onSave(text.trim())}>{S.sModelCustomSave}</Button><Button onClick={onClose}>{S.sSetupCancel}</Button></DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }
 
 /**
- * The Model and Effort rows under the platform row: each shows the global default, and By action opens one more of each for Sweep, Review, and Update.
- * A key that the host does not know yet reads as Default. When the host says cloud runs cannot set them and runs go to the cloud, the controls are off with the reason.
+ * The model and effort menu at the end of the platform row: a button that shows the choice, such as `Sonnet · Medium`, a menu of the models, and an Effort submenu.
+ * A key that the host does not know yet reads as Default. When the host says cloud runs cannot set them and runs go to the cloud, the button is off with the reason.
  * @req FR:reactor/sweep-driver/settings.card.model
- * @req FR:reactor/sweep-driver/settings.card.model.action
  * @req FR:reactor/sweep-driver/settings.card.model.cloud
  */
-function ModelRows({ host, values, save }: { host: QueueHost; values: Values; save: Save }) {
-  const [open, setOpen] = useState(false);
+function ModelMenu({ host, values, save }: { host: QueueHost; values: Values; save: Save }) {
   const [cloudOk, setCloudOk] = useState(true);
+  const [custom, setCustom] = useState(false);
   useEffect(() => { let live = true; host.aiSettings?.().then((s) => { if (live) setCloudOk(s.cloud); }).catch(() => undefined); return () => { live = false; }; }, [host]);
   const off = runInOf(values) === 'cloud' && !cloudOk;
-  const read = (k: string) => (values[k] ?? '').trim();
-  const putModel = (key: string) => (v: string) => void save({ [key]: v }, S.sToastModel);
-  const putEffort = (key: string) => (v: string) => void save({ [key]: v }, S.sToastEffort);
+  const model = (values['queue.agent.model'] ?? '').trim();
+  const effort = (values['queue.agent.effort'] ?? '').trim();
+  const known = MODELS.find(([id]) => id === model);
+  const modelWord = !model ? S.sModelDefault : known ? plain(S[known[1]]) : model;
+  const effortWord = EFFORTS.find(([id]) => id === effort);
+  const label = [modelWord, effortWord ? plain(S[effortWord[1]]) : ''].filter(Boolean).join(' · ');
+  const radio = (name: string, value: string, word: string, icon: ReactElement) => <MenuItemRadio key={value} icon={icon} name={name} value={value}>{word}</MenuItemRadio>;
   return (
-    <>
-      <div className="rx-srow rx-mrow"><span className="rx-grow"><Labeled info={S.sModelInfo}>{S.sModelLabel}</Labeled></span><ModelSelect label={S.sModelLabel} value={read('queue.agent.model')} first={S.sModelDefault} disabled={off} onSave={putModel('queue.agent.model')} /></div>
-      <div className="rx-srow rx-mrow"><span className="rx-grow"><Labeled info={S.sEffortInfo}>{S.sEffortLabel}</Labeled></span><EffortSelect label={S.sEffortLabel} value={read('queue.agent.effort')} first={S.sModelDefault} disabled={off} onSave={putEffort('queue.agent.effort')} /></div>
-      {off && <p className="rx-m rx-srow" role="status">{S.sModelCloudOff}</p>}
-      <div className="rx-acmore">
-        <button type="button" className="rx-adisc" aria-expanded={open} onClick={() => setOpen(!open)}><ChevronRight16Regular aria-hidden />{S.sByAction}</button>
-        {open && ACTIONS.map(([id, name]) => (
-          <div key={id} className="rx-mact">
-            <span className="rx-m rx-mactn">{S[name]}</span>
-            <ModelSelect label={t('sModelFor', { action: S[name] })} value={read(`queue.agent.model.${id}`)} first={S.sSameAsDefault} disabled={off} onSave={putModel(`queue.agent.model.${id}`)} />
-            <EffortSelect label={t('sEffortFor', { action: S[name] })} value={read(`queue.agent.effort.${id}`)} first={S.sSameAsDefault} disabled={off} onSave={putEffort(`queue.agent.effort.${id}`)} />
-          </div>
-        ))}
-      </div>
-    </>
+    <span className="rx-modelm">
+      <Menu checkedValues={{ model: [known ? model : model ? 'custom' : ''] }}
+        onCheckedValueChange={(_, d) => { const v = d.checkedItems[0] ?? ''; if (v === 'custom') setCustom(true); else void save({ 'queue.agent.model': v }, S.sToastModel); }}>
+        <MenuTrigger disableButtonEnhancement>
+          <MenuButton size="small" appearance="subtle" icon={<Bot16Regular />} menuIcon={<ChevronDown16Regular />} disabled={off} aria-label={t('sModelMenu', { choice: label })} title={off ? S.sModelCloudOff : S.sModelInfo}>{label}</MenuButton>
+        </MenuTrigger>
+        <MenuPopover>
+          <MenuList>
+            {radio('model', '', S.sModelDefault, <Bot16Regular />)}
+            {MODELS.map(([id, key]) => radio('model', id, S[key], <Bot16Regular />))}
+            {radio('model', 'custom', S.sModelCustom, <Edit16Regular />)}
+            <MenuDivider />
+            <Menu checkedValues={{ effort: [effortWord ? effort : ''] }} onCheckedValueChange={(_, d) => void save({ 'queue.agent.effort': d.checkedItems[0] ?? '' }, S.sToastEffort)}>
+              <MenuTrigger disableButtonEnhancement><MenuItem icon={<DataUsage16Regular />}>{S.sEffortLabel}</MenuItem></MenuTrigger>
+              <MenuPopover><MenuList>{radio('effort', '', S.sModelDefault, <DataUsage16Regular />)}{EFFORTS.map(([id, key]) => radio('effort', id, S[key], <DataUsage16Regular />))}</MenuList></MenuPopover>
+            </Menu>
+          </MenuList>
+        </MenuPopover>
+      </Menu>
+      {off && <span className="rx-m" role="status">{S.sModelCloudOff}</span>}
+      <CustomModel open={custom} value={known ? '' : model} onSave={(v) => { setCustom(false); void save({ 'queue.agent.model': v }, S.sToastModel); }} onClose={() => setCustom(false)} />
+    </span>
   );
 }
 

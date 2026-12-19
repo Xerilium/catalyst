@@ -393,3 +393,7 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rx-term { box-sizing: border-box; height: 232px; margin-top: var(--gen-space-s); padding: var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); overflow-x: auto; overflow-y: hidden; }
 .rx-term:focus-within { outline: var(--gen-focus-ring-outline); box-shadow: var(--gen-focus-ring-shadow); }
+/* The Run in and Auto-sweep rows under the platform row, and the model menu at its end. @req FR:reactor/sweep-driver/settings.card.runin @req FR:reactor/sweep-driver/settings.card.auto */
+.rx-runinrow, .rx-basic .rx-capr { border-top: 1px solid var(--gen-color-surface-stroke); }
+.rx-basic .rx-capr { min-height: 44px; box-sizing: border-box; padding: var(--gen-space-xs) var(--gen-space-m); }
+.rx-modelm { display: inline-flex; align-items: center; gap: var(--gen-space-s); flex: none; }

@@ -400,7 +400,7 @@ describe('the Auto-sweep card', () => {
     await open();
     expect(screen.getAllByRole('heading', { level: 3 }).filter((h) => /Sweep|manager|Auto-sweep/i.test(h.textContent ?? '')).map((h) => h.textContent)).toEqual(['Sweep']);
     expect(screen.queryByRole('switch', { name: 'Sweep' })).toBeNull();
-    expect(within(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-airow') as HTMLElement).getByRole('status')).toHaveTextContent('Off');
+    expect(within(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-capr') as HTMLElement).getByRole('status')).toHaveTextContent('Off');
     expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 2 servers · CPU 80% · Memory 85% · 3 retries');
     expect(screen.queryByRole('slider', { name: 'Max sessions' })).toBeNull();
     await limits(user);
@@ -416,29 +416,16 @@ describe('the Auto-sweep card', () => {
    * @req FR:reactor/board-page/look.controls.info
    * @req FR:reactor/sweep-driver/settings.card.on
    */
-  it('says what Auto-sweep does in a balloon on the platform name, and turns it on from the menu when the check passes', async () => {
+  it('has no balloon on the platform name, and turns Auto-sweep on from its own row when the check passes', async () => {
     const user = userEvent.setup();
     const r = await open();
-    const row = screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-airow') as HTMLElement;
-    // The words show on hover, with no click, and go when the pointer leaves. @req FR:reactor/board-page/look.controls.info
-    const info = within(row).getByRole('button', { name: /information/i });
-    await user.hover(info);
-    expect(await screen.findByText('Sweeps your PRs in the background. Actions you click always run now.')).toBeTruthy();
-    await user.unhover(info);
-    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
-    // Keyboard focus shows them too, and Esc closes them.
-    await user.keyboard('{Shift}');
-    info.focus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/Actions you click always run now/);
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
-    info.blur();
-    // One badge and no steps: the menu turns it on.
+    const sweep = screen.getByRole('region', { name: 'Sweep' });
+    const row = sweep.querySelector('.rx-airow') as HTMLElement;
+    expect(within(row).queryByRole('button', { name: /information/i })).toBeNull();
     expect(screen.queryByText('Not set up')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Set up Auto-sweep' })).toBeNull();
     expect(r.puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
-    await user.click(within(row).getByRole('button', { name: 'More for Sweep' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Turn on Auto-sweep' }));
+    await user.click(within(sweep.querySelector('.rx-capr') as HTMLElement).getByRole('button', { name: 'Set up Auto-sweep' }));
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.auto': 'true' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -550,10 +537,10 @@ describe('the check before Auto-sweep turns on', () => {
     };
     render(<SettingsView host={h as never} onDone={() => undefined} />);
     await screen.findByRole('heading', { level: 3, name: 'Sweep' });
-    const turnOn = async () => { await user.click(await screen.findByRole('button', { name: 'More for Sweep' })); await user.click(await screen.findByRole('menuitem', { name: 'Turn on Auto-sweep' })); };
+    const turnOn = async () => { await user.click(await screen.findByRole('button', { name: 'Set up Auto-sweep' })); };
     await turnOn();
     expect(await screen.findByText("Cannot turn on: You are not signed in to Claude Code. In a terminal, run `claude auth login`.")).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-aibadge')).toHaveTextContent('Off');
+    expect(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-capr [role=status]')).toHaveTextContent('Off');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Set up Auto-sweep' })).toBeNull();
     expect(puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
@@ -973,35 +960,35 @@ describe('why auto-sweep does not run', () => {
    * @req FR:reactor/sweep-driver/why.card
    * @req FR:reactor/sweep-driver/settings.card.status
    */
-  it('shows Paused in the badge of Settings while paused, with Resume in the menu, and Pause while it runs', async () => {
+  it('shows Paused in the Auto-sweep row of Settings while paused, with Resume in the menu, and Pause while it runs', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/settings');
     const d = await page(drive(view({ state: 'paused', pausedBy: 'owner' })));
     const sweep = await screen.findByRole('region', { name: 'Sweep' });
-    const more = async () => { await user.click(within(sweep).getByRole('button', { name: 'More for Sweep' })); };
-    await waitFor(() => expect(sweep.querySelector('.rx-aibadge')).toHaveTextContent('Paused'));
+    const more = async () => { await user.click(within(sweep).getByRole('button', { name: /^Auto-sweep: .*Open menu$/ })); };
+    await waitFor(() => expect(within(sweep).getByRole('button', { name: 'Auto-sweep: Paused. Open menu' })).toBeTruthy());
     expect(within(sweep).queryByRole('region', { name: 'Why Auto-sweep does not run' })).toBeNull();
     await more();
-    const resume = await screen.findByRole('menuitem', { name: 'Resume' });
+    const resume = await screen.findByRole('menuitem', { name: /^Resume/ });
     await waitFor(() => expect(resume).not.toHaveAttribute('aria-disabled', 'true'));
     await user.click(resume);
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
     d.s.view = view();
     act(() => d.s.listeners.forEach((f) => f()));
-    await waitFor(() => expect(sweep.querySelector('.rx-aibadge')).toHaveTextContent('Running'));
+    await waitFor(() => expect(within(sweep).getByRole('button', { name: 'Auto-sweep: Running. Open menu' })).toBeTruthy());
     await more();
-    await user.click(await screen.findByRole('menuitem', { name: 'Pause' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Pause/ }));
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(true));
   });
   /** @req FR:reactor/sweep-driver/settings.card.live */
-  it('shows a wait for capacity in Settings as the Waiting badge with Pause in the menu, and no resource reason', async () => {
+  it('shows a wait for capacity in Settings as Held with Pause in the menu, and no resource reason', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/settings');
     await page(drive(view({ state: 'waiting', hold: 'load', reason: 'Memory 92% over 85%' })));
     const sweep = await screen.findByRole('region', { name: 'Sweep' });
-    await waitFor(() => expect(sweep.querySelector('.rx-aibadge')).toHaveTextContent('Waiting'));
-    await user.click(within(sweep).getByRole('button', { name: 'More for Sweep' }));
-    expect(await screen.findByRole('menuitem', { name: 'Pause' })).toBeTruthy();
+    await waitFor(() => expect(within(sweep).getByRole('button', { name: 'Auto-sweep: Held. Open menu' })).toBeTruthy());
+    await user.click(within(sweep).getByRole('button', { name: 'Auto-sweep: Held. Open menu' }));
+    expect(await screen.findByRole('menuitem', { name: /^Pause/ })).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(within(sweep).queryByText(/Waiting for capacity/)).toBeNull();
     expect(within(sweep).queryByText(/Memory 92%/)).toBeNull();

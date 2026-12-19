@@ -45,7 +45,7 @@ type FState = 'off' | 'running' | 'paused' | 'held' | 'stopping';
 const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMeterCpu' | 'monMeterMem'> = { sessions: 'monMeterSessions', servers: 'monMeterServers', cpu: 'monMeterCpu', mem: 'monMeterMem' };
 
 /** The state of the flyout: off, running, paused, held, or stopping. */
-const stateOf = (view: DriverView, stopping: number | null): FState => (!view.enabled || view.state === 'off' ? 'off' : stopping !== null ? 'stopping' : view.state === 'paused' ? 'paused' : view.state === 'waiting' ? 'held' : 'running');
+const stateOf = (view: DriverView, stopping: number | null): FState => (!view.enabled || view.state === 'off' ? 'off' : stopping != null ? 'stopping' : view.state === 'paused' ? 'paused' : view.state === 'waiting' ? 'held' : 'running');
 const WORD: Record<Exclude<FState, 'off'>, 'capRunning' | 'capPausedWord' | 'capHeldShort' | 'capStoppingWord'> = { running: 'capRunning', paused: 'capPausedWord', held: 'capHeldShort', stopping: 'capStoppingWord' };
 
 /** The dot or glyph of a state. */

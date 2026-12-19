@@ -24,15 +24,16 @@ function rig(extra: Record<string, unknown> = {}) {
 const VIEW: DriverView = { enabled: true, state: 'running', capacity: { meters: [], binding: 'sessions' } };
 /** A driver stub: the view it holds and its test. */
 function driver(host: QueueHost, view: DriverView, verify = vi.fn(async () => undefined)): Driver {
-  return { host, view, runs: [], history: [], log: [], error: '', now: Date.now, refresh: vi.fn(), setEnabled: vi.fn(), autoRun: {} as never, verify, clearFailed: vi.fn(), setPaused: vi.fn(async () => undefined), resumeBlock: '', recheck: vi.fn(), stop: vi.fn(), readUsage: vi.fn(), readQueued: vi.fn(), cancelQueued: vi.fn() } as unknown as Driver;
+  return { host, view, runs: [], history: [], log: [], error: '', stopping: null, stopAndSave: vi.fn(), forceStop: vi.fn(), now: Date.now, refresh: vi.fn(), setEnabled: vi.fn(), autoRun: {} as never, verify, clearFailed: vi.fn(), setPaused: vi.fn(async () => undefined), resumeBlock: '', recheck: vi.fn(), stop: vi.fn(), readUsage: vi.fn(), readQueued: vi.fn(), cancelQueued: vi.fn() } as unknown as Driver;
 }
 const show = async (h: QueueHost, d?: Driver) => { render(<SettingsView host={h} driver={d} onDone={vi.fn()} />); return screen.findByRole('region', { name: 'Sweep' }); };
-/** The AI platform row, its state badge, and the line under its name. */
+/** The AI platform row and the line under its name. */
 const row = (card: HTMLElement) => card.querySelector('.rx-airow') as HTMLElement;
-const badge = (card: HTMLElement) => within(row(card)).getByRole('status');
+/** The Auto-sweep row and its state button. */
+const auto = (card: HTMLElement) => card.querySelector('.rx-capr') as HTMLElement;
 const line = (card: HTMLElement) => row(card).querySelector('.rx-aid > .rx-m') as HTMLElement;
-/** Opens the `⋯` menu of the Sweep row and answers its items. */
-const menu = async (user: ReturnType<typeof userEvent.setup>, card: HTMLElement) => { await user.click(within(card).getByRole('button', { name: 'More for Sweep' })); return screen.findAllByRole('menuitem'); };
+/** Opens the state menu of the Auto-sweep row and answers its items. */
+const menu = async (user: ReturnType<typeof userEvent.setup>, card: HTMLElement) => { await user.click(within(auto(card)).getByRole('button', { name: /^Auto-sweep: .*Open menu$/ })); return screen.findAllByRole('menuitem'); };
 const cat = (): CatalystView => ({ current: '1.0.0', repos: { 'acme/app': { catalyst: true, version: '0.9.0' }, 'acme/web': { catalyst: false } } });
 
 beforeEach(() => localStorage.clear());
@@ -45,20 +46,19 @@ describe('the AI platform row of the Sweep card', () => {
    * @req FR:reactor/sweep-driver/settings.card.status
    * @req FR:reactor/sweep-driver/settings.card.merge
    */
-  it('shows the platform like the Account row: the name with its balloon, who it is signed in as, one badge, and a menu, with no switch', async () => {
-    const user = userEvent.setup();
+  it('shows the platform like the Account row: the name with no balloon, who it is signed in as, and the model menu, with no badge, no switch, and no more menu', async () => {
     const manager = vi.fn();
     const r = rig({ verifyAi: vi.fn(), manager });
     const card = await show(r.h, driver(r.h as never, { ...VIEW, verify: { ok: true, at: new Date().toISOString(), durationMs: 900 }, agent: { email: 'me@example.org' } }));
     expect(row(card).querySelector('.rx-av svg')).not.toBeNull();
-    expect(within(row(card)).getByText('Claude Code (local)')).toBeInTheDocument();
+    expect(within(row(card)).getByText('Claude Code')).toBeInTheDocument();
     expect(line(card)).toHaveTextContent('Signed in as me@example.org via Claude CLI');
-    expect(badge(card)).toHaveTextContent('Running');
-    expect(badge(card).querySelector('svg')).not.toBeNull();
+    expect(within(row(card)).queryByRole('status')).toBeNull();
+    expect(within(row(card)).queryByRole('button', { name: 'Information' })).toBeNull();
+    expect(within(row(card)).getByRole('button', { name: /^Model and effort/ })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'More for Sweep' })).toBeNull();
     expect(within(card).queryByRole('switch')).toBeNull();
     expect(card).not.toHaveTextContent(/manager|Test\b|24|hour|expire/i);
-    await user.hover(within(row(card)).getByRole('button', { name: 'Information' }));
-    expect(await screen.findByText('Sweeps your PRs in the background. Actions you click always run now.')).toBeTruthy();
     expect(manager).not.toHaveBeenCalled();
   });
   /** @req FR:reactor/sweep-driver/settings.card.platform */
@@ -92,15 +92,33 @@ describe('the AI platform row of the Sweep card', () => {
     expect(av(card)).toHaveAttribute('data-tool', 'other');
     expect(av(card).querySelector('svg')).not.toBeNull();
   });
-  /** @req FR:reactor/sweep-driver/settings.card.status */
-  it('shows one badge for each state: Running, Waiting, Paused, and Off', async () => {
+  /** @req FR:reactor/sweep-driver/settings.card.auto */
+  it('shows the state of Auto-sweep in its own row, in the component of the Sweep popover: Running, Held, Paused, and Off', async () => {
     const r = rig();
-    for (const [view, word] of [[VIEW, 'Running'], [{ ...VIEW, state: 'waiting' }, 'Waiting'], [{ ...VIEW, state: 'paused', pausedBy: 'owner' }, 'Paused'], [{ ...VIEW, enabled: false, state: 'off' }, 'Off']] as const) {
+    for (const [view, word] of [[VIEW, 'Running'], [{ ...VIEW, state: 'waiting' }, 'Held'], [{ ...VIEW, state: 'paused', pausedBy: 'owner' }, 'Paused']] as const) {
       const card = await show(r.h, driver(r.h as never, view as DriverView));
-      expect(badge(card).textContent).toBe(word);
-      expect(within(row(card)).getAllByRole('status')).toHaveLength(1);
+      expect(within(auto(card)).getByText('Auto-sweep')).toBeInTheDocument();
+      expect(within(auto(card)).getByRole('button', { name: `Auto-sweep: ${word}. Open menu` })).toBeInTheDocument();
       cleanup();
     }
+    const card = await show(r.h, driver(r.h as never, { ...VIEW, enabled: false, state: 'off' }));
+    expect(within(auto(card)).getByRole('status')).toHaveTextContent('Off');
+    expect(within(auto(card)).getByRole('button', { name: 'Set up Auto-sweep' })).toBeInTheDocument();
+  });
+  /** @req FR:reactor/sweep-driver/settings.card.runin */
+  it('puts Run in between the platform row and the Auto-sweep row as a toggle of This Mac and Cloud with an icon each, and saves the default', async () => {
+    const user = userEvent.setup();
+    const r = rig({ preflight: vi.fn(async () => ({ ok: true, checks: [] })) });
+    const card = await show(r.h, driver(r.h as never, VIEW));
+    const group = within(card).getByRole('group', { name: 'Run in' });
+    expect(row(card).nextElementSibling).toBe(group.closest('.rx-runinrow'));
+    expect(group.closest('.rx-runinrow')!.nextElementSibling).toBe(auto(card));
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual(['This Mac', 'Cloud']);
+    for (const b of buttons) expect(b.querySelector('svg')).not.toBeNull();
+    expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
+    await user.click(buttons[1]!);
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.runIn': 'cloud' }));
   });
   /** @req FR:reactor/sweep-driver/settings.card.error */
   it('says the reason in place of Signed in, with Details that opens a flyout with Run a test', async () => {
@@ -108,7 +126,6 @@ describe('the AI platform row of the Sweep card', () => {
     const verify = vi.fn(async () => undefined);
     const r = rig({ verifyAi: vi.fn() });
     const card = await show(r.h, driver(r.h as never, { ...VIEW, verify: { ok: false, at: new Date(Date.now() - 120_000).toISOString(), durationMs: 10, error: 'Claude Code is signed out.' }, agent: { email: 'me@example.org' } }, verify));
-    expect(badge(card)).toHaveTextContent('Failing');
     expect(within(row(card)).getByRole('alert')).toHaveTextContent('Claude Code is signed out.');
     expect(row(card)).not.toHaveTextContent(/Signed in/);
     await user.click(within(row(card)).getByRole('button', { name: 'Details' }));
@@ -119,25 +136,17 @@ describe('the AI platform row of the Sweep card', () => {
     expect(verify).toHaveBeenCalledOnce();
     expect(screen.queryByRole('dialog', { name: 'AI connection' })).toBeNull();
   });
-  /**
-   * @req FR:reactor/sweep-driver/settings.card.menu
-   * @req FR:reactor/sweep-driver/settings.card.pause
-   */
-  it('puts Turn off Auto-sweep, Pause, and Run in in the menu, each with an icon, and says what Pause does on hover', async () => {
+  /** @req FR:reactor/sweep-driver/settings.card.auto */
+  it('puts Pause and Stop and save in the menu of the Auto-sweep row, each with an icon', async () => {
     const user = userEvent.setup();
     const r = rig({ preflight: vi.fn(async () => ({ ok: true, checks: [] })) });
     const d = driver(r.h as never, VIEW);
     const card = await show(r.h, d);
     const items = await menu(user, card);
-    expect(items.map((i) => i.textContent)).toEqual(['Turn off Auto-sweep', 'Pause', 'Run in']);
+    expect(items.map((i) => i.querySelector('.rx-mi > span')?.textContent)).toEqual(['Pause', 'Stop and save']);
     for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
-    await user.hover(screen.getByRole('menuitem', { name: 'Pause' }));
-    expect(await screen.findByText('Pause stops new sweeps from starting. Running ones finish.')).toBeTruthy();
-    await user.click(screen.getByRole('menuitem', { name: 'Pause' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Pause/ }));
     expect(d.setPaused).toHaveBeenCalledWith(true);
-    await menu(user, card);
-    await user.click(screen.getByRole('menuitem', { name: 'Turn off Auto-sweep' }));
-    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.auto': 'false' }));
   });
   /** @req FR:reactor/sweep-driver/settings.card.menu @req FR:reactor/sweep-driver/settings.card.status */
   it('offers Resume in the menu while paused, off with the reason when a check fails', async () => {
@@ -146,28 +155,26 @@ describe('the AI platform row of the Sweep card', () => {
     const d = driver(r.h as never, { ...VIEW, state: 'paused', pausedBy: 'owner' });
     const card = await show(r.h, d);
     await menu(user, card);
-    await user.click(screen.getByRole('menuitem', { name: 'Resume' }));
+    await user.click(screen.getByRole('menuitem', { name: /^Resume/ }));
     expect(d.setPaused).toHaveBeenCalledWith(false);
     cleanup();
     const blocked = { ...driver(r.h as never, { ...VIEW, state: 'paused', pausedBy: 'driver' }), resumeBlock: 'You are not signed in to Claude Code.' } as Driver;
     const c2 = await show(r.h, blocked);
     expect(c2).toHaveTextContent('Cannot resume yet: You are not signed in to Claude Code.');
     await menu(user, c2);
-    expect(screen.getByRole('menuitem', { name: 'Resume' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /^Resume/ })).toHaveAttribute('aria-disabled', 'true');
   });
   /** @req FR:reactor/sweep-driver/settings.card.on */
-  it('turns Auto-sweep on from the menu only when the check passes, else says the first fix in one line', async () => {
+  it('turns Auto-sweep on from its row only when the check passes, else says the first fix in one line', async () => {
     const user = userEvent.setup();
     let out: Preflight = { ok: false, checks: [{ id: 'auth', ok: false, reason: 'Sign in to Claude Code.' }] };
     const r = rig({ preflight: vi.fn(async () => out) });
     const card = await show(r.h, driver(r.h as never, { ...VIEW, enabled: false, state: 'off' }));
-    await menu(user, card);
-    await user.click(screen.getByRole('menuitem', { name: 'Turn on Auto-sweep' }));
+    await user.click(within(auto(card)).getByRole('button', { name: 'Set up Auto-sweep' }));
     expect(await within(card).findByText(/^Cannot turn on: /)).toBeInTheDocument();
     expect(r.puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
     out = { ok: true, checks: [] };
-    await menu(user, card);
-    await user.click(screen.getByRole('menuitem', { name: 'Turn on Auto-sweep' }));
+    await user.click(within(auto(card)).getByRole('button', { name: 'Set up Auto-sweep' }));
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.auto': 'true' }));
   });
   /**
@@ -187,7 +194,6 @@ describe('the AI platform row of the Sweep card', () => {
     expect(within(body).getAllByRole('button').map((b) => b.textContent).filter(Boolean)).toEqual(['20 min', 'Run a test']);
     await user.click(within(body).getByRole('button', { name: 'Run a test' }));
     expect(verify).toHaveBeenCalledOnce();
-    expect(badge(card)).toHaveTextContent('Checking');
     expect(line(card)).toHaveTextContent('Checking the AI connection…');
     done();
     await waitFor(() => expect(line(card)).toHaveTextContent('Not checked yet'));
