@@ -100,7 +100,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - **FR:open.rows.widths.grow** (P2): Subject MUST grow into every pixel the fixed regions leave, cut with an ellipsis, and the other chips MUST take no more width than their content
   - **FR:open.rows.cap** (P2): Row MUST cut the feature and subject to fit and show the full text on hover
   - **FR:open.rows.extras** (P2): Row MUST show the extras of its group, in this order:
-    - A server link in Needs live test, or a dash when no server runs
+    - The dev-server state in Needs live test: `No server`, `Starting` with a spinner, or the server address as a link while it runs
     - Lines changed, or `.xe/` lines in the Needs Autopilot groups
     - `.xe ?` when the `.xe/` lines are unknown
     - Time since update in the two Autopilot groups
@@ -118,6 +118,9 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - Tag MUST show the one-line description of the action on hover
   - **FR:open.rows.extras.comment** (P3): Row MUST show the comment tag as `💬` and its age, with the comment text on hover
   - **FR:open.rows.extras.server** (P2): Row MUST open the server link through the host, outside the pane
+    - **FR:open.rows.extras.server.state** (P2): The server state of a row in Needs live test MUST read the host's `serverState` (`starting` or `running`; a row with a server address and no state is running; a row with neither has no server)
+  - **FR:open.groups.live.split** (P2): Needs live test MUST split into `Active server`, the PRs whose server runs, and `Pending`, all the others, each with its count, and show the split only while an active server exists
+    - **FR:open.groups.live.active** (P2): A row with an active server MUST be larger than a normal row: under the PR title it MUST show the server address as a link and the test instructions from the PR's test plan, or `No test plan in this PR` when the PR has none
   - **FR:open.rows.stalled** (P2): Row MUST show a flat, borderless `ClockAlarm` icon chip after the PR number cluster when the row is stalled, in the muted text color with no fill, as `role=img` with the label `Stalled: {reason}`, and the same text as its tooltip, and MUST NOT take a column
   - **FR:open.rows.parked** (P2): Row MUST show a flat, borderless `ArrowSyncDismiss` icon chip, like the stalled chip (`FR:open.rows.stalled`), while Auto-sweep has parked the PR (`FR:reactor/sweep-driver/park`), as `role=img` with the label and tooltip `Auto-sweep stopped on this PR after repeated errors. Retrying later.` then the error the host gives, and MUST NOT take a column or add a filter
     > - @req FR:reactor/queue/rows.stalled

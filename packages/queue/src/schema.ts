@@ -12,13 +12,13 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  * @req FR:reactor/queue/groups.tree.id
  */
 export const GROUP_ORDER = [
-  'pending', 'approval', 'review', 'unreviewed', 'decision', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
+  'pending', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
   'sweep-active', 'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'waiting-draft', 'fit',
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 /** The parents of the group tree. @req FR:reactor/queue/groups.tree */
-export const PARENT_ORDER = ['grp-review', 'grp-needs-autopilot', 'grp-autopilot', 'grp-paused', 'grp-waiting'] as const;
+export const PARENT_ORDER = ['grp-review', 'grp-live', 'grp-needs-autopilot', 'grp-autopilot', 'grp-paused', 'grp-waiting'] as const;
 export type ParentId = (typeof PARENT_ORDER)[number];
 
 /**
@@ -27,6 +27,7 @@ export type ParentId = (typeof PARENT_ORDER)[number];
  */
 export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
   'grp-review': ['approval', 'review', 'unreviewed'],
+  'grp-live': ['live-active', 'live'],
   'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
   'grp-autopilot': ['sweep-active', 'sweep'],
   'grp-paused': ['paused', 'snoozed'],
@@ -40,7 +41,7 @@ export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find(
  * @req FR:reactor/board-page/filter.needs.groups
  * @req FR:reactor/queue/groups.tree.needs
  */
-export const NEEDS_ME_GROUPS: readonly GroupId[] = ['approval', 'review', 'decision', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'];
+export const NEEDS_ME_GROUPS: readonly GroupId[] = ['approval', 'review', 'decision', 'live-active', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'];
 /** True when the group is a Needs me group. */
 export const isNeedsMe = (g: GroupId | undefined): boolean => !!g && NEEDS_ME_GROUPS.includes(g);
 
@@ -158,6 +159,8 @@ export interface PrReport {
   state?: string; blocker?: string; nextAction?: string; owner: string; headSha?: string; link?: string;
   verdict?: string; why?: string; items?: string[]; context?: string; problem?: string; proposal?: string; ask?: string;
   steps?: string[]; server?: string; eta?: string; holder?: string;
+  /** The state of the dev server Reactor runs for a live test, and why none runs. @req FR:reactor/queue/groups.live.active */
+  serverState?: 'starting' | 'running' | 'queued' | 'blocked'; serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean;
   /** A group the report forces. @req FR:reactor/queue/overlay.group */
   group?: string;
   /** The owner answered the ask. @req FR:reactor/queue/overlay.answered */
@@ -258,7 +261,7 @@ export interface RowDetail {
   emoji?: string;
   verdict?: string; why?: string; blocker?: string; items?: string[];
   context?: string; problem?: string; proposal?: string; ask?: string;
-  steps?: string[]; server?: string; holder?: string; eta?: string;
+  steps?: string[]; server?: string; /** The state of the dev server of a live test. @req FR:reactor/board-page/open.rows.extras.server.state */ serverState?: 'starting' | 'running' | 'queued' | 'blocked'; /** Why no server runs, in plain words. @req FR:reactor/queue/groups.live.active */ serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean; holder?: string; eta?: string;
   /** Why the row is stalled: no agent works on it. Set only on the owner's own PRs. @req FR:reactor/queue/rows.stalled */
   stalled?: string;
   /** The saved action or comment that put the row in Pending AI action. */

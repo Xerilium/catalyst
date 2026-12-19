@@ -304,7 +304,7 @@ describe('details', () => {
     expect(rowOf(1)).toHaveTextContent('rpatel');
     expect(rowOf(1)).toHaveTextContent('AI review: approve.');
     await user.click(rowOf(4).querySelector('[data-cell=subject]')!);
-    expect(within(rowOf(4)).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Start it.', 'Tab through.']);
+    expect(within(rowOf(4).querySelector('.rx-dt') as HTMLElement).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Start it.', 'Tab through.']);
     await user.click(rowOf(5).querySelector('[data-cell=subject]')!);
     expect(rowOf(5)).toHaveTextContent('AI review running.');
   });
@@ -818,11 +818,11 @@ describe('board rows', () => {
     expect(within(rowOf(1)).getByTitle('Action item').querySelector('svg')).not.toBeNull();
   });
   // @req FR:reactor/board-page/open.rows.extras
-  it('shows a dash with no server, and .xe ? with unknown .xe lines', async () => {
+  it('shows No server when no server runs, and .xe ? with unknown .xe lines', async () => {
     const user = userEvent.setup();
     await show(host(rows));
     await user.click(screen.getByRole('button', { name: /^🏷️ Needs Autopilot/ }));
-    expect(within(rowOf(2)).getByTitle('No server running')).toHaveTextContent('—');
+    expect(within(rowOf(2)).getByTitle('No server running')).toHaveTextContent('No server');
     expect(within(rowOf(3)).getByTitle('.xe/ lines changed')).toHaveTextContent('.xe ?');
   });
   // @req FR:reactor/board-page/details.content

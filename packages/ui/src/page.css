@@ -569,3 +569,10 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-sesb:last-child { padding-bottom: var(--gen-space-l); }
 .rx-nothing { padding: var(--gen-space-m) var(--gen-space-l) var(--gen-space-l); }
 .rx-nothing p { margin: 0; }
+/* Needs live test: the Active server and Pending headers, the starting state, and the larger row of an active server. @req FR:reactor/board-page/open.groups.live.split */
+.rx-lvh { grid-column: 1 / -1; list-style: none; padding: var(--gen-space-s) var(--gen-space-xs) var(--gen-space-xs); }
+.rx-lvh h5 { margin: 0; display: flex; align-items: center; gap: var(--gen-space-s); font-size: var(--gen-type-caption1-size); line-height: 16px; font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
+.rx-lvst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
+.rx-live { grid-column: 1 / -1; display: grid; gap: var(--gen-space-xs); padding: var(--gen-space-xs) var(--gen-space-s) var(--gen-space-s) calc(24px + 24px + 3.6rem + 20px); font-size: var(--gen-type-caption1-size); }
+.rx-live ol { margin: 0; padding-inline-start: var(--gen-space-l); }
+.rx-live p { margin: 0; }

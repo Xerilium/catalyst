@@ -129,11 +129,45 @@ describe('rows', () => {
     expect(rowOf(1)).not.toHaveTextContent('ignored');
     expect(rowOf(2)).toHaveTextContent('ETA Dec 14 09:05');
     expect(rowOf(3)).not.toHaveTextContent('ETA');
-    expect(ex(4).textContent).toBe('💻');
+    expect(ex(4).textContent).toBe('127.0.0.1:3000');
     await user.click(within(rowOf(4)).getByRole('link', { name: 'Running server' }));
     expect(r.h.open).toHaveBeenCalledWith('http://127.0.0.1:3000', { external: true });
-    expect(ex(5).textContent).toBe('—');
+    expect(ex(5).textContent).toBe('No server');
     expect(rowOf(6)).toHaveTextContent('.xe ?');
+  });
+  /**
+   * @req FR:reactor/board-page/open.rows.extras.server.state
+   * @req FR:reactor/board-page/open.groups.live.split
+   * @req FR:reactor/board-page/open.groups.live.active
+   */
+  it('shows the dev-server state and splits Needs live test into Active server and Pending, with the test plan under an active row', async () => {
+    await show(rig({
+      rows: [
+        mk(1, 'live', { server: 'http://127.0.0.1:3000', steps: ['Open the page', 'Click Save'] }),
+        mk(2, 'live', { server: 'http://127.0.0.1:4000', serverState: 'running' }),
+        mk(3, 'live', { serverState: 'starting' }),
+        mk(4, 'live', {}),
+      ],
+      state: ALL,
+    }));
+    const live = screen.getByRole('region', { name: /Needs live test/ });
+    expect(within(live).getByRole('heading', { name: /Active server\s*2/ })).toBeInTheDocument();
+    expect(within(live).getByRole('heading', { name: /Pending\s*2/ })).toBeInTheDocument();
+    const ex = (n: number) => within(rowOf(n)).getByText((_, el) => el?.getAttribute('data-cell') === 'extras');
+    expect(ex(3).textContent).toBe('Starting');
+    expect(within(rowOf(3)).getByRole('progressbar')).toBeInTheDocument();
+    expect(ex(4).textContent).toBe('No server');
+    const big = rowOf(1).querySelector('.rx-live') as HTMLElement;
+    expect(within(big).getByRole('link', { name: 'http://127.0.0.1:3000' })).toBeInTheDocument();
+    expect([...big.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Open the page', 'Click Save']);
+    expect(rowOf(2).querySelector('.rx-live')).toHaveTextContent('No test plan in this PR');
+    expect(rowOf(3).querySelector('.rx-live')).toBeNull();
+  });
+  // @req FR:reactor/board-page/open.groups.live.split
+  it('shows no split while no server runs', async () => {
+    await show(rig({ rows: [mk(1, 'live', {}), mk(2, 'live', { serverState: 'starting' })], state: ALL }));
+    const live = screen.getByRole('region', { name: /Needs live test/ });
+    expect(within(live).queryByRole('heading', { name: /Active server/ })).toBeNull();
   });
   // @req FR:reactor/board-page/open.rows.extras.age
   it('shows the time since update in the sweep and progress groups, rounded', async () => {
