@@ -5,7 +5,7 @@ import { anyCloud, cloudCheck } from './executor-cloud';
 import type { Proc } from './safety';
 
 export type CheckId = 'claude' | 'auth' | 'limits' | 'cloud';
-export interface Check { id: CheckId; ok: boolean; /** An optional check never blocks the switch. */ optional?: boolean; /** Plain words; empty when the check passed. */ reason: string }
+export interface Check { id: CheckId; ok: boolean; /** On the failed `auth` check: `expired` when this Mac had a sign-in, `none` when it never did or Reactor cannot tell. @req FR:reactor/sweep-driver/signin.kind */ signIn?: 'expired' | 'none'; /** An optional check never blocks the switch. */ optional?: boolean; /** Plain words; empty when the check passed. */ reason: string }
 export interface Preflight { ok: boolean; checks: Check[]; /** The version line of Claude Code, when found; a change drops the proof of AI actions. @req FR:reactor/sweep-driver/verify.proof.drop */ version?: string; /** The email of the signed-in account; never logged. @req FR:reactor/sweep-driver/view.agent */ email?: string }
 
 /** The name of each limit as the Settings page shows it. @req FR:reactor/sweep-driver/preflight.check */
@@ -41,7 +41,9 @@ export function invalidLimits(values: Record<string, string>): string[] {
 /**
  * @req FR:reactor/sweep-driver/preflight.check
  */
-export function createPreflight({ proc, values, env = process.env }: {
+export function createPreflight({ proc, values, env = process.env, signedBefore = () => false }: {
+  /** True when an AI check or run ever passed on this Mac. */
+  signedBefore?: () => boolean;
   /** Runs a command. A test replaces it, so no `claude` starts. */
   proc: Proc;
   values: () => Record<string, string>;
@@ -56,16 +58,20 @@ export function createPreflight({ proc, values, env = process.env }: {
     let signed = false;
     let auth = '';
     let email: string | undefined;
+    let signIn: 'expired' | 'none' = 'none';
     if (found) {
       const r = await proc('claude', ['auth', 'status'], env).catch(() => ({ code: 1, out: '' }));
       auth = r.out;
       try {
         const j = JSON.parse(r.out.slice(r.out.indexOf('{'))) as { loggedIn?: unknown; email?: unknown };
         signed = j.loggedIn === true;
+        // A method that claude still names, or an earlier pass on this Mac, means the sign-in ran out. @req FR:reactor/sweep-driver/signin.kind
+        const m = (j as { authMethod?: unknown }).authMethod;
+        if (!signed && ((typeof m === 'string' && m !== '' && m !== 'none') || signedBefore())) signIn = 'expired';
         if (signed && typeof j.email === 'string' && j.email.includes('@')) email = j.email;
-      } catch { signed = false; }
+      } catch { signed = false; if (/expired|session has ended|\/login/i.test(r.out)) signIn = 'expired'; }
     }
-    checks.push({ id: 'auth', ok: signed, reason: signed ? '' : found ? 'Claude Code is not signed in.' : 'Install Claude Code first.' });
+    checks.push({ id: 'auth', ok: signed, ...(!signed && found ? { signIn } : {}), reason: signed ? '' : found ? 'Claude Code is not signed in.' : 'Install Claude Code first.' });
     const bad = invalidLimits(values());
     checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `These limits are not valid: ${bad.map((k) => LIMIT_NAMES[k] ?? k).join(', ')}.` : '' });
     // @req FR:reactor/sweep-driver/cloud.ready

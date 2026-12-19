@@ -28,6 +28,8 @@ export interface Verifier {
   /** The last result, with `running` while a test runs; undefined before any. */
   view(): (Partial<Verification> & { running?: boolean }) | undefined;
   proof(): Proof;
+  /** True when a test or a run ever passed on this Mac, even if the proof dropped since. @req FR:reactor/sweep-driver/signin.kind */
+  everProven(): boolean;
   /** A real run ended well. */
   ran(): void;
   /** Drops the proof: a failure no retry can mend, or a sign-out. */
@@ -130,6 +132,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
       if (failedLast()) return { ok: false, reason: state.last!.error ? `The AI test failed: ${state.last!.error.replace(/\.$/, '')}.` : 'The AI test failed. No reason was given.', failed: true };
       return { ok: true, pending: true, reason: NEED_TEST };
     },
+    everProven: () => !!state.proof || !!state.dropped,
     ran() { const r = runner(); state.proof = { at: iso(now()), via: 'run', ...(r ? { runner: r } : {}) }; save(); },
     broke(why) {
       if (!state.proof || (state.dropped && ms(state.dropped.at) >= ms(state.proof.at))) return;
@@ -149,8 +152,9 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
  * The verifier as the driver sees it: while runs go to the cloud, the cloud check stands for the AI test, so no local session starts and no notice of a local test shows.
  * @req FR:reactor/sweep-driver/verify.place
  */
-export function placeVerifier(v: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke' | 'needed' | 'run' | 'notice'>, cloud: () => boolean): Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke' | 'needed' | 'run' | 'notice'> {
+export function placeVerifier(v: Pick<Verifier, 'everProven' | 'proof' | 'view' | 'ran' | 'broke' | 'needed' | 'run' | 'notice'>, cloud: () => boolean): Pick<Verifier, 'everProven' | 'proof' | 'view' | 'ran' | 'broke' | 'needed' | 'run' | 'notice'> {
   return {
+    everProven: () => v.everProven(),
     proof: () => (cloud() ? { ok: true } : v.proof()),
     view: () => v.view(),
     ran: () => v.ran(),

@@ -206,6 +206,9 @@ export interface DriverView {
   pausedBy?: PausedBy;
   /** While waiting: what holds new runs. @req FR:reactor/sweep-driver/switch.state.who */
   hold?: Hold;
+  /** While held because Claude Code is not signed in: `expired` when this Mac had a sign-in, `none` when it never did or Reactor cannot tell. `signingIn` is set while the sign-in runs. @req FR:reactor/sweep-driver/signin.kind */
+  signIn?: 'expired' | 'none';
+  signingIn?: boolean;
   capacity: Capacity;
   /** Whether the board may offer AI actions. @req FR:reactor/sweep-driver/ai.view */
   aiActions: AiActions;

@@ -54,6 +54,8 @@ export interface DriverDeps {
   executors: SweepExecutor[];
   /** Says why GitHub allows few requests now, or nothing when there is room. @req FR:reactor/sweep-driver/quick.cap.rate */
   rateLow?: () => string | undefined;
+  /** True while the sign-in of Claude Code runs. @req FR:reactor/sweep-driver/signin.start */
+  signingIn?: () => boolean;
   dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
   comments: { list(): PrSavedComment[]; /** Called when a comment run is done. */ consume(c: PrSavedComment): void };
   registry: Registry;
@@ -81,7 +83,7 @@ export interface DriverDeps {
   /** The last check before runs, kept fresh by the host; undefined before the first. @req FR:reactor/sweep-driver/switch.state.check */
   check?: () => Preflight | undefined;
   /** The AI test and its proof; leave out for a driver that needs no proof. @req FR:reactor/sweep-driver/verify.proof */
-  verifier?: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke'> & Partial<Pick<Verifier, 'needed' | 'run' | 'notice'>>;
+  verifier?: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke'> & Partial<Pick<Verifier, 'needed' | 'run' | 'notice' | 'everProven'>>;
   /** The notices of other parts, such as a status update that failed. @req FR:reactor/sweep-driver/status.history */
   notices?: () => Notice[];
   /** Removes the requests and comments that no longer apply, and answers them. @req FR:reactor/sweep-driver/clean.tick */
@@ -553,6 +555,14 @@ export function createDriver(d: DriverDeps): Driver {
     const s = d.auto?.sweep?.();
     const p = s?.progress ?? { running: false, checked: 0, total: 0, changed: 0, checksDone: 0 };
     return { ...p, running: p.running || sweeping, ...(s?.last ? { last: s.last } : {}) };
+  };
+  /** The kind of sign-in problem while Claude Code is not signed in. @req FR:reactor/sweep-driver/signin.kind */
+  const signInOf = (checks: ReturnType<typeof failing>, ai: string | undefined): { signIn?: 'expired' | 'none'; signingIn?: boolean } => {
+    const auth = checks.find((c) => c.id === 'auth');
+    const aiAuth = !auth && !!ai && /sign in to claude|not (logged|signed) in|expired/i.test(ai);
+    if (!auth && !aiAuth) return {};
+    const kind = auth?.signIn ?? (d.verifier?.everProven?.() ? 'expired' : 'none');
+    return { signIn: kind, ...(d.signingIn?.() ? { signingIn: true } : {}) };
   };
   const idleOf = (): { idle: Idle } | Record<string, never> => {
     if (!isOn(d.values()) || paused || d.registry.active().length) return {};
@@ -1225,7 +1235,7 @@ export function createDriver(d: DriverDeps): Driver {
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...signInOf(checks, ai), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     record,

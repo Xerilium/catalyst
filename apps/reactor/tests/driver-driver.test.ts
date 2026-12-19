@@ -933,6 +933,14 @@ describe('AI actions offered only when they run', () => {
   const withCheck = (r: ReturnType<typeof rig>, check: () => ReturnType<typeof fail> | undefined) =>
     createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), check });
 
+  // @req FR:reactor/sweep-driver/signin.kind
+  it('answers signIn on the held state while Claude Code is not signed in, and nothing for another cause', async () => {
+    const out = (kind: 'expired' | 'none') => () => ({ ok: false, checks: pass.checks.map((c) => (c.id === 'auth' ? { ...c, ok: false, signIn: kind, reason: 'Claude Code is not signed in.' } : c)) });
+    expect(withCheck(rig(), out('expired')).view()).toMatchObject({ hold: 'check', signIn: 'expired' });
+    expect(withCheck(rig(), out('none')).view().signIn).toBe('none');
+    expect(withCheck(rig(), () => fail('limits')).view().signIn).toBeUndefined();
+    expect(withCheck(rig(), () => pass).view().signIn).toBeUndefined();
+  });
   /**
    * One row per state of Auto-sweep: ready, reason, and fix.
    * @req FR:reactor/sweep-driver/ai.view

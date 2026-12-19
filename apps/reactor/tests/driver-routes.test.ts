@@ -17,14 +17,14 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; });
 const empty: QueueList = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 };
 
-const start = async (values: Record<string, string> = { 'queue.agent.auto': 'true' }, preflight?: () => Promise<Preflight>, saved?: unknown) => {
+const start = async (values: Record<string, string> = { 'queue.agent.auto': 'true' }, preflight?: () => Promise<Preflight>, saved?: unknown, signIn?: Parameters<typeof createDriverRoutes>[4]) => {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-routes-'));
   if (saved) writeFileSync(join(dir, 'driver.json'), JSON.stringify(saved));
   const registry = createRegistry({ file: join(dir, 'runs.json') });
   const governor = createGovernor({ limits: () => parseLimits(values) });
   const load = { cpu: 1, mem: 1 };
   const driver = createDriver({ executors: [], dispatcher: createDispatcher({ file: join(dir, 'd.json') }), comments: { list: () => [], consume: () => undefined }, registry, governor, sampler: { machine: async () => ({ ...load }), tree: async () => new Map() }, values: () => values, file: join(dir, 'driver.json') });
-  host = await startHost({ store: createStore({ read: async () => empty, ttlMs: 60_000, now: Date.now }), port: 0, extras: { driver: createDriverRoutes(driver, preflight) } });
+  host = await startHost({ store: createStore({ read: async () => empty, ttlMs: 60_000, now: Date.now }), port: 0, extras: { driver: createDriverRoutes(driver, preflight, undefined, undefined, signIn) } });
   return { host, driver, registry, governor, load };
 };
 const url = (h: RunningHost, p: string) => `http://127.0.0.1:${h.port}${p}`;
@@ -93,6 +93,25 @@ describe('driver routes', () => {
       expect((await res.json()).state).toBe('running');
       await host.close();
     }
+  });
+  // @req FR:reactor/sweep-driver/signin.start
+  it('starts the sign-in on POST /api/driver/sign-in, and on a resume that the sign-in blocks, and starts none for another cause', async () => {
+    let n = 0;
+    const signIn = { start: () => { n++; return { started: true }; }, running: () => false };
+    const out = async (): Promise<Preflight> => ({ ok: false, checks: [{ id: 'auth', ok: false, signIn: 'expired', reason: 'Claude Code is not signed in.' }] });
+    const { host } = await start(undefined, out, { paused: true }, signIn);
+    const a = await fetch(url(host, '/api/driver/sign-in'), { method: 'POST' });
+    expect(a.status).toBe(202);
+    expect(n).toBe(1);
+    const b = await fetch(url(host, '/api/driver/resume'), { method: 'POST' });
+    expect(b.status).toBe(202);
+    expect(n).toBe(2);
+    expect((await fetch(url(host, '/api/driver/sign-in'))).status).toBe(405);
+    await host.close();
+    const limits = async (): Promise<Preflight> => ({ ok: false, checks: [{ id: 'limits', ok: false, reason: 'These limits are not valid: Max sessions.' }] });
+    const h2 = await start(undefined, limits, { paused: true }, signIn);
+    expect((await fetch(url(h2.host, '/api/driver/resume'), { method: 'POST' })).status).toBe(409);
+    expect(n).toBe(2);
   });
   // @req FR:reactor/sweep-driver/registry.@http.list
   // @req FR:reactor/sweep-driver/registry.private.body

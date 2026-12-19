@@ -58,3 +58,20 @@ describe('preflight', () => {
     expect(p.checks.map((c) => c.id)).toEqual(['claude', 'auth', 'limits']);
   });
 });
+
+describe('sign-in kind', () => {
+  const out = (o: Record<string, unknown> | string): Proc => async (_c, a) => (a[0] === 'auth' ? { code: 1, out: typeof o === 'string' ? o : JSON.stringify(o) } : { code: 0, out: '2.1.0 (Claude Code)' });
+  const kind = async (p: Proc, before?: boolean) => (await createPreflight({ proc: p, values: () => ({}), ...(before === undefined ? {} : { signedBefore: () => before }) })()).checks.find((c) => c.id === 'auth')!.signIn;
+  // @req FR:reactor/sweep-driver/signin.kind
+  it('says none when this Mac never had a sign-in, and expired when it had one or claude still names a method', async () => {
+    expect(await kind(out({ loggedIn: false, authMethod: 'none' }), false)).toBe('none');
+    expect(await kind(out({ loggedIn: false, authMethod: 'none' }), true)).toBe('expired');
+    expect(await kind(out({ loggedIn: false, authMethod: 'claude.ai' }), false)).toBe('expired');
+    expect(await kind(out('Your session has expired. Please run /login.'), false)).toBe('expired');
+  });
+  // @req FR:reactor/sweep-driver/signin.kind
+  it('falls back to none when it cannot tell, and sets nothing on a pass', async () => {
+    expect(await kind(out('nope'), false)).toBe('none');
+    expect((await createPreflight({ proc: proc(), values: () => ({}) })()).checks.find((c) => c.id === 'auth')!.signIn).toBeUndefined();
+  });
+});

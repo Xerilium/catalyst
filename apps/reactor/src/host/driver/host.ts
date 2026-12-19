@@ -34,6 +34,7 @@ import { createStatusPlanner } from './status';
 import { commandFor, GitHubWriter, repoClassOf } from '@xerilium/catalyst-queue/write';
 import { getToken } from '@xerilium/catalyst-queue/github';
 import { createPreflight, type Preflight } from './preflight';
+import { createSignIn } from './signin';
 import { createGovernor, parseLimits } from './governor';
 import { mockCloudSetup, mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
 import { createRegistry, runsFile } from './registry';
@@ -287,6 +288,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       consume: (c) => { if (actions.get().comments.some((x) => x.key === c.key && x.at === c.at)) actions.clearComment(c.key); },
     },
     // The quota GitHub reported last: held, or under a tenth left of any resource until its reset. @req FR:reactor/sweep-driver/quick.cap.rate
+    signingIn: () => signIn.running(),
     rateLow: () => {
       const p = (store as Partial<Pick<HostStore, 'polling'>>).polling?.();
       if (!p) return undefined;
@@ -322,7 +324,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   actions.subscribe(() => driver.poke());
   // A mock run needs no Claude Code; `REACTOR_MOCK_AUTH=out` shows the signed-out check. @req FR:reactor/sweep-driver/preflight.check
   const mockProbe: Proc = async (_c, args) => (args[0] === 'auth' ? { code: 0, out: JSON.stringify({ loggedIn: env.REACTOR_MOCK_AUTH !== 'out' }) } : { code: 0, out: '' });
-  const raw = createPreflight({ proc: mock ? mockProbe : probe, values, env: process.env });
+  const raw = createPreflight({ proc: mock ? mockProbe : probe, values, env: process.env, signedBefore: () => verifier.everProven() });
   const preflight = async (): Promise<Preflight> => {
     const p = await raw();
     last = p;
@@ -343,13 +345,20 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const collections = new Map<string, CollectionState>();
   const collectionNames = new Map<string, string>();
   let putSettings: ((patch: Record<string, string>) => void) | undefined;
+  // `claude auth login` opens the browser by itself; a check follows, and the driver resumes when it passes. @req FR:reactor/sweep-driver/signin.start
+  const signIn = createSignIn({
+    run: (cmd, args) => (mock ? Promise.resolve({ code: 0, out: '' }) : execTool(cmd, args, { env: process.env, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }))),
+    check: preflight,
+    resume: () => { if (driver.paused()) driver.resume(); driver.poke(); },
+    log: (e, f) => write(e, f ?? {}),
+  });
   const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
     driver,
     // One entry for each collection; the other settings keep one entry each. @req FR:reactor/sweep-driver/config.history.collection
     settingsChanged: (c) => { const { notes, rest } = collectionNotes(c, collections, collectionNames); for (const n of notes) driver.note(n); for (const x of rest) driver.note(configNote(x)); },
     bindSettings: (put) => { putSettings = put; },
-    routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } })), preflight,
+    routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn)), preflight,
     start() {
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto

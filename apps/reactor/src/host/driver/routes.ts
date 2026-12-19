@@ -4,6 +4,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { whenOf, type Driver } from './driver';
 import type { Preflight } from './preflight';
+import type { SignIn } from './signin';
 import { choicePatch, PROMPT_CHOICES } from './prompts';
 import { OUTCOME } from './resolved';
 import { runFacts, type PromptChoiceId, type Run, type Verification } from './types';
@@ -62,7 +63,7 @@ export const publicRun = (r: Run): Run => ({
  * @req FR:reactor/sweep-driver/cloud.hold.@http
  * @req FR:reactor/sweep-driver/cloud.local
  */
-export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>, verify?: () => Promise<Verification>, settings?: RouteSettings): DriverRoutes {
+export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Preflight>, verify?: () => Promise<Verification>, settings?: RouteSettings, signIn?: Pick<SignIn, 'start' | 'running'>): DriverRoutes {
   return {
     async handle(req, res, path) {
       const method = req.method ?? 'GET';
@@ -80,13 +81,24 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         if (method !== 'POST' || !verify) no(res); else json(res, 200, await verify());
         return true;
       }
+      // The sign-in of Claude Code starts here; the host checks again and resumes by itself when it is valid. @req FR:reactor/sweep-driver/signin.start
+      if (path === '/api/driver/sign-in') {
+        if (method !== 'POST' || !signIn) { no(res); return true; }
+        const r = signIn.start();
+        json(res, 202, { message: r.started ? 'Signing in to Claude Code. Reactor checks again when you finish.' : 'The sign-in is already open.', ...driver.view() });
+        return true;
+      }
       if (path === '/api/driver/pause' || path === '/api/driver/resume') {
         if (method !== 'POST') { no(res); return true; }
         // A resume with nothing to resume is a conflict, so a second one changes nothing. @req FR:reactor/sweep-driver/breaker.resume.guard
+        // A hold for a sign-in is no pause: its Resume starts the sign-in. @req FR:reactor/sweep-driver/signin.start
+        if (path.endsWith('/resume') && !driver.paused() && signIn && driver.view().signIn) { const r = signIn.start(); json(res, 202, { message: r.started ? 'Signing in to Claude Code. Reactor checks again when you finish.' : 'The sign-in is already open.', ...driver.view() }); return true; }
         if (path.endsWith('/resume') && !driver.paused()) { json(res, 409, { message: 'The driver is not paused.' }); return true; }
         // A resume checks again, so the driver does not start only to stop. @req FR:reactor/sweep-driver/breaker.resume
         if (path.endsWith('/resume') && preflight) {
           const p = await preflight();
+          // A resume that the sign-in blocks starts the sign-in. @req FR:reactor/sweep-driver/signin.start
+          if (!p.ok && signIn && p.checks.some((c) => c.id === 'auth' && !c.ok)) { const r = signIn.start(); json(res, 202, { message: r.started ? 'Signing in to Claude Code. Reactor checks again when you finish.' : 'The sign-in is already open.', ...driver.view() }); return true; }
           if (!p.ok) { json(res, 409, { message: `Cannot resume yet: ${p.checks.filter((c) => !c.ok && !c.optional).map((c) => c.reason).join(' ')}` }); return true; }
         }
         if (path.endsWith('/pause')) driver.pause(); else driver.resume();
