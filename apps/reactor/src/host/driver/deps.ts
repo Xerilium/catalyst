@@ -1,8 +1,9 @@
 /**
  * The install of a repo's own dependencies before Reactor runs `catalyst` in it, so npx never fetches an unrelated package of the same name.
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { causeOf, detailLine } from './errors';
 import { trim } from './memory';
 
@@ -58,19 +59,44 @@ export function ownCatalyst(dir: string): { version: string; bin: string } | und
 }
 const SEMVER = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
 
+/** The only registry whose sign-in Reactor fills: the token of `gh` is a GitHub token and goes to no other host. */
+const GITHUB_REGISTRY = 'npm.pkg.github.com';
+/** The files of a temp config: written with mode 0600, removed after the install. */
+export interface TempFiles { write(content: string): string; remove(path: string): void }
+const realFiles: TempFiles = {
+  write(content) { const d = mkdtempSync(join(tmpdir(), 'reactor-npm-')); const f = join(d, 'npmrc'); writeFileSync(f, content, { mode: 0o600 }); return f; },
+  remove(f) { try { rmSync(dirname(f), { recursive: true, force: true }); } catch { /* the folder is in the temp folder */ } },
+};
+
 /**
- * The environment of an install. A repo whose `.npmrc` reads `${NODE_AUTH_TOKEN}` gets the GitHub token of the signed-in `gh` for the install only,
- * as the repo's own CI does; the AI run never gets it. Without a token, the environment stays as it is.
+ * What an install needs to reach the GitHub registry the repo's own `.npmrc` names: the token of the signed-in `gh`, for the install only, never logged, never in an AI run.
+ * A project `.npmrc` line that reads `${VAR}` for the token takes precedence over any user config (measured), so only then the named variable is set for the install.
+ * A repo that names the registry with no token line gets a temp user config of mode 0600 for that host only, removed after the install.
  * @req FR:reactor/sweep-driver/status.deps.registry
  */
-export async function registryEnv(dir: string, env: NodeJS.ProcessEnv, exec: DepsExec, read: (f: string) => string | undefined = (f) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } }): Promise<NodeJS.ProcessEnv> {
-  if (env.NODE_AUTH_TOKEN) return env;
+export async function registryEnv(dir: string, env: NodeJS.ProcessEnv, exec: DepsExec, read: (f: string) => string | undefined = (f) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } }, files: TempFiles = realFiles): Promise<{ env: NodeJS.ProcessEnv; done: () => void }> {
+  const none = { env, done: () => undefined };
   const rc = read(join(dir, '.npmrc'));
-  if (!rc || !/_authToken\s*=\s*\$\{NODE_AUTH_TOKEN\}/.test(rc)) return env;
+  if (!rc || !rc.includes(GITHUB_REGISTRY)) return none;
+  const host = GITHUB_REGISTRY.replace(/\./g, '\\.');
+  const line = new RegExp(`^\\s*//${host}/:_authToken\\s*=\\s*(.*)$`, 'm').exec(rc);
+  const variable = line ? /^\$\{(\w+)\}\s*$/.exec(line[1]!.trim())?.[1] : undefined;
+  // A line with its own token needs nothing.
+  if (line && !variable) return none;
+  if (variable && env[variable]) return none;
   const t = await exec('gh', ['auth', 'token'], { cwd: dir, env }).catch(() => undefined);
   const token = t && t.code === 0 ? t.out.trim() : '';
-  return token && !/\s/.test(token) ? { ...env, NODE_AUTH_TOKEN: token } : env;
+  if (!token || /\s/.test(token)) return none;
+  if (variable) return { env: { ...env, [variable]: token }, done: () => undefined };
+  const f = files.write(`//${GITHUB_REGISTRY}/:_authToken=${token}\n`);
+  return { env: { ...env, NPM_CONFIG_USERCONFIG: f }, done: () => files.remove(f) };
 }
+
+/** Runs an install with the registry sign-in of the repo, and removes the temp config after it. */
+const withRegistry = async <T>(dir: string, env: NodeJS.ProcessEnv, exec: DepsExec, read: ((f: string) => string | undefined) | undefined, run: (e: NodeJS.ProcessEnv) => Promise<T>): Promise<T> => {
+  const r = await registryEnv(dir, env, exec, read);
+  try { return await run(r.env); } finally { r.done(); }
+};
 
 /**
  * Installs the dependencies of a folder once, unless Catalyst is in its `node_modules` already.
@@ -130,12 +156,12 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
         }
         return { ok: true, cmd: (args) => ['node', [bin, ...args]] };
       };
-      if (self) { const hit = done.get(dir); if (hit) return hit; const [ic, ia] = installOf(dir, exists); const p = registryEnv(dir, env, exec, read).then((ienv) => exec(ic, ia, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) })).then((r): Promise<DepsResult> | DepsResult => r.code === 0 ? built(self) : { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out }); done.set(dir, p); trim(done, MAX_DIRS); void p.then((r) => { if (!r.ok) done.delete(dir); }); return p; }
+      if (self) { const hit = done.get(dir); if (hit) return hit; const [ic, ia] = installOf(dir, exists); const p = withRegistry(dir, env, exec, read, (ienv) => exec(ic, ia, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) })).then((r): Promise<DepsResult> | DepsResult => r.code === 0 ? built(self) : { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out }); done.set(dir, p); trim(done, MAX_DIRS); void p.then((r) => { if (!r.ok) done.delete(dir); }); return p; }
       if (exists(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json'))) return ready();
       const hit = done.get(dir);
       if (hit) return hit;
       const [cmd, args] = installOf(dir, exists);
-      const p = registryEnv(dir, env, exec, read).then((ienv) => exec(cmd, args, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) }))
+      const p = withRegistry(dir, env, exec, read, (ienv) => exec(cmd, args, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) }))
         .catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }))
         .then((r): Promise<DepsResult> | DepsResult => {
           if (r.code === 0) return ready();

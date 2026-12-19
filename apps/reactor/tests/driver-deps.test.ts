@@ -142,18 +142,45 @@ describe('the Catalyst repo itself', () => {
 });
 
 describe('registry token of an install', () => {
+  const exec = (calls: string[]) => async (c: string, a: string[]) => { calls.push([c, ...a].join(' ')); return { code: 0, out: 'tok123\n' }; };
+  const rcVar = (f: string) => (f.endsWith('.npmrc') ? '@o:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' : undefined);
   // @req FR:reactor/sweep-driver/status.deps.registry
-  it('passes the token of the signed-in gh to an install whose .npmrc reads NODE_AUTH_TOKEN, and to nothing else', async () => {
+  it('sets the variable that the .npmrc names for the install only, and only for the GitHub registry', async () => {
     const { registryEnv } = await import('../src/host/driver/deps');
     const calls: string[] = [];
-    const exec = async (c: string, a: string[]) => { calls.push([c, ...a].join(' ')); return { code: 0, out: 'tok123\n' }; };
-    const rc = (f: string) => (f.endsWith('.npmrc') ? '@o:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' : undefined);
-    expect((await registryEnv('/w', { PATH: 'x' }, exec, rc)).NODE_AUTH_TOKEN).toBe('tok123');
+    const r = await registryEnv('/w', { PATH: 'x' }, exec(calls), rcVar);
+    expect(r.env.NODE_AUTH_TOKEN).toBe('tok123');
     expect(calls).toEqual(['gh auth token']);
-    // No reference in the file, a token already set, or a failed read leave the environment as it is.
-    expect(await registryEnv('/w', { PATH: 'x' }, exec, () => '//r/:_authToken=abc')).toEqual({ PATH: 'x' });
-    expect((await registryEnv('/w', { NODE_AUTH_TOKEN: 'own' }, exec, rc)).NODE_AUTH_TOKEN).toBe('own');
-    expect(await registryEnv('/w', { PATH: 'x' }, async () => ({ code: 1, out: '' }), rc)).toEqual({ PATH: 'x' });
-    expect(await registryEnv('/w', { PATH: 'x' }, async () => { throw new Error('no gh'); }, rc)).toEqual({ PATH: 'x' });
+    // Another registry, a token line of its own, a variable that is set, or a failed read leave the environment as it is.
+    expect((await registryEnv('/w', { PATH: 'x' }, exec([]), () => '//registry.example.com/:_authToken=${NODE_AUTH_TOKEN}')).env).toEqual({ PATH: 'x' });
+    expect((await registryEnv('/w', { PATH: 'x' }, exec([]), () => '//npm.pkg.github.com/:_authToken=abc')).env).toEqual({ PATH: 'x' });
+    expect((await registryEnv('/w', { NODE_AUTH_TOKEN: 'own' }, exec([]), rcVar)).env.NODE_AUTH_TOKEN).toBe('own');
+    expect((await registryEnv('/w', { PATH: 'x' }, async () => ({ code: 1, out: '' }), rcVar)).env).toEqual({ PATH: 'x' });
+    expect((await registryEnv('/w', { PATH: 'x' }, async () => { throw new Error('no gh'); }, rcVar)).env).toEqual({ PATH: 'x' });
+  });
+  // @req FR:reactor/sweep-driver/status.deps.registry
+  it('writes a temp user config for the registry host when the repo names it with no token line, and removes it after', async () => {
+    const { registryEnv } = await import('../src/host/driver/deps');
+    const written: string[] = []; const removed: string[] = [];
+    const files = { write: (c: string) => { written.push(c); return '/tmp/reactor-npm-x/npmrc'; }, remove: (f: string) => { removed.push(f); } };
+    const r = await registryEnv('/w', { PATH: 'x' }, exec([]), () => '@o:registry=https://npm.pkg.github.com\n', files);
+    expect(r.env).toEqual({ PATH: 'x', NPM_CONFIG_USERCONFIG: '/tmp/reactor-npm-x/npmrc' });
+    expect(JSON.stringify(r.env)).not.toContain('tok123');
+    expect(written).toEqual(['//npm.pkg.github.com/:_authToken=tok123\n']);
+    r.done();
+    expect(removed).toEqual(['/tmp/reactor-npm-x/npmrc']);
+  });
+});
+
+describe('temp user config on disk', () => {
+  // @req FR:reactor/sweep-driver/status.deps.registry
+  it('is mode 0600 while the install runs and gone after', async () => {
+    const { registryEnv } = await import('../src/host/driver/deps');
+    const { statSync, existsSync } = await import('node:fs');
+    const r = await registryEnv('/w', {}, async () => ({ code: 0, out: 'tok\n' }), () => '@o:registry=https://npm.pkg.github.com\n');
+    const f = r.env.NPM_CONFIG_USERCONFIG!;
+    if (process.platform !== 'win32') expect(statSync(f).mode & 0o777).toBe(0o600);
+    r.done();
+    expect(existsSync(f)).toBe(false);
   });
 });
