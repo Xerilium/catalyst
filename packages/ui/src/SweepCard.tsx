@@ -268,7 +268,7 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
           ))}
         </span>
       </div>}
-      {where === 'cloud' && driver?.view?.cloudDir && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sCloudDirInfo}>{S.sCloudDir}</Labeled></span><code className="rx-path" data-testid="cloud-dir"><bdi>{driver.view.cloudDir.path}</bdi></code></div>}
+      {where === 'cloud' && driver?.view?.cloudDir && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sCloudDirInfo}>{S.sCloudDir}</Labeled></span><CloudDir path={driver.view.cloudDir.path} onSave={(v) => void save({ 'queue.agent.cloudDir': v }, S.sToastAuto)} /></div>}
       {root && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sWorktreesInfo}>{S.sWorktrees}</Labeled></span><code className="rx-path" data-testid="worktrees-root"><bdi>{root}</bdi></code></div>}
       <div className="rx-srow">
         <span className="rx-grow rx-m">{canTest ? S.sVerifyTip : S.sVerifyNone}</span>
@@ -280,6 +280,27 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
 
 /** The minutes between looks: the saved value, else the default of the host. */
 const autoMin = (values: Values) => wholeIn(values['queue.agent.autoMin'] ?? '', 1, 120) ?? AUTO_MIN;
+
+/** A full path: absolute, or from the home folder. The host ignores any other. */
+export const fullPath = (p: string): boolean => /^(\/|~(\/|$)|[A-Za-z]:[\\/])/.test(p);
+
+/**
+ * The cloud folder field: it saves on leaving, accepts a full path or none, and flags any other.
+ * @req FR:reactor/sweep-driver/status.settings.cloud
+ */
+function CloudDir({ path, onSave }: { path: string; onSave: (v: string) => void }) {
+  const [text, setText] = useState(path);
+  const [bad, setBad] = useState(false);
+  const id = useId();
+  useEffect(() => { setText(path); setBad(false); }, [path]);
+  const commit = () => { const v = text.trim(); if (v !== '' && !fullPath(v)) { setBad(true); return; } setBad(false); if (v !== path) onSave(v); };
+  return (
+    <span className="rx-grow rx-clouddir">
+      <Input size="small" className="rx-path" aria-label={S.sCloudDir} aria-invalid={bad || undefined} aria-describedby={bad ? id : undefined} value={text} onChange={(_, d) => { setText(d.value); setBad(false); }} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
+      {bad && <span id={id} role="alert" className="rx-err">{S.sCloudDirBad}</span>}
+    </span>
+  );
+}
 
 /**
  * The Details fold: how often Auto-sweep looks, the fixed worktrees folder, read only, and Run a test, kept here in case the owner wants to check now.

@@ -544,7 +544,11 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-capst:hover { background: var(--rx-hov); }
 /* The Auto-sweep row of Settings: a rounded square filled in the state color. @req FR:reactor/sweep-driver/status.settings.state */
 .rx-capr .rx-capst { border-radius: var(--gen-radius-m); border-color: transparent; background: var(--gen-color-text-secondary); color: var(--gen-color-text-on-brand); }
-.rx-capr .rx-capst[data-state=running] { background: var(--gen-color-status-success-fg); }
+.rx-capr .rx-capst[data-tone=ok] { background: var(--gen-color-status-success-fg); }
+.rx-capr .rx-capst[data-tone=warn] { background: var(--gen-color-status-warning-fg); }
+.rx-capr .rx-capst[data-tone=over] { background: var(--gen-color-status-warning-fg); }
+.rx-capr .rx-capst[data-tone=error] { background: var(--gen-color-status-error-fg); }
+.rx-clouddir { display: flex; flex-direction: column; align-items: flex-end; gap: var(--gen-space-xs); }
 .rx-capr .rx-capst:hover { filter: brightness(1.1); }
 .rx-capsd { width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
 .rx-capsd[data-state=running] { background: var(--gen-color-status-success-fg); }

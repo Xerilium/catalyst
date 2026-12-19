@@ -173,7 +173,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
   const menuOf = (list: ReactElement[]) => (
     <Menu mountNode={root} positioning={menuPlace(root, 'below', 'start')}>
       <MenuTrigger disableButtonEnhancement>
-        <button type="button" className="rx-capst" data-state={state} aria-label={t('capStateMenu', { state: word })}>{mark && state !== 'off' && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
+        <button type="button" className="rx-capst" data-state={state} data-tone={driver.view ? toneOf(driver.view) : undefined} aria-label={t('capStateMenu', { state: word })}>{mark && state !== 'off' && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
       </MenuTrigger>
       <MenuPopover><MenuList>{list}</MenuList></MenuPopover>
     </Menu>

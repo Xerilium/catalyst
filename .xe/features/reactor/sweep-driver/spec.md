@@ -404,8 +404,8 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
     - **FR:status.quota** (P2): The GitHub quota MUST show a banner in the flyout with when it resets. The banner and the Settings summary MUST offer Details with the quota sentence.
     - **FR:status.settings** (P1): In Settings the summary MUST show a simple error and swap the model picker for a Sign in button while sign-in is needed, hiding Options, Auto-sweep, and Limits; a full setup block MUST show the required action as the button; a partial block MUST keep the model picker and say what is needed.
     - **FR:status.settings.fix** (P2): The setup button MUST open the fix of the failed check: the Limits group, the connection test, or the fix text.
-    - **FR:status.settings.state** (P3): The state button of the Auto-sweep row MUST be a rounded square filled in the state color.
-    - **FR:status.settings.cloud** (P3): Options MUST show the cloud folder with an info balloon when runs go to the cloud.
+    - **FR:status.settings.state** (P3): The state button of the Auto-sweep row MUST be a rounded square filled red for sign-in or a full block, yellow for a partial block, the quota or a limit warning, green when running, and grey otherwise.
+    - **FR:status.settings.cloud** (P3): Options MUST show the cloud folder as an editable field with an info balloon when runs go to the cloud, and MUST flag a path that is not a full path.
     - **FR:settings.options** (P2): Settings > Sweep MUST group Run in, the worktrees folder, and Test connection under Options, with the run location as its summary; Auto-sweep MUST be a group holding the sweep frequency; the limit warning MUST step by 5%.
     - **FR:held.signin.wrap** (P2): The line MUST flow in the space it has, with no fixed box that cuts a phrase
     - **FR:gauge.popover.servers.open** (P1): The PR number of a server row MUST open the server in the pane, as the Server tab of its PR, and put that PR in focus in the board list; the row MUST show the test count once

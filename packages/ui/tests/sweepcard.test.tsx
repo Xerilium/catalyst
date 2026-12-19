@@ -409,17 +409,55 @@ describe('the fixes behind the setup button and the quota', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('GitHub allows 5,000 reads an hour; 3 are left.');
   });
   /** @req FR:reactor/sweep-driver/status.settings.cloud */
-  it('shows the cloud folder in Options when running in the cloud', async () => {
-    const user = userEvent.setup();
-    const r = rig({ policy: vi.fn(async (): Promise<PolicyView> => ({ file: '/x', values: { 'queue.owners': 'acme', 'queue.agent.runIn': 'cloud' }, repos: [] })) });
-    const card = await show(r.h, driver(r.h as never, { ...VIEW, cloudDir: { path: '/work/cloud', default: '/work/cloud', custom: false } } as DriverView));
-    await user.click(within(card).getByRole('button', { name: 'Show options' }));
-    expect(await within(card).findByTestId('cloud-dir')).toHaveTextContent('/work/cloud');
+  describe('the cloud folder', () => {
+    const open = async (puts?: Record<string, string>[]) => {
+      const user = userEvent.setup();
+      const r = rig({ policy: vi.fn(async (next?: Record<string, string>): Promise<PolicyView> => { if (next) puts?.push(next); return { file: '/x', values: { 'queue.owners': 'acme', 'queue.agent.runIn': 'cloud' }, repos: [] }; }) });
+      const card = await show(r.h, driver(r.h as never, { ...VIEW, cloudDir: { path: '/work/cloud', default: '/work/cloud', custom: false } } as DriverView));
+      await user.click(within(card).getByRole('button', { name: 'Show options' }));
+      return { user, field: (await within(card).findByRole('textbox', { name: 'Cloud folder' })) as HTMLInputElement };
+    };
+    it('shows the folder in an editable field', async () => {
+      const { field } = await open();
+      expect(field.value).toBe('/work/cloud');
+    });
+    it.each([['/data/cloud'], ['~/cloud'], ['C:\\cloud'], ['']])('saves %j', async (path) => {
+      const puts: Record<string, string>[] = [];
+      const { user, field } = await open(puts);
+      await user.clear(field);
+      if (path) await user.type(field, path);
+      await user.tab();
+      await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.cloudDir': path }));
+    });
+    it('flags a relative path and does not save it', async () => {
+      const puts: Record<string, string>[] = [];
+      const { user, field } = await open(puts);
+      await user.clear(field);
+      await user.type(field, 'cloud/here');
+      await user.tab();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Use a full path');
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      expect(puts).toEqual([]);
+    });
   });
   /** @req FR:reactor/sweep-driver/status.settings.state */
   it('styles the state button of the Auto-sweep row as a rounded square filled in the state color', () => {
     const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
     expect(css).toMatch(/\.rx-capr \.rx-capst \{[^}]*border-radius: var\(--gen-radius-m\)/);
-    expect(css).toMatch(/\.rx-capr \.rx-capst\[data-state=running\] \{[^}]*background: var\(--gen-color-status-success-fg\)/);
+    const fill = (tone: string, token: string) => expect(css).toMatch(new RegExp('\\.rx-capr \\.rx-capst\\[data-tone=' + tone + '\\] \\{[^}]*background: var\\(--gen-color-status-' + token + '-fg\\)'));
+    fill('ok', 'success'); fill('warn', 'warning'); fill('over', 'warning'); fill('error', 'error');
+  });
+  /** @req FR:reactor/sweep-driver/status.settings.state */
+  it.each([
+    ['running', {}, 'ok'],
+    ['sign-in expired', { signIn: 'expired' }, 'error'],
+    ['a full block', { block: { kind: 'setup', level: 'full', label: 'Fix the AI test' } }, 'error'],
+    ['a partial block', { block: { kind: 'setup', level: 'partial', label: 'Set up cloud runs' } }, 'warn'],
+    ['the quota', { quota: { resetAt: '2026-12-13T12:30:00Z' } }, 'warn'],
+    ['paused', { enabled: true, state: 'paused' }, 'paused'],
+  ])('marks the state button by tone for %s', async (_n, extra, tone) => {
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, { ...VIEW, ...extra } as DriverView));
+    await waitFor(() => expect(auto(card).querySelector('.rx-capst')).toHaveAttribute('data-tone', tone));
   });
 });

@@ -1139,6 +1139,7 @@ export const EN = {
   sVerifyTip: 'Runs one short AI action with your agent to prove that AI actions work.',
   sWorktrees: 'Worktrees folder',
   sCloudDir: 'Cloud folder',
+  sCloudDirBad: 'Use a full path, like /data/cloud or ~/cloud.',
   sCloudDirInfo: 'Cloud runs keep one base clone of each repo here, so a run starts from a fresh checkout without cloning again.',
   sWorktreesInfo: 'Each run works in its own worktree in this folder. Reactor sets the folder.',
   sVerifyNone: 'This version of the Reactor host cannot run the test yet.',
