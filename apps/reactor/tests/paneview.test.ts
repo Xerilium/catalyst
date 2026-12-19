@@ -141,3 +141,37 @@ describe('pane view layer', () => {
     expect(removed).toHaveLength(1);
   });
 });
+
+describe('pane load state', () => {
+  beforeEach(() => { views.length = 0; });
+  const fire = (v: FakeView, ev: string, ...a: unknown[]) => { for (const fn of v.handlers[ev] ?? []) (fn as (...x: unknown[]) => void)(...a); };
+  /** @req FR:reactor/app/pane.load */
+  it('says loading the moment a load begins, loaded at its end, and failed when it fails, but not for a cancelled load', () => {
+    const states: { load?: string }[] = [];
+    const p = createPane(win(), (m) => { if ((m as { type: string }).type === 'state') states.push((m as { state: { load?: string } }).state); });
+    p.load(URL1);
+    expect(states.at(-1)?.load).toBe('loading');
+    const v = views[0]!;
+    fire(v, 'did-finish-load');
+    expect(states.at(-1)?.load).toBe('loaded');
+    p.run({ type: 'reload' });
+    fire(v, 'did-start-loading');
+    expect(states.at(-1)?.load).toBe('loading');
+    fire(v, 'did-fail-load', {}, -3, '', URL1, true);
+    fire(v, 'did-stop-loading');
+    expect(states.at(-1)?.load).not.toBe('failed');
+    fire(v, 'did-fail-load', {}, -105, '', URL1, true);
+    expect(states.at(-1)?.load).toBe('failed');
+  });
+  /** @req FR:reactor/app/pane.load */
+  it('says loading when the server opens, and again on a go from the address bar', () => {
+    const states: { load?: string; tabs?: unknown }[] = [];
+    const p = createPane(win(), (m) => { if ((m as { type: string }).type === 'state') states.push((m as { state: { load?: string } }).state); });
+    p.openServer('http://localhost:3000/', URL1);
+    expect(states.at(-1)).toMatchObject({ load: 'loading', tabs: { active: 'server' } });
+    fire(views[1]!, 'did-finish-load');
+    expect(states.at(-1)?.load).toBe('loaded');
+    p.run({ type: 'go', url: 'http://localhost:3000/next' });
+    expect(states.at(-1)?.load).toBe('loading');
+  });
+});

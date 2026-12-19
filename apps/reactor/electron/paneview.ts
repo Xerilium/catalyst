@@ -75,9 +75,18 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
   const place = () => { if (last) for (const v of [view, serverView]) v?.setBounds(scaleBounds(last, win.webContents.getZoomFactor())); };
   for (const ev of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', place);
 
+  // The load phase of each page, set when a load begins and ended by the page's own events. @req FR:reactor/app/pane.load
+  const phase = new Map<unknown, 'loading' | 'loaded' | 'failed'>();
+  const nav = (wc: { loadURL(u: string): Promise<void> }, url: string) => { phase.set(wc, 'loading'); if (view && !win.isDestroyed()) send({ type: 'state', state: state() }); return wc.loadURL(url); };
+  const track = (wc: { on(ev: string, fn: (...a: never[]) => void): unknown }) => {
+    wc.on('did-start-loading', () => { phase.set(wc, 'loading'); });
+    wc.on('did-finish-load', () => { phase.set(wc, 'loaded'); emit(); });
+    // Error -3 is a load the page cancelled.
+    wc.on('did-fail-load', ((_e: unknown, code: number, _d: unknown, _u: unknown, main: boolean) => { if (main && code !== -3) { phase.set(wc, 'failed'); emit(); } }) as never);
+  };
   const state = (): PaneState => {
     const wc = shown()!.webContents;
-    return { ...(serverView ? { tabs: { active: tab, server: serverOrigin }, serverUrl: serverView.webContents.getURL() } : {}), prUrl: view!.webContents.getURL(), url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), ...(notice ? { notice } : {}) };
+    return { ...(serverView ? { tabs: { active: tab, server: serverOrigin }, serverUrl: serverView.webContents.getURL() } : {}), prUrl: view!.webContents.getURL(), url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), load: phase.get(wc) ?? 'loaded', canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), ...(notice ? { notice } : {}) };
   };
   const emit = () => { if (view && !win.isDestroyed()) send({ type: 'state', state: state() }); };
 
@@ -91,6 +100,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       serverView.setVisible(false);
       win.contentView.addChildView(serverView);
       const wc = serverView.webContents;
+      track(wc);
       const guard = (e: { preventDefault(): void }, to: string) => { if (!serverNavAllowed(to, origin)) e.preventDefault(); };
       wc.on('will-navigate', (d) => guard(d, d.url));
       wc.on('will-redirect', (d) => guard(d, d.url));
@@ -107,7 +117,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       place();
     }
     tab = 'server';
-    void serverView.webContents.loadURL(url).catch(() => undefined);
+    void nav(serverView.webContents, url).catch(() => undefined);
     apply();
     emit();
   }
@@ -118,6 +128,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     view.setVisible(false);
     win.contentView.addChildView(view);
     const wc = view.webContents;
+    track(wc);
     const guard = (e: { preventDefault(): void }, url: string) => {
       if (paneNavAllowed(url, extra)) return;
       e.preventDefault();
@@ -130,7 +141,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     wc.on('will-navigate', (d) => guard(d, d.url));
     wc.on('will-redirect', (d) => guard(d, d.url));
     wc.on('will-frame-navigate', (d) => guard(d, d.url));
-    wc.setWindowOpenHandler(({ url }) => { if (paneWindowOpen(url, extra) === 'pane') void wc.loadURL(url); return { action: 'deny' }; });
+    wc.setWindowOpenHandler(({ url }) => { if (paneWindowOpen(url, extra) === 'pane') void nav(wc, url); return { action: 'deny' }; });
     // A later load on the sign-in page keeps its notice.
     wc.on('did-start-loading', () => { notice = noticeFor(wc.getURL()); emit(); });
     wc.on('did-navigate', (_e, url, code) => {
@@ -148,7 +159,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
         // Sign-in finished and GitHub left the login pages: go back to the PR.
         const to = returnTo;
         returnTo = '';
-        void wc.loadURL(to).catch(() => undefined);
+        void nav(wc, to).catch(() => undefined);
         return;
       }
       emit();
@@ -186,7 +197,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       case 'sites': if (!win.isDestroyed()) send({ type: 'sites' }); break;
       case 'back': wc.navigationHistory.goBack(); break;
       case 'forward': wc.navigationHistory.goForward(); break;
-      case 'reload': notice = undefined; wc.reload(); break;
+      case 'reload': notice = undefined; phase.set(wc, 'loading'); wc.reload(); break;
       case 'signout': void signOut(); break;
     }
   }
@@ -219,7 +230,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       if (tab === 'server') { tab = 'pr'; apply(); }
       if (sameAddress(v.webContents.getURL(), url)) { emit(); return; }
       notice = undefined;
-      void v.webContents.loadURL(url).catch(() => undefined);
+      void nav(v.webContents, url).catch(() => undefined);
     },
     /** Opens the live-test server beside its PR: the PR loads when it is not shown, and the Server tab shows the server. @req FR:reactor/app/pane.server */
     openServer(url: string, pr: string) {
@@ -242,7 +253,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       if (c.type === 'allow') {
         if (extra.size < MAX_HOSTS) extra.add(c.host);
         // The blocked address loads once its host is allowed.
-        try { if (view && blocked && new URL(blocked).hostname === c.host) { const u = blocked; blocked = ''; notice = undefined; void view.webContents.loadURL(u).catch(() => undefined); } } catch { /* not an address */ }
+        try { if (view && blocked && new URL(blocked).hostname === c.host) { const u = blocked; blocked = ''; notice = undefined; void nav(view.webContents, u).catch(() => undefined); } } catch { /* not an address */ }
         return;
       }
       if (!view) return;
@@ -251,7 +262,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       if (c.type === 'go') {
         if (tab !== 'server' || !serverView) return;
         const to = serverTarget(c.url, serverOrigin);
-        if (to) { notice = undefined; void serverView.webContents.loadURL(to).catch(() => undefined); } else { notice = { kind: 'blocked', host: (c.url.match(/^[a-z]+:\/\/([^/]+)/i)?.[1] ?? c.url).slice(0, 40) }; emit(); }
+        if (to) { notice = undefined; void nav(serverView.webContents, to).catch(() => undefined); } else { notice = { kind: 'blocked', host: (c.url.match(/^[a-z]+:\/\/([^/]+)/i)?.[1] ?? c.url).slice(0, 40) }; emit(); }
         return;
       }
       if (c.type === 'tab') { if (c.tab === 'server' && !serverView) return; tab = c.tab; apply(); emit(); return; }
@@ -260,14 +271,14 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       switch (c.type) {
         case 'back': wc.navigationHistory.goBack(); break;
         case 'forward': wc.navigationHistory.goForward(); break;
-        case 'reload': notice = undefined; wc.reload(); break;
-        case 'signin': returnTo = wc.getURL(); notice = undefined; void wc.loadURL(signinUrl(returnTo)).catch(() => undefined); break;
+        case 'reload': notice = undefined; phase.set(wc, 'loading'); wc.reload(); break;
+        case 'signin': returnTo = wc.getURL(); notice = undefined; void nav(wc, signinUrl(returnTo)).catch(() => undefined); break;
         case 'stop': wc.stop(); break;
         case 'close': closeServer(); visible = false; apply(); emit(); break;
         case 'focus': wc.focus(); break;
         case 'zoom': zoom = c.value === 'reset' ? 0 : Math.max(-3, Math.min(5, zoom + (c.value === 'in' ? ZOOM_STEP : -ZOOM_STEP))); wc.setZoomLevel(zoom); break;
         case 'find': if (c.text) wc.findInPage(c.text, { forward: c.forward ?? true }); else wc.stopFindInPage('clearSelection'); break;
-        case 'clear': void Promise.all([ses.clearStorageData(), ses.clearCache()]).then(() => { notice = undefined; return wc.loadURL('https://github.com/login'); }).catch(() => undefined); break;
+        case 'clear': void Promise.all([ses.clearStorageData(), ses.clearCache()]).then(() => { notice = undefined; return nav(wc, 'https://github.com/login'); }).catch(() => undefined); break;
       }
     },
   };
