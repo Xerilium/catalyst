@@ -138,12 +138,39 @@ export interface FlyoutData {
   /** Percent of the machine for Reactor and for the rest, the threshold of the metric, and each as a percent of that threshold. */
   cpu: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
   mem: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
-  /** The active sessions by repo, with the friendly name of the repo. */
-  active: { repo: string; name: string; runs: { id: string; number?: number; kind: RunKind; cloud: boolean }[] }[];
+  /** Cloud sessions in flight, and `queue.agent.cloudMax`; they never count in `sessions`. @req FR:reactor/sweep-driver/flyout.cloud */
+  cloud: { sessions: number; limit: number };
+  /** The active sessions by repo, with the friendly name of the repo; each run has its PR link and the action it does, for a tooltip. @req FR:reactor/sweep-driver/flyout.active */
+  active: { repo: string; name: string; runs: { id: string; number?: number; kind: RunKind; cloud: boolean; /** The PR page, when the run is on a PR. */ url?: string; /** The session link of a cloud run. */ session?: string }[] }[];
+  /** The gauge: sessions used of the max as segments, and its tone from the CPU and the memory. @req FR:reactor/sweep-driver/flyout.gauge */
+  gauge: { used: number; max: number; segments: ('reactor' | 'outside' | 'free')[]; tone: 'ok' | 'warn' | 'over' };
+  /** Why nothing runs while Auto-sweep is on; never silent. @req FR:reactor/sweep-driver/flyout.idle */
+  idle?: Idle;
 }
+
+/** The reason no run is active: nothing to sweep, work queued, or work waiting for a start time. */
+export interface Idle {
+  why: 'nothing' | 'queued';
+  /** One plain sentence, with absolute local times. */
+  text: string;
+  /** Requests the owner queued plus the Auto-sweep items that wait. */
+  queued: number;
+  /** The next look of Auto-sweep, ISO 8601. */
+  nextCheckAt?: string;
+  /** The earliest time a parked PR may run again, ISO 8601. */
+  nextSweepAt?: string;
+}
+
+/** The scopes of the Monitoring capacity boxes; one scope applies to all four. @req FR:reactor/sweep-driver/monitor.scope */
+export const CAPACITY_SCOPES = ['hybrid', 'reactor', 'system'] as const;
+export type CapacityScope = (typeof CAPACITY_SCOPES)[number];
+/** One capacity box, with its value for each scope: `hybrid` is Reactor plus the rest, `reactor` is Reactor, `system` is the machine. */
+export interface CapacityBox { id: 'sessions' | 'servers' | 'cpu' | 'mem'; limit: number; reactor: number; outside: number; system: number }
 export interface DriverView {
   /** @req FR:reactor/sweep-driver/flyout.data */
   flyout?: FlyoutData;
+  /** The four Monitoring capacity boxes and their scopes; `hybrid` is the default. @req FR:reactor/sweep-driver/monitor.scope */
+  scoped?: { scopes: readonly CapacityScope[]; default: CapacityScope; boxes: CapacityBox[] };
   /** Set while Stop and save waits: the runs that have not stopped yet. @req FR:reactor/sweep-driver/stop.all.save */
   stopping?: { left: number };
   enabled: boolean;

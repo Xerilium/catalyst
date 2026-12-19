@@ -54,6 +54,8 @@ export interface Scheduler {
   due(): boolean;
   /** One look: answers the PRs it added to the worklist. */
   tick(): Promise<string[]>;
+  /** When the next look is due, in ms since the epoch. @req FR:reactor/sweep-driver/flyout.idle */
+  nextAt?(): number;
   /** The worklist, as work with the id `auto:{key}`, oldest first. @req FR:reactor/sweep-driver/auto.worklist */
   pending(): Work[];
   /** An item started: the cooldown of the PR begins. */
@@ -119,6 +121,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   let last: number | undefined;
   const updatedOf = (key: string) => d.board()?.rows.find((r) => lc(`${r.repo}#${r.number}`) === lc(key))?.detail?.updatedAt;
   return {
+    nextAt: () => (last === undefined ? d.now() : last + autoMs(d.values())),
     due: () => last === undefined || d.now() - last >= autoMs(d.values()),
     async tick() {
       last = d.now();

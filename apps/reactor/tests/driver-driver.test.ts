@@ -1343,8 +1343,48 @@ describe('flyout data', () => {
     expect(f.cpu).toMatchObject({ reactor: 20, outside: 10, limit: 80, reactorOfLimit: 25, outsideOfLimit: 12.5 });
     expect(f.mem).toMatchObject({ reactor: 20, outside: 25, limit: 85, reactorOfLimit: 23.5, outsideOfLimit: 29.4 });
     expect(f.active).toEqual([
-      { repo: 'o/r', name: 'FinOps hubs', runs: [{ id: a.id, number: 1, kind: 'sweep', cloud: false }, { id: b.id, number: 2, kind: 'review', cloud: false }] },
-      { repo: 'o/x', name: 'o / x', runs: [{ id: c.id, number: 3, kind: 'review', cloud: true }] },
+      { repo: 'o/r', name: 'FinOps hubs', runs: [{ id: a.id, number: 1, kind: 'sweep', cloud: false, url: 'https://github.com/o/r/pull/1' }, { id: b.id, number: 2, kind: 'review', cloud: false, url: 'https://github.com/o/r/pull/2' }] },
+      { repo: 'o/x', name: 'o / x', runs: [{ id: c.id, number: 3, kind: 'review', cloud: true, url: 'https://github.com/o/x/pull/3' }] },
     ]);
+    // Cloud sessions count apart from the local max sessions, against their own limit. @req FR:reactor/sweep-driver/flyout.cloud
+    expect(f.cloud).toEqual({ sessions: 1, limit: 5 });
+    expect(f.sessions.reactor).toBe(2);
+    // The gauge is sessions used of the max as segments; CPU and memory tone it. @req FR:reactor/sweep-driver/flyout.gauge
+    expect(f.gauge).toMatchObject({ used: 2, max: f.sessions.limit, tone: 'ok' });
+    expect(f.gauge.segments.slice(0, 2)).toEqual(['reactor', 'reactor']);
+    expect(f.gauge.segments).toHaveLength(f.gauge.max);
+    // One scope for the four boxes: hybrid is the default and first. @req FR:reactor/sweep-driver/monitor.scope
+    const sc = driver.view().scoped!;
+    expect(sc.scopes).toEqual(['hybrid', 'reactor', 'system']);
+    expect(sc.default).toBe('hybrid');
+    expect(sc.boxes.map((b) => b.id)).toEqual(['sessions', 'servers', 'cpu', 'mem']);
+    expect(sc.boxes.find((b) => b.id === 'cpu')).toMatchObject({ reactor: 20, outside: 10, system: 30, limit: 80 });
+  });
+  // @req FR:reactor/sweep-driver/flyout.idle
+  it('says why nothing runs while Auto-sweep is on: nothing to sweep with the next check, or queued work, with the next sweep of a parked PR', async () => {
+    const r = rig();
+    const at = r.clock.now() + 12 * 60_000;
+    const parkAt = new Date(r.clock.now() + 3_600_000).toISOString();
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => undefined, nextAt: () => at, parked: () => [{ key: 'o/r#9', at: '', retryAt: parkAt }] };
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: r.clock, file: join(r.dir, 'idle.json'), auto });
+    const idle = driver.view().flyout!.idle!;
+    expect(idle).toMatchObject({ why: 'nothing', queued: 0, nextCheckAt: new Date(at).toISOString(), nextSweepAt: parkAt });
+    expect(idle.text).toMatch(/^Nothing to sweep\. Next check .+\. A parked PR may run again .+\.$/);
+    // Queued work is named, and an active run needs no reason.
+    queue(r, 'o/r#1', 'sweep');
+    expect(driver.view().flyout!.idle).toMatchObject({ why: 'queued', queued: 1 });
+    r.registry.start({ key: 'o/r#1', kind: 'sweep', backend: 'cli', pid: 1 });
+    expect(driver.view().flyout!.idle).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/flyout.gauge
+  it('tones the gauge yellow past 90 percent of a threshold and red over it', async () => {
+    const tone = async (cpu: number) => {
+      const r = rig({ values: { 'queue.agent.cpu': '80/70' } });
+      const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.cpu': '80' }), clock: r.clock, file: join(r.dir, `g${cpu}.json`) });
+      r.load.cpu = cpu;
+      await driver.sample();
+      return driver.view().flyout!.gauge.tone;
+    };
+    expect([await tone(50), await tone(73), await tone(81)]).toEqual(['ok', 'warn', 'over']);
   });
 });

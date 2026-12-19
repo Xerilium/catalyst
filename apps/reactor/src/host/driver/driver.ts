@@ -22,7 +22,8 @@ import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
-import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
+import { cloudMax as cloudLimit } from './executor-cloud';
+import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
 import type { RunHandle } from './runner';
 
 /** The edge to time. A test drives it by hand. */
@@ -88,7 +89,7 @@ export interface DriverDeps {
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled'>;
+  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt'>;
   /** What Reactor itself uses, for the usage on request; sampled once a minute. @req FR:reactor/sweep-driver/memory */
   memory?: Pick<Memory, 'view' | 'sample'>;
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
@@ -455,16 +456,43 @@ export function createDriver(d: DriverDeps): Driver {
     for (const r of d.registry.active()) {
       const repo = r.key.includes('#') ? r.key.slice(0, r.key.indexOf('#')) : r.key;
       const g = by.get(repo.toLowerCase()) ?? { repo, name: repoLabel(repo, d.values()['queue.names']), runs: [] };
-      g.runs.push({ id: r.id, ...(r.number !== undefined ? { number: r.number } : {}), kind: r.kind, cloud: remote.has(r.backend) });
+      g.runs.push({ id: r.id, ...(r.number !== undefined ? { number: r.number } : {}), kind: r.kind, cloud: remote.has(r.backend), ...(r.number !== undefined ? { url: `https://github.com/${repo}/pull/${r.number}` } : {}), ...(remote.has(r.backend) && r.url ? { session: r.url } : {}) });
       by.set(repo.toLowerCase(), g);
     }
+    const sessions = { reactor: mine.filter((r) => r.kind !== 'server').length, outside: outside(inv?.sessions), limit: lim('sessions') };
+    const cpu = split(mine.reduce((a, r) => a + (r.cpu ?? 0), 0) / m.cores, lim('cpu'), load.cpu);
+    const mem = split((mine.reduce((a, r) => a + (r.memMB ?? 0), 0) / m.memMB) * 100, lim('mem'), load.mem);
+    // Yellow past 90% of a threshold, red over it. @req FR:reactor/sweep-driver/flyout.gauge
+    const worst = Math.max(cpu.reactorOfLimit + cpu.outsideOfLimit, mem.reactorOfLimit + mem.outsideOfLimit);
+    const used = sessions.reactor + sessions.outside;
+    const max = Math.max(sessions.limit, used);
+    const gauge: FlyoutData['gauge'] = { used, max, segments: [...Array(sessions.reactor).fill('reactor'), ...Array(sessions.outside).fill('outside'), ...Array(Math.max(0, max - used)).fill('free')], tone: worst > 100 ? 'over' : worst > 90 ? 'warn' : 'ok' };
+    const cloudNow = d.registry.active().filter((r) => remote.has(r.backend)).length;
     return {
-      sessions: { reactor: mine.filter((r) => r.kind !== 'server').length, outside: outside(inv?.sessions), limit: lim('sessions') },
+      sessions,
       servers: { reactor: mine.reduce((a, r) => a + r.servers, 0), outside: outside(inv?.servers), limit: lim('servers') },
-      cpu: split(mine.reduce((a, r) => a + (r.cpu ?? 0), 0) / m.cores, lim('cpu'), load.cpu),
-      mem: split((mine.reduce((a, r) => a + (r.memMB ?? 0), 0) / m.memMB) * 100, lim('mem'), load.mem),
+      cpu, mem, gauge,
+      cloud: { sessions: cloudNow, limit: cloudLimit(d.values()) },
       active: [...by.values()],
+      ...idleOf(),
     };
+  };
+  /** Why nothing runs while Auto-sweep is on. @req FR:reactor/sweep-driver/flyout.idle */
+  const idleOf = (): { idle: Idle } | Record<string, never> => {
+    if (!isOn(d.values()) || paused || d.registry.active().length) return {};
+    const queued = d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length;
+    const when = (ms: number) => new Date(ms).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+    const nextAt = d.auto?.nextAt?.();
+    const park = d.auto?.parked?.().map((p) => Date.parse(p.retryAt)).filter((t) => Number.isFinite(t) && t > clock.now()).sort((a, b) => a - b)[0];
+    const check = nextAt !== undefined ? { nextCheckAt: new Date(Math.max(nextAt, clock.now())).toISOString() } : {};
+    const sweep = park !== undefined ? { nextSweepAt: new Date(park).toISOString() } : {};
+    if (queued) return { idle: { why: 'queued', queued, text: `${queued} ${queued === 1 ? 'action is' : 'actions are'} queued and none runs yet.${nextAt !== undefined ? ` Next check ${when(Math.max(nextAt, clock.now()))}.` : ''}`, ...check, ...sweep } };
+    return { idle: { why: 'nothing', queued: 0, text: `Nothing to sweep.${nextAt !== undefined ? ` Next check ${when(Math.max(nextAt, clock.now()))}.` : ''}${park !== undefined ? ` A parked PR may run again ${when(park)}.` : ''}`, ...check, ...sweep } };
+  };
+  /** The four capacity boxes, each with a value for every scope. @req FR:reactor/sweep-driver/monitor.scope */
+  const capacityOf = (f: FlyoutData): NonNullable<DriverView['scoped']> => {
+    const box = (id: CapacityBox['id'], x: { reactor: number; outside: number; limit: number }): CapacityBox => ({ id, limit: x.limit, reactor: x.reactor, outside: x.outside, system: Math.round((x.reactor + x.outside) * 10) / 10 });
+    return { scopes: CAPACITY_SCOPES, default: 'hybrid', boxes: [box('sessions', f.sessions), box('servers', f.servers), box('cpu', f.cpu), box('mem', f.mem)] };
   };
   const enabled = () => isOn(d.values());
   const blocked = () => d.blocked?.();
@@ -935,7 +963,8 @@ export function createDriver(d: DriverDeps): Driver {
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
-      return { flyout: flyoutData(), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      const fly = flyoutData();
+      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: [...cleaned] } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: [...notes] } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     runtimeChange,
