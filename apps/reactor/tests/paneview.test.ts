@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const outside = vi.hoisted(() => ({ opened: [] as string[], copied: [] as string[] }));
 // A fake Electron: the view records what the pane does to it, so the test sees a hide and a show, and no reload.
 const views: FakeView[] = [];
 class FakeView {
@@ -26,7 +27,7 @@ class FakeView {
 }
 vi.mock('electron', () => {
   const ses = { setPermissionRequestHandler: () => undefined, setPermissionCheckHandler: () => undefined, on: () => undefined, webRequest: { onBeforeRequest: () => undefined } };
-  return { app: {}, BrowserWindow: class {}, clipboard: {}, dialog: {}, Menu: {}, nativeImage: {}, shell: {}, WebContentsView: FakeView, session: { fromPartition: () => ses } };
+  return { app: {}, BrowserWindow: class {}, clipboard: { writeText: (t: string) => { outside.copied.push(t); } }, dialog: {}, Menu: {}, nativeImage: {}, shell: { openExternal: (u: string) => { outside.opened.push(u); return Promise.resolve(); } }, WebContentsView: FakeView, session: { fromPartition: () => ses } };
 });
 
 const { createPane } = await import('../electron/paneview');
@@ -99,6 +100,34 @@ describe('pane view layer', () => {
     const stopped: boolean[] = [];
     for (const fn of server.handlers['will-frame-navigate'] as ((d: { url: string; preventDefault(): void }) => void)[]) { fn({ url: 'https://login.microsoftonline.com/x', preventDefault: () => stopped.push(true) }); fn({ url: 'https://evil.example/', preventDefault: () => stopped.push(true) }); }
     expect(stopped).toEqual([true]);
+  });
+  // @req FR:reactor/app/pane.tab.actions
+  // @req FR:reactor/app/pane.server.bar
+  it('opens and copies the address of the tab shown, and the bar of the Server tab goes only to its own origin', () => {
+    outside.opened.length = 0; outside.copied.length = 0;
+    const states: { url: string; notice?: { kind: string } }[] = [];
+    const p = createPane(win(), (e) => { if (e.type === 'state') states.push(e.state as never); });
+    p.openServer('http://localhost:5173/app', URL1);
+    const [pr, server] = views as [FakeView, FakeView];
+    p.run({ type: 'external' });
+    p.run({ type: 'copy' });
+    expect(outside.opened).toEqual(['http://localhost:5173/app']);
+    expect(outside.copied).toEqual(['http://localhost:5173/app']);
+    p.run({ type: 'tab', tab: 'pr' });
+    p.run({ type: 'external' });
+    p.run({ type: 'copy' });
+    expect(outside.opened.at(-1)).toBe(URL1);
+    expect(outside.copied.at(-1)).toBe(URL1);
+    // The bar works on the Server tab only: a path stays on the origin, another site is refused with a notice.
+    p.run({ type: 'go', url: '/other' });
+    expect(server.loads).toEqual(['http://localhost:5173/app']);
+    p.run({ type: 'tab', tab: 'server' });
+    p.run({ type: 'go', url: '/other?x=1' });
+    expect(server.loads.at(-1)).toBe('http://localhost:5173/other?x=1');
+    p.run({ type: 'go', url: 'https://evil.example/' });
+    expect(server.loads).toHaveLength(2);
+    expect(states.at(-1)!.notice).toMatchObject({ kind: 'blocked' });
+    expect(pr.loads).toEqual([URL1]);
   });
   it('refuses a server address that is not on this machine, and loading another PR closes the server tab', () => {
     removed.length = 0;

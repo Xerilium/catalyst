@@ -202,3 +202,20 @@ describe('server tab sign-in', () => {
     expect(serverWindowOpen('https://evil.test/', o)).toBe('deny');
   });
 });
+
+describe('server tab bar', () => {
+  // @req FR:reactor/app/pane.server.bar
+  it('resolves a typed path from the origin, keeps a full address on the origin, and parses the commands', async () => {
+    const { serverTarget, parsePaneCommand } = await import('../electron/pane');
+    const o = 'http://localhost:5173';
+    expect(serverTarget('/a/b?x=1', o)).toBe('http://localhost:5173/a/b?x=1');
+    expect(serverTarget('http://localhost:5173/z', o)).toBe('http://localhost:5173/z');
+    expect(serverTarget('http://localhost:9/z', o)).toBeUndefined();
+    expect(serverTarget('https://evil.test/', o)).toBeUndefined();
+    expect(serverTarget('javascript:alert(1)', o)).toBeUndefined();
+    expect(parsePaneCommand({ type: 'go', url: '/x' })).toEqual({ type: 'go', url: '/x' });
+    expect(parsePaneCommand({ type: 'go', url: 5 })).toBeNull();
+    expect(parsePaneCommand({ type: 'external' })).toEqual({ type: 'external' });
+    expect(parsePaneCommand({ type: 'copy' })).toEqual({ type: 'copy' });
+  });
+});

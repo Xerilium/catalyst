@@ -6,7 +6,7 @@ import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/ca
 import { menuIconPng } from './menuicons';
 import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
 import { allowedExternal } from './policy';
-import { MAX_HOSTS, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, serverAddress, serverNavAllowed, serverWindowOpen, signinUrl } from './pane';
+import { MAX_HOSTS, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
 
 const ZOOM_STEP = 0.5;
 /** The Server tab's own session, apart from the GitHub pane and the board, kept for the run. */
@@ -173,11 +173,12 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
   /** One command of the pane menus. @req FR:reactor/app/pane.toolbar.menu */
   function exec(c: PaneMenuCommand) {
     if (!view) return;
-    const wc = view.webContents;
+    // Each action is of the tab shown: the PR address on the PR tab, the server address on the Server tab. @req FR:reactor/app/pane.tab.actions
+    const wc = shown()!.webContents;
     const zoomBy = (d: number | null) => { zoom = d === null ? 0 : Math.max(-3, Math.min(5, zoom + d)); wc.setZoomLevel(zoom); };
     switch (c) {
       case 'copy': clipboard.writeText(wc.getURL()); break;
-      case 'browser': if (allowedExternal(wc.getURL())) void shell.openExternal(wc.getURL()); break;
+      case 'browser': if (allowedExternal(wc.getURL()) || (tab === 'server' && serverAddress(wc.getURL()))) void shell.openExternal(wc.getURL()); break;
       case 'find': if (!win.isDestroyed()) send({ type: 'find' }); break;
       case 'zoom-in': zoomBy(ZOOM_STEP); break;
       case 'zoom-out': zoomBy(-ZOOM_STEP); break;
@@ -245,6 +246,14 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
         return;
       }
       if (!view) return;
+      if (c.type === 'external') { exec('browser'); return; }
+      if (c.type === 'copy') { exec('copy'); return; }
+      if (c.type === 'go') {
+        if (tab !== 'server' || !serverView) return;
+        const to = serverTarget(c.url, serverOrigin);
+        if (to) { notice = undefined; void serverView.webContents.loadURL(to).catch(() => undefined); } else { notice = { kind: 'blocked', host: (c.url.match(/^[a-z]+:\/\/([^/]+)/i)?.[1] ?? c.url).slice(0, 40) }; emit(); }
+        return;
+      }
       if (c.type === 'tab') { if (c.tab === 'server' && !serverView) return; tab = c.tab; apply(); emit(); return; }
       const wc = shown()!.webContents;
       if (c.type === 'menu') { popup(c.x, c.y); return; }

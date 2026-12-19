@@ -140,6 +140,14 @@ export const serverNavAllowed = (url: unknown, origin: string): boolean => { try
 export const serverWindowOpen = (url: string, origin: string): 'child' | 'deny' => (url === 'about:blank' || authHost(url) || serverNavAllowed(url, origin) ? 'child' : 'deny');
 
 /**
+ * The address the owner types in the Server tab: a path or query is taken from the origin of the server, and a full address must stay on that origin or reach a Microsoft sign-in host.
+ * @req FR:reactor/app/pane.server.bar
+ */
+export function serverTarget(input: string, origin: string): string | undefined {
+  try { const u = new URL(input.trim(), origin + '/'); return serverNavAllowed(u.href, origin) ? u.href : undefined; } catch { return undefined; }
+}
+
+/**
  * The commands the page may send; anything else is refused.
  * @req FR:reactor/app/host.bridge.pane
  */
@@ -149,6 +157,8 @@ export function parsePaneCommand(c: unknown): PaneCommand | null {
   switch (o.type) {
     case 'back': case 'forward': case 'reload': case 'stop': case 'close': case 'clear': case 'focus': return { type: o.type };
     case 'signin': return { type: 'signin' };
+    case 'external': case 'copy': return { type: o.type };
+    case 'go': return typeof o.url === 'string' && o.url.length <= 2048 ? { type: 'go', url: o.url } : null;
     case 'tab': return o.tab === 'pr' || o.tab === 'server' ? { type: 'tab', tab: o.tab } : null;
     case 'menu': {
       const x = o.x; const y = o.y;
