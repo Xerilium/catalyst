@@ -390,7 +390,7 @@ export interface Note { at: string; key: string; kind: 'followups' | 'context' |
  * @req FR:reactor/sweep-driver/verify.notice
  * @req FR:reactor/sweep-driver/$notice
  */
-export interface Notice { id: string; at: string; kind: 'warning' | 'error'; text: string; fix?: string; /** The one action that fixes it: the page posts to `path`. @req FR:reactor/sweep-driver/block.notice.action */ action?: NoticeAction; /** Set once its cause cleared: when, and what fixed it. @req FR:reactor/sweep-driver/block.resolve */ resolved?: { at: string; outcome: string } }
+export interface Notice { id: string; at: string; kind: 'warning' | 'error'; text: string; /** A stable code and the repo, with no PR number, so the page groups by it; a notice from an older host has none. @req FR:reactor/sweep-driver/notice.group */ group?: string; /** The title of the group, such as `Status update failed for Hub PRs`. */ groupTitle?: string; fix?: string; /** The one action that fixes it: the page posts to `path`. @req FR:reactor/sweep-driver/block.notice.action */ action?: NoticeAction; /** Set once its cause cleared: when, and what fixed it. @req FR:reactor/sweep-driver/block.resolve */ resolved?: { at: string; outcome: string } }
 /** A host route the page posts to, or a page step the page opens. @req FR:reactor/sweep-driver/block.notice.action */
 export type NoticeAction = { label: string; path: string; open?: never } | { label: string; open: 'auto-setup' | 'details'; path?: never };
 /**

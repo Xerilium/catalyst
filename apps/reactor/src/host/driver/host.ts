@@ -12,6 +12,7 @@ import { noLog, type Log } from '../log';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { auditFile, auditTo, autopilotLabelOf, policyFile } from '../queue';
 import type { Store } from '../store';
+import type { HostStore } from '../queue';
 import { reactorPath } from '../userdir';
 import { configNote, createDriver, realClock, type ConfigChange, type Driver } from './driver';
 import { createUiExecutor } from './executor';
@@ -284,6 +285,15 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     comments: {
       list: () => (mock ? [] : actions.get().comments),
       consume: (c) => { if (actions.get().comments.some((x) => x.key === c.key && x.at === c.at)) actions.clearComment(c.key); },
+    },
+    // The quota GitHub reported last: held, or under a tenth left of any resource until its reset. @req FR:reactor/sweep-driver/quick.cap.rate
+    rateLow: () => {
+      const p = (store as Partial<Pick<HostStore, 'polling'>>).polling?.();
+      if (!p) return undefined;
+      const t = Date.now();
+      if (p.heldUntil && Date.parse(p.heldUntil) > t) return `GitHub allows few requests until ${new Date(p.heldUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
+      const b = Object.values(p.budget).find((x) => x.limit > 0 && x.remaining < x.limit * 0.1 && Date.parse(x.resetAt) > t);
+      return b ? `GitHub allows few requests until ${new Date(b.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : undefined;
     },
     registry, governor, sampler: mock ? mockSampler(env.REACTOR_MOCK_USAGE === 'real' ? { real: createSampler().usage } : {}) : createSampler(), values, clock, file: mock ? reactorPath('mock', 'driver.json') : undefined, log: write,
     blocked: () => (holder !== undefined ? `Another Reactor (process ${holder}) runs the sweep. Quit it to run the sweep here.` : undefined),

@@ -17,6 +17,7 @@ import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
 import { autoMs, type Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
+import { groupOfNotice, type NoticeGroup } from './notice-group';
 import { errorLine } from './errors';
 import type { Decisions } from '../decisions';
 import { parseSteps, type LiveSteps } from './steps';
@@ -51,6 +52,8 @@ export function driverFile(env: NodeJS.ProcessEnv = process.env): string {
 export interface DriverDeps {
   /** In order of choice; the last one is the UI executor, the default. @req FR:reactor/sweep-driver/arc.seam */
   executors: SweepExecutor[];
+  /** Says why GitHub allows few requests now, or nothing when there is room. @req FR:reactor/sweep-driver/quick.cap.rate */
+  rateLow?: () => string | undefined;
   dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
   comments: { list(): PrSavedComment[]; /** Called when a comment run is done. */ consume(c: PrSavedComment): void };
   registry: Registry;
@@ -168,6 +171,8 @@ export interface Driver {
 }
 
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.oldest */
+/** The most actions with no AI that run at once. @req FR:reactor/sweep-driver/quick.cap */
+export const QUICK_CAP = 3;
 const ORDER: Record<Work['kind'], number> = { 'update-status': -1, sweep: 0, review: 0, assist: 0, comment: 0 };
 const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
 const TICK_MS = 10_000;
@@ -401,6 +406,7 @@ export function createDriver(d: DriverDeps): Driver {
   let invAt = 0;
   // The notices of runs: a status update that failed, by PR, and a run past its wall clock, by run. @req FR:reactor/sweep-driver/status.history @req FR:reactor/sweep-driver/run.timeout.flag
   const runNotices = new Map<string, Notice>();
+  const groups = new Map<string, NoticeGroup>();
   /** The runs Stop and save waits on. */
   let saving: Entry[] | undefined;
   // The setup prompts, by repo in lowercase, recomputed at each look. @req FR:reactor/sweep-driver/cloud.hold
@@ -601,7 +607,8 @@ export function createDriver(d: DriverDeps): Driver {
     if (enabled() && !paused && !asked) ready.push(...autoItems().filter(ok));
     if (enabled() && !paused) for (const w of reruns.values()) ready.push(w);
     if (enabled() && !paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at });
-    return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.at.localeCompare(b.at));
+    // A request the owner made goes before the worklist, then the oldest. @req FR:reactor/sweep-driver/quick.cap
+    return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.kind === 'update-status' && isAuto(a.id) !== isAuto(b.id) ? (isAuto(a.id) ? 1 : -1) : 0) || a.at.localeCompare(b.at));
   };
 
   /**
@@ -1074,7 +1081,10 @@ export function createDriver(d: DriverDeps): Driver {
       }
       const ex = d.executors.find((x) => x.canRun(w));
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
-      const gate = ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status' }); return a.ok ? undefined : a.reason; })();
+      // Actions with no AI wait for a free place of three, and for room in the GitHub quota. @req FR:reactor/sweep-driver/quick.cap
+      const quick = w.kind === 'update-status' && ex.place !== 'cloud';
+      const quickGate = quick ? ([...inflight.values()].filter((e) => e.runKind === 'update-status').length >= QUICK_CAP ? `${QUICK_CAP} status updates run at once` : d.rateLow?.()) : undefined;
+      const gate = quickGate ?? (ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status' }); return a.ok ? undefined : a.reason; })());
       if (gate) { held.add(w.id); why.set(w.id, gate); continue; }
       lastWait = '';
       const before = inflight.size;
@@ -1190,7 +1200,17 @@ export function createDriver(d: DriverDeps): Driver {
       // A cloud run that a late result ended clears its notice, and the notice shows as resolved. @req FR:reactor/sweep-driver/cloud.track.reconcile
       for (const id of [...runNotices.keys()]) if (id.startsWith('local:') && d.registry.get(id.slice(6))?.status === 'done') { runNotices.delete(id); offers.delete(id.slice(6)); }
       const byId = new Map<string, Notice>();
-      for (const n of [aiNotice, ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()]) if (n) byId.set(n.id, n);
+      // Each notice carries its group, kept the same for the life of its id, so a resolved notice lands in the same group. @req FR:reactor/sweep-driver/notice.group
+      for (const n0 of [aiNotice, ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()]) {
+        if (!n0) continue;
+        let g = groups.get(n0.id);
+        if (!n0.group && !g) {
+          g = groupOfNotice(n0, { key: details.get(n0.id)?.key ?? (n0.id.startsWith('local:') ? d.registry.get(n0.id.slice(6))?.key : undefined), names: d.values()['queue.names'] });
+          groups.set(n0.id, g);
+          for (const k of groups.keys()) { if (groups.size <= 200) break; groups.delete(k); }
+        }
+        byId.set(n0.id, n0.group ? n0 : { ...n0, ...g! });
+      }
       const notices = [...byId.values()];
       // A notice whose cause cleared stays as resolved, with what fixed it. @req FR:reactor/sweep-driver/block.resolve @req FR:reactor/sweep-driver/block.resolve.outcome
       noticeLog.observe(notices.map((n) => ({ notice: n, outcome: outcomeOf(n, checks.map((c) => c.id), prompts) })));
