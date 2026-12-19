@@ -1953,11 +1953,18 @@ describe('setup block, quota and Run now override', () => {
   const failed = (id: 'claude' | 'auth' | 'cloud', o: { optional?: boolean; reason?: string } = {}) => ({ ok: !!o.optional, checks: [{ id, ok: false, reason: o.reason ?? `${id} fails.`, ...(o.optional ? { optional: true } : {}) }] }) as never;
   // @req FR:reactor/sweep-driver/view.block
   it('answers block: full for a failed required check, partial for a failed optional one, none for sign-in', () => {
-    expect(rig({ check: failed('claude', { reason: 'Claude Code is not installed.' }) }).driver.view().block).toEqual({ kind: 'setup', level: 'full', label: 'Install Claude Code', fix: 'Claude Code is not installed.' });
-    expect(rig({ check: failed('cloud', { optional: true, reason: 'Cloud needs setup.' }) }).driver.view().block).toEqual({ kind: 'setup', level: 'partial', label: 'Set up cloud runs', fix: 'Cloud needs setup.' });
+    expect(rig({ check: failed('claude', { reason: 'Claude Code is not installed.' }) }).driver.view().block).toEqual({ kind: 'setup', level: 'full', check: 'claude', label: 'Install Claude Code', fix: 'Claude Code is not installed.' });
+    expect(rig({ check: failed('cloud', { optional: true, reason: 'Cloud needs setup.' }) }).driver.view().block).toEqual({ kind: 'setup', level: 'partial', check: 'cloud', label: 'Set up cloud runs', fix: 'Cloud needs setup.' });
     const signed = rig({ check: failed('auth', { reason: 'Not signed in.' }) }).driver.view();
     expect(signed.block).toBeUndefined();
     expect(signed.signIn).toBe('none');
+  });
+  // @req FR:reactor/sweep-driver/cloud.dir
+  it('answers the cloud folder on the view: the one in use, the default, and whether it is custom', () => {
+    const a = rig().driver.view().cloudDir!;
+    expect(a).toMatchObject({ custom: false });
+    expect(a.path).toBe(a.default);
+    expect(rig({ values: { 'queue.agent.cloudDir': '/srv/cloud' } }).driver.view().cloudDir).toMatchObject({ path: '/srv/cloud', custom: true });
   });
   // @req FR:reactor/sweep-driver/view.quota
   it('answers quota while the GitHub quota holds reads, and drops it after the reset', () => {

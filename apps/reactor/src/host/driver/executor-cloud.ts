@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { entryMatches, parseCollections } from '@xerilium/catalyst-queue/policy';
 import { reactorPath } from '../userdir';
+import { cloudRoot } from './cloud-dir';
 import { createCloudStore, type CloudStore, type RepoCheck } from './executor-cloud-store';
 import type { Outcome, PrContext, RunContext, RunIn, SetupNeed, SweepExecutor, Work } from './executor';
 import type { Pty, SpawnPty } from './executor-cloud-setup';
@@ -88,7 +89,7 @@ export function anyCloud(values: Record<string, string>): boolean {
 }
 
 /** The base clone of a repo. @req FR:reactor/sweep-driver/cloud.base */
-export const baseDir = (repo: string): string => reactorPath('cloud', ...repo.split('/'));
+export const baseDir = (repo: string, values: Record<string, string> = {}): string => join(cloudRoot(values), ...repo.split('/'));
 
 /** The fix of a base clone that Claude Code does not trust yet. @req FR:reactor/sweep-driver/cloud.base.trust */
 export const trustFix = (repo: string): string => `The folder of ${repo} is not trusted. Set up cloud for it in Settings.`;
@@ -421,7 +422,7 @@ export const checkFirst = (repo: string): string => `Set up cloud for ${repo} in
  * @req FR:reactor/sweep-driver/arc.seam
  */
 export function createCloudExecutor({
-  exec, values, env = process.env, store = createCloudStore(), base = baseDir, trusted = (d) => isTrusted(d), pty,
+  exec, values, env = process.env, store = createCloudStore(), base = (repo: string) => join(cloudRoot(values()), ...repo.split('/')), trusted = (d) => isTrusted(d), pty,
   sleep = realSleep, now = Date.now, id = () => Math.random().toString(36).slice(2, 10), log = () => undefined, notReady = () => undefined,
   hasBase = (dir) => existsSync(join(dir, '.git')),
 }: CloudExecutorDeps): CloudExecutor {
