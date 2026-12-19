@@ -47,6 +47,8 @@ export interface LiveDeps {
 
 /** The scripts that start a dev server, in order. @req FR:reactor/sweep-driver/live.command */
 export const SCRIPTS = ['dev', 'start', 'run'] as const;
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
 const URL_RE = /https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d+)?[^\s'")>\]]*/i;
 
 /**
@@ -148,9 +150,10 @@ export function createLive(d: LiveDeps): Live {
     proc.onOutput((text) => {
       const cur = state.get(k);
       if (!cur || cur.state !== 'starting') return;
-      seen = (seen + text).slice(-2000);
+      // Colour codes and 0.0.0.0 never reach the address, so the pane can open it. @req FR:reactor/sweep-driver/live.address
+      seen = (seen + text.replace(ANSI, '')).slice(-2000);
       const m = URL_RE.exec(seen);
-      if (m) { entry.cancel?.(); state.set(k, { ...cur, state: 'running', url: m[0].replace(/[.,;]+$/, '') }); d.log('live.running', { key, url: m[0] }); d.history?.({ key, kind: 'check', action: 'live', what: 'Live test server start', outcome: 'done' }); publish(); }
+      if (m) { entry.cancel?.(); state.set(k, { ...cur, state: 'running', url: m[0].replace(/[.,;]+$/, '').replace('//0.0.0.0', '//localhost') }); d.log('live.running', { key, url: m[0] }); d.history?.({ key, kind: 'check', action: 'live', what: 'Live test server start', outcome: 'done' }); publish(); }
     });
     proc.onExit((code) => {
       const cur = state.get(k);

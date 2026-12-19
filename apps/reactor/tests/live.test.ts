@@ -35,6 +35,17 @@ function rig(o: { files?: Record<string, string>; body?: string; limit?: number;
 }
 
 describe('live test servers', () => {
+  // @req FR:reactor/sweep-driver/live.address
+  it('answers an address the pane can open: no colour codes, and localhost for 0.0.0.0', async () => {
+    const a = rig({ body: '## Test plan\n- [ ] Open the page' });
+    await a.live.tick();
+    a.procs[0]!.emit('  \u001b[32m\u001b[1mLocal\u001b[22m:   \u001b[36mhttp://localhost:\u001b[1m5173\u001b[22m/\u001b[39m\n');
+    expect(a.live.servers()[0]).toMatchObject({ state: 'running', url: 'http://localhost:5173/' });
+    const b = rig({ body: '## Test plan\n- [ ] Open the page' });
+    await b.live.tick();
+    b.procs[0]!.emit('Listening on http://0.0.0.0:3000\n');
+    expect(b.live.servers()[0]).toMatchObject({ state: 'running', url: 'http://localhost:3000' });
+  });
   /**
    * @req FR:reactor/sweep-driver/live
    * @req FR:reactor/sweep-driver/live.limit
