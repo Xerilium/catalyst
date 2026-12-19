@@ -409,16 +409,16 @@ export function createDriver(d: DriverDeps): Driver {
   const save = () => { try { writeAtomic(file, { paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}) }); } catch { /* the flag lives until restart */ } };
   // Only the owner pauses: a pause the driver saved is cleared, and a pause by the owner stays. @req FR:reactor/sweep-driver/breaker.migrate
   if (paused && by === 'driver') { log('driver.unpause', { reason: why }); paused = false; why = ''; trip = undefined; by = 'unknown'; save(); }
-  const addNote = (n: Omit<Note, 'at'>) => { notes = [...notes, { at: new Date(clock.now()).toISOString(), ...n }].slice(-KEEP_NOTES); save(); emit(); };
+  // A collection has one entry that its next edit updates in place. @req FR:reactor/sweep-driver/config.history.collection
+  const addNote = (n: Omit<Note, 'at'>) => { notes = [...(n.key.startsWith('collection:') ? notes.filter((x) => x.key !== n.key) : notes), { at: new Date(clock.now()).toISOString(), ...n }].slice(-KEEP_NOTES); save(); emit(); };
   /** @req FR:reactor/sweep-driver/runtime.learned */
   const runtimeChange = (c: RuntimeChange) => {
     const name = repoLabel(c.repo, d.values()['queue.names']);
     const min = (ms: number) => Math.max(1, Math.round(ms / 60_000));
     const text = c.from ? `CI in ${name} now takes about ${min(c.to.p80)} min, from ${min(c.from.p80)} min.` : `CI in ${name} takes about ${min(c.to.p80)} min.`;
     addNote({ key: c.repo, kind: 'status', level: 'info', text, ...(c.from ? { from: String(c.from.p80), to: String(c.to.p80) } : {}) });
-    const id = `runtime:${c.repo.toLowerCase()}`;
-    if (c.notify) runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'warning', text });
-    else runNotices.delete(id);
+    // A change in CI time is no cause the owner must fix, so it is a History entry only. @req FR:reactor/sweep-driver/runtime.learned
+    runNotices.delete(`runtime:${c.repo.toLowerCase()}`);
     emit();
   };
   const limit = () => maxRetries(d.values()) + 1;

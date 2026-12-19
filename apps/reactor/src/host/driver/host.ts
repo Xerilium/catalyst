@@ -15,6 +15,7 @@ import { reactorPath } from '../userdir';
 import { configNote, createDriver, realClock, type ConfigChange, type Driver } from './driver';
 import { createUiExecutor } from './executor';
 import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
+import { collectionNotes, type CollectionState } from './collections';
 import { decisionStore } from '../decisions';
 import { createCloudRoutes, reconcileCloud } from './executor-cloud-routes';
 import { createCloudSetup, loadPty, terminalApp } from './executor-cloud-setup';
@@ -271,11 +272,14 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(fake ? { pty: fake.wrap(spawnPty) } : { pty: spawnPty }),
     openApp: async (dir) => { const c = terminalApp(process.platform, dir); if (!c || mock) return false; return (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
   });
+  const collections = new Map<string, CollectionState>();
+  const collectionNames = new Map<string, string>();
   let putSettings: ((patch: Record<string, string>) => void) | undefined;
   const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
     driver,
-    settingsChanged: (c) => { for (const x of c) driver.note(configNote(x)); },
+    // One entry for each collection; the other settings keep one entry each. @req FR:reactor/sweep-driver/config.history.collection
+    settingsChanged: (c) => { const { notes, rest } = collectionNotes(c, collections, collectionNames); for (const n of notes) driver.note(n); for (const x of rest) driver.note(configNote(x)); },
     bindSettings: (put) => { putSettings = put; },
     routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } })), preflight,
     start() {

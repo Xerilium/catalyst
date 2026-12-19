@@ -1398,7 +1398,7 @@ describe('notices never repeat', () => {
 
 describe('learned run time', () => {
   // @req FR:reactor/sweep-driver/runtime.learned
-  it('writes an info History entry for each change, and a notice only past the set percent', () => {
+  it('writes an info History entry for each change, and never a notice', () => {
     const r = rig({ values: { 'queue.names': 'o/r=App' } });
     const to = (p80: number) => ({ avg: p80, p80, n: 5, at: 0 });
     r.driver.runtimeChange({ repo: 'o/r', to: to(5 * 60_000), notify: false });
@@ -1406,7 +1406,7 @@ describe('learned run time', () => {
     expect(r.driver.view().notices).toBeUndefined();
     r.driver.runtimeChange({ repo: 'o/r', from: to(5 * 60_000), to: to(10 * 60_000), pct: 100, notify: true });
     expect(r.driver.view().notes?.at(-1)).toMatchObject({ level: 'info', text: 'CI in App now takes about 10 min, from 5 min.' });
-    expect(r.driver.view().notices).toMatchObject([{ id: 'runtime:o/r', kind: 'warning' }]);
+    expect(r.driver.view().notices).toBeUndefined();
     r.driver.runtimeChange({ repo: 'o/r', from: to(10 * 60_000), to: to(11 * 60_000), pct: 10, notify: false });
     expect(r.driver.view().notices).toBeUndefined();
   });
