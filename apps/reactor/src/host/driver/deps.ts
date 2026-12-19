@@ -11,7 +11,7 @@ const MAX_DIRS = 100;
 
 export type DepsExec = (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal?: AbortSignal }) => Promise<{ code: number; out: string }>;
 /** A folder ready for `catalyst`: the command that runs the copy of the repo. */
-export type DepsResult = { ok: true; cmd: (args: string[]) => [string, string[]] } | { ok: false; error: string; details?: string; output: string; /** Set when the folder has no Catalyst of ours: the run must not start, and the owner is told. @req FR:reactor/sweep-driver/status.deps.version */ catalyst?: 'missing' | 'wrong' };
+export type DepsResult = { ok: true; cmd: (args: string[]) => [string, string[]] } | { ok: false; error: string; details?: string; output: string; /** Set when the folder has no Catalyst of ours: the run must not start, and the owner is told. @req FR:reactor/sweep-driver/status.deps.version */ catalyst?: 'missing' | 'wrong' | 'old' };
 
 /** The install command of each package manager, by the lock file that names it. @req FR:reactor/sweep-driver/status.deps */
 export type Pm = 'npm' | 'pnpm' | 'yarn' | 'bun';
@@ -63,7 +63,7 @@ export function createDeps({ exists = existsSync, platform = process.platform, v
   const done = new Map<string, Promise<DepsResult>>();
   const valid = new Map<string, string>();
   return {
-    ensure(dir: string, repo: string, exec: DepsExec, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<DepsResult> {
+    ensure(dir: string, repo: string, exec: DepsExec, env: NodeJS.ProcessEnv, signal?: AbortSignal, need?: string): Promise<DepsResult> {
       const bin = localBin(dir, platform);
       const pm = installOf(dir, exists)[0];
       // After the install, a missing copy is a plain cause, not a retry. @req FR:reactor/sweep-driver/cause
@@ -71,12 +71,20 @@ export function createDeps({ exists = existsSync, platform = process.platform, v
       const ready = async (): Promise<DepsResult> => {
         const have = version(dir);
         if (!exists(bin) || !have) return { ok: false, error: notInstalled(repo), output: '', catalyst: 'missing' };
-        const at = stamp(dir);
+        const at = `${stamp(dir)}|${need ?? ''}`;
         if (valid.get(dir) === at) return ok;
         const [vc, va] = catalystCmd(pm, ['--version']);
         const r = await exec(vc, va, { cwd: dir, env, ...(signal ? { signal } : {}) }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
         const ran = SEMVER.exec(r.out)?.[0];
-        if (r.code === 0 && ran === have) { valid.set(dir, at); trim(valid, MAX_DIRS); return ok; }
+        if (r.code === 0 && ran === have) {
+          // A command the installed Catalyst does not have fails late, as `too many arguments`; the help lists the commands it has. @req FR:reactor/sweep-driver/status.deps.command
+          if (need) {
+            const [hc, ha] = catalystCmd(pm, ['--help']);
+            const h = await exec(hc, ha, { cwd: dir, env, ...(signal ? { signal } : {}) }).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }));
+            if (!new RegExp(`^\\s+${need}(\\s|$)`, 'm').test(h.out)) return { ok: false, error: `Catalyst ${have} in ${repo} has no ${need} command. Upgrade Catalyst in the repo. Reactor did not run.`, details: `\`${[hc, ...ha].join(' ')}\` lists no ${need} command.`, output: h.out, catalyst: 'old' };
+          }
+          valid.set(dir, at); trim(valid, MAX_DIRS); return ok;
+        }
         const says = r.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${detailLine(r.out) ?? 'no output'}`;
         return { ok: false, error: `Catalyst in ${repo} is not the Catalyst package. Reactor did not run.`, details: `Installed @xerilium/catalyst ${have}. \`${[vc, ...va].join(' ')}\` ${says}.`, output: r.out, catalyst: 'wrong' };
       };

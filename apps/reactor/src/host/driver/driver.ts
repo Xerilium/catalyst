@@ -636,9 +636,9 @@ export function createDriver(d: DriverDeps): Driver {
     const repo = w.key.slice(0, w.key.indexOf('#'));
     const id = `catalyst:${repo.toLowerCase()}`;
     const name = repoLabel(repo, d.values()['queue.names']);
-    const text = n.kind === 'wrong' ? `Catalyst in ${name} is not the Catalyst package. Reactor did not run.` : `Catalyst is not installed in ${name}. Reactor did not run.`;
+    const text = n.kind === 'wrong' ? `Catalyst in ${name} is not the Catalyst package. Reactor did not run.` : n.kind === 'old' ? `Catalyst in ${name} is too old to update PRs. Reactor did not run.` : `Catalyst is not installed in ${name}. Reactor did not run.`;
     details.set(id, { key: w.key, output: n.details ?? error ?? text });
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: 'Install the repo\'s own Catalyst, then Reactor runs again.', action: { label: 'Details', open: 'details' } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, fix: n.kind === 'old' ? 'Upgrade Catalyst in the repo, then Reactor runs again.' : 'Install the repo\'s own Catalyst, then Reactor runs again.', action: { label: 'Details', open: 'details' } });
     if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'error', text, ...(n.details ? { items: [n.details] } : {}) });
     emit();
   };

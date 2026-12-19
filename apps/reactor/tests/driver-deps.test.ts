@@ -7,6 +7,25 @@ const fake = (out: { code: number; out: string } = { code: 0, out: '' }, says = 
   return { exec, calls };
 };
 
+describe('a Catalyst that has no pr command', () => {
+  const mk = () => createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('.bin/catalyst'), platform: 'darwin', version: () => '0.4.1', stamp: () => 's' });
+  const ex = (help: string): DepsExec => async (_c, args) => (args.includes('--version') ? { code: 0, out: '0.4.1' } : args.includes('--help') ? { code: 0, out: help } : { code: 0, out: '' });
+  // @req FR:reactor/sweep-driver/status.deps.command
+  it('refuses to run a command the installed Catalyst does not list, and names its version and the command', async () => {
+    const r = await mk().ensure('/a', 'o/a', ex('Commands:\n  init  Set up\n  run   Run a playbook'), {}, undefined, 'pr');
+    expect(r).toMatchObject({ ok: false, catalyst: 'old', error: 'Catalyst 0.4.1 in o/a has no pr command. Upgrade Catalyst in the repo. Reactor did not run.' });
+  });
+  // @req FR:reactor/sweep-driver/status.deps.command
+  it('runs when the help lists the command, and asks for no help when no command is needed', async () => {
+    const r = await mk().ensure('/a', 'o/a', ex('Commands:\n  init  Set up\n  pr    Update a PR'), {}, undefined, 'pr');
+    expect(r.ok).toBe(true);
+    const calls: string[] = [];
+    const plain = await mk().ensure('/b', 'o/a', async (c, a) => { calls.push(a.at(-1)!); return { code: 0, out: '0.4.1' }; }, {});
+    expect(plain.ok).toBe(true);
+    expect(calls).toEqual(['install', '--version']);
+  });
+});
+
 describe('install of the repo before catalyst runs', () => {
   // @req FR:reactor/sweep-driver/status.deps
   it('runs the install its lock file names, else npm, and never a fetch of catalyst', () => {

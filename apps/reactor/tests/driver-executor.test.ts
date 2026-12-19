@@ -111,7 +111,7 @@ describe('ui executor', () => {
     const merge = () => ({ facts: async () => ({ labels: ['Autopilot'], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
     const c = fakeRunner('cli', { result: { ok: true } });
     // The step runs the copy of the repo in a worktree of the PR, with no download. @req FR:reactor/sweep-driver/status.deps
-    const inRepo = { exec: async (cmd: string, args: string[]) => { if (args.includes('--version')) return { code: 0, out: 'catalyst 1.0.0' }; calls.push([cmd, ...args].join(' ')); return { code: 0, out: '' }; }, deps: createDeps({ exists: (p) => p.endsWith('package-lock.json') || p.includes('node_modules'), version: () => '1.0.0', stamp: () => 's' }) };
+    const inRepo = { exec: async (cmd: string, args: string[]) => { if (args.includes('--help')) return { code: 0, out: 'Commands:\n  pr  Update a PR' }; if (args.includes('--version')) return { code: 0, out: 'catalyst 1.0.0' }; calls.push([cmd, ...args].join(' ')); return { code: 0, out: '' }; }, deps: createDeps({ exists: (p) => p.endsWith('package-lock.json') || p.includes('node_modules'), version: () => '1.0.0', stamp: () => 's' }) };
     await exec([c.r], { merge, ...inRepo }).run(work(), ctx().c);
     expect(calls).toEqual(['npx --no catalyst pr 5']);
     await exec([c.r], { merge, ...inRepo }).run(work({ kind: 'review' }), ctx().c);
@@ -558,7 +558,7 @@ describe('context and status in the ui executor', () => {
     const merged: string[] = [];
     const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async (cmd: string) => { merged.push(cmd); return { code: 0, out: '' }; }, log: () => undefined });
     const c = fakeRunner('cli', { result: { ok: true } });
-    const run = (code: number) => exec([c.r], { merge, deps: createDeps({ exists: (p) => p.endsWith('/.bin/catalyst'), version: () => '1.0.0', stamp: () => 's' }), exec: async (cmd, args, o) => { if (args.includes('--version')) return { code: 0, out: '1.0.0' }; calls.push({ cmd, args, cwd: o.cwd }); return cmd === 'npm' ? { code: 0, out: '' } : { code, out: 'line 1\nLabels updated.' }; } }).run(work({ kind: 'update-status' }), ctx().c);
+    const run = (code: number) => exec([c.r], { merge, deps: createDeps({ exists: (p) => p.endsWith('/.bin/catalyst'), version: () => '1.0.0', stamp: () => 's' }), exec: async (cmd, args, o) => { if (args.includes('--help')) return { code: 0, out: 'Commands:\n  pr  Update a PR' }; if (args.includes('--version')) return { code: 0, out: '1.0.0' }; calls.push({ cmd, args, cwd: o.cwd }); return cmd === 'npm' ? { code: 0, out: '' } : { code, out: 'line 1\nLabels updated.' }; } }).run(work({ kind: 'update-status' }), ctx().c);
     expect(await run(0)).toEqual({ status: 'done', exitCode: 0, report: 'line 1 Labels updated.' });
     // The install of the repo runs first, in the same folder, and npx runs only the copy it installed. @req FR:reactor/sweep-driver/status.deps
     expect(calls).toEqual([{ cmd: 'npm', args: ['install'], cwd: '/w/1' }, { cmd: 'npx', args: ['--no', 'catalyst', 'pr', '5'], cwd: '/w/1' }]);
@@ -576,7 +576,7 @@ describe('context and status in the ui executor', () => {
   ])('says the cause of %s only when the output shows it, and writes the whole output to the log', async (_, out, error, crash) => {
     const logs: { e: string; f: Record<string, unknown> }[] = [];
     const merge = () => ({ facts: async () => ({ labels: [], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
-    const res = await exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, deps: createDeps({ exists: (p) => p.endsWith('/.bin/catalyst'), version: () => '1.0.0', stamp: () => 's' }), log: (e, f) => logs.push({ e, f }), exec: async (cmd, args) => (cmd === 'npm' || args.includes('--version') ? { code: 0, out: '1.0.0' } : { code: 1, out }) }).run(work({ kind: 'update-status' }), ctx().c);
+    const res = await exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, deps: createDeps({ exists: (p) => p.endsWith('/.bin/catalyst'), version: () => '1.0.0', stamp: () => 's' }), log: (e, f) => logs.push({ e, f }), exec: async (cmd, args) => (args.includes('--help') ? { code: 0, out: 'Commands:\n  pr  Update a PR' } : cmd === 'npm' || args.includes('--version') ? { code: 0, out: '1.0.0' } : { code: 1, out }) }).run(work({ kind: 'update-status' }), ctx().c);
     expect(res).toEqual({ status: 'failed', exitCode: 1, error, retryable: false, output: out });
     expect((res as { error: string }).error).not.toMatch(/Node\.js v|\bat run\b|}/);
     expect(logs).toContainEqual({ e: 'status.failed', f: { key: expect.any(String), code: 1, crashed: crash, output: out } });
@@ -587,16 +587,24 @@ describe('Catalyst of the repo before any command or session', () => {
   /** A worktree with no node_modules, the way a fresh worktree of a pnpm workspace looks. */
   const tree = (says: string, over: { version?: string | undefined } = {}) => {
     const calls: string[] = [];
-    const run = async (cmd: string, args: string[]) => { calls.push([cmd, ...args].join(' ')); return args.includes('--version') ? { code: 0, out: says } : { code: 0, out: 'done' }; };
+    const run = async (cmd: string, args: string[]) => { calls.push([cmd, ...args].join(' ')); return args.includes('--version') ? { code: 0, out: says } : args.includes('--help') ? { code: 0, out: 'Commands:\n  pr  Update a PR' } : { code: 0, out: 'done' }; };
     const deps = createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('/.bin/catalyst'), platform: 'darwin', version: () => ('version' in over ? over.version : '0.4.1'), stamp: () => 's' });
     return { calls, run, deps };
   };
+  /** @req FR:reactor/sweep-driver/status.deps.command */
+  it('never runs catalyst pr when the installed Catalyst lists no pr command, for a status update or the merge step', async () => {
+    const t = tree('0.4.1');
+    const old = async (cmd: string, args: string[]) => { t.calls.push([cmd, ...args].join(' ')); return args[0] === 'install' ? { code: 0, out: '' } : args.includes('--version') ? { code: 0, out: '0.4.1' } : args.includes('--help') ? { code: 0, out: 'Commands:\n  init  Set up' } : { code: 1, out: "error: too many arguments. Expected 0 arguments but got 2." }; };
+    const res = await exec([fakeRunner('cli').r], { deps: t.deps, exec: old }).run(work({ kind: 'update-status', key: 'o/r#918' }), ctx().c);
+    expect(res).toMatchObject({ status: 'failed', retryable: false, noCatalyst: { kind: 'old' } });
+    expect(t.calls.some((c) => c.endsWith('catalyst pr 918'))).toBe(false);
+  });
   /** @req FR:reactor/sweep-driver/status.deps.version */
   it('installs, then checks the version, then runs catalyst pr, for a status update', async () => {
     const t = tree('0.4.1');
     const res = await exec([fakeRunner('cli').r], { deps: t.deps, exec: t.run }).run(work({ kind: 'update-status', key: 'o/r#918' }), ctx().c);
     expect(res).toMatchObject({ status: 'done' });
-    expect(t.calls).toEqual(['pnpm install', 'pnpm exec catalyst --version', 'pnpm exec catalyst pr 918']);
+    expect(t.calls).toEqual(['pnpm install', 'pnpm exec catalyst --version', 'pnpm exec catalyst --help', 'pnpm exec catalyst pr 918']);
   });
   /** @req FR:reactor/sweep-driver/status.deps.version */
   it('runs no catalyst pr and no session when another package answers or no copy is installed', async () => {

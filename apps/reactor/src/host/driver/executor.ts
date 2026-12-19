@@ -97,7 +97,7 @@ export interface Outcome {
   /** A problem the run went on despite, for a `warning` History note. @req FR:reactor/sweep-driver/severity */
   warning?: string;
   /** Set when the folder has no Catalyst of ours, so nothing ran: the run ends with no try and no park, and one error notice names the repo. @req FR:reactor/sweep-driver/status.deps.version */
-  noCatalyst?: { kind: 'missing' | 'wrong'; details?: string };
+  noCatalyst?: { kind: 'missing' | 'wrong' | 'old'; details?: string };
 }
 /** What the place of a run lacks before a run can start there. @req FR:reactor/sweep-driver/cloud.hold */
 export interface SetupNeed { repo: string; missing: string[] }
@@ -329,7 +329,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     const wt = await worktrees.prepare(w, folderId(w));
     try {
       ctx.spawned({ backend: 'command', ranWith: RAN_WITH.command! });
-      const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
+      const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr');
       if (ctx.signal.aborted) return { status: 'cancelled' };
       if (!ready.ok) {
         const output = redact(ready.output);
@@ -361,7 +361,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     const inRepo = exec ? async () => {
       const wt = await worktrees.prepare(w, folderId(w));
       const run = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
-      const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env));
+      const ready = await deps.ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env), undefined, 'pr');
       if (!ready.ok) { await wt.cleanup().catch(() => undefined); return { error: ready.error }; }
       return { run, cmd: ready.cmd, cleanup: () => wt.cleanup() };
     } : undefined;
