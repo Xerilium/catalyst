@@ -235,6 +235,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - `F6` moves focus between board and pane
   - `Esc` in the pane returns focus to the active row
 - **FR:pane.server** (P1): Shell MUST open a live-test server that the page opens with a PR address (`open(url, {server: prUrl})`) in the same pane as that PR, as a second view with two tabs, PR and Server, that the owner toggles; the Server tab MUST load only an http or https address on this machine with no sign-in in it, MUST stay on the origin of its server, MUST show or hide with the pane, and MUST close when the pane closes or another PR loads
+- **FR:pane.server.tabs** (P1): While the PR has a server, the toolbar of the pane MUST show a `PR` and a `Server` tab as one segmented control after the address, with the shown one selected and neither label wrapping; a click MUST send `{type: 'tab', tab}`; with no server the tabs MUST NOT show
 - **FR:pane.layer** (P1): Page MUST hide the pane only while Settings or Monitoring shows, and show it again with its address, history, and scroll when that closes
   - **FR:pane.layer.region** (P1): Page MUST open every popover, menu, tooltip, dialog, flyout, and toast in the region beside the pane, so no layer covers the pane or makes it hide
 - **FR:pane.notice** (P1): Page MUST show a one-line notice above the pane for sign-in needed, blocked address, load failure, and a stale PR

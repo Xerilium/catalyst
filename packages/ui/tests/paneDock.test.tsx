@@ -344,3 +344,25 @@ describe('a PR that is not on the board', () => {
     expect(await screen.findByText('This PR is no longer in the list.')).toBeInTheDocument();
   });
 });
+
+describe('pane tabs', () => {
+  // @req FR:reactor/app/pane.server.tabs
+  it('shows PR and Server tabs in the toolbar only while the PR has a server, and sends the tab clicked', async () => {
+    const user = userEvent.setup();
+    const r = await show();
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await r.push(state({}));
+    expect(within(toolbar()).queryByRole('tab')).toBeNull();
+    await r.push(state({ tabs: { active: 'pr', server: 'http://localhost:4100' } }));
+    const tabs = within(toolbar()).getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['PR', 'Server']);
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    expect(within(toolbar()).getByRole('tablist').closest('.rx-tb')).not.toBeNull();
+    await user.click(tabs[1]!);
+    expect(r.command).toHaveBeenCalledWith({ type: 'tab', tab: 'server' });
+    await r.push(state({ tabs: { active: 'server', server: 'http://localhost:4100' } }));
+    expect(within(toolbar()).getAllByRole('tab').map((t) => t.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+    await r.push(state({}));
+    expect(within(toolbar()).queryByRole('tab')).toBeNull();
+  });
+});
