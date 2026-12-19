@@ -1299,3 +1299,20 @@ describe('AI actions offered only when they can run now', () => {
     for (const k of ['Review', 'Sweep', 'Assist', 'Autopilot', 'Comment']) expect(text.some((x) => x.includes(k))).toBe(true);
   });
 });
+
+describe('Settings from the state menu', () => {
+  /** @req FR:reactor/sweep-driver/gauge.popover.auto */
+  it('opens Settings scrolled to the Sweep section', async () => {
+    const user = userEvent.setup();
+    const scroll = vi.fn();
+    (Element.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = scroll;
+    await page();
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+    await screen.findByRole('heading', { level: 2, name: 'Settings' });
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect((scroll.mock.contexts[0] as HTMLElement).getAttribute('data-section')).toBe('sweep');
+  });
+});

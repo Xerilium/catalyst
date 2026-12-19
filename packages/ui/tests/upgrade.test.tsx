@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -193,5 +195,29 @@ describe('Other repos names', () => {
     expect(g).not.toHaveTextContent('acme/web');
     expect(within(g).getByRole('combobox', { name: 'Sweep, Website' })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('Reads commands from');
+  });
+});
+
+describe('buttons never wrap', () => {
+  const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
+  const nowrap = /^(\.fui-Button[^{\n]+)\{ white-space: nowrap; \}$/m.exec(css)?.[1]?.trim() ?? '';
+  /** @req FR:reactor/board-page/look.nowrap */
+  it('keeps one nowrap rule for every button, and lets a row of dialog buttons wrap by whole buttons', () => {
+    expect(nowrap).toContain('.fui-Button');
+    expect(nowrap).toContain('button');
+    expect(css).toMatch(/\.fui-DialogActions \{ flex-wrap: wrap; \}/);
+    expect(css).not.toMatch(/\.fui-Button[^{]*\{[^}]*white-space: (normal|pre-wrap)/);
+  });
+  /** @req FR:reactor/board-page/look.nowrap */
+  it('covers every button of the Upgrade dialog', async () => {
+    const user = userEvent.setup();
+    const h = rig({ catalyst: async () => cat({ 'acme/app': { catalyst: true, version: '0.4.1' }, 'acme/web': { catalyst: true, version: '0.4.1' } }), upgradeCatalyst: vi.fn(async () => ({ number: 3, url: 'u' })) });
+    await show(h);
+    await user.click(await screen.findByRole('button', { name: 'Upgrade all…' }));
+    const dlg = await screen.findByRole('alertdialog', { name: 'Upgrade 2 repos to Catalyst 0.4.2' });
+    const buttons = [...dlg.querySelectorAll('button')];
+    expect(buttons.length).toBeGreaterThan(1);
+    for (const b of buttons) expect(b.matches(nowrap), b.textContent ?? '').toBe(true);
+    expect(dlg.querySelector('.fui-DialogActions')).not.toBeNull();
   });
 });

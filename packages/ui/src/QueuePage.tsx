@@ -173,6 +173,7 @@ const isTyping = (el: Element | null) => !!el?.closest('input, textarea, select,
 function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }) {
   const [state, setState] = useState<Phase>({ phase: 'loading' });
   const [feedback, setFeedback] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<'sweep' | undefined>();
   const [prefill, setPrefill] = useState<ReportPrefill | undefined>();
   const report = host.createIssue ? (p: ReportPrefill) => { setPrefill(p); setFeedback(true); } : undefined;
   const [, setTick] = useState(0);
@@ -234,7 +235,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/board-page/settings.@page.open
   // @req FR:reactor/board-page/keys.scope
   const openSettings = host.policy ? () => { setMonitoringOpen(false); setSettingsOpen(true); try { history.replaceState(null, '', '#/settings'); } catch { /* no history */ } } : undefined;
-  const closeSettings = () => { setSettingsOpen(false); setSettingsSearch(''); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
+  const closeSettings = () => { setSettingsOpen(false); setSettingsSection(undefined); setSettingsSearch(''); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
   const openMonitoring = driver ? () => { setSettingsOpen(false); setMonitoringOpen(true); try { history.replaceState(null, '', '#/monitoring'); } catch { /* no history */ } } : undefined;
   // The host says whether AI actions run; the menu offers the fix when they do not. @req FR:reactor/sweep-driver/ai.menu.off
@@ -582,7 +583,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {hostUi.dialog}
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
-    setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side,
+    setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side,
   )}</ReportContext.Provider>;
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
     <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
@@ -598,7 +599,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const first = !!status.ownOnly && !(state.list.repos ?? []).length;
 
-  const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <Rail tray={rail.shown ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} capacity={openMonitoring ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined } : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={state.list.collections} firstRepos={state.list.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onFeedback={host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */

@@ -60,7 +60,7 @@ export function SettingsView(props: Parameters<typeof Settings>[0]) {
   return <OpenPr.Provider value={props.onOpenPr}><GroupsGuideProvider><Settings {...props} /></GroupsGuideProvider></OpenPr.Provider>;
 }
 
-function Settings({ host, driver, onDone, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-sweep card says why it does not run. */ driver?: Driver; onDone: () => void; /** Opens a pull request inside Reactor, as a board row does. @req FR:reactor/board-page/settings.pr.open */ onOpenPr?: (url: string, o?: OpenOptions) => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
+function Settings({ host, driver, onDone, section, search = '', layout = 'layered', onLayout }: { host: SettingsHost; /** The sweep driver, so the Auto-sweep card says why it does not run. */ driver?: Driver; onDone: () => void; /** A section to scroll to once the page has read its values. @req FR:reactor/sweep-driver/gauge.popover.auto */ section?: 'sweep'; /** Opens a pull request inside Reactor, as a board row does. @req FR:reactor/board-page/settings.pr.open */ onOpenPr?: (url: string, o?: OpenOptions) => void; search?: string; layout?: 'layered' | 'flat'; onLayout?: (l: 'layered' | 'flat') => void }) {
   const [view, setView] = useState<PolicyView | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);
@@ -88,6 +88,10 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
     return host.subscribe(() => { readQueue(); host.policy?.().then(setView).catch(() => undefined); });
   }, [host, readQueue]);
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!section || !view) return;
+    document.querySelector(`[data-section="${section}"]`)?.scrollIntoView?.({ block: 'start' });
+  }, [section, !!view]);
   // Which repos are Catalyst repos, and the version each runs. @req FR:reactor/board-page/settings.catalyst
   const repoKey = [...new Set(read.map((r) => r.repo))].sort().join(',');
   useEffect(() => {

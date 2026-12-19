@@ -265,7 +265,7 @@ export function AutoSweepRow({ driver, onSetup }: { driver: Driver; /** What the
  * @req FR:reactor/sweep-driver/why.card.one
  * @req FR:reactor/sweep-driver/why.tip
  */
-export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, onCloseMonitoring, onSettings }: { driver: Driver; /** The board rows, for the servers. */ rows?: QueueRow[]; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
+export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, onCloseMonitoring, onSettings, onSweepSettings }: { driver: Driver; /** Opens Settings at the Sweep section, for the state menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSweepSettings?: () => void; /** The board rows, for the servers. */ rows?: QueueRow[]; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -311,7 +311,7 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
       {open && (
         <Pop role="dialog" label={S.capSwitch} className="rx-fly rx-cap" anchor={btn.current} onClose={() => setOpen(false)}>
           <div ref={body} tabIndex={-1} className="rx-capbody">
-            <div className="rx-caph"><span className="rx-capt">{S.capSwitch}</span><AutoSeg driver={driver} state={state} onSettings={onSettings ? () => { setOpen(false); onSettings(); } : undefined} /></div>
+            <div className="rx-caph"><span className="rx-capt">{S.capSwitch}</span><AutoSeg driver={driver} state={state} onSettings={onSweepSettings ?? onSettings ? () => { setOpen(false); (onSweepSettings ?? onSettings)!(); } : undefined} /></div>
             {state === 'off'
               ? <>
                   <p className="rx-m rx-capi">{S.capSetupIntro}</p>

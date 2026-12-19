@@ -283,7 +283,7 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
   const count = (n: number, one: 'sCountSession' | 'sCountServer' | 'sCountRetry', many: 'sCountSessions' | 'sCountServers' | 'sCountRetries') => (n === 1 ? t(one) : t(many, { n }));
   const summary = t('sLimitsSummary', { sessions: count(lim.sessions, 'sCountSession', 'sCountSessions'), servers: count(lim.servers, 'sCountServer', 'sCountServers'), cpu: lim.cpu[0], mem: lim.mem[0], retries: count(lim.retries, 'sCountRetry', 'sCountRetries') });
   return (
-    <section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep}>
+    <section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep} data-section="sweep">
       <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />
       {driver && <Fold id="details" label={S.sSweepDetails} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary"><Details driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} /></Fold>}
       <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
