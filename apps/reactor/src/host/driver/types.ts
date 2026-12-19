@@ -372,7 +372,7 @@ export type NoticeAction = { label: string; path: string; open?: never } | { lab
  * What the details of a notice show: the notice, its PR, and the output of the command that failed.
  * @req FR:reactor/sweep-driver/status.details
  */
-export interface NoticeDetail extends Notice { key?: string; /** The PR by its friendly name, such as `FinOps hubs PR 1213`. */ label?: string; url?: string; /** The last 8 KB of the output, redacted. */ output?: string }
+export interface NoticeDetail extends Notice { key?: string; /** The PR by its friendly name, such as `FinOps hubs PR 1213`. */ label?: string; url?: string; /** The repo as `owner/repo`, its friendly name, and its page, for a notice about a repo or a PR. @req FR:reactor/sweep-driver/notice.details */ repo?: string; repoName?: string; repoUrl?: string; /** The title of the PR, when known. */ title?: string; /** The session link of a cloud run. */ session?: string; /** When the notice came, as an absolute local date and time with the time zone. Relative time is the page's helper only. */ when?: string; /** The last 8 KB of the output, redacted. */ output?: string }
 
 /** The choices of a setup prompt, in order. @req FR:reactor/sweep-driver/cloud.hold.choices */
 export type PromptChoiceId = 'setup' | 'local-pr' | 'local-repo' | 'local-collection' | 'local-all';

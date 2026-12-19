@@ -20,7 +20,7 @@ import { NoticeLog, OUTCOME } from './resolved';
 import { errorLine } from './errors';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
-import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
+import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
 import { isFailed, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
@@ -287,7 +287,7 @@ export interface ConfigChange { key: string; from: string; to: string }
  */
 export function configNote(c: ConfigChange): Omit<Note, 'at'> {
   const short = (v: string) => (v.length > 60 ? `${v.slice(0, 59)}…` : v);
-  const text = !c.to ? `You cleared ${c.key}.` : !c.from ? `You set ${c.key} to ${short(c.to)}.` : `You changed ${c.key} from ${short(c.from)} to ${short(c.to)}.`;
+  const text = !c.to ? `You cleared ${settingName(c.key)}.` : !c.from ? `You set ${settingName(c.key)} to ${short(c.to)}.` : `You changed ${settingName(c.key)} from ${short(c.from)} to ${short(c.to)}.`;
   return { key: c.key, kind: 'config', text, from: c.from, to: c.to, by: 'owner' };
 }
 
@@ -617,6 +617,8 @@ export function createDriver(d: DriverDeps): Driver {
     offers.set(runId, w);
     // The oldest offers go, with their notices. @req FR:reactor/sweep-driver/memory.caps
     for (const id of offers.keys()) { if (offers.size <= MAX_OFFERS) break; offers.delete(id); runNotices.delete(`local:${id}`); }
+    // One notice for a PR: a newer offer replaces the older one. @req FR:reactor/sweep-driver/notice.once
+    for (const [id, o] of offers) if (id !== runId && o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
     runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'}`, fix: 'Run it locally, or open the session to take over.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
@@ -950,7 +952,10 @@ export function createDriver(d: DriverDeps): Driver {
         ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'error', text: p.text, action: { label: 'Set up', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
       ];
       const aiNotice = d.verifier?.notice?.();
-      const notices = [aiNotice, ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()].filter((n): n is Notice => !!n);
+      // A notice never repeats: the same id updates the entry in its place. @req FR:reactor/sweep-driver/notice.once
+      const byId = new Map<string, Notice>();
+      for (const n of [aiNotice, ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()]) if (n) byId.set(n.id, n);
+      const notices = [...byId.values()];
       // A notice whose cause cleared stays as resolved, with what fixed it. @req FR:reactor/sweep-driver/block.resolve @req FR:reactor/sweep-driver/block.resolve.outcome
       noticeLog.observe(notices.map((n) => ({ notice: n, outcome: outcomeOf(n, checks.map((c) => c.id), prompts) })));
       const resolved = noticeLog.resolved();
@@ -997,9 +1002,21 @@ export function createDriver(d: DriverDeps): Driver {
       const n = [...(v.notices ?? []), ...(v.resolved ?? [])].find((x) => x.id === id);
       if (!n) return undefined;
       const x = details.get(id);
-      const key = x?.key;
-      const [repo = '', num = ''] = key ? key.split('#') : [];
-      return { ...n, ...(key ? { key, label: prLabel(key, d.values()['queue.names']), url: `https://github.com/${repo}/pull/${num}` } : {}), ...(x?.output ? { output: x.output } : {}) };
+      // The PR or the repo the notice is about, from its details, its id, or its run. @req FR:reactor/sweep-driver/notice.details
+      const run = n.id.startsWith('local:') ? d.registry.get(n.id.slice(6)) : undefined;
+      const key = x?.key ?? run?.key ?? (n.id.startsWith('status:') ? n.id.slice(7) : undefined);
+      const repoId = key ? key.slice(0, key.includes('#') ? key.indexOf('#') : undefined) : /^(setup|catalyst):/.test(n.id) ? n.id.slice(n.id.indexOf(':') + 1) : undefined;
+      const num = key?.includes('#') ? key.slice(key.indexOf('#') + 1) : '';
+      const title = key ? d.titleOf?.(key) : undefined;
+      const when = new Date(n.at).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
+      return {
+        ...n, when,
+        ...(key?.includes('#') ? { key, label: prLabel(key, d.values()['queue.names']), url: `https://github.com/${repoId}/pull/${num}` } : {}),
+        ...(repoId ? { repo: repoId, repoName: repoLabel(repoId, d.values()['queue.names']), repoUrl: `https://github.com/${repoId}` } : {}),
+        ...(title ? { title } : {}),
+        ...(run?.url ? { session: run.url } : {}),
+        ...(x?.output ? { output: x.output } : {}),
+      };
     },
     paused: () => paused,
     cancel(runId, opts) {

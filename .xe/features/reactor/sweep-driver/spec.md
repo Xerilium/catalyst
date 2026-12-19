@@ -276,7 +276,9 @@ Project Maintainer needs a Catalyst PR whose label is out of date to update itse
   - **FR:status.details** (P2): Host MUST give the details of an open or resolved notice by its id: the notice, its PR and link, and the output of the command that failed; the Details action of a failed status update MUST open them, not the log file
     - **FR:status.details.keep** (P2): Host MUST keep only the last 8 KB of that output, with each token and secret value hidden and each home folder written as `~`
   - **FR:status.history.plain** (P1): A notice of a failed status update MUST name the PR (`FR:block.notice.names.pr`), say the cause (`FR:cause`) or, with no clear cause, `catalyst pr {number} did not finish.`, and offer `Details`, which opens its details (`FR:status.details`); Host MUST write the whole output of the command to the log
-- **FR:config.history** (P2): Host MUST add a History note (`FR:$note`) of kind `config` for each setting that a save changes, with the key, the old and the new value, the time, and `by` set to `owner`
+- **FR:config.history** (P2): Host MUST add a History note (`FR:$note`) of kind `config` for each setting that a save changes, with the key, the old and the new value, the time, and `by` set to `owner`; the note MUST name the setting as the Settings page does, MUST go to History only, and MUST NOT raise a notice
+- **FR:notice.once** (P1): Host MUST keep one notice for each id and one for each PR or repo cause: a second notice with the same id MUST update the first in place, a newer offer to run a PR locally MUST replace the older one, and a repeated failed AI test MUST update the one test notice
+- **FR:notice.details** (P2): The details of a notice about a repo or a PR MUST carry the repo as `owner/repo`, its friendly name and its page, the PR by its friendly name with its link and title, the session link of a cloud run, and the time as an absolute local date and time with the time zone; a relative time MUST be a page helper only
 
 ### FR:registry: Know what runs and where
 

@@ -35,6 +35,19 @@ export const SETTING_KEYS = [
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
+/**
+ * The name of a setting as the Settings page shows it, for a History entry that says what changed; the key itself when it has no name.
+ * @req FR:reactor/sweep-driver/config.history
+ */
+const SETTING_NAMES: Record<string, string> = {
+  'queue.agent.auto': 'Auto-sweep', 'queue.agent.autoMin': 'Auto-sweep interval', 'queue.agent.maxSessions': 'Max sessions', 'queue.agent.maxServers': 'Max servers',
+  'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit', 'queue.agent.timeoutMin': 'Run time limit', 'queue.agent.maxRetries': 'Max retries',
+  'queue.agent.cloudMax': 'Max cloud sessions', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.runIn': 'Where runs go',
+  'queue.agent.model': 'Model', 'queue.agent.effort': 'Effort', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.names': 'Repo names', 'queue.checkouts': 'Checkouts',
+  'queue.poll.runtimeChangePct': 'CI run time change that notifies',
+};
+export const settingName = (key: string): string => SETTING_NAMES[key] ?? key;
+
 /** The effort levels of `claude --effort`. @req FR:reactor/sweep-driver/settings.card.model */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 /** A model alias such as `sonnet`, or a model id such as `claude-sonnet-4-5` or `claude-opus-4-1[1m]`. */

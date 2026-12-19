@@ -1055,6 +1055,8 @@ describe('PR context and status in the driver', () => {
     expect(driver.view().notes?.[0]).toMatchObject({ kind: 'status', level: 'warning', text: 'Status update failed for FinOps hubs PR 2.' });
     // The details of the notice: the PR, its link, and the output. @req FR:reactor/sweep-driver/status.details
     expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs PR 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
+    // The repo and PR fields, and an absolute time with the zone. @req FR:reactor/sweep-driver/notice.details
+    expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ repo: 'o/r', repoName: 'FinOps hubs', repoUrl: 'https://github.com/o/r', when: expect.stringMatching(/\d{4}.*\d:\d\d:\d\d.*[A-Z]{2,5}|GMT|UTC/) });
     expect(driver.noticeDetail('nope')).toBeUndefined();
     expect(r.registry.list()[0]!.status).toBe('failed');
     due = true;
@@ -1172,16 +1174,18 @@ describe('Auto-sweep worklist', () => {
 describe('config history', () => {
   // @req FR:reactor/sweep-driver/config.history
   it('words each changed setting as a note by the owner, with the old and the new value', () => {
-    expect(configNote({ key: 'queue.agent.autoMin', from: '10', to: '20' })).toEqual({ key: 'queue.agent.autoMin', kind: 'config', text: 'You changed queue.agent.autoMin from 10 to 20.', from: '10', to: '20', by: 'owner' });
-    expect(configNote({ key: 'queue.agent.cpu', from: '', to: '70' }).text).toBe('You set queue.agent.cpu to 70.');
-    expect(configNote({ key: 'queue.agent.cpu', from: '70', to: '' }).text).toBe('You cleared queue.agent.cpu.');
-    expect(configNote({ key: 'queue.names', from: 'x'.repeat(100), to: 'y' }).text).toBe(`You changed queue.names from ${'x'.repeat(59)}… to y.`);
+    expect(configNote({ key: 'queue.agent.autoMin', from: '10', to: '20' })).toEqual({ key: 'queue.agent.autoMin', kind: 'config', text: 'You changed Auto-sweep interval from 10 to 20.', from: '10', to: '20', by: 'owner' });
+    expect(configNote({ key: 'queue.agent.cpu', from: '', to: '70' }).text).toBe('You set CPU limit to 70.');
+    expect(configNote({ key: 'queue.agent.cpu', from: '70', to: '' }).text).toBe('You cleared CPU limit.');
+    expect(configNote({ key: 'queue.names', from: 'x'.repeat(100), to: 'y' }).text).toBe(`You changed Repo names from ${'x'.repeat(59)}… to y.`);
   });
   // @req FR:reactor/sweep-driver/config.history
   it('keeps a config note in History across restarts', () => {
     const r = rig();
     r.driver.note(configNote({ key: 'queue.agent.autoMin', from: '10', to: '20' }));
-    expect(r.driver.view().notes).toEqual([{ at: expect.any(String), key: 'queue.agent.autoMin', kind: 'config', text: 'You changed queue.agent.autoMin from 10 to 20.', from: '10', to: '20', by: 'owner' }]);
+    expect(r.driver.view().notes).toEqual([{ at: expect.any(String), key: 'queue.agent.autoMin', kind: 'config', text: 'You changed Auto-sweep interval from 10 to 20.', from: '10', to: '20', by: 'owner' }]);
+    // A setting change goes to History only, never to Notifications. @req FR:reactor/sweep-driver/config.history
+    expect(r.driver.view().notices).toBeUndefined();
     const d2 = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json') });
     expect(d2.view().notes?.[0]).toMatchObject({ kind: 'config', by: 'owner', from: '10', to: '20' });
   });
@@ -1304,6 +1308,24 @@ describe('status update failure with no error text', () => {
     await driver.idle();
     await flush();
     expect(driver.view().notices?.[0]).toMatchObject({ id: 'status:o/r#2', fix: 'Error: gh api failed: HTTP 502 Bad Gateway.' });
+  });
+});
+
+describe('notices never repeat', () => {
+  // @req FR:reactor/sweep-driver/notice.once
+  it('keeps one notice for a PR when a second cloud run of it stops, and one for the AI test when it fails again', async () => {
+    const r = rig();
+    const ex = { ...r.fx.ex, name: 'cloud', place: 'cloud' as const, admit: () => undefined };
+    const driver = createDriver({ executors: [ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.agent.maxRetries': '0' }), clock: r.clock, file: join(r.dir, 'once.json') });
+    for (let i = 0; i < 2; i++) {
+      queue(r, 'o/r#1', 'sweep');
+      await driver.tick();
+      await flush();
+      r.fx.started.at(-1)!.finish({ status: 'failed', error: 'The cloud session is blocked.', offerLocal: true });
+      await driver.idle();
+      await flush();
+    }
+    expect((driver.view().notices ?? []).filter((n) => n.id.startsWith('local:'))).toHaveLength(1);
   });
 });
 
