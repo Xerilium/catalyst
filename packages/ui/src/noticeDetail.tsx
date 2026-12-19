@@ -6,8 +6,14 @@ import { Button, Copy16Regular, Link } from './genesis';
 import { Flyout } from './flyout';
 import type { NoticeDetail } from './driver';
 import type { QueueHost } from './host';
+import { repoName } from './board';
 import { S, sinceText, t } from './strings';
 import './notify.css';
+
+/** The repo of a notice key such as `owner/repo#7`, as its friendly name. */
+const repoOf = (key?: string) => { const r = key?.split('#')[0]; return r ? repoName(r) : ''; };
+/** The local date and time of an ISO time, with its time zone. */
+const absolute = (iso: string) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 
 /** The words of a notice without its first sentence: the error. */
 const errorOf = (d: NoticeDetail) => d.fix ?? d.text.split(/(?<=[.!?])\s/).slice(1).join(' ');
@@ -47,8 +53,9 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
       {!list ? <p className="rx-nd-wait">{S.ndLoading}</p> : !top ? <p className="rx-nd-wait">{S.ndGone}</p> : (
         <div className="rx-nd">
           <dl className="rx-nd-grid">
+            {!group && repoOf(top.key) && <><dt>{S.ndRepo}</dt><dd>{repoOf(top.key)}</dd></>}
             {!group && top.label && <><dt>{S.ndPr}</dt><dd>{top.url ? prLink(top.url, top.label) : top.label}</dd></>}
-            <dt>{S.ndTime}</dt><dd><time dateTime={top.at} title={new Date(top.at).toLocaleString()}>{sinceText(Math.max(0, now() - Date.parse(top.at)))}</time></dd>
+            <dt>{S.ndTime}</dt><dd><time dateTime={top.at}>{absolute(top.at)}</time> <span className="rx-nd-msg">{sinceText(Math.max(0, now() - Date.parse(top.at)))}</span></dd>
             <dt>{S.ndStatus}</dt><dd data-resolved={top.resolved ? true : undefined}>{status}</dd>
             {!group && errorOf(top) && <><dt>{S.ndError}</dt><dd>{errorOf(top)}</dd></>}
           </dl>

@@ -42,6 +42,20 @@ describe('notice details', () => {
     expect(h.revealLog).toHaveBeenCalled();
   });
 
+  /** @req FR:reactor/board-page/notify.details */
+  it('shows the friendly repo, an absolute time with its zone and the relative time beside it, and wraps the output', async () => {
+    const h = hostOf([detail(7)]);
+    render(<NoticeDetails host={h.host} ids={['status:o/r#7']} onClose={() => undefined} now={NOW} />);
+    const fly = await screen.findByRole('dialog', { name: 'Could not update FinOps hubs PR 7.' });
+    const dl = await within(fly).findByText('Repo');
+    expect(dl.nextElementSibling).toHaveTextContent('r');
+    const time = fly.querySelector('time')!;
+    expect(time.textContent).toMatch(/2026|Dec/);
+    expect(time.textContent).toMatch(/[A-Z]{2,5}|GMT[+-]?\d*|UTC/);
+    expect(time.parentElement).toHaveTextContent(/5m/);
+    expect(fly.querySelector('pre')).toHaveClass('rx-nd-pre');
+  });
+
   /** @req FR:reactor/board-page/notify.details @req FR:reactor/sweep-driver/block.resolve */
   it('says a resolved notice is resolved, with its outcome, and offers no action', async () => {
     const h = hostOf([detail(7, { resolved: { at: AT, outcome: 'Status updated' }, action: { label: 'Retry', path: '/x' } })]);

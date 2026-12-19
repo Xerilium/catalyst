@@ -23,7 +23,6 @@ import { S, prs, t } from './strings';
 import { readTheme, saveTheme, type Theme } from './theme';
 import './settings.css';
 import { GroupsGuideProvider, useGuide } from './guide';
-import { useNotify } from './notify';
 import './about.css';
 
 type Show = 'all' | 'included' | 'excluded';
@@ -77,7 +76,6 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
   const [catDone, setCatDone] = useState(false);
   const [rename, setRename] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const notify = useNotify();
   const done = useRef(onDone);
   done.current = onDone;
 
@@ -111,8 +109,8 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
     try { localStorage.setItem(OPEN, JSON.stringify(next)); } catch { /* no storage */ }
     return next;
   });
-  // A change goes to the Notifications tray where the page has one; the status line is the fallback. @req FR:reactor/board-page/settings.live.toast
-  const say = (next: Toast) => { notify?.(next); clearTimeout(timer.current); setToast(next); timer.current = setTimeout(() => setToast(null), TOAST_MS); };
+  // A change shows in the status line only, never in the Notifications tray. @req FR:reactor/board-page/settings.live.toast
+  const say = (next: Toast) => { clearTimeout(timer.current); setToast(next); timer.current = setTimeout(() => setToast(null), TOAST_MS); };
   /** Saves some keys. Undo saves the whole policy as it was before. */
   const save: Save = async (patch, text) => {
     if (!view || !host.policy || Object.keys(patch).length === 0) return;
@@ -200,11 +198,9 @@ function Settings({ host, driver, onDone, search = '', layout = 'layered', onLay
           </>
         )}
       </div>
-      {!notify && (
-        <div className="rx-toast" role="status" aria-live="polite">
-          {toast && <div>{toast.text}{toast.undo && <Button size="small" appearance="transparent" onClick={() => { toast.undo!(); }}>{S.undo}</Button>}</div>}
-        </div>
-      )}
+      <div className="rx-toast" role="status" aria-live="polite">
+        {toast && <div>{toast.text}{toast.undo && <Button size="small" appearance="transparent" onClick={() => { toast.undo!(); }}>{S.undo}</Button>}</div>}
+      </div>
     </main>
   );
 }

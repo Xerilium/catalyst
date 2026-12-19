@@ -141,7 +141,7 @@ describe('repos', () => {
    * @req FR:reactor/board-page/settings.live.toast
    * @req FR:reactor/board-page/settings.live.undo
    */
-  it('puts each change in the Notifications tray, with Undo, and shows no toast of its own', async () => {
+  it('shows each change in the status line with Undo, and adds nothing to the Notifications tray', async () => {
     const user = userEvent.setup();
     const r = rig();
     localStorage.setItem('reactor.settings.open', JSON.stringify(['acme']));
@@ -149,11 +149,11 @@ describe('repos', () => {
     await screen.findByRole('heading', { level: 2, name: 'Settings' });
     await screen.findAllByRole('region');
     await user.click(within(rowOf('acme/app')).getByRole('switch', { name: 'Include acme/app' }));
-    const toast = await screen.findByText('Excluded app. 2 PRs left the board.');
-    expect(toast.closest('.rx-ntoast')).not.toBeNull();
-    expect(document.querySelector('.rx-set .rx-toast')).toBeNull();
-    expect(screen.getByRole('button', { name: /^Notifications/ })).toHaveAccessibleName(/1 unread/);
-    await user.click(within(toast.closest('.rx-ntoast') as HTMLElement).getByRole('button', { name: 'Undo' }));
+    const line = (await screen.findByText('Excluded app. 2 PRs left the board.')).closest('.rx-toast') as HTMLElement;
+    expect(line).not.toBeNull();
+    expect(document.querySelector('.rx-ntoast')?.textContent ?? '').not.toContain('Excluded');
+    expect(screen.getByRole('button', { name: /^Notifications/ })).not.toHaveAccessibleName(/unread/);
+    await user.click(within(line).getByRole('button', { name: 'Undo' }));
     expect(r.puts.at(-1)).toMatchObject({ 'queue.owners': 'acme,beta/lib' });
     expect(await screen.findByText('Undone.')).toBeInTheDocument();
   });

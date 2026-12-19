@@ -469,6 +469,7 @@ export const EN = {
   ndTitle: 'Notice details',
   ndLoading: 'Loading…',
   ndGone: 'This notice is gone.',
+  ndRepo: 'Repo',
   ndPr: 'PR',
   ndPrs: 'PRs',
   ndTime: 'Time',
