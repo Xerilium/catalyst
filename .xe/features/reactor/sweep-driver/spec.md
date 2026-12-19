@@ -64,6 +64,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:run.@function** (P1): Interface: `SweepExecutor` with `name`, `canRun(work)`, and `run(work, ctx)`, where `ctx` has an abort signal and a spawn report
   - **FR:run.@function.swap** (P1): Host MUST run work only through the executor interface, so another executor replaces the UI executor and nothing else changes
 - **FR:run.now** (P1): Host MUST run each request the owner asks for as soon as the governor admits it, whether Auto-sweep is on, off, or paused
+  - **FR:run.now.preempt** (P1): While a status update runs on the PR of a request the owner asked for, Host MUST stop that status update at once, note it in the History, and start the request when it ends; Host MUST NOT stop an AI run for a request
   > - @req FR:reactor/actions/dispatch.record
 - **FR:run.input** (P1): Pending work (@req FR:reactor/actions/$dispatch-request) — each queued request, and each saved comment (@req FR:reactor/queue/$pr-comment)
 - ~~**FR:run.order**~~: [deprecated: FR:run.order.oldest] Host MUST take work in this order: sweep, review, assist, comment; oldest first in each

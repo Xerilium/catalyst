@@ -1119,6 +1119,28 @@ describe('PR context and status in the driver', () => {
     await flush();
     expect(decisions.list()).toEqual([]);
   });
+  // @req FR:reactor/sweep-driver/run.now.preempt
+  it('stops a status update that runs on the PR so the action the owner asked for starts at once, and never stops another AI run', async () => {
+    let due = true;
+    const r = rig();
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    driver.start();
+    await driver.tick();
+    await flush();
+    expect(r.fx.started.map((p) => p.work.kind)).toEqual(['update-status']);
+    // The owner asks for a review of the same PR: the check stops, and the review starts with no wait.
+    queue(r, 'o/r#2', 'review');
+    await driver.tick();
+    await flush();
+    expect(r.fx.started.map((p) => p.work.kind)).toEqual(['update-status', 'review']);
+    expect(driver.view().notes?.some((n) => /Stopped the status update/.test(n.text))).toBe(true);
+    // A second request for a PR that an AI run holds waits for it: the run is never stopped for it.
+    queue(r, 'o/r#2', 'sweep');
+    await driver.tick();
+    await flush();
+    expect(r.fx.started.map((p) => p.work.kind)).toEqual(['update-status', 'review']);
+    expect(r.registry.list().filter((x) => x.kind === 'review' && x.status === 'running')).toHaveLength(1);
+  });
   // @req FR:reactor/sweep-driver/status.history
   // @req FR:reactor/sweep-driver/$notice
   it('notes each status update, and adds a notice for a failure until the next one ends well', async () => {

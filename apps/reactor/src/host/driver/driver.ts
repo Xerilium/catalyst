@@ -988,6 +988,19 @@ export function createDriver(d: DriverDeps): Driver {
     // A held item is passed over, so a full cloud limit does not hold a run on this Mac, nor the other way. @req FR:reactor/sweep-driver/cloud.capacity
     const held = new Set<string>(setupHeld);
     // A worklist item passes the governor as any other run. @req FR:reactor/sweep-driver/auto.governor
+    // An action the owner asked for never waits for a status update on its PR: the check stops, and the action starts when it ends. @req FR:reactor/sweep-driver/run.now.preempt
+    for (const w of pending()) {
+      if (held.has(w.id) || isAuto(w.id) || w.kind === 'update-status' || /^(status|rerun|resolve|comment):/.test(w.id)) continue;
+      const mine = [...inflight.values()].filter((e) => e.key.toLowerCase() === w.key.toLowerCase());
+      if (!mine.length || mine.some((e) => e.runKind !== 'update-status')) continue;
+      for (const e of mine) {
+        if (e.ac.signal.aborted) continue;
+        e.why = 'cancel';
+        e.ac.abort();
+        log('driver.preempt', { key: w.key, run: e.runId, request: w.id });
+        addNote({ key: w.key, kind: 'check', level: 'info', text: `Stopped the status update of ${prLabel(w.key, d.values()['queue.names'])} so the action you asked for starts now.` });
+      }
+    }
     for (;;) {
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
       const w = pending().find((x) => !held.has(x.id) && !busy(x.key));
