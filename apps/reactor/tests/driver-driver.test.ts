@@ -1070,6 +1070,19 @@ describe('PR context and status in the driver', () => {
     await flush();
     expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'The branch of FinOps hubs 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.' }]);
   });
+  // @req FR:reactor/sweep-driver/status.enobufs
+  it('raises an upgrade decision that names the needed release when the status update overflows the output buffer', async () => {
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    const r = rig({ decisions, values: { 'queue.names': 'o/r=FinOps hubs' } });
+    r.driver.start();
+    queue(r, 'o/r#1240', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'x', retryable: false, noCatalyst: { kind: 'old', need: '0.4.2', details: 'spawnSync gh ENOBUFS' } });
+    await r.driver.idle();
+    await flush();
+    expect(decisions.list()[0]).toMatchObject({ kind: 'old-catalyst', problem: 'FinOps hubs needs Catalyst 0.4.2 or later to read FinOps hubs 1240. Reactor did not update its status.' });
+  });
   // @req FR:reactor/sweep-driver/decision
   // @req FR:reactor/sweep-driver/decision.replace
   it('raises a decision, not a notice, for the wrong package; the owner Assist runs the replacement, and it clears on success or comes back on failure', async () => {

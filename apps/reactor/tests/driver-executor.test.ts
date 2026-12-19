@@ -599,6 +599,14 @@ describe('Catalyst of the repo before any command or session', () => {
     expect(res).toMatchObject({ status: 'failed', retryable: false, noCatalyst: { kind: 'old' } });
     expect(t.calls.some((c) => c.endsWith('catalyst pr 918'))).toBe(false);
   });
+  /** @req FR:reactor/sweep-driver/status.enobufs */
+  it('says the repo needs Catalyst 0.4.2 or later when catalyst pr overflows the output buffer, with no raw error as the message', async () => {
+    const t = tree('0.4.1');
+    const run = async (cmd: string, args: string[]) => args.includes('pr') ? { code: 1, out: 'ERROR: spawnSync gh ENOBUFS' } : t.run(cmd, args);
+    const res = await exec([fakeRunner('cli').r], { deps: t.deps, exec: run }).run(work({ kind: 'update-status', key: 'o/r#1240' }), ctx().c);
+    expect(res).toMatchObject({ status: 'failed', retryable: false, error: expect.stringContaining('Catalyst 0.4.2 or later'), noCatalyst: { kind: 'old', need: '0.4.2' } });
+    expect(res.error).not.toContain('ENOBUFS');
+  });
   /** @req FR:reactor/sweep-driver/status.deps.version */
   it('installs, then checks the version, then runs catalyst pr, for a status update', async () => {
     const t = tree('0.4.1');

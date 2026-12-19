@@ -10,10 +10,12 @@ import { mergeStep, buildPrompt, runEnv, type MergeDeps } from './safety';
 import type { LaunchSpec, RunHandle, RunResult, Runner } from './runner';
 import type { Worktree, Worktrees } from './worktree';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
-import { causeOf, crashed, redact } from './errors';
+import { causeOf, crashed, detailLine, redact } from './errors';
 import { createDeps } from './deps';
 import { prepareBranch } from './prep';
 import { oldPinLine } from './safety';
+/** The first Catalyst release that reads a large PR. @req FR:reactor/sweep-driver/status.enobufs */
+const NEED_BUFFER = '0.4.2';
 import type { HistoryEntry } from './types';
 
 /** The repo of a key `owner/repo#n`. */
@@ -113,7 +115,7 @@ export interface Outcome {
   /** A problem the run went on despite, for a `warning` History note. @req FR:reactor/sweep-driver/severity */
   warning?: string;
   /** Set when the folder has no Catalyst of ours, so nothing ran: the run ends with no try and no park, and one error notice names the repo. @req FR:reactor/sweep-driver/status.deps.version */
-  noCatalyst?: { kind: 'missing' | 'wrong' | 'old' | 'build'; details?: string };
+  noCatalyst?: { kind: 'missing' | 'wrong' | 'old' | 'build'; details?: string; /** The first release that holds the fix the run needs. @req FR:reactor/sweep-driver/status.enobufs */ need?: string };
   /** The files that conflict in the rebase of the branch; the work did not run. @req FR:reactor/sweep-driver/prep.resolve */
   conflicts?: string[];
   /** The run did nothing and says why; it is no failure. @req FR:reactor/sweep-driver/prep.oldpin */
@@ -414,6 +416,8 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       // The whole output goes to the log; the notice says the first line that names the error. @req FR:reactor/sweep-driver/status.history.plain
       const output = redact(r.out);
       log('status.failed', { key: w.key, code: r.code, crashed: crashed(r.out), argv: redact([cmd, ...args].join(' ')), output });
+      // A large PR overflows the gh output buffer of Catalyst 0.4.1 and older (ENOBUFS); 0.4.2 reads up to 64 MB. @req FR:reactor/sweep-driver/status.enobufs
+      if (/ENOBUFS|ERR_CHILD_PROCESS_STDIO_MAXBUFFER/.test(r.out)) return { status: 'failed', exitCode: r.code, error: `Catalyst ${NEED_BUFFER} or later is needed to read ${w.key}.`, retryable: false, noCatalyst: { kind: 'old', need: NEED_BUFFER, details: detailLine(r.out) ?? 'ENOBUFS' }, ...(output ? { output } : {}) };
       // The cause only when the output shows it; the raw lines stay in the details. @req FR:reactor/sweep-driver/cause
       return { status: 'failed', exitCode: r.code, error: causeOf(r.out, w.key.slice(0, w.key.indexOf('#'))) ?? `catalyst pr ${n} did not finish.`, retryable: false, ...(output ? { output } : {}) };
     } finally { await wt.cleanup().catch(() => undefined); }
