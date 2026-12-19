@@ -9,7 +9,7 @@ export interface PaneBounds { x: number; y: number; width: number; height: numbe
 export type PaneNotice = { kind: 'signin'; /** The PR address answered 404 and no GitHub sign-in exists. */ missing?: boolean } | { kind: 'hidden' } | { kind: 'blocked'; host: string } | { kind: 'error' };
 
 /** What the shell reports of the pane. @req FR:reactor/app/host.bridge.state */
-export interface PaneState { url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; notice?: PaneNotice; /** Set while a live-test server is open beside its PR: the tab shown, and the server address. @req FR:reactor/app/pane.server */ tabs?: { active: 'pr' | 'server'; server: string } }
+export interface PaneState { url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; notice?: PaneNotice; /** Set while a live-test server is open beside its PR: the tab shown, and the server address. @req FR:reactor/app/pane.server */ tabs?: { active: 'pr' | 'server'; server: string }; /** The address the PR view shows, whatever tab is shown. @req FR:reactor/app/pane.server.state */ prUrl?: string; /** The address the Server view shows, while the Server tab exists. */ serverUrl?: string }
 
 /** What the page may ask of the pane. @req FR:reactor/app/host.bridge.pane */
 export type PaneCommand =

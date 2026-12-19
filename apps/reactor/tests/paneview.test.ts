@@ -64,7 +64,7 @@ describe('pane view layer', () => {
    */
   it('opens the server as a second view beside the PR, toggles between them, and closes it with the PR', () => {
     removed.length = 0;
-    const states: { tabs?: { active: string; server: string }; url: string }[] = [];
+    const states: { tabs?: { active: string; server: string }; url: string; prUrl?: string; serverUrl?: string }[] = [];
     const p = createPane(win(), (e) => { if (e.type === 'state') states.push(e.state as never); });
     p.run({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } });
     p.openServer('http://localhost:5173/app', URL1);
@@ -74,11 +74,12 @@ describe('pane view layer', () => {
     expect(server.visible).toBe(true);
     expect(pr.visible).toBe(false);
     expect(server.bounds).toEqual(pr.bounds);
-    expect(states.at(-1)).toMatchObject({ tabs: { active: 'server', server: 'http://localhost:5173' }, url: 'http://localhost:5173/app' });
+    // The state names both addresses, so the header and the bar are exact whatever tab shows. @req FR:reactor/app/pane.server.state
+    expect(states.at(-1)).toMatchObject({ tabs: { active: 'server', server: 'http://localhost:5173' }, url: 'http://localhost:5173/app', prUrl: URL1, serverUrl: 'http://localhost:5173/app' });
     p.run({ type: 'tab', tab: 'pr' });
     expect(pr.visible).toBe(true);
     expect(server.visible).toBe(false);
-    expect(states.at(-1)).toMatchObject({ tabs: { active: 'pr' }, url: URL1 });
+    expect(states.at(-1)).toMatchObject({ tabs: { active: 'pr' }, url: URL1, prUrl: URL1, serverUrl: 'http://localhost:5173/app' });
     // Hiding the pane hides both; the PR address closes the server.
     p.run({ type: 'bounds', bounds: null });
     expect([pr.visible, server.visible]).toEqual([false, false]);

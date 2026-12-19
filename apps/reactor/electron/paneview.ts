@@ -77,7 +77,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
 
   const state = (): PaneState => {
     const wc = shown()!.webContents;
-    return { ...(serverView ? { tabs: { active: tab, server: serverOrigin } } : {}), url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), ...(notice ? { notice } : {}) };
+    return { ...(serverView ? { tabs: { active: tab, server: serverOrigin }, serverUrl: serverView.webContents.getURL() } : {}), prUrl: view!.webContents.getURL(), url: wc.getURL(), title: wc.getTitle(), loading: wc.isLoading(), canBack: wc.navigationHistory.canGoBack(), canForward: wc.navigationHistory.canGoForward(), ...(notice ? { notice } : {}) };
   };
   const emit = () => { if (view && !win.isDestroyed()) send({ type: 'state', state: state() }); };
 
