@@ -199,6 +199,9 @@ steps:
     then:
       - playbook: setup-pr-loop
 
+  # @req FR:cli-init/init.schedule
+  - playbook: setup-schedule-trigger
+
   # @req FR:cli-init/init.handoff
   # @req FR:cli-init/init.handoff.once
   - name: has-product
